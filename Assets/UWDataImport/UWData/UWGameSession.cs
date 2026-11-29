@@ -28,11 +28,13 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// The session the forwarding statics read. Never null: without a started game (a tool, a
-		/// self-check group that needs no data) it is an empty session of its own.
+		/// self-check group that needs no data) it is an empty session of its own - THE FIRST GAME'S,
+		/// named here, the one place that picks a game nobody asked for (phase B step 2, 2026-11-28).
+		/// The game sets its own before anything reads it (UWLevelLoader.Start, MakeCurrent).
 		/// </summary>
 		public static UWGameSession Current
 		{
-			get { return msCurrent ?? (msCurrent = new UWGameSession(null)); }
+			get { return msCurrent ?? (msCurrent = new UWGameSession(UWGameProfiles.Uw1)); }
 		}
 
 		/// <summary>A new game or a loaded one: a fresh session becomes the current one.</summary>
@@ -50,17 +52,42 @@ namespace UWDataImport.UWData
 			msCurrent = pOSession;
 		}
 
-		/// <summary>A session whose generator is seeded from the clock, as a game's is.</summary>
+		/// <summary>A session on the data of a game, its generator seeded from the clock, as a game's is.</summary>
 		public UWGameSession(UWGameData pOData)
 			: this(pOData, UWSessionRandom.ClockSeed())
 		{
 		}
 
-		/// <summary>A session with a given seed - a test or a replay.</summary>
+		/// <summary>A session on the data of a game with a given seed - a test or a replay. Its game is the data's
+		/// profile; the data must be there (a session without data names its game, below).</summary>
 		public UWGameSession(UWGameData pOData, int piSeed)
+			: this(pOData ?? throw new System.ArgumentNullException(nameof(pOData), "a session without data names its game"),
+				pOData.Profile, piSeed)
+		{
+		}
+
+		/// <summary>A session without data of the game pOGame, seeded from the clock.</summary>
+		public UWGameSession(IUWGameProfile pOGame)
+			: this(pOGame, UWSessionRandom.ClockSeed())
+		{
+		}
+
+		/// <summary>
+		/// A session without data of the game pOGame with a given seed - a tool or a self-check group that needs no data.
+		/// Until phase B step 2 (2026-11-28) such a session was made with null data and played the first game silently;
+		/// now its game is named.
+		/// </summary>
+		public UWGameSession(IUWGameProfile pOGame, int piSeed)
+			: this(null, pOGame ?? throw new System.ArgumentNullException(nameof(pOGame), "name the session's game"), piSeed)
+		{
+		}
+
+		private UWGameSession(UWGameData pOData, IUWGameProfile pOGame, int piSeed)
 		{
 			Data = pOData;
+			Game = pOGame;
 			Random = new UWSessionRandom(piSeed);
+			PresentationRandom = new UWSessionRandom(piSeed ^ PresentationSeedMask);
 
 			// The second game's rule set since phase 2 step 4 (per user, 2026-10-29): the first game's
 			// numbers with the second game's motion; Docs/UW2-PLAN.md lists the domains phase 4 holds to
@@ -71,15 +98,23 @@ namespace UWDataImport.UWData
 		/// <summary>The installation this game runs on; null in a session without data.</summary>
 		public UWGameData Data { get; }
 
-		/// <summary>The game being played (Docs/UW2-PLAN.md section 4.1): its data's profile, the first
-		/// game's in a session without data.</summary>
-		public IUWGameProfile Game
-		{
-			get { return Data != null ? Data.Profile : UWGameProfiles.Uw1; }
-		}
+		/// <summary>The game being played (Docs/UW2-PLAN.md section 4.1): its data's profile, or the game a session without
+		/// data was made for.</summary>
+		public IUWGameProfile Game { get; }
 
 		/// <summary>The one generator of this game (cleanup step 2.8; UWRandom forwards here).</summary>
 		public UWSessionRandom Random { get; }
+
+		/// <summary>
+		/// THE DRAWING'S OWN GENERATOR (UWPresentationRandom forwards here; cleanup plan 2, section 2 item 2, 2026-11-28): the
+		/// weapon's jitter, the swim view's Original roll, the second blood splat, the talisman flames. They drew from the
+		/// rules' generator on real-time timers, so the rolls behind a hit depended on the frame rate. Seeded from the
+		/// session's seed, so a test with a fixed seed repeats its pictures too. No rule ever draws from it.
+		/// </summary>
+		public UWSessionRandom PresentationRandom { get; }
+
+		/// <summary>The presentation generator's seed is the session's with these bits flipped, so the two sequences differ.</summary>
+		private const int PresentationSeedMask = 0x5A5A;
 
 		/// <summary>The rule set of this game (cleanup phase 10, 2026-10-25): the original's numbers
 		/// unless the host applied a rules.json at the session's start (ApplyRulesFile). UWRules.Current

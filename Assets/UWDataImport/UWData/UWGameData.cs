@@ -179,13 +179,9 @@ namespace UWDataImport.UWData
 		/// <summary>Reads every file of the data folder that does not depend on a save game; with a
 		/// game-text pack (psGameTextFile, Languages/&lt;code&gt;.strings.tsv) its texts are laid over the
 		/// English strings at once, before anything reads them.</summary>
-		public UWGameData(string psPath, string psGameTextFile = null)
-			: this(psPath, psGameTextFile, UWGameProfiles.Uw1)
-		{
-		}
-
 		/// <summary>
-		/// The data of a data folder for the game of pOProfile (null reads as the first game's).
+		/// The data of a data folder for the game of pOProfile, which must be named (phase B step 2, 2026-11-28: until then
+		/// null read as the first game's, and an overload without it took the first game silently).
 		///
 		/// THE SECOND GAME'S (UW2 plan phase 2 step 1, 2026-10-29): the readers whose files differ take
 		/// the game - the textures (T64.TR, its .GR names, the BYT.ARK screens), the weapon pictures
@@ -197,7 +193,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public UWGameData(string psPath, string psGameTextFile, IUWGameProfile pOProfile)
 		{
-			Profile = pOProfile ?? UWGameProfiles.Uw1;
+			Profile = pOProfile ?? throw new System.ArgumentNullException(nameof(pOProfile), "name the game whose data this is");
 			DataPath = psPath;
 			GameTextFile = psGameTextFile;
 

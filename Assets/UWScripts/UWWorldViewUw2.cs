@@ -122,7 +122,7 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         // The session's first theme, the world's first walking theme (MAINMENU.C:224 at the end of real_start; UW2 plan
         // phase 5 part A); the menu's theme gives way at once.
-        UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst);
+        UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickFirst);
     }
 
     private UWGameScreenUw2 mOScreen;
@@ -169,11 +169,18 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// </summary>
     public static string Save(int piSlot, string psDescription)
     {
+        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
+
+        return SaveTo(UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot), psDescription);
+    }
+
+    /// <summary>The same save into any folder (UWSmokeRun's scratch slots, 2026-11-28). Null, or what failed.</summary>
+    public static string SaveTo(string psSlot, string psDescription)
+    {
         UWGameSession lOSession = UWGameSession.Current;
         UWLevelLoader lOLoader = UWScene.LevelLoader;
         UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
-        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-        string lsSlot = UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot);
+        string lsSlot = psSlot;
 
         if (lOSession == null || lOMovement == null || lOMovement.Motion == null || lsSlot == null || lOLoader == null)
             return "no session to save";
@@ -422,7 +429,7 @@ public class UWWorldViewUw2 : MonoBehaviour
     {
         if (!UWPointer.HasMouse || !UWModernPointer.IsFree || UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight
             || UWModernBags.IsMenuOpen || UWModernBags.IsSplitting || UWModernQuestion.IsBlocking
-            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing)
+            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsingOrTookClick)
             || (UWAttackUw2.Current != null && UWAttackUw2.Current.IsAnySpellWaiting) || mOScreen == null)
         {
             mbWorldPress = false;
@@ -539,15 +546,16 @@ public class UWWorldViewUw2 : MonoBehaviour
             fLookAt(pOThing, null);
     }
 
-    /// <summary>The world menu's Pick up (IUWModernWorld.TakeToPointer): the take's rules, onto the pointer.</summary>
-    public bool TakeToPointer(UWEntityInfo pOThing)
+    /// <summary>The world menu's Pick up and Split (IUWModernWorld.TakeToPointer): the take's rules, onto the pointer - the
+    /// whole, or piCount of a stack without asking.</summary>
+    public bool TakeToPointer(UWEntityInfo pOThing, int piCount = UWWorldPickup.WholeStack)
     {
         UWInventoryModel lOInventory = mOScreen != null ? mOScreen.Inventory : null;
 
         if (pOThing == null || lOInventory == null || lOInventory.CursorItem != null)
             return false;
 
-        fTake(pOThing, lOInventory, true);
+        fTake(pOThing, lOInventory, true, piCount);
 
         return lOInventory.CursorItem != null;
     }
@@ -816,7 +824,7 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// moonstone and the pick-up trigger are the second game's rules (built, fTakeCount). pbSay: Get says what it cannot
     /// take.
     /// </summary>
-    private void fTake(UWEntityInfo pOEntity, UWInventoryModel pOInventory, bool pbSay)
+    private void fTake(UWEntityInfo pOEntity, UWInventoryModel pOInventory, bool pbSay, int piCount = UWWorldPickup.WholeStack)
     {
         DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
         Camera lOCamera = UWViewpoint.Current;
@@ -853,7 +861,10 @@ public class UWWorldViewUw2 : MonoBehaviour
             return;
         }
 
-        if (mOScreen == null || !mOScreen.AskCount(lOItem, piCount => fTakeCount(pOEntity, pOInventory, piCount)))
+        // A count given (the modern world menu's Split box) is taken without asking.
+        if (piCount > 0)
+            fTakeCount(pOEntity, pOInventory, System.Math.Min(piCount, UWStackRules.CountAtLeastOne(lOItem)));
+        else if (mOScreen == null || !mOScreen.AskCount(lOItem, piAsked => fTakeCount(pOEntity, pOInventory, piAsked)))
             fTakeCount(pOEntity, pOInventory, UWStackRules.CountAtLeastOne(lOItem));
     }
 
@@ -881,7 +892,7 @@ public class UWWorldViewUw2 : MonoBehaviour
             UWTriggerSystem.PlayerDidBadUw2(GuardedBookOwner, mOLoader, UWGameScreenUw2.Say);
         }
 
-        UWMoonstoneRules.OnTakenFromWorldSecondGame(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, lOItem,
+        UWMoonstoneRulesUw2.OnTakenFromWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, lOItem,
             mOLoader.CurrentLevelIndex + 1);
         UWTriggerSystem.PlayerGrabbedUw2(lOItem, mOLoader, UWGameScreenUw2.Say);
 
@@ -999,7 +1010,7 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// place of player->moonstones (UWMoonstoneRules, G4 rest part 3b).</summary>
     private void fNoteMoonstone(UWObject pOItem)
     {
-        UWMoonstoneRules.OnPutIntoWorldSecondGame(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, pOItem,
+        UWMoonstoneRulesUw2.OnPutIntoWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, pOItem,
             mOLoader.CurrentLevelIndex + 1);
     }
 
@@ -1175,6 +1186,12 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// step (UWUseRulesUw2); another wall picture is looked at. Every use ends with checkTrap(who, obj, 4) - its use
     /// triggers. pbSayOther: a use not built yet says so.
     /// </summary>
+    /// <summary>A door used as a click on it would (the smoke run, 2026-11-29): the reach, the lock, the spikes.</summary>
+    internal void UseDoor(UWDoor pODoor)
+    {
+        fUseAt(new UseTarget { Door = pODoor }, true);
+    }
+
     private void fUseAt(UseTarget pOTarget, bool pbSayOther, bool pbByHand = true)
     {
         // The hand's reach first (player_3duse); a rule that works a thing from afar (UseThing) does not ask.
@@ -1546,15 +1563,22 @@ public class UWWorldViewUw2 : MonoBehaviour
         // THE TRAP SEARCH (player_3dlook, G3 part H2): with Look lit on the command bar - or the modern look key, the
         // deliberate look as in the first game (UWUiSchemePolicy.TrapSearchNeedsLookMode) - a Search roll against
         // 10 + twice the world finds a trap in the thing's chain and asks whether to disarm it.
-        if (lOThing != null && lOThing.ObjectData != null && mOScreen != null
-            && (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Look || !UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode))
-            fSearchForTrap(lOThing.ObjectData);
-
         // checkTrap with mode 5 after every look (player_3dlook): the thing's look triggers, a hidden one only for the
-        // Search its z asks (G3 part H4).
-        if (lOThing != null && lOThing.ObjectData != null)
-            UWTriggerSystem.CheckTrapUw2(lOThing.ObjectData, UWTrapRulesUw2.LookMode, lOThing.ObjectData.TileX, lOThing.ObjectData.TileY,
-                mOLoader, UWTrapRules.Setter.Player, fSearchSkill());
+        // Search its z asks (G3 part H4) - AFTER the trap question's answer (uw2 ui/INTERACT.C:426-437: wyorn stands the
+        // game until then; 2026-11-29, until then it fired while the question was still open).
+        if (lOThing == null || lOThing.ObjectData == null)
+            return;
+
+        UWObject lOData = lOThing.ObjectData;
+        System.Action lFLookTrigger = () => UWTriggerSystem.CheckTrapUw2(lOData, UWTrapRulesUw2.LookMode, lOData.TileX, lOData.TileY,
+            mOLoader, UWTrapRules.Setter.Player, fSearchSkill());
+
+        if (mOScreen != null
+            && (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Look || !UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode)
+            && fSearchForTrap(lOData, lFLookTrigger))
+            return;
+
+        lFLookTrigger();
     }
 
     /// <summary>The player's Search, 0 without vitals.</summary>
@@ -1565,25 +1589,28 @@ public class UWWorldViewUw2 : MonoBehaviour
     }
 
     /// <summary>DetectedTrap(thing, Search) &gt; 0: "You found a trap! Do you wish to try to disarm it?", and on yes
-    /// RemoveTrap(thing, Traps) (UWTrapRulesUw2).</summary>
-    private void fSearchForTrap(UWObject pOThing)
+    /// RemoveTrap(thing, Traps) (UWTrapRulesUw2). True when the question was asked: pAfter runs once it is answered (Escape
+    /// answers no), after the disarm.</summary>
+    private bool fSearchForTrap(UWObject pOThing, System.Action pAfter)
     {
         UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
         UWLevel lOLevel = mOLoader != null ? mOLoader.CurrentLevel : null;
 
         if (lOVitals == null || lOLevel == null || UWGameScreenUw2.IsAskingYesNo)
-            return;
+            return false;
 
         UWSkillCheck.ResultEnum? leFound = UWTrapRulesUw2.DetectTrap(pOThing, lOLevel.Masterlist,
             lOVitals.GetSkill(UWPlayerData.Skill.Search), mOLoader.CurrentLevelIndex + 1);
 
         if (!leFound.HasValue || !UWSkillCheck.IsSuccess(leFound.Value))
-            return;
+            return false;
 
-        mOScreen.AskYesNo(UWText.General(mOLoader.UWDataImporter, UWTrapRulesUw2.TrapFoundString), pbYes =>
+        return mOScreen.AskYesNo(UWText.General(mOLoader.UWDataImporter, UWTrapRulesUw2.TrapFoundString), pbYes =>
         {
             if (pbYes && UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
                 UWTriggerSystem.RemoveTrapUw2(pOThing, UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Traps), mOLoader);
+
+            pAfter?.Invoke();
         });
     }
 

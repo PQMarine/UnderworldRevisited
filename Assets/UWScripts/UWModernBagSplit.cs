@@ -153,9 +153,30 @@ internal sealed class UWModernBagSplit
         return true;
     }
 
+    /// <summary>
+    /// A STACK IN THE WORLD (the world menu's Split, per user 2026-11-29): the box at the menu's place; OK takes that many
+    /// from the world onto the pointer by the take's own rules (IUWModernWorld.TakeToPointer with a count: reach, weight,
+    /// the second game's theft and triggers) - a stack too heavy as a whole can be taken in part.
+    /// </summary>
+    internal bool TryBeginWorld(UWEntityInfo pOEntity, Rect pOAnchor)
+    {
+        if (pOEntity == null || pOEntity.ObjectData == null || !TryBegin(pOEntity.ObjectData, null, -1, default, pOAnchor, true))
+            return false;
+
+        mOSplitEntity = pOEntity;
+
+        return true;
+    }
+
+    /// <summary>The thing in the world the box splits, null for the bags' own.</summary>
+    private UWEntityInfo mOSplitEntity;
+
     /// <summary>The thing lying where the box was opened now.</summary>
     private UWObject fSplitSource()
     {
+        if (mOSplitEntity != null)
+            return mOSplitEntity.ObjectData;
+
         UWInventoryModel lOInventory = mOBags.Inventory;
 
         if (lOInventory == null)
@@ -182,6 +203,7 @@ internal sealed class UWModernBagSplit
 
         mOSplitItem = null;
         mOSplitWindow = null;
+        mOSplitEntity = null;
         miSplitClosedFrame = Time.frameCount;
 
         if (mOSplitInput.IsOpen)
@@ -319,12 +341,26 @@ internal sealed class UWModernBagSplit
         Window lOWindow = mOSplitWindow;
         int liSlot = miSplitSlot;
         UWArmorItemMap.BodySlot leEquip = meSplitEquip;
+        UWEntityInfo lOEntity = mOSplitEntity;
         UWInventoryModel lOInventory = mOBags.Inventory;
 
         End();
 
         if (lOInventory == null || lOInventory.CursorItem != null)
             return;
+
+        // From the world: the take's rules for that many (the whole as Pick up).
+        if (lOEntity != null)
+        {
+            IUWModernSession lOGame = UWModernUi.Session;
+
+            if (lOGame != null)
+                lOGame.World.TakeToPointer(lOEntity, Mathf.Clamp(piCount, 1, UWStackRules.CountAtLeastOne(lOItem)));
+
+            mOBags.Clicks.EndPress();
+
+            return;
+        }
 
         int liTotal = UWStackRules.CountAtLeastOne(lOItem);
         int liCount = Mathf.Clamp(piCount, 1, liTotal);

@@ -126,7 +126,7 @@ namespace UWDataImport.UWData
 		/// The value is stored in the red channel as index divided by 255. The shader multiplies it
 		/// back by 255 and rounds.
 		/// </summary>
-		public static byte[] RotationTable()
+		public static byte[] RotationTable(UWGame peGame)
 		{
 			int liSteps = RotationStepCount;
 			byte[] lyPixels = new byte[PaletteSize * liSteps * BytesPerColour];
@@ -135,7 +135,7 @@ namespace UWDataImport.UWData
 			{
 				for (int liIndex = 0; liIndex < PaletteSize; liIndex++)
 				{
-					byte lySource = (byte)UWPaletteRotation.GetSourceIndex(liIndex, liStep);
+					byte lySource = (byte)UWPaletteRotation.GetSourceIndex(peGame, liIndex, liStep);
 
 					fPut(lyPixels, (liStep * PaletteSize) + liIndex, new UWColor32(lySource, 0, 0, 255));
 				}
@@ -249,12 +249,12 @@ namespace UWDataImport.UWData
 
 		/// <summary>The grime's colour tables (UWGrimeTint), one row per tone: 256 by
 		/// UWGrimeTint.ToneCount, one byte each - the palette index a grimy pixel takes.</summary>
-		public static byte[] GrimeTint(UWPalette pOPalette)
+		public static byte[] GrimeTint(UWPalette pOPalette, UWGame peGame)
 		{
 			byte[] lyAll = new byte[UWGrimeTint.PaletteSize * UWGrimeTint.ToneCount];
 
 			for (int liRow = 0; liRow < UWGrimeTint.ToneCount; liRow++)
-				Array.Copy(UWGrimeTint.Build(pOPalette, (UWGrimeTint.ToneEnum)liRow), 0, lyAll, liRow * UWGrimeTint.PaletteSize,
+				Array.Copy(UWGrimeTint.Build(pOPalette, peGame, (UWGrimeTint.ToneEnum)liRow), 0, lyAll, liRow * UWGrimeTint.PaletteSize,
 					UWGrimeTint.PaletteSize);
 
 			return lyAll;
@@ -283,7 +283,7 @@ namespace UWDataImport.UWData
 		/// already stored pixel by pixel in the index array (UWTextureArrayBuilder.BuildIndexed), and so
 		/// the whole stage costs 1 KB instead of several megabytes.
 		/// </summary>
-		public static byte[] MaterialLookup()
+		public static byte[] MaterialLookup(UWGame peGame)
 		{
 			byte[] lyPixels = new byte[PaletteSize * BytesPerColour];
 
@@ -292,9 +292,9 @@ namespace UWDataImport.UWData
 				byte lyGloss = 128;
 				byte lyGlow = 0;
 
-				if (UWPaletteRotation.IsWaterIndex(liIndex))
+				if (UWPaletteRotation.IsWaterIndex(peGame, liIndex))
 					lyGloss = 255;
-				else if (UWPaletteRotation.IsLavaIndex(liIndex))
+				else if (UWPaletteRotation.IsLavaIndex(peGame, liIndex))
 				{
 					lyGloss = 40;
 					lyGlow = 255;

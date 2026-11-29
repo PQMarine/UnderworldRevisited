@@ -102,6 +102,15 @@ setting.RightStickDeadzone	Νεκρή ζώνη δεξιού μοχλού
 setting.DisplayMode	Λειτουργία
 setting.DisplayMode.choice.window	Παράθυρο
 setting.DisplayMode.choice.borderless	Πλήρης οθόνη χωρίς πλαίσιο
+# Added 2026-11-29 in English (vertical sync and the frame limit): waiting for a Greek translation from the community.
+setting.VSync	Vertical sync
+setting.FrameRateLimit	Frame limit
+setting.FrameRateLimit.hint	Only without vertical sync: at most so many pictures a second. With vertical sync the game draws as many as the monitor shows, without tearing.
+setting.FrameRateLimit.choice.30	30
+setting.FrameRateLimit.choice.60	60
+setting.FrameRateLimit.choice.120	120
+setting.FrameRateLimit.choice.144	144
+setting.FrameRateLimit.choice.none	None
 setting.MusicEnabled	Μουσική
 setting.MusicVolume	Ένταση μουσικής
 setting.SoundEnabled	Ηχητικά εφέ

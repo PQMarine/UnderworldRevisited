@@ -17,7 +17,7 @@ namespace UnderworldRevisited.Tools
         /// against the option.</summary>
         private static void fCheckOriginalBugFixes()
         {
-            UWGameSession lOSession = new UWGameSession(null, 3);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
             string lsNoFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uwr-no-rules-here.json");
 
             UWGameSession.MakeCurrent(lOSession);
@@ -55,12 +55,12 @@ namespace UnderworldRevisited.Tools
             Check.Str("exploits: the debris spell stays by default, goes with the option alone, the bug option leaves it",
                 lsDefault + " / " + lsRemoved + " / " + lOSession.Rules.Deviations.DebrisLosesSpell, "False / True False / False");
 
-            UWGameSession.MakeCurrent(new UWGameSession(null, 3));
+            UWGameSession.MakeCurrent(new UWGameSession(UWGameProfiles.Uw1, 3));
         }
 
         private static void fCheckRulesReachTheGameWave2B()
         {
-            UWGameSession lOSession = new UWGameSession(null, 3);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
 
             UWGameSession.MakeCurrent(lOSession);
 

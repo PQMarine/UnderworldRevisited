@@ -21,6 +21,10 @@ namespace UnderworldRevisited
         /// THE GAME THE PLAYER RUNS (UW2 plan phase 0 step 3, 2026-10-28): the profile the paths below
         /// are resolved for, each game's kept apart, and the one the level loader builds its data
         /// for. The first game's until the switch (step 5) sets it from the menus.
+        ///
+        /// The value before UWLevelLoader.Start sets it (UWGameSwitch.Chosen, at every scene start before any data is read)
+        /// is named here as the first game's, on purpose (phase B step 2, 2026-11-28): the choice is read in one place, at
+        /// the start, where a game the installation lacks is logged and replaced.
         /// </summary>
         public static IUWGameProfile Game { get; set; } = UWGameProfiles.Uw1;
 

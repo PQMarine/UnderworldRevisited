@@ -544,6 +544,21 @@ namespace UnderworldRevisited.Tools
                 return fAnswerOf(pOCreature);
             }
 
+            /// <summary>As the actor's hit_critter_goal (UWCreatureActor.HitCritterGoal): one point of magic through the
+            /// kind's resistance in the data, then the goal line SetCreatureGoal writes.</summary>
+            public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+            {
+                UWCommonObjectProperties lOProperties = Data != null ? Data.CommonObjectProperties : null;
+
+                if (lOProperties != null && lOProperties.TryGet(pOCreature.ID, out UWCommonObjectProperties.Entry lOEntry)
+                    && UWDamageTypes.Scale(lOEntry.Resistances, 1, UWDamageTypes.Magic) == 0)
+                    return UWTargetSpellRules.Result.Spent;
+
+                SetCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
+
+                return UWTargetSpellRules.Result.Shown;
+            }
+
             public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
             {
                 Log.Add("goal " + piGoal + " gtarg " + piGTarg + " attitude " + piAttitude + " on " + NameOf(pOCreature));

@@ -191,14 +191,8 @@ namespace UWDataImport.UWData
 		/// gets its one-line meaning as a comment above it and the file a header - the template a
 		/// player copies the lines he wants from; without, it is the plain JSON the self-check pins
 		/// (Pins/rules-original.json).
-		/// </summary>
-		public static string Write(UWRules pORules, bool pbMeanings)
-		{
-			return Write(pORules, pbMeanings, UWGame.Uw1);
-		}
-
-		/// <summary>
-		/// The same for a game: its folder in the header, and for the second game (2026-11-25, per user: its
+		///
+		/// For the game peGame: its folder in the header, and for the second game (2026-11-25, per user: its
 		/// template with a plain note) the note that not every key reaches it yet - much of its rules is still
 		/// code of its own - and, in the comment of each key whose value is not the first game's, that value.
 		/// </summary>

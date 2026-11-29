@@ -101,7 +101,7 @@ namespace UnderworldRevisited.Tools
 
             try
             {
-                return UWRepairRules.Attempt(pOItem, pOData, piSkill);
+                return UWRepairRules.Attempt(pOItem, pOData, piSkill, UWGame.Uw1);
             }
             finally
             {
@@ -121,7 +121,7 @@ namespace UnderworldRevisited.Tools
 
             string lsQuestion;
 
-            fExpectBool("question: none for the bow", UWRepairRules.TryGetQuestion(new UWObject(RepairBowId), pOData, 10, out lsQuestion), false);
+            fExpectBool("question: none for the bow", UWRepairRules.TryGetQuestion(new UWObject(RepairBowId), pOData, 10, UWGame.Uw1, out lsQuestion), false);
             Check.Str("message 143", UWText.General(pOData, UWRepairRules.CannotRepairMessage), "You cannot repair that.");
         }
     }

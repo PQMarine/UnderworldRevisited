@@ -84,7 +84,7 @@ namespace UnderworldRevisited.Tools
             Check.Group("UW2 cutscenes: the scripts by the second game's table, every cutscene run to its end");
 
             // dream (SKILLS.C): the latest due castle dream not yet seen; none due, the roll; a seen one rolls nothing.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             int liNone = UWStoryRulesUw2.PickDream(lOFile, 0, n => 1);
             UWPlayerRecordUw2.SetXClock(lOFile, UWStoryRulesUw2.CastleClock, 10);
             int liDue = UWStoryRulesUw2.PickDream(lOFile, 0, n => 1);
@@ -157,7 +157,7 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("UW2 spoken lines (" + liSpoken + "): each matches the game's string and is changed | the dreams' changed lines; the first game's cutscene 24 untouched",
                 string.Join(", ", lsSpokenWrong) + " | " + lsWish.StartsWith("As it is said on your world, wish thou") + " "
-                + lsPatience.StartsWith("Patience, Avatar, I shall") + " [" + lsAway + "] " + (UWCutsceneSpoken.Subtitle(24, 3, "Wish thou wert here") == "Wish thou wert here"),
+                + lsPatience.StartsWith("Patience, Avatar, I shall") + " [" + lsAway + "] " + (UWCutsceneSpoken.Subtitle(UWGame.Uw1, 24, 3, "Wish thou wert here") == "Wish thou wert here"),
                 " | True True [] True");
 
             // Each cutscene headless, a 60th of a second a step, at most ten minutes.

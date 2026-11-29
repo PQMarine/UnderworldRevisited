@@ -219,11 +219,12 @@ public class UWDoor : MonoBehaviour, IUWDoor
 
         // THE SECOND GAME'S DOOR TRIGGERS (OpenDoor, CloseDoor, changeDoor - uw2 obj/USEITEMS.C; G3 part H4): opening sets
         // off the door's chain with mode 8, closing with 9, by whoever moved it; a door turned round in its swing does so
-        // by its new way, as by nobody.
-        if (UWGameStartUw2.IsRunning && Data != null)
-        {
-            int liMode = lbWasHeadingClosed ? UWTrapRulesUw2.OpenMode : UWTrapRulesUw2.CloseMode;
+        // by its new way, as by nobody. The mode is the game's (IUWTrapVariant.DoorTriggerMode; the first game's doors set
+        // off nothing).
+        int liMode = UWGameSession.Current.Game.Traps.DoorTriggerMode(lbWasHeadingClosed);
 
+        if (liMode >= 0 && Data != null)
+        {
             UWTriggerSystem.CheckTrapUw2(Data, liMode, Data.TileX, Data.TileY, UWScene.LevelLoader,
                 lbWasMoving ? UWTrapRules.Setter.Thing : peOpener);
         }
@@ -237,7 +238,7 @@ public class UWDoor : MonoBehaviour, IUWDoor
         UWDoorRules.ClearSpike(lOData);
 
         // The second game's door triggers ran above (mode 8 and 9).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGame)
             return;
 
         UWTriggerSystem.TryFireOpenTrigger(lOData, UWScene.LevelLoader, UWScene.Interaction, peOpener);

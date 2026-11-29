@@ -41,6 +41,26 @@ namespace UWDataImport.UWData
 
 		public string GameFolder => GameFolderName;
 
+		public string GogProductId => "1207662463";
+
+		public string EaKey => "Ultima Underworld 1 (EA)";
+
+		public System.Collections.Generic.IReadOnlyList<string> GogFolderNames { get; } = new[] { "Ultima Underworld" };
+
+		/// <summary>Steam's first game (2026-11-05).</summary>
+		public string SteamFolderName => "Ultima Underworld I";
+
+		public int DocumentNumber => 1;
+
+		public string ModId => "uw1";
+
+		public string ModPictureFolder => "UW1";
+
+		/// <summary>The first game's packs lie in Languages itself, where the higesho fork has them too.</summary>
+		public string TextPackFolder => string.Empty;
+
+		public bool AdoptsLegacyFiles => true;
+
 		public bool IsPlayable => true;
 
 		public UWArk.LayoutEnum ArchiveLayout => UWArk.LayoutEnum.Uw1;
@@ -72,6 +92,17 @@ namespace UWDataImport.UWData
 		public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw1();
 
 		public IUWConversationVariant Conversation { get; } = new UWConversationVariantUw1();
+
+		public IUWTextVariant Texts { get; } = new UWTextVariantUw1();
+
+		public IUWSoundVariant Sound { get; } = new UWSoundVariantUw1();
+
+		public IUWClassicLayout ClassicLayout => UWClassicLayout.Instance;
+
+		public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
+		{
+			return new UWMusicDirectorUw1(pIOutput, pIHost);
+		}
 
 		private UWTrapTable mOTrapKinds;
 
@@ -112,6 +143,29 @@ namespace UWDataImport.UWData
 		public static IUWGameProfile Of(UWGame peGame)
 		{
 			return peGame == UWGame.Uw1 ? Uw1 : peGame == UWGame.Uw2 ? Uw2 : null;
+		}
+
+		/// <summary>
+		/// The classic screen of the data's game (UWTextures.Game): the art builders' and the geometry classes' one way to
+		/// it. Without data the first game's - the one place that still assumes it, for pictures asked for before any data.
+		/// </summary>
+		public static IUWClassicLayout LayoutOf(UWTextures pOTextures)
+		{
+			IUWGameProfile lOGame = pOTextures != null ? Of(pOTextures.Game) : null;
+
+			return (lOGame ?? Uw1).ClassicLayout;
+		}
+
+		/// <summary>The profile of a mod id ("uw1", "uw2", any case: IUWGameProfile.ModId); null for an id without one.</summary>
+		public static IUWGameProfile ByModId(string psId)
+		{
+			foreach (IUWGameProfile lOGame in All)
+			{
+				if (string.Equals(lOGame.ModId, psId, System.StringComparison.OrdinalIgnoreCase))
+					return lOGame;
+			}
+
+			return null;
 		}
 	}
 }

@@ -216,10 +216,10 @@ public static class UWTextureFactory
     }
 
     /// <summary>The rotation table (UWLookupTables.RotationTable): indices in red.</summary>
-    public static Texture2D RotationTable()
+    public static Texture2D RotationTable(UWGame peGame)
     {
         return fIndexTable("UWRotationTable", UWLookupTables.PaletteSize, UWLookupTables.RotationStepCount, TextureFormat.RGBA32,
-            UWLookupTables.RotationTable());
+            UWLookupTables.RotationTable(peGame));
     }
 
     /// <summary>The inverse cube of the XFER mixing (UWLookupTables.InverseLookup): indices, so
@@ -271,17 +271,17 @@ public static class UWTextureFactory
     }
 
     /// <summary>The grime's colour tables (UWLookupTables.GrimeTint): palette indices.</summary>
-    public static Texture2D GrimeTintTable(UWPalette pOPalette)
+    public static Texture2D GrimeTintTable(UWPalette pOPalette, UWGame peGame)
     {
         return fIndexTable("UW Grime Tint", UWGrimeTint.PaletteSize, UWGrimeTint.ToneCount, TextureFormat.R8,
-            UWLookupTables.GrimeTint(pOPalette));
+            UWLookupTables.GrimeTint(pOPalette, peGame));
     }
 
     /// <summary>Remastered's gloss and glow per palette index (UWLookupTables.MaterialLookup) -
     /// looked up by index, so linear like an index table.</summary>
-    public static Texture2D MaterialLookup()
+    public static Texture2D MaterialLookup(UWGame peGame)
     {
-        return fIndexTable("UWSurfaces", UWLookupTables.PaletteSize, 1, TextureFormat.RGBA32, UWLookupTables.MaterialLookup());
+        return fIndexTable("UWSurfaces", UWLookupTables.PaletteSize, 1, TextureFormat.RGBA32, UWLookupTables.MaterialLookup(peGame));
     }
 
     /// <summary>A table of real colours: RGBA, sRGB (linear = false).</summary>

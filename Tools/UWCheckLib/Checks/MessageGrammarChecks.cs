@@ -160,7 +160,7 @@ namespace UnderworldRevisited.Tools
 
                 File.WriteAllText(lsGerman, lOPack.ToString(), new UTF8Encoding(false));
 
-                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman);
+                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman, UWGameProfiles.Uw1);
 
                 UWText.UseLanguage("de", UWTextLanguageFile.Parse(GermanMessageFrames));
 
@@ -179,8 +179,8 @@ namespace UnderworldRevisited.Tools
                 Check.Str("message data: disarmed (dative), set off (accusative), failed", UWTrapDisarming.DisarmedMessage(lOGerman, liTrap, liWumpel) + "|"
                     + UWTrapDisarming.SetOffMessage(lOGerman, liTrap) + "|" + UWTrapDisarming.FailedMessage,
                     "Die Schnappfalle an dem Wumpel ist entschärft.|Du hast die Schnappfalle ausgelöst|Das klappt nicht.");
-                Check.Str("message data: the anvil", UWRepairRules.EstimateQuestion(lOGerman, liZirbe, 0) + "|"
-                    + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel),
+                Check.Str("message data: the anvil", UWRepairRules.EstimateQuestion(lOGerman, liZirbe, 0, UWGame.Uw1) + "|"
+                    + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel, UWGame.Uw1),
                     "Es wird leicht sein, die Zirbe zu flicken. Versuchen?|Halb geflickt hast du den Wumpel.");
                 Check.Str("message data: the level-up, words after the number", UWPlayerVitals.LevelUpMessage(lOGerman, 2) + "|"
                     + UWPlayerVitals.LevelUpMessage(lOGerman, 12), "Du hast Stufe 2 erreicht.|Du hast Stufe12 erreicht.");

@@ -107,7 +107,7 @@ namespace UWDataImport.Presentation
 		/// <summary>The head's mask for the data's game.</summary>
 		public static UWMaskText GargoyleHeadOf(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? GargoyleHeadUw2 : GargoyleHead;
+			return UWGameProfiles.LayoutOf(pOTextures).GargoyleHead;
 		}
 
 		/// <summary>

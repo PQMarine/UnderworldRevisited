@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UWDataImport.UWData;
 
 /// <summary>
 /// Window or borderless fullscreen, and the resolution (per user, 2026-09-26, after the first
@@ -31,6 +32,8 @@ public static class UWDisplayMode
     {
         if (Application.isEditor)
             return;
+
+        ApplyFrameRate();
 
         Vector2Int lOSize = SavedResolution;
 
@@ -147,6 +150,23 @@ public static class UWDisplayMode
 
         if (!Application.isEditor)
             Screen.SetResolution(pOSize.x, pOSize.y, fUnityMode(peMode));
+    }
+
+    /// <summary>
+    /// VERTICAL SYNC AND THE FRAME LIMIT (UWFrameRateRules, per user 2026-11-29): handed to Unity at the start and when
+    /// either changes. Not in the editor, where a quality setting changed in play would stay in the project; the built
+    /// game takes it. With vertical sync on and no limit this is what the quality level "Good" always gave (vSyncCount 1,
+    /// targetFrameRate -1).
+    /// </summary>
+    public static void ApplyFrameRate()
+    {
+        if (Application.isEditor)
+            return;
+
+        UWFrameRateRules.Target(UWUserSettings.VSync, UWUserSettings.FrameRateLimit, out int liVSyncCount, out int liTargetFrameRate);
+
+        QualitySettings.vSyncCount = liVSyncCount;
+        Application.targetFrameRate = liTargetFrameRate;
     }
 
     private static FullScreenMode fUnityMode(ModeEnum peMode)

@@ -80,13 +80,13 @@ namespace UnderworldRevisited.Tools
             // creat_spell's demons[(Casting + roll) / 12] (part E1): Casting 0 roll 0 and 29, Casting 30 roll 0 and 29,
             // Casting 12 roll 11, Casting 24 roll 12.
             Check.Str("summon demon: an imp, a hordling, a hordling, a destroyer, an imp, a despoiler",
-                UWSummonSpellRules.DemonOf(0, 0).ToString("X") + " " + UWSummonSpellRules.DemonOf(0, 29).ToString("X") + " "
-                + UWSummonSpellRules.DemonOf(30, 0).ToString("X") + " " + UWSummonSpellRules.DemonOf(30, 29).ToString("X") + " "
-                + UWSummonSpellRules.DemonOf(12, 11).ToString("X") + " " + UWSummonSpellRules.DemonOf(24, 12).ToString("X"),
+                UWSummonSpellRulesUw2.DemonOf(0, 0).ToString("X") + " " + UWSummonSpellRulesUw2.DemonOf(0, 29).ToString("X") + " "
+                + UWSummonSpellRulesUw2.DemonOf(30, 0).ToString("X") + " " + UWSummonSpellRulesUw2.DemonOf(30, 29).ToString("X") + " "
+                + UWSummonSpellRulesUw2.DemonOf(12, 11).ToString("X") + " " + UWSummonSpellRulesUw2.DemonOf(24, 12).ToString("X"),
                 "4B 5E 5E 68 4B 64");
 
             Check.Str("class 8 built on the second game: all but Summon Monster, a creature's there (minors 1 to 6)",
-                string.Concat(new[] { 1, 2, 3, 4, 5, 6 }.Select(piMinor => UWSummonSpellRules.IsBuiltSecondGame(piMinor) ? "1" : "0")),
+                string.Concat(new[] { 1, 2, 3, 4, 5, 6 }.Select(piMinor => UWSummonSpellRulesUw2.IsBuilt(piMinor) ? "1" : "0")),
                 "111011");
 
             // UseRune (part E2): the player 4 to 19, a creature 0x40 to 0x13C; the flam and tym runes and nothing else.

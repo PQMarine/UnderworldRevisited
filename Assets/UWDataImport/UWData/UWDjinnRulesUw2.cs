@@ -38,7 +38,7 @@ namespace UWDataImport.UWData
 			if (pOObject == null || pOFile == null || piFloorTexture != MudTexture)
 				return false;
 
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOObject, pORecords, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			if (!UWObjectMechanics.TryDecodeSpell(pOObject, pORecords, false, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				|| !lbCastOnUse || liMajor != OilMajor || liEffect != OilEffect)
 				return false;
 

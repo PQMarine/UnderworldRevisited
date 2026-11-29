@@ -18,5 +18,42 @@ namespace UWDataImport.UWData
 		{
 			return true;
 		}
+
+		/// <summary>The move trigger alone.</summary>
+		public bool IsMoveTrigger(int piObjectId)
+		{
+			return piObjectId == UWObjectMechanics.MoveTriggerId;
+		}
+
+		public bool MaySetOff(UWObject pOTrigger, UWTrapRules.Setter peSetter)
+		{
+			return UWTrapRules.MaySetOff(pOTrigger, peSetter);
+		}
+
+		/// <summary>None: the first game's doors set off no trigger of their own.</summary>
+		public int DoorTriggerMode(bool pbOpening)
+		{
+			return -1;
+		}
+
+		/// <summary>None: a thing at rest is no arrival in the first game's rules.</summary>
+		public int RestingThingPlateMode => -1;
+
+		public bool FireTriggersOfDestroyed(UWObject pOSwitch, UWObject pOTrigger, IUWTrapHosts pIHosts)
+		{
+			return UWTrapRules.FireTraps(pOTrigger, pOSwitch, pIHosts.ThroughInteraction());
+		}
+
+		public bool FireTrapInTile(UWObject pOTrap, int piTileX, int piTileY, IUWTrapHost pIHost)
+		{
+			return UWTrapRules.FireTrapInTile(pOTrap, piTileX, piTileY, pIHost);
+		}
+
+		public int ChainTriggerIdMask => 0x1F0;
+
+		public bool IsTimerTrigger(int piObjectId)
+		{
+			return false;
+		}
 	}
 }

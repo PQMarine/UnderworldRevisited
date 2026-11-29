@@ -731,7 +731,7 @@ public sealed class UWHudPanel
         DataImport lOData = mOUi.mOUWData;
 
         return mOSheet.Bind(lOData != null ? lOData.Strings : null, lOData != null ? lOData.InitialPlayer : null,
-            mOUi.mCharacter != null ? mOUi.mCharacter.Vitals : null);
+            mOUi.mCharacter != null ? mOUi.mCharacter.Vitals : null, UWGameSession.Current.Game.Game);
     }
 
     /// <summary>The stats page picture: PANELS.GR 2.</summary>

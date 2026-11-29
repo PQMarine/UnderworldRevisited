@@ -1313,7 +1313,7 @@ public class UWModernRunePanel : UWModernDockedPanel
         // it follows the colour help in place (UWGrTextures). The second game's every pixel opaque, as its classic
         // page draws it (per user at the test of 197, 2026-11-23: the clear button's dark frame showed through).
         mOTabletTexture = UWGrTextures.Get(lOTextures, UWTexture.TextureTypes.PANELS, 1, leFilter,
-            fTablet().IsSecondGame ? UWGrTextures.ModeEnum.Opaque : UWGrTextures.ModeEnum.Colours);
+            fTablet().TabletOpaque ? UWGrTextures.ModeEnum.Opaque : UWGrTextures.ModeEnum.Colours);
 
         mORuneTextures = new Texture2D[mORunes.Length];
 

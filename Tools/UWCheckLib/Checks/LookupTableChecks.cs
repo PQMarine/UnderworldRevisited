@@ -36,13 +36,13 @@ namespace UnderworldRevisited.Tools
 
             fExpectTable("shade table", UWLookupTables.ShadeTable(pOData, false), 16 * 8, 0x041D66B6u);
             fExpectTable("shade table, diagonal stretch", UWLookupTables.ShadeTable(pOData, true), 16 * 8, 0x5985B459u);
-            fExpectTable("rotation table", UWLookupTables.RotationTable(), 256 * 60 * 4, 0xBB726572u);
+            fExpectTable("rotation table", UWLookupTables.RotationTable(pOData.GameData.Profile.Game), 256 * 60 * 4, 0xBB726572u);
             fExpectTable("XFER colours raw", UWLookupTables.XferColours(pOData, null), 256 * 6 * 4, 0x30CC0BFBu);
             fExpectTable("light table effect raw", UWLookupTables.LightTableEffect(pOData, null), 256 * 48 * 4, 0x576346F9u);
             fExpectTable("inverse lookup raw", UWLookupTables.InverseLookup(pOData, null), 64 * 64 * 64, 0xD9ECBE4Bu);
             fExpectTable("raw palettes", UWLookupTables.RawPalettes(pOData), 256 * 8 * 4, 0xB83F5EA4u);
-            fExpectTable("grime tint", UWLookupTables.GrimeTint(pOData.Palettes.GetPalette(0)), 256 * 4, 0xB53D1D93u);
-            fExpectTable("material lookup", UWLookupTables.MaterialLookup(), 256 * 4, 0xDB3AA241u);
+            fExpectTable("grime tint", UWLookupTables.GrimeTint(pOData.Palettes.GetPalette(0), pOData.GameData.Profile.Game), 256 * 4, 0xB53D1D93u);
+            fExpectTable("material lookup", UWLookupTables.MaterialLookup(pOData.GameData.Profile.Game), 256 * 4, 0xDB3AA241u);
         }
 
         private static void fCheckShownTables(DataImport pOData, string psFilter, UWColourFilter pOFilter, uint puColour,

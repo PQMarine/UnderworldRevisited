@@ -194,7 +194,7 @@ namespace UnderworldRevisited.Tools
 
                     UWText.UseLanguage(lsCode, lOTexts);
 
-                    List<UWGameTextPack.Finding> lOFindings = lOFixture.Validate(pOData.Strings, UWGrammar.For(lsCode),
+                    List<UWGameTextPack.Finding> lOFindings = lOFixture.Validate(pOData.Strings, UWGame.Uw1, UWGrammar.For(lsCode),
                         psId => lOTexts.Texts.TryGetValue(psId, out string lsText) ? lsText : null, UWText.PluralCode);
 
                     lOValid.Append(lsCode).Append(' ').Append(lOFindings.Count(pOFinding => pOFinding.IsError)).Append(" errors ")
@@ -205,8 +205,8 @@ namespace UnderworldRevisited.Tools
 
                 Check.Str("generic data: the fixtures validate (validate-tsv's reading)", lOValid.ToString(), "xg 0 errors 0 findings|xs 0 errors 0 findings|");
 
-                DataImport lOXg = new DataImport(pOData.DataPath, null, lsXgPack);
-                DataImport lOXs = new DataImport(pOData.DataPath, null, lsXsPack);
+                DataImport lOXg = new DataImport(pOData.DataPath, null, lsXgPack, UWGameProfiles.Uw1);
+                DataImport lOXs = new DataImport(pOData.DataPath, null, lsXsPack, UWGameProfiles.Uw1);
 
                 Check.Str("generic data: the packs' codes choose the generic grammar", UWGrammar.Of(lOXg).Code + "|" + UWGrammar.Of(lOXs).Code + "|"
                     + UWGrammar.Of(lOXg).GetType().Name, "xg|xs|UWGrammarGeneric");
@@ -219,7 +219,7 @@ namespace UnderworldRevisited.Tools
                     "Vu zei ka zirba frotta.|Vu zei 3 wumpos frotto.");
                 Check.Str("generic data xg: the creature, the lock, the anvil's fragment, worn equipment",
                     UWItemDescriptions.DescribeCreature(new UWNpc(0x41) { NPCwhoami = 0, NPCAttitude = 0 }, UWText.RawObjectName(lOXg, 0x41), lOXg) + "|"
-                    + UWItemMessages.IsLocked(lOXg, 1) + "|" + UWRepairRules.ResultMessage(lOXg, UWRepairRules.OutcomeEnum.Partially, 0) + "|"
+                    + UWItemMessages.IsLocked(lOXg, 1) + "|" + UWRepairRules.ResultMessage(lOXg, UWRepairRules.OutcomeEnum.Partially, 0, UWGame.Uw1) + "|"
                     + UWEquipmentWear.Message(lOXg, 1, false),
                     "Vu zei ko grumblo grummo.|La zirba es klausa.|Tu fikkasti lo wumpo a medi.|Tua zirba es rumpa.");
 

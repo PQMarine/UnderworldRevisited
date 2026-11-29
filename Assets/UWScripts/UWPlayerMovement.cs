@@ -297,7 +297,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         UWThingSpellWait.AddEasyStep();
 
         // The second game's step to its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter took it).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
                 UWVitalsUw2.Current.Vitals.ReportEasyMovementStep();
@@ -448,7 +448,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 
         // The second game's session moves the player without the first game's world around it (UW2 plan
         // phase 2 step 4): HasWorld stays false there for the systems that are the first game's play.
-        if (lOLoader == null || lOLoader.UWDataImporter == null || (!lOLoader.HasWorld && !UWGameStartUw2.IsRunning))
+        if (lOLoader == null || lOLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
             return Motion;
 
         UWMotionHost lOWorld = UWMotionHost.Ensure(lOLoader);
@@ -499,7 +499,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // the teleport trap answers 0x10 and stop_me holds him there (uw2 MOTION.C:535-538); new_player_pos then fades
         // out, moves him and fades in (UWEDIT.C:466) with no physics frame between. Ours ran on during the blink's fade,
         // the fall reached the floor and hurt. No step, no time gathered, until the blink has reached its black.
-        if (UWGameStartUw2.IsRunning && UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking)
+        if (UWGameRun.IsSecondGameWorld && UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking)
         {
             fStandStill();
 
@@ -664,7 +664,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
         return !(mController == null || IsInLiquid || fIsHovering() || !fIsOnGround()
-            || (lOLoader != null && !lOLoader.HasWorld && !UWGameStartUw2.IsRunning) || UWGameStartUw2.IsRunning);
+            || (!UWGameRun.IsWorldRunning) || UWGameRun.IsSecondGameWorld);
     }
 
     /// <summary>The character's values the frame reads: the abilities (a change re-applies the
@@ -696,21 +696,21 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
             pOMotion.LevelNumber = lOLoader.CurrentLevelIndex + 1;
 
         // The second game's session: the Swimming skill of the save it came from (UW2 plan phase 2 step 6).
-        UWPlayerFile lOWalker = UWGameStartUw2.IsRunning ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOPlayer = UWGameRun.IsSecondGameWorld ? UWGameSession.Current.PlayerFileUw2 : null;
 
         // Acrobat too (G0 of the 2026-11-06 sweep: it came from the idle UWCharacter, whose skills are 0).
-        if (lOWalker != null)
+        if (lOPlayer != null)
         {
-            pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOWalker, UWPlayerRecordUw2.SwimmingSkill);
-            pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOWalker, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
+            pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.SwimmingSkill);
+            pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
         }
         UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
         UWInventory lOInventory = UWScene.Inventory;
 
         // The second game's load comes from its record and its screen's inventory: the first game's stand idle.
-        if (lOWalker != null && lOData != null && UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null)
+        if (lOPlayer != null && lOData != null && UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null)
         {
-            pOMotion.MaxWeight = UWPlayerRecordUw2.MaxWeight(lOWalker);
+            pOMotion.MaxWeight = UWPlayerRecordUw2.MaxWeight(lOPlayer);
             pOMotion.CarriedWeight = Mathf.Max(0, UWGameScreenUw2.Current.Inventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
         }
         else if (lOData != null && lOData.InitialPlayer != null && lOInventory != null)
@@ -777,7 +777,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         // The second game's fall and wall hit through the world's player body (UWWorld.DamagePlayer to its vitals,
         // UWVitalsUw2), per user 2026-11-06: a running jump head-on into a wall hurt in the original, ours not -
         // since 2026-10-29 the value was only written to the log, from before the second game had vitals.
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             UWWorld lOWorld = UWScene.World;
 

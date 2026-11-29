@@ -685,9 +685,11 @@ public sealed class UWCinematicCamera : MonoBehaviour
 
     // ------------------------------------------------- File, game, line
 
+    /// <summary>The game a path belongs to: the running session's (cleanup plan 2 phase B step 3, 2026-11-28; until then
+    /// IsSecondGameWorld, which also asks whether a world runs - the question here is only which game).</summary>
     private static string fGame()
     {
-        return UWGameStartUw2.IsRunning ? "UW2" : "UW1";
+        return UWGameRun.IsSecondGame ? "UW2" : "UW1";
     }
 
     private void fLoad()
@@ -755,8 +757,8 @@ public sealed class UWCinematicCamera : MonoBehaviour
     {
         Debug.Log("[Cinematic] " + psLine);
 
-        // The second game's lines go to its own scroll (as the trap firings' do, UWTriggerSystem.fScrollUw2).
-        if (UWGameStartUw2.IsRunning)
+        // The second game's lines go to its own scroll (as the trap firings' do, UWSleepUw2.ScrollOf).
+        if (UWGameRun.IsSecondGameWorld)
         {
             UWGameScreenUw2.Say(psLine);
 

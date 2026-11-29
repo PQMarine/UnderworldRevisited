@@ -130,7 +130,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null || pOThing.ID != TelekinesisWandId || !pOThing.DoorDirection)
 				return false;
 
-			return UWEnchantSpellRulesUw2.TryDecode(pOThing, pORecords, out UWObject lOSpell, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			return UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject lOSpell, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				&& liMajor == -1 && liEffect == TelekinesisEffect;
 		}
 

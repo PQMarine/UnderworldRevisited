@@ -28,13 +28,18 @@ namespace UWDataImport.UWData
 			return fSum(pOItems, pOProperties, 0);
 		}
 
-		/// <summary>Weight of a single item including contents, in tenths of stones.</summary>
-		public static int GetItemTenthStones(UWObject pOItem, UWCommonObjectProperties pOProperties)
+		/// <summary>
+		/// Weight of a single item including contents, in tenths of stones - ItemWeight (inv/INVDATA.C), BOTH GAMES' (cleanup
+		/// plan 2 phase B step 11, cluster 11, 2026-11-29: the second game's plates weighed with a copy of their own,
+		/// UWTrapRulesUw2.ItemWeight, without the depth guard). pOMaster: the list a thing's chain lives in, walked when its
+		/// contents are not loaded yet (a thing lying in the world); null weighs only the loaded contents.
+		/// </summary>
+		public static int GetItemTenthStones(UWObject pOItem, UWCommonObjectProperties pOProperties, IList<UWObject> pOMaster = null)
 		{
 			if (pOItem == null || pOProperties == null)
 				return 0;
 
-			return fItem(pOItem, pOProperties, 0);
+			return fItem(pOItem, pOProperties, 0, pOMaster);
 		}
 
 		/// <summary>
@@ -70,7 +75,7 @@ namespace UWDataImport.UWData
 			return (piTenthStones / 10) + "." + (piTenthStones % 10);
 		}
 
-		private static int fSum(IEnumerable<UWObject> pOItems, UWCommonObjectProperties pOProperties, int piDepth)
+		private static int fSum(IEnumerable<UWObject> pOItems, UWCommonObjectProperties pOProperties, int piDepth, IList<UWObject> pOMaster = null)
 		{
 			if (pOItems == null || pOProperties == null || piDepth > MaximumDepth)
 				return 0;
@@ -80,13 +85,13 @@ namespace UWDataImport.UWData
 			foreach (UWObject lOItem in pOItems)
 			{
 				if (lOItem != null)
-					liTotal += fItem(lOItem, pOProperties, piDepth);
+					liTotal += fItem(lOItem, pOProperties, piDepth, pOMaster);
 			}
 
 			return liTotal;
 		}
 
-		private static int fItem(UWObject pOItem, UWCommonObjectProperties pOProperties, int piDepth)
+		private static int fItem(UWObject pOItem, UWCommonObjectProperties pOProperties, int piDepth, IList<UWObject> pOMaster)
 		{
 			UWCommonObjectProperties.Entry lOEntry;
 
@@ -99,7 +104,9 @@ namespace UWDataImport.UWData
 			int liTotal = liOwn * UWStackRules.Count(pOItem);
 
 			if (pOItem.Contents != null)
-				liTotal += fSum(pOItem.Contents, pOProperties, piDepth + 1);
+				liTotal += fSum(pOItem.Contents, pOProperties, piDepth + 1, pOMaster);
+			else if (pOMaster != null && !pOItem.HasQuantity && pOItem.Quantity > 0)
+				liTotal += fSum(UWObjectChain.Walk(pOItem, pOMaster, pOMaster.Count), pOProperties, piDepth + 1, pOMaster);
 
 			return liTotal;
 		}

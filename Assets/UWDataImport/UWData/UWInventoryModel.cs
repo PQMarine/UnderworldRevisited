@@ -1079,6 +1079,12 @@ namespace UWDataImport.UWData
 			if (pOFirst.ID != pOSecond.ID)
 				return false;
 
+			// A KIND THAT NEVER STACKS (IUWObjectVariant.NeverStacks: the second game's storage crystals, AddTogether
+			// inv/INVPANEL.C:705; fixed 2026-11-29 after a player's report - two crystals of Talorus's plot merged and
+			// averaged their codes, and the Bliy Skup Chamber refused them for good). The drop becomes a swap.
+			if (UWGameSession.Current != null && UWGameSession.Current.Game.Objects.NeverStacks(pOFirst.ID))
+				return false;
+
 			bool lbMissile = pOFirst.ID >= FirstMissileObjectId && pOFirst.ID <= LastMissileObjectId;
 
 			if (!lbMissile && !fQualitiesMatch(pOFirst.Quality, pOSecond.Quality))

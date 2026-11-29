@@ -70,7 +70,7 @@ public static class UWManual
         mbTried = false;
         miSelected = 0;
         mOFoundFor = lOGame;
-        mODocuments = UWGameDocuments.Find(fFolders(), lOGame == UWGameProfiles.Uw2 ? 2 : 1);
+        mODocuments = UWGameDocuments.Find(fFolders(), lOGame);
     }
 
     /// <summary>How many rendered pages are kept - a spread in the reading mode and the side

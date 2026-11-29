@@ -197,7 +197,7 @@ namespace UnderworldRevisited.Tools
                 lsSteps, "1/2:90/91 23/23:23/23 5/5:39/39 14/14:14/14 13/13:13/13 -1/-1:47/48 -1/-1:29/29");
 
             // The save's switches (word 0x302): written as 1 or 0 beside the detail bits, read back.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             int liDetail = lOFile.Record[UWPlayerRecordUw2.DetailByteOffset] >> UWPlayerRecordUw2.DetailShift;
             UWPlayerRecordUw2.WriteSoundAndMusic(lOFile, false, true);
             string lsSwitches = UWPlayerRecordUw2.SoundOn(lOFile) + " " + UWPlayerRecordUw2.MusicOn(lOFile) + " "

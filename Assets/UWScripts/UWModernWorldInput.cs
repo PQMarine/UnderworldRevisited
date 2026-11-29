@@ -116,7 +116,7 @@ public sealed class UWModernWorldInput
     {
         if (!UWPointer.HasMouse || Camera.main == null || !IsPointerFree() || mOInteraction.IsCombatModeActive
             || UWModernBags.IsMenuOpen || UWModernBags.IsSplitting || UWModernQuestion.IsBlocking
-            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing))
+            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsingOrTookClick))
         {
             mbWorldPress = false;
             return;

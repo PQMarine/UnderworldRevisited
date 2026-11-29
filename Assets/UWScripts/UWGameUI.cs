@@ -170,7 +170,6 @@ public class UWGameUI : MonoBehaviour
 
         PointerCursor.Load(mOUWData, TextureFilterMode);
 
-        PointerZones.ResetLastPositionToViewCentre();
 
         if (mCanvasRoot == null)
             fInstantiateCanvas();

@@ -16,10 +16,10 @@ namespace UnderworldRevisited.Tools
             Check.Group("UW2 the Void: the dream plant, go_void, punt_void, the locks; Killorn's countdown");
 
             // The dream plant: sleepbits 2 to 5 by the roll; not in the Void.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             UWVoidRulesUw2.EatDreamPlant(lOFile, 7);
             string lsPlant = UWVoidRulesUw2.SleepBits(lOFile) + " " + UWVoidRulesUw2.DreamIsVoid(lOFile);
-            UWPlayerFile lOInVoid = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOInVoid = UWPlayerRecordUw2.NewWithoutSave();
             UWVoidRulesUw2.SetInVoid(lOInVoid, true);
             lsPlant += " " + UWVoidRulesUw2.EatDreamPlant(lOInVoid, 7) + " " + UWVoidRulesUw2.SleepBits(lOInVoid);
 
@@ -30,7 +30,7 @@ namespace UnderworldRevisited.Tools
             string lsGo = UWPlayerRecordUw2.GetQuest(lOFile, 48) + " " + UWVoidRulesUw2.SleepBits(lOFile) + " " + UWPlayerRecordUw2.IsInVoid(lOFile) + " "
                 + UWVoidRulesUw2.DreamLevel(lOFile) + " " + UWVoidRulesUw2.DreamX(lOFile) + "/" + UWVoidRulesUw2.DreamY(lOFile) + " " + UWVoidRulesUw2.DreamHeadingByte(lOFile)
                 + " -> " + liX + "/" + liY;
-            UWPlayerFile lOOther = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOOther = UWPlayerRecordUw2.NewWithoutSave();
             UWVoidRulesUw2.GoVoid(lOOther, 1, 0, 0, 0, 0, 2, 1, 0, out int liX2, out int liY2);
             UWVoidRulesUw2.GoVoid(lOOther, 1, 0, 0, 0, 0, 3, 0, 1, out int liX3, out int liY3);
 
@@ -56,7 +56,7 @@ namespace UnderworldRevisited.Tools
 
             // Killorn's countdown: nothing without quest 50; with it a shake while the byte counts down (time frozen: shake
             // only); past 0 the crash - quest 54, XC_CHANGED, the byte 0xFF; then nothing.
-            UWPlayerFile lOKeep = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOKeep = UWPlayerRecordUw2.NewWithoutSave();
             string lsKeep = UWVoidRulesUw2.KillornCountdown(lOKeep, false).ToString();
             UWPlayerRecordUw2.SetQuest(lOKeep, UWLevelHacksUw2.KeepFallsQuest, 1);
             UWPlayerRecordUw2.SetQuest(lOKeep, UWVoidRulesUw2.CountdownQuest, 1);

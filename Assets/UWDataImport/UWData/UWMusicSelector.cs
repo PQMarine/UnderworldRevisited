@@ -37,7 +37,7 @@ namespace UWDataImport.UWData
 	/// piece ends, see Refresh: a requested theme plays again, otherwise a random level theme,
 	/// with the weapon drawn always Armed.
 	/// </summary>
-	public sealed class UWMusicSelector
+	public sealed class UWMusicSelector : UWMusicMachine
 	{
 		public const int IntroTheme = 1;
 
@@ -70,39 +70,25 @@ namespace UWDataImport.UWData
 
 		public const int LosingCombatTheme = 7;
 
-		/// <summary>0xA00 ticks of the PIT counter (256 Hz) after the last blow.</summary>
-		private const float CombatTimeout = 10f;
+		// The ten seconds after the last blow and the eight between two combat themes, the theme loaded and the one
+		// asked for, and both times are UWMusicMachine's since cleanup plan 2 phase B step 11 (cluster 6).
 
-		/// <summary>0x800 ticks between two combat themes.</summary>
-		private const float CombatChangeMinimum = 8f;
-
-		private readonly IUWMusicOutput mIOutput;
-
-		public int CurrentTheme { get; private set; }
-
-		public int NewTheme { get; private set; }
-
-		private float mfCombatTimer = -1000f;
-
-		private float mfLastCombatChange;
-
-		public UWMusicSelector(IUWMusicOutput pIOutput)
+		public UWMusicSelector(IUWMusicOutput pIOutput) : base(pIOutput)
 		{
-			mIOutput = pIOutput;
 		}
 
 		/// <summary>At the start of a scene. If a piece from the previous one is still playing - the sound
 		/// survives the restart -, it stays, theme included.</summary>
 		public void Reset()
 		{
-			if (mIOutput == null || !mIOutput.IsPlaying)
+			if (Output == null || !Output.IsPlaying)
 			{
 				CurrentTheme = 0;
 				NewTheme = 0;
 			}
 
-			mfCombatTimer = -1000f;
-			mfLastCombatChange = 0f;
+			LastCombat = -1000f;
+			ThemeChanged = 0f;
 		}
 
 		/// <summary>Request a theme (ChangeThemeMusic_seg014_15BA: it only stores the number). A
@@ -166,7 +152,7 @@ namespace UWDataImport.UWData
 		/// <summary>A blow has been struck - the combat theme keeps playing.</summary>
 		public void MarkCombat(float pfNow)
 		{
-			mfCombatTimer = pfNow;
+			LastCombat = pfNow;
 		}
 
 		/// <summary>The player was hit: if still doing well, the undecided combat theme,
@@ -229,107 +215,55 @@ namespace UWDataImport.UWData
 			return piTheme >= FirstCombatTheme && piTheme <= LastCombatTheme;
 		}
 
-		/// <summary>Every frame: reconcile the request with what is playing (reference: RefreshMusic).</summary>
+		/// <summary>Every frame: change_music_maybe (UWMusicMachine), on the 3D view while OnGameView (reference: RefreshMusic;
+		/// the machine both games share since cleanup plan 2 phase B step 11).</summary>
 		/// <param name="pfNow">The time in seconds - the host's clock.</param>
 		public void Refresh(bool pbWeaponDrawn, float pfNow)
 		{
-			if (mIOutput == null || !mIOutput.IsReady)
-				return;
-
-			bool lbPlaying = mIOutput.IsPlaying;
-
-			if ((CurrentTheme == FanfareTheme || CurrentTheme == FleeingTheme) && lbPlaying)
-				return;
-
-			if (fIsCombat(CurrentTheme) && pfNow > mfCombatTimer + CombatTimeout)
-			{
-				if (pbWeaponDrawn)
-					NewTheme = ArmedTheme;
-				else
-					PickLevelTheme();
-			}
-
-			// A PIECE HAS ENDED (RefreshMusic_seg014_160D from label 1746, read 2026-10-02; per user:
-			// after the victory fanfare with combat mode ended no level theme came). Nothing
-			// requested: a random level theme; a request that equals the piece just ended stays and
-			// plays again. With the weapon drawn it is Armed either way. The change timer is cleared.
-			// Until then ours went silent after every theme but level, combat and Armed (taken from
-			// the reference) - after the fanfare only a sheathing's level theme request had filled
-			// the gap. ON THE 3D VIEW (scrmode 1) a walking theme or one that does not repeat (music_repeats) picks a new
-			// walking theme even over a request (uw1 sound/SOUND.C:977-981; cleanup plan 2, K26, 2026-11-28 - "not built"
-			// until then, so a request for the walking theme that had just ended played it again).
-			if (NewTheme == 0 || NewTheme == CurrentTheme)
-			{
-				if (lbPlaying)
-					return;
-
-				if (NewTheme == 0 || (OnGameView && (fIsLevel(CurrentTheme) || !fRepeats(CurrentTheme))))
-					PickLevelTheme();
-				else if (NewTheme == IntroTheme && CurrentTheme == IntroTheme)
-					NewTheme = IntroFollowTheme;
-
-				if (pbWeaponDrawn)
-					NewTheme = ArmedTheme;
-
-				fLoadAgain(NewTheme);
-				mfLastCombatChange = 0f;
-
-				return;
-			}
-
-			if (fIsCombat(CurrentTheme) && fIsCombat(NewTheme))
-			{
-				if (pfNow <= mfLastCombatChange + CombatChangeMinimum)
-					NewTheme = CurrentTheme;
-				else
-				{
-					mfLastCombatChange = pfNow;
-					fLoad(NewTheme, lbPlaying);
-				}
-			}
-			else
-			{
-				fLoad(NewTheme, lbPlaying);
-			}
-
-			if (fIsCombat(NewTheme))
-				mfLastCombatChange = pfNow;
+			ChangeMusicMaybe(pbWeaponDrawn, OnGameView, 0, pfNow);
 		}
 
-		/// <summary>The piece that ended - or another - from its start (LoadXMIFILE).</summary>
-		private void fLoadAgain(int piTheme)
+		/// <summary>The fanfare and Fleeing play to their end (uw1 SOUND.C change_music_maybe: MUSIC_VICTORY or 0x0B).</summary>
+		protected override bool HoldsWhilePlaying(int piTheme)
 		{
-			CurrentTheme = piTheme;
-			NewTheme = 0;
+			return piTheme == FanfareTheme || piTheme == FleeingTheme;
+		}
 
-			if (piTheme <= 0)
-				mIOutput.Stop();
-			else
-				mIOutput.Play(piTheme);
+		protected override bool IsCombatTheme(int piTheme)
+		{
+			return fIsCombat(piTheme);
+		}
+
+		protected override int ArmedThemeId => ArmedTheme;
+
+		protected override void PickWalking(int piLevel)
+		{
+			PickLevelTheme();
 		}
 
 		/// <summary>
-		/// Loads a theme. The same theme again only if nothing is playing any more - the
-		/// reference leaves it in that case, which would mean silence where the original repeats.
+		/// A PIECE HAS ENDED with nothing new asked (RefreshMusic_seg014_160D from label 1746, read 2026-10-02; per user:
+		/// after the victory fanfare with combat mode ended no level theme came): nothing requested - a random level theme;
+		/// a request that equals the piece just ended stays and plays again. With the weapon drawn it is Armed either way.
+		/// The change timer is cleared. Until then ours went silent after every theme but level, combat and Armed (taken
+		/// from the reference) - after the fanfare only a sheathing's level theme request had filled the gap. ON THE 3D VIEW
+		/// (scrmode 1) a walking theme or one that does not repeat (music_repeats) picks a new walking theme even over a
+		/// request (uw1 sound/SOUND.C:977-981; cleanup plan 2, K26, 2026-11-28 - "not built" until then, so a request for
+		/// the walking theme that had just ended played it again). The Introduction asked for again is followed by its
+		/// follow theme (loop_music_maybe).
 		/// </summary>
-		private void fLoad(int piTheme, bool pbPlaying)
+		protected override void OnPieceOver(bool pbDrawn, bool pbGameScreen, int piLevel, float pfNow)
 		{
-			if (CurrentTheme == piTheme && (pbPlaying || piTheme == 0))
-			{
-				NewTheme = 0;
-				return;
-			}
+			if (NewTheme == 0 || (pbGameScreen && (fIsLevel(CurrentTheme) || !fRepeats(CurrentTheme))))
+				PickLevelTheme();
+			else if (NewTheme == IntroTheme && CurrentTheme == IntroTheme)
+				NewTheme = IntroFollowTheme;
 
-			CurrentTheme = piTheme;
-			NewTheme = 0;
+			if (pbDrawn)
+				NewTheme = ArmedTheme;
 
-			if (piTheme <= 0)
-			{
-				mIOutput.Stop();
-				return;
-			}
-
-			mIOutput.Play(piTheme);
+			Load(NewTheme);
+			ThemeChanged = 0f;
 		}
 
 		/// <summary>The file name part of a theme: "AW" plus the number in octal (8 becomes 10).</summary>

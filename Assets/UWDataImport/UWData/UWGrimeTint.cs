@@ -50,9 +50,9 @@ namespace UWDataImport.Presentation
 			}
 		}
 
-		/// <summary>The table for one tone: index to the grimy index (None: every index itself).
-		/// </summary>
-		public static byte[] Build(UWPalette pOPalette, ToneEnum peTone)
+		/// <summary>The table for one tone: index to the grimy index (None: every index itself); the rotating banks of the
+		/// game peGame keep their index.</summary>
+		public static byte[] Build(UWPalette pOPalette, UWGame peGame, ToneEnum peTone)
 		{
 			byte[] lyTable = new byte[PaletteSize];
 
@@ -66,7 +66,7 @@ namespace UWDataImport.Presentation
 
 			for (int liIndex = 1; liIndex <= LastCandidate; liIndex++)
 			{
-				if (UWPaletteRotation.IsRotatingIndex(liIndex))
+				if (UWPaletteRotation.IsRotatingIndex(peGame, liIndex))
 					continue;
 
 				UWColor32 lOColour = pOPalette.GetUWColor(liIndex);
@@ -74,7 +74,7 @@ namespace UWDataImport.Presentation
 				float lfG = lOColour.G + ((liToneG - lOColour.G) * Mix);
 				float lfB = lOColour.B + ((liToneB - lOColour.B) * Mix);
 
-				lyTable[liIndex] = (byte)fNearest(pOPalette, lfR, lfG, lfB, liIndex);
+				lyTable[liIndex] = (byte)fNearest(pOPalette, peGame, lfR, lfG, lfB, liIndex);
 			}
 
 			return lyTable;
@@ -82,14 +82,14 @@ namespace UWDataImport.Presentation
 
 		/// <summary>The candidate colour nearest to the given one, weighted as the eye weighs
 		/// the channels; piFallback when none is nearer than it.</summary>
-		private static int fNearest(UWPalette pOPalette, float pfR, float pfG, float pfB, int piFallback)
+		private static int fNearest(UWPalette pOPalette, UWGame peGame, float pfR, float pfG, float pfB, int piFallback)
 		{
 			int liBest = piFallback;
 			float lfBest = float.MaxValue;
 
 			for (int liAt = 1; liAt <= LastCandidate; liAt++)
 			{
-				if (UWPaletteRotation.IsRotatingIndex(liAt))
+				if (UWPaletteRotation.IsRotatingIndex(peGame, liAt))
 					continue;
 
 				UWColor32 lOColour = pOPalette.GetUWColor(liAt);

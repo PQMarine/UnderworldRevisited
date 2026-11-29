@@ -16,7 +16,7 @@ namespace UnderworldRevisited.Tools
         {
             Check.Group("UW2 level hacks: do_level_hacks, prison_alarm_check, Killorn's crash, remove_TK_wand, genocide(0xFF)");
 
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             string lsLevels = string.Join(" ", new[] { 9, 10, 17, 1 }.Select(UWLevelHacksUw2.ChecksPrisonAlarm)) + " | "
                 + string.Join(" ", new[] { 9, 10, 18 }.Select(UWLevelHacksUw2.FiresPrisonTriggers)) + " | "
                 + string.Join(" ", new[] { 19, 43, 20, 35 }.Select(UWLevelHacksUw2.TakesTelekinesisWand)) + " | "
@@ -48,7 +48,7 @@ namespace UnderworldRevisited.Tools
             // XC_CHANGED twice; with quest 60 set nothing more.
             UWLevel lOPrison = lOImport.Levels[9];
             List<UWNpc> lOGoblins = UWScheduleRulesUw2.Select(lOPrison, UWScheduleRulesUw2.ByRace | (UWLevelHacksUw2.GoblinRace << 8), lOProps);
-            UWPlayerFile lOAlarm = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOAlarm = UWPlayerRecordUw2.NewWithoutSave();
             int liCalm = UWLevelHacksUw2.PrisonAlarmCheck(lOPrison, lOProps, lOAlarm);
             lOGoblins.Take(2).ToList().ForEach(g => new UWCritterRecord(g).Attitude = 0);
             int liHostile = UWLevelHacksUw2.PrisonAlarmCheck(lOPrison, lOProps, lOAlarm);

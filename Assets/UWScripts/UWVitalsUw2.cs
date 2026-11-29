@@ -404,7 +404,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
         // damage_critter on the player by someone (a creature's blow, a miss's 0 included, or a missile, his own too):
         // the danger or combat theme - not when it killed him (crit_die returns first, AI.C:1505).
         if (pORequest.TellsMusic && !pOOutcome.Died)
-            UWAudioService.Uw2PlayerDamaged(mOVitals.CurrentHP, mOVitals.MaxHP);
+            UWAudioService.MusicUw2?.PlayerDamaged(mOVitals.CurrentHP, mOVitals.MaxHP, false);
 
         if (!pOOutcome.Landed || pORequest.FlashColour == UWDamageRequest.NoFlash)
             return;
@@ -418,7 +418,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
     /// <summary>player_killed_a: the victory theme for every creature the player kills, reward or not.</summary>
     private void fOnKill(bool pbRewarded)
     {
-        UWAudioService.Uw2Request(UWMusicSelectorUw2.VictoryTheme);
+        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.VictoryTheme);
     }
 
     /// <summary>Killorn's countdown (UWVoidRulesUw2.KillornCountdown): the shake each check, at the end the crash, the

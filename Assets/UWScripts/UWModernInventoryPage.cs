@@ -191,8 +191,8 @@ public class UWModernInventoryPage : IUWModernPart
         mOGeometry = UWPaperdollGeometry.Of(lOTextures);
 
         UWPaperdollGeometry lOAt = mOGeometry;
-        UWGrTextures.ModeEnum leOpaque = lOAt.IsSecondGame ? UWGrTextures.ModeEnum.Opaque : UWGrTextures.ModeEnum.Picture;
-        UWGrTextures.ModeEnum leArrows = lOAt.IsSecondGame ? UWGrTextures.ModeEnum.ZeroClear : UWGrTextures.ModeEnum.Picture;
+        UWGrTextures.ModeEnum leOpaque = lOAt.PicturesOpaque ? UWGrTextures.ModeEnum.Opaque : UWGrTextures.ModeEnum.Picture;
+        UWGrTextures.ModeEnum leArrows = lOAt.PicturesOpaque ? UWGrTextures.ModeEnum.ZeroClear : UWGrTextures.ModeEnum.Picture;
 
         mOPageTexture = UWGrTextures.Get(lOTextures, UWTexture.TextureTypes.PANELS, 0, UWModernUi.Filter, leOpaque);
         mOContainerBackTexture = UWGrTextures.Get(lOTextures, UWTexture.TextureTypes.INV, lOAt.BagBackPicture, UWModernUi.Filter, leOpaque);

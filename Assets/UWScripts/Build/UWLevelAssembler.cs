@@ -52,28 +52,38 @@ namespace UnderworldRevisited.Build
 
             for (int i = 0; i < pOChunks.Length; i++)
             {
-                UWChunkGeometry lOChunk = pOChunks[i];
-
-                if (lOChunk.IsEmpty)
-                    continue;
-
-                string lsChunkName = string.Format("Chunk {0}_{1}", lOChunk.ChunkX, lOChunk.ChunkZ);
-
-                GameObject lOObject = new GameObject(lsChunkName);
-                lOObject.transform.SetParent(lORoot.transform, false);
-
-                Mesh lOMesh = lOChunk.CreateMesh(lsChunkName);
-
-                lOObject.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-                lOObject.AddComponent<MeshRenderer>().sharedMaterial = pOMaterial;
-
-                if (pbAddColliders)
-                    lOObject.AddComponent<MeshCollider>().sharedMesh = lOMesh;
-
-                lOObject.AddComponent<UWLevelChunk>().Initialise(piLevelIndex, lOChunk.TriangleToTile.ToArray());
+                if (!pOChunks[i].IsEmpty)
+                    CreateChunk(pOChunks[i], lORoot.transform, pOMaterial, piLevelIndex, pbAddColliders);
             }
 
             return lORoot;
+        }
+
+        /// <summary>The name of a chunk's object under the level's "Geometry".</summary>
+        public static string ChunkName(int piChunkX, int piChunkZ)
+        {
+            return string.Format("Chunk {0}_{1}", piChunkX, piChunkZ);
+        }
+
+        /// <summary>One chunk's object: its mesh, material, collider and triangle-to-tile table.</summary>
+        public static GameObject CreateChunk(UWChunkGeometry pOChunk, Transform pOParent, Material pOMaterial, int piLevelIndex, bool pbAddColliders)
+        {
+            string lsChunkName = ChunkName(pOChunk.ChunkX, pOChunk.ChunkZ);
+
+            GameObject lOObject = new GameObject(lsChunkName);
+            lOObject.transform.SetParent(pOParent, false);
+
+            Mesh lOMesh = pOChunk.CreateMesh(lsChunkName);
+
+            lOObject.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+            lOObject.AddComponent<MeshRenderer>().sharedMaterial = pOMaterial;
+
+            if (pbAddColliders)
+                lOObject.AddComponent<MeshCollider>().sharedMesh = lOMesh;
+
+            lOObject.AddComponent<UWLevelChunk>().Initialise(piLevelIndex, pOChunk.TriangleToTile.ToArray());
+
+            return lOObject;
         }
 
         /// <summary>Sums triangles over all chunks, for log output.</summary>

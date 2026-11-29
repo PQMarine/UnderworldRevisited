@@ -338,7 +338,8 @@ public sealed class UWPaletteEffects
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
         if (mOGrimeTintTable == null && lOLoader != null && lOLoader.UWDataImporter != null && lOLoader.UWDataImporter.Palettes != null)
-            mOGrimeTintTable = UWTextureFactory.GrimeTintTable(lOLoader.UWDataImporter.Palettes.GetPalette(0));
+            mOGrimeTintTable = UWTextureFactory.GrimeTintTable(lOLoader.UWDataImporter.Palettes.GetPalette(0),
+                lOLoader.UWDataImporter.GameData.Profile.Game);
 
         if (mOGrimeTintTable != null)
             UWShaderGlobals.SetTexture(UWShaderIds.GrimeTintTable, mOGrimeTintTable);

@@ -46,7 +46,7 @@ namespace UnderworldRevisited.Tools
 
                 try
                 {
-                    lOData = new DataImport(pOContext.DataPath, lsSave);
+                    lOData = new DataImport(pOContext.DataPath, lsSave, null, UWGameProfiles.Uw1);
                 }
                 catch (Exception lOException)
                 {

@@ -12,25 +12,26 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public static class UWPlayerRecordUw2
 	{
-		public const int SkillsOffset = 0x21;
+		public const int SkillsOffset = UWPlayerRecordLayout.Skills;
 
 		public const int SwimmingSkill = 19;
 
 		/// <summary>The first game's named skills (UWPlayerData.Skill) count from the third.</summary>
 		public const int NamedSkillsFrom = 2;
 
-		public const int PositionXOffset = 0x54;
+		public const int PositionXOffset = UWPlayerRecordLayout.PositionX;
 
-		public const int PositionYOffset = 0x56;
+		public const int PositionYOffset = UWPlayerRecordLayout.PositionY;
 
-		public const int ZPositionOffset = 0x58;
+		public const int ZPositionOffset = UWPlayerRecordLayout.ZPosition;
 
-		public const int HeadingOffset = 0x5A;
+		public const int HeadingOffset = UWPlayerRecordLayout.Heading;
 
-		public const int LevelOffset = 0x5C;
+		public const int LevelOffset = UWPlayerRecordLayout.Level;
 
-		/// <summary>The name a session begun without a save is written with.</summary>
-		public const string WalkerName = "Avatar";
+		/// <summary>The name a session begun without a save is written with (WalkerName until cleanup plan 2 phase B step
+		/// 10, from the walk through the levels before the game).</summary>
+		public const string NoSaveName = "Avatar";
 
 		public static int PositionX(UWPlayerFile pOFile) => UWBinary.ReadU16(pOFile.Record, PositionXOffset);
 
@@ -50,29 +51,29 @@ namespace UWDataImport.UWData
 		/// <summary>The attributes, then vitality, mana and their maxima, the level, the weight carried and
 		/// the most, the experience in tenths, the skill points (struct Player 0x1E to 0x52, as the first
 		/// game's).</summary>
-		public const int StrengthOffset = 0x1E;
+		public const int StrengthOffset = UWPlayerRecordLayout.Strength;
 
-		public const int DexterityOffset = 0x1F;
+		public const int DexterityOffset = UWPlayerRecordLayout.Dexterity;
 
-		public const int IntelligenceOffset = 0x20;
+		public const int IntelligenceOffset = UWPlayerRecordLayout.Intelligence;
 
-		public const int VitalityOffset = 0x35;
+		public const int VitalityOffset = UWPlayerRecordLayout.Vitality;
 
-		public const int MaxVitalityOffset = 0x36;
+		public const int MaxVitalityOffset = UWPlayerRecordLayout.MaxVitality;
 
-		public const int ManaOffset = 0x37;
+		public const int ManaOffset = UWPlayerRecordLayout.Mana;
 
-		public const int MaxManaOffset = 0x38;
+		public const int MaxManaOffset = UWPlayerRecordLayout.MaxMana;
 
-		public const int CharacterLevelOffset = 0x3D;
+		public const int CharacterLevelOffset = UWPlayerRecordLayout.CharacterLevel;
 
-		public const int WeightOffset = 0x4A;
+		public const int WeightOffset = UWPlayerRecordLayout.Weight;
 
-		public const int MaxWeightOffset = 0x4C;
+		public const int MaxWeightOffset = UWPlayerRecordLayout.MaxWeight;
 
-		public const int ExperienceOffset = 0x4E;
+		public const int ExperienceOffset = UWPlayerRecordLayout.Experience;
 
-		public const int SkillPointsOffset = 0x52;
+		public const int SkillPointsOffset = UWPlayerRecordLayout.SkillPoints;
 
 		/// <summary>The word of drawn (bit 0) and poison (bits 1-4).</summary>
 		public const int StateWordOffset = 0x60;
@@ -120,11 +121,11 @@ namespace UWDataImport.UWData
 		/// three runes (0x18 none) and the active spells (three words; their count in bits 5-8 of the word
 		/// at 0x60), as the first game's record holds them; the shelf's count is bits 1-2 of the word at 0x61
 		/// (UE include/player.h:20, combat/RUNES.C add_rune).</summary>
-		public const int RuneBagOffset = 0x44;
+		public const int RuneBagOffset = UWPlayerRecordLayout.RuneBag;
 
-		public const int ShelfOffset = 0x47;
+		public const int ShelfOffset = UWPlayerRecordLayout.Shelf;
 
-		public const int ActiveSpellsOffset = 0x3E;
+		public const int ActiveSpellsOffset = UWPlayerRecordLayout.ActiveSpells;
 
 		public const int RuneCount = 0x18;
 
@@ -349,21 +350,12 @@ namespace UWDataImport.UWData
 			if (pOFile == null || pOFile.Workspace == null || pOFile.Workspace.Length < PlayerHomeOffset + 2)
 				return;
 
-			int liZ = System.Math.Max(0, System.Math.Min(0x7F, (piZPosition & 0xFFFF) >> 3));
-			int liHeading = ((piHeading & 0xFFFF) >> 13) & 7;
-			int liFineX = (piPositionX & 0xFF) >> 5;
-			int liFineY = (piPositionY & 0xFF) >> 5;
-
-			UWBinary.Write16(pOFile.Workspace, PlayerPosOffset, liZ | (liHeading << 7) | (liFineY << 10) | (liFineX << 13));
-
-			int liHome = UWBinary.ReadU16(pOFile.Workspace, PlayerHomeOffset);
-
-			UWBinary.Write16(pOFile.Workspace, PlayerHomeOffset, (liHome & 0xF)
-				| (((piPositionY >> 8) & 0x3F) << 4) | (((piPositionX >> 8) & 0x3F) << 10));
+			// The player object starts the workspace (its word 2 and tile word at PlayerPosOffset, PlayerHomeOffset).
+			UWPlayerRecordLayout.WritePlayerObjectPlace(pOFile.Workspace, 0, piPositionX, piPositionY, piZPosition, piHeading);
 		}
 
 		/// <summary>
-		/// A record for a session begun without a save: the name (WalkerName), its key, everything else zero,
+		/// A record for a session begun without a save: the name (NoSaveName), its key, everything else zero,
 		/// no saved objects - enough for the session to come back to, NOT a character the original could play
 		/// (no vitality, no skills; it would come in dead).
 		/// </summary>
@@ -375,12 +367,12 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public const int NewWorkspaceSize = UWPlayerFile.WorkspaceHeaderSize + UWPlayerFile.SavedObjectSize;
 
-		public static UWPlayerFile NewWalker()
+		public static UWPlayerFile NewWithoutSave()
 		{
 			byte[] lyRecord = new byte[UWPlayerFile.Uw2RecordSize];
 
-			for (int liAt = 0; liAt < WalkerName.Length; liAt++)
-				lyRecord[liAt] = (byte)WalkerName[liAt];
+			for (int liAt = 0; liAt < NoSaveName.Length; liAt++)
+				lyRecord[liAt] = (byte)NoSaveName[liAt];
 
 			lyRecord[AutomapByteOffset] = AutomapBit;
 			lyRecord[MapScrapOffset] = NewMapScrap;
@@ -772,13 +764,13 @@ namespace UWDataImport.UWData
 
 		public const int PlayerWhoamiOffset = 0x1A;
 
-		public const int PlayerPosOffset = 2;
+		public const int PlayerPosOffset = UWPlayerRecordLayout.PlayerObjectPlace;
 
 		public const int PlayerFine = 3;
 
 		public const int PlayerSequenceOffset = 0x15;
 
-		public const int PlayerHomeOffset = 0x16;
+		public const int PlayerHomeOffset = UWPlayerRecordLayout.PlayerObjectTile;
 
 		/// <summary>
 		/// THE NEW CHARACTER'S PLAYER.DAT (CHARGEN.C create_player): the record as init_char(1) blanks it and
@@ -802,14 +794,8 @@ namespace UWDataImport.UWData
 		public static UWPlayerFile NewCharacter(UWPlayerData.NewCharacter pOCharacter)
 		{
 			byte[] lyRecord = new byte[UWPlayerFile.Uw2RecordSize];
-			string lsName = pOCharacter.Name ?? string.Empty;
 
-			for (int liAt = 0; liAt < UWPlayerData.MaxNameLength && liAt < lsName.Length; liAt++)
-			{
-				char lcChar = lsName[liAt];
-
-				lyRecord[liAt] = (byte)(UWTextLine.IsStorable(lcChar) ? lcChar : '_');
-			}
+			UWPlayerRecordLayout.WriteName(lyRecord, pOCharacter.Name, UWPlayerData.MaxNameLength);
 
 			lyRecord[StrengthOffset] = (byte)pOCharacter.Strength;
 			lyRecord[DexterityOffset] = (byte)pOCharacter.Dexterity;

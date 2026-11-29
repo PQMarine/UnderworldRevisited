@@ -52,8 +52,9 @@ public interface IUWModernWorld
     /// <summary>The game's look at a thing in the world.</summary>
     void LookAt(UWEntityInfo pOTarget);
 
-    /// <summary>The whole thing onto the pointer. True when it was taken.</summary>
-    bool TakeToPointer(UWEntityInfo pOTarget);
+    /// <summary>The thing onto the pointer, the whole or piCount of a stack (the world menu's Split, 2026-11-29); the
+    /// take's rules (reach, weight) as for the whole. True when something was taken.</summary>
+    bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack);
 
     // ------------------------------------------------- The map, the compass, the character's doings
 

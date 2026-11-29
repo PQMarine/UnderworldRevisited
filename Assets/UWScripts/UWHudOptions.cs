@@ -66,10 +66,12 @@ public sealed class UWHudOptions
     /// </summary>
     internal int miSaveSlotTyping;
 
-    private string msSaveTypedName = string.Empty;
-
     /// <summary>The original cuts off anything longer.</summary>
     private const int SaveNameMaxLength = 30;
+
+    /// <summary>The name typed (UWSaveNameLine, the second game's classic options' too; this game's takes a
+    /// backslash).</summary>
+    private readonly UWSaveNameLine mOSaveName = new UWSaveNameLine(SaveNameMaxLength, false);
 
     /// <summary>
     /// The save screen: heading, the four slots, cancel - the same layout as
@@ -94,10 +96,6 @@ public sealed class UWHudOptions
     private void fBeginSaveName(int piSlot)
     {
         miSaveSlotTyping = piSlot;
-        msSaveTypedName = UWSaveFlow.SlotName(piSlot);
-
-        if (msSaveTypedName.Length > SaveNameMaxLength)
-            msSaveTypedName = msSaveTypedName.Substring(0, SaveNameMaxLength);
 
         // The character must not start walking while typing - the same lock as for the
         // input line of the debug console.
@@ -111,7 +109,7 @@ public sealed class UWHudOptions
         // text cursor of the quantity input. The pointer is hidden meanwhile.
         // The preset name is selected as a whole: the first typed character replaces
         // it, Backspace by contrast edits it (reference: SaveDescriptionPrompt).
-        mbSaveNameFresh = true;
+        mOSaveName.Begin(UWSaveFlow.SlotName(piSlot));
 
         if (mOUi.mOInteraction != null)
         {
@@ -123,8 +121,6 @@ public sealed class UWHudOptions
 
         fRefreshSaveNamePrompt();
     }
-
-    private bool mbSaveNameFresh;
 
     /// <summary>The name's typing (UWTextEntry since 2026-10-19: the text events, the keys where
     /// none arrive, one filter).</summary>
@@ -153,21 +149,33 @@ public sealed class UWHudOptions
         UWPointer.IsShown = true;
     }
 
+    // ------------------------------------------------- For the smoke run (UWSmokeRun, 2026-11-29)
+
+    /// <summary>The name's entry begun for a slot, a character typed, the line, and Escape's abort - nothing saved.</summary>
+    internal void BeginSaveName(int piSlot)
+    {
+        fBeginSaveName(piSlot);
+    }
+
+    internal void TypeSaveName(char pcChar)
+    {
+        fOnSaveNameTextInput(pcChar);
+    }
+
+    internal string SaveNameText => mOSaveName.Text;
+
+    internal bool IsTypingSaveName => miSaveSlotTyping != 0;
+
+    internal void AbortSaveName()
+    {
+        fEndSaveName();
+        fFinishSave(null, true);
+    }
+
     private void fOnSaveNameTextInput(char pcChar)
     {
-        if (miSaveSlotTyping == 0)
+        if (miSaveSlotTyping == 0 || !mOSaveName.Type(pcChar))
             return;
-
-        if (mbSaveNameFresh)
-        {
-            msSaveTypedName = string.Empty;
-            mbSaveNameFresh = false;
-        }
-
-        if (msSaveTypedName.Length >= SaveNameMaxLength)
-            return;
-
-        msSaveTypedName += pcChar;
 
         fRefreshSaveNamePrompt();
     }
@@ -177,7 +185,7 @@ public sealed class UWHudOptions
     private void fRefreshSaveNamePrompt()
     {
         if (mOUi.mOInteraction != null)
-            mOUi.mOInteraction.SetPromptMessage(">" + msSaveTypedName);
+            mOUi.mOInteraction.SetPromptMessage(">" + mOSaveName.Text);
     }
 
     /// <summary>
@@ -225,11 +233,7 @@ public sealed class UWHudOptions
 
         if (UWTextEntry.BackspacePressed)
         {
-            mbSaveNameFresh = false;
-
-            if (msSaveTypedName.Length > 0)
-                msSaveTypedName = msSaveTypedName.Substring(0, msSaveTypedName.Length - 1);
-
+            mOSaveName.Backspace();
             fRefreshSaveNamePrompt();
 
             return true;
@@ -253,7 +257,7 @@ public sealed class UWHudOptions
     private void fConfirmSaveName()
     {
         int liSlot = miSaveSlotTyping;
-        string lsName = msSaveTypedName;
+        string lsName = mOSaveName.Text;
 
         fEndSaveName();
         fFinishSave(UWSaveFlow.Write(liSlot, lsName), false);

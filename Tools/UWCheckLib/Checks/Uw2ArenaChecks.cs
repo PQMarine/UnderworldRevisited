@@ -24,7 +24,7 @@ namespace UnderworldRevisited.Tools
                 lsIn, "False True False True False False True True");
 
             // do_teleport's test: the same quarter, another quarter, another level, out of the arena, not in the pits.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             string lsNotInPits = UWArenaRulesUw2.TeleportRuns(lOFile, 2, 1, 31, 31, 34, 34).ToString();
             lOFile.Record[UWPlayerRecordUw2.PitsByteOffset] |= UWPlayerRecordUw2.PitsBit;
             string lsRuns = UWArenaRulesUw2.TeleportRuns(lOFile, 1, 1, 36, 36, 34, 34) + " " + UWArenaRulesUw2.TeleportRuns(lOFile, 1, 1, 24, 36, 34, 34) + " "
@@ -34,7 +34,7 @@ namespace UnderworldRevisited.Tools
                 "False True True True | False");
 
             // babl_hack 2: three towards corner 0; five towards corner 2 with the second place failing.
-            UWPlayerFile lOFight = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFight = UWPlayerRecordUw2.NewWithoutSave();
             List<string> lOPlaced = new List<string>();
             int liNext = 10;
             UWArenaRulesUw2.InArenaOnArrival = false;
@@ -45,7 +45,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("babl_hack 2 (power 1, corner 0, three): placed, the spots, pit_fighters 0-4, the debt, in the arena on arrival",
                 lsThree, "3 35/35,35/36,36/35 | 12,11,10,0,0,0 debt 12 True");
 
-            UWPlayerFile lOFive = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFive = UWPlayerRecordUw2.NewWithoutSave();
             List<string> lOFiveSpots = new List<string>();
             int liCall = 0;
             int liFive = UWArenaRulesUw2.SetUpFight(lOFive, 2, 2, 5, (p, x, y) => { lOFiveSpots.Add(p + "@" + x + "/" + y); liCall++; return liCall == 2 ? 0 : 20 + liCall; });
@@ -95,7 +95,7 @@ namespace UnderworldRevisited.Tools
                 "102 40/41 True True 0 5/1 True");
 
             // arena_player_runs: places 1 and 2 listed; the first stands down and talks, the other leaves the list.
-            UWPlayerFile lORun = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lORun = UWPlayerRecordUw2.NewWithoutSave();
             lORun.Record[UWPlayerRecordUw2.PitsByteOffset] |= UWPlayerRecordUw2.PitsBit;
             lORun.Record[UWPlayerRecordUw2.PitFightersOffset + 1] = (byte)liIndexes[0];
             lORun.Record[UWPlayerRecordUw2.PitFightersOffset + 2] = (byte)liIndexes[1];
@@ -113,7 +113,7 @@ namespace UnderworldRevisited.Tools
                 lsRun, "True 1/1,1/1 | 0,0,0,0,0 False 0 0 | 10");
 
             // arena_opponent_runs and death_check's pit part.
-            UWPlayerFile lOWin = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOWin = UWPlayerRecordUw2.NewWithoutSave();
             lOWin.Record[UWPlayerRecordUw2.PitsByteOffset] |= UWPlayerRecordUw2.PitsBit;
             lOWin.Record[UWPlayerRecordUw2.PitFightersOffset + 0] = (byte)liIndexes[0];
             lOWin.Record[UWPlayerRecordUw2.PitFightersOffset + 1] = (byte)liIndexes[1];

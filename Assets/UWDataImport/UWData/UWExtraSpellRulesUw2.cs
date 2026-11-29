@@ -125,22 +125,16 @@ namespace UWDataImport.UWData
 					return pIHost.TryAddActiveSpell(MajorClass, UWMiscSpellRules.TelekinesisEffectMinor, piStability);
 
 				case TremorSpell:
-					return fTremor(pIHost);
+					return UWMiscSpellRules.Tremor(pIHost, UWGameProfiles.Uw2.Magic);
 
 				case GateTravelSpell:
-					return fGateTravel(pIHost, lIPlayer);
+					return UWMiscSpellRules.GateTravel(pIHost, UWGameProfiles.Uw2.Magic);
 
 				case FreezeTimeSpell:
 					return pIHost.TryAddActiveSpell(MajorClass, UWMiscSpellRules.FreezeTimeEffectMinor, piStability);
 
 				case ArmageddonSpell:
-					// The engine's part through the shared host (UWSpellHostUw2.Armageddon: the inventory, the
-					// level's objects, the shelf); the bag and the record's bit here.
-					pIHost.Armageddon();
-					UWPlayerRecordUw2.ClearRuneBag(lIPlayer.Record);
-					UWPlayerRecordUw2.SetArmageddon(lIPlayer.Record);
-
-					return true;
+					return UWMiscSpellRules.Armageddon(pIHost, UWGameProfiles.Uw2.Magic);
 
 				case DispelHungerSpell:
 					lIPlayer.Vitals.FeedTo(WellFedHunger);
@@ -248,55 +242,11 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		// ------------------------------------------------- Tremor
-
-		/// <summary>tremor_area's three boulders, from 0x154 (as the first game's).</summary>
-		private const int BoulderKinds = 3;
+		// ------------------------------------------------- Tremor (UWMiscSpellRules.Tremor since cleanup plan 2 phase B step 11)
 
 		/// <summary>In the Void, by the floor's texture slot 0 to 4: a skull, a mushroom, a fish, a resilient sphere,
-		/// a coin (SPELLS2.C:667); a higher slot drops nothing and still counts.</summary>
+		/// a coin (SPELLS2.C:667); a higher slot drops nothing and still counts (IUWMagicVariant.TremorThing).</summary>
 		private static readonly int[] miVoidThings = { 0xC2, 0xB9, 0xB6, 0x129, 0xA0 };
-
-		private const int TremorDistance = 5;
-
-		private const int TremorRadius = 3;
-
-		private const int TremorShakeDuration = 0x28;
-
-		/// <summary>
-		/// Tremor (SPELLS2.C:771): gronk_area(caster, rollem(8, 3), tremor_area, AREA_RANDOM, 5, 3), the screen
-		/// shaking and effect 0x12 at the caster - the first game's walk (UWMiscSpellRules.fTremor) with the
-		/// Void's own things. THE VOID'S THINGS FALL as the boulders do here; the original creates them at zpos
-		/// 0x6E and gives a speed only to a mobile one (IsMobElem), so a static skull or coin may hang where it
-		/// was put - not seen, kept falling until it is.
-		/// </summary>
-		private static bool fTremor(IUWSpellHost pIHost)
-		{
-			UWLevel lOLevel = UWSpellCasting.LevelOf(pIHost);
-
-			if (lOLevel == null || lOLevel.TileData == null)
-				return false;
-
-			bool lbVoid = WorldOf(lOLevel.LevelNumber) == VoidWorld;
-			UWRulesMagic.TremorRules lODice = pIHost.World.Session.Rules.Magic.Tremor;
-
-			UWAreaWalk.Square(lOLevel, UWAreaSpellRules.GetCentreTile(pIHost, TremorDistance), TremorRadius,
-				UWRandom.RollDice(lODice.Dice, lODice.Sides), pIHost.Cast.AttackerIndex, UWAreaWalk.RandomSquares,
-				(pOTile, pOTarget) =>
-				{
-					int liThing = lbVoid ? VoidThing(pOTile) : UWObjectIds.LargeBoulderB + UWRandom.Next(BoulderKinds);
-
-					if (liThing >= 0)
-						pIHost.World.DropBoulder(liThing, pOTile.X, pOTile.Z);
-
-					return true;
-				});
-
-			pIHost.World.Presentation.ShakeScreen(TremorShakeDuration);
-			pIHost.World.Presentation.PlaySoundAtPlayer(UWMiscSpellRules.TremorSound);
-
-			return true;
-		}
 
 		/// <summary>The Void's thing for a square, by its floor texture slot (the tile's raw bits 10-13); -1 none.</summary>
 		public static int VoidThing(UWTile pOTile)
@@ -306,32 +256,7 @@ namespace UWDataImport.UWData
 			return liSlot < miVoidThings.Length ? miVoidThings[liSlot] : -1;
 		}
 
-		// ------------------------------------------------- Gate Travel
-
-		/// <summary>
-		/// Gate Travel from a thing (SPELLS2.C:775): to the level of the first moonstone, where do_mstone finds the
-		/// stone (moveto). As in the first game ours looks for the stone first and stays put when there is none
-		/// (Docs/DEVIATIONS.md, "Gate Travel looks for the moonstone before it moves the player").
-		/// </summary>
-		private static bool fGateTravel(IUWSpellHost pIHost, IUWSpellHostUw2 pIPlayer)
-		{
-			int liLevel = UWPlayerRecordUw2.Moonstone(pIPlayer.Record, 0);
-			UWObject lOStone = null;
-
-			if (liLevel > 0 && pIHost.Data != null && pIHost.Data.Levels != null && liLevel <= pIHost.Data.Levels.Count
-				&& pIHost.Data.Levels[liLevel - 1] != null)
-				lOStone = UWMoonstoneRules.FindHolderInLevel(pIHost.Data.Levels[liLevel - 1]);
-
-			if (lOStone == null)
-			{
-				pIHost.World.Presentation.AddGeneralMessage(NoMoonstoneString);
-
-				return true;
-			}
-
-			pIPlayer.MovePlayer(liLevel, new UWTilePos(lOStone.TileX, lOStone.TileY));
-
-			return true;
-		}
+		// Gate Travel is UWMiscSpellRules.GateTravel since cleanup plan 2 phase B step 11 (the moonstone's level and the
+		// move are UWMagicVariantUw2's).
 	}
 }

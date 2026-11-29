@@ -85,7 +85,7 @@ public sealed class UWPlayerInput
     /// <summary>The fight mode of the original scheme (the drawn weapon, PD[0x5F] bit 1).</summary>
     private static bool fIsFightMode()
     {
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
 
         Interaction lOInteraction = UWScene.Interaction;
@@ -101,7 +101,7 @@ public sealed class UWPlayerInput
         // The second game's paging (UWGameScreenUw2.IsWaitingForPage: [MORE], its ending frame and the release after the
         // last page) - per user 2026-11-27 the same walk-off there, after noclip only because the last left press before
         // reading had been in the view.
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.IsWaitingForPage;
 
         Interaction lOInteraction = UWScene.Interaction;
@@ -116,7 +116,7 @@ public sealed class UWPlayerInput
     private bool fIsCursorMoving()
     {
         return mScheme != null && !UWControlScheme.IsModern
-            && (mGameUi != null || UWGameStartUw2.IsRunning) && UWMouseButtons.LeftHeld && mbCursorDragStartedInViewport;
+            && (mGameUi != null || UWGameRun.IsSecondGameWorld) && UWMouseButtons.LeftHeld && mbCursorDragStartedInViewport;
     }
 
     /// <summary>
@@ -479,7 +479,7 @@ public sealed class UWPlayerInput
         //
         // THE SECOND GAME'S SESSION (UW2 plan phase 3 step 1) drives in its own screen's window, 208 by 128
         // (UWGameScreenUw2); the first game's interface stays uninitialised there.
-        UWGameScreenUw2 lOUw2Screen = UWGameStartUw2.IsRunning ? UWGameScreenUw2.Current : null;
+        UWGameScreenUw2 lOUw2Screen = UWGameRun.IsSecondGameWorld ? UWGameScreenUw2.Current : null;
 
         // WHILE A TEXT PAGES the world and this frame stand still, so the paging's own presses never reach here: the drag
         // of a press from before the text must not drive once its last page comes with the button held (per user

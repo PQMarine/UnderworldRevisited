@@ -145,16 +145,16 @@ namespace UWDataImport.UWData
 					return pIHost.TryAddActiveSpell(MajorClass, TelekinesisEffectMinor, piStability);
 
 				case TremorSpell:
-					return fTremor(pIHost);
+					return Tremor(pIHost, UWGameProfiles.Uw1.Magic);
 
 				case GateTravelSpell:
-					return fGateTravel(pIHost);
+					return GateTravel(pIHost, UWGameProfiles.Uw1.Magic);
 
 				case FreezeTimeSpell:
 					return pIHost.TryAddActiveSpell(MajorClass, FreezeTimeEffectMinor, piStability);
 
 				case ArmageddonSpell:
-					return fArmageddon(pIHost);
+					return Armageddon(pIHost, UWGameProfiles.Uw1.Magic);
 
 				default:
 					return false;
@@ -352,7 +352,7 @@ namespace UWDataImport.UWData
 		/// <summary>The three boulders the spell drops, from UWObjectIds.LargeBoulderB on: 0x154
 		/// "a_large boulder", 0x155 "a_boulder", 0x156 "a_small boulder" (names from string
 		/// block 4).</summary>
-		private const int BoulderKinds = 3;
+		internal const int BoulderKinds = 3;
 
 		/// <summary>How far in front of the caster the centre of the affected area lies.
 		/// </summary>
@@ -400,7 +400,11 @@ namespace UWDataImport.UWData
 		/// no damage and did not even turn hostile. A rockfall is pure scenery; the boulders stay
 		/// on the ground and can be picked up.
 		/// </summary>
-		private static bool fTremor(IUWSpellHost pIHost)
+		/// <remarks>THE ONE TREMOR OF BOTH GAMES (cleanup plan 2 phase B step 11, cluster 2, 2026-11-29: the second game's was a
+		/// line copy, uw2 SPELLS2.C:771 the same gronk_area): what a struck square drops is the game's
+		/// (IUWMagicVariant.TremorThing - the second game's Void drops its own things there, a higher floor slot nothing,
+		/// the square still counted). pIMagic is the casting game's.</remarks>
+		public static bool Tremor(IUWSpellHost pIHost, IUWMagicVariant pIMagic)
 		{
 			UWLevel lOLevel = UWSpellCasting.LevelOf(pIHost);
 
@@ -414,8 +418,10 @@ namespace UWDataImport.UWData
 				UWRandom.RollDice(lODice.Dice, lODice.Sides), pIHost.Cast.AttackerIndex, UWAreaWalk.RandomSquares,
 				(pOTile, pOTarget) =>
 				{
-					pIHost.World.DropBoulder(UWObjectIds.LargeBoulderB + UWRandom.Next(BoulderKinds), pOTile.X,
-						pOTile.Z);
+					int liThing = pIMagic.TremorThing(lOLevel, pOTile);
+
+					if (liThing >= 0)
+						pIHost.World.DropBoulder(liThing, pOTile.X, pOTile.Z);
 
 					return true;
 				});
@@ -442,24 +448,21 @@ namespace UWDataImport.UWData
 		/// NO MESSAGE - the original does not output one either. All of it is engine work
 		/// (IUWSpellHost.Armageddon); the rune bag in the player data is cleared here.
 		/// </summary>
-		private static bool fArmageddon(IUWSpellHost pIHost)
+		/// <remarks>THE ONE ARMAGEDDON OF BOTH GAMES (cluster 2): the world's part (IUWSpellHost.Armageddon) between the game's own
+		/// steps (IUWMagicVariant.BeforeArmageddon, AfterArmageddon: the first game's level and player data's runes before,
+		/// the second game's rune bag and record bit after - each in the order it had).</remarks>
+		public static bool Armageddon(IUWSpellHost pIHost, IUWMagicVariant pIMagic)
 		{
-			if (UWSpellCasting.LevelOf(pIHost) == null)
+			if (!pIMagic.BeforeArmageddon(pIHost))
 				return false;
 
-			if (pIHost.Data != null && pIHost.Data.InitialPlayer != null)
-				pIHost.Data.InitialPlayer.ClearRunes();
-
 			pIHost.Armageddon();
+			pIMagic.AfterArmageddon(pIHost);
 
 			return true;
 		}
 
 		// ------------------------------------------------- Gate Travel
-
-		/// <summary>String block 1, our counting: "The moonstone is not available." The
-		/// reference gives 0x111, i.e. 273.</summary>
-		private const int NoMoonstoneMessage = 274;
 
 		/// <summary>
 		/// Gate Travel: puts the player where the moonstone lies.
@@ -474,30 +477,26 @@ namespace UWDataImport.UWData
 		/// directly. If none is found, the player stays put instead of landing in the middle of
 		/// a foreign level.
 		/// </summary>
-		private static bool fGateTravel(IUWSpellHost pIHost)
+		/// <remarks>THE ONE GATE TRAVEL OF BOTH GAMES (cluster 2; uw2 SPELLS2.C:775 the same search): the moonstone's level and the
+		/// move are the game's (IUWMagicVariant.GateTravelLevel, GateTravelTo), so are the words for none. Without the
+		/// game's levels nothing happens (false), as the first game's had it.</remarks>
+		public static bool GateTravel(IUWSpellHost pIHost, IUWMagicVariant pIMagic)
 		{
 			if (pIHost.Data == null || pIHost.Data.Levels == null)
 				return false;
 
-			int liLevel = UWGameFlags.MoonstoneLevel;
-
-			if (liLevel <= 0 || liLevel > pIHost.Data.Levels.Count)
-			{
-				pIHost.World.Presentation.AddGeneralMessage(NoMoonstoneMessage);
-
-				return true;
-			}
-
-			UWObject lOStone = UWMoonstoneRules.FindHolderInLevel(pIHost.Data.Levels[liLevel - 1]);
+			int liLevel = pIMagic.GateTravelLevel(pIHost);
+			UWObject lOStone = liLevel > 0 && liLevel <= pIHost.Data.Levels.Count
+				? UWMoonstoneRules.FindHolderInLevel(pIHost.Data.Levels[liLevel - 1]) : null;
 
 			if (lOStone == null)
 			{
-				pIHost.World.Presentation.AddGeneralMessage(NoMoonstoneMessage);
+				pIHost.World.Presentation.AddGeneralMessage(pIMagic.NoMoonstoneString);
 
 				return true;
 			}
 
-			pIHost.World.TravelTo(liLevel - 1, lOStone.TileX, lOStone.TileY);
+			pIMagic.GateTravelTo(pIHost, liLevel, lOStone);
 
 			return true;
 		}

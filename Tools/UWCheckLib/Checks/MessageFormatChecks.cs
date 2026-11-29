@@ -97,6 +97,36 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("fragments: every use names a frame of the table and an argument it has (" + UWTextFragments.Uses.Length + " uses)", lOUses.ToString(), string.Empty);
 
+            // The uses themselves, pinned (phase B step 5, 2026-11-28: built from the games' text variants since, the table
+            // before it gave the same).
+            StringBuilder lOAll = new StringBuilder();
+
+            foreach (UWTextFragments.Use lOUse in UWTextFragments.Uses)
+                lOAll.Append(lOUse.Game).Append(' ').Append(lOUse.Block).Append(':').Append(lOUse.First).Append('-').Append(lOUse.Last).Append(' ')
+                    .Append(lOUse.Frame).Append(" #").Append(lOUse.Argument).Append(" [").Append(lOUse.Arguments).Append("]; ");
+
+            Check.Str("fragments: the uses of both games", lOAll.ToString(),
+                "Uw1 1:29-29 msg.shrine.advanced_greatly #0 [{0} this piece, {1} the skill]; "
+                + "Uw1 1:30-30 msg.shrine.advanced #0 [{0} this piece, {1} the skills]; "
+                + "Uw1 1:141-142 msg.repair.result #0 [{0} this piece, {1} the thing (accusative)]; "
+                + "Uw1 1:144-146 msg.repair.result #0 [{0} this piece, {1} the thing (accusative)]; "
+                + "Uw1 1:148-148 msg.level_up #0 [{0} this piece, {1} the level (a blank before one digit)]; "
+                + "Uw1 1:173-177 msg.item.taste #1 [{0} the food (nominative), {1} this piece]; "
+                + "Uw1 1:217-217 msg.repair.estimate #0 [{0} 1:217, {1} the difficulty word 1:220-224, {2} 1:218, {3} the thing (accusative), {4} 1:219]; "
+                + "Uw1 1:218-218 msg.repair.estimate #2 [{0} 1:217, {1} the difficulty word 1:220-224, {2} 1:218, {3} the thing (accusative), {4} 1:219]; "
+                + "Uw1 1:219-219 msg.repair.estimate #4 [{0} 1:217, {1} the difficulty word 1:220-224, {2} 1:218, {3} the thing (accusative), {4} 1:219]; "
+                + "Uw1 1:220-224 msg.repair.estimate #1 [{0} 1:217, {1} the difficulty word 1:220-224, {2} 1:218, {3} the thing (accusative), {4} 1:219]; "
+                + "Uw1 1:226-228 msg.item.angered #1 [{0} the creature with its indefinite article (nominative), {1} this piece]; "
+                + "Uw2 1:155-156 msg.repair.result #0 [{0} this piece, {1} the thing (accusative)]; "
+                + "Uw2 1:158-160 msg.repair.result #0 [{0} this piece, {1} the thing (accusative)]; "
+                + "Uw2 1:162-162 msg.level_up #0 [{0} this piece, {1} the level (a blank before one digit)]; "
+                + "Uw2 1:188-192 msg.item.taste #1 [{0} the food (nominative), {1} this piece]; "
+                + "Uw2 1:232-232 msg.repair.estimate #0 [{0} 1:232, {1} the difficulty word 1:235-239, {2} 1:233, {3} the thing (accusative), {4} 1:234]; "
+                + "Uw2 1:233-233 msg.repair.estimate #2 [{0} 1:232, {1} the difficulty word 1:235-239, {2} 1:233, {3} the thing (accusative), {4} 1:234]; "
+                + "Uw2 1:234-234 msg.repair.estimate #4 [{0} 1:232, {1} the difficulty word 1:235-239, {2} 1:233, {3} the thing (accusative), {4} 1:234]; "
+                + "Uw2 1:235-239 msg.repair.estimate #1 [{0} 1:232, {1} the difficulty word 1:235-239, {2} 1:233, {3} the thing (accusative), {4} 1:234]; "
+                + "Uw2 1:241-243 msg.item.angered #1 [{0} the creature with its indefinite article (nominative), {1} this piece]; ");
+
             fCheckNameFormat();
         }
 
@@ -243,7 +273,7 @@ namespace UnderworldRevisited.Tools
                 + "1\t141\tKaputt {1}\n1\t142\tVerbeult\n");
             Func<string, string> lOFrame = psId => psId == "msg.repair.result" ? "{0}." : null;
 
-            Check.Str("format data: validate-tsv reads the slots", string.Join(" / ", lOBad.Validate(pOData.Strings, UWGrammar.German, lOFrame, "de")
+            Check.Str("format data: validate-tsv reads the slots", string.Join(" / ", lOBad.Validate(pOData.Strings, UWGame.Uw1, UWGrammar.German, lOFrame, "de")
                 .Select(pOFinding => pOFinding.ToString())),
                 "error line 0 (1:144): the frame msg.repair.result leaves {1} to its pieces ({0} this piece, {1} the thing (accusative)), this one does not name it (the pack leaves it English) / "
                 + "error line 1 (1:145): the frame msg.repair.result leaves {1} to its pieces ({0} this piece, {1} the thing (accusative)), this one does not name it / "
@@ -280,15 +310,15 @@ namespace UnderworldRevisited.Tools
 
                 File.WriteAllText(lsGerman, lOPack.ToString(), new UTF8Encoding(false));
 
-                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman);
+                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman, UWGameProfiles.Uw1);
                 UWTextLanguageFile lOFrames = UWTextLanguageFile.Parse(lsFrames);
 
                 Check.Str("format data: the made-up frames read", lOFrames.Texts.Count + "|" + string.Join("; ", lOFrames.Problems), "5|");
 
                 UWText.UseLanguage("de", lOFrames);
 
-                Check.Str("format data: the anvil's name inside the fragment, select on its gender", UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel) + "|"
-                    + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Fully, liZirbe) + "|" + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Fully, liWumpel),
+                Check.Str("format data: the anvil's name inside the fragment, select on its gender", UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel, UWGame.Uw1) + "|"
+                    + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Fully, liZirbe, UWGame.Uw1) + "|" + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Fully, liWumpel, UWGame.Uw1),
                     "Halb geflickt hast du den Wumpel.|Ganz geflickt ist sie: die Zirbe.|Ganz geflickt ist er: den Wumpel.");
                 Check.Str("format data: the taste and the theft with the name in the fragment", UWItemMessages.Taste(lOGerman, liZirbe, 4) + "|"
                     + UWItemMessages.Angered(lOGerman, liKind, 0), "Die Zirbe war lecker!|Er grollt.");
@@ -300,7 +330,7 @@ namespace UnderworldRevisited.Tools
 
                 // The English frame "{0}{1}." writes the name after the fragment as well: a fragment with
                 // slots wants its own language's frame (validate-tsv says which frame leaves what out).
-                Check.Str("format data: English frames over the made-up fragments fill the slots too", UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel),
+                Check.Str("format data: English frames over the made-up fragments fill the slots too", UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel, UWGame.Uw1),
                     "Halb geflickt hast du den Wumpelden Wumpel.");
             }
             catch (Exception lOError)

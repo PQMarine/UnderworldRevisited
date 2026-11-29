@@ -41,7 +41,7 @@ namespace UWDataImport.UWData
 			string lsTarget = Path.Combine(lsFolder, psFileName);
 			string lsLegacy = Path.Combine(psRoot ?? string.Empty, psFileName);
 
-			if (pOGame.Game != UWGame.Uw1 || !File.Exists(lsLegacy))
+			if (!pOGame.AdoptsLegacyFiles || !File.Exists(lsLegacy))
 				return lsTarget;
 
 			if (File.Exists(lsTarget))

@@ -267,7 +267,7 @@ public static class UWToolUseUw2
 
         if (!UWRepairRules.TryGetQuestion(pOTarget, pOData, liSkill, UWGame.Uw2, out string lsQuestion))
         {
-            fSay(pOData, UWRepairRules.Uw2CannotRepairMessage);
+            fSay(pOData, pOData.GameData.Profile.Texts.CannotRepairMessage);
 
             return;
         }

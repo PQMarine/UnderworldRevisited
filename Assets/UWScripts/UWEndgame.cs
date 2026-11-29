@@ -294,17 +294,17 @@ public static class UWEndgame
 
         for (int liCounter = 8; piRemaining <= liCounter; liCounter--)
         {
-            lfHeight += (4 + UWRandom.Next(0, 8)) * lfStep;
+            lfHeight += (4 + UWPresentationRandom.Next(0, 8)) * lfStep;
 
-            Vector3 lOBurst = pOLanding + new Vector3(UWRandom.Next(-1, 2) * lfTile, lfHeight, UWRandom.Next(-1, 2) * lfTile);
-            int liCopies = 2 + UWRandom.Next(0, 3);
+            Vector3 lOBurst = pOLanding + new Vector3(UWPresentationRandom.Next(-1, 2) * lfTile, lfHeight, UWPresentationRandom.Next(-1, 2) * lfTile);
+            int liCopies = 2 + UWPresentationRandom.Next(0, 3);
 
             for (int liCopy = 0; liCopy < liCopies; liCopy++)
             {
-                Vector3 lOScatter = new Vector3(UWRandom.Next(-2, 3) * lfTile / 8f, UWRandom.Next(-8, 7) * lfStep,
-                    UWRandom.Next(-2, 3) * lfTile / 8f);
+                Vector3 lOScatter = new Vector3(UWPresentationRandom.Next(-2, 3) * lfTile / 8f, UWPresentationRandom.Next(-8, 7) * lfStep,
+                    UWPresentationRandom.Next(-2, 3) * lfTile / 8f);
 
-                pOLoader.SpawnEffectAt(TalismanFlameObjectId + 1 + UWRandom.Next(0, 2), lOBurst + lOScatter, TalismanFlameSeconds);
+                pOLoader.SpawnEffectAt(TalismanFlameObjectId + 1 + UWPresentationRandom.Next(0, 2), lOBurst + lOScatter, TalismanFlameSeconds);
             }
         }
     }
@@ -433,11 +433,11 @@ public static class UWEndgame
 
     private static void fReturnToMainMenu()
     {
-        UWMainMenu lOMenu = UWScene.MainMenu;
-
-        if (lOMenu != null)
+        // The finished game is left for a main menu of its own (UWGameStart.LeaveToMainMenu, 2026-11-28; until then the
+        // menu lay over the finished world).
+        if (UWScene.MainMenu != null)
         {
-            lOMenu.ShowAfterVictory();
+            UWGameStart.LeaveToMainMenu();
             return;
         }
 

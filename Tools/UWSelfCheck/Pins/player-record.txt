@@ -1,0 +1,12 @@
+uw1 new character 0 = 311:93F694C2
+uw1 new character 1 = 311:9CCC2A8D
+uw1 new character 2 = 311:6A192961
+uw1 new character 3 = 311:3371BF14
+uw2 new character 0 = 893:FC7B4CFE ws 99:5F507005
+uw2 new character 1 = 893:1172F7BE ws 99:968E263E
+uw2 new character 2 = 893:A1598696 ws 99:D71F9953
+uw2 new character 3 = 893:40145AAC ws 99:5C75656C
+uw2 place 0 = 893:56B69C1C ws 99:2B539138
+uw2 place 1 = 893:B6889030 ws 99:18A403E2
+uw2 place 2 = 893:A0F65303 ws 99:DCF0B968
+uw2 place 3 = 893:35615DEF ws 99:D1D4B578

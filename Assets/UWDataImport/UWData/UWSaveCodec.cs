@@ -62,16 +62,29 @@ namespace UWDataImport.UWData
 
 			lOSession.Player = new UWPlayerData(lsFolder);
 			lOSession.Player.AssignTextures(pOData.Textures);
-			fLoadLevels(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk);
+			fLoadLevels(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk,
+				lOWorld.IsSavegame ? Path.Combine(pOData.DataPath, "LEV.ARK") : null);
 
 			return lOSession;
 		}
 
 		/// <summary>The five kinds of blocks by the game's numbers (UWLevArkFile; the reasons for 27
-		/// and for ninety-nine note blocks stand there); the header through UWLevArkCodec.</summary>
-		private static void fLoadLevels(UWSessionWorld pOWorld, string psLevelFullPath, UWTextures pOTextures, UWLevArkFile pOFile)
+		/// and for ninety-nine note blocks stand there); the header through UWLevArkCodec. psDataLevels: the game's own
+		/// DATA\LEV.ARK for a save, whose dying creation-trap templates are repaired from it first (UWTemplateRepair).</summary>
+		private static void fLoadLevels(UWSessionWorld pOWorld, string psLevelFullPath, UWTextures pOTextures, UWLevArkFile pOFile,
+			string psDataLevels)
 		{
 			byte[] lyRaw = File.ReadAllBytes(psLevelFullPath);
+
+			if (psDataLevels != null && File.Exists(psDataLevels))
+			{
+				List<string> lORepaired = UWTemplateRepair.Repair(lyRaw, File.ReadAllBytes(psDataLevels), pOFile);
+
+				if (lORepaired.Count > 0)
+					UWLog.Info("[Savegame] dying creation-trap templates restored from the game's data (a save made before 2026-10-11): "
+						+ string.Join(", ", lORepaired));
+			}
+
 			List<uint> lOOffsets = UWLevArkCodec.ReadBlockOffsets(lyRaw);
 			List<UWLevel> lOLevels = new List<UWLevel>();
 
@@ -173,7 +186,7 @@ namespace UWDataImport.UWData
 		/// level's block written back from the session by UWLevelWriter (the shared 0x7C08 bytes) with its
 		/// animation overlays and timers inside it (Anim_Save zeroes what follows the count, MAP.C:169),
 		/// each automap and each page's notes, kept or appended by put_arc's rules and compressed where that
-		/// is shorter (decision 4); PLAYER.DAT - the loaded save's, else a walker's (UWPlayerRecordUw2.NewWalker)
+		/// is shorter (decision 4); PLAYER.DAT - the loaded save's, else one without a save (UWPlayerRecordUw2.NewWithoutSave)
 		/// - with the position, facing and level written in and the sound and music switches (pbSound, pbMusic, as
 		/// save_player_data writes them); BGLOBALS.DAT from the conversation memory;
 		/// SCD.ARK copied from where the world came from; DESC. The world then counts as loaded from there.
@@ -226,7 +239,7 @@ namespace UWDataImport.UWData
 
 				File.WriteAllBytes(Path.Combine(psSlotPath, "LEV.ARK"), lyLevArk);
 
-				UWPlayerFile lOPlayer = pOSession.PlayerFileUw2 ?? UWPlayerRecordUw2.NewWalker();
+				UWPlayerFile lOPlayer = pOSession.PlayerFileUw2 ?? UWPlayerRecordUw2.NewWithoutSave();
 
 				UWPlayerRecordUw2.WritePosition(lOPlayer, piPositionX, piPositionY, piZPosition, piHeading, piLevelIndex + 1);
 				UWPlayerRecordUw2.WriteSoundAndMusic(lOPlayer, pbSound, pbMusic);

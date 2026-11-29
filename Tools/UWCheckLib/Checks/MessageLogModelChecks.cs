@@ -357,7 +357,7 @@ namespace UnderworldRevisited.Tools
             Check.Seq("colours: the line codes are the raster's", liyCodes, liyRaster);
             Check.Seq("colours: ... across lines", liyCodes, new[] { 0, 4, 4, 6, 0 });
 
-            UWColor32[] lyFallback = UWMessageLogModel.ColourTable(null, out bool lbFromPalette);
+            UWColor32[] lyFallback = UWMessageLogModel.ColourTable(null, UWGame.Uw1, out bool lbFromPalette);
 
             Check.Bool("colours: no palette, the fallback table", lbFromPalette, false);
             Check.Bool("colours: ... #3D1C08 for every code", lyFallback.Length == 7 && lyFallback[0].R == 61 && lyFallback[0].G == 28

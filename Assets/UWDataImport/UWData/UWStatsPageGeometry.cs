@@ -25,8 +25,6 @@ namespace UWDataImport.UWData
 		/// <summary>The skill list's rows on the page, for both games.</summary>
 		public const int SkillRows = 6;
 
-		public bool IsSecondGame { get; private set; }
-
 		/// <summary>The page's picture, PANELS.GR 2 (UWTextures' panel sizes).</summary>
 		public int PageWidth { get; private set; }
 
@@ -129,12 +127,11 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWStatsPageGeometry Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).StatsPage;
 		}
 
 		public static readonly UWStatsPageGeometry Uw1 = new UWStatsPageGeometry
 		{
-			IsSecondGame = false,
 			PageWidth = UWTextures.PanelWidth,
 			PageHeight = UWTextures.PanelHeight,
 			NameTop = UWClassicLayout.Stats.NameRow,
@@ -177,7 +174,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static readonly UWStatsPageGeometry Uw2 = new UWStatsPageGeometry
 		{
-			IsSecondGame = true,
 			PageWidth = UWTextures.Uw2PanelWidth,
 			PageHeight = UWTextures.Uw2PanelHeight,
 			NameTop = fUw2Row(UWClassicLayoutUw2.Statistics.NameY),

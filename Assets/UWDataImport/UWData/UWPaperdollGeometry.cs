@@ -37,7 +37,13 @@ namespace UWDataImport.UWData
 
 		public const int ArmourPieces = 5;
 
-		public bool IsSecondGame { get; private set; }
+		/// <summary>The page's places, hits and arrows come from the second game's InvDisplay table
+		/// (UWClassicLayoutUw2.Inventory); the first game's from its click table and frame measures.</summary>
+		public bool UsesDisplayTable { get; private set; }
+
+		/// <summary>The page and the bag's back are drawn opaque and the arrows clear in their colour 0 (the second game's
+		/// pictures, UW2 plan stage U5 step 2); the first game's as pictures.</summary>
+		public bool PicturesOpaque { get; private set; }
 
 		/// <summary>The page above the backpack on the game's screen.</summary>
 		public UWRectInt Page { get; private set; }
@@ -120,7 +126,7 @@ namespace UWDataImport.UWData
 		/// 314, the up one 3 left of the down one; the second game's at InvDisplay 21 and 22.</summary>
 		public int ArrowLeft(bool pbUp, int piUpWidth, int piDownWidth)
 		{
-			if (IsSecondGame)
+			if (UsesDisplayTable)
 				return UWClassicLayoutUw2.Inventory.PictureX[pbUp ? UWClassicLayoutUw2.Inventory.UpArrowDisplay : UWClassicLayoutUw2.Inventory.DownArrowDisplay];
 
 			return pbUp ? Uw1ArrowsRight - piDownWidth - Uw1ArrowGap - piUpWidth : Uw1ArrowsRight - piDownWidth;
@@ -154,7 +160,7 @@ namespace UWDataImport.UWData
 		{
 			int liY = UWClassicLayout.Screen.Height - 1 - piRow;
 
-			if (!IsSecondGame)
+			if (!UsesDisplayTable)
 				return UWClickRules.InventorySpotAt(piX, liY);
 
 			for (int liDisplay = 1; liDisplay <= UWClassicLayoutUw2.Inventory.DownArrowDisplay; liDisplay++)
@@ -196,7 +202,7 @@ namespace UWDataImport.UWData
 		/// <summary>The screen column a column of the shown page stands for.</summary>
 		public int ColumnToScreen(int piColumn)
 		{
-			if (!IsSecondGame)
+			if (!UsesDisplayTable)
 				return UWPaperdollBuilder.PageColumnToMain(piColumn);
 
 			return Page.X + System.Math.Min(System.Math.Max(piColumn, 0), Page.Width - 1);
@@ -208,7 +214,7 @@ namespace UWDataImport.UWData
 			// Both tables count y up from the bottom of the 320 x 200 screen.
 			int liY = UWClassicLayout.Screen.Height - 1 - piRow;
 
-			if (!IsSecondGame)
+			if (!UsesDisplayTable)
 				return UWClickRules.BodySlotOf(UWClickRules.InventorySpotAt(piX, liY));
 
 			// FindInventoryHit: the first display whose rectangle holds the point; 1 to 11 are the paperdoll's.
@@ -227,7 +233,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWPaperdollGeometry Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).Paperdoll;
 		}
 
 		public static readonly UWPaperdollGeometry Uw1 = new UWPaperdollGeometry
@@ -397,7 +403,8 @@ namespace UWDataImport.UWData
 
 			return new UWPaperdollGeometry
 			{
-				IsSecondGame = true,
+				UsesDisplayTable = true,
+				PicturesOpaque = true,
 				Page = new UWRectInt(UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top, Uw2PageWidth, Uw2PageRows),
 				PageWidth = Uw2PageWidth,
 				Shift = 0,

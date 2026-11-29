@@ -158,8 +158,8 @@ public sealed class UWSleepUw2 : MonoBehaviour
         // (player_sleep, SKILLS.C:452, :487, :555; UW2 plan phase 5 part A). Ours sleeps in one step: both at once.
         if (lbSlept || pbPassedOut)
         {
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst, true);
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickRandom);
+            UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickFirst, true);
+            UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickRandom);
         }
 
         // At once: the record is what comes back before the next tick (UWVitalsUw2.fTakeFromRecord).
@@ -251,7 +251,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
         lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = liLevel, TileX = liX, TileY = liY, HasHeading = true, Heading = liHeading << 8 });
 
         // do_dreamret's set_new_music(10) (SKILLS.C:717), after the level's walking choice (UW2 plan phase 5 part B).
-        UWAudioService.Uw2Request(UWMusicSelectorUw2.FollowTheme);
+        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
         UWGameScreenUw2.Say(UWText.Block(lOLoader.UWDataImporter, 1, UWVoidRulesUw2.AwakenString + 1, string.Empty));
     }
 

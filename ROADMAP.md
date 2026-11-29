@@ -109,6 +109,8 @@ of what is built was also read out of the original's executable.
   again against the original, the conversations' waits of both games rebuilt after its clock
 - The second cleanup batch, finished (0.29.0): the rules of Ultima Underworld's play checked
   again against the original, the waits of wands and potions on the game's clock
+- Fixes from players' reports (0.30.0), most for the modern motion in Ultima Underworld II, a
+  vertical sync switch and a frame limit, and the second part of the second code cleanup
 
 ## Next
 

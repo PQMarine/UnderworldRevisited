@@ -122,11 +122,6 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		public UWConversations(string psDataPath)
-			: this(psDataPath, UWGame.Uw1)
-		{
-		}
-
 		/// <summary>The conversations of either game (UW2 plan phase 2 step 1, 2026-10-29): the second
 		/// game's CNV.ARK through UWArk (its layout, the blocks compressed), each block one conversation
 		/// in the first game's format (Parse).</summary>

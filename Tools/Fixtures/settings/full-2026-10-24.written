@@ -104,6 +104,8 @@
     "DisplayMode": 1,
     "ResolutionWidth": 1920,
     "ResolutionHeight": 1080,
+    "VSync": true,
+    "FrameRateLimit": 144,
     "HeadBobMode": 2,
     "HeadBobStrength": 0.5,
     "WeaponJitterMode": 0,

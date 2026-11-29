@@ -614,10 +614,10 @@ art is not found (UW2's own format). The rest loads. The steps:
    as it is; what broke was the rules file at the start, the Void check per frame
    (`UWRenderPathHost`), door and bridge pictures, the creatures and the light. THE START:
    `UWLevelLoader.fStartUw2` reads UW2's data and makes its session current, then shows UW2's main
-   menu (`UWMainMenu.InitWalkMenu`: its screen, OPBTN's buttons at the places UE gives both games,
+   menu (`UWMainMenu.InitWalkMenu`, gone with the walk: its screen, OPBTN's buttons at the places UE gives both games,
    three as without a save; Create Character starts the walk, `UWGameStartUw2`, the introduction and
    acknowledgements do not answer yet) or builds the walk: level 1 through `fBuildLevel`, the noclip
-   camera at tile 0x13/0x30 facing north at the player's eye height (`fEnterWalkView`), Page Up/Down
+   camera at tile 0x13/0x30 facing north at the player's eye height (`fEnterWalkView`, gone with the walk), Page Up/Down
    to the next level that exists (`DebugLoadLevel` skips the empty places), N cannot leave it. No
    rules file, no HUD, no creature driver, death or Void components, `HasWorld` false: nothing of
    the first game's play runs. THE PICTURES: `UWLevel`'s UW2 table is 70 entries, the 64 textures and
@@ -689,7 +689,8 @@ art is not found (UW2's own format). The rest loads. The steps:
    one), from the fine x the falling arrival (bit 0), a heading (bit 1, the eighth + 8 shifted by 2,
    bit 0x20 in new_player_pos's word) and the map's stop (bit 2, not acted on - the map screen comes
    with the interface). In the walk the motion core's move triggers that the player may set off fire
-   through `UWMotionHost.fFireWalkTriggers`: a teleport goes to `UWLevelLoader.WalkTeleport` (the level
+   through `UWMotionHost.fFireWalkTriggers` (fFireMoveTriggersUw2 since cleanup plan 2 phase B step 10): a teleport
+   goes to `UWLevelLoader.WalkTeleport` (gone since; the level
    built, the strict pass of find_good_x_and_y, the player set up, near the ceiling when falling,
    turned to the heading); any other trap is logged once per kind (its rules are phase 4). The Uw2World
    group decodes all 298 teleports of DATA (190 to another level, 108 within one; 109 falling, 140
@@ -712,7 +713,7 @@ art is not found (UW2's own format). The rest loads. The steps:
    walk came from (copied first to the port's SaveBackups/UW2) or the first free one, never over another
    save - `UWSaveCodec.SaveUw2`: every level block from the session (UWLevelWriter, the overlays and the
    timers inside it as Anim_Save leaves them), automaps and notes, through UWArk's put_arc and LZSS;
-   PLAYER.DAT the loaded save's with the new position, or a walker named Avatar (not a character the
+   PLAYER.DAT the loaded save's with the new position, or a walker named Avatar (UWPlayerRecordUw2.NewWithoutSave and NoSaveName since cleanup plan 2 phase B step 10; not a character the
    original could play); BGLOBALS.DAT, SCD.ARK copied, DESC. The doors' state goes into the data before
    a save and a level change (UWWorldSync). The Uw2World group saves DATA and both DOS saves unchanged and
    reads them back: all 320 blocks decode as before, the DOS saves' PLAYER.DAT comes back byte for byte.

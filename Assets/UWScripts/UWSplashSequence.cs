@@ -22,7 +22,22 @@ public sealed class UWSplashSequence
     /// <summary>Has the second game's opening been shown in this run?</summary>
     private static bool msUw2OpeningShown;
 
-    private static bool fIsUw2 => UnderworldRevisited.UWSettings.Game != null && UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2;
+    /// <summary>The next start leaves the opening out (UWGameStart.LeaveToMainMenu: a game left for the menu).</summary>
+    private static bool msSkipOpeningOnce;
+
+    /// <summary>See msSkipOpeningOnce.</summary>
+    public static void SkipOpeningOnce()
+    {
+        msSkipOpeningOnce = true;
+    }
+
+    /// <summary>
+    /// Is the opening the second game's? ASKED ONE WAY (cleanup plan 2 phase B step 3, 2026-11-28): until then the opening
+    /// asked the launch choice (UWSettings.Game) in three places and the loaded data in a fourth. Every one of them runs
+    /// once the level loader has its data (fIsDataReady), and the loader makes that data's session current in the same
+    /// Start (UWLevelLoader.Start, fStartUw2), so the session's game is the data's.
+    /// </summary>
+    private static bool fIsUw2 => UWGameRun.IsSecondGame;
 
     private readonly UWIntroPlayer mOPlayer;
 
@@ -73,15 +88,22 @@ public sealed class UWSplashSequence
         // NOT AFTER LOADING. Loading goes through a scene restart (see
         // UWSavegameSlots), and everything starts up again - including the company logos
         // and the intro. Whoever picks a savegame in the game does not want to see them.
-        if (UWSavegameSlots.IsRestoring)
+        if (UWGameStart.StartedFrom == UWGameStart.KindEnum.Save)
             return;
 
         // NOT AFTER CHARACTER CREATION EITHER (seen on the Linux VM, 2026-10-06, with the
         // opening still switched on): the new game restarts the scene the same way, and the
         // logos and the title came up over the running game, the move cursor drawn on top. The
-        // flag survives the restart (UWCharacterCreationScreen.IsStartingNewGame).
-        if (UWCharacterCreationScreen.IsStartingNewGame)
+        // flag survives the restart (UWGameStart.StartedFrom).
+        if (UWGameStart.StartedFrom == UWGameStart.KindEnum.NewCharacter)
             return;
+
+        // NOT AFTER LEAVING A GAME for the main menu (UWGameStart.LeaveToMainMenu, 2026-11-28): straight to the menu.
+        if (msSkipOpeningOnce)
+        {
+            msSkipOpeningOnce = false;
+            return;
+        }
 
         // THE WHOLE OPENING CAN BE SWITCHED OFF (per user, 2026-09-22): logos, title and
         // intro, straight to the main menu. The switch is in the Game menu of the bar
@@ -125,7 +147,7 @@ public sealed class UWSplashSequence
             // the title again over the world): the original shows them at program start only (main: titlescr), and the
             // second game's session starts and loads through a scene restart none of the first game's flags marks. Asked
             // here, by the data loaded: at OnStart the game in the settings is not yet the one starting.
-            if (fDataIsUw2())
+            if (fIsUw2)
             {
                 if (msUw2OpeningShown)
                     return;
@@ -154,14 +176,6 @@ public sealed class UWSplashSequence
         mbTitleRunning = false;
     }
 
-    private static bool fDataIsUw2()
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        return lOLoader != null && lOLoader.UWDataImporter != null && lOLoader.UWDataImporter.GameData != null
-            && lOLoader.UWDataImporter.GameData.Profile.Game == UWGame.Uw2;
-    }
-
     private bool fIsDataReady()
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
@@ -179,8 +193,8 @@ public sealed class UWSplashSequence
         // them, the animated title and the menu. The menu's later request for the same theme does
         // not restart it (UWMusicSelector: a theme already playing stays). First game only, as the
         // menu's request.
-        if (UnderworldRevisited.UWSettings.Game == null || UnderworldRevisited.UWSettings.Game.Game != UWGame.Uw2)
-            UWAudioService.ChangeTheme(UWMusicSelector.IntroTheme);
+        if (!fIsUw2)
+            UWAudioService.MusicUw1?.Request(UWMusicSelector.IntroTheme);
 
         yield return fShowSplash(UWTexture.TextureTypes.PRES1);
         yield return fShowSplash(UWTexture.TextureTypes.PRES2);

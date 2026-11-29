@@ -43,6 +43,11 @@ namespace UWDataImport.UWData
 		/// <summary>The quality a burnt-out light is left with (UW1: 0, PLAYTIME.C:179; UW2: 1, PLAYTIME.C:205).</summary>
 		int BurntOutQuality { get; }
 
+		/// <summary>Whether two things of this kind never join into one stack, whatever their qualities (UW1: none; UW2: the
+		/// storage crystal 0xA1, AddTogether in inv/INVPANEL.C:705 - its quality is the crystal's code, which the Bliy
+		/// Skup Chamber and the crystal's reading go by, so a merge with the average of two codes broke Talorus's plot).</summary>
+		bool NeverStacks(int piItemId);
+
 		/// <summary>"That light is already used up." in our block 1.</summary>
 		int LightUsedUpString { get; }
 
@@ -58,5 +63,10 @@ namespace UWDataImport.UWData
 		/// games (UW1 USEITEMS.C:232, UW2 checkLock in OBJUSE.C; the second game's lockpick hands it Picklock plus 1,
 		/// USEITEMS.C:535, its caller's business). The heights that refuse every pick are the same in both games.</summary>
 		UWSkillCheck.ResultEnum PickRoll(int piPicklock, int piLockHeight);
+
+		/// <summary>A player's pick of a locked lock of this height with this skill (phase B step 8, 2026-11-28; a pbSecondGame
+		/// switch of UWLockRules.Unlock until then): Failed or Fumbled, null when it opens. UW1: the plain pick
+		/// (UWLockRules.PlainPick); UW2: checkLock, the roll first on every lock.</summary>
+		UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty);
 	}
 }

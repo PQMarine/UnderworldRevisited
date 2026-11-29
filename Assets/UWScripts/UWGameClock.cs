@@ -49,6 +49,15 @@ public static class UWGameClock
         get { return msHolds.Count > 0; }
     }
 
+    /// <summary>Whether this hold stands (the smoke run asks for a prompt's own hold).</summary>
+    internal static bool IsHeldBy(string psReason)
+    {
+        return msHolds.Contains(psReason);
+    }
+
+    /// <summary>The holds standing, for a report.</summary>
+    internal static string HoldsText => string.Join(", ", msHolds);
+
     /// <summary>A screen outside the world is up - the main menu, the character creation, the victory, or no game yet:
     /// the world behind it stands, and what it keeps sounding (the water's rushing) goes quiet. The conversation, the
     /// options, a page and a prompt are modal loops inside the game and do not count.</summary>

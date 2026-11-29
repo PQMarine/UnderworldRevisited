@@ -19,9 +19,9 @@ using UnityEngine.SceneManagement;
 /// of which can be forgotten on its own. The restart takes exactly the path that is
 /// used every day anyway.
 ///
-/// What survives the restart is this class's static state (PendingPath, IsRestoring) - that is why the chosen folder
-/// lives here and not in the settings: those are an asset, and a write to them
-/// would persist permanently in the editor.
+/// What survives the restart is UWGameStart's request (its SavePath; this class's PendingPath and IsRestoring until
+/// phase B step 1c, 2026-11-28) - a static, not the settings: those are an asset, and a write to them would persist
+/// permanently in the editor.
 /// </summary>
 public static class UWSavegameSlots
 {
@@ -39,26 +39,6 @@ public static class UWSavegameSlots
 
     /// <summary>The original cuts off anything longer.</summary>
     private const int MaxNameLength = 30;
-
-    /// <summary>
-    /// The folder to load from on the next start - survives the scene restart
-    /// because it is static. Null means: whatever is in the settings applies.
-    /// </summary>
-    public static string PendingPath { get; private set; }
-
-    /// <summary>We are just coming out of a load. This decides that logos and
-    /// intro are skipped.</summary>
-    public static bool IsRestoring { get; private set; }
-
-    /// <summary>A switch of game forgets the load this run came from: its restart must not load that save
-    /// again (per user, 2026-11-01: the second game's menu stood empty over the first game's save, and
-    /// switching back led into the old game). Both stay set while the game runs, as nothing else needs
-    /// them cleared: every other restart either sets them anew or wants them.</summary>
-    public static void ForgetPending()
-    {
-        PendingPath = null;
-        IsRestoring = false;
-    }
 
     /// <summary>The folder a slot is READ from, whether it is used or not: under cloud_saves the installation's
     /// slot below shows through while cloud_saves has none, as in DOSBox's overlay (2026-11-12,
@@ -129,24 +109,4 @@ public static class UWSavegameSlots
         }
     }
 
-    /// <summary>
-    /// Loads the savegame: remembers the folder and restarts the scene.
-    ///
-    /// Returns false if nothing is there - the caller then reports "There is no saved
-    /// game there.", just like the original.
-    /// </summary>
-    public static bool Restore(string psRoot, int piSlot)
-    {
-        if (!Exists(psRoot, piSlot))
-            return false;
-
-        PendingPath = GetSlotPath(psRoot, piSlot);
-        IsRestoring = true;
-
-        Debug.Log("[Savegame] Loading " + PendingPath + " - rebuilding scene.");
-
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-
-        return true;
-    }
 }

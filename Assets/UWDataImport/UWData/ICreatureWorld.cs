@@ -106,7 +106,7 @@ namespace UWDataImport.UWData
 		/// <summary>The theme playing now (UWAudioService.CurrentTheme).</summary>
 		int MusicTheme { get; }
 
-		/// <summary>A blow was struck: the combat music timer starts anew (UWAudioService.MarkCombat).</summary>
+		/// <summary>A blow was struck: the combat music timer starts anew (the running game's music director, IUWMusicDirector.MarkCombat).</summary>
 		void MarkCombatMusic();
 	}
 

@@ -69,5 +69,10 @@ namespace UWDataImport.UWData
 		/// <summary>Whether goal 15 is the held goal that counts its target down and then lets go (UW2 AI.C case 15,
 		/// Paralyze's sp_hold); the first game only sets the interval.</summary>
 		bool CountsDownHeldGoal { get; }
+
+		/// <summary>Whether time passing (a level left, a night) leaves a creature that comes to talk (goal 10) facing as it
+		/// was (UW2 up_crit, CRITTIME.C:157); the first game turns every creature (phase B step 8; a pbSecondGame switch of
+		/// UWLevelExit until then).</summary>
+		bool TimePassKeepsTalkerFacing { get; }
 	}
 }

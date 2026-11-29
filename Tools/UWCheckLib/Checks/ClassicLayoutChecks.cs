@@ -23,6 +23,42 @@ namespace UnderworldRevisited.Tools
             fCheckClassicLayoutTags();
             fCheckClassicLayoutConsistency();
             fCheckClassicLayoutUsers();
+            fCheckClassicLayoutVariants();
+        }
+
+        /// <summary>
+        /// THE TABLES AS THE GAMES' VARIANTS (cleanup plan 2 phase B step 9, 2026-11-29): each profile hands out its table,
+        /// which names its game and hands out the game's pieces - the same instances the geometry classes' Of gave by the
+        /// data's game before - and the frame's measures the builders chose with a game test; without data the first game's.
+        /// </summary>
+        private static void fCheckClassicLayoutVariants()
+        {
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                IUWClassicLayout lOLayout = lOGame.ClassicLayout;
+                bool lbUw2 = lOGame.Game == UWGame.Uw2;
+                string lsName = "layout variant " + lOGame.Game + ": ";
+
+                Check.Bool(lsName + "the profile's table names its game", lOLayout.Game == lOGame.Game, true);
+                Check.Bool(lsName + "its pieces are the game's",
+                    lOLayout.Paperdoll == (lbUw2 ? UWPaperdollGeometry.Uw2 : UWPaperdollGeometry.Uw1)
+                    && lOLayout.Compass == (lbUw2 ? UWCompassGeometry.Uw2 : UWCompassGeometry.Uw1)
+                    && lOLayout.StatsPage == (lbUw2 ? UWStatsPageGeometry.Uw2 : UWStatsPageGeometry.Uw1)
+                    && lOLayout.RuneTablet == (lbUw2 ? UWRuneTabletGeometry.Uw2 : UWRuneTabletGeometry.Uw1)
+                    && lOLayout.ClassicWide == (lbUw2 ? UWClassicWideGeometry.Uw2 : UWClassicWideGeometry.Uw1)
+                    && lOLayout.Conversation == (lbUw2 ? UWConversationLook.Uw2 : UWConversationLook.Uw1), true);
+                Check.Bool(lsName + "the frame's measures are the game's",
+                    lOLayout.FrameIsWholeScreen == lbUw2
+                    && lOLayout.LeatherFrame == (lbUw2 ? UWLeatherBuilder.Uw2Frame : UWLeatherBuilder.Uw1Frame)
+                    && lOLayout.GargoyleHead == (lbUw2 ? UWHudMasks.GargoyleHeadUw2 : UWHudMasks.GargoyleHead)
+                    && lOLayout.RuneHollow.Equals(lbUw2 ? UWClassicLayoutUw2.RuneHollow.Place : UWFrameCutBuilder.RuneHollowUw1), true);
+                Check.Bool(lsName + "the named switches that replaced IsSecondGame",
+                    lOLayout.Paperdoll.UsesDisplayTable == lbUw2 && lOLayout.Paperdoll.PicturesOpaque == lbUw2
+                    && lOLayout.Compass.DiscIsRecess == lbUw2 && lOLayout.RuneTablet.TabletOpaque == lbUw2
+                    && lOLayout.ClassicWide.PanelSlides == lbUw2, true);
+            }
+
+            Check.Bool("layout variant: without data the first game's", UWGameProfiles.LayoutOf(null) == UWGameProfiles.Uw1.ClassicLayout, true);
         }
 
         /// <summary>Every public field of every area carries exactly one source tag, with a note;

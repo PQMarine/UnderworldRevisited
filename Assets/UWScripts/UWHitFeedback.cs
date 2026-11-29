@@ -62,7 +62,7 @@ public sealed class UWHitFeedback
             liHeight = lOEntry.Height;
 
         int liUnit = Mathf.Max(1, liHeight >> 3);
-        int liSteps = (UWRandom.Next(0, 2) * 5) - 2;
+        int liSteps = (UWPresentationRandom.Next(0, 2) * 5) - 2;
 
         return liSteps * liUnit * UWWorldScale.ZPosStep;
     }

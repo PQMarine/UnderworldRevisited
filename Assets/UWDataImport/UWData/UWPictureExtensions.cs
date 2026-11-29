@@ -124,10 +124,11 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		/// <summary>The game's folder in a pack: "UW1", "UW2".</summary>
+		/// <summary>The game's folder in a pack: "UW1", "UW2" - its profile's ModPictureFolder (phase B step 4,
+		/// 2026-11-28).</summary>
 		public static string GameFolder(UWGame peGame)
 		{
-			return peGame == UWGame.Uw2 ? "UW2" : "UW1";
+			return UWGameProfiles.Of(peGame).ModPictureFolder;
 		}
 
 		/// <summary>A .GR file's folder name ("WEAPONS.GR", "3DWIN.GR") as its kind of picture.</summary>

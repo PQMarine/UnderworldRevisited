@@ -91,7 +91,7 @@ public static class UWLockUseUw2
 
         fResolve(pOTarget, pOEntity, pbCarried, out UWLockState lODoorLock, out UWObject lOContainerLock, out UWDoor _);
 
-        UWLockRules.PickResult lOResult = UWLockRules.PickLockSecondGame(lODoorLock, lOContainerLock != null ? pOTarget : null,
+        UWLockRules.PickResult lOResult = UWLockRulesUw2.PickLock(lODoorLock, lOContainerLock != null ? pOTarget : null,
             lOContainerLock, lOVitals.GetSkill(UWPlayerData.Skill.Picklock), lOVitals.Dexterity);
 
         if (lOResult.Unlocked)

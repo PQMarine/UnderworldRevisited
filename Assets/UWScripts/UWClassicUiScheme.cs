@@ -51,7 +51,7 @@ public sealed class UWClassicUiScheme : IUWUiScheme
     {
         // The second game's screen, its view window (2026-11-25, the gamepad on UW2: the left stick walked with the
         // pointer on its panels instead of scrolling, as the first game's does).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Current != null && !UWGameScreenUw2.Current.IsInViewWindow(pOAt);
 
         UWGameUI lOUi = fUi();

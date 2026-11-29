@@ -87,7 +87,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>Writes the preset's values into the settings (nothing for Custom); Classic Modular's places and scroll
 		/// width are the game's (ClassicModularLayoutOf, ClassicModularScrollWidthOf).</summary>
-		public static void Apply(UWLayoutStart peStart, UWUserData pOData, UWGame peGame = UWGame.Uw1)
+		public static void Apply(UWLayoutStart peStart, UWUserData pOData, UWGame peGame)
 		{
 			foreach (KeyValuePair<UWSettingDef, object> lOValue in Values[peStart])
 				lOValue.Key.SetRaw(pOData, lOValue.Value);

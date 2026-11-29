@@ -445,17 +445,18 @@ namespace UnderworldRevisited.Build
             List<AnimatedSlice> lOResult = new List<AnimatedSlice>();
             List<UWTexture> lOWalls = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL);
             List<UWTexture> lOFloors = pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.FLOOR);
+            UWGame leGame = pOData.GameData.Profile.Game;
 
             for (int i = 0; i < lOWalls.Count; i++)
-                fAddAnimatedNormals(lOWalls[i], i, i, pfStrength, lOResult);
+                fAddAnimatedNormals(leGame, lOWalls[i], i, i, pfStrength, lOResult);
 
             for (int i = 0; i < lOFloors.Count; i++)
-                fAddAnimatedNormals(lOFloors[i], lOWalls.Count + i, -1, pfStrength, lOResult);
+                fAddAnimatedNormals(leGame, lOFloors[i], lOWalls.Count + i, -1, pfStrength, lOResult);
 
             return lOResult;
         }
 
-        private static void fAddAnimatedNormals(UWTexture pOTexture, int piSlice, int piWall, float pfStrength, List<AnimatedSlice> pOResult)
+        private static void fAddAnimatedNormals(UWGame peGame, UWTexture pOTexture, int piSlice, int piWall, float pfStrength, List<AnimatedSlice> pOResult)
         {
             if (pOTexture == null || pOTexture.PaletteIndices == null)
                 return;
@@ -467,9 +468,9 @@ namespace UnderworldRevisited.Build
             {
                 byte lyIndex = pOTexture.PaletteIndices[i];
 
-                if (UWPaletteRotation.IsUpIndex(lyIndex))
+                if (UWPaletteRotation.IsUpIndex(peGame, lyIndex))
                     lbLava = true;
-                else if (UWPaletteRotation.IsDownIndex(lyIndex))
+                else if (UWPaletteRotation.IsDownIndex(peGame, lyIndex))
                     lbWater = true;
             }
 
@@ -489,7 +490,7 @@ namespace UnderworldRevisited.Build
                 byte[] lyRotated = new byte[pOTexture.PaletteIndices.Length];
 
                 for (int i = 0; i < lyRotated.Length; i++)
-                    lyRotated[i] = (byte)UWPaletteRotation.GetSourceIndex(pOTexture.PaletteIndices[i], liStep);
+                    lyRotated[i] = (byte)UWPaletteRotation.GetSourceIndex(peGame, pOTexture.PaletteIndices[i], liStep);
 
                 Texture2D lOState = new Texture2D(SliceResolution, SliceResolution, TextureFormat.RGBA32, true, true);
 
@@ -527,12 +528,13 @@ namespace UnderworldRevisited.Build
             // the second game has 62 moving textures with 358 states).
             List<Texture2D> lOPending = new List<Texture2D>();
             List<Color32[]> lOPendingPixels = new List<Color32[]>();
+            UWGame leGame = pOData.GameData.Profile.Game;
 
             for (int i = 0; i < lOWalls.Count; i++)
-                fAddIfAnimated(lOWalls[i], i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending, lOPendingPixels);
+                fAddIfAnimated(leGame, lOWalls[i], i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending, lOPendingPixels);
 
             for (int i = 0; i < lOFloors.Count; i++)
-                fAddIfAnimated(lOFloors[i], lOWalls.Count + i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending,
+                fAddIfAnimated(leGame, lOFloors[i], lOWalls.Count + i, peFilterMode, piScalePasses, pbSmoothEnlarge, lOResult, lOPending,
                     lOPendingPixels);
 
             if (piScalePasses > 0)
@@ -547,7 +549,7 @@ namespace UnderworldRevisited.Build
             return lOResult;
         }
 
-        private static void fAddIfAnimated(UWTexture pOTexture, int piSlice, FilterMode peFilterMode, int piScalePasses, bool pbSmoothEnlarge,
+        private static void fAddIfAnimated(UWGame peGame, UWTexture pOTexture, int piSlice, FilterMode peFilterMode, int piScalePasses, bool pbSmoothEnlarge,
             List<AnimatedSlice> pOResult, List<Texture2D> pOPending, List<Color32[]> pOPendingPixels)
         {
             if (pOTexture == null || pOTexture.PaletteIndices == null)
@@ -561,9 +563,9 @@ namespace UnderworldRevisited.Build
                 byte lyIndex = pOTexture.PaletteIndices[i];
 
                 // The banks that rotate, by game (the second game's are no lava or water, UWPaletteRotation).
-                if (UWPaletteRotation.IsUpIndex(lyIndex))
+                if (UWPaletteRotation.IsUpIndex(peGame, lyIndex))
                     lbLava = true;
-                else if (UWPaletteRotation.IsDownIndex(lyIndex))
+                else if (UWPaletteRotation.IsDownIndex(peGame, lyIndex))
                     lbWater = true;
             }
 
@@ -587,7 +589,7 @@ namespace UnderworldRevisited.Build
                 lOState.filterMode = peFilterMode;
                 lOState.wrapMode = TextureWrapMode.Repeat;
                 pOPending.Add(lOState);
-                pOPendingPixels.Add(fGetRotatedPixels(pOTexture, lOPalette, liStep, pbSmoothEnlarge));
+                pOPendingPixels.Add(fGetRotatedPixels(peGame, pOTexture, lOPalette, liStep, pbSmoothEnlarge));
 
                 lOStates[liStep] = lOState;
             }
@@ -599,7 +601,7 @@ namespace UnderworldRevisited.Build
         /// Like fGetPixels, but the colour does not come from the baked texture; it is
         /// taken fresh from the palette via the rotated palette index.
         /// </summary>
-        private static Color32[] fGetRotatedPixels(UWTexture pOTexture, UWPalette pOPalette, int piStep, bool pbSmoothEnlarge = false)
+        private static Color32[] fGetRotatedPixels(UWGame peGame, UWTexture pOTexture, UWPalette pOPalette, int piStep, bool pbSmoothEnlarge = false)
         {
             Color32[] lOTarget = new Color32[SliceResolution * SliceResolution];
 
@@ -620,7 +622,7 @@ namespace UnderworldRevisited.Build
                     int liSourceX = Mathf.Min(liWidth - 1, x * liWidth / SliceResolution);
                     int liIndex = lyIndices[liSourceY * liWidth + liSourceX];
 
-                    UWColor32 lOPixel = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(liIndex, piStep));
+                    UWColor32 lOPixel = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(peGame, liIndex, piStep));
                     lOTarget[y * SliceResolution + x] = new Color32(lOPixel.R, lOPixel.G, lOPixel.B, 255);
                 }
             }
@@ -631,7 +633,7 @@ namespace UnderworldRevisited.Build
 
                 for (int i = 0; i < lOColours.Length; i++)
                 {
-                    lOColours[i] = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(lyIndices[i], piStep));
+                    lOColours[i] = pOPalette.GetUWColor(UWPaletteRotation.GetSourceIndex(peGame, lyIndices[i], piStep));
                     lOColours[i].A = 255;
                 }
 

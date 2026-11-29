@@ -16,7 +16,7 @@ public static class UWEndingUw2
 
         if (lOPlayer == null)
         {
-            UWGameStartUw2.Leave();
+            UWGameStart.LeaveToMainMenu();
 
             return;
         }
@@ -24,7 +24,7 @@ public static class UWEndingUw2
         IsRunning = true;
         UnityEngine.Debug.Log("[Session] The game is won: the ending.");
         UWGameClock.Hold(UWGameClock.DeathHold);
-        UWAudioService.Uw2Load(UWMusicSelectorUw2.MenuTheme);
+        UWAudioService.MusicUw2?.Load(UWMusicSelectorUw2.MenuTheme);
 
         lOPlayer.PlayCutscene(UWStoryRulesUw2.EndingCutscene,
             () => lOPlayer.PlayVictoryScreens(
@@ -34,6 +34,6 @@ public static class UWEndingUw2
     private static void fBackToMenu()
     {
         IsRunning = false;
-        UWGameStartUw2.Leave();
+        UWGameStart.LeaveToMainMenu();
     }
 }

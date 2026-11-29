@@ -133,7 +133,7 @@ public class UWIntroPlayer : MonoBehaviour
         int liTheme = UWCutsceneRunner.GetMusicTheme(piCutscene);
 
         if (liTheme >= 0)
-            UWAudioService.ChangeTheme(liTheme);
+            UWAudioService.MusicUw1?.Request(liTheme);
 
         if (miCutscene != piCutscene)
         {
@@ -684,7 +684,7 @@ public class UWIntroPlayer : MonoBehaviour
             if (piTheme == 0)
                 UWAudioService.StopMusic();
             else
-                UWAudioService.Uw2RequestNow(piTheme);
+                UWAudioService.MusicUw2?.RequestNow(piTheme);
         }
 
         public void DrawText(UWCutsceneScreenUw2 pOScreen, string psText, int piColour)
@@ -773,7 +773,7 @@ public class UWIntroPlayer : MonoBehaviour
 
         if (mOScript == null)
         {
-            mOScript = new UWCutsceneScript(Path.Combine(fGetCutsPath(), fGetScriptFile()));
+            mOScript = new UWCutsceneScript(Path.Combine(fGetCutsPath(), fGetScriptFile()), mOData.GameData.Profile.Game);
 
             if (!mOScript.IsLoaded)
             {

@@ -106,8 +106,10 @@ namespace UWDataImport.Install
         /// found, the folders in their order; among the first game's manuals GOG's name first.
         /// In the help's order: manual, reference card, map, the game's own book, cluebook.
         /// </summary>
-        public static List<Document> Find(IEnumerable<string> pOFolders, int piGame)
+        public static List<Document> Find(IEnumerable<string> pOFolders, UWData.IUWGameProfile pOGame)
         {
+            // The game's number in its documents' names is its profile's (phase B step 4, 2026-11-28).
+            int piGame = (pOGame ?? throw new ArgumentNullException(nameof(pOGame), "name the game")).DocumentNumber;
             Dictionary<KindEnum, string> lOFound = new Dictionary<KindEnum, string>();
             List<string> lOFolders = new List<string>();
 

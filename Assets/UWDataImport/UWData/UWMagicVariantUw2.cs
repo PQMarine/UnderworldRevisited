@@ -174,7 +174,7 @@ namespace UWDataImport.UWData
 					return UWTargetSpellRulesUw2.IsBuilt(liMinor) || UWObjectSpellRulesUw2.IsBuilt(liMinor);
 
 				case UWSummonSpellRules.MajorClass:
-					return UWSummonSpellRules.IsBuiltSecondGame(liMinor);
+					return UWSummonSpellRulesUw2.IsBuilt(liMinor);
 
 				default:
 					return pOSpell.MajorClass <= LastLastingOrHealClass;
@@ -210,7 +210,7 @@ namespace UWDataImport.UWData
 
 				// Part E, creat_spell by the second game's minors (do_spell's case 8 always takes).
 				case UWSummonSpellRules.MajorClass:
-					UWSummonSpellRules.CastSecondGame(piMinor, pIHost);
+					UWSummonSpellRulesUw2.Cast(piMinor, pIHost);
 
 					return true;
 
@@ -312,6 +312,41 @@ namespace UWDataImport.UWData
 			}
 
 			return piMinor == 0xC ? 0x29 : piMinor == 9 ? 0x28 : 0x10;
+		}
+		/// <summary>The first game's boulders, in the Void its own things (SPELLS2.C:667, UWExtraSpellRulesUw2.VoidThing).</summary>
+		public int TremorThing(UWLevel pOLevel, UWTile pOTile)
+		{
+			return UWExtraSpellRulesUw2.WorldOf(pOLevel.LevelNumber) == UWExtraSpellRulesUw2.VoidWorld
+				? UWExtraSpellRulesUw2.VoidThing(pOTile)
+				: UWObjectIds.LargeBoulderB + UWRandom.Next(UWMiscSpellRules.BoulderKinds);
+		}
+
+		/// <summary>The first of the record's two places (SPELLS2.C:775, do_mstone).</summary>
+		public int GateTravelLevel(IUWSpellHost pIHost)
+		{
+			return pIHost is IUWSpellHostUw2 lIPlayer ? UWPlayerRecordUw2.Moonstone(lIPlayer.Record, 0) : 0;
+		}
+
+		public int NoMoonstoneString => UWExtraSpellRulesUw2.NoMoonstoneString;
+
+		public void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone)
+		{
+			((IUWSpellHostUw2)pIHost).MovePlayer(piLevel, new UWTilePos(pOStone.TileX, pOStone.TileY));
+		}
+
+		public bool BeforeArmageddon(IUWSpellHost pIHost)
+		{
+			return true;
+		}
+
+		/// <summary>The bag and the record's bit, after the world's part (UWSpellHostUw2.Armageddon: the inventory, the
+		/// level's objects, the shelf).</summary>
+		public void AfterArmageddon(IUWSpellHost pIHost)
+		{
+			IUWSpellHostUw2 lIPlayer = (IUWSpellHostUw2)pIHost;
+
+			UWPlayerRecordUw2.ClearRuneBag(lIPlayer.Record);
+			UWPlayerRecordUw2.SetArmageddon(lIPlayer.Record);
 		}
 	}
 }

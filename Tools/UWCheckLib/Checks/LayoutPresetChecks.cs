@@ -95,7 +95,7 @@ namespace UnderworldRevisited.Tools
                 lODefs[liAt].SetRaw(lOMarkers, lOMarker);
             }
 
-            UWLayoutPresets.Apply(peStart, lOData);
+            UWLayoutPresets.Apply(peStart, lOData, UWGame.Uw1);
 
             StringBuilder lOProblems = new StringBuilder();
             int liWritten = 0;

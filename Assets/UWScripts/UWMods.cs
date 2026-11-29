@@ -95,7 +95,7 @@ public static class UWMods
 
         Pictures = pOTextures.Extensions;
 
-        UWModSet lOSet = Catalog.SetFor(pOTextures.Game == UWGame.Uw2 ? "uw2" : "uw1");
+        UWModSet lOSet = Catalog.SetFor(UWGameProfiles.Of(pOTextures.Game).ModId);
         UWPictureExtensions lOOld = pOTextures.Extensions;
 
         if (lOOld != null && lOOld.Key == lOSet.Key && !lOOld.FromFolder)
@@ -132,10 +132,11 @@ public static class UWMods
     /// <summary>The last result of applying them per game, for the log line, the Game window and the debug display.</summary>
     private static readonly System.Collections.Generic.Dictionary<string, UWModGameFiles> msGameFiles = new System.Collections.Generic.Dictionary<string, UWModGameFiles>();
 
-    /// <summary>"uw1" or "uw2" - the catalog's and format 2's name of a game.</summary>
+    /// <summary>"uw1" or "uw2" - the catalog's and format 2's name of a game, its profile's ModId (phase B step 4,
+    /// 2026-11-28: until then a game test that read no game as the first).</summary>
     public static string GameId(IUWGameProfile pOGame)
     {
-        return pOGame != null && pOGame.Game == UWGame.Uw2 ? "uw2" : "uw1";
+        return (pOGame ?? throw new System.ArgumentNullException(nameof(pOGame), "name the game")).ModId;
     }
 
     /// <summary>

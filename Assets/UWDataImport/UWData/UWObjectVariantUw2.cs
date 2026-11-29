@@ -86,6 +86,11 @@ namespace UWDataImport.UWData
 
 		public int BurntOutQuality => 1;
 
+		/// <summary>The storage crystal (ITEM_STORAGE_CRYSTAL), which AddTogether never merges (inv/INVPANEL.C:705).</summary>
+		public const int StorageCrystalId = 0xA1;
+
+		public bool NeverStacks(int piItemId) => piItemId == StorageCrystalId;
+
 		public int LightUsedUpString => 0x8A + 1;
 
 		public int HandsFullString => 0x105 + 1;
@@ -106,6 +111,24 @@ namespace UWDataImport.UWData
 		public UWSkillCheck.ResultEnum PickRoll(int piPicklock, int piLockHeight)
 		{
 			return UWSkillCheck.Check(piPicklock, piLockHeight * 3);
+		}
+
+		/// <summary>checkLock (uw2 obj/OBJUSE.C) rolls first, on every lock: a critical failure is a fumble (the lockpick breaks
+		/// unless Dexterity saves it, UWLockRulesUw2.PickLock), the hard lock wants 0x20 of the skill it is handed - its
+		/// lockpick hands Picklock + 1, so the same 31 of Picklock as the first game's. The roll is the session game's
+		/// PickRoll, as it was in UWLockRules until phase B step 8 (both games roll alike).</summary>
+		public UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty)
+		{
+			UWSkillCheck.ResultEnum leRoll = UWGameSession.Current.Game.Objects.PickRoll(piSkill, piDifficulty);
+
+			if ((piDifficulty == UWLockRules.HardLockDifficulty && piSkill < UWLockRules.HardLockSkill + 1)
+				|| piDifficulty == UWLockRules.UnpickableLockDifficulty || leRoll == UWSkillCheck.ResultEnum.Failure)
+				return leRoll == UWSkillCheck.ResultEnum.CriticalFailure ? UWLockRules.Outcome.Fumbled : UWLockRules.Outcome.Failed;
+
+			if (leRoll == UWSkillCheck.ResultEnum.CriticalFailure)
+				return UWLockRules.Outcome.Fumbled;
+
+			return null;
 		}
 	}
 }

@@ -64,6 +64,27 @@ namespace UWDataImport.UWData
 
 		public string GameFolder => GameFolderName;
 
+		public string GogProductId => "1207662473";
+
+		public string EaKey => "Ultima Underworld 2 (EA)";
+
+		/// <summary>GOG's second product, under both names its installers have used.</summary>
+		public System.Collections.Generic.IReadOnlyList<string> GogFolderNames { get; } = new[] { "Ultima Underworld 2", "Ultima Underworld II" };
+
+		/// <summary>Steam's second game (2026-11-05), named as GOG's.</summary>
+		public string SteamFolderName => "Ultima Underworld II";
+
+		public int DocumentNumber => 2;
+
+		public string ModId => "uw2";
+
+		public string ModPictureFolder => "UW2";
+
+		/// <summary>A folder of the game's own under Languages (2026-11-25, per user).</summary>
+		public string TextPackFolder => "UW2";
+
+		public bool AdoptsLegacyFiles => false;
+
 		/// <summary>Not yet: its main menu screen only (UWScreensUw2), phase 0 step 5.</summary>
 		public bool IsPlayable => false;
 
@@ -137,6 +158,17 @@ namespace UWDataImport.UWData
 		public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw2();
 
 		public IUWConversationVariant Conversation { get; } = new UWConversationVariantUw2();
+
+		public IUWTextVariant Texts { get; } = new UWTextVariantUw2();
+
+		public IUWSoundVariant Sound { get; } = new UWSoundVariantUw2();
+
+		public IUWClassicLayout ClassicLayout => UWClassicLayoutUw2.Instance;
+
+		public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
+		{
+			return new UWMusicDirectorUw2(pIOutput, pIHost);
+		}
 
 		private UWTrapTable mOTrapKinds;
 

@@ -40,12 +40,12 @@ namespace UWDataImport.UWData
 		private const int SpellNoEffectMessage = UWStringIds.SpellNoEffectMessage;
 
 		/// <summary>This difficulty is never picked.</summary>
-		private const int UnpickableLockDifficulty = 0xF;
+		internal const int UnpickableLockDifficulty = 0xF;
 
 		/// <summary>This difficulty needs a skill of at least HardLockSkill.</summary>
-		private const int HardLockDifficulty = 0xE;
+		internal const int HardLockDifficulty = 0xE;
 
-		private const int HardLockSkill = 0x1F;
+		internal const int HardLockSkill = 0x1F;
 
 		/// <summary>The skill the Unlock spell picks with (it passes 0xFFD3).</summary>
 		public const int UnlockSpellSkill = 45;
@@ -99,7 +99,7 @@ namespace UWDataImport.UWData
 		/// event 6 (TriggerObjectLink) - which trigger answers event 6 is not read.
 		/// </summary>
 		public static Outcome Unlock(UWLockState pODoorLock, UWObject pOContainer, UWObject pOContainerLock,
-			bool pbTargetIsOpen, int piKeyOrMinusSkill, bool pbSecondGame = false)
+			bool pbTargetIsOpen, int piKeyOrMinusSkill, IUWObjectVariant pIPickRules = null)
 		{
 			if ((pODoorLock == null || !pODoorLock.HasLock) && pOContainerLock == null)
 				return Outcome.NoLock;
@@ -129,26 +129,13 @@ namespace UWDataImport.UWData
 				int liSkill = -piKeyOrMinusSkill;
 				int liDifficulty = lOLock != null ? lOLock.ZPos : 0;
 
-				// THE SECOND GAME'S checkLock (uw2 obj/OBJUSE.C) rolls first, on every lock: a critical failure is 5 (the
-				// lockpick breaks unless Dexterity saves it, PickLockSecondGame), the hard lock wants 0x20 of the skill it is
-				// handed - its lockpick hands Picklock + 1, so the same 31 of Picklock as the first game's.
-				if (pbSecondGame)
-				{
-					UWSkillCheck.ResultEnum leRoll = UWGameSession.Current.Game.Objects.PickRoll(liSkill, liDifficulty);
+				// WHOSE PICK (cleanup plan 2 phase B step 8, 2026-11-28; until then a pbSecondGame switch): pIPickRules' -
+				// the second game's checkLock for its player's lockpick, the spell and the door hack (IUWObjectVariant.PickLock)
+				// - or, without one, the plain pick of lock_pick_check, which a creature's brain uses in both games.
+				Outcome? leRefused = pIPickRules != null ? pIPickRules.PickLock(liSkill, liDifficulty) : PlainPick(liSkill, liDifficulty);
 
-					if ((liDifficulty == HardLockDifficulty && liSkill < HardLockSkill + 1)
-						|| liDifficulty == UnpickableLockDifficulty || leRoll == UWSkillCheck.ResultEnum.Failure)
-						return leRoll == UWSkillCheck.ResultEnum.CriticalFailure ? Outcome.Fumbled : Outcome.Failed;
-
-					if (leRoll == UWSkillCheck.ResultEnum.CriticalFailure)
-						return Outcome.Fumbled;
-				}
-				else if ((liDifficulty == HardLockDifficulty && liSkill < HardLockSkill)
-					|| liDifficulty == UnpickableLockDifficulty)
-					return Outcome.Failed;
-
-				if (!pbSecondGame && !UWSkillCheck.IsSuccess(UWGameSession.Current.Game.Objects.PickRoll(liSkill, liDifficulty)))
-					return Outcome.Failed;
+				if (leRefused.HasValue)
+					return leRefused.Value;
 			}
 			else if (piKeyOrMinusSkill == 0 || liLockId == 0 || liLockId != piKeyOrMinusSkill)
 			{
@@ -226,54 +213,17 @@ namespace UWDataImport.UWData
 			return lOResult;
 		}
 
-		// ------------------------------------------------- The second game (G4 part A, 2026-11-13)
-
-		/// <summary>"There is no lock on that." (string 3 of block 1, ours + 1).</summary>
-		public const int NoLockStringUw2 = 3 + 1;
-
-		/// <summary>"Your lockpicking attempt failed." (0x85).</summary>
-		public const int PickFailedStringUw2 = 0x85 + 1;
-
-		/// <summary>"You broke your pick." (0x86).</summary>
-		public const int PickBrokeStringUw2 = 0x86 + 1;
-
-		/// <summary>"You succeed in picking the lock." (0x87).</summary>
-		public const int PickSucceededStringUw2 = 0x87 + 1;
-
-		/// <summary>"That is not locked." (0x88).</summary>
-		public const int NotLockedStringUw2 = 0x88 + 1;
-
-		/// <summary>The Dexterity roll that saves a fumbled pick (skill_check(dexterity, 20) &gt; 0).</summary>
-		private const int PickSavedByDexterity = 20;
-
-		/// <summary>
-		/// UseLockpickOn (uw2 obj/USEITEMS.C): checkLock with minus (Picklock + 1). A fumble breaks the pick unless a
-		/// Dexterity roll against 20 succeeds (then it only failed); without any Picklock an unlocked lock says the attempt
-		/// failed rather than "That is not locked.". The lines: no lock 3, broke 0x86, failed 0x85, not locked 0x88, picked
-		/// 0x87 (with the caller's click, sound 0x13).
-		/// </summary>
-		public static PickResult PickLockSecondGame(UWLockState pODoorLock, UWObject pOContainer, UWObject pOContainerLock,
-			int piPicklockSkill, int piDexterity)
+		/// <summary>The first game's pick (lock_pick_check, USEITEMS.C): the hard lock wants 0x1F, the unpickable none, then the
+		/// skill roll (the session game's PickRoll, as the pick always asked); null when the lock opens.</summary>
+		public static Outcome? PlainPick(int piSkill, int piDifficulty)
 		{
-			int liSkill = piPicklockSkill + 1;
-			Outcome leOutcome = Unlock(pODoorLock, pOContainer, pOContainerLock, false, -liSkill, true);
+			if ((piDifficulty == HardLockDifficulty && piSkill < HardLockSkill) || piDifficulty == UnpickableLockDifficulty)
+				return Outcome.Failed;
 
-			if ((leOutcome == Outcome.Fumbled && UWSkillCheck.IsSuccess(UWSkillCheck.Check(piDexterity, PickSavedByDexterity)))
-				|| (leOutcome == Outcome.NotLocked && liSkill == 1))
-				leOutcome = Outcome.Failed;
+			if (!UWSkillCheck.IsSuccess(UWGameSession.Current.Game.Objects.PickRoll(piSkill, piDifficulty)))
+				return Outcome.Failed;
 
-			PickResult lOResult = new PickResult { Unlocked = leOutcome == Outcome.Unlocked, Broke = leOutcome == Outcome.Fumbled };
-
-			switch (leOutcome)
-			{
-				case Outcome.NoLock: lOResult.MessageIndex = NoLockStringUw2; break;
-				case Outcome.Fumbled: lOResult.MessageIndex = PickBrokeStringUw2; break;
-				case Outcome.NotLocked: lOResult.MessageIndex = NotLockedStringUw2; break;
-				case Outcome.Unlocked: lOResult.MessageIndex = PickSucceededStringUw2; break;
-				default: lOResult.MessageIndex = PickFailedStringUw2; break;
-			}
-
-			return lOResult;
+			return null;
 		}
 
 		/// <summary>
@@ -290,12 +240,12 @@ namespace UWDataImport.UWData
 			int liClass = pOTarget.ID & 0x1F0;
 			int liIndex = pOTarget.ID & 0xF;
 
-			return (liClass == SecondGameDoorClass && liIndex >= 8) || (liClass == SecondGameContainerClass && liIndex < 0xC && (pOTarget.ID & 1) != 0);
+			return (liClass == DoorClass && liIndex >= 8) || (liClass == ContainerClass && liIndex < 0xC && (pOTarget.ID & 1) != 0);
 		}
 
-		private const int SecondGameDoorClass = 0x140;
+		private const int DoorClass = 0x140;
 
-		private const int SecondGameContainerClass = 0x80;
+		private const int ContainerClass = 0x80;
 
 		/// <summary>
 		/// A key on a lock (UseKey_seg040_51D): unlocks a locked lock, locks an unlocked one, and

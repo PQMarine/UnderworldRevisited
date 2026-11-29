@@ -86,8 +86,8 @@ namespace UnderworldRevisited.Tools
                 + " | Congratulations! You've reached experience level | tasted putrid...tasted great. | You think it will be | to repair the"
                 + " | Make an attempt? | trivial..very difficult | is angered by your action...notes your action.");
             Check.Str("uw2: 1:141 a piece in the first game only, 1:155 in the second only",
-                (UWTextFragments.Find(1, 141) != null) + " " + (UWTextFragments.Find(1, 141, UWGame.Uw2) != null) + " "
-                + (UWTextFragments.Find(1, 155) != null) + " " + (UWTextFragments.Find(1, 155, UWGame.Uw2) != null), "True False False True");
+                (UWTextFragments.Find(1, 141, UWGame.Uw1) != null) + " " + (UWTextFragments.Find(1, 141, UWGame.Uw2) != null) + " "
+                + (UWTextFragments.Find(1, 155, UWGame.Uw1) != null) + " " + (UWTextFragments.Find(1, 155, UWGame.Uw2) != null), "True False False True");
             Check.Str("uw2: the first object names of block 4 (an object's name at its id + 1, as in the first game)",
                 string.Join("|", lOStrings.Blocks[4].Strings.GetRange(0, 4)), "|a_hand axe|a_battle axe|an_axe");
 

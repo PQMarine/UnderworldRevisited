@@ -148,7 +148,7 @@ public class UWMainMenu : MonoBehaviour
     /// fAutoShow - for the music while loading (see UWLevelLoader.Start).</summary>
     public static bool WillAutoShow
     {
-        get { return !UWSavegameSlots.IsRestoring && !UWCharacterCreationScreen.IsStartingNewGame; }
+        get { return UWGameStart.StartedFrom == UWGameStart.KindEnum.None; }
     }
 
     private DataImport mOData;
@@ -180,7 +180,9 @@ public class UWMainMenu : MonoBehaviour
     /// <summary>The buttons shown, counted once when they show (ShownButtons looks for saves on disk).</summary>
     private int miUw2Shown;
 
-    private bool mbWalkPress;
+    /// <summary>A press of the pointer's button is held over the second game's buttons: the one under it is lit, and it
+    /// chooses on the release (mousopt; the walk's press until cleanup plan 2 phase B step 10).</summary>
+    private bool mbButtonPress;
 
     private readonly List<int> mOUw2Slots = new List<int>();
 
@@ -364,7 +366,7 @@ public class UWMainMenu : MonoBehaviour
 
         if (mbSequenceWasPlaying && !lbSequencePlaying && IsOpen && IsUw2Menu && meMode != Mode.Cutscene
             && meMode != Mode.CharacterCreation)
-            UWAudioService.Uw2RequestNow(UWMusicSelectorUw2.MenuTheme);
+            UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.MenuTheme);
 
         mbSequenceWasPlaying = lbSequencePlaying;
 
@@ -387,7 +389,7 @@ public class UWMainMenu : MonoBehaviour
 
                     // The second game's menu asks for its theme again after each choice (MAINMENU.C:147).
                     if (IsUw2Menu)
-                        UWAudioService.Uw2RequestNow(UWMusicSelectorUw2.MenuTheme);
+                        UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.MenuTheme);
                 }
 
                 return;
@@ -396,7 +398,7 @@ public class UWMainMenu : MonoBehaviour
                 // If character creation has started the game, the scene is already being rebuilt.
                 // Opening again would mean timeScale 0 - and that survives the scene change:
                 // black intro, no movement (per user, 2026-09-11).
-                if (UWCharacterCreationScreen.IsStartingNewGame || UWCharacterCreationScreenUw2.IsStartingGame)
+                if (UWGameStart.StartedFrom == UWGameStart.KindEnum.NewCharacter)
                 {
                     meMode = Mode.Hidden;
                     IsOpen = false;
@@ -467,7 +469,7 @@ public class UWMainMenu : MonoBehaviour
         if (Time.frameCount < miStartFrame + 2)
             return;
 
-        if (UWSavegameSlots.IsRestoring || UWCharacterCreationScreen.IsStartingNewGame)
+        if (UWGameStart.StartedFrom != UWGameStart.KindEnum.None)
         {
             mbAutoShowDone = true;
             return;
@@ -505,20 +507,8 @@ public class UWMainMenu : MonoBehaviour
         UWScreenUi.HideLoadingCover();
 
         // The menu plays "Introduction" (the reference: main.cs, LoadXMI(IntroTheme)); the second game's menu its theme
-        // 1, followed by 10 while the menu waits (MAINMENU.C:147, :297; UW2 plan phase 5 part A).
-        if (!IsUw2Menu)
-            UWAudioService.ChangeTheme(UWMusicSelector.IntroTheme);
-        else
-            UWAudioService.Uw2RequestNow(UWMusicSelectorUw2.MenuTheme);
-    }
-
-    /// <summary>After the victory screens (UWEndgame.PlayVictory). The world behind it is
-    /// finished; the menu never returns to it.</summary>
-    public void ShowAfterVictory()
-    {
-        mbAutoShowDone = true;
-
-        Show();
+        // 1, followed by 10 while the menu waits (MAINMENU.C:147, :297; UW2 plan phase 5 part A) - the game's director.
+        UWAudioService.Music.MainMenuShown();
     }
 
     public void Hide()
@@ -526,7 +516,7 @@ public class UWMainMenu : MonoBehaviour
         meMode = Mode.Hidden;
         IsOpen = false;
 
-        UWAudioService.PickLevelTheme();
+        UWAudioService.Music.MainMenuHidden();
 
         if (mOCanvas != null)
             mOCanvas.gameObject.SetActive(false);
@@ -677,7 +667,7 @@ public class UWMainMenu : MonoBehaviour
             fShowWorkInProgress();
             mOReenter.gameObject.SetActive(false);
             mfReenterTime = -1f;
-            mbWalkPress = false;
+            mbButtonPress = false;
             miUw2Shown = ShownButtons;
             miUw2Lit = miUw2Shown == ButtonCount ? UWClassicLayoutUw2.MainMenu.LitWithSaves : UWClassicLayoutUw2.MainMenu.LitWithoutSaves;
             fLightUw2Buttons();
@@ -1014,7 +1004,7 @@ public class UWMainMenu : MonoBehaviour
         // The gamepad steps the pointer over the buttons (fStepByPad): the light follows it, as the keys move it (per user
         // 2026-11-19: the pointer stood on one button and another stayed lit). The mouse lights only while pressed, as
         // the original's mousopt.
-        if (UWGamepad.IsActive && !mbWalkPress)
+        if (UWGamepad.IsActive && !mbButtonPress)
         {
             int liUnderPad = pFUnderPointer();
 
@@ -1026,10 +1016,10 @@ public class UWMainMenu : MonoBehaviour
         // stepped through the menu but could not choose - Mouse.current is the system mouse alone).
         if (UWPointer.HasMouse)
         {
-            if (!mbWalkPress && UWPointer.AnyPressed)
-                mbWalkPress = true;
+            if (!mbButtonPress && UWPointer.AnyPressed)
+                mbButtonPress = true;
 
-            if (mbWalkPress)
+            if (mbButtonPress)
             {
                 int liUnder = pFUnderPointer();
 
@@ -1039,7 +1029,7 @@ public class UWMainMenu : MonoBehaviour
                 if (UWPointer.AnyHeld)
                     return -1;
 
-                mbWalkPress = false;
+                mbButtonPress = false;
 
                 return liUnder;
             }
@@ -1076,7 +1066,7 @@ public class UWMainMenu : MonoBehaviour
     private void fShowUw2SaveList()
     {
         meMode = Mode.SaveList;
-        mbWalkPress = false;
+        mbButtonPress = false;
         miUw2Lit = 0;
         miUw2DrawnLit = -1;
 
@@ -1148,7 +1138,7 @@ public class UWMainMenu : MonoBehaviour
             meMode = Mode.Hidden;
             IsOpen = false;
             fSetModal(false);
-            UWGameStartUw2.Request(UWSavegameSlots.GetSlotPath(lsRoot, miReenterSlot));
+            UWGameStart.LoadSave(UWSavegameSlots.GetSlotPath(lsRoot, miReenterSlot));
 
             return;
         }
@@ -1261,7 +1251,7 @@ public class UWMainMenu : MonoBehaviour
         // Time must run again before the restart - otherwise the scene starts frozen.
         UWGameClock.ReleaseAll();
 
-        if (!UWSavegameSlots.Restore(lsRoot, miHover + 1))
+        if (!UWGameStart.LoadSlot(lsRoot, miHover + 1))
             UWGameClock.Hold(UWGameClock.MainMenuHold);
     }
 

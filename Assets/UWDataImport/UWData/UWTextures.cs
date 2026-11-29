@@ -36,11 +36,6 @@ namespace UWDataImport.UWData
 		/// <summary>The game whose data this is (UW2 plan phase 2 step 1).</summary>
 		public UWGame Game { get; }
 
-		public UWTextures(string psUWDataPath, UWPalettes pOPalettes)
-			: this(psUWDataPath, pOPalettes, UWGame.Uw1)
-		{
-		}
-
 		/// <summary>
 		/// THE PICTURES OF EITHER GAME (UW2 plan phase 2 step 1, 2026-10-29). The first game's as until
 		/// then: F16, F32, W16 and W64.TR, its .GR files, its .BYT screens. The second game's: one
@@ -536,6 +531,30 @@ namespace UWDataImport.UWData
 		public UWTexture GetOriginalTextureByType(UWTexture.TextureTypes peTextureType, int piIndex)
 		{
 			return fGetTextureByType(peTextureType, piIndex);
+		}
+
+		/// <summary>
+		/// A picture as GetTextureByType hands it out, or null where it has none: an index off its file's list, or a kind
+		/// this game's files do not have (cleanup plan 2 phase B step 11, cluster 16 part 2, 2026-11-29). Until then
+		/// the second game's screens each carried this lookup with a try around it (the conversation's portraits, the
+		/// map, the Classic Wide frame, the modern session; the classic screen without one). Whether a picture found is
+		/// usable stays the caller's rule: the conversation skips an empty entry, which the second game's CHARHEAD fills
+		/// with a whole picture; others ask for pixels or only for a size.
+		/// </summary>
+		public UWTexture Find(UWTexture.TextureTypes peTextureType, int piIndex)
+		{
+			try
+			{
+				return GetTextureByType(peTextureType, piIndex);
+			}
+			catch (ArgumentOutOfRangeException)
+			{
+				return null;
+			}
+			catch (KeyNotFoundException)
+			{
+				return null;
+			}
 		}
 
 		/// <summary>The mods' extended pictures (UWPictureExtensions, Docs/WIDESCREEN-WEAPONS-PLAN.md): set by the

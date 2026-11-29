@@ -252,7 +252,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         // The killing blow changes no music: the death's theme follows (uw1 critter/AI.C:1490-1495 returns before the music
         // block, game/SKILLS.C:831 player_is_dead loads MUSIC_DEATH; cleanup plan 2, G6, 2026-11-27, as the second game).
         if (pORequest.TellsMusic && !pOOutcome.Died)
-            UWAudioService.OnPlayerDamaged(fVitals.CurrentHP, fVitals.MaxHP, pORequest.Music == UWDamageMusic.Player);
+            UWAudioService.MusicUw1?.PlayerDamaged(fVitals.CurrentHP, fVitals.MaxHP, pORequest.Music == UWDamageMusic.Player);
     }
 
     /// <summary>What the vitals show and say (cleanup step 3.1, 2026-10-17): the lines go to this
@@ -301,7 +301,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
 
         // The second game's session hands its own on (UWVitalsUw2.RefreshStatus); this idle component must not
         // overwrite them.
-        if (mOMovement != null && !UWGameStartUw2.IsRunning)
+        if (mOMovement != null && !UWGameRun.IsSecondGameWorld)
             mOMovement.MagicalMotionAbilities = mOStatus.MotionAbilities;
 
         if (mOLevelLoaderForStatus == null)
@@ -543,7 +543,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     public void OnKillRewarded(bool pbRewarded)
     {
         UWHudDragons.Request(UWHudDragons.NodAnimation);
-        UWAudioService.ChangeTheme(UWMusicSelector.FanfareTheme);
+        UWAudioService.MusicUw1?.Request(UWMusicSelector.FanfareTheme);
     }
 
     /// <summary>A modal screen other than the conversation lies over the world: the map or a modern window (the control
@@ -572,7 +572,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     {
         get
         {
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGameWorld)
                 return UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.TimeIsFrozen;
 
             return msbTimeIsFrozen;

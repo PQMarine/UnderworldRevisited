@@ -117,8 +117,8 @@ public partial class UWSetupMenu
     /// <summary>The list's mark of the games a mod is for: "I", "II", "I / II" (none named: both).</summary>
     private static string fGamesMark(UWModManifest pOManifest)
     {
-        bool lbFirst = pOManifest.IsFor("uw1");
-        bool lbSecond = pOManifest.IsFor("uw2");
+        bool lbFirst = pOManifest.IsFor(UWGameProfiles.Uw1.ModId);
+        bool lbSecond = pOManifest.IsFor(UWGameProfiles.Uw2.ModId);
 
         return lbFirst && lbSecond ? "I / II" : lbSecond ? "II" : lbFirst ? "I" : "-";
     }
@@ -176,8 +176,7 @@ public partial class UWSetupMenu
             List<string> lsTitles = new List<string>();
 
             foreach (string lsGame in pOEntry.Manifest.Games)
-                lsTitles.Add(string.Equals(lsGame, "uw2", System.StringComparison.OrdinalIgnoreCase) ? UWGameProfiles.Uw2.Title
-                    : string.Equals(lsGame, "uw1", System.StringComparison.OrdinalIgnoreCase) ? UWGameProfiles.Uw1.Title : lsGame);
+                lsTitles.Add(UWGameProfiles.ByModId(lsGame)?.Title ?? lsGame);
 
             peLook = UWRowInfoEnum.Dim;
 

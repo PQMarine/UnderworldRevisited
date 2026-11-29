@@ -98,6 +98,34 @@ namespace UWDataImport.Presentation
 		}
 
 		/// <summary>
+		/// One of the second game's pictures as its classic screens draw it (cleanup plan 2 phase B step 11, cluster 16
+		/// part 2, 2026-11-29; the classic screen's fPictureBytes and the conversation's fOpaque until then): FromTexture's
+		/// colours, every pixel opaque - show and the screen's own pictures have no clear colour - or, with pbZeroClear,
+		/// clear where its index is 0 (GRLIBL.ASM _5467 skips colour 0), the colour kept there. Without the palette's
+		/// marker, which would take the second game's near black (0, 0, 4) for clear.
+		/// </summary>
+		public static byte[] FromTextureWhole(UWTexture pOTexture, UWColourFilter pOFilter, bool pbZeroClear)
+		{
+			byte[] lyRgba = FromTexture(pOTexture, pOFilter);
+			byte[] lyIndices = pOTexture.PaletteIndices;
+			int liWidth = pOTexture.Width;
+			int liHeight = pOTexture.Height;
+
+			for (int liRow = 0; liRow < liHeight; liRow++)
+			{
+				for (int liColumn = 0; liColumn < liWidth; liColumn++)
+				{
+					int liIndex = (liRow * liWidth) + liColumn;
+					bool lbClear = pbZeroClear && lyIndices != null && liIndex < lyIndices.Length && lyIndices[liIndex] == 0;
+
+					lyRgba[((((liHeight - 1 - liRow) * liWidth) + liColumn) * BytesPerPixel) + 3] = lbClear ? (byte)0 : (byte)255;
+				}
+			}
+
+			return lyRgba;
+		}
+
+		/// <summary>
 		/// A picture whose transparency is palette index 0 rather than the palette's marker: the
 		/// eyes (EYES.GR, UWEyesDisplay) - index 0 transparent and black, every other pixel opaque in
 		/// its colour, the colour help applied (decision 6 of the cleanup plan, B30, 2026-10-19: the

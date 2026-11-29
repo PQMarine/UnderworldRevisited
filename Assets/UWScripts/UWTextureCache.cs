@@ -128,20 +128,20 @@ public static class UWTextureCache
         return msOIceSliceTable;
     }
 
-    /// <summary>Remastered's gloss and glow per palette index (UWTextureFactory.MaterialLookup);
-    /// depends on no data.</summary>
-    public static Texture2D GetMaterialLookup()
+    /// <summary>Remastered's gloss and glow per palette index (UWTextureFactory.MaterialLookup) of the game peGame;
+    /// depends on no data but the game.</summary>
+    public static Texture2D GetMaterialLookup(UWGame peGame)
     {
-        // Built for the game that runs: the lava and water ranges are the first game's (UWPaletteRotation),
+        // Built for the game asked for: the lava and water ranges are the first game's (UWPaletteRotation),
         // and the cache outlives the scene restart a game switch makes.
-        UWGame leGame = UWGameSession.Current.Game.Game;
+        UWGame leGame = peGame;
 
         if (msOMaterialLookup == null || meMaterialLookupGame != leGame)
         {
             if (msOMaterialLookup != null)
                 Object.Destroy(msOMaterialLookup);
 
-            msOMaterialLookup = UWTextureFactory.MaterialLookup();
+            msOMaterialLookup = UWTextureFactory.MaterialLookup(leGame);
             meMaterialLookupGame = leGame;
         }
 

@@ -151,24 +151,22 @@ namespace UWDataImport.Install
                 lOAll.Add(lsGog[liAt]);
 
             foreach (string lsLibrary in lOLibraries)
-                lOAll.Add(SteamGameFolder(lsLibrary, 0));
+                lOAll.Add(SteamGameFolder(lsLibrary, UWGameProfiles.Uw1));
 
             for (int liAt = liFirstGame; liAt < lsGog.Length; liAt++)
                 lOAll.Add(lsGog[liAt]);
 
             foreach (string lsLibrary in lOLibraries)
-                lOAll.Add(SteamGameFolder(lsLibrary, 1));
+                lOAll.Add(SteamGameFolder(lsLibrary, UWGameProfiles.Uw2));
 
             return lOAll.ToArray();
         }
 
-        /// <summary>The two games' folders under a Steam library's steamapps/common.</summary>
-        public static readonly string[] SteamGameFolders = { "Ultima Underworld I", "Ultima Underworld II" };
-
-        /// <summary>A game's folder in a Steam library (piGame 0 the first game, 1 the second).</summary>
-        public static string SteamGameFolder(string psLibrary, int piGame)
+        /// <summary>A game's folder in a Steam library, steamapps/common/&lt;the profile's SteamFolderName&gt; (until phase B
+        /// step 4, 2026-11-28, an array here indexed by the game's number).</summary>
+        public static string SteamGameFolder(string psLibrary, IUWGameProfile pOGame)
         {
-            return Path.Combine(psLibrary, "steamapps", "common", SteamGameFolders[piGame]);
+            return Path.Combine(psLibrary, "steamapps", "common", pOGame.SteamFolderName);
         }
 
         /// <summary>
@@ -332,10 +330,12 @@ namespace UWDataImport.Install
         }
 
         /// <summary>GOG's folders as before; piFirstGame says how many of them are the first game's (the rest
-        /// are fWithSecondGame's).</summary>
+        /// are fWithSecondGame's). The first game's folder name is its profile's (GogFolderNames[0], phase B
+        /// step 4, 2026-11-28); the 1+2 bundle's folders keep their names.</summary>
         private static string[] fGogCandidateFolders(bool pbLinux, out int piFirstGame)
         {
             List<string> lOFolders = new List<string>();
+            string lsFirst = UWGameProfiles.Uw1.GogFolderNames[0];
             string lsEnvironment = GetEnvironmentPath();
 
             if (lsEnvironment != null)
@@ -348,17 +348,17 @@ namespace UWDataImport.Install
                 if (string.IsNullOrEmpty(lsHome))
                     lsHome = "/root";
 
-                lOFolders.Add(Path.Combine(lsHome, "GOG Games/Ultima Underworld"));
+                lOFolders.Add(Path.Combine(lsHome, "GOG Games/" + lsFirst));
                 lOFolders.Add(Path.Combine(lsHome, "GOG Games/Ultima Underworld 1+2"));
-                lOFolders.Add(Path.Combine(lsHome, "Games/Ultima Underworld"));
+                lOFolders.Add(Path.Combine(lsHome, "Games/" + lsFirst));
                 lOFolders.Add(Path.Combine(lsHome, "Games/Heroic/Ultima Underworld 1+2"));
                 lOFolders.Add(Path.Combine(lsHome, "Games/gog/ultima-underworld-1-2"));
-                lOFolders.Add(Path.Combine(lsHome, ".wine/drive_c/GOG Games/Ultima Underworld"));
-                lOFolders.Add(Path.Combine(lsHome, ".wine/drive_c/Program Files (x86)/GOG Galaxy/Games/Ultima Underworld"));
-                lOFolders.Add(Path.Combine(lsHome, ".steam/steam/steamapps/compatdata/pfx/drive_c/GOG Games/Ultima Underworld"));
-                lOFolders.Add(Path.Combine(lsHome, ".local/share/Steam/steamapps/compatdata/pfx/drive_c/GOG Games/Ultima Underworld"));
-                lOFolders.Add("/opt/GOG Games/Ultima Underworld");
-                lOFolders.Add("/usr/local/games/Ultima Underworld");
+                lOFolders.Add(Path.Combine(lsHome, ".wine/drive_c/GOG Games/" + lsFirst));
+                lOFolders.Add(Path.Combine(lsHome, ".wine/drive_c/Program Files (x86)/GOG Galaxy/Games/" + lsFirst));
+                lOFolders.Add(Path.Combine(lsHome, ".steam/steam/steamapps/compatdata/pfx/drive_c/GOG Games/" + lsFirst));
+                lOFolders.Add(Path.Combine(lsHome, ".local/share/Steam/steamapps/compatdata/pfx/drive_c/GOG Games/" + lsFirst));
+                lOFolders.Add("/opt/GOG Games/" + lsFirst);
+                lOFolders.Add("/usr/local/games/" + lsFirst);
                 piFirstGame = lOFolders.Count;
 
                 return fWithSecondGame(lOFolders);
@@ -366,18 +366,18 @@ namespace UWDataImport.Install
 
             // WHERE THE STORES SAY (2026-11-12): GOG's and the EA app's registry entries of the first game come before the
             // usual folders, those of the second before the second's (UWInstallRegistry).
-            lOFolders.AddRange(UWInstallRegistry.FoldersOf(0));
-            lOFolders.Add(@"C:\GOG Games\Ultima Underworld");
-            lOFolders.Add(@"D:\GOG Games\Ultima Underworld");
-            lOFolders.Add(@"C:\Program Files (x86)\GOG Galaxy\Games\Ultima Underworld");
-            lOFolders.Add(@"C:\Program Files (x86)\GOG.com\Ultima Underworld");
-            lOFolders.Add(@"C:\Ultima Underworld");
-            lOFolders.Add(@"D:\Ultima Underworld");
+            lOFolders.AddRange(UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1));
+            lOFolders.Add(@"C:\GOG Games\" + lsFirst);
+            lOFolders.Add(@"D:\GOG Games\" + lsFirst);
+            lOFolders.Add(@"C:\Program Files (x86)\GOG Galaxy\Games\" + lsFirst);
+            lOFolders.Add(@"C:\Program Files (x86)\GOG.com\" + lsFirst);
+            lOFolders.Add(@"C:\" + lsFirst);
+            lOFolders.Add(@"D:\" + lsFirst);
             piFirstGame = lOFolders.Count;
 
             List<string> lOAll = new List<string>(fWithSecondGame(lOFolders));
 
-            lOAll.InsertRange(piFirstGame, UWInstallRegistry.FoldersOf(1));
+            lOAll.InsertRange(piFirstGame, UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2));
 
             return lOAll.ToArray();
         }
@@ -411,8 +411,33 @@ namespace UWDataImport.Install
 
         /// <summary>The installation folders of the two games' own GOG products, the first's first, and
         /// Steam's first game ("Ultima Underworld I", 2026-11-05; its second is "Ultima Underworld II" as
-        /// GOG's): the saves of one game are looked for beside the other's installation.</summary>
-        private static readonly string[] msGameFolders = { "Ultima Underworld", "Ultima Underworld 2", "Ultima Underworld II", "Ultima Underworld I" };
+        /// GOG's): the saves of one game are looked for beside the other's installation. Built from the
+        /// profiles' GogFolderNames and SteamFolderName (phase B step 4, 2026-11-28), in the order the list
+        /// had as a literal: "Ultima Underworld", "Ultima Underworld 2", "Ultima Underworld II", "Ultima
+        /// Underworld I". The first is the first game's GOG folder, which fWithSecondGame replaces.</summary>
+        private static readonly string[] msGameFolders = fGameFolders();
+
+        private static string[] fGameFolders()
+        {
+            List<string> lOAll = new List<string>();
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                foreach (string lsName in lOGame.GogFolderNames)
+                {
+                    if (!lOAll.Contains(lsName))
+                        lOAll.Add(lsName);
+                }
+            }
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                if (!lOAll.Contains(lOGame.SteamFolderName))
+                    lOAll.Add(lOGame.SteamFolderName);
+            }
+
+            return lOAll.ToArray();
+        }
 
         /// <summary>
         /// The folder holding the game's SAVE1 to SAVE4: in the image's installation when it is the

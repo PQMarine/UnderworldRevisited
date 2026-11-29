@@ -112,8 +112,8 @@ namespace UnderworldRevisited.Tools
             Check.Bool("scheduler: Clear drops everything", lOSchedule.Pending == 0 && !lsRan.Contains("dropped"), true);
 
             // One per session.
-            UWGameSession lOFirst = new UWGameSession(null, 1);
-            UWGameSession lOSecond = new UWGameSession(null, 1);
+            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw1, 1);
 
             Check.Bool("scheduler: each session has its own", !ReferenceEquals(lOFirst.Schedule, lOSecond.Schedule)
                 && !ReferenceEquals(lOFirst.Endgame, lOSecond.Endgame), true);

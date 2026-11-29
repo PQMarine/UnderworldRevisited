@@ -146,7 +146,7 @@ public partial class UWSetupMenu : MonoBehaviour
 
         // The second game's options panel (G0 of the 2026-11-06 sweep, per user 2026-11-07: the bar never showed
         // in its session - only the first game's menus were asked, whose parts sit idle there).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.IsOptionsOpen;
 
         UWGameUI lOGameUi = UWScene.GameUi;
@@ -304,7 +304,7 @@ public partial class UWSetupMenu : MonoBehaviour
         // In the second game's session F10 makes camp as in the first game's play (per user, 2026-11-02: it opened the
         // bar and nobody slept); over its options panel it is the bar's. The bar shows over that panel only, as in
         // the first game (per user, 2026-11-07; until then a stale UWMainMenu.AcceptsMenuBar offered it everywhere).
-        bool lbCampKey = UWGameStartUw2.IsRunning && !UWGameScreenUw2.IsOptionsOpen && !fKeyNavIsActive;
+        bool lbCampKey = UWGameRun.IsSecondGameWorld && !UWGameScreenUw2.IsOptionsOpen && !fKeyNavIsActive;
 
         if (lOKeyboard != null && lOKeyboard.f10Key.wasPressedThisFrame && !UWControls.IsShiftHeld && !lbCampKey)
         {

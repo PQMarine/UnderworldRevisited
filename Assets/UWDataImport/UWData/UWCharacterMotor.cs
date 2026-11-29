@@ -442,6 +442,16 @@ namespace UWDataImport.UWData
 					mfFeetBefore = Zf;
 					Zf = lfZ;
 					fSettle();
+
+					// The feet came down: the triggers whose top they passed are met (fTouch), as the original's fall
+					// aims at the top of the record below the feet (set_targz, uw2 MOTION.C:187-193) and hands it to
+					// do_objhit on reaching it.
+					if (Zf < mfFeetBefore)
+					{
+						mfFallFrom = mfFeetBefore;
+						mfFallTo = Zf;
+					}
+
 					mfFeetBefore = double.NegativeInfinity;
 				}
 
@@ -506,6 +516,31 @@ namespace UWDataImport.UWData
 
 			mbLandedTouch = false;
 
+			// FALLING PAST A TRIGGER'S TOP fires it, wherever the centre is (per user 2026-11-29, a Reddit report: the trap
+			// floors of UW2 level 3, 60/58 and 45/58, open under the player and their teleport triggers hang above the pit's
+			// floor; Modern fell straight past them and waited at the bottom until the floor rose, while Original and Smooth
+			// aim the fall at the trigger's top as the original does - set_targz, uw2 MOTION.C:187-193).
+			if (!double.IsNaN(mfFallFrom) && mOProperties != null)
+			{
+				double lfFrom = mfFallFrom;
+				double lfTo = mfFallTo;
+
+				mfFallFrom = double.NaN;
+				mfFallTo = double.NaN;
+
+				fCollect(X - 1.0, Y - 1.0, X + 1.0, Y + 1.0);
+
+				foreach (Box lOBox in mOBoxes)
+				{
+					double lfTop = lOBox.Top * 8.0;
+
+					if (!lOBox.Trigger || lfTop > lfFrom + 1.0e-9 || lfTop < lfTo - 1.0e-9 || !fOnGrid(lOBox))
+						continue;
+
+					fAddTouched(lOBox);
+				}
+			}
+
 			// LEANING ON A SOLID OBJECT looks again without a new cell (per user 2026-11-16, the large blackrock gem's
 			// north facets: the body entered its cell short of them and came to rest against the gem within it, where the
 			// core's scan of the blocked move meets them) - each trigger once until the centre enters another cell.
@@ -538,9 +573,17 @@ namespace UWDataImport.UWData
 			double lfFromX = lbLeaning ? X + (mfTryX * ObjectPad) : X;
 			double lfFromY = lbLeaning ? Y + (mfTryY * ObjectPad) : Y;
 
+			// ENTERING A NEW CELL, neither leaning nor on a wall, meets what the core's scan meets: the boxes on the eighth
+			// grid (ScanForCollisions, ObjectCheck), the mover's box its cell and a radius less one each way (per user
+			// 2026-11-29, a Reddit report: the ice level's stairs L25 3/1 lead to L26 6/32, where the return trigger lies one
+			// eighth into the player's box; the original and the core fire it on the first step but a step south, Modern's
+			// distance fired it on any first move, so the player went back at once). Leaning and walls keep their reach.
+			bool lbOnGrid = lbNewCell && !lbOnWall && mOPushed.Count == 0;
+
 			foreach (Box lOBox in mOBoxes)
 			{
-				if ((!lOBox.Trigger && !lOBox.UsedOnMover) || !fInHeight(lOBox) || fBoxDistance(lOBox, lfFromX, lfFromY) > lfReach)
+				if ((!lOBox.Trigger && !lOBox.UsedOnMover) || !fInHeight(lOBox)
+					|| (lbOnGrid ? !fOnGrid(lOBox) : fBoxDistance(lOBox, lfFromX, lfFromY) > lfReach))
 					continue;
 
 				// LEANING ON A SOLID OBJECT REPORTS EVERY FRAME, as the core's blocked step scans on every step and the
@@ -552,14 +595,36 @@ namespace UWDataImport.UWData
 				if (!mOLeaning.Add(lOBox.Index) && !lbNewCell && mOPushed.Count == 0)
 					continue;
 
-				bool lbKnown = false;
-
-				foreach (Box lOMet in mOTouched)
-					lbKnown |= lOMet.Index == lOBox.Index;
-
-				if (!lbKnown)
-					mOTouched.Add(lOBox);
+				fAddTouched(lOBox);
 			}
+		}
+
+		/// <summary>A box met this frame, once.</summary>
+		private void fAddTouched(Box pOBox)
+		{
+			foreach (Box lOMet in mOTouched)
+			{
+				if (lOMet.Index == pOBox.Index)
+					return;
+			}
+
+			mOTouched.Add(pOBox);
+		}
+
+		/// <summary>Whether a box meets the body on the eighth grid, as the core's records do (CreateColllisionRecord): the
+		/// body's cell and its radius less one each way (a creature mover), the box's own cells.</summary>
+		private bool fOnGrid(Box pOBox)
+		{
+			int liCellX = (int)Math.Floor(X * 8.0);
+			int liCellY = (int)Math.Floor(Y * 8.0);
+			// The boxes' edges and the radius are whole eighths (fCollect); the half only guards the doubles.
+			int liR = Math.Max(0, (int)Math.Floor((Radius * 8.0) + 0.5) - 1);
+			int liX0 = (int)Math.Floor((pOBox.X0 * 8.0) + 0.5);
+			int liY0 = (int)Math.Floor((pOBox.Y0 * 8.0) + 0.5);
+			int liX1 = (int)Math.Floor((pOBox.X1 * 8.0) + 0.5) - 1;
+			int liY1 = (int)Math.Floor((pOBox.Y1 * 8.0) + 0.5) - 1;
+
+			return liX1 >= liCellX - liR && liX0 <= liCellX + liR && liY1 >= liCellY - liR && liY0 <= liCellY + liR;
 		}
 
 		/// <summary>The highest the feet may rise under the solid objects above the head the body
@@ -951,6 +1016,11 @@ namespace UWDataImport.UWData
 		/// <summary>The feet touched down in this sub-step (fSettle): fTouch looks again as on a new cell.</summary>
 		private bool mbLandedTouch;
 
+		/// <summary>The feet's span of the last fall step, fine z (fTouch's falling look); NaN for none.</summary>
+		private double mfFallFrom = double.NaN;
+
+		private double mfFallTo = double.NaN;
+
 		private int miCellY = int.MinValue;
 
 		/// <summary>The object of the contact fFirstContact found (-1: rock).</summary>
@@ -1263,6 +1333,13 @@ namespace UWDataImport.UWData
 							continue;
 
 						if (PassesThrough != null && PassesThrough(SelfIndex, lOBody))
+							continue;
+
+						// A THING IN FLIGHT THAT HAS STRUCK A MOBILE is passed by every scan (ObjectCheck, uw2 COLLIDE.C:505;
+						// the core's ScanForCollisions): it no longer blocks, pushes or hits the body. Until 2026-11-29 Modern
+						// still met it, and a yeti's snowball resting inside the player struck every 1/32 s - sudden death
+						// on the ice level (reported on Reddit); Original and Smooth took one or two hits.
+						if (lOBody.IsMobile && !lOBody.IsCreature && lOBody.CollidedWithMobile)
 							continue;
 
 						if (lOEntry.IsSwitch || (lOEntry.Height == 0 && !lOBody.IsMobile))

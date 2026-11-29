@@ -97,7 +97,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     public UWCharacterSheet BindSheet(UWCharacterSheet pOSheet)
     {
-        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.InitialPlayer, mOCharacter.Vitals);
+        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.InitialPlayer, mOCharacter.Vitals, UWGame.Uw1);
     }
 
     // ------------------------------------------------- IUWModernInventory
@@ -163,6 +163,9 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
     {
         return mOInteraction.DescribeInventoryItem(pOItem);
     }
+
+    public System.Collections.Generic.List<UWObject> ItemRecords => UWItemDescriptions.ItemObjectList(Data,
+        UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null);
 
     public bool TryRead(UWObject pOItem, bool pbLooking)
     {
@@ -467,9 +470,9 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         mOInteraction.LookAtTarget(pOTarget, null);
     }
 
-    public bool TakeToPointer(UWEntityInfo pOTarget)
+    public bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack)
     {
-        return UWWorldPickup.Take(mOInteraction, pOTarget, UWWorldPickup.WholeStack, UWWorldPickup.Destination.Pointer);
+        return UWWorldPickup.Take(mOInteraction, pOTarget, piCount, UWWorldPickup.Destination.Pointer);
     }
 
     public bool CarriesMap => mOUi.IsCarryingMap;

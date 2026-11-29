@@ -70,5 +70,41 @@ namespace UWDataImport.UWData
 
 			return false;
 		}
+
+		/// <summary>One of the three boulders from 0x154 (MajorSpellClassB case 9, QuakeSpell).</summary>
+		public int TremorThing(UWLevel pOLevel, UWTile pOTile)
+		{
+			return UWObjectIds.LargeBoulderB + UWRandom.Next(UWMiscSpellRules.BoulderKinds);
+		}
+
+		/// <summary>The story's moonstone level (UWGameFlags.MoonstoneLevel, kept by UWMoonstoneRules).</summary>
+		public int GateTravelLevel(IUWSpellHost pIHost)
+		{
+			return UWGameFlags.MoonstoneLevel;
+		}
+
+		/// <summary>The reference's 0x111, ours 274.</summary>
+		public int NoMoonstoneString => 274;
+
+		public void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone)
+		{
+			pIHost.World.TravelTo(piLevel - 1, pOStone.TileX, pOStone.TileY);
+		}
+
+		/// <summary>A level to be on; the rune bag of the player data cleared.</summary>
+		public bool BeforeArmageddon(IUWSpellHost pIHost)
+		{
+			if (UWSpellCasting.LevelOf(pIHost) == null)
+				return false;
+
+			if (pIHost.Data != null && pIHost.Data.InitialPlayer != null)
+				pIHost.Data.InitialPlayer.ClearRunes();
+
+			return true;
+		}
+
+		public void AfterArmageddon(IUWSpellHost pIHost)
+		{
+		}
 	}
 }

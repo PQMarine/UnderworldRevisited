@@ -456,12 +456,10 @@ internal sealed class UWModernBagView
         psTalisman = null;
         pbCursed = false;
 
-        // The talismans' names and the enchantments' wording here are the first game's tables; on the second game the
-        // label stays the thing's plain name until its own are wired in (UW2 plan, the modern interface's part U4b
-        // step 3, 2026-11-23: a wrong line would be worse than none).
-        if (pOData.Textures != null && pOData.Textures.Game == UWGame.Uw2)
-            return string.Empty;
-
+        // BOTH GAMES (per user 2026-11-29: the second game's tooltip named an identified wand "Wand" while its look said
+        // "a wand of Mending with 4 full charges"): from 2026-11-23 the second game kept the plain name here until its
+        // own tables were wired in; the look reads both games through the same ones since (UWEnchantment with the data's
+        // strings, no talismans on the second game - UWTalismans asks its variant), and so does this.
         if (!UWLoreCheck.CanBeIdentified(pOItem, pOData.CommonObjectProperties)
             || (pOItem.Heading & 0x3) != UWLoreCheck.ResultNamed)
             return string.Empty;
@@ -474,9 +472,8 @@ internal sealed class UWModernBagView
             return string.Empty;
         }
 
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        List<UWObject> lOObjects = pOData.IsSavegame && pOData.InitialPlayer != null ? pOData.InitialPlayer.InventoryRecords
-            : lOLoader != null && lOLoader.CurrentLevel != null ? lOLoader.CurrentLevel.Masterlist : null;
+        // The list the look reads (IUWModernInventory.ItemRecords): the first game's as before, the second game's workspace.
+        List<UWObject> lOObjects = UWModernUi.Session != null ? UWModernUi.Session.Inventory.ItemRecords : null;
         UWEnchantment.Result lOEnchantment = UWEnchantment.Get(pOItem, lOObjects, pOData.Strings);
         string lsEffect = string.Empty;
 

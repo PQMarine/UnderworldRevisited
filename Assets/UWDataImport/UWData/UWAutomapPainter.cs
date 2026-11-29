@@ -97,11 +97,6 @@ namespace UWDataImport.UWData
 		/// row 0 at the TOP, as BLNKMAP.BYT is stored). pFRandom(x, y, use) returns 0..0x7FFF like
 		/// UW.EXE's random generator.
 		/// </summary>
-		public static void Paint(byte[] pyScreen, byte[] pyAutomap, Func<int, int, RandomUse, int> pFRandom)
-		{
-			Paint(pyScreen, pyAutomap, pFRandom, UWGame.Uw1);
-		}
-
 		/// <summary>
 		/// THE SECOND GAME (UW2 plan phase 3 step 6, Underworld Exhumed uw2 ui/AUTOMAP.C, DoTile): the same
 		/// drawing with the byte's other order (UWAutomapCode): the terrain in bits 6 and 7 with ice as a

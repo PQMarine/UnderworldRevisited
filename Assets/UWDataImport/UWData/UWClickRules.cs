@@ -147,10 +147,14 @@ namespace UWDataImport.UWData
 		///   - whoami 255 answers only with goal 10.
 		///
 		/// Refused, the original writes "You get no response." (block 7).
+		///
+		/// BOTH GAMES' TEST (cleanup plan 2 phase B step 11, cluster 10, 2026-11-29): the second game's talk
+		/// (UWTalkRulesUw2.Answer) asks it after its own pre-checks, with its own list (pIVariant; the running game's when
+		/// null) - until then it carried the same rule written out again.
 		/// </summary>
-		public static bool CreatureAnswers(int piWhoami, int piGoal, int piGTarg, int piAttitude, bool pbAlly)
+		public static bool CreatureAnswers(int piWhoami, int piGoal, int piGTarg, int piAttitude, bool pbAlly, IUWConversationVariant pIVariant = null)
 		{
-			if (UWGameSession.Current.Game.Conversation.AlwaysAnswers(piWhoami))
+			if ((pIVariant ?? UWGameSession.Current.Game.Conversation).AlwaysAnswers(piWhoami))
 				return true;
 
 			if (IsAgainstThePlayer(piGoal, piGTarg, piAttitude, pbAlly))

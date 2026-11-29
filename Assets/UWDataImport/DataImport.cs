@@ -164,11 +164,6 @@ namespace UWDataImport
 		/// for every start (see UWLevelLoader). psGameTextFile: a game-text pack laid over the English
 		/// strings (see UWGameData), null for none.
 		/// </summary>
-		public DataImport(string psPath, string psSavegamePath = null, string psGameTextFile = null)
-			: this(psPath, psSavegamePath, psGameTextFile, UWGameProfiles.Uw1)
-		{
-		}
-
 		/// <summary>The data of a data folder for the game of pOProfile (UW2 plan phase 0 step 3: the
 		/// level loader names the running game; null reads as the first).</summary>
 		public DataImport(string psPath, string psSavegamePath, string psGameTextFile, IUWGameProfile pOProfile)

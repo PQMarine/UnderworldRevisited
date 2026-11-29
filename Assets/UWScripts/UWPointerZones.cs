@@ -38,16 +38,10 @@ public sealed class UWPointerZones
         mOMovement = pOMovement;
     }
 
+    /// <summary>The zone's pointer picture (UWPointerCursor). The walk and turn fractions this class worked out
+    /// beside it until cleanup plan 2 phase B step 11 (cluster 16 part 2, 2026-11-29) and the last position in the view
+    /// were read by nobody since the motion core takes the pointer's pixel (CursorAreaX/Y); they went.</summary>
     public UWCursors.CursorEnum CursorMovement { get; set; }
-    public Vector3 LastCursorPositionInGameArea { get; set; }
-
-    /// <summary>0..1 speed fraction for Forward/Backward/SlightLeft/SlightRight, analogue from the
-    /// pointer distance to the respective zone border - see Update().</summary>
-    public float CursorWalkFactor { get; set; }
-
-    /// <summary>0..1 turn rate fraction for TurnLeft/TurnRight/SlightLeft/SlightRight, analogue from
-    /// the pointer distance to the screen centre - see Update().</summary>
-    public float CursorRotateFactor { get; set; }
 
     /// <summary>The pointer in the view's movement area in the original's pixels, x from the
     /// left, y from the BOTTOM (0 to UWPlayerMotion.PointerAreaWidth/Height - 1), as
@@ -56,12 +50,6 @@ public sealed class UWPointerZones
     public int CursorAreaX { get; private set; }
 
     public int CursorAreaY { get; private set; }
-
-    /// <summary>The last position in the view starts at its middle (UWGameUI.Init).</summary>
-    internal void ResetLastPositionToViewCentre()
-    {
-        LastCursorPositionInGameArea = mOUi.ClassicScreen.MovementAreaRect.center;
-    }
 
     /// <summary>
     /// WHERE THE POINTER IS DRAWN this frame: the pointer's position, during a cursor movement
@@ -102,11 +90,6 @@ public sealed class UWPointerZones
         // left/forward/right (per user, 2026-09-15).
         if (lOMousePos.x >= lOArea.xMin && lOMousePos.x <= lOArea.xMax && lOMousePos.y >= lOArea.yMin && lOMousePos.y <= lOArea.yMax)
         {
-            LastCursorPositionInGameArea = lOMousePos;
-
-            CursorWalkFactor = 0f;
-            CursorRotateFactor = 0f;
-
             // Normalised to the viewport: relx 0 (left) to 1 (right), rely 0 (top) to 1 (bottom).
             // Y is flipped because Unity's mouse position starts at 0 at the bottom.
             //
@@ -122,7 +105,8 @@ public sealed class UWPointerZones
             //   Left/right: xm < 57 (W*5/15), xm > 114.
             //   Turn = (57 - xm) * 384 / W resp. (xm - 114) * 384 / W, i.e. linear from the
             //   border (0) to the edge (1); walk = (ym - 45) * 192 / H, linear from the band
-            //   border (0) to the top edge (1, about run-key speed).
+            //   border (0) to the top edge (1, about run-key speed) - the motion core's
+            //   (UWPlayerMotion.PointerCommand), from CursorAreaX/Y; here only the picture.
             // Our area is that window scaled to the screen and widened with the frame (Classic
             // Wide), therefore the borders are applied as fractions.
             float relx = (lOMousePos.x - lOArea.xMin) / lOArea.width;
@@ -146,43 +130,25 @@ public sealed class UWPointerZones
                 else if (relx >= lfRightBorder)
                     CursorMovement = UWCursors.CursorEnum.StrafeRight;
                 else
-                {
                     CursorMovement = UWCursors.CursorEnum.Backward;
-                    CursorWalkFactor = 1f;
-                }
             }
             else if (rely > lfWalkBorder)
             {
                 // Middle band: pure turning, rest point in the middle.
                 if (relx < lfLeftBorder)
-                {
                     CursorMovement = UWCursors.CursorEnum.TurnLeft;
-                    CursorRotateFactor = Mathf.Clamp01((lfLeftBorder - relx) / lfLeftBorder);
-                }
                 else if (relx >= lfRightBorder)
-                {
                     CursorMovement = UWCursors.CursorEnum.TurnRight;
-                    CursorRotateFactor = Mathf.Clamp01((relx - lfRightBorder) / (1f - lfRightBorder));
-                }
                 else
                     CursorMovement = UWCursors.CursorEnum.Center;
             }
             else
             {
-                // Upper band: forwards, at the sides additionally with turning; walk and turn
-                // factors are independent of each other, as in the original.
-                CursorWalkFactor = Mathf.Clamp01((lfWalkBorder - rely) / lfWalkBorder);
-
+                // Upper band: forwards, at the sides additionally with turning.
                 if (relx < lfLeftBorder)
-                {
                     CursorMovement = UWCursors.CursorEnum.SlightLeft;
-                    CursorRotateFactor = Mathf.Clamp01((lfLeftBorder - relx) / lfLeftBorder);
-                }
                 else if (relx >= lfRightBorder)
-                {
                     CursorMovement = UWCursors.CursorEnum.SlightRight;
-                    CursorRotateFactor = Mathf.Clamp01((relx - lfRightBorder) / (1f - lfRightBorder));
-                }
                 else
                     CursorMovement = UWCursors.CursorEnum.Forward;
             }

@@ -104,6 +104,8 @@
     "DisplayMode": 0,
     "ResolutionWidth": 1280,
     "ResolutionHeight": 720,
+    "VSync": true,
+    "FrameRateLimit": 144,
     "HeadBobMode": 2,
     "HeadBobStrength": 0.699999988079071,
     "WeaponJitterMode": 0,

@@ -72,8 +72,10 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
         mOCanvas.gameObject.SetActive(true);
 
         // A walking theme of the world unless one plays (AUTOMAP.C:101; UW2 plan phase 5 part A).
-        if (!UWMusicSelectorUw2.IsWalking(UWAudioService.Uw2CurrentTheme))
-            UWAudioService.Uw2Walking(UWMusicSelectorUw2.PickFirst, true);
+        UWMusicDirectorUw2 lOMusic = UWAudioService.MusicUw2;
+
+        if (lOMusic != null && !UWMusicSelectorUw2.IsWalking(lOMusic.CurrentTheme))
+            lOMusic.Walking(UWMusicSelectorUw2.PickFirst, true);
 
         IsOpen = true;
         fShow(UWAutomapStateUw2.OpeningLevel(fPlayerFile(), lOLoader.CurrentLevelIndex + 1));
@@ -94,7 +96,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
         // The weapon drawn: the armed theme again (AUTOMAP.C:232).
         if (UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight)
-            UWAudioService.Uw2RequestNow(UWMusicSelectorUw2.ArmedTheme);
+            UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.ArmedTheme);
     }
 
     private void OnDestroy()
@@ -573,14 +575,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
     private static UWTexture fPictureOf(DataImport pOData, UWTexture.TextureTypes peType, int piIndex)
     {
-        try
-        {
-            return pOData != null && pOData.Textures != null ? pOData.Textures.GetTextureByType(peType, piIndex) : null;
-        }
-        catch (System.ArgumentOutOfRangeException)
-        {
-            return null;
-        }
+        return pOData != null && pOData.Textures != null ? pOData.Textures.Find(peType, piIndex) : null;
     }
 
     /// <summary>The indices in the map's palette onto the screen's picture (UploadScreen).</summary>

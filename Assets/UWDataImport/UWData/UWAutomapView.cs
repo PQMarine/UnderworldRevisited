@@ -87,7 +87,8 @@ namespace UWDataImport.UWData
 				&& lOParchment.PaletteIndices.Length >= UWAutomapPainter.ScreenWidth * UWAutomapPainter.ScreenHeight)
 			{
 				PaintTiles(pyRgba, lOParchment.PaletteIndices, lOParchment.Palettes.GetPalette(lOParchment.MainPaletteIndex),
-					lOLevel.AutomapTiles, (piX, piY, peUse) => Random(puSeed, piLevelIndex, piX, piY, peUse), pOFilter);
+					lOLevel.AutomapTiles, (piX, piY, peUse) => Random(puSeed, piLevelIndex, piX, piY, peUse), pOFilter,
+					pOData.GameData.Profile.Game);
 			}
 
 			if (!pbMark)
@@ -112,11 +113,11 @@ namespace UWDataImport.UWData
 		/// shows through; every other one takes its palette colour through the colour help, opaque.
 		/// </summary>
 		public static void PaintTiles(byte[] pyRgba, byte[] pyParchment, UWPalette pOPalette, byte[] pyAutomap,
-			Func<int, int, UWAutomapPainter.RandomUse, int> pFRandom, UWColourFilter pOFilter)
+			Func<int, int, UWAutomapPainter.RandomUse, int> pFRandom, UWColourFilter pOFilter, UWGame peGame)
 		{
 			byte[] lyScreen = (byte[])pyParchment.Clone();
 
-			UWAutomapPainter.Paint(lyScreen, pyAutomap, pFRandom);
+			UWAutomapPainter.Paint(lyScreen, pyAutomap, pFRandom, peGame);
 
 			bool lbFilter = pOFilter != null && pOFilter.IsActive;
 

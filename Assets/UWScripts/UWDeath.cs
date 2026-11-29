@@ -124,7 +124,7 @@ public class UWDeath : MonoBehaviour
         Interaction lOInteraction = UWScene.Interaction;
         UWInventory lOInventory = UWScene.Inventory;
 
-        UWAudioService.ChangeTheme(UWMusicSelector.DeathTheme);
+        UWAudioService.MusicUw1?.Request(UWMusicSelector.DeathTheme);
 
         mOCharacter.Vitals.ChangeExperience(-UWDeathRules.ExperienceLoss(mOCharacter.Vitals.Experience), mOLoader.CurrentLevelIndex + 1);
 
@@ -218,17 +218,16 @@ public class UWDeath : MonoBehaviour
         mOCharacter.Vitals.EndAllSpells();
         mOCharacter.Flasks.StartFlaskFill();
 
-        UWAudioService.ChangeTheme(ResurrectionTheme);
+        UWAudioService.MusicUw1?.Request(ResurrectionTheme);
     }
 
-    /// <summary>The game is over: main menu, the world stays frozen behind it.</summary>
+    /// <summary>The game is over: the main menu with a session of its own (UWGameStart.LeaveToMainMenu, 2026-11-28; until then
+    /// the world stayed frozen behind it).</summary>
     private void fFinalDeath()
     {
-        UWMainMenu lOMenu = UWScene.MainMenu;
-
-        if (lOMenu != null)
+        if (UWScene.MainMenu != null)
         {
-            lOMenu.ShowAfterVictory();
+            UWGameStart.LeaveToMainMenu();
             return;
         }
 

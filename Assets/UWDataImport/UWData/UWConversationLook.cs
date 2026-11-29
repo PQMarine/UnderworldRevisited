@@ -17,8 +17,6 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public sealed class UWConversationLook
 	{
-		public bool IsSecondGame { get; private set; }
-
 		/// <summary>The block's width and the top piece's rows.</summary>
 		public int Width { get; private set; }
 
@@ -104,7 +102,7 @@ namespace UWDataImport.UWData
 
 		public static UWConversationLook Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).Conversation;
 		}
 
 		/// <summary>The first game's: the numbers UWModernConversation kept as constants until step 3b.</summary>
@@ -126,7 +124,6 @@ namespace UWDataImport.UWData
 
 			return new UWConversationLook
 			{
-				IsSecondGame = false,
 				Width = UWClassicLayout.Conversation.HeaderWidth,
 				HeaderRows = UWClassicLayout.Conversation.HeaderHeight,
 				ParchmentX = liParchmentX,
@@ -186,7 +183,6 @@ namespace UWDataImport.UWData
 
 			return new UWConversationLook
 			{
-				IsSecondGame = true,
 				Width = liWidth,
 				HeaderRows = UWClassicLayoutUw2.Conversation.Header.Height,
 				ParchmentX = lOParchment.X,

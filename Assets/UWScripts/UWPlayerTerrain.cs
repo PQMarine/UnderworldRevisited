@@ -83,7 +83,7 @@ public class UWPlayerTerrain : MonoBehaviour
     {
         // The second game's session has the automap of this class only: water, lava, the swim counter and the view's
         // sinking are its motion's and its rules' (phase 4).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fUpdateTerrainUw2();
             fUpdateAutomap();
@@ -218,7 +218,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     private void fUpdateRenderBand()
     {
-        if (mOLevelLoader.UWDataImporter == null || (!mOLevelLoader.HasWorld && !UWGameStartUw2.IsRunning))
+        if (mOLevelLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
             return;
 
         // The position is the player's (PositionCameraAtObject_seg034_2F89_B99 takes the player
@@ -322,8 +322,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>Awards the exploration experience of one evaluation - see UWExplorationRules.</summary>
     private void fAwardExplorationExperience(int piCounter)
     {
-        UWPlayerVitals lOVitals = UWGameStartUw2.IsRunning ? (UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null)
-            : mOPlayer != null ? mOPlayer.Vitals : null;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
 
         if (lOVitals == null)
             return;
@@ -558,7 +557,7 @@ public class UWPlayerTerrain : MonoBehaviour
             < mOMovement.NormalForwardSpeed * UWHeadBobRules.StandingFraction;
 
         mOSwimView = UWSwimViewRules.GetOriginal(SwimCounter, mfHeadBobPhase,
-            mOMovement.SmoothedHorizontalSpeed, mOMovement.FullForwardSpeed, lbStanding, UWRandom.Next);
+            mOMovement.SmoothedHorizontalSpeed, mOMovement.FullForwardSpeed, lbStanding, UWPresentationRandom.Next);
     }
 
     /// <summary>
@@ -957,7 +956,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     public void RunSwimCheck()
     {
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fRunSwimCheckUw2();
 
@@ -1033,11 +1032,9 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>N plus N rolls from zero to the range minus one, as DiceRoll in UW.EXE.</summary>
     private int fGetSwimSkill()
     {
-        if (UWGameStartUw2.IsRunning)
-            return UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null
-                ? UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
 
-        return mOPlayer != null ? mOPlayer.Vitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
+        return lOVitals != null ? lOVitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
     }
 
     private float fGetSwimSkillFraction(UWSettings pOSettings)

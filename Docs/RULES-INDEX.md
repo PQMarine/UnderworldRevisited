@@ -429,7 +429,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `Trigger` (ovr153_3B) | UWTrapChainRemoval.cs, UWTrapRules.cs, UWMotionHost.cs, EasyStepChecks.cs, LevelCommands.cs |
 | `DeleteObjectTrap` (ovr153_ADC) | UWTrapRules.cs |
 | `TriggerNext` (ovr153_D03) | UWTrapRules.cs |
-| `ovr153_DC2` | UWTrapChainRemoval.cs |
+| `ovr153_DC2` | IUWTrapVariant.cs, UWTrapChainRemoval.cs |
 | `ovr153_E83` | UWTrapChainRemoval.cs |
 
 ### ovr154

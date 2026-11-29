@@ -238,7 +238,8 @@ public sealed class UWHudMessageLog
         if (pyCache != null)
             return pyCache;
 
-        UWColor32[] lyTable = UWMessageLogModel.ColourTable(pOData != null ? pOData.Palettes : null, out bool lbFromPalette);
+        UWColor32[] lyTable = UWMessageLogModel.ColourTable(pOData != null ? pOData.Palettes : null, UWGameSession.Current.Game.Game,
+            out bool lbFromPalette);
         Color32[] lyColours = new Color32[lyTable.Length];
 
         for (int liAt = 0; liAt < lyColours.Length; liAt++)

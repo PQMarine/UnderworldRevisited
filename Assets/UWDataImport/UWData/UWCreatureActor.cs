@@ -1385,7 +1385,7 @@ namespace UWDataImport.UWData
 			if (mIWorld == null)
 				return;
 
-			IUWCritterVariant lIVariant = UWGameSession.Current != null ? UWGameSession.Current.Game.Critter : UWGameProfiles.Uw1.Critter;
+			IUWCritterVariant lIVariant = UWGameSession.Current.Game.Critter;
 
 			if (!lIVariant.KeepsPlayingTheme(piTheme, mIWorld.MusicTheme, pbSwing) && World != null)
 				World.Presentation.ChangeMusicTheme(piTheme);
@@ -1703,17 +1703,41 @@ namespace UWDataImport.UWData
 		/// next one behind.</summary>
 		public UWTargetSpellRules.Result Confuse()
 		{
+			return HitCritterGoal(WanderGoal, PlayerIndex, 1, "confusion", "confused");
+		}
+
+		/// <summary>
+		/// hit_critter_goal, BOTH GAMES' ONE ROUTINE (uw1 combat/SPELLS.C:366-374, uw2 the same; cleanup plan 2 phase B step
+		/// 11, cluster 3, 2026-11-29 - until then the second game ran its own copy in UWTargetSpellRulesUw2 with the
+		/// resistance read from the kind's properties and the goal set through SetGoalBySpell, which passed a dying
+		/// creature by): unless check_res turns one point of magic away (fPassesSpellResistance - Spent, the spell gone
+		/// without a picture), change_critter_goal with the goal and its target (-1 keeps the target) and, if not -1, the
+		/// attitude - Shown, the caller puts the picture. A dying creature takes it too (K13); Missed without a body. The
+		/// first game's Confuse, Paralyse and Cause Fear and the second game's Cause Fear, Paralyze and the tym rune
+		/// (IUWWorld.HitCreatureGoal) come here.
+		/// </summary>
+		public UWTargetSpellRules.Result HitCritterGoal(int piGoal, int piGTarg, int piAttitude, string psSpell, string psTrace = null)
+		{
 			if (mOHealth == null)
 				return UWTargetSpellRules.Result.Missed;
 
-			if (!fPassesSpellResistance("confusion"))
+			if (!fPassesSpellResistance(psSpell))
 				return UWTargetSpellRules.Result.Spent;
 
-			fTrace("confused");
-			mORecord.SetNewGoal(WanderGoal, PlayerIndex);
-			mORecord.Attitude = 1;
+			fTrace(psTrace ?? "goal " + piGoal + " by a spell");
+			fApplySpellGoal(piGoal, piGTarg, piAttitude);
 
 			return UWTargetSpellRules.Result.Shown;
+		}
+
+		/// <summary>change_critter_goal (the goal and target, -1 keeps either) and SET_ATTITUDE (-1 keeps it).</summary>
+		private void fApplySpellGoal(int piGoal, int piGTarg, int piAttitude)
+		{
+			if (piGoal >= 0)
+				mORecord.SetNewGoal(piGoal, piGTarg >= 0 ? piGTarg : mORecord.GTarg);
+
+			if (piAttitude >= 0)
+				mORecord.Attitude = piAttitude;
 		}
 
 		/// <summary>
@@ -1769,18 +1793,8 @@ namespace UWDataImport.UWData
 		/// A hit wakes it: the damage reaction sets goal 5.</summary>
 		public UWTargetSpellRules.Result Paralyse()
 		{
-			// A dying creature too, and the goal through change_critter_goal with gtarg 1 (see Confuse; K9, K13).
-			if (mOHealth == null)
-				return UWTargetSpellRules.Result.Missed;
-
-			if (!fPassesSpellResistance("paralysis"))
-				return UWTargetSpellRules.Result.Spent;
-
-			fTrace("paralysed");
-			mORecord.SetNewGoal(GoalParalysed, PlayerIndex);
-			mORecord.Attitude = 1;
-
-			return UWTargetSpellRules.Result.Shown;
+			// A dying creature too, and the goal through change_critter_goal with gtarg 1 (HitCritterGoal; K9, K13).
+			return HitCritterGoal(GoalParalysed, PlayerIndex, 1, "paralysis", "paralysed");
 		}
 
 		/// <summary>The hit points now (Smite Undead's liche in the second game).</summary>
@@ -1797,13 +1811,9 @@ namespace UWDataImport.UWData
 				return false;
 
 			if (piGoal >= 0)
-			{
 				fTrace("goal " + piGoal + " by a spell");
-				mORecord.SetNewGoal(piGoal, piGTarg >= 0 ? piGTarg : mORecord.GTarg);
-			}
 
-			if (piAttitude >= 0)
-				mORecord.Attitude = piAttitude;
+			fApplySpellGoal(piGoal, piGTarg, piAttitude);
 
 			return true;
 		}
@@ -1812,16 +1822,10 @@ namespace UWDataImport.UWData
 		public UWTargetSpellRules.Result Flee()
 		{
 			// A dying creature too (see Confuse; K13).
-			if (mOHealth == null || mIWorld == null || !mIWorld.HasPlayer)
+			if (mIWorld == null || !mIWorld.HasPlayer)
 				return UWTargetSpellRules.Result.Missed;
 
-			if (!fPassesSpellResistance("fear"))
-				return UWTargetSpellRules.Result.Spent;
-
-			fTrace("flees (spell)");
-			mORecord.SetNewGoal(GoalWithdraw, PlayerIndex);
-
-			return UWTargetSpellRules.Result.Shown;
+			return HitCritterGoal(GoalWithdraw, PlayerIndex, -1, "fear", "flees (spell)");
 		}
 
 		/// <summary>

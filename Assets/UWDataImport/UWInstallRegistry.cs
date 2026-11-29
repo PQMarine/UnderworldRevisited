@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using UWDataImport.UWData;
 
 namespace UWDataImport.Install
 {
@@ -24,12 +25,6 @@ namespace UWDataImport.Install
     /// </summary>
     public static class UWInstallRegistry
     {
-        /// <summary>GOG's product ids of the two games.</summary>
-        public static readonly string[] GogProductIds = { "1207662463", "1207662473" };
-
-        /// <summary>The EA app's keys of the two games under Electronic Arts.</summary>
-        public static readonly string[] EaKeys = { "Ultima Underworld 1 (EA)", "Ultima Underworld 2 (EA)" };
-
         /// <summary>The folder under the EA installation that holds the image and the saves.</summary>
         public const string EaDataFolder = "DATA";
 
@@ -42,19 +37,23 @@ namespace UWDataImport.Install
         private static extern int fRegGetValue(UIntPtr phKey, string psSubKey, string psValue, uint piFlags, IntPtr pType,
             StringBuilder pOData, ref uint piSize);
 
-        /// <summary>The folders the registry names for one game (piGame 0 the first, 1 the second): GOG's, then the EA
-        /// app's DATA folder. Empty off Windows or without entries.</summary>
-        public static List<string> FoldersOf(int piGame)
+        /// <summary>The folders the registry names for one game: GOG's, then the EA app's DATA folder. Empty off Windows
+        /// or without entries. The product id and the key are the profile's (GogProductId, EaKey; until phase B step 4,
+        /// 2026-11-28, two arrays here indexed by the game's number).</summary>
+        public static List<string> FoldersOf(IUWGameProfile pOGame)
         {
+            if (pOGame == null)
+                throw new ArgumentNullException(nameof(pOGame), "name the game");
+
             List<string> lOFolders = new List<string>();
 
-            if (piGame < 0 || piGame > 1 || !fIsWindows())
+            if (!fIsWindows())
                 return lOFolders;
 
-            fAdd(lOFolders, fRead(@"SOFTWARE\WOW6432Node\GOG.com\Games\" + GogProductIds[piGame], "path")
-                ?? fRead(@"SOFTWARE\GOG.com\Games\" + GogProductIds[piGame], "path"), null);
-            fAdd(lOFolders, fRead(@"SOFTWARE\WOW6432Node\Electronic Arts\" + EaKeys[piGame], "Install Dir")
-                ?? fRead(@"SOFTWARE\Electronic Arts\" + EaKeys[piGame], "Install Dir"), EaDataFolder);
+            fAdd(lOFolders, fRead(@"SOFTWARE\WOW6432Node\GOG.com\Games\" + pOGame.GogProductId, "path")
+                ?? fRead(@"SOFTWARE\GOG.com\Games\" + pOGame.GogProductId, "path"), null);
+            fAdd(lOFolders, fRead(@"SOFTWARE\WOW6432Node\Electronic Arts\" + pOGame.EaKey, "Install Dir")
+                ?? fRead(@"SOFTWARE\Electronic Arts\" + pOGame.EaKey, "Install Dir"), EaDataFolder);
 
             return lOFolders;
         }

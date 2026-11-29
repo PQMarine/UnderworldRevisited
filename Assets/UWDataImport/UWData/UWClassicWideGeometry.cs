@@ -27,7 +27,9 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public sealed class UWClassicWideGeometry
 	{
-		public bool IsSecondGame { get; private set; }
+		/// <summary>The panel slides to its pages instead of turning (UWPanelTurn.Slides; the second game's, UW2 plan stage
+		/// U7 step 2b).</summary>
+		public bool PanelSlides { get; private set; }
 
 		/// <summary>The bands' first rows: the top bar from row 0, then the view, the ledge, the scroll.</summary>
 		public int TopRows { get; private set; }
@@ -140,7 +142,7 @@ namespace UWDataImport.UWData
 
 		public static UWClassicWideGeometry Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).ClassicWide;
 		}
 
 		/// <summary>The first game's table (two cuts a band) as rows.</summary>
@@ -161,7 +163,7 @@ namespace UWDataImport.UWData
 
 		public static readonly UWClassicWideGeometry Uw1 = new UWClassicWideGeometry
 		{
-			IsSecondGame = false,
+			PanelSlides = false,
 			TopRows = UWClassicLayout.ClassicWide.TopRows,
 			LedgeTop = UWClassicLayout.ClassicWide.LedgeTop,
 			ScrollTop = UWClassicLayout.ClassicWide.ScrollTop,
@@ -181,7 +183,7 @@ namespace UWDataImport.UWData
 
 		public static readonly UWClassicWideGeometry Uw2 = new UWClassicWideGeometry
 		{
-			IsSecondGame = true,
+			PanelSlides = true,
 			TopRows = UWClassicLayoutUw2.ClassicWide.TopRows,
 			LedgeTop = UWClassicLayoutUw2.ClassicWide.LedgeTop,
 			ScrollTop = UWClassicLayoutUw2.ClassicWide.ScrollTop,

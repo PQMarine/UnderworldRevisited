@@ -158,7 +158,7 @@ public sealed class UWMessageLog : IUWMessageSink
     /// <summary>The first game's conversation that is open and not closing, else null.</summary>
     private static UWConversationController fOpenConversation()
     {
-        if (!UWConversationController.IsAnyOpen || UWGameStartUw2.IsRunning)
+        if (!UWConversationController.IsAnyOpen || UWGameRun.IsSecondGame)
             return null;
 
         UWConversationController lOConversation = UWScene.ConversationController;

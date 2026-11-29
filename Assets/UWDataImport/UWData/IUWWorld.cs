@@ -186,6 +186,10 @@ namespace UWDataImport.UWData
 		/// target, -1 keeps them; the attitude, -1 keeps it. False when there is no living creature.</summary>
 		bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude);
 
+		/// <summary>hit_critter_goal on the creature with this level object (UWCreatureActor.HitCritterGoal, both games' one
+		/// routine): Missed without a body, Spent when resisted, Shown when the goal took - the caller puts the picture.</summary>
+		UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude);
+
 		/// <summary>The creature's hit points now (Smite Undead's liche).</summary>
 		int CreatureHitPoints(UWObject pOCreature);
 
@@ -420,6 +424,11 @@ namespace UWDataImport.UWData
 		public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
 		{
 			return mOInner.SetCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
+		}
+
+		public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+		{
+			return mOInner.HitCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
 		}
 
 		public int CreatureHitPoints(UWObject pOCreature)

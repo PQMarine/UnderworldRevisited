@@ -355,6 +355,31 @@ public partial class UWSetupMenu
                 Advance = 40f, GetIndex = () => (int)meShownMode,
                 Choose = piMode => UWDisplayMode.Apply((UWDisplayMode.ModeEnum)piMode, fSizeForMode((UWDisplayMode.ModeEnum)piMode, mOShownSize))
             })
+            // VERTICAL SYNC AND THE FRAME LIMIT (UWFrameRateRules, per user 2026-11-29): at once and kept; the limit greyed
+            // while vertical sync is on, which sets the pace itself.
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.Toggle, Id = Defs.VSync.LabelId, Def = Defs.VSync, Advance = 30f,
+                GetOn = () => UWUserSettings.VSync,
+                SetOn = pbOn =>
+                {
+                    UWUserSettings.VSync = pbOn;
+                    UWUserSettings.Save();
+                }
+            })
+            .Add(new UWSetupRow
+            {
+                Kind = Kind.ChoiceRow, Id = Defs.FrameRateLimit.LabelId, Def = Defs.FrameRateLimit, ChoiceColumns = DisplayModeColumns, Height = 28f,
+                Advance = 32f, EnabledWhen = () => !UWUserSettings.VSync,
+                GetIndex = () => UWFrameRateRules.IndexOf(UWUserSettings.FrameRateLimit),
+                Choose = piAt =>
+                {
+                    UWUserSettings.FrameRateLimit = UWFrameRateRules.Limits[piAt];
+                    UWUserSettings.Save();
+                }
+            })
+            .Add(new UWSetupRow { Kind = Kind.Hint, Id = Defs.FrameRateLimit.HintId, Def = Defs.FrameRateLimit, Advance = 10f,
+                EnabledWhen = () => !UWUserSettings.VSync })
             // "Resolution" before the list the dialog draws, in the same column as "Mode".
             .AddColumnLabel(UWText.T("setup.display.resolution"), 110f);
     }

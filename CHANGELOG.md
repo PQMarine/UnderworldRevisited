@@ -10,6 +10,51 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-29
+
+Fixes from players' reports, most of them for the modern motion in Ultima Underworld II, a vertical sync switch and a
+frame limit, and the second part of the second code cleanup.
+
+### Added
+- The Display window has a Vertical sync switch (on by default, as before) and a Frame limit of 30, 60, 120, 144 or
+  None (144 by default), which counts while vertical sync is off. Both games.
+- The modern scheme: the world menu offers Split for a stack lying in the world, so a stack too heavy as a whole can
+  be taken in part. The take's rules hold as for the whole stack. Both games.
+
+### Closer to the original
+- Both games: after a night, a creature whose home is the sleeper's spot stays where it is. It was set down on the
+  player, who could not move any more.
+- Both games: looking at a thing with a found trap asks about the trap first and sets off the look trigger after the
+  answer.
+- Ultima Underworld II, classic scheme: a click on the rune page's top edge takes the rune there, and the chain of the
+  panel's slide covers the frame's chain as in the original.
+- The weapon's jitter, the swimming view's roll, the second blood splat and the talisman's flames no longer draw from
+  the game's dice, so the frame rate cannot change what a blow rolls. Both games.
+
+### Fixed
+- Ultima Underworld II: storage crystals never stack. Two of them could merge into one with a mixed code, and the
+  plot in Talorus could no longer be finished.
+- Ultima Underworld II: moving lifts no longer make the game stutter. A change of the terrain is built once a frame
+  and only where tiles changed, the levers of Ultima Underworld too.
+- The modern motion, Ultima Underworld II: a trap floor that opens under a standing player teleports him, as on the
+  third level; arriving at the ice caves by the stairs, a first step south no longer sends him back; a yeti's
+  snowball hits once instead of killing in a moment; on an ice slope the player slides down and on across the flat
+  ice. The modern motion of Ultima Underworld meets triggers in a fall too.
+- Ultima Underworld: going to the main menu ends the game; it no longer stays loaded behind the menu. Also after the
+  victory and the final death.
+- Ultima Underworld: in an older save, a creation trap whose creature had died in the template brings its creature
+  again (the giant rat of the first level).
+- The modern scheme: the character panel's skill names follow a language switch; E on a lockpick or key in the shut
+  backpack starts the use mode; the use mode's click no longer opens the world menu of what it clicked. Both games.
+- The modern scheme, Ultima Underworld II: the pointer follows the modern interface's scale, a thing taken in the bags
+  no longer shows at full size for a moment, and the bags' tooltip names identified things in full.
+
+### Changed
+- The second part of the second code cleanup: rules both games had in two copies now have one, among them the panel
+  slide, the compass, the save name, the area spells, the conversation input and the music. A smoke mode
+  (`UR.exe -smoke uw1|uw2` with `-smoke-save`, `Tools/Smoke/RunSmoke.ps1`) runs a copy of a save through the game's
+  own calls and reports what failed.
+
 ## [0.29.0] - 2026-11-28
 
 The second batch of the cleanup, finished: the rules of Ultima Underworld's play checked again against the original,

@@ -396,7 +396,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         // step 4, the door test of 2026-10-29: the modern use key's tap toggled the door a second time
         // on release, after the session's own use had, and the leaf turned back mid-swing). Its doors are
         // UWWorldViewUw2's; using anything else is its rules' (phase 4).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return;
 
         fHoldClockForPrompts();
@@ -410,7 +410,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
             fResetAttackState();
 
             // PutAwayWeapon picks a level theme whatever plays (UWMusicSelector.OnCombatModeLeft).
-            UWAudioService.PickLevelTheme();
+            UWAudioService.MusicUw1?.PickLevelTheme();
         }
 
         if (mOUWDataImporter == null)
@@ -923,7 +923,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// UWLookService, which shows a window's picture only then.</summary>
     public bool IsWithinLookDetail(UWEntityInfo pOTarget)
     {
-        return fReach(pOTarget, UWRules.Current.Inventory.Reach.LookDetailDistanceSquared, false, false) == ReachEnum.Reached;
+        return fReach(pOTarget, UWRules.Current.Inventory.Reach.LookDetailDistanceSquared, false, false) == UWReachMeasure.Result.Reached;
     }
 
     /// <summary>For UWItemDrag (Original: use mode, right click in the view window) -
@@ -994,10 +994,10 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     {
         switch (fReach(pOTarget, UWReachRules.GetPickupDistanceSquared(HasTelekinesis), false, true))
         {
-            case ReachEnum.Reached:
+            case UWReachMeasure.Result.Reached:
                 return -1;
 
-            case ReachEnum.Blocked:
+            case UWReachMeasure.Result.Blocked:
                 return UWReachRules.CannotReachMessage;
 
             default:
@@ -1013,23 +1013,17 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     internal bool CanReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole)
     {
-        return fReach(pOTarget, piDistanceSquared, pbUsingPole, true) == ReachEnum.Reached;
-    }
-
-    private enum ReachEnum
-    {
-        Reached,
-        OutOfRange,
-        Blocked
+        return fReach(pOTarget, piDistanceSquared, pbUsingPole, true) == UWReachMeasure.Result.Reached;
     }
 
     /// <summary>InPickRange and, with pbTerrain, BlockingTerrain (UWReachRules): the one
     /// measurement behind use, take, the target mode and a target spell. The close look of
-    /// player_3dlook asks the range alone.</summary>
-    private ReachEnum fReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole, bool pbTerrain)
+    /// player_3dlook asks the range alone. Measured by UWReachMeasure, both games' (cleanup plan 2
+    /// phase B step 11, cluster 13); the first game has no swimmer's lowering.</summary>
+    private UWReachMeasure.Result fReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole, bool pbTerrain)
     {
         if (pOTarget == null)
-            return ReachEnum.OutOfRange;
+            return UWReachMeasure.Result.OutOfRange;
 
         int liPlayerX, liPlayerY, liPlayerZ;
         int liTargetX, liTargetY, liTargetZ;
@@ -1037,18 +1031,8 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         fGetPlayerGridPosition(out liPlayerX, out liPlayerY, out liPlayerZ);
         fGetTargetGridPosition(pOTarget, out liTargetX, out liTargetY, out liTargetZ);
 
-        if (!UWReachRules.CanReach(liPlayerX, liPlayerY, liPlayerZ, liTargetX, liTargetY, liTargetZ,
-            piDistanceSquared, pbUsingPole))
-            return ReachEnum.OutOfRange;
-
-        if (!pbTerrain)
-            return ReachEnum.Reached;
-
-        // The terrain between, one home for both games since 2026-11-26 (UWReachMeasure).
-        bool lbBlocked = UWReachMeasure.IsBlockedByTerrain(mLevelLoader, liPlayerX, liPlayerY, liPlayerZ,
-            liTargetX, liTargetY, liTargetZ, piDistanceSquared, pbUsingPole);
-
-        return lbBlocked ? ReachEnum.Blocked : ReachEnum.Reached;
+        return UWReachMeasure.Measure(mLevelLoader, liPlayerX, liPlayerY, liPlayerZ, liTargetX, liTargetY, liTargetZ,
+            piDistanceSquared, pbUsingPole, 0, pbTerrain);
     }
 
     /// <summary>The player on the tile grid: position in eighths of a tile, feet in zpos steps.
@@ -1077,9 +1061,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
         if (lOData != null)
         {
-            piX = UWReachRules.ToEighths(lOData.TileX, lOData.XPos);
-            piY = UWReachRules.ToEighths(lOData.TileY, lOData.YPos);
-            piZ = lOData.ZPos;
+            UWReachMeasure.TargetGrid(lOData, out piX, out piY, out piZ);
 
             return;
         }
@@ -1162,7 +1144,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         string lsQuestion;
 
         if (!UWRepairRules.TryGetQuestion(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, out lsQuestion))
+            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game, out lsQuestion))
         {
             AddGeneralMessage(UWRepairRules.CannotRepairMessage);
 
@@ -1225,7 +1207,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
             mCharacter.Vitals.MakeNoise(UWRepairRules.RepairNoise);
 
         UWRepairRules.Result lOResult = UWRepairRules.Attempt(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0);
+            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game);
 
         // A REPAIR TAKES TIME - see UWRepairRules.Attempt for the minutes.
         if (mCharacter != null)

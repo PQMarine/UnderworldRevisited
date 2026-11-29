@@ -21,7 +21,7 @@ namespace UnderworldRevisited.Tools
             if (lOPalette == null)
                 return;
 
-            byte[] lyNone = UWGrimeTint.Build(lOPalette, UWGrimeTint.ToneEnum.None);
+            byte[] lyNone = UWGrimeTint.Build(lOPalette, pOData.GameData.Profile.Game, UWGrimeTint.ToneEnum.None);
             bool lbIdentity = true;
 
             for (int liAt = 0; liAt < lyNone.Length; liAt++)
@@ -29,18 +29,18 @@ namespace UnderworldRevisited.Tools
 
             fExpectBool("grime tint: none leaves every index", lbIdentity, true);
 
-            byte[] lyDirt = UWGrimeTint.Build(lOPalette, UWGrimeTint.ToneEnum.Dirt);
+            byte[] lyDirt = UWGrimeTint.Build(lOPalette, pOData.GameData.Profile.Game, UWGrimeTint.ToneEnum.Dirt);
             bool lbClean = true;
             int liChanged = 0;
 
             for (int liAt = 1; liAt < 240; liAt++)
             {
-                if (UWPaletteRotation.IsRotatingIndex(liAt))
+                if (UWPaletteRotation.IsRotatingIndex(pOData.GameData.Profile.Game, liAt))
                     continue;
 
                 int liTo = lyDirt[liAt];
 
-                lbClean &= liTo >= 1 && liTo < 240 && !UWPaletteRotation.IsRotatingIndex(liTo);
+                lbClean &= liTo >= 1 && liTo < 240 && !UWPaletteRotation.IsRotatingIndex(pOData.GameData.Profile.Game, liTo);
 
                 if (liTo != liAt)
                     liChanged++;

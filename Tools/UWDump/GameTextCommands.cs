@@ -111,7 +111,7 @@ namespace UnderworldRevisited.Tools
             UWTextLanguageFile lOTexts = lsTexts != null && File.Exists(lsTexts) ? UWText.LoadLanguage(lsCode, lsTexts) : null;
             Func<string, string> lOFrame = lOTexts == null ? null : (Func<string, string>)(psId => lOTexts.Texts.TryGetValue(psId, out string lsText) ? lsText : null);
             string lsPluralCode = lOTexts != null ? UWText.PluralCode : lIGrammar.Code;
-            List<UWGameTextPack.Finding> lOFindings = lOPack.Validate(lOEnglish, lIGrammar, lOFrame, lsPluralCode, fGameOf(pOContext));
+            List<UWGameTextPack.Finding> lOFindings = lOPack.Validate(lOEnglish, fGameOf(pOContext), lIGrammar, lOFrame, lsPluralCode);
             int liErrors = 0;
             int liWarnings = 0;
 

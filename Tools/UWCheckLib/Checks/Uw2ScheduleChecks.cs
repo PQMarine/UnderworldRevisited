@@ -16,7 +16,7 @@ namespace UnderworldRevisited.Tools
     {
         private sealed class FakeScheduleHost : IUWScheduleHost
         {
-            public UWPlayerFile Record { get; set; } = UWPlayerRecordUw2.NewWalker();
+            public UWPlayerFile Record { get; set; } = UWPlayerRecordUw2.NewWithoutSave();
 
             public int LevelNumber { get; set; } = 10;
 

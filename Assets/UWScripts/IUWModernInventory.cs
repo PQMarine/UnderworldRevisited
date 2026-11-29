@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UWDataImport.UWData;
 
@@ -49,6 +50,11 @@ public interface IUWModernInventory
 
     /// <summary>What a look at a carried thing says, as one text (the conversation shows it in its own place).</summary>
     string Describe(UWObject pOItem);
+
+    /// <summary>The list a carried thing's linked objects lie in (a wand's spell object), as the look reads it: the
+    /// first game's save records or the level's (UWItemDescriptions.ItemObjectList), the second game's workspace
+    /// records. For the bags' tooltip (UWModernBagView), since 2026-11-29.</summary>
+    List<UWObject> ItemRecords { get; }
 
     /// <summary>A book or scroll is read; pbLooking for the look, which reads too. True when it was one.</summary>
     bool TryRead(UWObject pOItem, bool pbLooking);

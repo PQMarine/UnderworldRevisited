@@ -32,6 +32,43 @@ namespace UnderworldRevisited.Tools
                 lOUw2.CreateOriginalRules() != null && lOUw2.Motion != null
                 && lOUw2.TrapKinds != null && lOUw2.DoActions != null && lOUw2.Traps != null, true);
             Check.Str("profile: the first game is playable, the second not yet (phase 0 step 5)", lOUw1.IsPlayable + " " + lOUw2.IsPlayable, "True False");
+            // The install facts (cleanup plan 2 phase B step 4, 2026-11-28): the values the install, mod and language code held.
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+                Check.Str("profile: the install facts of " + lOGame.Game, lOGame.GogProductId + "|" + lOGame.EaKey + "|" + string.Join("+", lOGame.GogFolderNames) + "|"
+                    + lOGame.SteamFolderName + "|" + lOGame.DocumentNumber + "|" + lOGame.ModId + "|" + lOGame.ModPictureFolder + "|" + lOGame.TextPackFolder + "|"
+                    + lOGame.AdoptsLegacyFiles + "|" + (UWGameProfiles.ByModId(lOGame.ModId.ToUpperInvariant()) == lOGame),
+                    lOGame == lOUw1 ? "1207662463|Ultima Underworld 1 (EA)|Ultima Underworld|Ultima Underworld I|1|uw1|UW1||True|True"
+                    : "1207662473|Ultima Underworld 2 (EA)|Ultima Underworld 2+Ultima Underworld II|Ultima Underworld II|2|uw2|UW2|UW2|False|True");
+            Check.Str("profile: an unknown mod id names no game", (UWGameProfiles.ByModId("uw3") == null) + " " + (UWGameProfiles.ByModId(null) == null), "True True");
+            // The trap variant's entry points (phase B step 7, 2026-11-28): the move triggers 0x1A0 to 0x1BF, the door's modes, the
+            // resting thing's plates.
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                System.Text.StringBuilder lOMove = new System.Text.StringBuilder();
+
+                for (int liId = 0x1A0; liId < 0x1C0; liId++)
+                    if (lOGame.Traps.IsMoveTrigger(liId))
+                        lOMove.Append(liId.ToString("X")).Append(' ');
+
+                Check.Str("profile: the trap entry points of " + lOGame.Game, lOMove + "| " + lOGame.Traps.DoorTriggerMode(true) + " "
+                    + lOGame.Traps.DoorTriggerMode(false) + " " + lOGame.Traps.RestingThingPlateMode, lOGame == lOUw1 ? "1A0 | -1 -1 -1" : "1A0 1AD 1AE 1AF 1B0 1BD 1BE 1BF | 8 9 6");
+            }
+
+            // The text and sound variants (phase B step 5, 2026-11-28): the numbers the shared classes held for the second game.
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                IUWTextVariant lITexts = lOGame.Texts;
+
+                Check.Str("profile: the sentence numbers of " + lOGame.Game, lITexts.GeneralMessage(UWStringIds.CannotBarterContainerMessage) + " "
+                    + lITexts.GeneralMessage(UWStringIds.RunesOnlyMessage) + " " + lITexts.GeneralMessage(UWStringIds.DoesNotFitMessage) + " "
+                    + lITexts.GeneralMessage(UWStringIds.NoPlaceToPutMessage) + " " + lITexts.GeneralMessage(UWStringIds.NoEffectMessage) + " | "
+                    + lITexts.CannotRepairMessage + " " + lITexts.RepairEstimatePrefix + " " + lITexts.RepairEstimateInfix + " " + lITexts.RepairEstimateSuffix + " "
+                    + lITexts.FirstRepairDifficultyWord + " " + lITexts.TheftMessageBase + " " + lITexts.LevelUpMessage + " " + lITexts.FirstTasteMessage + " "
+                    + lITexts.ShrineAdvancedGreatlyMessage + " " + lITexts.ShrineAdvancedMessage + " | sound " + lOGame.Sound.PlayedEffect(UWSoundsDat.AliasOfFirst) + " "
+                    + lOGame.Sound.PlayedEffect(UWSoundsDat.AliasOfSecond) + " " + lOGame.Sound.PlayedEffect(7),
+                    lOGame == lOUw1 ? "187 248 249 259 133 | 143 217 218 219 220 226 148 173 29 30 | sound 90 91 7"
+                    : "202 263 264 275 -1 | 157 232 233 234 235 241 162 188 -1 -1 | sound 1 2 7");
+            }
 
             // The second game's compression: three literals, then the ring's 4078 for three ("abcabc");
             // a reference into the spaces the ring starts with; a stream cut short stops where it ends.
@@ -43,7 +80,10 @@ namespace UnderworldRevisited.Tools
             Check.Str("profile: the game folder is the profile's", UWGameFolder.Under("root", lOUw1), Path.Combine("root", UWGameFolder.Uw1));
             Check.Bool("profile: one instance per game, both listed, the first first", UWGameProfiles.Of(UWGame.Uw1) == lOUw1 && UWGameProfiles.Of(UWGame.Uw2) == lOUw2
                 && UWGameProfiles.All.Length == 2 && UWGameProfiles.All[0] == lOUw1 && UWGameProfiles.All[1] == lOUw2, true);
-            Check.Bool("profile: a session without data plays the first game", new UWGameSession(null, 1).Game == lOUw1, true);
+            Check.Str("profile: a session without data plays the game it names; null data or no game is refused",
+                (new UWGameSession(lOUw1, 1).Game == lOUw1) + " " + (new UWGameSession(lOUw2, 1).Game == lOUw2) + " "
+                + fRefused(() => new UWGameSession((UWGameData)null, 1)) + " " + fRefused(() => new UWGameSession((IUWGameProfile)null, 1)),
+                "True True True True");
 
             if (pOContext.HasData)
             {
@@ -59,10 +99,25 @@ namespace UnderworldRevisited.Tools
 
             // Phase 0 step 2: the session's rule set is its game's; the rules ask the game's variants.
             Check.Bool("profile: a session's rule set is its game's original (a new one per session)",
-                new UWGameSession(null, 1).Rules != new UWGameSession(null, 1).Rules, true);
+                new UWGameSession(UWGameProfiles.Uw1, 1).Rules != new UWGameSession(UWGameProfiles.Uw1, 1).Rules, true);
 
             if (pOContext.HasData)
                 fCheckMagicVariantAsked(pOContext);
+        }
+
+        /// <summary>Whether making pFMake throws ArgumentNullException (a refused null).</summary>
+        private static bool fRefused(System.Func<object> pFMake)
+        {
+            try
+            {
+                pFMake();
+            }
+            catch (System.ArgumentNullException)
+            {
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -163,6 +218,8 @@ namespace UnderworldRevisited.Tools
             Check.Str("uw2 objects: a light is used up at 1, burns out at 1, and its two messages",
                 lIObjects.LightUsedUp(2) + " " + lIObjects.LightUsedUp(1) + " " + lIObjects.BurntOutQuality + " " + lIObjects.LightUsedUpString + " " + lIObjects.HandsFullString,
                 "False True 1 139 262");
+            Check.Str("objects: the storage crystal never stacks in the second game (AddTogether INVPANEL.C:705), the first game's 0xA1 (gold) does",
+                lIObjects.NeverStacks(0xA1) + " " + lIObjects.NeverStacks(0xA0) + " " + UWGameProfiles.Uw1.Objects.NeverStacks(0xA1), "True False False");
             IUWMagicVariant lIMagic = UWGameProfiles.Uw2.Magic;
 
             Check.Str("uw2 magic: the table, eight to a circle, In Lor as spell 5, the strings",
@@ -359,21 +416,17 @@ namespace UnderworldRevisited.Tools
             Check.Str("uw2 death: Britannia's last level, the next, a ninth of 1000",
                 UWDeathRulesUw2.Decide(8) + " " + UWDeathRulesUw2.Decide(9) + " " + UWDeathRulesUw2.ExperienceLoss(1000), "Final Gem 111");
 
-            int liX = UWDeathRulesUw2.GemTileX;
-            int liY = UWDeathRulesUw2.GemTileY;
+            UWTilePos lOGem = UWAreaSpellRules.MoveAlong(new UWTilePos(UWDeathRulesUw2.GemTileX, UWDeathRulesUw2.GemTileY), 0x40, UWDeathRulesUw2.GemDistance);
 
-            UWDeathRulesUw2.MoveAlong(0x40, UWDeathRulesUw2.GemDistance, ref liX, ref liY);
-            Check.Str("uw2 death: move_along at heading 0x40, the cosine's whole way, a gain of one", liX + " " + liY, "36 40");
+            Check.Str("uw2 death: move_along at heading 0x40, the cosine's whole way, a gain of one", lOGem.X + " " + lOGem.Y, "36 40");
 
             bool lbNear = true;
 
             for (int liHeading = 0; liHeading < 256; liHeading++)
             {
-                int liAtX = UWDeathRulesUw2.GemTileX;
-                int liAtY = UWDeathRulesUw2.GemTileY;
+                UWTilePos lOAt = UWAreaSpellRules.MoveAlong(new UWTilePos(UWDeathRulesUw2.GemTileX, UWDeathRulesUw2.GemTileY), liHeading, UWDeathRulesUw2.GemDistance);
 
-                UWDeathRulesUw2.MoveAlong(liHeading, UWDeathRulesUw2.GemDistance, ref liAtX, ref liAtY);
-                lbNear &= System.Math.Abs(liAtX - UWDeathRulesUw2.GemTileX) <= 8 && System.Math.Abs(liAtY - UWDeathRulesUw2.GemTileY) <= 8;
+                lbNear &= System.Math.Abs(lOAt.X - UWDeathRulesUw2.GemTileX) <= 8 && System.Math.Abs(lOAt.Y - UWDeathRulesUw2.GemTileY) <= 8;
             }
 
             Check.Bool("uw2 death: every heading stays within eight tiles", lbNear, true);
@@ -450,8 +503,8 @@ namespace UnderworldRevisited.Tools
         private static void fCheckSteamInstall()
         {
             string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckSteam_" + System.Guid.NewGuid().ToString("N"));
-            string lsFirst = UWGogInstall.SteamGameFolder(lsRoot, 0);
-            string lsSecond = UWGogInstall.SteamGameFolder(lsRoot, 1);
+            string lsFirst = UWGogInstall.SteamGameFolder(lsRoot, UWGameProfiles.Uw1);
+            string lsSecond = UWGogInstall.SteamGameFolder(lsRoot, UWGameProfiles.Uw2);
             IUWGameProfile lOUw1 = UWGameProfiles.Uw1;
             IUWGameProfile lOUw2 = UWGameProfiles.Uw2;
 
@@ -547,7 +600,7 @@ namespace UnderworldRevisited.Tools
                 }
 
                 Check.Str("documents: the first game's from GOG and Steam, one of each, GOG's manual first",
-                    fList(UWGameDocuments.Find(new[] { lsGog, lsSteam }, 1)),
+                    fList(UWGameDocuments.Find(new[] { lsGog, lsSteam }, UWGameProfiles.Uw1)),
                     "Manual=Ultima Underworld/Ultima_Underworld-Manual.pdf ReferenceCard=Ultima Underworld I/Extras/Ultima_Underworld_I_Reference_Card.pdf "
                     + "Map=Ultima Underworld I/Extras/Ultima_Underworld_I_Map.pdf Memoirs=Ultima Underworld I/Extras/Ultima_Underworld_I_Memoirs_of_Cabirus.pdf "
                     + "Cluebook=Ultima Underworld I/Extras/Ultima_Underworld_I_Cluebook.pdf!");
@@ -560,11 +613,11 @@ namespace UnderworldRevisited.Tools
                 File.WriteAllBytes(Path.Combine(lsRoot, "Gog", "Ultima Underworld - Map .pdf"), new byte[0]);
 
                 Check.Str("documents: GOG's goodies as unpacked, the PDFs beside the image or in their ZIP's folder",
-                    fList(UWGameDocuments.Find(new[] { Path.Combine(lsRoot, "Gog") }, 1)) + " | " + fList(UWGameDocuments.Find(new[] { Path.Combine(lsRoot, "Gog") }, 2)),
+                    fList(UWGameDocuments.Find(new[] { Path.Combine(lsRoot, "Gog") }, UWGameProfiles.Uw1)) + " | " + fList(UWGameDocuments.Find(new[] { Path.Combine(lsRoot, "Gog") }, UWGameProfiles.Uw2)),
                     "Map=Gog/Ultima Underworld - Map .pdf Cluebook=Gog/Ultima_Underworld_1_2_cluebook/Ultima Underworld - Cluebook .pdf! | "
                     + "ReferenceCard=Gog/Ultima Underworld 2 - Quick Reference Card.pdf Cluebook=Gog/Ultima_Underworld_1_2_cluebook/Ultima Underworld II - Cluebook .pdf!");
                 Check.Str("documents: the second game's, and Steam's alone",
-                    fList(UWGameDocuments.Find(new[] { lsGog, lsSteam }, 2)) + " | " + fList(UWGameDocuments.Find(new[] { lsSteam }, 1).GetRange(0, 1)),
+                    fList(UWGameDocuments.Find(new[] { lsGog, lsSteam }, UWGameProfiles.Uw2)) + " | " + fList(UWGameDocuments.Find(new[] { lsSteam }, UWGameProfiles.Uw1).GetRange(0, 1)),
                     "Manual=Ultima Underworld/Ultima_Underworld_II-Manual.pdf | Manual=Ultima Underworld I/Extras/Ultima_Underworld_I_Manual.pdf");
             }
             finally
@@ -764,6 +817,23 @@ namespace UnderworldRevisited.Tools
 
             public string GameFolder => mOUw2.GameFolder;
 
+            public System.Collections.Generic.IReadOnlyList<string> GogFolderNames => mOUw2.GogFolderNames;
+
+            public string GogProductId => mOUw2.GogProductId;
+
+            public string EaKey => mOUw2.EaKey;
+
+            public string SteamFolderName => mOUw2.SteamFolderName;
+
+            public string ModId => mOUw2.ModId;
+
+            public string ModPictureFolder => mOUw2.ModPictureFolder;
+
+            public string TextPackFolder => mOUw2.TextPackFolder;
+
+            public int DocumentNumber => mOUw2.DocumentNumber;
+
+            public bool AdoptsLegacyFiles => mOUw2.AdoptsLegacyFiles;
             public bool IsPlayable => mOUw2.IsPlayable;
 
             public UWArk.LayoutEnum ArchiveLayout => mOUw2.ArchiveLayout;
@@ -791,6 +861,14 @@ namespace UnderworldRevisited.Tools
             public IUWInventoryVariant Inventory => mOUw2.Inventory;
 
             public IUWConversationVariant Conversation => mOUw2.Conversation;
+
+            public IUWTextVariant Texts => mOUw2.Texts;
+
+            public IUWSoundVariant Sound => mOUw2.Sound;
+
+            public IUWClassicLayout ClassicLayout => mOUw2.ClassicLayout;
+
+            public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost) => mOUw2.CreateMusicDirector(pIOutput, pIHost);
 
             public UWTrapTable TrapKinds => mOUw2.TrapKinds;
 
@@ -1113,6 +1191,24 @@ namespace UnderworldRevisited.Tools
 
             public string GameFolder => meGame == UWGame.Uw1 ? mOUw1.GameFolder : "UW2";
 
+            // The install facts of the game it plays.
+            public System.Collections.Generic.IReadOnlyList<string> GogFolderNames => UWGameProfiles.Of(meGame).GogFolderNames;
+
+            public string GogProductId => UWGameProfiles.Of(meGame).GogProductId;
+
+            public string EaKey => UWGameProfiles.Of(meGame).EaKey;
+
+            public string SteamFolderName => UWGameProfiles.Of(meGame).SteamFolderName;
+
+            public string ModId => UWGameProfiles.Of(meGame).ModId;
+
+            public string ModPictureFolder => UWGameProfiles.Of(meGame).ModPictureFolder;
+
+            public string TextPackFolder => UWGameProfiles.Of(meGame).TextPackFolder;
+
+            public int DocumentNumber => UWGameProfiles.Of(meGame).DocumentNumber;
+
+            public bool AdoptsLegacyFiles => UWGameProfiles.Of(meGame).AdoptsLegacyFiles;
             public bool IsPlayable => true;
 
             public UWArk.LayoutEnum ArchiveLayout => meGame == UWGame.Uw1 ? UWArk.LayoutEnum.Uw1 : UWArk.LayoutEnum.Uw2;
@@ -1141,6 +1237,15 @@ namespace UnderworldRevisited.Tools
 
             public IUWConversationVariant Conversation { get; } = new SpyConversation();
 
+            public IUWTextVariant Texts => UWGameProfiles.Of(meGame).Texts;
+
+            public IUWSoundVariant Sound => UWGameProfiles.Of(meGame).Sound;
+
+            public IUWClassicLayout ClassicLayout => UWGameProfiles.Of(meGame).ClassicLayout;
+
+            public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
+                => UWGameProfiles.Of(meGame).CreateMusicDirector(pIOutput, pIHost);
+
             public UWTrapTable TrapKinds { get; }
 
             public UWDoActionTable DoActions => mOUw1.DoActions;
@@ -1151,6 +1256,10 @@ namespace UnderworldRevisited.Tools
         /// <summary>A conversation variant whose steps give themselves away: everyone answers.</summary>
         private sealed class SpyConversation : IUWConversationVariant
         {
+            public int XSkills(IUWConversationHost pIHost, int piSkill, int piValue) => UWGameProfiles.Uw1.Conversation.XSkills(pIHost, piSkill, piValue);
+
+            public int XTraps(UWGameSession pOGame, int piVariable, int piValue) => UWGameProfiles.Uw1.Conversation.XTraps(pOGame, piVariable, piValue);
+
             public bool AlwaysAnswers(int piWhoami) => true;
 
             public bool DemandGivesIn(int piPlayerScore, int piNpcScore, bool pbAlly) => false;
@@ -1198,6 +1307,8 @@ namespace UnderworldRevisited.Tools
         /// valuable is always the third, every pick succeeds.</summary>
         private sealed class SpyObjects : IUWObjectVariant
         {
+            public UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty) => null;
+
             public int Asked;
 
             public bool LightUsedUp(int piQuality) => true;
@@ -1219,6 +1330,8 @@ namespace UnderworldRevisited.Tools
             public int BonesLeadString => 0;
 
             public int BurntOutQuality => 0;
+
+            public bool NeverStacks(int piItemId) => false;
 
             public int LightUsedUpString => 0;
 
@@ -1245,11 +1358,29 @@ namespace UnderworldRevisited.Tools
             public bool Bites(int piTrackSkill) => piTrackSkill > 10;
 
             public bool SwapsLock(int piTrapOwner) => false;
+
+            public bool IsMoveTrigger(int piObjectId) => false;
+
+            public bool MaySetOff(UWObject pOTrigger, UWTrapRules.Setter peSetter) => false;
+
+            public int DoorTriggerMode(bool pbOpening) => -1;
+
+            public int RestingThingPlateMode => -1;
+
+            public bool FireTriggersOfDestroyed(UWObject pOSwitch, UWObject pOTrigger, IUWTrapHosts pIHosts) => false;
+
+            public bool FireTrapInTile(UWObject pOTrap, int piTileX, int piTileY, IUWTrapHost pIHost) => false;
+
+            public int ChainTriggerIdMask => 0x1F0;
+
+            public bool IsTimerTrigger(int piObjectId) => false;
         }
 
         /// <summary>A creature variant whose death cry gives itself away.</summary>
         private sealed class SpyCritter : IUWCritterVariant
         {
+            public bool TimePassKeepsTalkerFacing => false;
+
             public bool TriesDoor(int piAttitude) => true;
 
             public bool MayOpenDoorsOn(int piDungeonLevel) => true;
@@ -1426,6 +1557,18 @@ namespace UnderworldRevisited.Tools
             public void TooSoon(IUWSpellHost pIHost) => mIUw1.TooSoon(pIHost);
 
             public bool TryApplyOwn(UWRunicMagic.Spell pOSpell, int piMinor, IUWSpellHost pIHost, out bool pbTook) => mIUw1.TryApplyOwn(pOSpell, piMinor, pIHost, out pbTook);
+
+            public int TremorThing(UWLevel pOLevel, UWTile pOTile) => mIUw1.TremorThing(pOLevel, pOTile);
+
+            public int GateTravelLevel(IUWSpellHost pIHost) => mIUw1.GateTravelLevel(pIHost);
+
+            public int NoMoonstoneString => mIUw1.NoMoonstoneString;
+
+            public void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone) => mIUw1.GateTravelTo(pIHost, piLevel, pOStone);
+
+            public bool BeforeArmageddon(IUWSpellHost pIHost) => mIUw1.BeforeArmageddon(pIHost);
+
+            public void AfterArmageddon(IUWSpellHost pIHost) => mIUw1.AfterArmageddon(pIHost);
         }
     }
 }

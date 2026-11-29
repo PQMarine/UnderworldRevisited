@@ -125,7 +125,7 @@ public static class UWTriggerSystem
             return false;
 
         return UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode,
-            new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), pOCritter, piThingIndex));
+            new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), pOCritter, piThingIndex));
     }
 
     /// <summary>The second game's RemoveTrap with the player at work (UWTrapRulesUw2.RemoveTrap, G3 part H2): its lines in
@@ -134,7 +134,7 @@ public static class UWTriggerSystem
     {
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
-        return lOWorld != null ? UWTrapRulesUw2.RemoveTrap(pOThing, piSkill, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), null, 0)) : null;
+        return lOWorld != null ? UWTrapRulesUw2.RemoveTrap(pOThing, piSkill, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), null, 0)) : null;
     }
 
     /// <summary>The second game's checkTrap (UWTrapRulesUw2.CheckTrap, G3 parts H2 and H4): the triggers in a thing's chain
@@ -146,7 +146,7 @@ public static class UWTriggerSystem
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         if (lOWorld != null)
-            UWTrapRulesUw2.CheckTrap(pOObject, piMode, piTileX, piTileY, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), peSetter),
+            UWTrapRulesUw2.CheckTrap(pOObject, piMode, piTileX, piTileY, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter),
                 piSearchSkill);
     }
 
@@ -156,7 +156,7 @@ public static class UWTriggerSystem
     {
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
-        return lOWorld != null && UWUseRulesUw2.UseWallControl(pOThing, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Player));
+        return lOWorld != null && UWUseRulesUw2.UseWallControl(pOThing, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
     }
 
     /// <summary>The second game's plates on one square (UWTrapRulesUw2.CheckPlates): a thing put down or taken up, as by
@@ -167,7 +167,7 @@ public static class UWTriggerSystem
         UWTile lOTile = pOLevelLoader != null && pOLevelLoader.CurrentLevel != null ? pOLevelLoader.CurrentLevel.GetTile(piTileX, piTileY) : null;
 
         return lOWorld != null && lOTile != null
-            && UWTrapRulesUw2.CheckPlates(lOTile, piZ, piMode, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), peSetter));
+            && UWTrapRulesUw2.CheckPlates(lOTile, piZ, piMode, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter));
     }
 
     /// <summary>A mover of the second game changed square or height (UWTrapRulesUw2.MoverMoved): the player (pOCritter
@@ -187,8 +187,8 @@ public static class UWTriggerSystem
             return;
 
         UWTrapRulesUw2.MoverMoved(lOFrom, piFromZ, lOTo, piToZ, pOCritter != null
-            ? new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), pOCritter, 0)
-            : new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Player));
+            ? new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), pOCritter, 0)
+            : new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
     }
 
     /// <summary>The second game's player put onto a square (UWTrapRulesUw2.PlayerSetUp): the exit plates of the square he
@@ -199,7 +199,7 @@ public static class UWTriggerSystem
         UWTile lOFrom = pOLevelLoader != null && pOLevelLoader.CurrentLevel != null ? pOLevelLoader.CurrentLevel.GetTile(pOFrom.X, pOFrom.Y) : null;
 
         if (lOWorld != null && lOFrom != null)
-            UWTrapRulesUw2.PlayerSetUp(lOFrom, piFromZ, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Player));
+            UWTrapRulesUw2.PlayerSetUp(lOFrom, piFromZ, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
     }
 
     /// <summary>The second game's timer triggers for piFrames animation steps (UWTrapRulesUw2.TickTimers); the counter after.</summary>
@@ -208,7 +208,7 @@ public static class UWTriggerSystem
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         return lOWorld == null ? piTick
-            : UWTrapRulesUw2.TickTimers(piTick, piFrames, pOPlayer, pOEye, new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Player));
+            : UWTrapRulesUw2.TickTimers(piTick, piFrames, pOPlayer, pOEye, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
     }
 
     /// <summary>The second game's UseTrigger for one trigger, as by the player (Reveal's look trigger, a destroyed thing's
@@ -218,7 +218,7 @@ public static class UWTriggerSystem
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         return lOWorld != null && UWTrapRulesUw2.UseTrigger(pOStart, pOTrigger, piMode,
-            new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Player), piSearchSkill);
+            new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player), piSearchSkill);
     }
 
     /// <summary>The second game's scroll as a firing's presentation (UWSleepUw2.ScrollPresentation), else the world's.</summary>
@@ -228,53 +228,23 @@ public static class UWTriggerSystem
     {
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
-        return lOWorld != null ? new UWTrapHost(pOLevelLoader, fScrollUw2(lOWorld), UWTrapRules.Setter.Thing) : null;
-    }
-
-    private static IUWPresentation fScrollUw2(UWWorld pOWorld)
-    {
-        return UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(pOWorld) : pOWorld.Presentation;
+        return lOWorld != null ? new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Thing) : null;
     }
 
     /// <summary>Fires the trap of a trigger, chain included. See UWTrapRules.FireTraps.</summary>
     public static bool FireTraps(UWObject pOTrigger, UWObject pOSwitchObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
     {
-        // The second game's use triggers of a thing destroyed in the world (damage_object's checkTrap kind 4): UseTrigger
-        // with the use mode, as by the player (G3 part H4).
-        if (UWGameStartUw2.IsRunning)
-            return UseTriggerUw2(pOSwitchObject, pOTrigger, UWTrapRulesUw2.UseMode, pOLevelLoader);
-
-        return UWTrapRules.FireTraps(pOTrigger, pOSwitchObject, new UWTrapHost(pOLevelLoader, pOInteraction));
+        // The use triggers of a thing destroyed in the world, by the game's rules (IUWTrapVariant.FireTriggersOfDestroyed:
+        // the second game's damage_object's checkTrap kind 4, UseTrigger with the use mode as by the player, G3 part H4).
+        return UWGameSession.Current.Game.Traps.FireTriggersOfDestroyed(pOSwitchObject, pOTrigger, new TrapHosts(pOLevelLoader, pOInteraction));
     }
 
-    private static bool msbSecondGameSaid;
-
-    /// <summary>
-    /// THE SECOND GAME'S TRAPS ARE NOT BUILT (G3 of the 2026-11-06 sweep, Docs/UW2-PLAN.md phase 4): its trap kinds
-    /// and do-actions throw in UWGameProfileUw2, so a smashed container or a Tremor boulder over a use trigger threw
-    /// there. Until G3 a trigger the second game reaches here does nothing, written to the log once (G0).
-    /// </summary>
-    private static bool fSecondGameWaits()
-    {
-        if (!UWGameStartUw2.IsRunning)
-            return false;
-
-        if (!msbSecondGameSaid)
-        {
-            msbSecondGameSaid = true;
-            Debug.Log("[Session] A trigger of the second game: its traps are not built yet (phase 4 G3).");
-        }
-
-        return true;
-    }
-
-    /// <summary>A bumbled disarm sets the trap off - see UWTrapRules.SetOffDisarmableTrap.</summary>
+    /// <summary>A bumbled disarm sets the trap off - see UWTrapRules.SetOffDisarmableTrap. The first game's disarm alone
+    /// comes here (Interaction); until cleanup plan 2 phase B step 10 a guard for the second game, whose traps were not
+    /// built before G3, stood in front of it (fSecondGameWaits) - its own disarm is its trap rules'.</summary>
     public static bool SetOffDisarmableTrap(UWObject pOTrap, UWObject pOTrigger, UWObject pOItem,
         int piTileX, int piTileY, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
     {
-        if (fSecondGameWaits())
-            return false;
-
         return UWTrapRules.SetOffDisarmableTrap(pOTrap, pOTrigger, pOItem, piTileX, piTileY,
             new UWTrapHost(pOLevelLoader, pOInteraction));
     }
@@ -283,11 +253,9 @@ public static class UWTriggerSystem
     /// periodic respawn (see RespawnCreatures).</summary>
     public static bool FireTrapInTile(UWObject pOTrap, int piTileX, int piTileY, UWLevelLoader pOLevelLoader)
     {
-        // The second game's DoWanderingMonsters: a mobile template, its own create rules, silent (G3 part H5).
-        if (UWGameStartUw2.IsRunning)
-            return UWTrapRulesUw2.FireWanderingTrap(pOTrap, piTileX, piTileY, new UWTrapHost(pOLevelLoader, (Interaction)null));
-
-        return UWTrapRules.FireTrapInTile(pOTrap, piTileX, piTileY, new UWTrapHost(pOLevelLoader, null));
+        // By the game's rules (IUWTrapVariant.FireTrapInTile; the second game's DoWanderingMonsters: a mobile template, its
+        // own create rules, silent, G3 part H5).
+        return UWGameSession.Current.Game.Traps.FireTrapInTile(pOTrap, piTileX, piTileY, new UWTrapHost(pOLevelLoader, (Interaction)null));
     }
 
     /// <summary>
@@ -323,7 +291,7 @@ public static class UWTriggerSystem
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         // The second game's player is the session's: his tile from the world (UWCharacter stands idle there).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGame)
             return lOWorld == null ? 0 : UWRespawnRules.Run(pOLevelLoader.CurrentLevel, lOWorld.Player.FloorSpot.Tile, pbAnyDistance,
                 (pOTrap, piTileX, piTileY) => FireTrapInTile(pOTrap, piTileX, piTileY, pOLevelLoader));
 
@@ -509,7 +477,7 @@ public static class UWTriggerSystem
             // theft message, which in the original reads "a goblin is angered by your action."
             // (per user, 2026-09-16). The sentence is UWItemMessages.Angered's.
             pfSay(UWItemMessages.Angered(pOLevelLoader.UWDataImporter, lOInfo.ObjectData.ID, liAttitude,
-                pbSecondGame ? UWCritterRules.Uw2TheftMessageBase : UWCritterRules.TheftMessageBase));
+                pOLevelLoader.UWDataImporter.GameData.Profile.Texts.TheftMessageBase));
         }
 
         return liAngered;
@@ -547,6 +515,33 @@ public static class UWTriggerSystem
     /// PER FIRING: it carries the channel and the one who set it off; the long-lived world keeps
     /// none of it.
     /// </summary>
+    /// <summary>The hosts a game's entries ask for (IUWTrapHosts): through the interaction (the first game's) or into the
+    /// second game's scroll as by a setter.</summary>
+    private sealed class TrapHosts : IUWTrapHosts
+    {
+        private readonly UWLevelLoader mOLoader;
+
+        private readonly Interaction mOInteraction;
+
+        public TrapHosts(UWLevelLoader pOLoader, Interaction pOInteraction)
+        {
+            mOLoader = pOLoader;
+            mOInteraction = pOInteraction;
+        }
+
+        public IUWTrapHost ThroughInteraction()
+        {
+            return new UWTrapHost(mOLoader, mOInteraction);
+        }
+
+        public IUWTrapHost IntoScroll(UWTrapRules.Setter peSetter)
+        {
+            UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+            return lOWorld != null ? new UWTrapHost(mOLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter) : null;
+        }
+    }
+
     private sealed class UWTrapHost : IUWTrapHost
     {
         private readonly UWLevelLoader mOLoader;
@@ -751,7 +746,7 @@ public static class UWTriggerSystem
         {
             // The second game casts on its own magic with the trap as the caster (UWTrapRulesUw2.fFireSpell decided
             // that the class does something).
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGame)
                 return fFireSpellTrapUw2(pOTrap, piTileX, piTileY, piMajorClass, piMinorClass);
 
             // The move trigger only knows the Interaction if it finds it on the touching collider.
@@ -920,7 +915,7 @@ public static class UWTriggerSystem
             return fAngerRace(piOwner, lOPlayer.Tile, piTilesBack, piTilesForward, lOPlayer.EighthsX, lOPlayer.EighthsY,
                 UWCritterRules.GetTheftSightZ(lOPlayer.ZPos, fGetHeight(UWObjectMechanics.AdventurerObjectId, mOLoader)),
                 mOLoader, mOInteraction != null ? fSayTo(mOInteraction) : (mOWorld != null ? new System.Action<string>(mOWorld.Presentation.AddMessage) : null),
-                UWGameStartUw2.IsRunning);
+                UWGameRun.IsSecondGame);
         }
 
         public IUWScheduleHost Schedules => UWScheduleHostUw2.ForTraps(mOLoader);
@@ -952,7 +947,7 @@ public static class UWTriggerSystem
             // The second game's session talks through its own screen (as UWCreatureWorld.Talk): the first game's
             // Interaction is not there, and a trap's talk never opened (per user, 2026-11-17, test 68.2: the pit fighter
             // did not speak when the player ran from the fight).
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGame)
             {
                 if (pONpcData == null || UWGameScreenUw2.Current == null || UWConversationScreenUw2.IsOpen || mOLoader == null
                     || !mOLoader.TryGetEntity(pONpcData, out UWEntityInfo lOEntity))
@@ -1017,7 +1012,7 @@ public static class UWTriggerSystem
 
         // THE SECOND GAME'S TRAP ARROW SOUNDS (trap_fire, uw2 MISSILE.C:262: play_effect_on_mobile_src(0xA, missile)); the
         // first game's is silent.
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGame)
             UWAudioService.PlayEffectAt(TrapArrowSoundUw2, UWViewpoint.SubTileToWorld(piTileX, piTileY, pOTrap));
 
         // The start point belongs in the log too: on short flight paths you otherwise see too

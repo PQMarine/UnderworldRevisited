@@ -42,50 +42,65 @@ namespace UWDataImport.UWData
 			public UWGame Game = UWGame.Uw1;
 		}
 
-		/// <summary>Every use, by block and first index.</summary>
-		public static readonly Use[] Uses =
+		/// <summary>Every use of both games, the first game's first, each game's by block and first index: the games'
+		/// text variants' (IUWTextVariant.FragmentUses, phase B step 5, 2026-11-28; until then this table listed them
+		/// with the second game's numbers as constants beside the first's).</summary>
+		public static readonly Use[] Uses = fAll();
+
+		private static Use[] fAll()
 		{
-			new Use { Block = 1, First = 29, Last = 29, Frame = "msg.shrine.advanced_greatly", Argument = 0, Arguments = "{0} this piece, {1} the skill" },
-			new Use { Block = 1, First = 30, Last = 30, Frame = "msg.shrine.advanced", Argument = 0, Arguments = "{0} this piece, {1} the skills" },
-			new Use { Block = 1, First = UWRepairRules.CannotRepairMessage - 2, Last = UWRepairRules.CannotRepairMessage - 1, Frame = "msg.repair.result", Argument = 0,
-				Arguments = "{0} this piece, {1} the thing (accusative)" },
-			new Use { Block = 1, First = UWRepairRules.CannotRepairMessage + 1, Last = UWRepairRules.CannotRepairMessage + 3, Frame = "msg.repair.result", Argument = 0,
-				Arguments = "{0} this piece, {1} the thing (accusative)" },
-			new Use { Block = 1, First = UWPlayerVariantUw1.LevelUpMessage, Last = UWPlayerVariantUw1.LevelUpMessage, Frame = "msg.level_up", Argument = 0, Arguments = "{0} this piece, {1} the level (a blank before one digit)" },
-			new Use { Block = 1, First = UWItemMessages.FirstTasteMessage, Last = UWItemMessages.FirstTasteMessage + 4, Frame = "msg.item.taste", Argument = 1,
-				Arguments = "{0} the food (nominative), {1} this piece" },
-			new Use { Block = 1, First = UWRepairRules.RepairEstimatePrefix, Last = UWRepairRules.RepairEstimatePrefix, Frame = "msg.repair.estimate", Argument = 0, Arguments = RepairEstimate },
-			new Use { Block = 1, First = UWRepairRules.RepairEstimateInfix, Last = UWRepairRules.RepairEstimateInfix, Frame = "msg.repair.estimate", Argument = 2, Arguments = RepairEstimate },
-			new Use { Block = 1, First = UWRepairRules.RepairEstimateSuffix, Last = UWRepairRules.RepairEstimateSuffix, Frame = "msg.repair.estimate", Argument = 4, Arguments = RepairEstimate },
-			new Use { Block = 1, First = UWRepairRules.FirstRepairDifficultyWord, Last = UWRepairRules.FirstRepairDifficultyWord + UWRepairRules.DifficultyWordCount - 1,
-				Frame = "msg.repair.estimate", Argument = 1, Arguments = RepairEstimate },
-			new Use { Block = 1, First = UWCritterRules.TheftMessageBase, Last = UWCritterRules.TheftMessageBase + 2, Frame = "msg.item.angered", Argument = 1,
-				Arguments = Angered },
+			List<Use> lOAll = new List<Use>();
 
-			// The second game.
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2CannotRepairMessage - 2, Last = UWRepairRules.Uw2CannotRepairMessage - 1,
-				Frame = "msg.repair.result", Argument = 0, Arguments = "{0} this piece, {1} the thing (accusative)" },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2CannotRepairMessage + 1, Last = UWRepairRules.Uw2CannotRepairMessage + 3,
-				Frame = "msg.repair.result", Argument = 0, Arguments = "{0} this piece, {1} the thing (accusative)" },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWPlayerVariantUw2.LevelUpMessage, Last = UWPlayerVariantUw2.LevelUpMessage, Frame = "msg.level_up", Argument = 0,
-				Arguments = "{0} this piece, {1} the level (a blank before one digit)" },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWFoodUw2.FirstTasteMessage, Last = UWFoodUw2.FirstTasteMessage + 4, Frame = "msg.item.taste", Argument = 1,
-				Arguments = "{0} the food (nominative), {1} this piece" },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2RepairEstimatePrefix, Last = UWRepairRules.Uw2RepairEstimatePrefix, Frame = "msg.repair.estimate",
-				Argument = 0, Arguments = Uw2RepairEstimate },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2RepairEstimateInfix, Last = UWRepairRules.Uw2RepairEstimateInfix, Frame = "msg.repair.estimate",
-				Argument = 2, Arguments = Uw2RepairEstimate },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2RepairEstimateSuffix, Last = UWRepairRules.Uw2RepairEstimateSuffix, Frame = "msg.repair.estimate",
-				Argument = 4, Arguments = Uw2RepairEstimate },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWRepairRules.Uw2FirstRepairDifficultyWord,
-				Last = UWRepairRules.Uw2FirstRepairDifficultyWord + UWRepairRules.DifficultyWordCount - 1, Frame = "msg.repair.estimate", Argument = 1, Arguments = Uw2RepairEstimate },
-			new Use { Game = UWGame.Uw2, Block = 1, First = UWCritterRules.Uw2TheftMessageBase, Last = UWCritterRules.Uw2TheftMessageBase + 2, Frame = "msg.item.angered",
-				Argument = 1, Arguments = Angered }
-		};
+			foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+				lOAll.AddRange(lOGame.Texts.FragmentUses);
 
-		private const string RepairEstimate = "{0} 1:217, {1} the difficulty word 1:220-224, {2} 1:218, {3} the thing (accusative), {4} 1:219";
+			return lOAll.ToArray();
+		}
 
-		private const string Uw2RepairEstimate = "{0} 1:232, {1} the difficulty word 1:235-239, {2} 1:233, {3} the thing (accusative), {4} 1:234";
+		/// <summary>A game's uses, built from its text variant's numbers in the table's old order: the shrine (a game
+		/// with shrines), the anvil's outcomes around "cannot repair", the level-up, the taste, the estimate's pieces and
+		/// words, the theft.</summary>
+		internal static Use[] Build(UWGame peGame, IUWTextVariant pITexts)
+		{
+			List<Use> lOUses = new List<Use>();
+			string lsEstimate = "{0} 1:" + pITexts.RepairEstimatePrefix + ", {1} the difficulty word 1:" + pITexts.FirstRepairDifficultyWord + "-"
+				+ (pITexts.FirstRepairDifficultyWord + UWRepairRules.DifficultyWordCount - 1) + ", {2} 1:" + pITexts.RepairEstimateInfix
+				+ ", {3} the thing (accusative), {4} 1:" + pITexts.RepairEstimateSuffix;
+
+			if (pITexts.ShrineAdvancedGreatlyMessage >= 0)
+				lOUses.Add(new Use { Block = 1, First = pITexts.ShrineAdvancedGreatlyMessage, Last = pITexts.ShrineAdvancedGreatlyMessage,
+					Frame = "msg.shrine.advanced_greatly", Argument = 0, Arguments = "{0} this piece, {1} the skill" });
+
+			if (pITexts.ShrineAdvancedMessage >= 0)
+				lOUses.Add(new Use { Block = 1, First = pITexts.ShrineAdvancedMessage, Last = pITexts.ShrineAdvancedMessage, Frame = "msg.shrine.advanced",
+					Argument = 0, Arguments = "{0} this piece, {1} the skills" });
+
+			lOUses.Add(new Use { Block = 1, First = pITexts.CannotRepairMessage - 2, Last = pITexts.CannotRepairMessage - 1, Frame = "msg.repair.result",
+				Argument = 0, Arguments = RepairResult });
+			lOUses.Add(new Use { Block = 1, First = pITexts.CannotRepairMessage + 1, Last = pITexts.CannotRepairMessage + 3, Frame = "msg.repair.result",
+				Argument = 0, Arguments = RepairResult });
+			lOUses.Add(new Use { Block = 1, First = pITexts.LevelUpMessage, Last = pITexts.LevelUpMessage, Frame = "msg.level_up", Argument = 0,
+				Arguments = "{0} this piece, {1} the level (a blank before one digit)" });
+			lOUses.Add(new Use { Block = 1, First = pITexts.FirstTasteMessage, Last = pITexts.FirstTasteMessage + 4, Frame = "msg.item.taste", Argument = 1,
+				Arguments = "{0} the food (nominative), {1} this piece" });
+			lOUses.Add(new Use { Block = 1, First = pITexts.RepairEstimatePrefix, Last = pITexts.RepairEstimatePrefix, Frame = "msg.repair.estimate",
+				Argument = 0, Arguments = lsEstimate });
+			lOUses.Add(new Use { Block = 1, First = pITexts.RepairEstimateInfix, Last = pITexts.RepairEstimateInfix, Frame = "msg.repair.estimate",
+				Argument = 2, Arguments = lsEstimate });
+			lOUses.Add(new Use { Block = 1, First = pITexts.RepairEstimateSuffix, Last = pITexts.RepairEstimateSuffix, Frame = "msg.repair.estimate",
+				Argument = 4, Arguments = lsEstimate });
+			lOUses.Add(new Use { Block = 1, First = pITexts.FirstRepairDifficultyWord,
+				Last = pITexts.FirstRepairDifficultyWord + UWRepairRules.DifficultyWordCount - 1, Frame = "msg.repair.estimate", Argument = 1, Arguments = lsEstimate });
+			lOUses.Add(new Use { Block = 1, First = pITexts.TheftMessageBase, Last = pITexts.TheftMessageBase + 2, Frame = "msg.item.angered", Argument = 1,
+				Arguments = Angered });
+
+			foreach (Use lOUse in lOUses)
+				lOUse.Game = peGame;
+
+			return lOUses.ToArray();
+		}
+
+		private const string RepairResult = "{0} this piece, {1} the thing (accusative)";
 
 		private const string Angered = "{0} the creature with its indefinite article (nominative), {1} this piece";
 
@@ -101,11 +116,11 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The use of a string of a game, or null when it is no piece of a frame.</summary>
-		public static Use Find(int piBlock, int piIndex, UWGame peGame = UWGame.Uw1)
+		public static Use Find(int piBlock, int piIndex, UWGame peGame)
 		{
-			foreach (Use lOUse in Uses)
+			foreach (Use lOUse in UWGameProfiles.Of(peGame).Texts.FragmentUses)
 			{
-				if (lOUse.Game == peGame && lOUse.Block == piBlock && piIndex >= lOUse.First && piIndex <= lOUse.Last)
+				if (lOUse.Block == piBlock && piIndex >= lOUse.First && piIndex <= lOUse.Last)
 					return lOUse;
 			}
 
@@ -126,13 +141,13 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The uses of one frame in a game, in the table's order.</summary>
-		public static List<Use> Of(string psFrame, UWGame peGame = UWGame.Uw1)
+		public static List<Use> Of(string psFrame, UWGame peGame)
 		{
 			List<Use> lOUses = new List<Use>();
 
-			foreach (Use lOUse in Uses)
+			foreach (Use lOUse in UWGameProfiles.Of(peGame).Texts.FragmentUses)
 			{
-				if (lOUse.Game == peGame && lOUse.Frame == psFrame)
+				if (lOUse.Frame == psFrame)
 					lOUses.Add(lOUse);
 			}
 

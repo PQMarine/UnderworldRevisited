@@ -39,6 +39,9 @@ namespace UWDataImport.UWData
 
 		public int BurntOutQuality => 0;
 
+		/// <summary>The first game's AddTogether has no such kind (uw1 inv/INVPANEL.C:697-721; its 0xA1 is the gold coin).</summary>
+		public bool NeverStacks(int piItemId) => false;
+
 		public int LightUsedUpString => 125;
 
 		public int HandsFullString => 247;
@@ -64,6 +67,11 @@ namespace UWDataImport.UWData
 		public UWSkillCheck.ResultEnum PickRoll(int piPicklock, int piLockHeight)
 		{
 			return UWSkillCheck.Check(piPicklock, piLockHeight * 3);
+		}
+
+		public UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty)
+		{
+			return UWLockRules.PlainPick(piSkill, piDifficulty);
 		}
 	}
 }

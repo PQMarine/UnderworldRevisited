@@ -71,7 +71,7 @@ namespace UWDataImport.UWData
 			Ylem
 		}
 
-		private const int NameOffset = 0x00;
+		private const int NameOffset = UWPlayerRecordLayout.Name;
 
 		/// <summary>The name field, 30 bytes with its terminating zero (UnderworldExhumed player.h,
 		/// char name[0x1E]); character creation copies at most 29 characters (CHARGEN.C). Until
@@ -82,21 +82,21 @@ namespace UWDataImport.UWData
 		/// <summary>The most characters a name holds - the field less its terminating zero.</summary>
 		public const int MaxNameLength = NameFieldLength - 1;
 
-		private const int StrengthOffset = 0x1E;
+		private const int StrengthOffset = UWPlayerRecordLayout.Strength;
 
 		public const int SkillsOffset = 0x23;
 
 		/// <summary>Vitality, mana and level in the decrypted block. Until 2026-09-04
 		/// they only existed as raw numbers in the readout.</summary>
-		public const int CurrentVitalityOffset = 0x35;
+		public const int CurrentVitalityOffset = UWPlayerRecordLayout.Vitality;
 
-		public const int MaxVitalityOffset = 0x36;
+		public const int MaxVitalityOffset = UWPlayerRecordLayout.MaxVitality;
 
-		public const int CurrentManaOffset = 0x37;
+		public const int CurrentManaOffset = UWPlayerRecordLayout.Mana;
 
-		public const int MaxManaOffset = 0x38;
+		public const int MaxManaOffset = UWPlayerRecordLayout.MaxMana;
 
-		public const int LevelOffset = 0x3D;
+		public const int LevelOffset = UWPlayerRecordLayout.CharacterLevel;
 
 		public const int SkillCount = 18;
 
@@ -117,10 +117,10 @@ namespace UWDataImport.UWData
 		/// <summary>The rune bit field: three bytes from 0x44, read from the top down - An
 		/// is bit 7 of the first byte. Cross-checked against a save game of the user: it shows
 		/// FF FF F9, and in the original exactly Vas and Wis are missing there (2026-09-03).</summary>
-		public const int RuneFlagsOffset = 0x44;
+		public const int RuneFlagsOffset = UWPlayerRecordLayout.RuneBag;
 
 		/// <summary>The three slots of the selected runes. 24 means empty - decimal, right after Ylem (23), that is how the original writes it. Until 2026-09-10 this said 0x24: it happened to read correctly because 24 lies outside the runes, but it wrote 36.</summary>
-		private const int SelectedRunesOffset = 0x47;
+		private const int SelectedRunesOffset = UWPlayerRecordLayout.Shelf;
 
 		/// <summary>nrunes: how many runes lie on the shelf, 0x60 bits 2-3.</summary>
 		private const int RuneCountOffset = 0x60;
@@ -395,7 +395,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>The first of the three spell slots. One word per slot: lower byte the
 		/// id, upper byte the stability.</summary>
-		private const int ActiveSpellOffset = 0x3E;
+		private const int ActiveSpellOffset = UWPlayerRecordLayout.ActiveSpells;
 
 		public const int MaxActiveSpells = 3;
 
@@ -871,17 +871,10 @@ namespace UWDataImport.UWData
 		{
 			byte[] lyPlain = new byte[InventoryRecordOffset];
 
-			string lsName = pOCharacter.Name ?? string.Empty;
-
-			for (int liAt = 0; liAt < MaxNameLength && liAt < lsName.Length; liAt++)
-			{
-				char lcChar = lsName[liAt];
-
-				// The language's Latin-1 letters as their byte since translation 5.1 (the name's entry takes
-				// them, UWTextLine.IsTypeableAndStorable; read back as the same character), as the save name
-				// and the map notes keep them; the original's fonts have no glyph for them.
-				lyPlain[NameOffset + liAt] = (byte)(UWTextLine.IsStorable(lcChar) ? lcChar : '_');
-			}
+			// The language's Latin-1 letters as their byte since translation 5.1 (the name's entry takes them,
+			// UWTextLine.IsTypeableAndStorable; read back as the same character), as the save name and the map notes keep
+			// them; the original's fonts have no glyph for them (UWPlayerRecordLayout.WriteName, both games').
+			UWPlayerRecordLayout.WriteName(lyPlain, pOCharacter.Name, MaxNameLength);
 
 			int[] liFlags = new int[QuestFlagCount];
 			liFlags[TalismanQuestFlag] = TalismanCount;
@@ -928,8 +921,8 @@ namespace UWDataImport.UWData
 			lyPlain[MealHealCounterOffset] = NewMealHealCounter;
 			lyPlain[Counter3COffset] = 0;
 
-			UWBinary.Write16(lyPlain, 0x4A, 0);
-			UWBinary.Write16(lyPlain, 0x4C, pOCharacter.Strength * UWRules.Current.Inventory.CarryPerStrength);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.Weight, 0);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.MaxWeight, pOCharacter.Strength * UWRules.Current.Inventory.CarryPerStrength);
 
 			// Class in the upper three bits, body shape in 2 to 4, gender in bit 1,
 			// bit 0 set means right-handed (the reference: playerdat.isLefty).
@@ -946,11 +939,11 @@ namespace UWDataImport.UWData
 			int liPositionX = ((pOCharacter.StartTileX & 0xFF) << 8) | 0x80;
 			int liPositionY = ((pOCharacter.StartTileY & 0xFF) << 8) | 0x80;
 
-			UWBinary.Write16(lyPlain, 0x54, liPositionX);
-			UWBinary.Write16(lyPlain, 0x56, liPositionY);
-			UWBinary.Write16(lyPlain, 0x58, pOCharacter.StartZ & 0xFFFF);
-			UWBinary.Write16(lyPlain, 0x5A, 0);
-			lyPlain[0x5C] = 1;
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionX, liPositionX);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionY, liPositionY);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.ZPosition, pOCharacter.StartZ & 0xFFFF);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.Heading, 0);
+			lyPlain[UWPlayerRecordLayout.Level] = 1;
 
 			// An empty inventory: the number of records plus one.
 			UWBinary.Write16(lyPlain, InventoryCountOffset, 1);
@@ -981,20 +974,10 @@ namespace UWDataImport.UWData
 				pyPlain[liAt + 0x1A] = 0xFD;
 			}
 
-			int liZ = System.Math.Max(0, System.Math.Min(127, piZEighths >> 3));
-			int liHeading = (piHeading >> 13) & 0x7;
-			int liFineX = (piPositionX & 0xFF) >> 5;
-			int liFineY = (piPositionY & 0xFF) >> 5;
-
-			UWBinary.Write16(pyPlain, liAt + 2, liZ | (liHeading << 7) | (liFineY << 10) | (liFineX << 13));
+			// The place, both games' way (UWPlayerRecordLayout.WritePlayerObjectPlace).
+			UWPlayerRecordLayout.WritePlayerObjectPlace(pyPlain, liAt, piPositionX, piPositionY, piZEighths, piHeading);
 
 			pyPlain[liAt + 8] = (byte)System.Math.Max(0, System.Math.Min(255, piHitPoints));
-
-			int liHome = UWBinary.Read16OrZero(pyPlain, liAt + 0x16);
-
-			UWBinary.Write16(pyPlain, liAt + 0x16, (liHome & 0xF)
-				| (((piPositionY >> 8) & 0x3F) << 4)
-				| (((piPositionX >> 8) & 0x3F) << 10));
 
 			int liRecords = pyPlain.Length > InventoryRecordOffset
 				? (pyPlain.Length - InventoryRecordOffset) / InventoryRecordSize : 0;
@@ -1102,12 +1085,12 @@ namespace UWDataImport.UWData
 			if (!File.Exists(lsBackup))
 				File.Copy(lsFile, lsBackup);
 
-			UWBinary.Write16(lyPlain, 0x54, piPositionX);
-			UWBinary.Write16(lyPlain, 0x56, piPositionY);
-			UWBinary.Write16(lyPlain, 0x58, piZPosition & 0xFFFF);
-			UWBinary.Write16(lyPlain, 0x5A, piHeading & 0xFFFF);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionX, piPositionX);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionY, piPositionY);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.ZPosition, piZPosition & 0xFFFF);
+			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.Heading, piHeading & 0xFFFF);
 
-			lyPlain[0x5C] = (byte)piLevel;
+			lyPlain[UWPlayerRecordLayout.Level] = (byte)piLevel;
 
 			fWriteState(lyPlain, pOState);
 			fWriteCharacter(lyPlain, pOState);
@@ -1535,7 +1518,7 @@ namespace UWDataImport.UWData
 		private const int MealHealCounterOffset = 0x3B;
 
 		/// <summary>The carried load, a running total in the original.</summary>
-		private const int CarriedWeightOffset = 0x4A;
+		private const int CarriedWeightOffset = UWPlayerRecordLayout.Weight;
 
 		private const int Counter3COffset = 0x3C;
 

@@ -53,7 +53,8 @@ namespace UWDataImport.Presentation
 
 		public const int RuneHollowY = UWClassicLayout.RuneHollow.Top;
 
-		private static readonly UWRectInt msRuneHollow = new UWRectInt(RuneHollowX, RuneHollowY,
+		/// <summary>The first game's hollow (UWClassicLayout.RuneHollow as the variant's).</summary>
+		public static readonly UWRectInt RuneHollowUw1 = new UWRectInt(RuneHollowX, RuneHollowY,
 			UWClassicLayout.RuneHollow.Width, UWClassicLayout.RuneHollow.Height);
 
 		/// <summary>Where the first prepared rune lies in it (the frame draws them from 176/138,
@@ -77,14 +78,14 @@ namespace UWDataImport.Presentation
 
 		public static UWPicture ComposeRuneHollow(UWPicture pOMain, bool pbOutline)
 		{
-			return ComposeRuneHollow(pOMain, pbOutline, msRuneHollow);
+			return ComposeRuneHollow(pOMain, pbOutline, RuneHollowUw1);
 		}
 
 		/// <summary>The hollow's rectangle on the data's game's frame: the second game's is the right recess of its
 		/// marble ledge (UWClassicLayoutUw2.RuneHollow; UW2 plan stage U6 step 1), cut the same way.</summary>
 		public static UWRectInt RuneHollowOf(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? UWClassicLayoutUw2.RuneHollow.Place : msRuneHollow;
+			return UWGameProfiles.LayoutOf(pOTextures).RuneHollow;
 		}
 
 		/// <summary>
@@ -109,18 +110,7 @@ namespace UWDataImport.Presentation
 		/// <summary>Where the first prepared rune lies in the data's game's hollow, and the step to the next.</summary>
 		public static void RuneHollowRunes(UWTextures pOTextures, out int piX, out int piY, out int piPitch)
 		{
-			if (pOTextures != null && pOTextures.Game == UWGame.Uw2)
-			{
-				piX = UWClassicLayoutUw2.RuneHollow.RuneLeft - UWClassicLayoutUw2.RuneHollow.Left;
-				piY = UWClassicLayoutUw2.RuneHollow.RuneTop - UWClassicLayoutUw2.RuneHollow.Top;
-				piPitch = UWClassicLayoutUw2.RuneHollow.RunePitch;
-
-				return;
-			}
-
-			piX = RuneHollowRuneX;
-			piY = RuneHollowRuneY;
-			piPitch = RuneHollowPitch;
+			UWGameProfiles.LayoutOf(pOTextures).RuneHollowRunes(out piX, out piY, out piPitch);
 		}
 
 		public static UWPicture ComposeRuneHollow(UWPicture pOMain, bool pbOutline, UWRectInt pOPlace)

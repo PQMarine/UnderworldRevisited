@@ -10,8 +10,10 @@ using UnderworldRevisited.Build;
 /// engine-free in UWSoundEffectId, the themes in UWMusicSelector.
 ///
 /// THE MUSIC: which theme plays when is engine-free in UWMusicSelector since 2026-09-18 (P3 of
-/// the engine separation); this class hands the selector the game time and plays the pieces
-/// through UWAudioMixer, which picks the file for the device (UWAudioMixCore.SelectPiece).
+/// the engine separation); this class plays the pieces through UWAudioMixer, which picks the file
+/// for the device (UWAudioMixCore.SelectPiece). Since cleanup plan 2 phase B step 6 (2026-11-28)
+/// each game has its music director (IUWMusicDirector, made by its profile), Music is the running
+/// game's; this class hands it the look at the game (UWMusicFrame) and asks no game itself.
 ///
 /// DISTANCE as in the original (seg014_8AE): distance in eighths of a tile, full volume
 /// up to 8, nothing from 48, linear in between. Stereo panning is dropped - the AdLib is
@@ -28,14 +30,79 @@ public static class UWAudioService
 
     private static readonly UWMusicOutput msOOutput = new UWMusicOutput();
 
-    private static readonly UWMusicSelector msOSelector = new UWMusicSelector(msOOutput);
-
-    /// <summary>The second game's theme logic (UW2 plan phase 5 part A), on the same output.</summary>
-    private static readonly UWMusicSelectorUw2 msOSelectorUw2 = new UWMusicSelectorUw2(msOOutput);
-
-    /// <summary>Is the sound the second game's? Its themes follow UWMusicSelectorUw2; the first game's requests
-    /// (UW1 numbers, from code both games share) are left out then.</summary>
+    /// <summary>Is the sound the second game's? Its effects play the UWnn recordings and follow their source (PlayEffectAt,
+    /// FollowDigitalSource); the music asks its director (Music).</summary>
     public static bool IsUw2 => mOData != null && mOData.Sound != null && mOData.Sound.Game == UWGame.Uw2;
+
+    // ------------------------------------------------------------------
+    // The music directors (phase B step 6)
+    // ------------------------------------------------------------------
+
+    /// <summary>Each game's director, made once by its profile on the one output, kept over scenes as the selectors
+    /// were (static).</summary>
+    private static readonly System.Collections.Generic.Dictionary<UWGame, IUWMusicDirector> msODirectors =
+        new System.Collections.Generic.Dictionary<UWGame, IUWMusicDirector>();
+
+    private static readonly MusicHost msOHost = new MusicHost();
+
+    /// <summary>The running game's music director: the data's game, before any data the session's (the first game's
+    /// until one is made current, UWGameSession.Current).</summary>
+    public static IUWMusicDirector Music
+    {
+        get
+        {
+            IUWGameProfile lOGame = mOData != null && mOData.GameData != null ? mOData.GameData.Profile : UWGameSession.Current.Game;
+
+            if (!msODirectors.TryGetValue(lOGame.Game, out IUWMusicDirector lIDirector))
+            {
+                lIDirector = lOGame.CreateMusicDirector(msOOutput, msOHost);
+                msODirectors[lOGame.Game] = lIDirector;
+            }
+
+            return lIDirector;
+        }
+    }
+
+    /// <summary>The first game's director while the first game's music runs, else null - for its own screens and rules,
+    /// whose calls do nothing in the other game (as the service's game test did until phase B step 6).</summary>
+    public static UWMusicDirectorUw1 MusicUw1 => Music as UWMusicDirectorUw1;
+
+    /// <summary>The second game's director while its music runs, else null (as MusicUw1).</summary>
+    public static UWMusicDirectorUw2 MusicUw2 => Music as UWMusicDirectorUw2;
+
+    /// <summary>The first game's combat mode as the mixer saw it on the last frame (RefreshMusic).</summary>
+    private static bool msbCombatMode;
+
+    /// <summary>The look at the game the directors read (UWMusicFrame): both games' screens, no game asked.</summary>
+    private sealed class MusicHost : IUWMusicHost
+    {
+        public UWMusicFrame Frame
+        {
+            get
+            {
+                UWLevelLoader lOLoader = UWScene.LevelLoader;
+                UWGameUI lOUi = UWScene.GameUi;
+                bool lbGameScreenUp = UWWorldViewUw2.Current != null;
+
+                return new UWMusicFrame
+                {
+                    Now = Time.time,
+                    MusicEnabled = UWSoundOptions.MusicEnabled,
+                    HasLoader = lOLoader != null,
+                    HasWorld = lOLoader != null && lOLoader.HasWorld,
+                    WeaponDrawn = msbCombatMode || (lbGameScreenUp && UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight),
+                    MenuOpen = UWMainMenu.IsOpen,
+                    ConversationOpen = UWConversationController.IsAnyOpen || UWConversationScreenUw2.IsOpen,
+                    MapOpen = (lOUi != null && lOUi.Map != null && lOUi.Map.IsMapVisible) || UWMapScreenUw2.IsOpen,
+                    OutsideWorld = UWGameClock.IsOutsideTheWorld,
+                    CutscenePlaying = UWScene.IntroPlayer != null && UWScene.IntroPlayer.IsPlaying,
+                    GameScreenUp = lbGameScreenUp,
+                    // The second game's world's level (the walking themes' world); the first game's director does not ask.
+                    Level = lOLoader != null && UWGameRun.IsSecondGameWorld ? lOLoader.CurrentLevelIndex + 1 : 1
+                };
+            }
+        }
+    }
 
     /// <summary>At the start of a scene: the sound engine (made once, it survives the scene),
     /// the theme logic and the effects get the game data. If a piece from the previous scene is
@@ -46,9 +113,9 @@ public static class UWAudioService
         UWAudioMixer.Ensure(pOData);
 
         msOOutput.Data = pOData;
-        msOSelector.Reset();
-
         mOData = pOData;
+
+        Music.Reset();
     }
 
     // ------------------------------------------------------------------
@@ -82,14 +149,14 @@ public static class UWAudioService
             lOMixer.PlayEffect(mOData.Sound.Effects[piEffect], piVelocityOffset);
     }
 
-    /// <summary>play_effect's two aliases (uw2 SOUND.C:1095; UW2 plan phase 5 part B): 0x5A plays as effect 1, 0x5B as
-    /// effect 2 (on the speech card 1 as notes, which ours does not tell apart).</summary>
+    /// <summary>play_effect's two aliases (uw2 SOUND.C:1095; UW2 plan phase 5 part B): the game's sound variant's
+    /// (IUWSoundVariant.PlayedEffect, phase B step 5, 2026-11-28; until then a game test here on the sound data).</summary>
     private static int fRemapUw2(int piEffect)
     {
-        if (!IsUw2)
+        if (mOData == null || mOData.GameData == null)
             return piEffect;
 
-        return piEffect == UWSoundsDat.AliasOfFirst ? 1 : piEffect == UWSoundsDat.AliasOfSecond ? 2 : piEffect;
+        return mOData.GameData.Profile.Sound.PlayedEffect(piEffect);
     }
 
     /// <summary>digi_fx_play's priority for the UWnn recordings.</summary>
@@ -301,246 +368,20 @@ public static class UWAudioService
     // Music
     // ------------------------------------------------------------------
 
-    public static int CurrentTheme => IsUw2 ? msOSelectorUw2.CurrentTheme : msOSelector.CurrentTheme;
+    /// <summary>The theme playing (the running game's director).</summary>
+    public static int CurrentTheme => Music.CurrentTheme;
 
-    public static int NewTheme => IsUw2 ? msOSelectorUw2.NewTheme : msOSelector.NewTheme;
+    public static int NewTheme => Music.NewTheme;
 
     /// <summary>Is a piece currently playing?</summary>
     public static bool IsMusicPlaying => msOOutput.IsPlaying;
 
-    /// <summary>Request a theme. Not possible during the fanfare.</summary>
-    public static void ChangeTheme(int piTheme)
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.ChangeTheme(piTheme);
-    }
-
-    /// <summary>The weapon is drawn - see UWMusicSelector.OnWeaponDrawn.</summary>
-    public static void OnWeaponDrawn()
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.OnWeaponDrawn();
-    }
-
-    /// <summary>Combat mode left - see UWMusicSelector.OnCombatModeLeft.</summary>
-    public static void OnCombatModeLeft()
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.OnCombatModeLeft();
-    }
-
-    /// <summary>The piece playing ends, then a level theme - see UWMusicSelector.LetPieceEnd.</summary>
-    public static void LetPieceEnd()
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.LetPieceEnd();
-    }
-
-    /// <summary>One of the three level themes, at random.</summary>
-    public static void PickLevelTheme()
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.PickLevelTheme();
-    }
-
-    /// <summary>After map, conversation or weapon put away: Armed with a drawn weapon, otherwise
-    /// a level theme.</summary>
-    public static void ResumeAfterInterruption(bool pbWeaponDrawn)
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.ResumeAfterInterruption(pbWeaponDrawn);
-    }
-
-    /// <summary>A blow has been struck - the combat theme keeps playing.</summary>
-    public static void MarkCombat()
-    {
-        if (IsUw2)
-            msOSelectorUw2.MarkCombat(Time.time);
-        else
-            msOSelector.MarkCombat(Time.time);
-    }
-
-    /// <summary>The player was hit: if still doing well, the undecided combat theme,
-    /// otherwise the losing one (reference: damage.cs), the winning one when his own missile hit
-    /// him (pbByPlayer, UWMusicSelector.PlayerHurtTheme).</summary>
-    public static void OnPlayerDamaged(int piCurrentHealth, int piMaxHealth, bool pbByPlayer)
-    {
-        if (IsUw2)
-            return;
-
-        msOSelector.OnPlayerDamaged(piCurrentHealth, piMaxHealth, Time.time, pbByPlayer);
-    }
-
-    /// <summary>Every frame, from UWAudioMixer.Update: reconcile the request with what is
-    /// playing (reference: RefreshMusic).</summary>
+    /// <summary>Every frame, from UWAudioMixer.Update: the director reconciles the request with what is playing
+    /// (reference: RefreshMusic; the second game's change_music_maybe). pbWeaponDrawn is the first game's combat mode.</summary>
     public static void RefreshMusic(bool pbWeaponDrawn)
     {
-        // Without a world nothing starts by itself until a theme has been asked for: at the start
-        // the selector took the silence for a piece that had ended and played a level theme for
-        // the second until the main menu asked for its own (per user, 2026-10-08).
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        if (IsUw2)
-        {
-            fRefreshUw2();
-            return;
-        }
-
-        if (lOLoader != null && !lOLoader.HasWorld && msOSelector.CurrentTheme == 0 && msOSelector.NewTheme == 0)
-            return;
-
-        // scrmode 1 for the piece's end (K26): the 3D view, not the map, not a conversation.
-        UWGameUI lOUi = UWScene.GameUi;
-
-        msOSelector.OnGameView = lOLoader != null && lOLoader.HasWorld && !UWConversationController.IsAnyOpen
-            && !(lOUi != null && lOUi.Map != null && lOUi.Map.IsMapVisible) && !UWGameClock.IsOutsideTheWorld;
-        msOSelector.Refresh(pbWeaponDrawn, Time.time);
-    }
-
-    // ------------------------------------------------------------------
-    // The second game's music (UWMusicSelectorUw2)
-    // ------------------------------------------------------------------
-
-    /// <summary>The music was off on the last frame (turn_music: switched on again, it starts anew).</summary>
-    private static bool mbUw2MusicOff;
-
-    /// <summary>The level the player is on, 1-based (PlayerLevel), for the world of the walking themes.</summary>
-    private static int fUw2Level
-    {
-        get
-        {
-            UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-            return lOLoader != null && UWGameStartUw2.IsRunning ? lOLoader.CurrentLevelIndex + 1 : 1;
-        }
-    }
-
-    /// <summary>player->drawn: the fight command chosen.</summary>
-    private static bool fUw2Drawn => UWWorldViewUw2.Current != null && UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
-
-    /// <summary>
-    /// EVERY FRAME, THE SECOND GAME (UW2 plan phase 5 part A): with the music off nothing changes (music_on), switched
-    /// on it starts again (turn_music). The screens that loop on their own - the menu and the creation (MAINMENU.C:297,
-    /// CHARGEN.C:467), a conversation (CONVERSE.C:335), the map (AUTOMAP.C:818) - let a piece over start again,
-    /// loop_music_maybe; the session keeps the right theme, change_music_maybe (INTERACT.C:115, from the main loop).
-    /// </summary>
-    private static void fRefreshUw2()
-    {
-        if (!UWSoundOptions.MusicEnabled)
-        {
-            mbUw2MusicOff = true;
-            return;
-        }
-
-        if (mbUw2MusicOff)
-        {
-            mbUw2MusicOff = false;
-
-            if (msOSelectorUw2.CurrentTheme != 0 || UWWorldViewUw2.Current != null)
-            {
-                msOSelectorUw2.TurnOn(fUw2Level);
-                return;
-            }
-        }
-
-        // A cutscene keeps the music with change_music_maybe (anm_sound, CUTS.C), off the game screen.
-        if (UWScene.IntroPlayer != null && UWScene.IntroPlayer.IsPlaying)
-        {
-            msOSelectorUw2.ChangeMusicMaybe(false, false, fUw2Level, Time.time);
-
-            return;
-        }
-
-        bool lbLooping = UWMainMenu.IsOpen || UWConversationScreenUw2.IsOpen || UWMapScreenUw2.IsOpen || UWWorldViewUw2.Current == null;
-
-        if (lbLooping)
-            msOSelectorUw2.LoopMusicMaybe();
-        else
-            msOSelectorUw2.ChangeMusicMaybe(fUw2Drawn, true, fUw2Level, Time.time);
-    }
-
-    /// <summary>set_new_music then change_music_maybe at once, as the screens ask (the menu's theme, MAINMENU.C:147;
-    /// the armed theme on leaving the map, AUTOMAP.C:233).</summary>
-    public static void Uw2RequestNow(int piTheme)
-    {
-        if (!IsUw2)
-            return;
-
-        msOSelectorUw2.SetNewMusic(piTheme);
-        fUw2ChangeNow();
-    }
-
-    /// <summary>set_new_music: a theme asked for, taken by the next change_music_maybe.</summary>
-    public static void Uw2Request(int piTheme)
-    {
-        if (IsUw2)
-            msOSelectorUw2.SetNewMusic(piTheme);
-    }
-
-    /// <summary>set_random_walking_music (UWMusicSelectorUw2.PickFirst, PickRandom, PickKeep); pbNow runs
-    /// change_music_maybe at once, as on entering a conversation, the map or sleep (CONVERSE.C:172, AUTOMAP.C:102,
-    /// SKILLS.C:452).</summary>
-    public static void Uw2Walking(int piPick, bool pbNow = false)
-    {
-        if (!IsUw2)
-            return;
-
-        msOSelectorUw2.SetRandomWalkingMusic(piPick, fUw2Level);
-
-        if (pbNow)
-            fUw2ChangeNow();
-    }
-
-    /// <summary>The weapon drawn or sheathed (pick_fightmode, punt_fightmode; UWGameScreenUw2.Command).</summary>
-    public static void Uw2Drawn(bool pbDrawn)
-    {
-        if (!IsUw2)
-            return;
-
-        if (pbDrawn)
-            msOSelectorUw2.OnWeaponDrawn();
-        else
-            msOSelectorUw2.OnWeaponSheathed(fUw2Level);
-    }
-
-    /// <summary>load_new_music: a theme at once, past the victory theme (the death theme, SKILLS.C:843).</summary>
-    public static void Uw2Load(int piTheme)
-    {
-        if (IsUw2 && UWSoundOptions.MusicEnabled)
-            msOSelectorUw2.LoadNewMusic(piTheme);
-    }
-
-    /// <summary>damage_critter with the player hit by someone (AI.C:1522; UW2 plan phase 5 part B): the danger theme
-    /// below a quarter of the hit points, else the combat theme, and the combat timer.</summary>
-    public static void Uw2PlayerDamaged(int piCurrentHealth, int piMaxHealth)
-    {
-        if (!IsUw2)
-            return;
-
-        msOSelectorUw2.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(piCurrentHealth, piMaxHealth));
-        msOSelectorUw2.MarkCombat(Time.time);
-    }
-
-    /// <summary>The second game's theme playing (get_current_music).</summary>
-    public static int Uw2CurrentTheme => msOSelectorUw2.CurrentTheme;
-
-    private static void fUw2ChangeNow()
-    {
-        if (UWSoundOptions.MusicEnabled)
-            msOSelectorUw2.ChangeMusicMaybe(fUw2Drawn, !UWMainMenu.IsOpen && !UWConversationScreenUw2.IsOpen && !UWMapScreenUw2.IsOpen,
-                fUw2Level, Time.time);
+        msbCombatMode = pbWeaponDrawn;
+        Music.Tick();
     }
 
     /// <summary>The music device was switched while a piece played (UWAudioMixer): that theme

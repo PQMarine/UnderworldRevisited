@@ -43,15 +43,22 @@ public static class UWSavegameWriter
     /// <summary>Returns null on success, otherwise an error message.</summary>
     public static string Save(int piSlot, string psDescription)
     {
+        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
+
+        return SaveTo(UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot), psDescription);
+    }
+
+    /// <summary>The same save into any folder (UWSmokeRun's scratch slots, 2026-11-28; the slots of the save list go
+    /// through Save). Returns null on success, otherwise an error message.</summary>
+    public static string SaveTo(string psTarget, string psDescription)
+    {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
         if (lOLoader == null || lOLoader.UWDataImporter == null)
             return "No level loaded.";
 
         DataImport lOData = lOLoader.UWDataImporter;
-
-        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-        string lsTarget = UWSavegameSlots.GetWriteSlotPath(lsRoot, piSlot);
+        string lsTarget = psTarget;
 
         Camera lOCamera = Camera.main;
 
@@ -125,8 +132,8 @@ public static class UWSavegameWriter
         // Our own file beside the original's (the help's notes), see UWHelpNotes.
         UWHelpNotes.SaveTo(lsTarget);
 
-        Debug.Log(string.Format("[Savegame] SAVE{0} \"{1}\" written: level {2}, tile {3}/{4}.",
-            piSlot, psDescription, lOLoader.CurrentLevelIndex + 1, lOTile.X, lOTile.Y));
+        Debug.Log(string.Format("[Savegame] {0} \"{1}\" written: level {2}, tile {3}/{4}.",
+            System.IO.Path.GetFileName(lsTarget), psDescription, lOLoader.CurrentLevelIndex + 1, lOTile.X, lOTile.Y));
 
         return null;
     }

@@ -119,11 +119,12 @@ public sealed class UWHudCompass
 
     private bool mbCompassFrozen;
 
-    /// <summary>The step the compass shows (-1 before the first frame: it starts on its goal) and the time towards its
-    /// next step (U10).</summary>
-    private int miShownStep = -1;
+    /// <summary>The step the compass shows and its turn towards the goal (U10; UWCompassTurn, both games', since cleanup
+    /// plan 2 phase B step 11).</summary>
+    private readonly UWCompassTurn mOTurn = new UWCompassTurn();
 
-    private float mfStepTime;
+    /// <summary>The step the compass shows now, -1 before its first frame (the smoke run compares it with CurrentStep).</summary>
+    internal int ShownStep => mOTurn.Shown;
 
     private int miFrozenCompassStep;
 
@@ -285,23 +286,7 @@ public sealed class UWHudCompass
         // needle follow it one step the short way on each slow update - a quick turn or a teleport swings the needle
         // round. On the game clock, as the second game's (UWGameScreenUw2.fUpdateCompass): held, it stands.
         int liGoal = mbCompassFrozen ? miFrozenCompassStep : fGetCompassStepFromView();
-        int liStep = miShownStep < 0 ? liGoal : miShownStep;
-
-        mfStepTime += Time.deltaTime;
-
-        if (liStep == liGoal)
-            mfStepTime = 0f;
-
-        while (liStep != liGoal && mfStepTime >= UWClassicLayout.Compass.StepSeconds)
-        {
-            mfStepTime -= UWClassicLayout.Compass.StepSeconds;
-
-            int liAhead = (liGoal - liStep + 16) & 0xF;
-
-            liStep = (liStep + (liAhead <= 8 ? 1 : -1) + 16) & 0xF;
-        }
-
-        miShownStep = liStep;
+        int liStep = mOTurn.Advance(liGoal, Time.deltaTime, UWClassicLayout.Compass.StepSeconds);
 
         for (int liAt = 0; liAt < mCompassBackgrounds.Length; liAt++)
             mCompassBackgrounds[liAt].enabled = (liStep % CompassBackgroundCount) == liAt

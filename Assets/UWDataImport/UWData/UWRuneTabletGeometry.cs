@@ -33,7 +33,9 @@ namespace UWDataImport.UWData
 		/// <summary>mous_in_rune's rows count from here above the region's bottom; below it lies the clear strip.</summary>
 		public const int CellOriginY = 0x12;
 
-		public bool IsSecondGame { get; private set; }
+		/// <summary>The tablet's picture is drawn with every pixel opaque (the second game's classic page; per user at the
+		/// test of 197, 2026-11-23: its clear button's dark frame showed through); the first game's keeps its clear ones.</summary>
+		public bool TabletOpaque { get; private set; }
 
 		/// <summary>The page's picture, PANELS.GR 1 (UWTextures' panel sizes).</summary>
 		public int PageWidth { get; private set; }
@@ -122,7 +124,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWRuneTabletGeometry Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).RuneTablet;
 		}
 
 		/// <summary>mous_in_rune's columns in the first game: (x - 3) / 18 (uw1 RUNES.C:127).</summary>
@@ -130,7 +132,7 @@ namespace UWDataImport.UWData
 
 		public static readonly UWRuneTabletGeometry Uw1 = new UWRuneTabletGeometry
 		{
-			IsSecondGame = false,
+			TabletOpaque = false,
 			PageWidth = UWTextures.PanelWidth,
 			PageHeight = UWTextures.PanelHeight,
 			FirstSlotLeft = UWClassicLayout.RuneShelf.SlotLeft,
@@ -154,7 +156,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static readonly UWRuneTabletGeometry Uw2 = new UWRuneTabletGeometry
 		{
-			IsSecondGame = true,
+			TabletOpaque = true,
 			PageWidth = UWTextures.Uw2PanelWidth,
 			PageHeight = UWTextures.Uw2PanelHeight,
 			FirstSlotLeft = UWClassicLayoutUw2.Runes.Left - UWClassicLayoutUw2.Panel.Left,

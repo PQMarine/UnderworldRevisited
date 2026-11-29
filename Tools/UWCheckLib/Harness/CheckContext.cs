@@ -99,7 +99,7 @@ namespace UnderworldRevisited.Tools
             {
                 Stopwatch lOWatch = Stopwatch.StartNew();
 
-                mOData = new DataImport(DataPath);
+                mOData = new DataImport(DataPath, null, null, UWGameProfiles.Uw1);
                 lOWatch.Stop();
 
                 // As the game does at every start: the loaded game is the current session, so the

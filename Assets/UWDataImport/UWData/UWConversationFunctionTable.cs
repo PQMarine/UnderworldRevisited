@@ -144,13 +144,14 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		/// <summary>The second game's: the first game's without what it does its own way (sex, x_skills,
-		/// x_traps), and its new built-ins (UWConversationSession.RegisterFunctionsUw2), sealed.</summary>
+		/// <summary>The second game's: the shared built-ins (sex, x_skills and x_traps reading the game's way through
+		/// IUWConversationVariant since cleanup plan 2 phase B step 11) and its new ones
+		/// (UWConversationSession.RegisterFunctionsUw2), sealed.</summary>
 		public static UWConversationFunctionTable CreateUw2()
 		{
 			UWConversationFunctionTable lOTable = new UWConversationFunctionTable();
 
-			UWConversationSession.RegisterFunctions(lOTable, false);
+			UWConversationSession.RegisterFunctions(lOTable);
 			UWConversationSession.RegisterFunctionsUw2(lOTable);
 			UWConversationTrade.RegisterFunctions(lOTable);
 			UWConversationTrade.RegisterFunctionsUw2(lOTable);
@@ -166,7 +167,7 @@ namespace UWDataImport.UWData
 		{
 			UWConversationFunctionTable lOTable = new UWConversationFunctionTable();
 
-			UWConversationSession.RegisterFunctions(lOTable, true);
+			UWConversationSession.RegisterFunctions(lOTable);
 			UWConversationTrade.RegisterFunctions(lOTable);
 
 			lOTable.Seal();

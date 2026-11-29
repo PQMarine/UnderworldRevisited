@@ -37,6 +37,43 @@ namespace UWDataImport.UWData
 		/// recordings).</summary>
 		string GameFolder { get; }
 
+		// INSTALL FACTS (cleanup plan 2 phase B step 4, 2026-11-28): where the stores put the game and what the port's
+		// own folders and files call it - literals or game tests of the install, mod and language code until then.
+
+		/// <summary>GOG's product id of the game: HKLM\SOFTWARE\(WOW6432Node\)GOG.com\Games\&lt;id&gt;, value "path", is
+		/// its installation (UWInstallRegistry).</summary>
+		string GogProductId { get; }
+
+		/// <summary>The EA app's key of the game under HKLM\SOFTWARE\(WOW6432Node\)Electronic Arts, value "Install Dir"
+		/// (UWInstallRegistry).</summary>
+		string EaKey { get; }
+
+		/// <summary>The names of the game's own GOG product folder, the usual first: UWGogInstall's candidate folders are
+		/// built from the first game's, and the saves of one game are looked for beside the other's installation under
+		/// these names and the Steam folders.</summary>
+		System.Collections.Generic.IReadOnlyList<string> GogFolderNames { get; }
+
+		/// <summary>The game's folder under a Steam library's steamapps/common (UWGogInstall.SteamGameFolder).</summary>
+		string SteamFolderName { get; }
+
+		/// <summary>The game's number in the names of its documents, 1 or 2 (UWGameDocuments.Classify and Find).</summary>
+		int DocumentNumber { get; }
+
+		/// <summary>The game's id in the mod catalog and in a .uwmod package's manifest, "uw1" or "uw2" (UWMods,
+		/// UWModGameFiles; UWGameProfiles.ByModId).</summary>
+		string ModId { get; }
+
+		/// <summary>The game's folder under a mod's pictures, "UW1" or "UW2" (UWPictureExtensions.GameFolder).</summary>
+		string ModPictureFolder { get; }
+
+		/// <summary>The game's folder of its translation packs under Languages: empty for the first game, whose packs are
+		/// Languages/&lt;code&gt;.strings.tsv, "UW2" for the second (UWGameTextPack.FolderOf).</summary>
+		string TextPackFolder { get; }
+
+		/// <summary>Whether the game's folder takes over a file an earlier version kept beside settings.json: the first
+		/// game's only, from before the games had folders of their own (UWGameFolder.AdoptLegacyFile).</summary>
+		bool AdoptsLegacyFiles { get; }
+
 		/// <summary>Whether the port builds a game of it (phase 0 step 5): the first game's yes; the
 		/// second's no until its formats and rules are there (phases 1 to 4) - the level loader then
 		/// shows its main menu screen only.</summary>
@@ -82,6 +119,21 @@ namespace UWDataImport.UWData
 
 		/// <summary>The steps of the conversation rules where the games part (IUWConversationVariant).</summary>
 		IUWConversationVariant Conversation { get; }
+
+		/// <summary>The game's numbers of the sentences the shared rules print, and its pieces of a frame (IUWTextVariant;
+		/// phase B step 5, 2026-11-28).</summary>
+		IUWTextVariant Texts { get; }
+
+		/// <summary>The steps of the sound where the games part (IUWSoundVariant; phase B step 5).</summary>
+		IUWSoundVariant Sound { get; }
+
+		/// <summary>The game's classic screen: its pieces, its frame's measures and its own pictures (cleanup plan 2 phase B
+		/// step 9, 2026-11-29; the geometry classes and the art builders asked with game tests until then).</summary>
+		IUWClassicLayout ClassicLayout { get; }
+
+		/// <summary>A new music director of the game on the player of the pieces and the engine side's look at the game
+		/// (IUWMusicDirector; phase B step 6, 2026-11-28).</summary>
+		IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost);
 
 		/// <summary>The game's trap kinds by id (UseTrap's switch), sealed and built once per profile -
 		/// a static of UWTrapRules until phase 0 step 3 (2026-10-28).</summary>

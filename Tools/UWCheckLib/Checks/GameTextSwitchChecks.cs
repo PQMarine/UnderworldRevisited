@@ -44,10 +44,10 @@ namespace UnderworldRevisited.Tools
                 File.WriteAllText(lsOther, "# made-up\n4\t1\ta_wumpel&wumpels\n4\t2\ta_gloop&gloops\n1\t3\tA made-up line.\n",
                     new UTF8Encoding(false));
 
-                UWGameData lOEnglish = new UWGameData(pOData.DataPath);
-                UWGameData lOFreshGerman = new UWGameData(pOData.DataPath, lsGerman);
-                UWGameData lOFreshOther = new UWGameData(pOData.DataPath, lsOther);
-                UWGameData lOSwitched = new UWGameData(pOData.DataPath);
+                UWGameData lOEnglish = new UWGameData(pOData.DataPath, null, UWGameProfiles.Uw1);
+                UWGameData lOFreshGerman = new UWGameData(pOData.DataPath, lsGerman, UWGameProfiles.Uw1);
+                UWGameData lOFreshOther = new UWGameData(pOData.DataPath, lsOther, UWGameProfiles.Uw1);
+                UWGameData lOSwitched = new UWGameData(pOData.DataPath, null, UWGameProfiles.Uw1);
                 List<string> lsNames = lOSwitched.Strings.Blocks[4].Strings;
 
                 Check.Bool("switch: the made-up packs change something", fSameStrings(lOEnglish.Strings, lOFreshGerman.Strings) == null
@@ -62,7 +62,7 @@ namespace UnderworldRevisited.Tools
                 Check.Bool("switch: the block lists are the same objects, refilled", ReferenceEquals(lsNames, lOSwitched.Strings.Blocks[4].Strings), true);
 
                 // Through a DataImport: its grammar and a message line follow the switch.
-                DataImport lOImport = new DataImport(pOData.DataPath);
+                DataImport lOImport = new DataImport(pOData.DataPath, null, null, UWGameProfiles.Uw1);
                 string lsBefore = UWItemMessages.IsLocked(lOImport, 0);
 
                 lOImport.GameData.UseGameText(lsGerman, out _);

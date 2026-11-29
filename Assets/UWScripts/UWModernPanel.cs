@@ -157,6 +157,11 @@ public class UWModernPanel : UWModernDockedPanel
 
     private Text[] mOSkillNames;
 
+    /// <summary>The language the skill names were written in (UWText.LanguageVersion): a switch while the game runs
+    /// writes them anew (per user 2026-11-28: after a switch to Greek they stayed English, the help window's Stats tab
+    /// changed).</summary>
+    private int miSkillNamesLanguage = -1;
+
     private Text[] mOSkillValues;
 
     /// <summary>What the Character tab says (UWCharacterSheet, readable).</summary>
@@ -991,15 +996,19 @@ public class UWModernPanel : UWModernDockedPanel
 
         lfY -= 8 * liScale;
 
-        // Attack and Defense first, then the eighteen skills - the order of the classic list.
+        // Attack and Defense first, then the eighteen skills - the order of the classic list. The names are written once
+        // per language, the values every time.
         float lfSkillColumn = (lfInner - (2 * liScale)) / 2f;
+        bool lbNewLanguage = miSkillNamesLanguage != UWText.LanguageVersion;
+
+        miSkillNamesLanguage = UWText.LanguageVersion;
 
         for (int liEntry = 0; liEntry < mOSkillNames.Length; liEntry++)
         {
             float lfSkillX = lfX + ((liEntry / SkillRows) * (lfSkillColumn + (2 * liScale)));
             float lfSkillY = lfY - (((liEntry % SkillRows) + 1) * SkillRowHeight * liScale);
 
-            if (string.IsNullOrEmpty(mOSkillNames[liEntry].text))
+            if (lbNewLanguage || string.IsNullOrEmpty(mOSkillNames[liEntry].text))
                 mOSkillNames[liEntry].text = lOSheet.SkillName(liEntry);
 
             mOSkillNames[liEntry].fontSize = liSmall;

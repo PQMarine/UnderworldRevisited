@@ -117,11 +117,6 @@ namespace UWDataImport.Audio
 		/// (null without the file or when its size does not fit the game's entries).</summary>
 		public UWSoundsDat SoundsDat { get; private set; }
 
-		public UWSound(string psDataPath)
-			: this(psDataPath, UWGame.Uw1)
-		{
-		}
-
 		/// <summary>
 		/// The sound folder of either game (UW2 plan phase 2 step 1, 2026-10-29): the second game's
 		/// SOUNDS.DAT has entries of eight bytes (UWSoundsDat), its digital effects play SPnn.VOC and
@@ -203,7 +198,7 @@ namespace UWDataImport.Audio
 			string lsRoot = Path.GetDirectoryName(msSoundPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 			string lsScript = Path.Combine(Path.Combine(lsRoot, "CUTS"), "CS000.N00");
 
-			UWCutsceneScript lOScript = new UWCutsceneScript(lsScript);
+			UWCutsceneScript lOScript = new UWCutsceneScript(lsScript, Game);
 
 			if (!lOScript.IsLoaded)
 				return;

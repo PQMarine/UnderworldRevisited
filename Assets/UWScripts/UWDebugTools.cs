@@ -355,7 +355,7 @@ public class UWDebugTools : MonoBehaviour
         Close();
 
         // The second game casts through its own screen and spell host (UWGameScreenUw2.CastSpellFromObject).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             if (UWGameScreenUw2.Current != null)
                 UWGameScreenUw2.Current.CastSpellFromObject(liCast);

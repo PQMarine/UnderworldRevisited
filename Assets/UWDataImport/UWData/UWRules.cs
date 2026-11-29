@@ -65,10 +65,11 @@ namespace UWDataImport.UWData
 			return new UWRules();
 		}
 
-		/// <summary>The original numbers of a game (its profile's; null reads as the first game).</summary>
+		/// <summary>The original numbers of a game (its profile's; until phase B step 2, 2026-11-28, null read as the first
+		/// game).</summary>
 		public static UWRules CreateOriginal(IUWGameProfile pOGame)
 		{
-			return pOGame != null ? pOGame.CreateOriginalRules() : CreateOriginal();
+			return (pOGame ?? throw new System.ArgumentNullException(nameof(pOGame), "name the game")).CreateOriginalRules();
 		}
 
 		/// <summary>TRANSITIONAL: the current session's rules (UWGameSession.Current.Rules), for the

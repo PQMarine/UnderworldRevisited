@@ -85,8 +85,7 @@ public static class UWGameSwitch
         Debug.Log("[Game] Switching to " + pOGame.Title + ".");
 
         // What this run was started from stays behind: the new start is the game's first.
-        UWSavegameSlots.ForgetPending();
-        UWCharacterCreationScreen.ForgetStart();
+        UWGameStart.ForgetStart();
 
         // Time must run again before the restart - otherwise the scene starts frozen (as for a load).
         UWGameClock.ReleaseAll();

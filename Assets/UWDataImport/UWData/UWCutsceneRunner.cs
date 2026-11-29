@@ -1072,7 +1072,7 @@ namespace UWDataImport.Presentation
 			//
 			// With the recording, the subtitle says what the recording says where its English text differs
 			// (UWCutsceneSpoken, heard by the user 2026-11-08); a translation keeps its own.
-			string lsShown = mbSpeechPlaying && mOTiming.SubtitlesWithSpeech ? UWCutsceneSpoken.Subtitle(miCutscene, piStringIndex, lsText) : lsText;
+			string lsShown = mbSpeechPlaying && mOTiming.SubtitlesWithSpeech ? UWCutsceneSpoken.Subtitle(mOScript.Game, miCutscene, piStringIndex, lsText) : lsText;
 
 			mOHost.ShowLine(piStringIndex, mbSpeechPlaying && !mOTiming.SubtitlesWithSpeech ? null : lsShown, piColour, lfDuration);
 

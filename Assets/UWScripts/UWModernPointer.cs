@@ -64,6 +64,40 @@ public static class UWModernPointer
         return UWScene.ControlScheme;
     }
 
+    /// <summary>Whether ShowForBags hid the system pointer for the bags' thing on it.</summary>
+    private static bool msbHidForBags;
+
+    /// <summary>
+    /// THE BAGS' THING IS THE POINTER, IN BOTH GAMES: hides the pointer behind the thing on the free pointer, and shows it
+    /// again when the hand is empty - only if this hid it, and only while the pointer is free (locked, UWControlScheme
+    /// keeps it hidden anyway). Called by the bags' layout every frame (UWModernBagDrag.LayoutPointerItem, through
+    /// IUWModernWorld.ShowPointerForBags); it writes only when the visibility is to change. The first game's own until
+    /// 2026-11-29 (UWPointerCursor.ShowSystemPointerForBags); the second game only cleared its pointer's picture, decided
+    /// in its Update before the bags' LateUpdate, so the frame a thing was taken showed it once more as its own pointer at
+    /// the game's full size beside the bags' smaller one (per user: with the modern interface scaled down).
+    /// </summary>
+    public static void ShowForBags(bool pbShow)
+    {
+        if (!pbShow)
+        {
+            if (IsFree && UWPointer.IsShown)
+            {
+                UWPointer.IsShown = false;
+                msbHidForBags = true;
+            }
+
+            return;
+        }
+
+        if (msbHidForBags)
+        {
+            msbHidForBags = false;
+
+            if (IsFree)
+                UWPointer.IsShown = true;
+        }
+    }
+
     public static bool IsFree
     {
         get

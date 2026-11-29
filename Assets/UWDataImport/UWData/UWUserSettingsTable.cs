@@ -399,6 +399,18 @@ namespace UWDataImport.UWData
 
 		public static readonly UWIntSettingDef ResolutionHeight = fInt(nameof(UWUserData.ResolutionHeight), UWSettingKind.Int, d => d.ResolutionHeight, (d, v) => d.ResolutionHeight = v);
 
+		/// <summary>Vertical sync (UWFrameRateRules), on by default.</summary>
+		public static readonly UWBoolSettingDef VSync = fBool(nameof(UWUserData.VSync), d => d.VSync, (d, v) => d.VSync = v);
+
+		/// <summary>The frame limit without vertical sync; a value not offered reads as the default.</summary>
+		public static readonly UWIntSettingDef FrameRateLimit = new UWIntSettingDef(nameof(UWUserData.FrameRateLimit), UWSettingKind.Choice,
+			d => d.FrameRateLimit, (d, v) => d.FrameRateLimit = v)
+		{
+			Normalize = UWSettingNormalize.OneOfOrFallback,
+			Choices = UWFrameRateRules.Limits,
+			Fallback = UWFrameRateRules.DefaultLimit
+		};
+
 		/// <summary>UWHeadBobRules.ModeEnum as a number; an unknown one reads as Original.</summary>
 		public static readonly UWIntSettingDef HeadBobMode = fMode(nameof(UWUserData.HeadBobMode), d => d.HeadBobMode, (d, v) => d.HeadBobMode = v);
 
@@ -518,7 +530,7 @@ namespace UWDataImport.UWData
 			RightStickDeadzone, ModernPanelPinned, ModernRunesPinned, ControlScheme, EasyMovementInterval, ShowOpeningSequence,
 			CutsceneSubtitles, RunInBackground, CheckForUpdates, DisplayAs4By3, ClassicWidescreen, ViewAngle, ViewGamma, OriginalWorldResolution, XbrTextures, XbrSprites, TextureLook, OriginalWorldResolutionFactor,
 			PaletteAmbientOcclusion, PaletteLightSources, PaletteGlow, PaletteGrime, PaletteGrimeTone, AmbientLight, IceRelief, LightTone, PaletteGroundShadows,
-			PaletteCavity, PaletteDepth, PaletteDitherCell, DisplayMode, ResolutionWidth, ResolutionHeight, HeadBobMode, HeadBobStrength,
+			PaletteCavity, PaletteDepth, PaletteDitherCell, DisplayMode, ResolutionWidth, ResolutionHeight, VSync, FrameRateLimit, HeadBobMode, HeadBobStrength,
 			WeaponJitterMode, WeaponJitterStrength, SwimViewMode, SwimViewStrength, MotionSmoothing, MotionViewStepped,
 			OriginalFrameTicks, SmoothRampTicks, ModernRampTicks, MusicEnabled, MusicVolume, SoundEnabled, SoundVolume, MusicDevice, Mt32RomPath, MusicRecordings,
 			DebugFolded, PointerSpeed, WindowTheme, WindowBackground, Language, Game, SaveFolder, GogInstallPathUw2

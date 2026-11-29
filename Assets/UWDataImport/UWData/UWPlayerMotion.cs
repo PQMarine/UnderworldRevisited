@@ -857,7 +857,14 @@ namespace UWDataImport.UWData
 
 			miOwnSpeed = -1;
 
-			if (miSlide != -1)
+			// MODERN OFF AN ICE SLOPE (per user 2026-11-29, UW2 level 4, the ice slope 50-53/61: Modern stopped at its foot,
+			// Original and Smooth slid on). The original keeps slide after the slope (a global) and pushes with no angle on
+			// the flat ice after it; munge_vectors then takes about a sixteenth of the speed a call. The core's frictionless
+			// motion keeps its velocity whatever this says, so Original and Smooth slide on, as the original; Modern's motor
+			// takes the speed as it is and braked to a stop. Modern leaves the push out where no slope pushes this frame.
+			bool lbModernIdlePush = Modern && CurrentState == State.Ice && liAngle == 0;
+
+			if (miSlide != -1 && !lbModernIdlePush)
 			{
 				int liDirection = 0;
 

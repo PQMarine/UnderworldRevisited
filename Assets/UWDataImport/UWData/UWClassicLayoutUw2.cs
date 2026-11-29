@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using UWDataImport.Presentation;
+
 namespace UWDataImport.UWData
 {
 	/// <summary>
@@ -14,7 +17,7 @@ namespace UWDataImport.UWData
 	///
 	/// Filled area by area as the steps of phase 3 need them (Docs/UW2-PLAN.md).
 	/// </summary>
-	public static class UWClassicLayoutUw2
+	public sealed class UWClassicLayoutUw2 : IUWClassicLayout
 	{
 		// ------------------------------------------------- The frame and its 3D view
 
@@ -1805,6 +1808,104 @@ namespace UWDataImport.UWData
 
 			[UWClassicLayout.Exe("uw2 ui/AUTOMAP.C ShowAutoMapLevel string_to_screen(num, 0x115, 0xBF)")]
 			public const int LevelNumberY = 0xBF;
+		}
+		// ------------------------------------------------- The table as the second game's variant (IUWClassicLayout)
+
+		/// <summary>The second game's classic screen as its variant (cleanup plan 2 phase B step 9, 2026-11-29): its pieces,
+		/// its frame's measures and its own pictures (the builders' Uw2 methods), which the builders asked for with a game
+		/// test until then.</summary>
+		public static readonly IUWClassicLayout Instance = new UWClassicLayoutUw2();
+
+		private UWClassicLayoutUw2()
+		{
+		}
+
+		UWGame IUWClassicLayout.Game => UWGame.Uw2;
+
+		UWPaperdollGeometry IUWClassicLayout.Paperdoll => UWPaperdollGeometry.Uw2;
+
+		UWCompassGeometry IUWClassicLayout.Compass => UWCompassGeometry.Uw2;
+
+		UWStatsPageGeometry IUWClassicLayout.StatsPage => UWStatsPageGeometry.Uw2;
+
+		UWRuneTabletGeometry IUWClassicLayout.RuneTablet => UWRuneTabletGeometry.Uw2;
+
+		UWClassicWideGeometry IUWClassicLayout.ClassicWide => UWClassicWideGeometry.Uw2;
+
+		UWConversationLook IUWClassicLayout.Conversation => UWConversationLook.Uw2;
+
+		/// <summary>BYT.ARK block 4 has no clear pixel (UWMainFrame).</summary>
+		bool IUWClassicLayout.FrameIsWholeScreen => true;
+
+		UWLeatherBuilder.Frame IUWClassicLayout.LeatherFrame => UWLeatherBuilder.Uw2Frame;
+
+		UWMaskText IUWClassicLayout.GargoyleHead => UWHudMasks.GargoyleHeadUw2;
+
+		/// <summary>The right recess of the marble ledge (UW2 plan stage U6 step 1).</summary>
+		UWRectInt IUWClassicLayout.RuneHollow => RuneHollow.Place;
+
+		void IUWClassicLayout.RuneHollowRunes(out int piX, out int piY, out int piPitch)
+		{
+			piX = RuneHollow.RuneLeft - RuneHollow.Left;
+			piY = RuneHollow.RuneTop - RuneHollow.Top;
+			piPitch = RuneHollow.RunePitch;
+		}
+
+		UWPicture IUWClassicLayout.BuildCompassDisc(UWTextures pOTextures, bool pbOutline)
+		{
+			return UWCompassDiscBuilder.BuildUw2(pOTextures, pbOutline);
+		}
+
+		/// <summary>Its own scroll without CLASSIC WIDE's frame; on that frame the shared one.</summary>
+		UWPicture IUWClassicLayout.BuildScrollPaper(UWTextures pOTextures, UWPicture pOWideFrame, int piExtra, int piEdgeFrame, int piWiden)
+		{
+			return pOWideFrame == null
+				? UWScrollPaperBuilder.BuildUw2(pOTextures, piExtra, piEdgeFrame, piWiden)
+				: UWScrollPaperBuilder.BuildFromFrame(pOTextures, pOWideFrame, piExtra, piEdgeFrame, piWiden);
+		}
+
+		UWPicture IUWClassicLayout.BuildStoneShelf(UWTextures pOTextures, int piWidth)
+		{
+			return UWStoneShelfBuilder.ComposeUw2(UWMainFrame.Picture(pOTextures), piWidth);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollPage(UWTextures pOTextures)
+		{
+			return UWPaperdollBuilder.ComposePageUw2(UWPaperdollBuilder.Uw2Page(pOTextures));
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollMarks(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWPaperdollBuilder.ComposeMarksUw2(UWPaperdollBuilder.Uw2Page(pOTextures), pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollFigure(UWTextures pOTextures, int piBody, UWPicture pOBody, IList<UWPicture> pOArmour,
+			IList<(int X, int Y)> pOAt, out int piOriginX, out int piOriginY)
+		{
+			return UWPaperdollBuilder.ComposeFigureUw2(UWPaperdollBuilder.Uw2Page(pOTextures), pOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotCircle(UWTextures pOTextures)
+		{
+			return UWSlotBuilder.ComposeCircle(UWSlotBuilder.Uw2Page(pOTextures), UWSlotBuilder.Uw2Circle);
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotRing(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWSlotBuilder.BuildRingUw2(pOTextures, pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildConversationHeader(UWTextures pOTextures)
+		{
+			return UWConversationArtBuilder.BuildHeaderUw2(pOTextures);
+		}
+
+		/// <summary>The answers are its scroll the block's width (UWConversationLook).</summary>
+		UWPicture IUWClassicLayout.BuildConversationParchment(UWTextures pOTextures, int piRows, bool pbKnobRollers, int piWidth)
+		{
+			return pbKnobRollers
+				? UWConversationArtBuilder.BuildAnswersUw2(pOTextures, piWidth > 0 ? piWidth : UWConversationLook.Uw2.Width, piRows)
+				: UWConversationArtBuilder.BuildParchmentUw2(pOTextures, piRows);
 		}
 	}
 }

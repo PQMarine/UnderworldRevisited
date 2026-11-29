@@ -149,19 +149,6 @@ public class UWCharacterCreationScreen : MonoBehaviour
     /// <summary>Up to this many answers one column, above that two (reference).</summary>
     private const int SingleColumnLimit = 8;
 
-    /// <summary>The new character that survives the scene restart - see UWLevelLoader.</summary>
-    public static byte[] PendingPlayerData { get; private set; }
-
-    /// <summary>We are currently starting with a freshly created character. This decides that the
-    /// main menu does not come up again.</summary>
-    public static bool IsStartingNewGame { get; private set; }
-
-    /// <summary>A switch of game: the start of the last new game is over (UWSavegameSlots.ForgetPending).</summary>
-    public static void ForgetStart()
-    {
-        IsStartingNewGame = false;
-    }
-
     private static bool mbIntroRequested;
 
     /// <summary>Is the player currently typing the name? Then the F belongs to the text (see
@@ -171,15 +158,6 @@ public class UWCharacterCreationScreen : MonoBehaviour
     /// <summary>Is the character creation currently shown? See UWScreenUi.IsScreenMenuOpen.
     /// </summary>
     public static bool IsAnyOpen { get; private set; }
-
-    public static byte[] TakePendingPlayerData()
-    {
-        byte[] lyResult = PendingPlayerData;
-
-        PendingPlayerData = null;
-
-        return lyResult;
-    }
 
     /// <summary>Once after creation: the intro is due.</summary>
     public static bool TakeIntroRequest()
@@ -291,7 +269,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         // main menu believe that this creation, too, had started a game when Escape closed it:
         // the menu hid itself and stayed away - new character, Quit, create again, Escape
         // (per user, 2026-09-23).
-        IsStartingNewGame = false;
+        UWGameStart.CreationOpened();
 
         mOGeneration.ManualAttributes = UWUserSettings.ManualAttributes;
         mOGeneration.Begin();
@@ -529,8 +507,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
     /// <summary>Yes at "Keep this character?": build the character, restart the scene - see class comment.</summary>
     private void fStartGame()
     {
-        PendingPlayerData = mOGeneration.BuildPlayerData();
-        IsStartingNewGame = true;
+        byte[] lyPlayerData = mOGeneration.BuildPlayerData();
 
         // No intro after creating a character: in the original the game starts directly
         // (per user, 2026-09-14). The intro is only played from the main menu.
@@ -545,9 +522,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         UWScreenUi.ShowLoadingCover();
 
         Hide();
-        UWGameClock.ReleaseAll();
-
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        UWGameStart.StartNewCharacter(lyPlayerData);
     }
 
     // ------------------------------------------------------------------

@@ -528,9 +528,10 @@ namespace UWDataImport.UWData
 
 		/// <summary>The session's own functions (the trade registers its own,
 		/// UWConversationTrade.RegisterFunctions). Until 2026-10-14 the switch in CallUnknown, with
-		/// gronk_door tested by its function id 0x25 first. pbCharacter: sex, x_skills and x_traps, which the
-		/// second game does its own way (RegisterFunctionsUw2).</summary>
-		internal static void RegisterFunctions(UWConversationFunctionTable pOTable, bool pbCharacter)
+		/// gronk_door tested by its function id 0x25 first. sex, x_skills and x_traps are both games' since cleanup plan 2
+		/// phase B step 11 (registered here once; what the games read differently is IUWConversationVariant's XSkills and
+		/// XTraps; until then the second game registered its own).</summary>
+		internal static void RegisterFunctions(UWConversationFunctionTable pOTable)
 		{
 			const UWConversationFunctionTable.Provider leSession = UWConversationFunctionTable.Provider.Session;
 
@@ -553,20 +554,16 @@ namespace UWDataImport.UWData
 
 					return UWConversationTextRules.ContainsWord(lsText, lsKeyword) ? 1 : 0;
 				})
-				.Register("length", leSession, (pOSession, pOCall) => pOSession.fStringOf(pOCall.Argument(0)).Length);
+				.Register("length", leSession, (pOSession, pOCall) => pOSession.fStringOf(pOCall.Argument(0)).Length)
 
-			if (pbCharacter)
-			{
-				pOTable
-					// sex(male, female): the string number that matches the character. Confirmed by
-					// the pairs "lad"/"lass", "son"/"daughter", "He"/"She" in the data - the
-					// first is always the male one.
-					.Register("sex", leSession, (pOSession, pOCall) =>
-						pOCall.Argument(pOSession.mOData != null && pOSession.mOData.InitialPlayer != null
-							&& pOSession.mOData.InitialPlayer.IsFemale ? 1 : 0))
-					.Register("x_skills", leSession, (pOSession, pOCall) => pOSession.fXSkills(pOCall.Argument(0), pOCall.Argument(1)))
-					.Register("x_traps", leSession, (pOSession, pOCall) => pOSession.fXTraps(pOCall.Argument(0), pOCall.Argument(1)));
-			}
+				// sex(male, female): the string number that matches the character (the second game's record, else the
+				// first game's player data). Confirmed by the pairs "lad"/"lass", "son"/"daughter", "He"/"She" in the
+				// data - the first is always the male one.
+				.Register("sex", leSession, (pOSession, pOCall) => pOCall.Argument(pOSession.fIsFemale ? 1 : 0))
+				.Register("x_skills", leSession, (pOSession, pOCall) =>
+					pOSession.mOGame.Game.Conversation.XSkills(pOSession.mIHost, pOCall.Argument(0), pOCall.Argument(1)))
+				.Register("x_traps", leSession, (pOSession, pOCall) =>
+					pOSession.mOGame.Game.Conversation.XTraps(pOSession.mOGame, pOCall.Argument(0), pOCall.Argument(1)));
 
 			// UW1 BINDS NO give_all_stuff AND NO do_input_wait (Converse, CONVERSE.C: neither among
 			// its bab_fun calls; give_all_stuff is UW2's) - an unbound import answers 0, as
@@ -656,46 +653,8 @@ namespace UWDataImport.UWData
 			return mOConversation != null ? fGetConversationString(mOConversation.StringBlock, piNumber) : string.Empty;
 		}
 
-		/// <summary>Special value for x_skills and x_traps: in x_skills 10000 raises a skill by
-		/// one step and 10001 only queries it (that is how the calls appear in the data, e.g.
-		/// with Shak and the cartographer); in x_traps every value from 10000 on only reads.</summary>
-		private const int SkillIncrease = 10000;
-
-		/// <summary>The highest skill value - UWPlayerVitals.MaxSkillValue on the Unity side.</summary>
-		private const int MaxSkillValue = UWPlayerData.MaxSkillValue;
-
-		/// <summary>x_skills(number, value): sets or raises a skill and returns
-		/// its value. The numbers are those of the save game (0 attack, 1 defence, then
-		/// the eighteen named ones), as at the shrines.</summary>
-		private int fXSkills(int piSkill, int piValue)
-		{
-			if (mIHost == null || !mIHost.HasPlayer)
-				return 0;
-
-			if (piValue == SkillIncrease)
-				mIHost.TryIncreasePlayerSkill(piSkill);
-			else if (piValue >= 0 && piValue <= MaxSkillValue)
-				mIHost.SetPlayerSkillByNumber(piSkill, piValue);
-
-			return mIHost.GetPlayerSkillByNumber(piSkill);
-		}
-
-		/// <summary>x_traps(variable, value): sets a game variable (those of the variable traps, see UWGameVariables) and
-		/// returns its value - written only for a value of 0 to 0x3F, any other only reads (uw1 conv/BABLHACK.C:119-128;
-		/// cleanup plan 2, K18, 2026-11-28 - until then up to 9999 was written; no shipped conversation passes more).</summary>
-		private int fXTraps(int piVariable, int piValue)
-		{
-			if (piVariable < 0)
-				return 0;
-
-			if (piValue >= 0 && piValue <= XTrapsLargestValue)
-				mOGame.Variables.Set(piVariable, piValue);
-
-			return mOGame.Variables.Get(piVariable);
-		}
-
-		/// <summary>x_traps writes a value up to this one.</summary>
-		private const int XTrapsLargestValue = 0x3F;
+		// x_skills' and x_traps' values (10000 raises a skill, 10001 only queries it - that is how the calls appear in the
+		// data, e.g. with Shak and the cartographer) are the games' variants' since cleanup plan 2 phase B step 11.
 
 		/// <summary>Clock of the original: this many units are one game minute here (UW.EXE divides
 		/// the clock at 0xCE by 0x3BC4, not by the 0x3C00 of the rest of the game - see

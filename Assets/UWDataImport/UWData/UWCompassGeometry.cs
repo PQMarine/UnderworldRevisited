@@ -18,7 +18,9 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public sealed class UWCompassGeometry
 	{
-		public bool IsSecondGame { get; private set; }
+		/// <summary>The disc is the frame's compass recess cut out (the second game's), not grown from a pedestal: the
+		/// compass picture is placed by its outline's box in the recess.</summary>
+		public bool DiscIsRecess { get; private set; }
 
 		/// <summary>The disc's front carries the movement arrows (the first game's alone).</summary>
 		public bool HasArrows { get; private set; }
@@ -33,7 +35,7 @@ namespace UWDataImport.UWData
 		/// <summary>Where the compass picture's top-left corner lies on the disc picture (its outline's room in).</summary>
 		public void CrossOnDisc(UWTextures pOTextures, out int piX, out int piY)
 		{
-			if (!IsSecondGame)
+			if (!DiscIsRecess)
 			{
 				piX = UWClassicLayout.Compass.Left - UWHudArt.CompassDiscX;
 				piY = UWClassicLayout.Compass.Top - UWHudArt.CompassDiscY;
@@ -65,12 +67,12 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWCompassGeometry Of(UWTextures pOTextures)
 		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2 ? Uw2 : Uw1;
+			return UWGameProfiles.LayoutOf(pOTextures).Compass;
 		}
 
 		public static readonly UWCompassGeometry Uw1 = new UWCompassGeometry
 		{
-			IsSecondGame = false,
+			DiscIsRecess = false,
 			HasArrows = true,
 			HasGem = false,
 			IsFreedOnDisc = true
@@ -78,7 +80,7 @@ namespace UWDataImport.UWData
 
 		public static readonly UWCompassGeometry Uw2 = new UWCompassGeometry
 		{
-			IsSecondGame = true,
+			DiscIsRecess = true,
 			HasArrows = false,
 			HasGem = true,
 			IsFreedOnDisc = false

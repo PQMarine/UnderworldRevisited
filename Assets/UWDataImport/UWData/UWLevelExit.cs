@@ -16,6 +16,11 @@ namespace UWDataImport.UWData
 		/// <summary>The pass rewrote this creature's record (tile, fine position, height, facing,
 		/// hit points): the body and its health follow it.</summary>
 		void CreatureChanged(UWNpc pONpc);
+
+		/// <summary>Where the player stands on this level (his feet), UWSpot.Nowhere when he is not on it. In the
+		/// original the player object lies in the tile lists like any other, so can_place sees him and nobody is sent
+		/// home onto him (per user 2026-11-29, a vorz of Talorus whose home is the sleeper's tile).</summary>
+		UWSpot PlayerSpot { get; }
 	}
 
 	/// <summary>
@@ -71,10 +76,10 @@ namespace UWDataImport.UWData
 		/// Cleans up the level the player is leaving, in its data: the level is torn down
 		/// afterwards, so nothing has to follow in the scene.
 		/// </summary>
-		public static void LeaveLevel(UWWorldEdit pOEdit, bool pbSecondGame = false)
+		public static void LeaveLevel(UWWorldEdit pOEdit, IUWGameProfile pOGame)
 		{
 			int liRemoved;
-			int liSentHome = PassTime(pOEdit, new DataOnlyHost(pOEdit), out liRemoved, pbSecondGame);
+			int liSentHome = PassTime(pOEdit, new DataOnlyHost(pOEdit), out liRemoved, pOGame);
 
 			if (liSentHome > 0 || liRemoved > 0)
 				UWLog.Info(string.Format("Level left: {0} creatures sent home, {1} removed.", liSentHome, liRemoved));
@@ -84,7 +89,7 @@ namespace UWDataImport.UWData
 		/// The pass over every creature of the level - see the class comment. Returns how many
 		/// were sent home; piRemoved how many temporary creatures went.
 		/// </summary>
-		public static int PassTime(UWWorldEdit pOEdit, IUWCreatureTimeHost pIHost, out int piRemoved, bool pbSecondGame = false)
+		public static int PassTime(UWWorldEdit pOEdit, IUWCreatureTimeHost pIHost, out int piRemoved, IUWGameProfile pOGame)
 		{
 			piRemoved = 0;
 
@@ -114,14 +119,15 @@ namespace UWDataImport.UWData
 
 				ClearTransientBits(lORecord);
 
-				// The second game leaves a creature that comes to talk facing as it was (up_crit, uw2 CRITTIME.C:157).
-				if (!pbSecondGame || lORecord.Goal != UWNpc.GoalWantToTalk)
+				// The second game leaves a creature that comes to talk facing as it was (up_crit, uw2 CRITTIME.C:157;
+				// IUWCritterVariant.TimePassKeepsTalkerFacing).
+				if (!pOGame.Critter.TimePassKeepsTalkerFacing || lORecord.Goal != UWNpc.GoalWantToTalk)
 					lORecord.FacingEighth = UWRandom.Next(FacingEighths);
 
 				fHeal(lOQueries, lORecord);
 				fCountMood(lOQueries, lORecord, liMood);
 
-				if (fSendHome(pOEdit, lORecord))
+				if (fSendHome(pOEdit, lORecord, pIHost.PlayerSpot))
 					liSentHome++;
 
 				pIHost.CreatureChanged(lONpc);
@@ -273,11 +279,15 @@ namespace UWDataImport.UWData
 		/// half on a diagonal, and IF IT DOES NOT FIT there the creature stays where it is. A flier
 		/// is set halfway between the floor and the top of the level ((floor * 8 + 0x80) / 2 in
 		/// zpos), everyone else onto the floor.
-		/// THE FIT is the original's can_place (COLLIDE.C); ours asks the open half of the tile and
-		/// whether another creature in the home tile stands closer than both radii.
+		/// THE FIT is the original's can_place (COLLIDE.C); ours asks the open half of the tile,
+		/// whether another creature in the home tile stands closer than both radii, and whether the
+		/// PLAYER is in the way (IsPlayerInTheWay): the original's player object lies in the tile
+		/// lists, so its ObjectCheck meets him. Until 2026-11-29 ours did not ask, and a creature whose
+		/// home is the sleeper's tile was set down on him and he stuck (per user, UW2 Talorus, a vorz
+		/// at home on 56/21: in the original it stays beside him).
 		/// The current tile is the record's word 0x16, which the original compares with the post.
 		/// </summary>
-		private static bool fSendHome(UWWorldEdit pOEdit, UWCritterRecord pORecord)
+		private static bool fSendHome(UWWorldEdit pOEdit, UWCritterRecord pORecord, UWSpot pOPlayer)
 		{
 			UWTileQueries lOQueries = pOEdit.Queries;
 			int liHomeX = pORecord.HomeX;
@@ -304,6 +314,9 @@ namespace UWDataImport.UWData
 			if (fTryGetStats(lOQueries, pORecord.Npc, out lOStats) && lOStats.IsFlier)
 				liFloorZ = (liFloorZ + FlierHeightTop) / 2;
 
+			if (IsPlayerInTheWay(lOQueries, pORecord.Npc.ID, (liHomeX << 3) + liSubX, (liHomeY << 3) + liSubY, liFloorZ, pOPlayer))
+				return false;
+
 			pOEdit.Move(pORecord.Npc, liHomeX, liHomeY);
 
 			// The word at 0x16 is the current tile and must match the tile list, otherwise
@@ -319,6 +332,36 @@ namespace UWDataImport.UWData
 
 		/// <summary>The zpos a flier's height is averaged with - the top of the level.</summary>
 		private const int FlierHeightTop = 0x80;
+
+		/// <summary>
+		/// Whether the player stands where a creature of piItemId would be set down at piX8/piY8 (absolute eighths) and
+		/// zpos piZ: the cores' boxes side by side (UWCreaturePass.Overlap - the creature's radius one smaller, as
+		/// ObjectCheck takes it for a creature) and the two heights overlapping (COMOBJ height), as can_place's object
+		/// list counts him. False when he is not on the level.
+		/// </summary>
+		public static bool IsPlayerInTheWay(UWTileQueries pOQueries, int piItemId, int piX8, int piY8, int piZ, UWSpot pOPlayer)
+		{
+			if (pOQueries == null || !pOPlayer.IsOnMap)
+				return false;
+
+			int liPlayerId = UWObjectMechanics.AdventurerObjectId;
+
+			if (!UWCreaturePass.Overlap(pOPlayer.EighthsX, pOPlayer.EighthsY, pOQueries.ObjectRadius(liPlayerId),
+				piX8, piY8, pOQueries.ObjectRadius(piItemId)))
+				return false;
+
+			return piZ < pOPlayer.ZPos + fObjectHeight(pOQueries, liPlayerId)
+				&& pOPlayer.ZPos < piZ + fObjectHeight(pOQueries, piItemId);
+		}
+
+		/// <summary>An object's COMOBJ height in zpos steps, 0 when unknown.</summary>
+		private static int fObjectHeight(UWTileQueries pOQueries, int piObjectId)
+		{
+			UWCommonObjectProperties.Entry lOEntry;
+
+			return pOQueries.Data != null && pOQueries.Data.CommonObjectProperties != null
+				&& pOQueries.Data.CommonObjectProperties.TryGet(piObjectId, out lOEntry) ? lOEntry.Height : 0;
+		}
 
 		/// <summary>Another creature in the home tile closer to the spot than both COMOBJ radii
 		/// together, in eighths.</summary>
@@ -390,6 +433,9 @@ namespace UWDataImport.UWData
 			public void CreatureChanged(UWNpc pONpc)
 			{
 			}
+
+			// The level is being left: the creatures are sent home as before, without the player (2026-11-29).
+			public UWSpot PlayerSpot => UWSpot.Nowhere;
 		}
 
 		/// <summary>Out of whichever tile list holds it, its slot back and ObjectRemoved raised

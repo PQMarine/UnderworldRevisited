@@ -41,23 +41,28 @@ namespace UWDataImport.UWData
 		/// closed.</summary>
 		public const int WaterCycleLength = 4;
 
-		public static bool IsLavaIndex(int piPaletteIndex)
+		public static bool IsLavaIndex(UWGame peGame, int piPaletteIndex)
 		{
-			return fFirstGame && piPaletteIndex >= LavaFirstIndex && piPaletteIndex <= LavaLastIndex;
+			return fFirstGame(peGame) && piPaletteIndex >= LavaFirstIndex && piPaletteIndex <= LavaLastIndex;
 		}
 
-		public static bool IsWaterIndex(int piPaletteIndex)
+		public static bool IsWaterIndex(UWGame peGame, int piPaletteIndex)
 		{
-			return fFirstGame && piPaletteIndex >= WaterFirstIndex && piPaletteIndex <= WaterLastIndex;
+			return fFirstGame(peGame) && piPaletteIndex >= WaterFirstIndex && piPaletteIndex <= WaterLastIndex;
 		}
 
 		/// <summary>
 		/// LAVA AND WATER ARE THE FIRST GAME'S (UW2 plan phase 2 step 3, the second test of the session,
 		/// 2026-10-29: UW2's walls glittered orange in Remastered - its colours 16 to 23 are no lava): what
 		/// glows and shines as lava or water (UWLookupTables.MaterialLookup, UWRemasterLights) asks these two,
-		/// and nothing does in a second game's session. WHAT ROTATES is IsUpIndex and IsDownIndex, by game.
+		/// and nothing does in the second game. WHAT ROTATES is IsUpIndex and IsDownIndex, by game.
+		///
+		/// THE GAME IS PASSED (cleanup plan 2 phase B step 3, 2026-11-28): until then this class read the current session's
+		/// game, which is not the game of the data a table is built from where no session of that data is current - the
+		/// editor's level window has none (the lazy session is the first game's). Every caller now names the game of the
+		/// data it builds for.
 		/// </summary>
-		private static bool fFirstGame => UWGameSession.Current.Game.Game == UWGame.Uw1;
+		private static bool fFirstGame(UWGame peGame) => peGame == UWGame.Uw1;
 
 		// ------------------------------------------------- What rotates, by game
 
@@ -73,40 +78,40 @@ namespace UWDataImport.UWData
 
 		public const int SecondGameDownFirstIndex = 0xE0;
 
-		private static int fUpFirst => fFirstGame ? LavaFirstIndex : SecondGameUpFirstIndex;
+		private static int fUpFirst(UWGame peGame) => fFirstGame(peGame) ? LavaFirstIndex : SecondGameUpFirstIndex;
 
-		private static int fDownFirst => fFirstGame ? WaterFirstIndex : SecondGameDownFirstIndex;
+		private static int fDownFirst(UWGame peGame) => fFirstGame(peGame) ? WaterFirstIndex : SecondGameDownFirstIndex;
 
 		/// <summary>An index of the banks that travel UPWARDS: the first game's lava, the second game's 3 to 10.</summary>
-		public static bool IsUpIndex(int piPaletteIndex)
+		public static bool IsUpIndex(UWGame peGame, int piPaletteIndex)
 		{
-			int liFirst = fUpFirst;
+			int liFirst = fUpFirst(peGame);
 
 			return piPaletteIndex >= liFirst && piPaletteIndex < liFirst + LavaGroupOneLength + LavaGroupTwoLength;
 		}
 
 		/// <summary>An index of the banks that travel DOWNWARDS: the first game's water, the second game's 0xE0 to 0xEF.</summary>
-		public static bool IsDownIndex(int piPaletteIndex)
+		public static bool IsDownIndex(UWGame peGame, int piPaletteIndex)
 		{
-			int liFirst = fDownFirst;
+			int liFirst = fDownFirst(peGame);
 
 			return piPaletteIndex >= liFirst && piPaletteIndex < liFirst + (4 * WaterGroupLength);
 		}
 
-		public static bool IsRotatingIndex(int piPaletteIndex)
+		public static bool IsRotatingIndex(UWGame peGame, int piPaletteIndex)
 		{
-			return IsUpIndex(piPaletteIndex) || IsDownIndex(piPaletteIndex);
+			return IsUpIndex(peGame, piPaletteIndex) || IsDownIndex(peGame, piPaletteIndex);
 		}
 
 		/// <summary>
-		/// Which palette index is visible at position piPaletteIndex in step piStep.
+		/// Which palette index is visible at position piPaletteIndex in step piStep of the game peGame.
 		/// Indices outside the two ranges stay unchanged.
 		/// </summary>
-		public static int GetSourceIndex(int piPaletteIndex, int piStep)
+		public static int GetSourceIndex(UWGame peGame, int piPaletteIndex, int piStep)
 		{
-			if (IsUpIndex(piPaletteIndex))
+			if (IsUpIndex(peGame, piPaletteIndex))
 			{
-				int liUpFirst = fUpFirst;
+				int liUpFirst = fUpFirst(peGame);
 				bool lbFirstGroup = piPaletteIndex < liUpFirst + LavaGroupOneLength;
 
 				int liGroupStart = lbFirstGroup
@@ -119,9 +124,9 @@ namespace UWDataImport.UWData
 				return liGroupStart + fWrap(piPaletteIndex - liGroupStart - piStep, liGroupLength);
 			}
 
-			if (IsDownIndex(piPaletteIndex))
+			if (IsDownIndex(peGame, piPaletteIndex))
 			{
-				int liDownFirst = fDownFirst;
+				int liDownFirst = fDownFirst(peGame);
 				int liOffset = piPaletteIndex - liDownFirst;
 				int liGroupStart = liDownFirst + ((liOffset / WaterGroupLength) * WaterGroupLength);
 

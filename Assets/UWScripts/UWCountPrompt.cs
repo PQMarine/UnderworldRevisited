@@ -61,6 +61,16 @@ public sealed class UWCountPrompt
     /// <summary>The count the prompt took, between 1 and the stack - read after Outcome.Taken.</summary>
     public int TakenCount => mOInput.TakenCount;
 
+    /// <summary>An answer the smoke run gives (UWSmokeRun, 2026-11-29): the next Update ends the prompt with it as a
+    /// typed count and Enter would - a negative one cancels as Escape does. The host's flow after the end runs as for a
+    /// press.</summary>
+    private int miScripted = int.MinValue;
+
+    internal void ScriptAnswer(int piCount)
+    {
+        miScripted = piCount;
+    }
+
     /// <summary>Opens the prompt on a stack of piMaximum: "Move how many? 1".</summary>
     public void Begin(int piMaximum)
     {
@@ -129,6 +139,15 @@ public sealed class UWCountPrompt
             return Outcome.Cancelled;
 
         fRefresh();
+
+        if (miScripted != int.MinValue)
+        {
+            int liScripted = miScripted;
+
+            miScripted = int.MinValue;
+
+            return liScripted < 0 ? fCancel(true) : fEnd(liScripted);
+        }
 
         if (UWPointer.HasMouse && UWMouseButtons.LeftPressed)
             return fEnd(1);

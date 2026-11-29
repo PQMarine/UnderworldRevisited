@@ -80,7 +80,7 @@ public class UWContainerDamage : MonoBehaviour
 
         // The second game's session has its own (UWWorldViewUw2.SpillDestroyedContainer; the first game's Interaction is not
         // there, and until 2026-11-21 a smashed chest's contents went with it).
-        if (UWGameStartUw2.IsRunning && UWWorldViewUw2.Current != null && lOEntity.ObjectData != null)
+        if (UWGameRun.IsSecondGame && UWWorldViewUw2.Current != null && lOEntity.ObjectData != null)
         {
             if (lbUsed)
                 UWWorldViewUw2.Current.SpillDestroyedContainer(lOEntity);

@@ -1,0 +1,1720 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UWDataImport.UWData;
+
+/// <summary>
+/// THE SMOKE RUN (cleanup plan 2, phase A, per user 2026-11-28: "Gibt es eine Möglichkeit das irgendwie automatisiert machen
+/// zu lassen?"): started with
+///
+///   UR.exe -smoke uw1|uw2 -smoke-save &lt;a save folder&gt; [-smoke-report &lt;file&gt;]
+///
+/// the game copies the save into a scratch root (never the player's slots), loads it and drives a fixed sequence through
+/// the game's own calls - not through simulated input: walk with easy steps, cast a spell, kill the nearest creature
+/// with the player's blow (death, experience), take a thing and put it down again, talk to someone and answer (the first
+/// game), go to the next level and back, save into a scratch slot, load it again and compare. Every error and exception
+/// in the log counts as a failure.
+///
+/// THE INTERFACE (2026-11-29, per user: "Erweitere noch den smoke Test um Sachen die immer wieder getestet werden müssen"):
+/// in the classic scheme the panel's pages (the chain to the statistics and back, the rune bag to the runes and back,
+/// each at rest), the compass reaching its goal after two turns, a yes/no question holding the clock and letting it go
+/// after the answer, a look that says something, the map, the options and the help window open and closed; then the
+/// modern scheme with Classic Wide's page turn, and the scheme as it was. After each the clock must stand free. The
+/// second game's conversation is opened, answered and closed too (UWConversationScreenUw2.Close). Later the same day:
+/// a stack split through the count prompt (its hold, a scripted answer of one), the save name typed and aborted (nothing
+/// saved), and the nearest free door opened and closed from a tile beside it.
+///
+/// Without a save given, Tools/Smoke/RunSmoke.ps1 takes each game's fixed smoke save (SaveArchive\smoke), so the run
+/// does not change with the test slots.
+///
+/// SCREENSHOTS (-smoke-shots &lt;folder&gt;, 2026-11-29: to look at instead of playing, and the material for the filtered
+/// interface's mockup): the classic screen with the inventory page, the map, the conversation, the modern scheme and
+/// Classic Wide, as &lt;game&gt;-&lt;name&gt;.png at the window's size, the pointer hidden. It writes a report (default: smoke-&lt;game&gt;.txt in the user data folder) and quits.
+/// The settings are never written while it runs (UWUserSettings.SaveSuspended).
+///
+/// What it cannot see stays the smoke list's in the test list: whether music, sound and pictures are right.
+/// </summary>
+public sealed class UWSmokeRun : MonoBehaviour
+{
+    private const string Switch = "-smoke";
+
+    private const string SaveSwitch = "-smoke-save";
+
+    private const string ReportSwitch = "-smoke-report";
+
+    private const string ShotsSwitch = "-smoke-shots";
+
+    /// <summary>The folder for the screenshots, null for none.</summary>
+    private string msShots;
+
+    /// <summary>The whole run's limit in real seconds; after it the report says so and the game quits.</summary>
+    private const float RunLimitSeconds = 240f;
+
+    private static bool msStarted;
+
+    private bool mbUw2;
+
+    private string msSource;
+
+    private string msReport;
+
+    private string msRoot;
+
+    private readonly List<string> mOLines = new List<string>();
+
+    private readonly List<string> mOErrors = new List<string>();
+
+    private int miFailures;
+
+    private float mfStartedAt;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void fAutoStart()
+    {
+        if (msStarted)
+            return;
+
+        string[] lsArgs = Environment.GetCommandLineArgs();
+        string lsGame = fArgument(lsArgs, Switch);
+
+        if (lsGame == null)
+            return;
+
+        msStarted = true;
+
+        GameObject lOHost = new GameObject("UWSmokeRun");
+        DontDestroyOnLoad(lOHost);
+
+        UWSmokeRun lORun = lOHost.AddComponent<UWSmokeRun>();
+
+        lORun.mbUw2 = string.Equals(lsGame, "uw2", StringComparison.OrdinalIgnoreCase);
+        lORun.msSource = fArgument(lsArgs, SaveSwitch);
+        lORun.msShots = fArgument(lsArgs, ShotsSwitch);
+        lORun.msReport = fArgument(lsArgs, ReportSwitch)
+            ?? Path.Combine(Application.persistentDataPath, "smoke-" + (lORun.mbUw2 ? "uw2" : "uw1") + ".txt");
+    }
+
+    /// <summary>The value after psSwitch, or null.</summary>
+    private static string fArgument(string[] psArgs, string psSwitch)
+    {
+        for (int liAt = 0; liAt + 1 < psArgs.Length; liAt++)
+            if (string.Equals(psArgs[liAt], psSwitch, StringComparison.OrdinalIgnoreCase))
+                return psArgs[liAt + 1];
+
+        return null;
+    }
+
+    private void Start()
+    {
+        UWUserSettings.SaveSuspended = true;
+        Application.logMessageReceived += fOnLog;
+        mfStartedAt = Time.realtimeSinceStartup;
+        StartCoroutine(fRun());
+    }
+
+    private void OnDestroy()
+    {
+        Application.logMessageReceived -= fOnLog;
+    }
+
+    private void fOnLog(string psText, string psStack, LogType peType)
+    {
+        if (peType != LogType.Error && peType != LogType.Exception && peType != LogType.Assert)
+            return;
+
+        if (mOErrors.Count < 30)
+            mOErrors.Add(peType + ": " + psText.Split('\n')[0] + (peType == LogType.Exception ? " @ " + psStack.Split('\n')[0] : ""));
+        else if (mOErrors.Count == 30)
+            mOErrors.Add("(more errors left out)");
+    }
+
+    // ------------------------------------------------- Report
+
+    private void fOk(string psStep, string psDetail)
+    {
+        mOLines.Add("OK    " + psStep + (string.IsNullOrEmpty(psDetail) ? "" : " - " + psDetail));
+        Debug.Log("[Smoke] OK " + psStep + " " + psDetail);
+    }
+
+    private void fFail(string psStep, string psDetail)
+    {
+        miFailures++;
+        mOLines.Add("FAIL  " + psStep + (string.IsNullOrEmpty(psDetail) ? "" : " - " + psDetail));
+        Debug.LogWarning("[Smoke] FAIL " + psStep + " " + psDetail);
+    }
+
+    private void fSkip(string psStep, string psWhy)
+    {
+        mOLines.Add("SKIP  " + psStep + " - " + psWhy);
+    }
+
+    private void fWriteReportAndQuit()
+    {
+        StringBuilder lOText = new StringBuilder();
+        int liErrors = mOErrors.Count;
+
+        lOText.Append("Underworld Revisited smoke run, ").Append(mbUw2 ? "UW2" : "UW1").Append(", ")
+            .Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(", version ").Append(Application.version).Append('\n');
+        lOText.Append("Save: ").Append(msSource ?? "(none)").Append('\n');
+        lOText.Append(string.Format("Result: {0} ({1} step(s) failed, {2} error(s) in the log, {3:F0} s)\n\n",
+            miFailures == 0 && liErrors == 0 ? "PASSED" : "FAILED", miFailures, liErrors, Time.realtimeSinceStartup - mfStartedAt));
+
+        foreach (string lsLine in mOLines)
+            lOText.Append(lsLine).Append('\n');
+
+        if (liErrors > 0)
+        {
+            lOText.Append("\nErrors in the log:\n");
+
+            foreach (string lsError in mOErrors)
+                lOText.Append("  ").Append(lsError).Append('\n');
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(msReport));
+            File.WriteAllText(msReport, lOText.ToString());
+        }
+        catch (Exception lOError)
+        {
+            Debug.LogError("[Smoke] The report could not be written: " + lOError.Message);
+        }
+
+        Debug.Log("[Smoke] Report: " + msReport);
+
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit(miFailures == 0 && liErrors == 0 ? 0 : 1);
+#endif
+    }
+
+    // ------------------------------------------------- The run
+
+    private bool fTimedOut => Time.realtimeSinceStartup - mfStartedAt > RunLimitSeconds;
+
+    private IEnumerator fRun()
+    {
+        IEnumerator lOSteps = fSteps();
+
+        while (true)
+        {
+            bool lbMore;
+
+            try
+            {
+                lbMore = lOSteps.MoveNext();
+            }
+            catch (Exception lOError)
+            {
+                fFail("the run", "stopped by " + lOError.GetType().Name + ": " + lOError.Message);
+                lbMore = false;
+            }
+
+            if (!lbMore)
+                break;
+
+            if (fTimedOut)
+            {
+                fFail("the run", "over its limit of " + RunLimitSeconds + " s");
+                break;
+            }
+
+            yield return lOSteps.Current;
+        }
+
+        fWriteReportAndQuit();
+    }
+
+    private IEnumerator fSteps()
+    {
+        // 1. THE GAME: the one asked for, chosen without writing the settings.
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        if (UnderworldRevisited.UWSettings.Game == null || (UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2) != mbUw2)
+        {
+            UWUserSettings.Game = mbUw2 ? "Uw2" : string.Empty;
+            UWGameClock.ReleaseAll();
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+
+            yield return new WaitForSecondsRealtime(1.5f);
+        }
+
+        if (UnderworldRevisited.UWSettings.Game == null || (UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2) != mbUw2)
+        {
+            fFail("game", "could not switch to " + (mbUw2 ? "UW2" : "UW1") + " (is it installed?)");
+            yield break;
+        }
+
+        fOk("game", UnderworldRevisited.UWSettings.Game.Title);
+
+        // 2. THE SAVE, copied into a scratch root: SAVE1 is the start, SAVE2 the run's own save.
+        if (string.IsNullOrEmpty(msSource) || !File.Exists(Path.Combine(msSource, "LEV.ARK")))
+        {
+            fFail("save", "no save folder given or no LEV.ARK in it (" + SaveSwitch + " <folder>)");
+            yield break;
+        }
+
+        msRoot = Path.Combine(Application.temporaryCachePath, "smoke", mbUw2 ? "uw2" : "uw1");
+
+        if (Directory.Exists(msRoot))
+            Directory.Delete(msRoot, true);
+
+        fCopyFolder(msSource, Path.Combine(msRoot, "SAVE1"));
+
+        // 3. LOAD it.
+        yield return fLoad(Path.Combine(msRoot, "SAVE1"), 1, "load");
+
+        if (!fWorldReady())
+            yield break;
+
+        int liStartLevel = UWScene.LevelLoader.CurrentLevelIndex;
+        UWTilePos lOStart = fPlayerTile();
+
+        fOk("start", "level " + (liStartLevel + 1) + ", tile " + lOStart.X + "/" + lOStart.Y);
+
+        yield return fWalk();
+        yield return fCast();
+        yield return fFight();
+        yield return fTakeAndPutDown();
+        yield return fTalk();
+        yield return fInterface();
+        yield return fDoor();
+        yield return fLevelChange(liStartLevel, lOStart);
+        yield return fSaveAndLoad();
+        yield return fLeave();
+    }
+
+    // ------------------------------------------------- Steps
+
+    /// <summary>A screenshot of what stands now (with -smoke-shots), the pointer hidden for it.</summary>
+    private IEnumerator fShot(string psName)
+    {
+        if (string.IsNullOrEmpty(msShots))
+            yield break;
+
+        bool lbPointer = UWPointer.IsShown;
+
+        UWPointer.IsShown = false;
+
+        yield return new WaitForSecondsRealtime(0.4f);
+        yield return new WaitForEndOfFrame();
+
+        Directory.CreateDirectory(msShots);
+
+        string lsPath = Path.Combine(msShots, (mbUw2 ? "uw2" : "uw1") + "-" + psName + ".png");
+
+        ScreenCapture.CaptureScreenshot(lsPath);
+
+        yield return new WaitForSecondsRealtime(0.3f);
+
+        UWPointer.IsShown = lbPointer;
+        mOLines.Add("SHOT  " + psName + " - " + lsPath + " (" + Screen.width + "x" + Screen.height + ")");
+    }
+
+    private IEnumerator fLoad(string psFolder, int piSlot, string psStep)
+    {
+        UWGameClock.ReleaseAll();
+
+        if (!UWGameStart.LoadSave(psFolder))
+        {
+            fFail(psStep, "Restore refused " + psFolder);
+            yield break;
+        }
+
+        float lfUntil = Time.realtimeSinceStartup + 30f;
+
+        yield return new WaitForSecondsRealtime(1f);
+
+        while (!fWorldReady() && Time.realtimeSinceStartup < lfUntil)
+            yield return new WaitForSecondsRealtime(0.25f);
+
+        if (fWorldReady())
+        {
+            // Give the world a moment to settle (the creatures, the motion, the music).
+            yield return new WaitForSecondsRealtime(1.5f);
+
+            // The black loading cover must be gone, or the game is black with a working pointer (per user 2026-11-28).
+            if (UWScreenUi.IsLoadingCoverShown)
+                fFail(psStep, "the world is up, but the black loading cover still stands");
+            else
+                fOk(psStep, "the world is up and shown");
+        }
+        else
+        {
+            fFail(psStep, "the world did not come up within 30 s");
+        }
+    }
+
+    private bool fWorldReady()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+        if (lOLoader == null)
+            return false;
+
+        if (mbUw2)
+            return UWGameRun.IsSecondGameWorld && UWWorldViewUw2.Current != null && UWGameScreenUw2.Current != null
+                && UWVitalsUw2.Current != null && UWSleepUw2.Current != null;
+
+        return lOLoader.HasWorld && UWScene.Interaction != null && UWScene.Inventory != null;
+    }
+
+    private static UWTilePos fPlayerTile()
+    {
+        Camera lOCamera = Camera.main;
+
+        return lOCamera != null && UWScene.LevelLoader != null ? UWScene.LevelLoader.WorldPositionToTile(lOCamera.transform.position)
+            : new UWTilePos(0, 0);
+    }
+
+    private IEnumerator fWalk()
+    {
+        UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
+
+        if (lOMovement == null)
+        {
+            fFail("walk", "no player movement");
+            yield break;
+        }
+
+        Vector3 lOBefore = Camera.main.transform.position;
+        int liSteps = 0;
+        int[] liCommands = { UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnRight,
+            UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight,
+            UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnLeft,
+            UWEasyMovement.CommandStepForward };
+
+        foreach (int liCommand in liCommands)
+        {
+            float lfUntil = Time.realtimeSinceStartup + 2f;
+
+            while (!lOMovement.TryEasyMovement(liCommand) && Time.realtimeSinceStartup < lfUntil)
+                yield return null;
+
+            if (Time.realtimeSinceStartup < lfUntil)
+                liSteps++;
+
+            yield return new WaitForSecondsRealtime(0.15f);
+        }
+
+        float lfMoved = Vector3.Distance(lOBefore, Camera.main.transform.position);
+
+        if (liSteps > 0)
+            fOk("walk", liSteps + " of " + liCommands.Length + " easy steps and turns taken, " + lfMoved.ToString("F2") + " units moved");
+        else
+            fFail("walk", "no easy step or turn was taken");
+    }
+
+    private IEnumerator fCast()
+    {
+        bool lbCast;
+
+        if (mbUw2)
+            lbCast = UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.CastSpellFromObject(0);
+        else
+            lbCast = UWScene.GameUi != null && UWScene.GameUi.Runes.CastSpellFromObject(0, true);
+
+        yield return new WaitForSecondsRealtime(1f);
+
+        if (lbCast)
+            fOk("cast", "the spell list's first spell");
+        else
+            fFail("cast", "the spell list's first spell was refused");
+    }
+
+    private IEnumerator fFight()
+    {
+        UWCritter lOTarget = fNearestCreature(c => !c.IsDead);
+
+        if (lOTarget == null)
+        {
+            fSkip("fight", "no living creature on this level");
+            yield break;
+        }
+
+        UWPlayerVitals lOVitals = UWScene.World != null ? UWScene.World.Avatar.Vitals : null;
+        int liExperienceBefore = lOVitals != null ? lOVitals.Experience : 0;
+        string lsName = lOTarget.Record != null && lOTarget.Record.Npc != null ? "id 0x" + lOTarget.Record.Npc.ID.ToString("X") : "?";
+
+        for (int liBlow = 0; liBlow < 8 && !lOTarget.IsDead; liBlow++)
+        {
+            UWScene.World.Damage(lOTarget.DamageTarget, UWBlow.PlayerBlow(60));
+
+            yield return new WaitForSecondsRealtime(0.3f);
+        }
+
+        float lfUntil = Time.realtimeSinceStartup + 5f;
+
+        while (!lOTarget.IsDead && Time.realtimeSinceStartup < lfUntil)
+            yield return new WaitForSecondsRealtime(0.25f);
+
+        // The death animation runs, then the corpse and the belongings.
+        yield return new WaitForSecondsRealtime(3f);
+
+        int liExperienceAfter = lOVitals != null ? lOVitals.Experience : 0;
+
+        if (lOTarget.IsDead)
+            fOk("fight", lsName + " killed by the player's blows, experience " + liExperienceBefore + " -> " + liExperienceAfter);
+        else
+            fFail("fight", lsName + " did not die from eight blows of 60");
+    }
+
+    private static UWCritter fNearestCreature(Predicate<UWCritter> pfWhich)
+    {
+        Camera lOCamera = Camera.main;
+        UWCritter lOBest = null;
+        float lfBest = float.MaxValue;
+
+        if (lOCamera == null)
+            return null;
+
+        foreach (UWCritter lOCritter in UWCritter.Active)
+        {
+            if (lOCritter == null || !pfWhich(lOCritter))
+                continue;
+
+            float lfDistance = Vector3.Distance(lOCamera.transform.position, lOCritter.BodyPosition);
+
+            if (lfDistance < lfBest)
+            {
+                lfBest = lfDistance;
+                lOBest = lOCritter;
+            }
+        }
+
+        return lOBest;
+    }
+
+    private IEnumerator fTakeAndPutDown()
+    {
+        UWEntityInfo lOThing = fNearestPickable();
+
+        if (lOThing == null)
+        {
+            fSkip("take", "nothing to pick up on this level");
+            yield break;
+        }
+
+        string lsName = lOThing.ObjectData != null ? "id 0x" + lOThing.ObjectData.ID.ToString("X") : "?";
+
+        if (mbUw2)
+        {
+            UWWorldViewUw2 lOView = UWWorldViewUw2.Current;
+            UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+
+            if (lOView == null || lOInventory == null)
+            {
+                fFail("take", "no world view or inventory");
+                yield break;
+            }
+
+            // The second game measures the reach from the view: out of it, the player goes to the thing's tile first.
+            bool lbTaken = lOView.TakeToPointer(lOThing);
+
+            if (!lbTaken)
+            {
+                UWTilePos lOAt = UWScene.LevelLoader.WorldPositionToTile(lOThing.transform.position);
+
+                UWScene.LevelLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = 0, TileX = lOAt.X, TileY = lOAt.Y });
+                yield return new WaitForSecondsRealtime(1f);
+
+                lbTaken = lOThing != null && lOView.TakeToPointer(lOThing);
+            }
+
+            if (!lbTaken)
+            {
+                fFail("take", lsName + " was not taken, also from its own tile (weight or a count asked)");
+                yield break;
+            }
+
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            // Into the pack or a bag in it (a full pack has eight things in its slots).
+            UWObject lOCarried = lOInventory.TakeCursorItem();
+
+            if (lOCarried != null && lOInventory.TryStoreAnywhere(lOCarried))
+                fOk("take", lsName + " taken and put into the pack");
+            else
+                fFail("take", lsName + " taken, but it could not go into the pack or a bag");
+
+            yield break;
+        }
+
+        Interaction lOInteraction = UWScene.Interaction;
+        UWInventory lOPack = UWScene.Inventory;
+
+        if (!UWWorldPickup.Take(lOInteraction, lOThing, UWWorldPickup.WholeStack, UWWorldPickup.Destination.Pointer, true))
+        {
+            fFail("take", lsName + " was not taken");
+            yield break;
+        }
+
+        yield return new WaitForSecondsRealtime(0.3f);
+
+        bool lbDropped = lOPack.CursorItem != null
+            && UWPlayerThrow.TryDropOrThrowAtView(86, 0, Camera.main.transform, lOPack, UWScene.LevelLoader, lOInteraction);
+
+        if (lbDropped)
+        {
+            fOk("take", lsName + " taken and put down again in front of the player");
+            yield break;
+        }
+
+        // No room ahead (a wall): into the pack or a bag in it instead.
+        UWObject lOHeld = lOPack.TakeCursorItem();
+
+        if (UWScene.ItemDrag != null)
+            UWScene.ItemDrag.SmokeEndEmptyDrag();
+
+        if (lOHeld != null && lOPack.TryStoreAnywhere(lOHeld))
+            fOk("take", lsName + " taken; no room ahead to put it down, so into the pack");
+        else
+            fFail("take", lsName + " taken, but it could neither be put down nor stored" + (lOHeld != null && lOPack.CursorItem == null ? " (lost from the pointer)" : ""));
+    }
+
+    private static UWEntityInfo fNearestPickable()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        Camera lOCamera = Camera.main;
+        UWEntityInfo lOBest = null;
+        float lfBest = float.MaxValue;
+
+        if (lOLoader == null || lOCamera == null)
+            return null;
+
+        foreach (UWEntityInfo lOEntity in lOLoader.GetWorldEntities())
+        {
+            if (lOEntity == null || !lOEntity.CanBePickedUp || lOEntity.ObjectData == null || lOEntity.ObjectData.HasQuantity)
+                continue;
+
+            float lfDistance = Vector3.Distance(lOCamera.transform.position, lOEntity.transform.position);
+
+            if (lfDistance < lfBest)
+            {
+                lfBest = lfDistance;
+                lOBest = lOEntity;
+            }
+        }
+
+        return lOBest;
+    }
+
+    private IEnumerator fTalk()
+    {
+        if (mbUw2)
+        {
+            yield return fTalkUw2();
+            yield break;
+        }
+
+        UWCritter lOPartner = fNearestCreature(c => !c.IsDead && c.Record != null && c.Record.Npc != null
+            && c.Record.Npc.NPCwhoami > 0 && c.Record.Npc.NPCwhoami < 255);
+
+        if (lOPartner == null)
+        {
+            fSkip("talk", "nobody with a conversation on this level");
+            yield break;
+        }
+
+        int liWhoami = lOPartner.Record.Npc.NPCwhoami;
+
+        if (!UWScene.Interaction.TryTalkToNpcData(lOPartner.Record.Npc) || !UWConversationController.IsAnyOpen)
+        {
+            fSkip("talk", "whoami " + liWhoami + " did not answer (hostile or busy)");
+            yield break;
+        }
+
+        yield return new WaitForSecondsRealtime(1f);
+        yield return fShot("talk");
+
+        UWConversationController lOController = UWScene.ConversationController;
+        UWConversationSession lOSession = lOController != null ? lOController.Session : null;
+        string lsAnswer = "no answers";
+
+        if (lOSession != null && lOSession.Choices.Count > 0 && !lOSession.IsAskingText)
+        {
+            lOSession.Choose(1);
+            lsAnswer = "answer 1 chosen";
+
+            yield return new WaitForSecondsRealtime(0.5f);
+        }
+
+        string lsError = lOSession != null ? lOSession.Error : null;
+
+        if (lOController != null)
+            lOController.Close();
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        if (!string.IsNullOrEmpty(lsError))
+            fFail("talk", "whoami " + liWhoami + ": " + lsError);
+        else if (UWConversationController.IsAnyOpen)
+            fFail("talk", "whoami " + liWhoami + ": the conversation did not close");
+        else
+            fOk("talk", "whoami " + liWhoami + ", " + lsAnswer + ", closed");
+    }
+
+    /// <summary>The second game's conversation: opened with the nearest partner who talks, the first answer chosen,
+    /// closed at once (UWConversationScreenUw2.Close), its hold gone a moment later.</summary>
+    private IEnumerator fTalkUw2()
+    {
+        UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+        UWCritter lOPartner = fNearestCreature(c => !c.IsDead && c.Record != null && c.Record.Npc != null
+            && c.Record.Npc.NPCwhoami > 0 && c.Record.Npc.NPCwhoami < 255);
+
+        if (lOScreen == null || lOPartner == null)
+        {
+            fSkip("talk", "nobody with a conversation on this level");
+            yield break;
+        }
+
+        int liWhoami = lOPartner.Record.Npc.NPCwhoami;
+        UWEntityInfo lOEntity = null;
+
+        foreach (UWEntityInfo lOCandidate in UWScene.LevelLoader.GetWorldEntities())
+        {
+            if (lOCandidate != null && lOCandidate.ObjectData == lOPartner.Record.Npc)
+            {
+                lOEntity = lOCandidate;
+                break;
+            }
+        }
+
+        if (lOEntity == null)
+        {
+            fSkip("talk", "whoami " + liWhoami + " has no world thing");
+            yield break;
+        }
+
+        lOScreen.TalkTo(lOEntity);
+
+        yield return new WaitForSecondsRealtime(1f);
+
+        UWConversationScreenUw2 lOConversation = UWConversationScreenUw2.Current;
+
+        if (!UWConversationScreenUw2.IsOpen || lOConversation == null)
+        {
+            fSkip("talk", "whoami " + liWhoami + " did not answer (hostile or busy)");
+            yield break;
+        }
+
+        yield return fShot("talk");
+
+        UWConversationSession lOSession = lOConversation.View != null ? lOConversation.View.Session : null;
+        string lsAnswer = "no answers";
+
+        if (lOSession != null && lOSession.Choices.Count > 0 && !lOSession.IsAskingText)
+        {
+            lOSession.Choose(1);
+            lsAnswer = "answer 1 chosen";
+
+            yield return new WaitForSecondsRealtime(0.5f);
+        }
+
+        string lsError = lOSession != null ? lOSession.Error : null;
+
+        lOConversation.Close();
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        if (!string.IsNullOrEmpty(lsError))
+            fFail("talk", "whoami " + liWhoami + ": " + lsError);
+        else if (UWConversationScreenUw2.IsOpen)
+            fFail("talk", "whoami " + liWhoami + ": the conversation did not close");
+        else if (UWGameClock.IsHeldBy(UWGameClock.ConversationHold))
+            fFail("talk", "whoami " + liWhoami + ": closed, but its hold on the clock stands");
+        else
+            fOk("talk", "whoami " + liWhoami + ", " + lsAnswer + ", closed");
+    }
+
+    // ------------------------------------------------- The interface
+
+    /// <summary>The interface's pieces in the classic scheme, then the modern one, then the scheme as it was.</summary>
+    private IEnumerator fInterface()
+    {
+        UWControlScheme lOScheme = UWControlScheme.Shared;
+
+        if (lOScheme == null)
+        {
+            fFail("interface", "no control scheme");
+            yield break;
+        }
+
+        UWControlScheme.SchemeEnum leBefore = lOScheme.Current;
+
+        if (leBefore != UWControlScheme.SchemeEnum.Original)
+        {
+            lOScheme.Choose(UWControlScheme.SchemeEnum.Original);
+            yield return new WaitForSecondsRealtime(1.5f);
+        }
+
+        yield return fPanel();
+        yield return fCompass();
+        yield return fYesNoHold();
+        yield return fLook();
+        yield return fCount();
+        yield return fMap();
+        yield return fOptions();
+        yield return fSaveName();
+        yield return fHelp();
+        yield return fModern();
+
+        if (lOScheme.Current != leBefore)
+        {
+            lOScheme.Choose(leBefore);
+            yield return new WaitForSecondsRealtime(1.5f);
+        }
+
+        if (lOScheme.Current == leBefore)
+            fOk("scheme", "back to " + leBefore);
+        else
+            fFail("scheme", "wanted " + leBefore + " back, is " + lOScheme.Current);
+    }
+
+    /// <summary>The clock stands free after a step, or the step failed (a hold left behind freezes the world).</summary>
+    private bool fClockFree(string psStep)
+    {
+        if (!UWGameClock.IsHeld)
+            return true;
+
+        fFail(psStep, "the clock is still held afterwards: " + UWGameClock.HoldsText);
+
+        return false;
+    }
+
+    /// <summary>Waits until the panel stands still (a turn of eight steps, a slide of twenty frames), at most five seconds.</summary>
+    private static IEnumerator fWaitForPanel(Func<bool> pfTurning)
+    {
+        float lfUntil = Time.realtimeSinceStartup + 5f;
+
+        yield return null;
+
+        while (pfTurning() && Time.realtimeSinceStartup < lfUntil)
+            yield return new WaitForSecondsRealtime(0.1f);
+    }
+
+    /// <summary>The panel's pages as the chain and the rune bag turn them: the statistics, the inventory, the runes, the
+    /// inventory, each at rest (the first game's turn, the second game's slide).</summary>
+    private IEnumerator fPanel()
+    {
+        UWPanelTurn.SideEnum[] leWanted = { UWPanelTurn.SideEnum.Stats, UWPanelTurn.SideEnum.Inventory,
+            UWPanelTurn.SideEnum.Runes, UWPanelTurn.SideEnum.Inventory };
+        UWHudPanel lOPanel = mbUw2 || UWScene.GameUi == null ? null : UWScene.GameUi.Panel;
+        UWGameScreenUw2 lOScreen = mbUw2 ? UWGameScreenUw2.Current : null;
+        UWPanelTurn lOTurn = mbUw2 ? (lOScreen != null ? lOScreen.PanelSlide : null) : (lOPanel != null ? lOPanel.Turn : null);
+
+        if (lOTurn == null)
+        {
+            fFail("panel", "no classic panel");
+            yield break;
+        }
+
+        StringBuilder lOShown = new StringBuilder();
+
+        for (int liAt = 0; liAt < leWanted.Length; liAt++)
+        {
+            UWPanelTurn.SideEnum leSide = leWanted[liAt];
+
+            if (mbUw2)
+                lOScreen.SlideTo(leSide);
+            else if (leSide == UWPanelTurn.SideEnum.Runes || lOTurn.Side == UWPanelTurn.SideEnum.Runes)
+                lOPanel.ToggleRunePanel();
+            else
+                lOPanel.TogglePanelSide();
+
+            yield return fWaitForPanel(() => lOTurn.IsTurning);
+
+            lOShown.Append(liAt > 0 ? ", " : "").Append(lOTurn.Side);
+
+            if (!lOTurn.IsAtRestOn(leSide))
+            {
+                fFail("panel", "wanted " + leSide + " at rest, is " + lOTurn.Side + (lOTurn.IsTurning ? " still turning" : ""));
+                yield break;
+            }
+        }
+
+        if (fClockFree("panel"))
+            fOk("panel", lOShown + ", each at rest");
+
+        yield return fShot("classic");
+    }
+
+    /// <summary>Two turns to the right, then the compass shows its goal (adjust_compass, both games).</summary>
+    private IEnumerator fCompass()
+    {
+        UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
+
+        if (lOMovement == null)
+        {
+            fFail("compass", "no player movement");
+            yield break;
+        }
+
+        for (int liTurn = 0; liTurn < 2; liTurn++)
+        {
+            float lfUntil = Time.realtimeSinceStartup + 2f;
+
+            while (!lOMovement.TryEasyMovement(UWEasyMovement.CommandTurnRight) && Time.realtimeSinceStartup < lfUntil)
+                yield return null;
+
+            yield return new WaitForSecondsRealtime(0.3f);
+        }
+
+        // Sixteen steps at most, a sixteenth of a turn each a quarter second.
+        yield return new WaitForSecondsRealtime(2.5f);
+
+        int liShown;
+        int liGoal;
+
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            liShown = lOScreen != null ? lOScreen.CompassShown : -1;
+            liGoal = lOScreen != null ? lOScreen.CompassGoal : -2;
+        }
+        else
+        {
+            UWHudCompass lOCompass = UWScene.GameUi != null ? UWScene.GameUi.Compass : null;
+
+            liShown = lOCompass != null ? lOCompass.ShownStep : -1;
+            liGoal = lOCompass != null ? lOCompass.CurrentStep : -2;
+        }
+
+        if (liShown >= 0 && liShown == liGoal)
+            fOk("compass", "shows step " + liShown + ", its goal");
+        else
+            fFail("compass", "shows " + liShown + ", goal " + liGoal);
+    }
+
+    /// <summary>A yes/no question holds the clock (wyorn) and lets it go after the answer.</summary>
+    private IEnumerator fYesNoHold()
+    {
+        bool? lbAnswer = null;
+        string lsHold;
+
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            if (lOScreen == null || !lOScreen.AskYesNo("Smoke run?", b => lbAnswer = b))
+            {
+                fFail("yes/no", "the question was refused");
+                yield break;
+            }
+
+            lsHold = UWGameScreenUw2.YesNoHoldName;
+        }
+        else
+        {
+            if (UWScene.Interaction == null)
+            {
+                fFail("yes/no", "no interaction");
+                yield break;
+            }
+
+            UWScene.Interaction.AskYesNo("Smoke run?", b => lbAnswer = b);
+            lsHold = UWGameClock.PromptHold;
+        }
+
+        for (int liFrame = 0; liFrame < 3; liFrame++)
+            yield return null;
+
+        bool lbHeld = UWGameClock.IsHeldBy(lsHold);
+        bool lbInputHeld = !mbUw2 || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsInputHeld);
+
+        if (mbUw2)
+            UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+        else
+            UWScene.Interaction.AnswerYesNo(false);
+
+        for (int liFrame = 0; liFrame < 4; liFrame++)
+            yield return null;
+
+        if (!lbHeld || !lbInputHeld)
+            fFail("yes/no", "the question did not hold the " + (!lbHeld ? "clock" : "input"));
+        else if (lbAnswer != false)
+            fFail("yes/no", "the answer no did not arrive (" + (lbAnswer.HasValue ? lbAnswer.Value.ToString() : "none") + ")");
+        else if (fClockFree("yes/no"))
+            fOk("yes/no", "held the clock" + (mbUw2 ? " and the input" : "") + ", answered no, let go");
+    }
+
+    /// <summary>A look at the nearest thing says something (a trap's question, if any, answered no).</summary>
+    private IEnumerator fLook()
+    {
+        UWEntityInfo lOThing = fNearestPickable();
+
+        if (lOThing == null)
+        {
+            fSkip("look", "nothing to look at on this level");
+            yield break;
+        }
+
+        string lsName = lOThing.ObjectData != null ? "id 0x" + lOThing.ObjectData.ID.ToString("X") : "?";
+        long llBefore = mbUw2 ? UWGameScreenUw2.ScrollSaid : UWScene.Interaction.ActiveStringsSaid;
+
+        if (mbUw2)
+            UWWorldViewUw2.Current.LookAtThing(lOThing);
+        else
+            UWScene.Interaction.LookAtTarget(lOThing, null);
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        if (mbUw2 ? UWGameScreenUw2.IsAskingYesNo : UWScene.Interaction.IsAskingYesNo)
+        {
+            if (mbUw2)
+                UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+            else
+                UWScene.Interaction.AnswerYesNo(false);
+
+            yield return new WaitForSecondsRealtime(0.3f);
+        }
+
+        long llAfter = mbUw2 ? UWGameScreenUw2.ScrollSaid : UWScene.Interaction.ActiveStringsSaid;
+
+        if (llAfter <= llBefore)
+            fFail("look", lsName + ": nothing was said");
+        else if (fClockFree("look"))
+            fOk("look", lsName + ", " + (llAfter - llBefore) + " line(s) said");
+    }
+
+    /// <summary>A stack split through the count prompt: it holds the clock (the second game's the input too), the
+    /// scripted answer one ends it, the clock stands free; the first game's one taken from the world goes into the pack.</summary>
+    private IEnumerator fCount()
+    {
+        int liTaken = -1;
+        string lsHold;
+        string lsWhat;
+
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+            UWObject lOStack = null;
+
+            if (lOScreen != null && lOScreen.Inventory != null)
+            {
+                foreach (UWObject lOItem in lOScreen.Inventory.EnumerateAll())
+                {
+                    if (lOItem != null && UWStackRules.IsStack(lOItem) && UWStackRules.Count(lOItem) > 1)
+                    {
+                        lOStack = lOItem;
+                        break;
+                    }
+                }
+            }
+
+            if (lOStack == null)
+            {
+                foreach (UWEntityInfo lOEntity in UWScene.LevelLoader.GetWorldEntities())
+                {
+                    if (lOEntity != null && lOEntity.ObjectData != null && UWStackRules.IsStack(lOEntity.ObjectData)
+                        && UWStackRules.Count(lOEntity.ObjectData) > 1)
+                    {
+                        lOStack = lOEntity.ObjectData;
+                        break;
+                    }
+                }
+            }
+
+            if (lOStack == null)
+            {
+                fSkip("count", "no stack in the pack or on this level");
+                yield break;
+            }
+
+            if (!lOScreen.AskCount(lOStack, c => liTaken = c))
+            {
+                fFail("count", "the prompt was refused");
+                yield break;
+            }
+
+            lsHold = UWCountAskUw2.HoldNameForSmoke;
+            lsWhat = "id 0x" + lOStack.ID.ToString("X") + " x" + UWStackRules.Count(lOStack);
+        }
+        else
+        {
+            UWEntityInfo lOStackThing = null;
+            float lfBest = float.MaxValue;
+
+            foreach (UWEntityInfo lOEntity in UWScene.LevelLoader.GetWorldEntities())
+            {
+                if (lOEntity == null || !lOEntity.CanBePickedUp || lOEntity.ObjectData == null || !UWStackRules.IsStack(lOEntity.ObjectData)
+                    || UWStackRules.Count(lOEntity.ObjectData) < 2)
+                    continue;
+
+                float lfDistance = Vector3.Distance(Camera.main.transform.position, lOEntity.transform.position);
+
+                if (lfDistance < lfBest)
+                {
+                    lfBest = lfDistance;
+                    lOStackThing = lOEntity;
+                }
+            }
+
+            if (lOStackThing == null)
+            {
+                fSkip("count", "no stack on this level");
+                yield break;
+            }
+
+            lsWhat = "id 0x" + lOStackThing.ObjectData.ID.ToString("X") + " x" + UWStackRules.Count(lOStackThing.ObjectData);
+
+            string lsRefused = UWScene.ItemDrag != null ? UWScene.ItemDrag.WorldDragRefusal() : "no item drag";
+
+            if (UWScene.ItemDrag == null || !UWScene.ItemDrag.TryBeginWorldDrag(lOStackThing) || !UWScene.ItemDrag.IsAskingCount)
+            {
+                fFail("count", lsWhat + ": the prompt did not come (" + (lsRefused ?? "the drag began without asking") + ")");
+                yield break;
+            }
+
+            lsHold = UWGameClock.PromptHold;
+        }
+
+        for (int liFrame = 0; liFrame < 3; liFrame++)
+            yield return null;
+
+        bool lbHeld = UWGameClock.IsHeldBy(lsHold);
+        bool lbInputHeld = !mbUw2 || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsInputHeld);
+
+        if (mbUw2)
+            UWGameScreenUw2.Current.ScriptCountAnswer(1);
+        else
+            UWScene.ItemDrag.ScriptCountAnswer(1);
+
+        for (int liFrame = 0; liFrame < 4; liFrame++)
+            yield return null;
+
+        string lsAfter = "";
+
+        if (!mbUw2)
+        {
+            UWInventory lOPack = UWScene.Inventory;
+            UWObject lOHeld = lOPack != null ? lOPack.TakeCursorItem() : null;
+
+            liTaken = lOHeld != null ? UWStackRules.CountAtLeastOne(lOHeld) : -1;
+
+            if (lOHeld != null && !lOPack.TryStoreAnywhere(lOHeld))
+                lsAfter = ", but the one taken could not go into the pack";
+        }
+
+        if (!lbHeld || !lbInputHeld)
+            fFail("count", lsWhat + ": the prompt did not hold the " + (!lbHeld ? "clock" : "input"));
+        else if (liTaken != 1)
+            fFail("count", lsWhat + ": answered one, taken " + liTaken);
+        else if (lsAfter.Length > 0)
+            fFail("count", lsWhat + lsAfter);
+        else if (fClockFree("count"))
+            fOk("count", lsWhat + ", held the clock" + (mbUw2 ? " and the input" : "") + ", one taken" + (mbUw2 ? "" : " into the pack"));
+    }
+
+    /// <summary>The save name typed in the classic options and aborted as Escape does: the slot's name first, the first
+    /// character replacing it (the second game refusing a backslash), the options closed, nothing saved.</summary>
+    private IEnumerator fSaveName()
+    {
+        const int liSlot = 4;
+        string lsFirst;
+        string lsTyped;
+        bool lbStillTyping;
+        bool lbStillOpen;
+
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            lOScreen.OpenOptions();
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            lOScreen.BeginSaveName(liSlot);
+            yield return null;
+
+            lsFirst = lOScreen.SaveNameText;
+            lOScreen.TypeSaveName('S');
+            lOScreen.TypeSaveName('m');
+            lOScreen.TypeSaveName('\\');
+            lsTyped = lOScreen.SaveNameText;
+
+            lOScreen.AbortSaveName();
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            lbStillTyping = lOScreen.IsTypingSaveName;
+            lbStillOpen = UWGameScreenUw2.IsOptionsOpen;
+        }
+        else
+        {
+            UWHudOptions lOOptions = UWScene.GameUi.Options;
+
+            lOOptions.OpenByKey();
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            lOOptions.BeginSaveName(liSlot);
+            yield return null;
+
+            lsFirst = lOOptions.SaveNameText;
+            lOOptions.TypeSaveName('S');
+            lOOptions.TypeSaveName('m');
+            lsTyped = lOOptions.SaveNameText;
+
+            lOOptions.AbortSaveName();
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            lbStillTyping = lOOptions.IsTypingSaveName;
+            lbStillOpen = lOOptions.IsOpen;
+        }
+
+        if (string.IsNullOrEmpty(lsFirst))
+            fFail("save name", "the line did not start with the slot's name");
+        else if (lsTyped != "Sm")
+            fFail("save name", "typed S, m" + (mbUw2 ? " and a backslash" : "") + ", the line is \"" + lsTyped + "\"");
+        else if (lbStillTyping || lbStillOpen)
+            fFail("save name", "after the abort still " + (lbStillTyping ? "typing" : "in the options"));
+        else if (fClockFree("save name"))
+            fOk("save name", "slot " + liSlot + " \"" + lsFirst + "\" replaced by \"Sm\"" + (mbUw2 ? " (backslash refused)" : "")
+                + ", aborted, nothing saved");
+    }
+
+    /// <summary>The nearest plain door (no portcullis, no secret door) that is shut, unlocked and without spikes, used
+    /// from an open tile beside it: it opens, and used again it shuts. A level without one (the second game's smoke save
+    /// stands on such a level): the next level with a plain door in its data first - the level change after this step
+    /// brings the player back.</summary>
+    private IEnumerator fDoor()
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+        if (lOLoader == null || lOLoader.CurrentLevel == null)
+        {
+            fFail("door", "no level");
+            yield break;
+        }
+
+        // Clear of the transition cooldown.
+        yield return new WaitForSecondsRealtime(1f);
+
+        if (!fChooseDoor(out UWTilePos lODoorTile, out UWTilePos lOStand))
+        {
+            int liLevels = lOLoader.UWDataImporter.Levels.Count;
+            bool lbFound = false;
+            int liTravels = 0;
+
+            // At most four levels tried (a door found in the data may be locked when it stands).
+            for (int liStep = 1; liStep < liLevels && !lbFound && liTravels < 4; liStep++)
+            {
+                int liLevel = (lOLoader.CurrentLevelIndex + liStep) % liLevels;
+
+                if (!mbUw2 && liLevel >= 8)
+                    continue;
+
+                UWLevel lOOther = lOLoader.UWDataImporter.Levels[liLevel];
+
+                if (lOOther == null || !fDataDoor(lOOther, out UWTilePos lOOtherStand))
+                    continue;
+
+                fTravel(liLevel, lOOtherStand.X, lOOtherStand.Y);
+                liTravels++;
+                yield return new WaitForSecondsRealtime(2f);
+
+                lbFound = fChooseDoor(out lODoorTile, out lOStand);
+            }
+
+            if (!lbFound)
+            {
+                fSkip("door", "no free plain door with an open tile beside it");
+                yield break;
+            }
+
+            yield return new WaitForSecondsRealtime(1f);
+        }
+
+        // Beside the door (the first game builds the level anew: find it again).
+        if (mbUw2)
+            lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = 0, TileX = lOStand.X, TileY = lOStand.Y });
+        else
+            lOLoader.TravelTo(lOLoader.CurrentLevelIndex, lOStand.X, lOStand.Y);
+
+        yield return new WaitForSecondsRealtime(1.5f);
+
+        UWDoor lOTarget = null;
+
+        foreach (UWDoor lODoor in UWDoor.All)
+        {
+            if (lODoor != null && lOLoader.WorldPositionToTile(lODoor.Centre).X == lODoorTile.X && lOLoader.WorldPositionToTile(lODoor.Centre).Y == lODoorTile.Y)
+                lOTarget = lODoor;
+        }
+
+        string lsWhere = "door at level " + (lOLoader.CurrentLevelIndex + 1) + ", " + lODoorTile.X + "/" + lODoorTile.Y + " from "
+            + lOStand.X + "/" + lOStand.Y;
+
+        if (lOTarget == null)
+        {
+            fFail("door", lsWhere + ": not found again after the move");
+            yield break;
+        }
+
+        long llSaidBefore = fSaidCount();
+
+        fUseDoor(lOTarget);
+        yield return new WaitForSecondsRealtime(2.5f);
+
+        bool lbOpened = !lOTarget.IsClosed && !lOTarget.IsMoving;
+        string lsSaid = fSaidCount() > llSaidBefore ? fLastSaid() : "nothing said";
+
+        llSaidBefore = fSaidCount();
+
+        fUseDoor(lOTarget);
+        yield return new WaitForSecondsRealtime(2.5f);
+
+        bool lbShut = lOTarget.IsClosed && !lOTarget.IsMoving;
+        string lsSaidShut = fSaidCount() > llSaidBefore ? fLastSaid() : "nothing said";
+        string lsStepBack = "";
+
+        // Sent back open (DoorMover: whoever stands in its tile or something in the doorway). AS IN THE ORIGINAL (per user
+        // 2026-11-29, the second game's door at level 41, 11/33: used again from 10/33 it swings open again, a little to
+        // the west it shuts): a step further away, then the door toggled as the use would.
+        if (lbOpened && !lbShut && !lOTarget.IsHeadingClosed)
+        {
+            UWTilePos lOBack = new UWTilePos(lOStand.X + (lOStand.X - lODoorTile.X), lOStand.Y + (lOStand.Y - lODoorTile.Y));
+            UWTile lOBackTile = lOLoader.CurrentLevel.GetTile(lOBack.X, lOBack.Y);
+
+            if (lOBackTile != null && lOBackTile.TileType == UWTile.TileTypeEnum.open)
+            {
+                if (mbUw2)
+                    lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = 0, TileX = lOBack.X, TileY = lOBack.Y });
+
+                yield return new WaitForSecondsRealtime(1f);
+
+                if (mbUw2)
+                {
+                    lOTarget.Toggle(UWTrapRules.Setter.Player);
+                    yield return new WaitForSecondsRealtime(2.5f);
+
+                    lbShut = lOTarget.IsClosed && !lOTarget.IsMoving;
+                    lsStepBack = lbShut ? "; from beside it sent back open as in the original, toggled from " + lOBack.X + "/" + lOBack.Y + " it shut"
+                        : "; toggled from " + lOBack.X + "/" + lOBack.Y + " it did not shut either";
+                }
+            }
+        }
+
+        if (!lbOpened)
+            fFail("door", lsWhere + ": did not open (moving " + lOTarget.IsMoving + ", closed " + lOTarget.IsClosed + "; \"" + lsSaid + "\")");
+        else if (!lbShut)
+            fFail("door", lsWhere + ": opened, but did not shut again (moving " + lOTarget.IsMoving + ", heading closed "
+                + lOTarget.IsHeadingClosed + "; \"" + lsSaidShut + "\")" + lsStepBack);
+        else if (fClockFree("door"))
+            fOk("door", lsWhere + " opened and shut" + lsStepBack);
+    }
+
+    /// <summary>The nearest plain door of the level shown that is shut, unlocked, without spikes and with an open tile
+    /// beside it.</summary>
+    private bool fChooseDoor(out UWTilePos pODoorTile, out UWTilePos pOStand)
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWLevel lOLevel = lOLoader.CurrentLevel;
+        float lfBest = float.MaxValue;
+
+        pODoorTile = new UWTilePos(0, 0);
+        pOStand = new UWTilePos(0, 0);
+
+        foreach (UWDoor lODoor in UWDoor.All)
+        {
+            if (lODoor == null || lODoor.Data == null || !fIsPlainDoor(lODoor.Data.ID) || !lODoor.IsClosed || lODoor.IsMoving
+                || lODoor.IsLocked || lODoor.IsSpiked)
+                continue;
+
+            UWTilePos lOTile = lOLoader.WorldPositionToTile(lODoor.Centre);
+
+            if (!fOpenNeighbour(lOLevel, lOTile, lODoor.Data, out UWTilePos lONeighbour))
+                continue;
+
+            float lfDistance = Vector3.Distance(Camera.main.transform.position, lODoor.Centre);
+
+            if (lfDistance < lfBest)
+            {
+                lfBest = lfDistance;
+                pODoorTile = lOTile;
+                pOStand = lONeighbour;
+            }
+        }
+
+        return lfBest < float.MaxValue;
+    }
+
+    /// <summary>A shut plain door in a level's data with an open tile beside it - where the run goes when its level has
+    /// none.</summary>
+    private static bool fDataDoor(UWLevel pOLevel, out UWTilePos pOStand)
+    {
+        pOStand = new UWTilePos(0, 0);
+
+        if (pOLevel.TileData == null)
+            return false;
+
+        foreach (UWTile lOTile in pOLevel.TileData)
+        {
+            if (lOTile == null || lOTile.ObjectsInTile == null)
+                continue;
+
+            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            {
+                if (lOObject != null && fIsPlainDoor(lOObject.ID)
+                    && fOpenNeighbour(pOLevel, new UWTilePos(lOObject.TileX, lOObject.TileY), lOObject, out pOStand))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>A shut door that opens by hand: neither the portcullis nor the secret door.</summary>
+    private static bool fIsPlainDoor(int piId)
+    {
+        return piId >= UWObjectIds.FirstDoor && piId < UWObjectIds.Portcullis;
+    }
+
+    /// <summary>The lines said so far and the last of them (the scroll of either game).</summary>
+    private long fSaidCount()
+    {
+        return mbUw2 ? UWGameScreenUw2.ScrollSaid : UWScene.Interaction.ActiveStringsSaid;
+    }
+
+    private string fLastSaid()
+    {
+        IReadOnlyList<string> lOLines = mbUw2 ? UWGameScreenUw2.SaidLines : UWScene.Interaction.ActiveStrings;
+
+        return lOLines != null && lOLines.Count > 0 ? lOLines[lOLines.Count - 1] : "";
+    }
+
+    private void fUseDoor(UWDoor pODoor)
+    {
+        if (mbUw2)
+            UWWorldViewUw2.Current.UseDoor(pODoor);
+        else
+            UWScene.Interaction.UseTarget(pODoor.GetComponentInParent<UWEntityInfo>());
+    }
+
+    /// <summary>The open tile beside a door's tile nearest to the door's own place in its tile (a door stands at one
+    /// edge: from the far side its use is out of reach).</summary>
+    private static bool fOpenNeighbour(UWLevel pOLevel, UWTilePos pOTile, UWObject pODoor, out UWTilePos pONeighbour)
+    {
+        int[] liDx = { 0, 0, 1, -1 };
+        int[] liDy = { 1, -1, 0, 0 };
+        float lfDoorX = pOTile.X + ((pODoor != null ? pODoor.XPos : 3) + 0.5f) / 8f;
+        float lfDoorY = pOTile.Y + ((pODoor != null ? pODoor.YPos : 3) + 0.5f) / 8f;
+        float lfBest = float.MaxValue;
+
+        pONeighbour = pOTile;
+
+        for (int liAt = 0; liAt < 4; liAt++)
+        {
+            int liX = pOTile.X + liDx[liAt];
+            int liY = pOTile.Y + liDy[liAt];
+
+            if (liX < 0 || liY < 0 || liX >= UWWorldScale.TilesPerAxis || liY >= UWWorldScale.TilesPerAxis)
+                continue;
+
+            UWTile lOTile = pOLevel.GetTile(liX, liY);
+
+            if (lOTile == null || lOTile.TileType != UWTile.TileTypeEnum.open)
+                continue;
+
+            float lfDistance = ((liX + 0.5f - lfDoorX) * (liX + 0.5f - lfDoorX)) + ((liY + 0.5f - lfDoorY) * (liY + 0.5f - lfDoorY));
+
+            if (lfDistance < lfBest)
+            {
+                lfBest = lfDistance;
+                pONeighbour = new UWTilePos(liX, liY);
+            }
+        }
+
+        return lfBest < float.MaxValue;
+    }
+
+    /// <summary>The map opened and closed (the second game's only when the map is carried).</summary>
+    private IEnumerator fMap()
+    {
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            if (lOScreen == null || !lOScreen.ModernCarriesMap)
+            {
+                fSkip("map", "no map carried");
+                yield break;
+            }
+
+            bool lbOpened = lOScreen.ModernOpenMap();
+
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return fShot("map");
+
+            bool lbShown = UWMapScreenUw2.IsOpen;
+            UWMapScreenUw2 lOMap = lOScreen.GetComponent<UWMapScreenUw2>();
+
+            if (lOMap != null)
+                lOMap.Close();
+
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            if (!lbOpened || !lbShown)
+                fFail("map", "did not open");
+            else if (UWMapScreenUw2.IsOpen)
+                fFail("map", "did not close");
+            else if (fClockFree("map"))
+                fOk("map", "opened and closed");
+
+            yield break;
+        }
+
+        UWHudMap lOHudMap = UWScene.GameUi != null ? UWScene.GameUi.Map : null;
+
+        if (lOHudMap == null)
+        {
+            fFail("map", "no classic map");
+            yield break;
+        }
+
+        bool lbFirstShown = lOHudMap.ShowMap(UWScene.LevelLoader.CurrentLevelIndex);
+
+        yield return new WaitForSecondsRealtime(0.5f);
+        yield return fShot("map");
+
+        bool lbVisible = lOHudMap.IsMapVisible;
+
+        lOHudMap.HideMap();
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        if (!lbFirstShown || !lbVisible)
+            fFail("map", "did not open");
+        else if (lOHudMap.IsMapVisible)
+            fFail("map", "did not close");
+        else if (fClockFree("map"))
+            fOk("map", "opened and closed");
+    }
+
+    /// <summary>The classic options opened and closed.</summary>
+    private IEnumerator fOptions()
+    {
+        bool lbOpen;
+
+        if (mbUw2)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            lOScreen.OpenOptions();
+            yield return new WaitForSecondsRealtime(0.5f);
+            lbOpen = UWGameScreenUw2.IsOptionsOpen;
+            lOScreen.CloseOptions();
+        }
+        else
+        {
+            UWHudOptions lOOptions = UWScene.GameUi.Options;
+
+            lOOptions.OpenByKey();
+            yield return new WaitForSecondsRealtime(0.5f);
+            lbOpen = lOOptions.IsOpen;
+            lOOptions.CloseForSchemeChange();
+        }
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        bool lbStillOpen = mbUw2 ? UWGameScreenUw2.IsOptionsOpen : UWScene.GameUi.Options.IsOpen;
+
+        if (!lbOpen)
+            fFail("options", "did not open");
+        else if (lbStillOpen)
+            fFail("options", "did not close");
+        else if (fClockFree("options"))
+            fOk("options", "opened and closed");
+    }
+
+    /// <summary>The help window slid open and closed.</summary>
+    private IEnumerator fHelp()
+    {
+        UWHelpWindow lOHelp = UWScene.GameUi != null ? UWScene.GameUi.GetComponent<UWHelpWindow>() : null;
+
+        if (lOHelp == null)
+        {
+            fFail("help", "no help window");
+            yield break;
+        }
+
+        lOHelp.SetOpenFromPanel(true);
+        yield return new WaitForSecondsRealtime(1f);
+
+        bool lbOpen = UWHelpLayout.IsOpen;
+
+        lOHelp.SetOpenFromPanel(false);
+        yield return new WaitForSecondsRealtime(1f);
+
+        if (!lbOpen)
+            fFail("help", "did not open");
+        else if (UWHelpLayout.IsOpen)
+            fFail("help", "did not close");
+        else if (fClockFree("help"))
+            fOk("help", "opened and closed");
+    }
+
+    /// <summary>The modern scheme: switched to, an easy step, Classic Wide's page turn to the statistics and back, its
+    /// preset as it was.</summary>
+    private IEnumerator fModern()
+    {
+        UWControlScheme lOScheme = UWControlScheme.Shared;
+
+        lOScheme.Choose(UWControlScheme.SchemeEnum.Modern);
+        yield return new WaitForSecondsRealtime(1.5f);
+
+        if (!UWControlScheme.IsModern)
+        {
+            fFail("modern", "the scheme did not switch");
+            yield break;
+        }
+
+        UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
+        float lfUntil = Time.realtimeSinceStartup + 2f;
+        bool lbStepped = false;
+
+        while (lOMovement != null && !(lbStepped = lOMovement.TryEasyMovement(UWEasyMovement.CommandTurnLeft)) && Time.realtimeSinceStartup < lfUntil)
+            yield return null;
+
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        yield return fShot("modern");
+
+        if (lbStepped && fClockFree("modern"))
+            fOk("modern", "switched, a turn taken");
+        else if (!lbStepped)
+            fFail("modern", "no easy turn was taken");
+
+        int liPresetBefore = UWUserSettings.InterfacePreset;
+
+        UWModernLayout.ChoosePreset(UWModernLayout.PresetEnum.Classic);
+        yield return new WaitForSecondsRealtime(1f);
+
+        if (!UWModernClassicFrame.IsActive)
+        {
+            fSkip("classic wide", "the preset is not active in this game");
+        }
+        else
+        {
+            yield return fShot("classicwide");
+
+            UWModernClassicFrame.TurnTo(UWModernClassicFrame.PageEnum.Stats);
+            yield return fWaitForPanel(() => UWModernClassicFrame.IsTurning);
+
+            UWModernClassicFrame.PageEnum leFirst = UWModernClassicFrame.Page;
+
+            UWModernClassicFrame.TurnTo(UWModernClassicFrame.PageEnum.Inventory);
+            yield return fWaitForPanel(() => UWModernClassicFrame.IsTurning);
+
+            if (leFirst != UWModernClassicFrame.PageEnum.Stats || UWModernClassicFrame.Page != UWModernClassicFrame.PageEnum.Inventory)
+                fFail("classic wide", "turned to " + leFirst + " and back to " + UWModernClassicFrame.Page);
+            else if (fClockFree("classic wide"))
+                fOk("classic wide", "the frame's panel to the statistics and back");
+        }
+
+        UWModernLayout.ChoosePreset(liPresetBefore >= 0 && liPresetBefore <= (int)UWModernLayout.PresetEnum.Classic
+            ? (UWModernLayout.PresetEnum)liPresetBefore : UWModernLayout.PresetEnum.Modern);
+        yield return new WaitForSecondsRealtime(0.5f);
+    }
+
+    private IEnumerator fLevelChange(int piStartLevel, UWTilePos pOStart)
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        int liLevels = mbUw2 ? UWLevArkFile.Uw2LevelCount : UWLevArkFile.Uw1.LevelCount;
+        int liNext = piStartLevel + 1 < liLevels && (mbUw2 || piStartLevel + 1 < 8) ? piStartLevel + 1 : piStartLevel - 1;
+
+        // Clear of the transition cooldown, on a running clock.
+        UWGameClock.ReleaseAll();
+        yield return new WaitForSecondsRealtime(1f);
+
+        fTravel(liNext, 32, 32);
+        yield return new WaitForSecondsRealtime(2f);
+
+        int liThere = lOLoader.CurrentLevelIndex;
+
+        fTravel(piStartLevel, pOStart.X, pOStart.Y);
+        yield return new WaitForSecondsRealtime(2f);
+
+        if (liThere == liNext && lOLoader.CurrentLevelIndex == piStartLevel)
+            fOk("level change", "to level " + (liNext + 1) + " and back to " + (piStartLevel + 1));
+        else
+            fFail("level change", "wanted " + (liNext + 1) + " and back to " + (piStartLevel + 1) + ", was on " + (liThere + 1)
+                + " and then " + (lOLoader.CurrentLevelIndex + 1));
+    }
+
+    private void fTravel(int piLevel, int piTileX, int piTileY)
+    {
+        UWLevelLoader lOLoader = UWScene.LevelLoader;
+
+        if (mbUw2)
+            lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = piLevel + 1, TileX = piTileX, TileY = piTileY });
+        else
+            lOLoader.TravelTo(piLevel, piTileX, piTileY);
+    }
+
+    private IEnumerator fSaveAndLoad()
+    {
+        string lsSlot = Path.Combine(msRoot, "SAVE2");
+        int liLevel = UWScene.LevelLoader.CurrentLevelIndex;
+        UWTilePos lOTile = fPlayerTile();
+
+        Directory.CreateDirectory(lsSlot);
+
+        string lsError = mbUw2 ? UWWorldViewUw2.SaveTo(lsSlot, "smoke") : UWSavegameWriter.SaveTo(lsSlot, "smoke");
+
+        if (lsError != null)
+        {
+            fFail("save", lsError);
+            yield break;
+        }
+
+        fOk("save", "into the scratch slot at level " + (liLevel + 1) + ", tile " + lOTile.X + "/" + lOTile.Y);
+
+        yield return fLoad(lsSlot, 2, "load the save");
+
+        if (!fWorldReady())
+            yield break;
+
+        int liLoadedLevel = UWScene.LevelLoader.CurrentLevelIndex;
+        UWTilePos lOLoaded = fPlayerTile();
+
+        if (liLoadedLevel == liLevel && Math.Abs(lOLoaded.X - lOTile.X) <= 1 && Math.Abs(lOLoaded.Y - lOTile.Y) <= 1)
+            fOk("save and load", "back at level " + (liLoadedLevel + 1) + ", tile " + lOLoaded.X + "/" + lOLoaded.Y);
+        else
+            fFail("save and load", "saved at level " + (liLevel + 1) + " " + lOTile.X + "/" + lOTile.Y + ", loaded at level "
+                + (liLoadedLevel + 1) + " " + lOLoaded.X + "/" + lOLoaded.Y);
+    }
+
+    /// <summary>To the main menu: the game's session ends, the menu stands with none of the game's world behind it
+    /// (UWGameStart.LeaveToMainMenu; per user 2026-11-28).</summary>
+    private IEnumerator fLeave()
+    {
+        UWGameStart.LeaveToMainMenu();
+
+        float lfUntil = Time.realtimeSinceStartup + 15f;
+
+        yield return new WaitForSecondsRealtime(1f);
+
+        while (!UWMainMenu.IsOpen && Time.realtimeSinceStartup < lfUntil)
+            yield return new WaitForSecondsRealtime(0.25f);
+
+        bool lbWorldGone = UWScene.LevelLoader != null && !UWGameRun.IsWorldRunning;
+        int liCreatures = UWCritter.Active.Count;
+
+        if (UWMainMenu.IsOpen && lbWorldGone && liCreatures == 0)
+            fOk("leave", "the main menu with no world behind it");
+        else
+            fFail("leave", "menu open " + UWMainMenu.IsOpen + ", world gone " + lbWorldGone + ", creatures still active " + liCreatures);
+    }
+
+    private static void fCopyFolder(string psFrom, string psTo)
+    {
+        Directory.CreateDirectory(psTo);
+
+        foreach (string lsFile in Directory.GetFiles(psFrom))
+            File.Copy(lsFile, Path.Combine(psTo, Path.GetFileName(lsFile)), true);
+    }
+}

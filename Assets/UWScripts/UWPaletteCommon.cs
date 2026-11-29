@@ -164,7 +164,7 @@ public sealed class UWPaletteCommon
             ShadeTable = UWTextureFactory.ShadeTable(pOData, pbDiagonalStretch);
 
         if (RotationTable == null)
-            RotationTable = UWTextureFactory.RotationTable();
+            RotationTable = UWTextureFactory.RotationTable(pOData.GameData.Profile.Game);
 
         return Shown.Colours != null && ShadeTable != null && RotationTable != null;
     }

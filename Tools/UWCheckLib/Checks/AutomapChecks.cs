@@ -167,7 +167,7 @@ namespace UnderworldRevisited.Tools
         {
             byte[] lyScreen = new byte[UWAutomapPainter.ScreenWidth * UWAutomapPainter.ScreenHeight];
 
-            UWAutomapPainter.Paint(lyScreen, pyAutomap, (piX, piY, peUse) => 16383);
+            UWAutomapPainter.Paint(lyScreen, pyAutomap, (piX, piY, peUse) => 16383, UWGame.Uw1);
 
             return lyScreen;
         }
@@ -213,7 +213,7 @@ namespace UnderworldRevisited.Tools
         {
             Check.Group("Map state, second game");
 
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
 
             fExpectBool("map state: on from the start", UWAutomapStateUw2.IsOn(lOFile), true);
             fExpectInt("map state: on, the map opens on the player's level", UWAutomapStateUw2.OpeningLevel(lOFile, 5), 5);

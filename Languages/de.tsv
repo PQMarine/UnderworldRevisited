@@ -102,6 +102,14 @@ setting.RightStickDeadzone	Totzone rechter Stick
 setting.DisplayMode	Modus
 setting.DisplayMode.choice.window	Fenster
 setting.DisplayMode.choice.borderless	Randloses Vollbild
+setting.VSync	Vertikale Synchronisation
+setting.FrameRateLimit	Bildratenbegrenzung
+setting.FrameRateLimit.hint	Nur ohne vertikale Synchronisation: höchstens so viele Bilder pro Sekunde. Mit ihr zeichnet das Spiel so viele, wie der Monitor anzeigt, ohne Tearing.
+setting.FrameRateLimit.choice.30	30
+setting.FrameRateLimit.choice.60	60
+setting.FrameRateLimit.choice.120	120
+setting.FrameRateLimit.choice.144	144
+setting.FrameRateLimit.choice.none	Keine
 setting.MusicEnabled	Musik
 setting.MusicVolume	Musiklautstärke
 setting.SoundEnabled	Soundeffekte

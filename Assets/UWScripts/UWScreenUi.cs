@@ -282,6 +282,9 @@ public static class UWScreenUi
     /// removed by UWLevelLoader.Start once the new character's world is built (no intro follows
     /// character creation since 2026-09-14).
     /// </summary>
+    /// <summary>The black loading cover stands (the smoke run asks: a cover left up after a start is a black game).</summary>
+    public static bool IsLoadingCoverShown => msLoadingCover != null && msLoadingCover.activeSelf;
+
     public static void ShowLoadingCover()
     {
         if (msLoadingCover != null)

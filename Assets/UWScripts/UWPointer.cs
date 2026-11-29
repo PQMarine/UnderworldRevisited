@@ -556,7 +556,7 @@ public static class UWPointer
         // The second game's session (UW2 plan phase 2 step 4): the modern scheme's mouse look captures as
         // in the game; the classic scheme captures for the game's own pointer once its screen is up
         // (phase 3 step 1, UWGameScreenUw2), the system arrow before.
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return (UWControlScheme.Shared.Current == UWControlScheme.SchemeEnum.Modern || UWGameScreenUw2.IsClassicActive)
                 && !UWSetupMenu.HasOpenPanel && !UWSetupMenu.IsEffectsScreenOpen;
 

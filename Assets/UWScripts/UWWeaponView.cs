@@ -23,8 +23,8 @@ public sealed class UWWeaponView
     public UWWeaponView()
     {
         mOSwing.AttackConnected += fOnConnected;
-        mOSwing.CombatModeEntered += UWAudioService.OnWeaponDrawn;
-        mOSwing.CombatModeLeft += UWAudioService.OnCombatModeLeft;
+        mOSwing.CombatModeEntered += () => UWAudioService.MusicUw1?.WeaponDrawn(true);
+        mOSwing.CombatModeLeft += () => UWAudioService.MusicUw1?.WeaponDrawn(false);
         mOSwing.Struck += fOnStruck;
     }
 

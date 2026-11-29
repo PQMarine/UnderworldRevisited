@@ -70,7 +70,7 @@ namespace UnderworldRevisited.Tools
 
             RecordingTimeHost lOHost = new RecordingTimeHost(lOEdit);
 
-            UWLevelExit.PassTime(lOEdit, lOHost, out int liRemoved);
+            UWLevelExit.PassTime(lOEdit, lOHost, out int liRemoved, UWGameProfiles.Uw1);
 
             // A fresh record over the same bytes: what a creature built on re-entry reads.
             UWCritterRecord lOAfter = new UWCritterRecord(lONpc);
@@ -95,6 +95,38 @@ namespace UnderworldRevisited.Tools
                 fExpectInt("time pass: the temporary creature removed", liRemoved, 1);
                 fExpectBool("time pass: ... out of every tile list", lOQueries.FindTileHolding(lOTemporary) == null, true);
                 fExpectBool("time pass: ... through the host", lOHost.Removed.Contains(lOTemporary), true);
+            }
+
+            // THE PLAYER IN THE WAY (per user 2026-11-29: a vorz of Talorus at home on the sleeper's tile was set down on
+            // him and he stuck; in the original his object lies in the tile lists and can_place refuses): pushed off again,
+            // the player on the home spot keeps it where it is; the same player high above it does not.
+            UWTile lOHomeTile = lOLevel.GetTile(liHomeX, liHomeY);
+            int liHomeZ = Math.Max(0, Math.Min(127, UWUnits.RoundToInt(lOHomeTile.FloorHeight / UWWorldScale.ZPosStep)));
+
+            foreach (bool lbHigh in new[] { false, true })
+            {
+                lOEdit.Move(lONpc, lOAway.X, lOAway.Y);
+
+                UWCritterRecord lOPushed = new UWCritterRecord(lONpc);
+
+                lOPushed.TileX = lOAway.X;
+                lOPushed.TileY = lOAway.Y;
+
+                UWSleepRules.TryGetAmbushSpot(lOHomeTile.TileType, out int liSubX, out int liSubY);
+
+                RecordingTimeHost lOSleeper = new RecordingTimeHost(lOEdit)
+                {
+                    PlayerSpot = new UWSpot(new UWTilePos(liHomeX, liHomeY), liSubX, liSubY, liHomeZ + (lbHigh ? 100 : 0))
+                };
+
+                UWLevelExit.PassTime(lOEdit, lOSleeper, out _, UWGameProfiles.Uw1);
+
+                UWCritterRecord lOStayed = new UWCritterRecord(lONpc);
+                bool lbHome = lOStayed.TileX == liHomeX && lOStayed.TileY == liHomeY;
+
+                fExpectBool(lbHigh ? "time pass: the player high above the home spot does not keep it away"
+                    : "time pass: the player on the home spot keeps it where it is (in the record and the list)",
+                    lbHigh ? lbHome : !lbHome && lOLevel.GetTile(lOAway.X, lOAway.Y).ObjectsInTile.Contains(lONpc), true);
             }
         }
 

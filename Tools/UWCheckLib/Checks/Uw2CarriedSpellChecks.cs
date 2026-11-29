@@ -83,7 +83,7 @@ namespace UnderworldRevisited.Tools
 
             try
             {
-                UWGameSession lOSession = new UWGameSession(null);
+                UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2);
                 UWGameSession.MakeCurrent(lOSession);
 
                 lOSession.Schedule.Advance(1000, true);
@@ -111,7 +111,7 @@ namespace UnderworldRevisited.Tools
                 bool lbTwelveSteps = UWThingSpellWait.IsWaiting;
 
                 UWThingSpellWait.Start();
-                UWGameSession.MakeCurrent(new UWGameSession(null));
+                UWGameSession.MakeCurrent(new UWGameSession(UWGameProfiles.Uw2));
 
                 Check.Str("thing spell wait: after a cast, 0x2FD - 1 ticks on, 0x2FD; 11 and 12 easy steps; a new session",
                     lbAtOnce + " " + lbJustBefore + " " + lbAtTheWait + " " + lbElevenSteps + " " + lbTwelveSteps + " "

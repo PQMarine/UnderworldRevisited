@@ -320,7 +320,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
                 else if (!lOIsLava.TryGetValue(lOTile.TextureFloor, out lbLava))
                 {
                     lbLava = lOTile.TextureFloor < lOFloors.Count
-                        && fGetLavaShare(lOFloors[lOTile.TextureFloor]) >= LavaFloorShare;
+                        && fGetLavaShare(lOFloors[lOTile.TextureFloor], mOLevelLoader.UWDataImporter.GameData.Profile.Game) >= LavaFloorShare;
 
                     lOIsLava[lOTile.TextureFloor] = lbLava;
                 }
@@ -446,7 +446,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
         return false;
     }
 
-    private static float fGetLavaShare(UWTexture pOTexture)
+    private static float fGetLavaShare(UWTexture pOTexture, UWGame peGame)
     {
         byte[] lyIndices = pOTexture == null ? null : pOTexture.GetMainPaletteIndices();
 
@@ -457,7 +457,7 @@ public sealed class UWRemasterLights : IUWRemasterFeature
 
         for (int liAt = 0; liAt < lyIndices.Length; liAt++)
         {
-            if (UWPaletteRotation.IsLavaIndex(lyIndices[liAt]))
+            if (UWPaletteRotation.IsLavaIndex(peGame, lyIndices[liAt]))
                 liLava++;
         }
 

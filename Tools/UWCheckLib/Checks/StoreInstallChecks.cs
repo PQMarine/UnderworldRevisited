@@ -81,10 +81,10 @@ namespace UnderworldRevisited.Tools
             int liUsualSecond = System.Array.IndexOf(lsCandidates, @"C:\GOG Games\Ultima Underworld 2");
             bool lbOrder = liUsualFirst >= 0 && liUsualSecond > liUsualFirst;
 
-            foreach (string lsFolder in UWInstallRegistry.FoldersOf(0))
+            foreach (string lsFolder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1))
                 lbOrder &= System.Array.IndexOf(lsCandidates, lsFolder) >= 0 && System.Array.IndexOf(lsCandidates, lsFolder) < liUsualFirst;
 
-            foreach (string lsFolder in UWInstallRegistry.FoldersOf(1))
+            foreach (string lsFolder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2))
             {
                 int liAt = System.Array.IndexOf(lsCandidates, lsFolder);
 
@@ -101,8 +101,8 @@ namespace UnderworldRevisited.Tools
                 Check.Pass("installations here of " + lOGame.Game, lOHere.Count == 0 ? "none"
                     : string.Join(" | ", lOHere.ConvertAll(pOAt => pOAt.Store + " " + pOAt.Folder)));
             }
-            System.Console.WriteLine("         (this machine's registry: " + string.Join(", ", UWInstallRegistry.FoldersOf(0)) + " | "
-                + string.Join(", ", UWInstallRegistry.FoldersOf(1)) + ")");
+            System.Console.WriteLine("         (this machine's registry: " + string.Join(", ", UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1)) + " | "
+                + string.Join(", ", UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2)) + ")");
         }
     }
 }

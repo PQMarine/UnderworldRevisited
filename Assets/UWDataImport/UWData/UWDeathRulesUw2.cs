@@ -225,21 +225,7 @@ namespace UWDataImport.UWData
 			return piExperience / ExperienceLossDivisor;
 		}
 
-		/// <summary>move_along (sys/UTIL.C:35): the point piDistance from the tile at the heading, of 256 to the circle
-		/// and counted back from 0x140; a step that moves at all gains one.</summary>
-		public static void MoveAlong(int piHeading, int piDistance, ref int piX, ref int piY)
-		{
-			double lfAngle = ((0x140 - piHeading) & 0xFF) * Math.PI * 2.0 / 256.0;
-
-			piY += fStep(Math.Sin(lfAngle), piDistance);
-			piX += fStep(Math.Cos(lfAngle), piDistance);
-		}
-
-		private static int fStep(double pfUnit, int piDistance)
-		{
-			int liStep = ((int)(pfUnit * 0x7FFF) / 0x80 * piDistance) / 0x100;
-
-			return liStep > 0 ? liStep + 1 : liStep < 0 ? liStep - 1 : 0;
-		}
+		// move_along is UWAreaSpellRules.MoveAlong for both games since cleanup plan 2 phase B step 11 (cluster 12): the
+		// table's sine and cosine as the original's, the same steps as the copy here for every heading.
 	}
 }

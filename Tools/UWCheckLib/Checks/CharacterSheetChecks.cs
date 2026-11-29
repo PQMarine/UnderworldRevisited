@@ -35,8 +35,8 @@ namespace UnderworldRevisited.Tools
             lOVitals.Initialise(null, lOStart);
             lOVitals.SetMana(20, 8);
 
-            UWCharacterSheet lOOriginal = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Original, 6).Bind(null, lOPlayer, lOVitals);
-            UWCharacterSheet lOReadable = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Readable).Bind(null, lOPlayer, lOVitals);
+            UWCharacterSheet lOOriginal = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Original, 6).Bind(null, lOPlayer, lOVitals, UWGame.Uw1);
+            UWCharacterSheet lOReadable = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Readable).Bind(null, lOPlayer, lOVitals, UWGame.Uw1);
 
             Check.Str("name: the original's page cuts to fifteen, upper case (STATS.C sp_hdr)", lOOriginal.Name, "SIR SELFCHECK O");
             Check.Str("name: the readable pages keep it whole", lOReadable.Name, "Sir Selfcheck of the Abyss");
@@ -95,7 +95,7 @@ namespace UnderworldRevisited.Tools
                 lOSecond.PageSkills(1);
 
             fExpectBool("uw2 page: the last page ends with entry 19", lOSecond.SkillOffset == 15 && lOSecond.EntryAtRow(5) == 19, true);
-            lOSecond.Bind(null, lOPlayer, lOVitals);
+            lOSecond.Bind(null, lOPlayer, lOVitals, UWGame.Uw1);
             fExpectBool("uw2 page: back on the first game's list the offset stays on it", lOSecond.SkillOffset == 14
                 && lOSecond.EntryAtRow(0) == 14, true);
             fExpectBool("uw2 page: the readable spelling keeps the first game's list",
@@ -121,8 +121,8 @@ namespace UnderworldRevisited.Tools
 
             lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
 
-            UWCharacterSheet lOOriginal = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Original, 6).Bind(pOData.Strings, lOPlayer, lOVitals);
-            UWCharacterSheet lOReadable = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Readable).Bind(pOData.Strings, lOPlayer, lOVitals);
+            UWCharacterSheet lOOriginal = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Original, 6).Bind(pOData.Strings, lOPlayer, lOVitals, UWGame.Uw1);
+            UWCharacterSheet lOReadable = new UWCharacterSheet(UWCharacterSheet.SpellingEnum.Readable).Bind(pOData.Strings, lOPlayer, lOVitals, UWGame.Uw1);
 
             Check.Str("class: upper case on the original's page", lOOriginal.ClassName, "FIGHTER");
             Check.Str("class: the modern panel's line", lOReadable.ClassWithLevel, "Fighter, level 1");

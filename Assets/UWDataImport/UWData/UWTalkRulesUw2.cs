@@ -45,19 +45,8 @@ namespace UWDataImport.UWData
 		/// <summary>A goal that never answers.</summary>
 		private const int SilentGoal = 15;
 
-		private const int ComeAndTalkGoal = 10;
-
-		private const int FightGoal = 5;
-
-		private const int FleeGoal = 6;
-
-		private const int CorneredGoal = 9;
-
-		/// <summary>The player's number as a goal's target.</summary>
-		private const int PlayerTarget = 1;
-
-		/// <summary>Whoami of a creature that never talks but on goal 10.</summary>
-		private const int MuteWhoami = 0xFF;
+		// The fighting goals, the player as target, goal 10 and the mute whoami 255 are the shared test's
+		// (UWClickRules.CreatureAnswers) since cleanup plan 2 phase B step 11.
 
 		/// <summary>look_nothing's game_sprint(how + 0xA6) when the pointer is on nothing (ui/INTERACT.C): how is
 		/// 0 use, 2 look, 3 get, 4 talk.</summary>
@@ -90,11 +79,10 @@ namespace UWDataImport.UWData
 				return AnswerEnum.NoResponse;
 
 			int liWho = lONpc.NPCwhoami;
-			bool lbFighting = (lONpc.NPCGoal == FightGoal || lONpc.NPCGoal == FleeGoal || lONpc.NPCGoal == CorneredGoal)
-				&& lONpc.NPCGTarg == PlayerTarget;
-			bool lbWilling = (!lbFighting && lONpc.NPCAttitude != 0) || lONpc.NPCIsAlly;
 
-			if (!pIVariant.AlwaysAnswers(liWho) && !(lbWilling && liWho != MuteWhoami) && lONpc.NPCGoal != ComeAndTalkGoal)
+			// The shared test (UWClickRules.CreatureAnswers, both games' TalkTo since cleanup plan 2 phase B step 11): the
+			// game's always-answering list, a creature turned against the player or the mute 255 only with goal 10.
+			if (!UWClickRules.CreatureAnswers(liWho, lONpc.NPCGoal, lONpc.NPCGTarg, lONpc.NPCAttitude, lONpc.NPCIsAlly, pIVariant))
 				return AnswerEnum.NoResponse;
 
 			piSlot = liWho == 0 ? GenericFirstSlot + (lONpc.ID & ClassMask) : liWho;

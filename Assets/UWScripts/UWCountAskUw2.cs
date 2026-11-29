@@ -17,7 +17,8 @@ public sealed class UWCountAskUw2
     /// <summary>The frame the prompt ended: the click that answered it does nothing else.</summary>
     private int miEndedFrame = -1;
 
-    private bool mbHeld;
+    /// <summary>The game and the input standing while the prompt runs (UWPromptHold).</summary>
+    private readonly UWPromptHold mOHold = new UWPromptHold(HoldName);
 
     public UWCountAskUw2(Action<string> pFShow, Action pFEnd)
     {
@@ -26,17 +27,22 @@ public sealed class UWCountAskUw2
 
     public bool IsAsking => mOPrompt.IsAsking;
 
+    /// <summary>The smoke run's answer (UWCountPrompt.ScriptAnswer).</summary>
+    internal void ScriptAnswer(int piCount)
+    {
+        mOPrompt.ScriptAnswer(piCount);
+    }
+
+    /// <summary>The hold's name on the clock.</summary>
+    internal const string HoldNameForSmoke = HoldName;
+
     /// <summary>The prompt runs, or ended in this very frame.</summary>
     public bool IsBusy => mOPrompt.IsAsking || miEndedFrame == Time.frameCount;
 
     public void Begin(int piMaximum, Action<int> pFTaken)
     {
         mFTaken = pFTaken;
-        mbHeld = true;
-        UWGameClock.Hold(HoldName);
-
-        if (UWControlScheme.Shared != null)
-            UWControlScheme.Shared.HoldInput(HoldName);
+        mOHold.Begin();
 
         mOPrompt.Begin(piMaximum);
     }
@@ -44,14 +50,7 @@ public sealed class UWCountAskUw2
     /// <summary>Once a frame; the hold goes a frame after the prompt, with the click that answered it.</summary>
     public void Update()
     {
-        if (mbHeld && !mOPrompt.IsAsking && Time.frameCount > miEndedFrame)
-        {
-            mbHeld = false;
-            UWGameClock.Release(HoldName);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.ReleaseInput(HoldName);
-        }
+        mOHold.ReleaseAfter(mOPrompt.IsAsking, miEndedFrame);
 
         if (!mOPrompt.IsAsking)
             return;

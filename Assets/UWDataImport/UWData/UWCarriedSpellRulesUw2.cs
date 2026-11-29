@@ -7,7 +7,7 @@ namespace UWDataImport.UWData
 	/// THE SPELL A CARRIED THING CASTS WHEN USED (G4, 2026-11-16): the second game's checkSpell, useNSpellCharges and
 	/// UseWand (uw2 obj/OBJUSE.C:229, :353, :492) for a thing used from the pack - a wand, a potion, food with a spell.
 	///
-	/// checkSpell: the thing's spell (UWEnchantSpellRulesUw2.TryDecode) is cast only when it is the kind cast on use
+	/// checkSpell: the thing's spell (UWObjectMechanics.TryDecodeSpell) is cast only when it is the kind cast on use
 	/// (ID_FLAG11). The player may cast one every 0x2FD game clock ticks, about three game seconds ("You are not yet ready
 	/// to cast another spell." with sound 0x15); UseFood clears that wait before and after, so a potion always takes. The
 	/// cast goes to inanimate_spell with the player as caster and target: by class and minor for a major of 0 or more,
@@ -83,7 +83,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null || IsWand(pOThing.ID))
 				return false;
 
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOThing, pORecords, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			if (!UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				|| !lbCastOnUse)
 				return false;
 
@@ -101,7 +101,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static CastEnum CheckSpell(UWObject pOThing, IList<UWObject> pORecords, int piGameClock, Func<int, int, bool> pfCast)
 		{
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOThing, pORecords, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
+			if (!UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject _, out int liMajor, out int liEffect, out bool lbCastOnUse)
 				|| !lbCastOnUse)
 				return CastEnum.None;
 
@@ -127,7 +127,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null || pOThing.HasQuantity || pOThing.Quantity == 0)
 				return 0;
 
-			UWObject lOSpell = UWEnchantSpellRulesUw2.FindSpellObject(pOThing, pORecords);
+			UWObject lOSpell = UWObjectMechanics.FindChainedSpellObject(pOThing, pORecords);
 
 			if (lOSpell == null || (lOSpell.Flags & CastOnUseFlag) == 0)
 				return 0;
@@ -158,7 +158,7 @@ namespace UWDataImport.UWData
 			CastEnum leCast = CheckSpell(pOWand, pORecords, piGameClock, pfCast);
 
 			if (leCast != CastEnum.NotReady && !pOWand.HasQuantity
-				&& UWEnchantSpellRulesUw2.FindSpellObject(pOWand, pORecords) == null)
+				&& UWObjectMechanics.FindChainedSpellObject(pOWand, pORecords) == null)
 			{
 				pOWand.ID = (ushort)(pOWand.ID + BrokenWandStep);
 				pbCracked = true;

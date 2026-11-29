@@ -195,7 +195,7 @@ public static class UWTileBlast
             // or bag (per user on the original 2026-10-12, a smashed chest never smokes).
             // The second game (remove_object, uw2 combat/DAMAGE.C:104-128): a chest or barrel is used with no one (UseCont,
             // its locks), a bag dumped silently (DumpTheBag(obj, 0)); its session has no Interaction.
-            if (pOEntity != null && UWGameStartUw2.IsRunning && UWWorldViewUw2.Current != null)
+            if (pOEntity != null && UWGameRun.IsSecondGame && UWWorldViewUw2.Current != null)
             {
                 if (UWObjectDamageRules.IsUsedWhenDestroyed(pOObject.ID))
                     UWWorldViewUw2.Current.SpillDestroyedContainer(pOEntity);

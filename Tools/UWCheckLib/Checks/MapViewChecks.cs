@@ -65,7 +65,7 @@ namespace UnderworldRevisited.Tools
 
             byte[] lyRgba = new byte[UWAutomapView.BufferLength];
 
-            UWAutomapView.PaintTiles(lyRgba, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, null);
+            UWAutomapView.PaintTiles(lyRgba, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, null, UWGame.Uw1);
 
             // Floor is parchment + 2..4; the palette's entry n is 4n, 4n + 4, 4n + 8.
             int liFloor = fMapPixel(31, 31);
@@ -77,11 +77,11 @@ namespace UnderworldRevisited.Tools
             UWColourFilter lOFilter = new UWColourFilter();
             byte[] lyFiltered = new byte[UWAutomapView.BufferLength];
 
-            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter);
+            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter, UWGame.Uw1);
             fExpectBool("map view: an inactive colour help changes nothing", fSameBytes(lyRgba, lyFiltered), true);
 
             lOFilter.Set(UWColourFilter.ModeEnum.Red, 1f, 1f, 1f);
-            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter);
+            UWAutomapView.PaintTiles(lyFiltered, lyParchment, lOPalette, lyAutomap, (piX, piY, peUse) => 0x7FFF, lOFilter, UWGame.Uw1);
 
             byte lyRed = lyRgba[liFloor];
             byte lyGreen = lyRgba[liFloor + 1];
@@ -309,12 +309,12 @@ namespace UnderworldRevisited.Tools
             byte[] lyNew = new byte[UWAutomapView.BufferLength];
 
             UWAutomapView.PaintTiles(lyNew, lOParchment.PaletteIndices, lOPalette, lyAutomap,
-                (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), null);
+                (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), null, UWGame.Uw1);
 
             // The old loop, Color32 as four bytes, row 0 at the bottom.
             byte[] lyScreen = (byte[])lOParchment.PaletteIndices.Clone();
 
-            UWAutomapPainter.Paint(lyScreen, lyAutomap, (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse));
+            UWAutomapPainter.Paint(lyScreen, lyAutomap, (piX, piY, peUse) => UWAutomapView.Random(luSeed, 4, piX, piY, peUse), UWGame.Uw1);
 
             byte[] lyOld = new byte[UWAutomapView.BufferLength];
             int liSize = 64 * 3;

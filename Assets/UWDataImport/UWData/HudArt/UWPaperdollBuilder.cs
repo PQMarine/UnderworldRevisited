@@ -24,18 +24,13 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildPage(UWTextures pOTextures)
 		{
-			return fIsUw2(pOTextures) ? ComposePageUw2(fUw2Page(pOTextures)) : ComposePage(UWMainFrame.Picture(pOTextures));
+			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollPage(pOTextures);
 		}
 
 		// ------------------------------------------------- The second game (UW2 plan, the modern interface's part U4b step 2, 2026-11-23)
 
-		private static bool fIsUw2(UWTextures pOTextures)
-		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2;
-		}
-
 		/// <summary>The second game's inventory page (PANELS.GR 0) as a picture.</summary>
-		private static UWPicture fUw2Page(UWTextures pOTextures)
+		internal static UWPicture Uw2Page(UWTextures pOTextures)
 		{
 			return UWPicture.From(pOTextures.GetTextureByType(UWTexture.TextureTypes.PANELS, 0));
 		}
@@ -419,7 +414,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildMarks(UWTextures pOTextures, List<UWColor32> pOCarve = null)
 		{
-			return fIsUw2(pOTextures) ? ComposeMarksUw2(fUw2Page(pOTextures), pOCarve) : ComposeMarks(UWMainFrame.Picture(pOTextures), pOCarve);
+			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollMarks(pOTextures, pOCarve);
 		}
 
 		public static UWPicture ComposeMarks(UWPicture pOMain, List<UWColor32> pOCarve = null)
@@ -528,9 +523,14 @@ namespace UWDataImport.Presentation
 			UWTexture lOBodySource = pOTextures.GetTextureByType(UWTexture.TextureTypes.BODIES, piBody);
 			UWPicture lOBody = UWPicture.From(lOBodySource);
 
-			if (fIsUw2(pOTextures))
-				return ComposeFigureUw2(fUw2Page(pOTextures), lOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollFigure(pOTextures, piBody, lOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+		}
 
+		/// <summary>The first game's figure (BuildFigure, through UWClassicLayout): the body freed by the creation
+		/// screen's picture, the armour laid on it.</summary>
+		public static UWPicture BuildFigureUw1(UWTextures pOTextures, int piBody, UWPicture lOBody, IList<UWPicture> pOArmour,
+			IList<(int X, int Y)> pOAt, out int piOriginX, out int piOriginY)
+		{
 			UWTexture lOCreation = null;
 
 			try

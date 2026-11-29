@@ -79,7 +79,7 @@ public sealed class UWWeaponSway
             if (liRange == 0)
                 mfWeaponJitterTarget = 0f;
             else if (liRange > 0)
-                mfWeaponJitterTarget = -UWRandom.Next(liRange) * (lbSmooth ? UWUserSettings.WeaponJitterStrength : 1f);
+                mfWeaponJitterTarget = -UWPresentationRandom.Next(liRange) * (lbSmooth ? UWUserSettings.WeaponJitterStrength : 1f);
         }
 
         mfWeaponJitter = lbSmooth

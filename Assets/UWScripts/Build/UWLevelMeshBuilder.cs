@@ -71,7 +71,22 @@ namespace UnderworldRevisited.Build
         /// <param name="piFloorSliceOffset">First slice with floor textures, see UWTextureArrayBuilder.</param>
         public static UWChunkGeometry[] Build(UWLevel pOLevel, int piFloorSliceOffset)
         {
-            return new UWLevelMeshBuilder(pOLevel, piFloorSliceOffset).fBuild();
+            return new UWLevelMeshBuilder(pOLevel, piFloorSliceOffset).fBuild(null);
+        }
+
+        /// <summary>Only the chunks marked (UWLevelLoader's rebuild after a floor change, 2026-11-29): every tile of
+        /// them as a whole build makes it, the others left empty.</summary>
+        public static UWChunkGeometry[] Build(UWLevel pOLevel, int piFloorSliceOffset, bool[] pbChunks)
+        {
+            return new UWLevelMeshBuilder(pOLevel, piFloorSliceOffset).fBuild(pbChunks);
+        }
+
+        /// <summary>The chunk a tile's faces go to, as an index into Build's array.</summary>
+        public static int ChunkIndexOf(int piTileX, int piTileZ)
+        {
+            int liChunksPerAxis = UWWorldScale.TilesPerAxis / UWChunkGeometry.ChunkSizeInTiles;
+
+            return ((piTileZ / UWChunkGeometry.ChunkSizeInTiles) * liChunksPerAxis) + (piTileX / UWChunkGeometry.ChunkSizeInTiles);
         }
 
         /// <summary>
@@ -87,7 +102,7 @@ namespace UnderworldRevisited.Build
             return mOLevel.TileData[piTileIndex];
         }
 
-        private UWChunkGeometry[] fBuild()
+        private UWChunkGeometry[] fBuild(bool[] pbChunks)
         {
             int liChunksPerAxis = UWWorldScale.TilesPerAxis / UWChunkGeometry.ChunkSizeInTiles;
             mOChunks = new UWChunkGeometry[liChunksPerAxis * liChunksPerAxis];
@@ -102,6 +117,9 @@ namespace UnderworldRevisited.Build
             {
                 for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
+                    if (pbChunks != null && !pbChunks[ChunkIndexOf(x, z)])
+                        continue;
+
                     miCurrentTileIndex = new UWTilePos(x, z).Index;
 
                     if (CurrentTile.TileType == UWTile.TileTypeEnum.solid)

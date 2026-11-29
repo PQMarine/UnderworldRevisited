@@ -272,8 +272,8 @@ namespace UnderworldRevisited.Tools
                     liHead.Concat(fDraw(lOScripted, 8)).ToArray(), liFirst);
 
                 // Two sessions: each its own generator, the statics draw from the current one.
-                UWGameSession lOA = new UWGameSession(null, 77);
-                UWGameSession lOB = new UWGameSession(null, 77);
+                UWGameSession lOA = new UWGameSession(UWGameProfiles.Uw1, 77);
+                UWGameSession lOB = new UWGameSession(UWGameProfiles.Uw1, 77);
 
                 UWGameSession.MakeCurrent(lOA);
                 int[] liFromStatics = new int[6];
@@ -287,6 +287,25 @@ namespace UnderworldRevisited.Tools
 
                 UWRandom.UseSeed(77);
                 Check.Seq("session rng: UWRandom.UseSeed reseeds the current session", fDraw(lOA.Random, 12), liFirst);
+
+                // THE DRAWING'S OWN GENERATOR (cleanup plan 2, section 2 item 2, 2026-11-28): pictures rolled between two
+                // rule draws leave the rules' sequence as it was.
+                UWGameSession lOC = new UWGameSession(UWGameProfiles.Uw1, 77);
+                UWGameSession lOD = new UWGameSession(UWGameProfiles.Uw1, 77);
+                int[] liPlain = fDraw(lOC.Random, 6);
+                int[] liWithPictures = new int[6];
+
+                UWGameSession.MakeCurrent(lOD);
+
+                for (int liAt = 0; liAt < liWithPictures.Length; liAt++)
+                {
+                    for (int liPicture = 0; liPicture < liAt + 3; liPicture++)
+                        UWPresentationRandom.Next(0, 8);
+
+                    liWithPictures[liAt] = UWRandom.Next(UWOriginalRandom.Range);
+                }
+
+                Check.Seq("presentation rng: pictures drawn between the rules' rolls leave them as they were", liWithPictures, liPlain);
             }
             finally
             {

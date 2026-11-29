@@ -82,7 +82,7 @@ namespace UnderworldRevisited.Tools
             }
 
             // remove_opponent: a fighter leaves, and with one or none left the player is out of the pits.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
 
             lOFile.Record[UWPlayerRecordUw2.PitsByteOffset] |= UWPlayerRecordUw2.PitsBit;
             lOFile.Record[0x360] = 20;

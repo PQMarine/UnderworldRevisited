@@ -68,7 +68,7 @@ public static class UWMouseButtons
     /// <summary>The second game's session has it in its own command, its Interaction stands idle.</summary>
     private static bool fInCombatMode()
     {
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
 
         return UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;

@@ -55,7 +55,7 @@ public sealed class UWScheduleHostUw2 : IUWScheduleHost
 
     private static bool fCanRun(UWLevelLoader pOLoader)
     {
-        return UWGameStartUw2.IsRunning && pOLoader != null && pOLoader.CurrentLevel != null && UWGameSession.Current != null
+        return UWGameRun.IsSecondGame && pOLoader != null && pOLoader.CurrentLevel != null && UWGameSession.Current != null
             && UWGameSession.Current.PlayerFileUw2 != null && UWWorld.Of(pOLoader) != null;
     }
 

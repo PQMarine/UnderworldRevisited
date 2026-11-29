@@ -223,7 +223,7 @@ public sealed class UWRemasterRenderPath : IUWRenderPath
         // logs how long that took).
         mONormalArray = UWTextureCache.GetNormalArray(lOLoader.UWDataImporter, pOSettings.RemasterHeightStrength);
         mOIndexArray = UWTextureCache.GetIndexArray(lOLoader.UWDataImporter);
-        mOMaterialLut = UWTextureCache.GetMaterialLookup();
+        mOMaterialLut = UWTextureCache.GetMaterialLookup(lOLoader.UWDataImporter.GameData.Profile.Game);
 
         pOMaterial.SetTexture(UWShaderIds.NormalArray, mONormalArray);
         pOMaterial.SetTexture(UWShaderIds.IndexArray, mOIndexArray);

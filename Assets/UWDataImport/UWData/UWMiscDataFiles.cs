@@ -72,11 +72,6 @@ namespace UWDataImport.UWData
 
 			public bool IsLoaded { get; private set; }
 
-			public WeaponPalettes(string psDataPath)
-				: this(psDataPath, UWGame.Uw1)
-			{
-			}
-
 			/// <summary>The second game's file is WEAP.CM, 64 bytes of which the game reads the first 32
 			/// (Underworld Exhumed, docs/FORMATS.md "Smaller files"; UW2 plan phase 2 step 1).</summary>
 			public WeaponPalettes(string psDataPath, UWGame peGame)
@@ -217,11 +212,6 @@ namespace UWDataImport.UWData
 		public byte[] RawLights { get; private set; }
 
 		public byte[] RawCharacterGeneration { get; private set; }
-
-		public UWMiscDataFiles(string psDataPath)
-			: this(psDataPath, UWGame.Uw1)
-		{
-		}
 
 		public UWMiscDataFiles(string psDataPath, UWGame peGame)
 		{

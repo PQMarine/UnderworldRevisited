@@ -162,6 +162,9 @@ namespace UWDataImport.UWData
 			// The display.
 			fText(DisplayMode);
 			fChoices(DisplayMode, new[] { "window", "borderless" });
+			fText(VSync);
+			fText(FrameRateLimit, true);
+			fChoices(FrameRateLimit, new[] { "30", "60", "120", "144", "none" });
 
 			// The sound: a volume is greyed while its switch is off.
 			fText(MusicEnabled);

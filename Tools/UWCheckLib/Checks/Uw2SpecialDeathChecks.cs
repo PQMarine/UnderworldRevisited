@@ -249,7 +249,7 @@ namespace UnderworldRevisited.Tools
                 lsDecide, "Jail Final Final Gem Final Final");
 
             // The time in jail: (40 - minute % 20) minutes less 60..149 seconds; pass_time moves the clock and the day clock.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
             string lsSeconds = UWDeathRulesUw2.JailSeconds(0, 0) + " " + UWDeathRulesUw2.JailSeconds(0, 89) + " " + UWDeathRulesUw2.JailSeconds(0x3C00 * 5, 0);
             UWBinary.Write32(lOFile.Record, UWPlayerRecordUw2.GameClockOffset, 0);
             UWDeathRulesUw2.PassTime(lOFile, 2340);
@@ -269,7 +269,7 @@ namespace UnderworldRevisited.Tools
             // The guards calmed: every non-loner of race 0x1C attitude 2 and goal 1, quest 112.
             List<UWNpc> lOGuards = UWScheduleRulesUw2.Select(pOLevel, UWScheduleRulesUw2.ByRace | (UWDeathRulesUw2.GuardRace << 8), pOProps);
             lOGuards.ForEach(g => { new UWCritterRecord(g).Attitude = 0; new UWCritterRecord(g).Goal = 5; });
-            UWPlayerFile lOJail = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOJail = UWPlayerRecordUw2.NewWithoutSave();
             UWDeathRulesUw2.CalmTheGuards(pOLevel, pOProps, lOJail);
             UWNpc lOBritish = UWDeathRulesUw2.FindBritish(pOLevel);
             UWDeathRulesUw2.SendBritishHome(lOBritish);
@@ -282,7 +282,7 @@ namespace UnderworldRevisited.Tools
                 "True 2 1 1 | 40/39 1");
 
             // The pits lost: the listed fighters stand down (attitude 1, no attacker, goal 1).
-            UWPlayerFile lOPits = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOPits = UWPlayerRecordUw2.NewWithoutSave();
             UWCritterRecord lOFighter = new UWCritterRecord(lORat);
             int liRatIndex = pOLevel.Masterlist.IndexOf(lORat);
             lOPits.Record[UWPlayerRecordUw2.PitsByteOffset] |= UWPlayerRecordUw2.PitsBit;
@@ -299,7 +299,7 @@ namespace UnderworldRevisited.Tools
             FakeWorld lOWorld = new FakeWorld();
             UWBlowRouting.Land(lOWorld, UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(3, 0), 7));
             UWBlowRouting.Land(lOWorld, UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(3, 0)));
-            UWPlayerFile lOStruck = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOStruck = UWPlayerRecordUw2.NewWithoutSave();
             UWDeathRulesUw2.SetPlayerLastHit(lOStruck, 7);
 
             Check.Str("the player struck: by creature 7, then by a trap (no attacker); last_hit kept in the player object",

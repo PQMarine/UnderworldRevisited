@@ -359,16 +359,13 @@ public sealed class UWRenderPathHost : MonoBehaviour
             : 4f;
 
         UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
-        UWCharacter lOCharacter = UWScene.Character;
-
         // The hallucination's globals are set only when its effect changes - once at the start as
         // well, or a scene loaded after one with an effect would keep showing it.
         // The second game's from its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter's is always 0).
-        int liHallucination = UWGameStartUw2.IsRunning
-            ? (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null ? UWVitalsUw2.Current.Vitals.Hallucination : 0)
-            : lOCharacter != null ? lOCharacter.Vitals.Hallucination : 0;
+        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
+        int liHallucination = lOVitals != null ? lOVitals.Hallucination : 0;
 
-        mOCommon.FollowHallucination(liHallucination, lOData, UWGameStartUw2.IsRunning);
+        mOCommon.FollowHallucination(liHallucination, lOData, UWGameRun.IsSecondGameWorld);
 
         UWShadePalette.ApplyGlobals(mOCommon.ShownColours,
             mOCommon.ShadeTable, mOCommon.RotationTable, liLightLevel,

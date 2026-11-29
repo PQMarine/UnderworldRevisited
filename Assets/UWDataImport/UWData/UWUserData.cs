@@ -391,6 +391,12 @@ namespace UWDataImport.UWData
 
 		public int ResolutionHeight;
 
+		/// <summary>Vertical sync: as many pictures as the monitor shows (UWFrameRateRules); on, as it always was.</summary>
+		public bool VSync = true;
+
+		/// <summary>Pictures a second without vertical sync, 0 = no limit (UWFrameRateRules.Limits).</summary>
+		public int FrameRateLimit = UWFrameRateRules.DefaultLimit;
+
 		/// <summary>The head bob while walking and the weapon's jitter with it - see UWHeadBobRules:
 		/// 0 off, 1 the original's steps, 2 smoothed (per user, 2026-09-23, first a plain on/off
 		/// switch). Original by default; off for players who get sick from it.</summary>

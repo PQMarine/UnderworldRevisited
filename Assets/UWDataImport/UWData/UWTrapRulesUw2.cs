@@ -188,7 +188,7 @@ namespace UWDataImport.UWData
 
 			// Used up (delete_trap on the target square) - not after a level change, whose tiles are another level's.
 			if ((pOTrigger.Flags & RepeatableFlag) == 0 && pOTrigger.Quantity > 0 && UWTrapRules.LevelIndexOf(pIHost) == liLevelBefore)
-				UWTrapChainRemoval.AfterOneShotTrigger(pOTrigger, lOTrap, pIHost.World.Level, true);
+				UWTrapChainRemoval.AfterOneShotTrigger(pOTrigger, lOTrap, pIHost.World.Level, UWGameProfiles.Uw2.Traps);
 
 			return lbRan;
 		}
@@ -1107,7 +1107,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// TRAP_DELETE_OBJECT (TRIGGER.C:649): the object the trap links to, on square (quality, owner). A trap or a
-		/// trigger goes as trap_obj_del has it (UWTrapChainRemoval.DeleteTrapObjectSecondGame: a trigger counts its
+		/// trigger goes as trap_obj_del has it (UWTrapChainRemoval.DeleteTrapObject: a trigger counts its
 		/// trap's triggers down, the last takes the trap along); anything else leaves the world with what it holds.
 		/// </summary>
 		private static bool fFireDeleteObject(UWObject pOTrap, IUWTrapHost pIHost)
@@ -1122,7 +1122,7 @@ namespace UWDataImport.UWData
 
 			if (UWObjectIds.Major(lOVictim.ID) == UWObjectMechanics.TrapMajorClass)
 			{
-				UWTrapChainRemoval.DeleteTrapObjectSecondGame(lOVictim, lOLevel.GetTile(pOTrap.Quality, pOTrap.Owner), lOLevel);
+				UWTrapChainRemoval.DeleteTrapObject(lOVictim, lOLevel.GetTile(pOTrap.Quality, pOTrap.Owner), lOLevel, UWGameProfiles.Uw2.Traps);
 
 				return true;
 			}
@@ -1343,7 +1343,7 @@ namespace UWDataImport.UWData
 					+ UWText.General(lOData, UWObjectSpellRulesUw2.DisarmedString));
 
 				if (lOTrap != null)
-					UWTrapChainRemoval.AfterOneShotTrigger(lOTrigger, lOTrap, lOLevel, true);
+					UWTrapChainRemoval.AfterOneShotTrigger(lOTrigger, lOTrap, lOLevel, UWGameProfiles.Uw2.Traps);
 
 				return leResult;
 			}
@@ -1998,7 +1998,7 @@ namespace UWDataImport.UWData
 				UWObject lOHeld = lIWorld.Player.Inventory != null ? lIWorld.Player.Inventory.CursorItem : null;
 
 				liWeight += fMass(UWObjectMechanics.AdventurerObjectId, lOCommon) + (lOFile != null ? UWPlayerRecordUw2.Weight(lOFile) : 0)
-					+ (lOHeld != null ? ItemWeight(lOHeld, lOCommon, lOMaster) : 0);
+					+ (lOHeld != null ? UWInventoryWeight.GetItemTenthStones(lOHeld, lOCommon, lOMaster) : 0);
 			}
 
 			return liWeight;
@@ -2035,27 +2035,8 @@ namespace UWDataImport.UWData
 			return liWeight;
 		}
 
-		/// <summary>ItemWeight (uw2 inv/INVDATA.C:450): a stack's mass times its count, else the mass and what it holds.</summary>
-		public static int ItemWeight(UWObject pOObject, UWCommonObjectProperties pOCommon, List<UWObject> pOMaster)
-		{
-			if (pOObject.HasQuantity)
-				return fMass(pOObject.ID, pOCommon) * ((pOObject.Quantity & UWObjectRecordCodec.SpecialLinkBit) == 0 ? pOObject.Quantity : 1);
-
-			int liWeight = fMass(pOObject.ID, pOCommon);
-			IEnumerable<UWObject> lOHeld = pOObject.Contents != null ? (IEnumerable<UWObject>)pOObject.Contents
-				: pOMaster != null && pOObject.Quantity > 0 ? UWObjectChain.Walk(pOObject, pOMaster, pOMaster.Count) : null;
-
-			if (lOHeld != null)
-			{
-				foreach (UWObject lOAt in lOHeld)
-				{
-					if (lOAt != null)
-						liWeight += ItemWeight(lOAt, pOCommon, pOMaster);
-				}
-			}
-
-			return liWeight;
-		}
+		// ItemWeight is the inventory's (UWInventoryWeight.GetItemTenthStones with the level's list) since cleanup plan 2
+		// phase B step 11 (cluster 11).
 
 		/// <summary>
 		/// A mover's change, as the original's physics reports it (change_GrSq, set_phys_data, hgt_change): from one square

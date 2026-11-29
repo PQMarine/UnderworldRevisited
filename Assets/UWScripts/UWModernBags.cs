@@ -508,6 +508,19 @@ public class UWModernBags : MonoBehaviour, IUWModernClosable
     /// <summary>Whether the bags' use mode waits for its target (UWModernBagDrag).</summary>
     public bool IsUsing => Drag.IsUsing;
 
+    /// <summary>Whether the bags draw the pointer's thing this frame (LateUpdate, UWModernBagDrag.LayoutPointerItem): shown,
+    /// not hidden with the interface, taking clicks, a mouse there and a thing on the pointer or in the use mode. Asked
+    /// when a game sets its pointer earlier in the same frame, so that it does not put the thing on it as well.</summary>
+    public bool DrawsPointerThing(UWInventoryModel pOInventory)
+    {
+        return fIsShown() && !UWInterfaceHide.IsHidden && IsActive && UWPointer.HasMouse
+            && ((pOInventory != null && pOInventory.CursorItem != null) || Drag.IsUsing);
+    }
+
+    /// <summary>The use mode or its click this frame (UWModernBagDrag.TookClickThisFrame): the world's pointer input
+    /// leaves both alone.</summary>
+    public bool IsUsingOrTookClick => Drag.IsUsing || Drag.TookClickThisFrame;
+
     /// <summary>The use mode (UWModernBagDrag.BeginUse): the anvil from the world, a carried thing
     /// applied to something else (UWCarriedItemUse).</summary>
     public void BeginUse(UWObject pOItem, bool pbFromWorld)

@@ -120,6 +120,14 @@ namespace UWDataImport.UWData
 			fAdd("setting.DisplayMode", "Mode");
 			fAdd("setting.DisplayMode.choice.window", "Window");
 			fAdd("setting.DisplayMode.choice.borderless", "Borderless fullscreen");
+			fAdd("setting.VSync", "Vertical sync");
+			fAdd("setting.FrameRateLimit", "Frame limit");
+			fAdd("setting.FrameRateLimit.hint", "Only without vertical sync: at most so many pictures a second. With vertical sync the game draws as many as the monitor shows, without tearing.");
+			fAdd("setting.FrameRateLimit.choice.30", "30");
+			fAdd("setting.FrameRateLimit.choice.60", "60");
+			fAdd("setting.FrameRateLimit.choice.120", "120");
+			fAdd("setting.FrameRateLimit.choice.144", "144");
+			fAdd("setting.FrameRateLimit.choice.none", "None");
 
 			// The sound.
 			fAdd("setting.MusicEnabled", "Music");

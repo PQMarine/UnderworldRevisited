@@ -53,7 +53,7 @@ namespace UnderworldRevisited.Tools
         /// <summary>The session's four services, read anew after ResetCritterServices.</summary>
         private static void fCheckSessionServices()
         {
-            UWGameSession lOSession = new UWGameSession(null, 5);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 5);
             ICritterServices lIServices = lOSession;
 
             fExpectBool("session: the services are the session's own",
@@ -76,7 +76,7 @@ namespace UnderworldRevisited.Tools
         private static void fCheckBrainOnSession()
         {
             UWGameSession lOBefore = UWGameSession.Current;
-            UWGameSession lOSession = new UWGameSession(null, 9);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 9);
             ScriptedRolls lOScript = new ScriptedRolls();
             FakeCritterHost lOHost = new FakeCritterHost();
 

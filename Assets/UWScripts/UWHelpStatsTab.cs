@@ -35,7 +35,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     {
         mOFlow = pOFlow;
 
-        bool lbSecondGame = UWGameStartUw2.IsRunning;
+        bool lbSecondGame = UWGameRun.IsSecondGameWorld;
         UWPlayerVitals lOVitals = fVitals();
         DataImport lOData = fData();
 
@@ -51,7 +51,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
 
         // What the panel shows, readable (UWCharacterSheet: title case, "a / b"; cleanup 5.9,
         // 2026-10-20).
-        UWCharacterSheet lOSheet = mOSheet.Bind(lOData.Strings, lOPlayer, lOVitals);
+        UWCharacterSheet lOSheet = mOSheet.Bind(lOData.Strings, lOPlayer, lOVitals, lOData.GameData.Profile.Game);
 
         mOFlow.Line(lOSheet.Name, UWHelpLookEnum.Heading);
         mOFlow.Line(lOSheet.LevelWithClass, UWHelpLookEnum.Text);
@@ -149,24 +149,19 @@ public sealed class UWHelpStatsTab : UWHelpTab
     private void fSkillPointRows(UWPlayerVitals pOVitals)
     {
         fStatRow(UWText.T("help.stats.skill_points"), pOVitals.SkillPoints.ToString());
-        mOFlow.Line(UWText.F(UWGameStartUw2.IsRunning ? "help.stats.skill_points_note_uw2" : "help.stats.skill_points_note",
+        mOFlow.Line(UWText.F(UWGameRun.IsSecondGameWorld ? "help.stats.skill_points_note_uw2" : "help.stats.skill_points_note",
             UWRules.Current.Experience.PerSkillPoint / 10), UWHelpLookEnum.Dim);
     }
 
     /// <summary>The live numbers of the game in force, null before they run.</summary>
     private static UWPlayerVitals fVitals()
     {
-        if (UWGameStartUw2.IsRunning)
-            return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
-
-        UWCharacter lOCharacter = UWScene.Character;
-
-        return lOCharacter != null ? lOCharacter.Vitals : null;
+        return UWPlayerAvatar.CurrentVitals;
     }
 
     private static UWInventoryModel fInventory()
     {
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
             return UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
 
         UWGameUI lOUi = UWScene.GameUi;
@@ -182,7 +177,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     /// <summary>The name, the class and the load's limit; the second game's come from its record, once for a save.</summary>
     private UWPlayerData fPlayer(DataImport pOData)
     {
-        if (!UWGameStartUw2.IsRunning)
+        if (!UWGameRun.IsSecondGameWorld)
             return pOData.InitialPlayer;
 
         UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;

@@ -32,22 +32,6 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     /// <summary>The name is typed: Escape and the letter keys are the name's (UWBack, UWLetterGrid).</summary>
     public static bool IsTypingName { get; private set; }
 
-    /// <summary>"Yes" started the session: the main menu stays away while the scene starts again.</summary>
-    public static bool IsStartingGame { get; private set; }
-
-    /// <summary>The character "Yes" kept, across the scene's start (part B): the session takes it once
-    /// (UWLevelLoader, UWSaveCodec.StartNewCharacterUw2).</summary>
-    private static UWPlayerData.NewCharacter msPendingCharacter;
-
-    public static UWPlayerData.NewCharacter TakePendingCharacter()
-    {
-        UWPlayerData.NewCharacter lOCharacter = msPendingCharacter;
-
-        msPendingCharacter = null;
-
-        return lOCharacter;
-    }
-
     public bool IsOpen { get; private set; }
 
     /// <summary>How long the book shows the name and "awakens . . ." before the session loads - the original
@@ -149,7 +133,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         fEnsureCanvas();
 
-        IsStartingGame = false;
+        UWGameStart.CreationOpened();
         mfAwakensTime = -1f;
 
         // The first game's deviation (per user, 2026-10-01): the bonus points dealt by hand when chosen.
@@ -392,12 +376,11 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             mOGeneration.Name, mOGeneration.SexName, mOGeneration.ClassName,
             mOGeneration.Strength, mOGeneration.Dexterity, mOGeneration.Intelligence, mOGeneration.MaxVitality, mOGeneration.MaxMana));
 
-        IsStartingGame = true;
-        msPendingCharacter = mOGeneration.Result();
+        UWPlayerData.NewCharacter lOCharacter = mOGeneration.Result();
         mfAwakensTime = -1f;
 
         Hide();
-        UWGameStartUw2.Request();
+        UWGameStart.StartNewCharacter(lOCharacter);
     }
 
     // ------------------------------------------------- The name

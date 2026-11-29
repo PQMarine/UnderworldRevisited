@@ -188,7 +188,7 @@ public sealed class UWPlayerAvatar : IUWPlayerAvatar
         get
         {
             // The second game's lives on its game screen (UWGameScreenUw2).
-            if (UWGameStartUw2.IsRunning && UWGameScreenUw2.Current != null)
+            if (UWGameRun.IsSecondGameWorld && UWGameScreenUw2.Current != null)
                 return UWGameScreenUw2.Current.Inventory;
 
             UWInventory lOInventory = UWScene.Inventory;
@@ -197,12 +197,20 @@ public sealed class UWPlayerAvatar : IUWPlayerAvatar
         }
     }
 
-    public UWPlayerVitals Vitals
+    public UWPlayerVitals Vitals => CurrentVitals;
+
+    /// <summary>
+    /// THE PLAYER'S LIVE NUMBERS IN THE GAME IN FORCE, the one choice between the games (cleanup plan 2 phase B step 11,
+    /// cluster 14: which player object): the second game's session vitals (UWVitalsUw2), else the first game's
+    /// character, null before they run. For the Unity side that has no world at hand - the creatures' speed test, the
+    /// help's numbers, the hallucination's palette, the exploration experience and the swim skill.
+    /// </summary>
+    public static UWPlayerVitals CurrentVitals
     {
         get
         {
             // The first game's component stands in the second game's scene too, with vitals nothing runs.
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGameWorld)
                 return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
 
             UWCharacter lOCharacter = UWScene.Character;
@@ -217,7 +225,7 @@ public sealed class UWPlayerAvatar : IUWPlayerAvatar
     {
         get
         {
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGameWorld)
                 return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.DamageTypeProof : 0;
 
             UWCharacter lOCharacter = UWScene.Character;
@@ -257,7 +265,7 @@ public sealed class UWPlayerAvatar : IUWPlayerAvatar
     public void LeaveCombatMode()
     {
         // The second game's fight command (G0 of the 2026-11-06 sweep).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             UWGameScreenUw2.LeaveFight();
 

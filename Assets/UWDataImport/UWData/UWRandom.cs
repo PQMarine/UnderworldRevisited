@@ -33,6 +33,25 @@ namespace UWDataImport.UWData
 	/// original makes, in its order. Where the original SEEDS its generator with a fixed value
 	/// and rolls a known sequence from it (the barter), UWOriginalRandom gives the same numbers.
 	/// </summary>
+	/// <summary>
+	/// THE DRAWING'S RANDOM NUMBERS (cleanup plan 2, section 2 item 2, 2026-11-28): what only changes a picture - the
+	/// weapon's jitter, the swim view, the second blood splat, the talisman flames - draws here, from the session's
+	/// PresentationRandom, never from the rules' UWRandom. So the rules' sequence no longer depends on how often a frame
+	/// rolled a picture.
+	/// </summary>
+	public static class UWPresentationRandom
+	{
+		public static int Next(int piMaxExclusive)
+		{
+			return UWGameSession.Current.PresentationRandom.Next(piMaxExclusive);
+		}
+
+		public static int Next(int piMin, int piMaxExclusive)
+		{
+			return UWGameSession.Current.PresentationRandom.Next(piMin, piMaxExclusive);
+		}
+	}
+
 	public static class UWRandom
 	{
 		/// <summary>The source the rules draw from: the current session's scripted source, or its

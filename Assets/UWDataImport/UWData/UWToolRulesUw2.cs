@@ -362,7 +362,7 @@ namespace UWDataImport.UWData
 			if (pOFountain == null || pOFountain.Quality == 0)
 				return FountainDryString;
 
-			if (!UWEnchantSpellRulesUw2.TryDecode(pOFountain, pORecords, out UWObject _, out piMajor, out piEffect, out bool _))
+			if (!UWObjectMechanics.TryDecodeSpell(pOFountain, pORecords, false, out UWObject _, out piMajor, out piEffect, out bool _))
 				return FountainRefreshString;
 
 			pbSpell = true;

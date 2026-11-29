@@ -49,6 +49,17 @@ internal sealed class UWModernBagDrag
 
     internal bool IsUsing => mOUseItem != null;
 
+    /// <summary>The frame whose left click the use mode took (ApplyUse); -1 for none.</summary>
+    private int miUseClickFrame = -1;
+
+    /// <summary>
+    /// THE USE MODE'S CLICK IS ITS OWN (per user, 2026-11-29: in UW2 the lockpick's click on a door opened the door's menu
+    /// too, in UW1 not): ApplyUse ends the mode on the press, and a world's pointer input that runs later in the same frame
+    /// (Unity sets no order between it and the bags) found the mode over and took the press for a click on the world, its
+    /// release opening the menu. Both games' world inputs leave this frame's press alone.
+    /// </summary>
+    internal bool TookClickThisFrame => miUseClickFrame == Time.frameCount;
+
     /// <summary>The anvil's use mode freed the pointer and opened the bags itself: both go back
     /// when it ends.</summary>
     private bool mbUseFreedPointer;
@@ -395,7 +406,11 @@ internal sealed class UWModernBagDrag
     /// From the world (the anvil) the bags open and the pointer frees, as its target is a carried
     /// thing - the one exception to the pointer being the right button's (per user, 2026-10-04:
     /// with the pointer locked the anvil did nothing, and the right button to free it cancelled);
-    /// both go back when the mode ends.</summary>
+    /// both go back when the mode ends.
+    /// E ON A THING IN THE SHUT BACKPACK (per user, 2026-11-28, right after loading): the mode needs the bags active -
+    /// shut, their Update ended it the same moment and the pointer showed no thing, only the question stood in the log
+    /// (a click worked, as it opens them first, ClickShutBackpack). So they open for the mode as for the anvil and shut
+    /// again when it ends.</summary>
     internal void BeginUse(UWObject pOItem, bool pbFromWorld)
     {
         if (pOItem == null)
@@ -404,7 +419,7 @@ internal sealed class UWModernBagDrag
         mbUseOpenedBags = false;
         mbUseFreedPointer = false;
 
-        if (pbFromWorld && !mOBags.IsOpen)
+        if ((pbFromWorld && !mOBags.IsOpen) || (!pbFromWorld && !mOBags.IsActive))
         {
             mOBags.Open();
             mbUseOpenedBags = true;
@@ -451,6 +466,7 @@ internal sealed class UWModernBagDrag
     internal void ApplyUse(Vector2 pOPointer, UWInventoryModel pOInventory)
     {
         UWObject lOUse = mOUseItem;
+        miUseClickFrame = Time.frameCount;
         IUWModernInventory lOGame = UWModernUi.Session != null ? UWModernUi.Session.Inventory : null;
         bool lbCanUse = lOGame != null && lOGame.CanUse;
         UWObject lOTarget = null;

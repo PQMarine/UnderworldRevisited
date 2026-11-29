@@ -78,15 +78,15 @@ namespace UnderworldRevisited.Tools
 
             lOBag.SetContents(new List<UWObject> { lOStone });
             lOSteps.Add(fStones());
-            UWMoonstoneRules.OnTakenFromWorldSecondGame(lOStones, lOStone, 3);
+            UWMoonstoneRulesUw2.OnTakenFromWorld(lOStones, lOStone, 3);
             lOSteps.Add(fStones());
-            UWMoonstoneRules.OnPutIntoWorldSecondGame(lOStones, lOStone, 7);
+            UWMoonstoneRulesUw2.OnPutIntoWorld(lOStones, lOStone, 7);
             lOSteps.Add(fStones());
-            UWMoonstoneRules.OnTakenFromWorldSecondGame(lOStones, lOStone, 0x2D);
+            UWMoonstoneRulesUw2.OnTakenFromWorld(lOStones, lOStone, 0x2D);
             lOSteps.Add(fStones());
-            UWMoonstoneRules.OnPutIntoWorldSecondGame(lOStones, lOBag, 9);
+            UWMoonstoneRulesUw2.OnPutIntoWorld(lOStones, lOBag, 9);
             lOSteps.Add(fStones());
-            UWMoonstoneRules.OnPutIntoWorldSecondGame(lOStones, new UWObject(0x80), 11);
+            UWMoonstoneRulesUw2.OnPutIntoWorld(lOStones, new UWObject(0x80), 11);
             lOSteps.Add(fStones());
             Check.Str("moonstones: two places, taken clears this level's, put down takes the first free, a bag holding one counts",
                 string.Join(" ", lOSteps), "3/45 0/45 7/45 7/0 7/9 7/9");

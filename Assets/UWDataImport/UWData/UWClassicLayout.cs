@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using UWDataImport.Presentation;
 
 namespace UWDataImport.UWData
 {
@@ -27,8 +29,12 @@ namespace UWDataImport.UWData
 	/// UWMainFrame's (cleanup 9.10); here are the places other code needs too. The paperdoll's body
 	/// and armour places and the equipment icon slots are UWPaperdollLayout's (cleanup 5.1); the
 	/// Paperdoll area points at it.
+	///
+	/// THE TABLE IS ALSO THE FIRST GAME'S VARIANT (cleanup plan 2 phase B step 9, 2026-11-29): one instance (Instance),
+	/// IUWClassicLayout at its end, which hands out the game's pieces and its own pictures; the second game's table
+	/// (UWClassicLayoutUw2) is the other. Its areas stay constants as before.
 	/// </summary>
-	public static class UWClassicLayout
+	public sealed class UWClassicLayout : IUWClassicLayout
 	{
 		// ------------------------------------------------- Source tags
 
@@ -1073,6 +1079,95 @@ namespace UWDataImport.UWData
 
 			[Estimated("reference: PaletteIndexSaveGameUnSelected")]
 			public const int UnselectedColourIndex = 0xAA;
+		}
+		// ------------------------------------------------- The table as the first game's variant (IUWClassicLayout)
+
+		/// <summary>The first game's classic screen as its variant (cleanup plan 2 phase B step 9, 2026-11-29): its pieces,
+		/// its frame's measures and its own pictures, which the builders asked for with a game test until then.</summary>
+		public static readonly IUWClassicLayout Instance = new UWClassicLayout();
+
+		private UWClassicLayout()
+		{
+		}
+
+		UWGame IUWClassicLayout.Game => UWGame.Uw1;
+
+		UWPaperdollGeometry IUWClassicLayout.Paperdoll => UWPaperdollGeometry.Uw1;
+
+		UWCompassGeometry IUWClassicLayout.Compass => UWCompassGeometry.Uw1;
+
+		UWStatsPageGeometry IUWClassicLayout.StatsPage => UWStatsPageGeometry.Uw1;
+
+		UWRuneTabletGeometry IUWClassicLayout.RuneTablet => UWRuneTabletGeometry.Uw1;
+
+		UWClassicWideGeometry IUWClassicLayout.ClassicWide => UWClassicWideGeometry.Uw1;
+
+		UWConversationLook IUWClassicLayout.Conversation => UWConversationLook.Uw1;
+
+		bool IUWClassicLayout.FrameIsWholeScreen => false;
+
+		UWLeatherBuilder.Frame IUWClassicLayout.LeatherFrame => UWLeatherBuilder.Uw1Frame;
+
+		UWMaskText IUWClassicLayout.GargoyleHead => UWHudMasks.GargoyleHead;
+
+		UWRectInt IUWClassicLayout.RuneHollow => UWFrameCutBuilder.RuneHollowUw1;
+
+		void IUWClassicLayout.RuneHollowRunes(out int piX, out int piY, out int piPitch)
+		{
+			piX = UWFrameCutBuilder.RuneHollowRuneX;
+			piY = UWFrameCutBuilder.RuneHollowRuneY;
+			piPitch = UWFrameCutBuilder.RuneHollowPitch;
+		}
+
+		UWPicture IUWClassicLayout.BuildCompassDisc(UWTextures pOTextures, bool pbOutline)
+		{
+			return UWCompassDiscBuilder.BuildUw1(pOTextures, pbOutline);
+		}
+
+		UWPicture IUWClassicLayout.BuildScrollPaper(UWTextures pOTextures, UWPicture pOWideFrame, int piExtra, int piEdgeFrame, int piWiden)
+		{
+			return UWScrollPaperBuilder.BuildFromFrame(pOTextures, pOWideFrame, piExtra, piEdgeFrame, piWiden);
+		}
+
+		UWPicture IUWClassicLayout.BuildStoneShelf(UWTextures pOTextures, int piWidth)
+		{
+			return UWStoneShelfBuilder.Compose(UWMainFrame.Picture(pOTextures), piWidth);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollPage(UWTextures pOTextures)
+		{
+			return UWPaperdollBuilder.ComposePage(UWMainFrame.Picture(pOTextures));
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollMarks(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWPaperdollBuilder.ComposeMarks(UWMainFrame.Picture(pOTextures), pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildPaperdollFigure(UWTextures pOTextures, int piBody, UWPicture pOBody, IList<UWPicture> pOArmour,
+			IList<(int X, int Y)> pOAt, out int piOriginX, out int piOriginY)
+		{
+			return UWPaperdollBuilder.BuildFigureUw1(pOTextures, piBody, pOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotCircle(UWTextures pOTextures)
+		{
+			return UWSlotBuilder.ComposeCircle(UWMainFrame.Picture(pOTextures));
+		}
+
+		UWPicture IUWClassicLayout.BuildSlotRing(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return UWSlotBuilder.ComposeRing(UWMainFrame.Picture(pOTextures), pOCarve);
+		}
+
+		UWPicture IUWClassicLayout.BuildConversationHeader(UWTextures pOTextures)
+		{
+			return UWConversationArtBuilder.BuildHeader(pOTextures);
+		}
+
+		UWPicture IUWClassicLayout.BuildConversationParchment(UWTextures pOTextures, int piRows, bool pbKnobRollers, int piWidth)
+		{
+			return UWConversationArtBuilder.BuildParchment(pOTextures, piRows, pbKnobRollers);
 		}
 	}
 }

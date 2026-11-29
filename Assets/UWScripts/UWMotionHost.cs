@@ -805,19 +805,16 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
 
         UWObject lOTrigger = StaticObjectAt(piOtherIndex);
 
-        // THE SECOND GAME (do_objhit, uw2 OBJPHYS.C:179): every trigger class (0x1A0-0x1BF) is handed UseTrigger with
-        // mode 0, so the hidden move trigger 0x1B0 too, and its own setter test decides (a thing needs id bit 9).
-        bool lbSecondGame = UWGameStartUw2.IsRunning;
+        // Which things are move triggers and who may set them off is the game's (IUWTrapVariant: the second game hands
+        // every trigger class mode 0, do_objhit OBJPHYS.C:179; phase B step 7, 2026-11-28).
+        IUWTrapVariant lITraps = UWGameSession.Current.Game.Traps;
 
-        if (lOTrigger == null || (lbSecondGame
-                ? !UWTrapRulesUw2.IsTrigger(lOTrigger.ID) || UWTrapRulesUw2.ModeOf(lOTrigger.ID) != UWTrapRulesUw2.MoveMode
-                : lOTrigger.ID != UWObjectMechanics.MoveTriggerId))
+        if (lOTrigger == null || !lITraps.IsMoveTrigger(lOTrigger.ID))
             return 2;
 
         if (piMoverIndex == 1)
         {
-            if ((lbSecondGame ? UWTrapRulesUw2.MaySetOff(lOTrigger, UWTrapRules.Setter.Player) : UWTrapRules.MaySetOff(lOTrigger, UWTrapRules.Setter.Player))
-                && !mOPendingPlayerTriggers.Contains(lOTrigger))
+            if (lITraps.MaySetOff(lOTrigger, UWTrapRules.Setter.Player) && !mOPendingPlayerTriggers.Contains(lOTrigger))
                 mOPendingPlayerTriggers.Add(lOTrigger);
 
             return 2;
@@ -826,7 +823,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
         bool lbCreature = fCritter(piMoverIndex) != null;
         UWTrapRules.Setter leSetter = lbCreature ? UWTrapRules.Setter.Creature : UWTrapRules.Setter.Thing;
 
-        if (!(lbSecondGame ? UWTrapRulesUw2.MaySetOff(lOTrigger, leSetter) : UWTrapRules.MaySetOff(lOTrigger, leSetter)))
+        if (!lITraps.MaySetOff(lOTrigger, leSetter))
             return 2;
 
         foreach (PendingTrigger lOPending in mOPendingOtherTriggers)
@@ -866,7 +863,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
     /// </summary>
     private void fQueueRune(int piOtherIndex, int piMoverIndex)
     {
-        if (!UWGameStartUw2.IsRunning || !IsStaticIndex(piOtherIndex))
+        if (!UWGameRun.IsSecondGameWorld || !IsStaticIndex(piOtherIndex))
             return;
 
         UWObject lORune = StaticObjectAt(piOtherIndex);
@@ -925,7 +922,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
     {
         fFireRunes();
 
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fFollowPlatesUw2();
             fTickTimersUw2();
@@ -958,7 +955,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
             mOOtherTriggerPacer.MarkFired(lOAt.Trigger, lOAt.Mover, llNow);
 
             // The second game's chain on its own rules (G3 part H1).
-            if (UWGameStartUw2.IsRunning)
+            if (UWGameRun.IsSecondGameWorld)
             {
                 UWTriggerSystem.TryFireMoveTriggerUw2(lOAt.Trigger, mOLoader, lOCritter, lOAt.IsCreature ? 0 : lOAt.Mover);
 
@@ -1102,46 +1099,16 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
 
     /// <summary>The move triggers the player's motion met since the last call (TriggerMove),
     /// each fired once - unless it fired in the same clock unit (UWTriggerPacer). A level change
-    /// by one of them drops the rest.</summary>
-    /// <summary>The session's move triggers on the second game's rules (UWTrapRulesUw2, G3 part H1, 2026-11-13; teleports
-    /// alone until then), as the pacer allows. A teleport is carried out after the blink, so the rest of the batch runs
-    /// on this level, as the original's chain does before its main loop moves the player.</summary>
-    private void fFireWalkTriggers()
-    {
-        UWObject[] lOTriggers = mOPendingPlayerTriggers.ToArray();
-        UWLevel lOLevel = mOLoader.CurrentLevel;
-        long llNow = UWGameSession.Current.Schedule.Now;
-
-        mOPendingPlayerTriggers.Clear();
-        mOPlayerTriggerPacer.BeginBatch();
-
-        foreach (UWObject lOTrigger in lOTriggers)
-        {
-            if (mOLoader.CurrentLevel != lOLevel)
-                break;
-
-            if (!mOPlayerTriggerPacer.IsReady(lOTrigger, PlayerMover, llNow) || !fStillListed(lOTrigger))
-                continue;
-
-            mOPlayerTriggerPacer.MarkFired(lOTrigger, PlayerMover, llNow);
-            UWTriggerSystem.TryFireMoveTriggerUw2(lOTrigger, mOLoader, null, 0);
-        }
-    }
-
+    /// by one of them drops the rest. One batch for both games since cleanup plan 2 phase B step 11 (cluster 15); only
+    /// the firing is each game's - the second game's on its own rules (UWTrapRulesUw2, G3 part H1, 2026-11-13; its
+    /// teleports alone since phase 2 step 5), whose teleport is carried out after the blink, so the rest of the batch
+    /// runs on this level, as the original's chain does before its main loop moves the player.</summary>
     public void FirePendingPlayerTriggers()
     {
         if (mOPendingPlayerTriggers.Count == 0 || mOLoader == null)
             return;
 
-        // The second game's session runs its move triggers on its own rules (G3 part H1; its teleports alone since phase 2
-        // step 5).
-        if (UWGameStartUw2.IsRunning)
-        {
-            fFireWalkTriggers();
-
-            return;
-        }
-
+        bool lbSecondGame = UWGameRun.IsSecondGameWorld;
         UWObject[] lOTriggers = mOPendingPlayerTriggers.ToArray();
         UWLevel lOLevel = mOLoader.CurrentLevel;
         Interaction lOInteraction = UWScene.Interaction;
@@ -1162,7 +1129,11 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
                 continue;
 
             mOPlayerTriggerPacer.MarkFired(lOTrigger, PlayerMover, llNow);
-            UWTriggerSystem.TryFireMoveTrigger(lOTrigger, mOLoader, lOInteraction);
+
+            if (lbSecondGame)
+                UWTriggerSystem.TryFireMoveTriggerUw2(lOTrigger, mOLoader, null, 0);
+            else
+                UWTriggerSystem.TryFireMoveTrigger(lOTrigger, mOLoader, lOInteraction);
         }
     }
 
@@ -1323,7 +1294,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
     private static bool fIsOwnSatellite(UWProjectileFlight pOFlight, int piOtherIndex)
     {
         if (pOFlight == null || pOFlight.Record == null || pOFlight.Record.ItemId != UWSatelliteRulesUw2.ItemId
-            || !UWGameStartUw2.IsRunning || pOFlight.Record.Owner != piOtherIndex)
+            || !UWGameRun.IsSecondGameWorld || pOFlight.Record.Owner != piOtherIndex)
             return false;
 
         pOFlight.Record.CollidedWithMobile = false;
@@ -1454,9 +1425,12 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
         // mob_to_static's Obj_Add: at the head of the tile's list (2026-10-18).
         mOLoader.PlaceRestingObject(lOObject, pORecord.TileX, pORecord.TileY, UWWorldEdit.Arrival.Landed);
 
-        // The second game: a thing coming to rest on a square is an arrival there (set_phys_data's enter, then the plates).
-        if (UWGameStartUw2.IsRunning)
-            UWTriggerSystem.CheckPlatesUw2(pORecord.TileX, pORecord.TileY, pORecord.ZPos, UWTrapRulesUw2.EnterMode, mOLoader, UWTrapRules.Setter.Thing);
+        // The second game: a thing coming to rest on a square is an arrival there (set_phys_data's enter, then the plates;
+        // IUWTrapVariant.RestingThingPlateMode, none in the first game).
+        int liPlateMode = UWGameSession.Current.Game.Traps.RestingThingPlateMode;
+
+        if (liPlateMode >= 0)
+            UWTriggerSystem.CheckPlatesUw2(pORecord.TileX, pORecord.TileY, pORecord.ZPos, liPlateMode, mOLoader, UWTrapRules.Setter.Thing);
     }
 
     public UWLevelLoader Loader => mOLoader;

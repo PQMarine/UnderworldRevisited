@@ -94,7 +94,7 @@ public sealed class UWHudMap
         fSetMapModal(true);
 
         // With the map "Maps & Legends" plays (reference: map.cs).
-        UWAudioService.ChangeTheme(UWMusicSelector.MapsAndLegendsTheme);
+        UWAudioService.MusicUw1?.Request(UWMusicSelector.MapsAndLegendsTheme);
 
         // NO LEVEL LINE IN THE SCROLL (per user on the original, 2026-09-29; read the same day:
         // UseReadable_seg040_352B_19A8 -> ShowMapAndOtherFullScreenUIs_ovr109_2FF ->
@@ -117,7 +117,7 @@ public sealed class UWHudMap
 
         // Back to the level - or to Armed if the weapon is drawn (reference:
         // uimanager_map).
-        UWAudioService.ResumeAfterInterruption(mOUi.mOInteraction != null && mOUi.mOInteraction.IsCombatModeActive);
+        UWAudioService.MusicUw1?.ResumeAfterInterruption(mOUi.mOInteraction != null && mOUi.mOInteraction.IsCombatModeActive);
 
         // The note being written is kept, the eraser put down.
         if (mONotes.Close())

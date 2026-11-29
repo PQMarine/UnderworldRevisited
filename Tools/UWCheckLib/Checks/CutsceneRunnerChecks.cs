@@ -60,7 +60,7 @@ namespace UnderworldRevisited.Tools
 
                 File.WriteAllBytes(lsFile, lyBytes);
 
-                return new UWCutsceneScript(lsFile);
+                return new UWCutsceneScript(lsFile, UWGame.Uw1);
             }
             finally
             {
@@ -353,8 +353,8 @@ namespace UnderworldRevisited.Tools
                 liSpoken++;
 
                 string lsGame = UWText.Block(lOStrings, UWCutsceneRunner.GetSpeechBlock(lOChange.Cutscene), lOChange.Index + 1, string.Empty).Trim();
-                string lsRaw = UWCutsceneSpoken.Subtitle(lOChange.Cutscene, lOChange.Index, lsGame);
-                string lsClean = UWCutsceneSpoken.Subtitle(lOChange.Cutscene, lOChange.Index, UWTextLayout.CleanText(lsGame));
+                string lsRaw = UWCutsceneSpoken.Subtitle(UWGame.Uw1, lOChange.Cutscene, lOChange.Index, lsGame);
+                string lsClean = UWCutsceneSpoken.Subtitle(UWGame.Uw1, lOChange.Cutscene, lOChange.Index, UWTextLayout.CleanText(lsGame));
 
                 if (UWCutsceneSpoken.Check(lsGame) != lOChange.WrittenCheck)
                     lsSpokenWrong.Add(lOChange.Cutscene + ":" + lOChange.Index + " check " + UWCutsceneSpoken.Check(lsGame).ToString("X8"));
@@ -368,14 +368,14 @@ namespace UnderworldRevisited.Tools
             Check.Str("spoken lines: each (" + liSpoken + ") matches the game's string and is changed raw and cleaned alike",
                 string.Join(", ", lsSpokenWrong), string.Empty);
             Check.Str("spoken lines: the ghost's line loses its last words; a translation kept",
-                lsGhost == null ? "no line" : (UWCutsceneSpoken.Subtitle(0, 5, lsGhost) == lsGhost.Replace(" upon us", string.Empty)) + " | "
-                + UWCutsceneSpoken.Subtitle(0, 5, "Mein Bruder."),
+                lsGhost == null ? "no line" : (UWCutsceneSpoken.Subtitle(UWGame.Uw1, 0, 5, lsGhost) == lsGhost.Replace(" upon us", string.Empty)) + " | "
+                + UWCutsceneSpoken.Subtitle(UWGame.Uw1, 0, 5, "Mein Bruder."),
                 "True | Mein Bruder.");
 
             Check.Bool("intro: the script fades in, so it starts dark",
-                UWCutsceneRunner.ScriptFadesIn(new UWCutsceneScript(Path.Combine(lsScripts, "CS000.N00"))), true);
+                UWCutsceneRunner.ScriptFadesIn(new UWCutsceneScript(Path.Combine(lsScripts, "CS000.N00"), UWGame.Uw1)), true);
             Check.Bool("death: CS402 has no fade-in (it starts bright)",
-                UWCutsceneRunner.ScriptFadesIn(new UWCutsceneScript(Path.Combine(lsScripts, "CS402.N00"))), false);
+                UWCutsceneRunner.ScriptFadesIn(new UWCutsceneScript(Path.Combine(lsScripts, "CS402.N00"), UWGame.Uw1)), false);
 
             // The intro without a click changed once, on 2026-10-24, and only by its 0x0B jump
             // (CS000.N13 runs from frame 1 to 4 hidden; until then 13992, e9549cbb4742bcc4,
@@ -455,7 +455,7 @@ namespace UnderworldRevisited.Tools
         private static void fCheckCutscenePin(string psAnimations, string psScripts, UWStrings pOStrings, string psName,
             int piCutscene, int[] piClicks, int piEndTick, string psCues, string psDigest)
         {
-            UWCutsceneScript lOScript = new UWCutsceneScript(Path.Combine(psScripts, UWCutsceneRunner.GetScriptFile(piCutscene)));
+            UWCutsceneScript lOScript = new UWCutsceneScript(Path.Combine(psScripts, UWCutsceneRunner.GetScriptFile(piCutscene)), UWGame.Uw1);
 
             if (!lOScript.IsLoaded)
             {

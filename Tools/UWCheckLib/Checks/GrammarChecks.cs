@@ -259,11 +259,11 @@ namespace UnderworldRevisited.Tools
                 File.WriteAllText(lsGerman, lOPack.ToString(), new UTF8Encoding(false));
                 File.WriteAllText(lsOther, lOPack.ToString(), new UTF8Encoding(false));
 
-                Check.Str("grammar data: the pack's code chooses it", new UWGameData(pOData.DataPath, lsGerman).Grammar.Code + "|"
-                    + new UWGameData(pOData.DataPath, lsOther).Grammar.Code + "|" + new UWGameData(pOData.DataPath).Grammar.Code + "|"
-                    + new UWGameData(pOData.DataPath, lsGerman + ".missing").Grammar.Code, "de|xx|en|en");
+                Check.Str("grammar data: the pack's code chooses it", new UWGameData(pOData.DataPath, lsGerman, UWGameProfiles.Uw1).Grammar.Code + "|"
+                    + new UWGameData(pOData.DataPath, lsOther, UWGameProfiles.Uw1).Grammar.Code + "|" + new UWGameData(pOData.DataPath, null, UWGameProfiles.Uw1).Grammar.Code + "|"
+                    + new UWGameData(pOData.DataPath, lsGerman + ".missing", UWGameProfiles.Uw1).Grammar.Code, "de|xx|en|en");
 
-                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman);
+                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman, UWGameProfiles.Uw1);
 
                 UWText.UseLanguage("de", UWTextLanguageFile.Parse(GermanFrames));
 
@@ -299,11 +299,11 @@ namespace UnderworldRevisited.Tools
                 UWStrings lOEnglish = new UWStrings(File.ReadAllBytes(Path.Combine(pOData.DataPath, "STRINGS.PAK")));
                 List<string> lsFound = new List<string>();
 
-                foreach (UWGameTextPack.Finding lOFinding in lOMixed.Validate(lOEnglish, UWGrammar.German))
+                foreach (UWGameTextPack.Finding lOFinding in lOMixed.Validate(lOEnglish, UWGame.Uw1, UWGrammar.German))
                     lsFound.Add((lOFinding.IsError ? "E" : "W") + lOFinding.Line);
 
                 Check.Str("validate: German warns about a name without prefix and an empty plural", string.Join(",", lsFound), "W1,W2");
-                Check.Int("validate: English does not", lOMixed.Validate(lOEnglish, UWGrammar.English).Count + lOMixed.Validate(lOEnglish).Count, 0);
+                Check.Int("validate: English does not", lOMixed.Validate(lOEnglish, UWGame.Uw1, UWGrammar.English).Count + lOMixed.Validate(lOEnglish, UWGame.Uw1).Count, 0);
             }
             catch (Exception lOError)
             {

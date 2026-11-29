@@ -117,14 +117,8 @@ namespace UWDataImport.UWData
 		/// where the recording does not say it).</summary>
 		public const string WholeLine = "";
 
-		/// <summary>The subtitle for a line spoken by its recording: what is said, where it differs from the
-		/// English text and the text is still that English one; else the text as it is.</summary>
-		public static string Subtitle(int piCutscene, int piIndex, string psText)
-		{
-			return Subtitle(UWGame.Uw1, piCutscene, piIndex, psText);
-		}
-
-		/// <summary>The same for either game's cutscenes.</summary>
+		/// <summary>The subtitle for a line spoken by its recording, in either game's cutscenes: what is said, where it
+		/// differs from the English text and the text is still that English one; else the text as it is.</summary>
 		public static string Subtitle(UWGame peGame, int piCutscene, int piIndex, string psText)
 		{
 			if (string.IsNullOrEmpty(psText))

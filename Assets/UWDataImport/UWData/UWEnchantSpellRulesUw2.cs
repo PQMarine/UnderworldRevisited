@@ -66,8 +66,6 @@ namespace UWDataImport.UWData
 
 		private const int MajorHack = 0;
 
-		private const int MajorRect = 5;
-
 		private const int ClassWeapon = 0x00;
 
 		private const int ClassFood = 0x0B;
@@ -95,75 +93,8 @@ namespace UWDataImport.UWData
 		/// <summary>The link's special bit (LINK_SPECIAL).</summary>
 		private const int SpecialLink = 0x200;
 
-		/// <summary>
-		/// decode_obj_spell: the spell a thing carries - the spell object in its contents, or for a thing with a quantity and
-		/// the enchanted bit the thing itself (not a door or model, not a trap). A spell object of quality 0 hides 4 times in
-		/// 10. pbCastOnUse is ID_FLAG11; with it the major is 12 plus link bits 6 to 8 (-1 for 0) and the effect link bits 0
-		/// to 5, without it the major link >> 4 and the effect the low four bits. False when there is none.
-		/// </summary>
-		public static bool TryDecode(UWObject pOThing, IList<UWObject> pORecords, out UWObject pOSpell, out int piMajor, out int piEffect,
-			out bool pbCastOnUse)
-		{
-			pOSpell = null;
-			piMajor = 0;
-			piEffect = 0;
-			pbCastOnUse = false;
-
-			if (pOThing == null || UWObjectIds.Major(pOThing.ID) == UWObjectMechanics.TrapMajorClass)
-				return false;
-
-			if (!pOThing.HasQuantity && pOThing.Quantity > 0)
-			{
-				pOSpell = FindSpellObject(pOThing, pORecords);
-
-				if (pOSpell != null && pOSpell.Quality == 0 && UWRandom.Next(10) < 4)
-					return false;
-			}
-			else if (pOThing.HasQuantity && pOThing.IsEnchanted && UWObjectIds.Major(pOThing.ID) != MajorRect)
-				pOSpell = pOThing;
-
-			if (pOSpell == null)
-				return false;
-
-			int liLink = pOSpell.Quantity & 0x1FF;
-
-			pbCastOnUse = (pOSpell.Flags & CastOnUseFlag) != 0;
-
-			if (pbCastOnUse)
-			{
-				piMajor = liLink >> 6;
-				piMajor = piMajor == 0 ? -1 : piMajor + 12;
-				piEffect = pOSpell.Quantity & 0x3F;
-			}
-			else
-			{
-				piMajor = liLink >> 4;
-				piEffect = pOSpell.Quantity & 0xF;
-			}
-
-			return true;
-		}
-
-		/// <summary>The spell object (0x120) in a thing's contents, or null.</summary>
-		public static UWObject FindSpellObject(UWObject pOThing, IList<UWObject> pORecords)
-		{
-			if (pOThing == null || pOThing.HasQuantity)
-				return null;
-
-			IEnumerable<UWObject> lOChain = pOThing.Contents != null ? (IEnumerable<UWObject>)pOThing.Contents
-				: pORecords != null ? UWObjectChain.Walk(pOThing, pORecords, pORecords.Count) : null;
-
-			if (lOChain == null)
-				return null;
-
-			foreach (UWObject lOAt in lOChain)
-			{
-				if (lOAt != null && lOAt.ID == SpellObjectId)
-					return lOAt;
-			}
-
-			return null;
-		}
+		// decode_obj_spell and the spell object in a thing's contents are both games' since cleanup plan 2 phase B step 11
+		// (2026-11-29): UWObjectMechanics.TryDecodeSpell and FindChainedSpellObject.
 
 		/// <summary>chargeable: not food, reagents or books, and not the spells major 7 effect 14 and major 13 effects 12 to 15.</summary>
 		public static bool Chargeable(int piObjectId, int piMajor, int piEffect)
@@ -213,7 +144,7 @@ namespace UWDataImport.UWData
 			if (pOThing == null)
 				return OutcomeEnum.CannotEnchant;
 
-			bool lbAlready = TryDecode(pOThing, pORecords, out UWObject lOSpell, out int liMajor, out int liEffect, out bool lbCastOnUse);
+			bool lbAlready = UWObjectMechanics.TryDecodeSpell(pOThing, pORecords, false, out UWObject lOSpell, out int liMajor, out int liEffect, out bool lbCastOnUse);
 
 			if (lbAlready)
 			{
@@ -284,7 +215,7 @@ namespace UWDataImport.UWData
 		{
 			pOSpellGone = null;
 
-			UWObject lOSpell = FindSpellObject(pOThing, pORecords);
+			UWObject lOSpell = UWObjectMechanics.FindChainedSpellObject(pOThing, pORecords);
 
 			if (lOSpell == null)
 				return OutcomeEnum.Enchanted;

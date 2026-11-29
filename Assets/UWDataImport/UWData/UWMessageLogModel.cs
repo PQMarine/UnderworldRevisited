@@ -312,11 +312,6 @@ namespace UWDataImport.UWData
 			return peGame == UWGame.Uw2 ? UWClassicLayoutUw2.MessageLog.ColourIndices : ColourIndices;
 		}
 
-		public static UWColor32[] ColourTable(UWPalettes pOPalettes, out bool pbFromPalette)
-		{
-			return ColourTable(pOPalettes, UWGame.Uw1, out pbFromPalette);
-		}
-
 		public static UWColor32[] ColourTable(UWPalettes pOPalettes, UWGame peGame, out bool pbFromPalette)
 		{
 			int[] liIndices = ColourIndicesOf(peGame);

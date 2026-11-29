@@ -106,11 +106,6 @@ namespace UWDataImport.UWData
 
 		public bool IsLoaded { get; private set; }
 
-		public UWCutsceneScript(string psFileName)
-			: this(psFileName, UWGame.Uw1)
-		{
-		}
-
 		/// <summary>A script by its game's table (the second game's since UW2 plan phase 5 part C). The second game's
 		/// cuts_process_opcodes stops at an opcode of 29 or more (28 is the table's empty end); the parse stops at 28.</summary>
 		public UWCutsceneScript(string psFileName, UWGame peGame)

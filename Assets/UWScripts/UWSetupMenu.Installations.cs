@@ -173,8 +173,7 @@ public partial class UWSetupMenu
     /// </summary>
     private static void fRestartWithNewFolder()
     {
-        UWSavegameSlots.ForgetPending();
-        UWCharacterCreationScreen.ForgetStart();
+        UWGameStart.ForgetStart();
         UWGameClock.ReleaseAll();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }

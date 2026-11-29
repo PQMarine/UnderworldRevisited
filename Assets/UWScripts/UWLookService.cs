@@ -81,11 +81,13 @@ public sealed class UWLookService
             // mfUseRange: looking has no range limit in the original, and the text belongs to
             // looking. A HIDDEN trigger additionally requires a Search skill check - the
             // difficulty is stored in the trigger itself (see UWTriggerSystem).
-            if (fFirstGame != null)
-                UWTriggerSystem.TryFireLookTrigger(pOTarget.ObjectData, fLoader(), fFirstGame, fSkill(UWPlayerData.Skill.Search));
+            // AFTER THE TRAP SEARCH (player_3dlook, uw1 ui/INTERACT.C:518-530): a trap spotted in the process asks its
+            // question first, and the look trigger fires once it is answered - the original's wyorn stands the game until
+            // then (2026-11-29; until then the trigger fired before the question).
+            UWEntityInfo lOTarget = pOTarget;
 
-            // And a trap is spotted in the process, if one notices it - see fTryDetectTrap.
-            fTryDetectTrap(pOTarget);
+            if (!fTryDetectTrap(pOTarget, () => fFireLookTrigger(lOTarget)))
+                fFireLookTrigger(pOTarget);
 
             // A window additionally shows a picture in the view window - the deeper the level,
             // the more lava (uw-formats.txt on CS400.N01: "look" graphics for windows to abyss
@@ -372,7 +374,7 @@ public sealed class UWLookService
     /// it is that file's record list, otherwise the level's.</summary>
     private System.Collections.Generic.List<UWObject> fGetItemObjectList()
     {
-        if (UWGameStartUw2.IsRunning && UWGameScreenUw2.Current != null)
+        if (UWGameRun.IsSecondGame && UWGameScreenUw2.Current != null)
             return UWGameScreenUw2.Current.WorkspaceRecords;
 
         return UWItemDescriptions.ItemObjectList(fData(),
@@ -528,23 +530,36 @@ public sealed class UWLookService
     /// nothing but look, the deliberate look of the icon, so they search as it does (per user,
     /// 2026-10-13: the question never came there).
     /// </summary>
-    private void fTryDetectTrap(UWEntityInfo pOTarget)
+    /// <returns>True when the question was asked: pAfter runs once it is answered (Escape answers no), after the
+    /// disarm.</returns>
+    private bool fTryDetectTrap(UWEntityInfo pOTarget, System.Action pAfter)
     {
         Interaction lOInteraction = fFirstGame;
 
         if (lOInteraction == null || pOTarget == null || pOTarget.ObjectData == null || lOInteraction.IsAskingYesNo
             || (lOInteraction.CommandMode != UWCommandMode.Look && UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode)
             || fLoader() == null || fLoader().CurrentLevel == null)
-            return;
+            return false;
 
         if (!UWTrapDisarming.Detect(pOTarget.ObjectData, fLoader().CurrentLevel.Masterlist, fSkill(UWPlayerData.Skill.Search)))
-            return;
+            return false;
 
         // Asked like every yes/no question (per user, 2026-09-30) - see UWPromptController.AskYesNo.
         lOInteraction.AskYesNo(lOInteraction.GetGeneralMessage(UWTrapDisarming.TrapFoundMessage) + " ", pbYes =>
         {
             if (pbYes)
                 lOInteraction.DisarmTrap(pOTarget);
+
+            pAfter?.Invoke();
         });
+
+        return true;
+    }
+
+    /// <summary>The look's a_look trigger (checkTrap with mode 5), the first game's host only.</summary>
+    private void fFireLookTrigger(UWEntityInfo pOTarget)
+    {
+        if (fFirstGame != null && pOTarget != null)
+            UWTriggerSystem.TryFireLookTrigger(pOTarget.ObjectData, fLoader(), fFirstGame, fSkill(UWPlayerData.Skill.Search));
     }
 }

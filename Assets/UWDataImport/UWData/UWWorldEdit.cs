@@ -498,6 +498,8 @@ namespace UWDataImport.UWData
 
 			bool lbRemoved = lOTile != null && lOTile.ObjectsInTile.Remove(pOObject);
 
+			fNoteWanderer(pOObject, "removed");
+
 			Level.Animations.Remove(pOObject);
 
 			ObjectRemoved?.Invoke(pOObject);
@@ -511,6 +513,37 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
+		/// DIAGNOSIS (per user 2026-11-28: the giant rat of level 1 made at night at 3/17 was gone from the data within
+		/// seconds, while the bat made the same night stayed): a wandering creature leaving the level writes a trap log line
+		/// with the methods that took it away.
+		/// </summary>
+		private void fNoteWanderer(UWObject pOObject, string psHow)
+		{
+			if (!(pOObject is UWNpc lONpc) || !lONpc.NPCSpawned)
+				return;
+
+			System.Text.StringBuilder lOCallers = new System.Text.StringBuilder();
+			System.Diagnostics.StackFrame[] lOFrames = new System.Diagnostics.StackTrace(2, false).GetFrames();
+
+			for (int liAt = 0; lOFrames != null && liAt < lOFrames.Length && liAt < 5; liAt++)
+			{
+				System.Reflection.MethodBase lOMethod = lOFrames[liAt].GetMethod();
+
+				if (lOMethod == null)
+					continue;
+
+				if (lOCallers.Length > 0)
+					lOCallers.Append(" < ");
+
+				lOCallers.Append(lOMethod.DeclaringType != null ? lOMethod.DeclaringType.Name + "." : string.Empty).Append(lOMethod.Name);
+			}
+
+			UWTrapLog.Note(string.Format("{0}: wanderer id 0x{1:X}, object {2}, hp {3}, on {4}/{5}, by {6}", psHow, lONpc.ID,
+				Level != null && Level.Masterlist != null ? Level.Masterlist.IndexOf(lONpc) : -1, lONpc.HitPoints, lONpc.TileX, lONpc.TileY,
+				lOCallers));
+		}
+
+		/// <summary>
 		/// Removes an object from its tile's list WITHOUT touching the picture - for a creature
 		/// that dies: its death animation is still running, but in the data it is already gone.
 		/// Otherwise it would be back on re-entering the level and in the save game. A dead
@@ -519,6 +552,9 @@ namespace UWDataImport.UWData
 		public bool Forget(UWObject pOObject)
 		{
 			bool lbForgotten = Unlink(Queries, pOObject);
+
+			if (lbForgotten)
+				fNoteWanderer(pOObject, "died");
 
 			if (lbForgotten && pOObject is UWNpc && Level != null)
 				Level.ReleaseMobileSlot(pOObject);

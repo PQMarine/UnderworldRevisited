@@ -211,7 +211,7 @@ namespace UnderworldRevisited.Tools
 
             try
             {
-                lOContext.Data = new DataImport(lOContext.DataPath, lOContext.SavePath, lOContext.StringsPath);
+                lOContext.Data = new DataImport(lOContext.DataPath, lOContext.SavePath, lOContext.StringsPath, lOContext.Game);
             }
             catch (Exception lOException)
             {

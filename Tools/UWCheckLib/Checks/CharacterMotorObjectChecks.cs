@@ -106,8 +106,15 @@ namespace UnderworldRevisited.Tools
             for (int liAt = 0; liAt < 600 && !lOWorld.Log.Contains("trigger 53"); liAt++)
                 lOMotor.Advance(MotorFrameTicks);
 
-            Check.Bool("motor objects: a fall straight onto a move trigger fires it on touching down, standing on it does not",
-                !lbStanding && lOWorld.Log.Contains("trigger 53") && lOMotor.Grounded && lOMotor.Zf == lfFloor, true);
+            bool lbFired = lOWorld.Log.Contains("trigger 53");
+
+            for (int liAt = 0; liAt < 600 && !lOMotor.Grounded; liAt++)
+                lOMotor.Advance(MotorFrameTicks);
+
+            // Since 2026-11-29 (a Reddit report, UW2 level 3's trap floors) the fall meets it at its top, as the original's
+            // set_targz aims, not only on touching down; the body lands on the floor after it.
+            Check.Bool("motor objects: a fall straight onto a move trigger fires it (at its top or on touching down), standing on it does not",
+                !lbStanding && lbFired && lOMotor.Grounded && lOMotor.Zf == lfFloor, true);
 
             // A step up of one level into tile 11 under a raised gate whose bottom is above the head
             // now but would not be after the step: the step is not taken, the body stays clear of it.

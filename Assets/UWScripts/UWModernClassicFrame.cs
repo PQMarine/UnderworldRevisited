@@ -103,7 +103,16 @@ public class UWModernClassicFrame : MonoBehaviour
     /// <summary>The running game's cuts, hole and rows (UWClassicWideGeometry; the first game's without data).</summary>
     private static UWClassicWideGeometry Geo => UWClassicWideGeometry.Of(UWModernUi.Data != null ? UWModernUi.Data.Textures : null);
 
-    private static bool fIsSecondGame => Geo.IsSecondGame;
+    /// <summary>The running game's classic screen (UWGameProfiles.LayoutOf, the first game's without data).</summary>
+    private static IUWClassicLayout Layout => UWGameProfiles.LayoutOf(UWModernUi.Data != null ? UWModernUi.Data.Textures : null);
+
+    /// <summary>
+    /// THIS FRAME'S OWN PER-GAME BRANCHES (cleanup plan 2 phase B step 9 left them): the places of the pieces, the
+    /// spells' slots, the command bar, the panel's slide and the clicks are this engine component's own code per game,
+    /// which goes into a host of its own per game with phase D; until then they ask the layout's game. What the core
+    /// knows - the panel's slide - it asks the geometry for.
+    /// </summary>
+    private static bool fIsSecondGame => Layout.Game == UWGame.Uw2;
 
     /// <summary>The row the weapon's offsets count from (the first game's wTopOffset row, the second game's view's
     /// bottom edge).</summary>
@@ -731,16 +740,7 @@ public class UWModernClassicFrame : MonoBehaviour
     /// rect when given, or null.</summary>
     private Texture2D fOpaquePicture(UWTexture.TextureTypes peType, int piIndex, UWRectInt? pOCut)
     {
-        UWTexture lOSource;
-
-        try
-        {
-            lOSource = UWModernUi.Data.Textures.GetTextureByType(peType, piIndex);
-        }
-        catch
-        {
-            return null;
-        }
+        UWTexture lOSource = fFind(peType, piIndex);
 
         if (lOSource == null || lOSource.Width <= 0 || lOSource.Height <= 0)
             return null;
@@ -826,22 +826,19 @@ public class UWModernClassicFrame : MonoBehaviour
     /// <summary>A picture of the game's files as a texture (rows bottom-up), or null.</summary>
     private Texture2D fPicture(UWTexture.TextureTypes peType, int piIndex)
     {
-        UWTexture lOSource;
-
-        try
-        {
-            lOSource = UWModernUi.Data.Textures.GetTextureByType(peType, piIndex);
-        }
-        catch
-        {
-            return null;
-        }
+        UWTexture lOSource = fFind(peType, piIndex);
 
         if (lOSource == null || lOSource.Width <= 0 || lOSource.Height <= 0)
             return null;
 
         return UWTextureFactory.FromTexture(lOSource, UWModernUi.Filter, "UWModernClassicFrame " + peType + " " + piIndex,
             TextureWrapMode.Clamp);
+    }
+
+    /// <summary>A picture of the game's files, or null (UWTextures.Find; no data, no picture).</summary>
+    private static UWTexture fFind(UWTexture.TextureTypes peType, int piIndex)
+    {
+        return UWModernUi.Data != null && UWModernUi.Data.Textures != null ? UWModernUi.Data.Textures.Find(peType, piIndex) : null;
     }
 
     private void fEnsureTurnArt()
@@ -890,7 +887,7 @@ public class UWModernClassicFrame : MonoBehaviour
     {
         // The second game's panel slides (UWPanelTurn.Slides), the first game's turns.
         if (!msOTurn.IsTurning)
-            msOTurn.Slides = fIsSecondGame;
+            msOTurn.Slides = Geo.PanelSlides;
 
         if (!msOTurn.Begin((UWPanelTurn.SideEnum)pePage))
             return;

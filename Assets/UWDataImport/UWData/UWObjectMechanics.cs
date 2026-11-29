@@ -670,36 +670,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static bool TryGetEnchantmentClass(UWObject pOObject, IList<UWObject> pORecords, out int piMajorClass, out int piMinorClass)
 		{
-			piMajorClass = -1;
-			piMinorClass = 0;
-
-			if (pOObject == null || UWObjectIds.Major(pOObject.ID) == TrapMajorClass)
-				return false;
-
-			UWObject lOSpell = FindSpellObject(pOObject, pORecords);
-
-			if (lOSpell == null)
-				return false;
-
-			if (lOSpell != pOObject && (lOSpell.Quality & 0x3F) == 0 && UWRandom.Next(10) < 4)
-				return false;
-
-			int liRaw = lOSpell.Quantity & 0x1FF;
-
-			if ((lOSpell.Flags & SpellFormatFlag) != 0)
-			{
-				int liUpper = liRaw >> 6;
-
-				piMajorClass = liUpper == 0 ? -1 : liUpper + FirstItemSpellMajorClass - 1;
-				piMinorClass = liRaw & 0x3F;
-
-				return true;
-			}
-
-			piMajorClass = liRaw >> 4;
-			piMinorClass = liRaw & 0xF;
-
-			return true;
+			return TryDecodeSpell(pOObject, pORecords, false, out UWObject _, out piMajorClass, out piMinorClass, out bool _);
 		}
 
 		/// <summary>"The cauldron is empty." (string block 1, confirmed verbatim
@@ -952,15 +923,16 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// Finds the spell object. There are THREE cases, and the third was missing until 2026-09-09:
+		/// Finds the spell object: decode_obj_spell's, without its roll (TryDecodeSpell with always_decode, since cleanup
+		/// plan 2 phase B step 11). The original's two cases - until then a third from the reference counted a spell object
+		/// as its own, and traps were not excluded here:
 		///
-		///   1. The item IS the spell object (type 288).
-		///   2. It has NO quantity and links to a chain - the spell object lies there.
+		///   1. It has NO quantity and links to a chain - the spell object lies there.
 		///      This is how a wand is attached to its spell.
-		///   3. It has a quantity AND is enchanted - then it carries the spell ITSELF, and
-		///      the quantity field is not a quantity at all but the spell id.
+		///   2. It has a quantity AND is enchanted - then it carries the spell ITSELF, and
+		///      the quantity field is not a quantity at all but the spell id (missing until 2026-09-09).
 		///
-		/// CASE 3 IS THE POTION. SAVE3 holds six of them, all with the quantity bit, all with the
+		/// CASE 2 IS THE POTION. SAVE3 holds six of them, all with the quantity bit, all with the
 		/// enchanted bit, all with flags 12 - the same value as the spell object on the user's
 		/// wand. Their quantity field holds 533, 534, 541, 542, 548 and 551; read via
 		/// GetObjectSpellIndex that gives rune spells 21, 22, 29, 30, 36 and 39.
@@ -978,35 +950,90 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static UWObject FindSpellObject(UWObject pOObject, IList<UWObject> pORecords)
 		{
-			if (pOObject == null)
-				return null;
+			return TryDecodeSpell(pOObject, pORecords, true, out UWObject lOSpell, out int _, out int _, out bool _) ? lOSpell : null;
+		}
 
-			if (pOObject.ID == SpellObjectId)
-				return pOObject;
+		/// <summary>
+		/// decode_obj_spell, BOTH GAMES' ONE DECODER (uw1 and uw2 obj/USEITEMS.C, the same routine; cleanup plan 2 phase B
+		/// step 11, 2026-11-29 - until then UWEnchantSpellRulesUw2.TryDecode, and the first game read the same through
+		/// FindSpellObject's own three cases, TryGetEnchantmentClass, GetObjectSpellIndex and TryGetItemClassSpell): the
+		/// spell a thing carries - the spell object in its contents (a thing without the quantity bit and a link), or for a
+		/// thing with a quantity and the enchanted bit the thing itself (not major class 5, MAJOR_RECT: doors, writings,
+		/// levers, decals); a trap or trigger carries none. Unless pbAlwaysDecode (always_decode), a spell object of quality
+		/// 0 hides 4 times in 10. pbCastOnUse is ID_FLAG11; with it the major is 12 plus link bits 6 to 8 (-1 for 0: a rune
+		/// spell, the effect its number) and the effect link bits 0 to 5, without it the major link &gt;&gt; 4 and the
+		/// effect the low four bits. False when there is none.
+		/// THE MERGE MOVED TWO ANSWERS OF THE FIRST GAME'S OLD LOOKUP, both out of reach of its callers: a trap or trigger
+		/// with the quantity and enchanted bits counted as its own spell, and a spell object (0x120) counted as its own -
+		/// the shipped levels have such ones only on level 9's freed records, in no tile and no chain
+		/// (Pins/item-spell-decode.txt, recorded before the merge).
+		/// </summary>
+		public static bool TryDecodeSpell(UWObject pOThing, IList<UWObject> pORecords, bool pbAlwaysDecode, out UWObject pOSpell,
+			out int piMajor, out int piEffect, out bool pbCastOnUse)
+		{
+			pOSpell = null;
+			piMajor = 0;
+			piEffect = 0;
+			pbCastOnUse = false;
 
-			if (pOObject.HasQuantity)
+			if (pOThing == null || UWObjectIds.Major(pOThing.ID) == TrapMajorClass)
+				return false;
+
+			if (!pOThing.HasQuantity && pOThing.Quantity > 0)
 			{
-				return pOObject.IsEnchanted
-					&& pOObject.GetCategory() != UWObject.ObjectCategoryEnum.Doors
-					&& UWObjectIds.Major(pOObject.ID) != DoorMajorClass
-					? pOObject : null;
+				pOSpell = FindChainedSpellObject(pOThing, pORecords);
+
+				if (!pbAlwaysDecode && pOSpell != null && pOSpell.Quality == 0 && UWRandom.Next(EmptySpellRollRange) < EmptySpellHidesBelow)
+					return false;
+			}
+			else if (pOThing.HasQuantity && pOThing.IsEnchanted && UWObjectIds.Major(pOThing.ID) != DoorMajorClass)
+				pOSpell = pOThing;
+
+			if (pOSpell == null)
+				return false;
+
+			int liLink = pOSpell.Quantity & 0x1FF;
+
+			pbCastOnUse = (pOSpell.Flags & SpellFormatFlag) != 0;
+
+			if (pbCastOnUse)
+			{
+				piMajor = liLink >> 6;
+				piMajor = piMajor == 0 ? -1 : piMajor + FirstItemSpellMajorClass - 1;
+				piEffect = pOSpell.Quantity & 0x3F;
+			}
+			else
+			{
+				piMajor = liLink >> 4;
+				piEffect = pOSpell.Quantity & 0xF;
 			}
 
-			if (pOObject.Quantity == 0)
+			return true;
+		}
+
+		/// <summary>decode_obj_spell's roll for a spell object of quality 0: hidden when 0 to 9 falls below 4.</summary>
+		private const int EmptySpellRollRange = 10;
+
+		private const int EmptySpellHidesBelow = 4;
+
+		/// <summary>The spell object (0x120) in a thing's contents (Obj_InList on its link), or null: the resolved chain
+		/// first (fFindInResolvedChain), else the chain through the records. Null for a thing with the quantity bit, whose
+		/// link is no chain.</summary>
+		public static UWObject FindChainedSpellObject(UWObject pOThing, IList<UWObject> pORecords)
+		{
+			if (pOThing == null || pOThing.HasQuantity)
 				return null;
 
-			// A RESOLVED CHAIN comes first - see fFindInResolvedChain.
-			if (pOObject.Contents != null)
-				return fFindInResolvedChain(pOObject, SpellObjectId);
+			if (pOThing.Contents != null)
+				return fFindInResolvedChain(pOThing, SpellObjectId);
 
 			if (pORecords == null)
 				return null;
 
-			// The chain is finite, but a broken file could point in a circle: at most as many
-			// steps as there are records, as the loop here had before UWObjectChain (2026-10-11).
-			foreach (UWObject lOAt in UWObjectChain.Walk(pOObject, pORecords, pORecords.Count))
+			// The chain is finite, but a broken file could point in a circle: at most as many steps as there are records.
+			foreach (UWObject lOAt in UWObjectChain.Walk(pOThing, pORecords, pORecords.Count))
 			{
-				if (lOAt.ID == SpellObjectId)
+				if (lOAt != null && lOAt.ID == SpellObjectId)
 					return lOAt;
 			}
 

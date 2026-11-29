@@ -125,29 +125,13 @@ namespace UWDataImport.UWData
 		/// WHAT CANNOT BE REPAIRED has a durability from 0x80 - read as a
 		/// signed number it is then negative. The reference checks exactly
 		/// that; 0xFF in our table stands for "indestructible". Returns false then.
-		/// </summary>
-		public static bool TryGetQuestion(UWObject pOItem, DataImport pOData, int piRepairSkill, out string psQuestion)
-		{
-			return TryGetQuestion(pOItem, pOData, piRepairSkill, UWGame.Uw1, out psQuestion);
-		}
-
-		/// <summary>
+		///
 		/// THE SECOND GAME'S STRINGS (2026-11-18, the anvil, uses part 2): repair_item, get_rep_diff and do_repair are the
-		/// first game's in uw2 event/WORLDEV.C (the rules the same, compared line by line), the lines elsewhere in block 1:
-		/// the estimate 0xE7, 0xE8, 0xE9 and the words from 0xEA, the outcomes from 0x9C (the first game's 0xD8, 0xD9, 0xDA,
-		/// 0xDB and 0x8E). The second game plays no anvil cutscene and passes the time with pass_time (the caller's).
+		/// first game's in uw2 event/WORLDEV.C (the rules the same, compared line by line), the lines elsewhere in block 1 -
+		/// the game's text variant's numbers since phase B step 5 (2026-11-28; UWTextVariantUw2). The second game plays no
+		/// anvil cutscene and passes the time with pass_time (the caller's).
 		/// </summary>
-		public static int CannotRepairMessageOf(UWGame peGame) => peGame == UWGame.Uw2 ? Uw2CannotRepairMessage : CannotRepairMessage;
-
-		internal const int Uw2RepairEstimatePrefix = 0xE7 + 1;
-
-		internal const int Uw2RepairEstimateInfix = 0xE8 + 1;
-
-		internal const int Uw2RepairEstimateSuffix = 0xE9 + 1;
-
-		internal const int Uw2FirstRepairDifficultyWord = 0xEA + 1;
-
-		public const int Uw2CannotRepairMessage = 0x9C + 1;
+		public static int CannotRepairMessageOf(UWGame peGame) => UWGameProfiles.Of(peGame).Texts.CannotRepairMessage;
 
 		public static bool TryGetQuestion(UWObject pOItem, DataImport pOData, int piRepairSkill, UWGame peGame, out string psQuestion)
 		{
@@ -170,14 +154,13 @@ namespace UWDataImport.UWData
 		/// <summary>The estimate's question: "You think it will be ", the word (piWord 0 "trivial" to
 		/// 4 "very difficult"), " to repair the ", the name and the question - pieces of block 1, in
 		/// the frame msg.repair.estimate (translation step 3A), the name in the accusative.</summary>
-		public static string EstimateQuestion(DataImport pOData, int piObjectId, int piWord, UWGame peGame = UWGame.Uw1)
+		public static string EstimateQuestion(DataImport pOData, int piObjectId, int piWord, UWGame peGame)
 		{
-			bool lbUw2 = peGame == UWGame.Uw2;
+			IUWTextVariant lITexts = UWGameProfiles.Of(peGame).Texts;
 
-			return UWText.Sentence(pOData, "msg.repair.estimate", fFragment(pOData, lbUw2 ? Uw2RepairEstimatePrefix : RepairEstimatePrefix),
-				fFragment(pOData, (lbUw2 ? Uw2FirstRepairDifficultyWord : FirstRepairDifficultyWord) + piWord),
-				fFragment(pOData, lbUw2 ? Uw2RepairEstimateInfix : RepairEstimateInfix),
-				UWText.TheObject(pOData, piObjectId, UWGrammarCase.Accusative), fFragment(pOData, lbUw2 ? Uw2RepairEstimateSuffix : RepairEstimateSuffix));
+			return UWText.Sentence(pOData, "msg.repair.estimate", fFragment(pOData, lITexts.RepairEstimatePrefix),
+				fFragment(pOData, lITexts.FirstRepairDifficultyWord + piWord), fFragment(pOData, lITexts.RepairEstimateInfix),
+				UWText.TheObject(pOData, piObjectId, UWGrammarCase.Accusative), fFragment(pOData, lITexts.RepairEstimateSuffix));
 		}
 
 		/// <summary>The number of difficulty words of the estimate.</summary>
@@ -185,7 +168,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>The line of an attempt's outcome: the outcome's string of block 1 and, but for
 		/// NotRepairable, the item's name (accusative) and a full stop - the frame msg.repair.result.</summary>
-		public static string ResultMessage(DataImport pOData, OutcomeEnum peOutcome, int piObjectId, UWGame peGame = UWGame.Uw1)
+		public static string ResultMessage(DataImport pOData, OutcomeEnum peOutcome, int piObjectId, UWGame peGame)
 		{
 			string lsMessage = fMessage(pOData, CannotRepairMessageOf(peGame) + (int)peOutcome);
 
@@ -232,7 +215,7 @@ namespace UWDataImport.UWData
 		/// reference has Math.Min there, which would cap it at 15 instead. Taken before the roll,
 		/// from the quality before the attempt, and whatever the outcome.
 		/// </summary>
-		public static Result Attempt(UWObject pOItem, DataImport pOData, int piRepairSkill, UWGame peGame = UWGame.Uw1)
+		public static Result Attempt(UWObject pOItem, DataImport pOData, int piRepairSkill, UWGame peGame)
 		{
 			Result lOResult = new Result();
 

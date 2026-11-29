@@ -111,7 +111,7 @@ public sealed class UWPresentation : IUWPresentation
     {
         // THE SECOND GAME'S VIEW (per user, 2026-11-17: no red flash when hit): its session has no UWGameUI, so every flash
         // was lost; it is drawn over the second game's view as the night's flashes are (UWSleepUw2.ShowFlash).
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             UWLevelLoader lOLoader = UWScene.LevelLoader;
 
@@ -147,14 +147,13 @@ public sealed class UWPresentation : IUWPresentation
         return true;
     }
 
-    /// <summary>UWAudioService.ChangeTheme - the night's "Maps &amp; Legends", which the sleep's host asked
+    /// <summary>The running game's music director's Request (IUWMusicDirector) - the night's "Maps &amp; Legends", which the sleep's host asked
     /// for itself until cleanup step 3.6 (2026-10-17). The second game's rules ask with its own numbers (the creatures' combat themes, UW2 plan phase 5 part B):
     /// set_new_music.</summary>
     public void ChangeMusicTheme(int piTheme)
     {
-        if (UWAudioService.IsUw2)
-            UWAudioService.Uw2Request(piTheme);
-        else
-            UWAudioService.ChangeTheme(piTheme);
+        // The numbers are the running game's: its music director takes them (phase B step 6, 2026-11-28; until then a game
+        // test here, phase B step 3 the session's, before that the sound data's).
+        UWAudioService.Music.Request(piTheme);
     }
 }

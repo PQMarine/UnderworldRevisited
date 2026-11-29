@@ -540,10 +540,10 @@ namespace UnderworldRevisited.Tools
             for (int liId = 0; liId < ObjectCount; liId++)
             {
                 for (int liWord = 0; liWord < UWRepairRules.DifficultyWordCount; liWord++)
-                    fAdd(pOLines, "repair", fId(liId) + " estimate " + liWord, UWRepairRules.EstimateQuestion(pOData, liId, liWord));
+                    fAdd(pOLines, "repair", fId(liId) + " estimate " + liWord, UWRepairRules.EstimateQuestion(pOData, liId, liWord, pOData.GameData.Profile.Game));
 
                 foreach (UWRepairRules.OutcomeEnum leOutcome in Enum.GetValues(typeof(UWRepairRules.OutcomeEnum)))
-                    fAdd(pOLines, "repair", fId(liId) + " " + leOutcome, UWRepairRules.ResultMessage(pOData, leOutcome, liId));
+                    fAdd(pOLines, "repair", fId(liId) + " " + leOutcome, UWRepairRules.ResultMessage(pOData, leOutcome, liId, pOData.GameData.Profile.Game));
             }
         }
 

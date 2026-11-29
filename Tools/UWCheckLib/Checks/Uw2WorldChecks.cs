@@ -140,7 +140,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("demand: the scores alone decide, an ally too", lIVariant.DemandGivesIn(5, 5, true) + " " + lIVariant.DemandGivesIn(6, 5, false), "False True");
             Check.Str("demand: giving in stops at attitude 1", lIVariant.GivingInLowersAttitude(2) + " " + lIVariant.GivingInLowersAttitude(1), "True False");
 
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWalker();
+            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
 
             UWPlayerRecordUw2.SetQuest(lOFile, 6, 1);
             Check.Int("quest: a bit", UWPlayerRecordUw2.GetQuest(lOFile, 6), 1);
@@ -166,7 +166,7 @@ namespace UnderworldRevisited.Tools
 
             lOFile.Record[UWPlayerRecordUw2.BodyByteOffset] = (3 << 2) | 2;
             Check.Int("head: female body 3", UWPlayerRecordUw2.BodyPortrait(lOFile), 8);
-            Check.Str("name", UWPlayerRecordUw2.Name(lOFile), UWPlayerRecordUw2.WalkerName);
+            Check.Str("name", UWPlayerRecordUw2.Name(lOFile), UWPlayerRecordUw2.NoSaveName);
         }
 
         private static UWNpc fTalker(int piWho, int piAttitude, int piGoal, int piTarget, bool pbAlly)
@@ -358,13 +358,14 @@ namespace UnderworldRevisited.Tools
             bool lbShadow = UWTransparencyTables.TryGetFadeTable(0xFD, out UWTransparencyTables.FadeTable leShadow);
             bool lbBelow = UWTransparencyTables.TryGetFadeTable(0xF8, out _);
             bool lbAbove = UWTransparencyTables.TryGetFadeTable(0xFE, out _);
-            bool lbLava = UWPaletteRotation.IsLavaIndex(20) || UWPaletteRotation.IsWaterIndex(50);
+            UWGame leGame = pOData.Profile.Game;
+            bool lbLava = UWPaletteRotation.IsLavaIndex(leGame, 20) || UWPaletteRotation.IsWaterIndex(leGame, 50);
 
             // cycle_colors (G2, 2026-11-13): 3 to 10 go up (3 shows 7 after one step, 8 shows 10), 0xE0 to 0xEF go down
             // (0xE0 shows 0xE1, 0xE3 shows 0xE0), the first game's 20 and 50 stay, 0xF0 stays.
-            string lsCycle = UWPaletteRotation.GetSourceIndex(3, 1).ToString("X") + " " + UWPaletteRotation.GetSourceIndex(8, 1).ToString("X") + " "
-                + UWPaletteRotation.GetSourceIndex(0xE0, 1).ToString("X") + " " + UWPaletteRotation.GetSourceIndex(0xE3, 1).ToString("X") + " "
-                + UWPaletteRotation.GetSourceIndex(20, 1) + " " + UWPaletteRotation.GetSourceIndex(50, 1) + " " + UWPaletteRotation.GetSourceIndex(0xF0, 1).ToString("X");
+            string lsCycle = UWPaletteRotation.GetSourceIndex(leGame, 3, 1).ToString("X") + " " + UWPaletteRotation.GetSourceIndex(leGame, 8, 1).ToString("X") + " "
+                + UWPaletteRotation.GetSourceIndex(leGame, 0xE0, 1).ToString("X") + " " + UWPaletteRotation.GetSourceIndex(leGame, 0xE3, 1).ToString("X") + " "
+                + UWPaletteRotation.GetSourceIndex(leGame, 20, 1) + " " + UWPaletteRotation.GetSourceIndex(leGame, 50, 1) + " " + UWPaletteRotation.GetSourceIndex(leGame, 0xF0, 1).ToString("X");
             UWGameSession.MakeCurrent(lOKept);
 
             Check.Str("uw2 colour cycling: 3..7 and 8..10 up, 0xE0..0xEF down in fours, the first game's banks and 0xF0 still",

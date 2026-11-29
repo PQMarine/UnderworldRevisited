@@ -82,7 +82,7 @@ public static class UWBack
 
         // THE SECOND GAME'S SCREENS hold the same states (2026-11-25, the gamepad on UW2: its map, its note, its save
         // name, its conversation and typed answer were the first game's only here, so Start and B found no owner).
-        UWGameScreenUw2 lOUw2 = UWGameStartUw2.IsRunning ? UWGameScreenUw2.Current : null;
+        UWGameScreenUw2 lOUw2 = UWGameRun.IsSecondGameWorld ? UWGameScreenUw2.Current : null;
 
         fSet(ref leStates, UWBackState.Cutscene, UWScene.IntroPlayer != null && UWScene.IntroPlayer.HoldsKeys);
         fSet(ref leStates, UWBackState.RoamingSight, UWRoamingSight.IsAnyRunning);

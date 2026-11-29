@@ -172,7 +172,7 @@ public sealed class UWLevelWindow : EditorWindow
         try
         {
             EditorUtility.DisplayProgressBar("UW data", "Reading original files...", 0.5f);
-            mOCachedData = new DataImport(mOSettings.DataPath);
+            mOCachedData = new DataImport(mOSettings.DataPath, null, null, UWSettings.Game);
             msCachedDataPath = mOSettings.DataPath;
         }
         catch (System.Exception lOError)

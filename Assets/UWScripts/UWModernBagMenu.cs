@@ -48,7 +48,8 @@ internal sealed class UWModernBagMenu
         Talk,
         WorldUse,
         WorldLook,
-        WorldPickUp
+        WorldPickUp,
+        WorldSplit
     }
 
     /// <summary>The ids of the entries' texts in the text table (UWText, cleanup step 8.5, 2026-10-24).</summary>
@@ -67,7 +68,8 @@ internal sealed class UWModernBagMenu
         { MenuActionEnum.Talk, "hud.menu.talk" },
         { MenuActionEnum.WorldUse, "hud.menu.world_use" },
         { MenuActionEnum.WorldLook, "hud.menu.world_look" },
-        { MenuActionEnum.WorldPickUp, "hud.menu.world_pick_up" }
+        { MenuActionEnum.WorldPickUp, "hud.menu.world_pick_up" },
+        { MenuActionEnum.WorldSplit, "hud.menu.split" }
     };
 
     /// <summary>The menu in original pixels.</summary>
@@ -211,6 +213,11 @@ internal sealed class UWModernBagMenu
 
         if (pbPickable)
             mOMenuActions.Add(MenuActionEnum.WorldPickUp);
+
+        // A STACK IN THE WORLD can be split too (per user 2026-11-29: a stack too heavy to take whole could not be taken in
+        // part on the modern scheme; the classic drag asks "Move how many?"): the bags' Split box, taking from the world.
+        if (pbPickable && UWStackRules.CountAtLeastOne(pOTarget.ObjectData) >= 2)
+            mOMenuActions.Add(MenuActionEnum.WorldSplit);
 
         mOMenuActions.Add(MenuActionEnum.WorldLook);
         mOMenuActions.Add(MenuActionEnum.Cancel);
@@ -397,6 +404,17 @@ internal sealed class UWModernBagMenu
                 mOBags.Split.TryBegin(lOItem, lOWindow, liSlot, leEquip,
                     lOWindow != null && liSlot >= 0 && liSlot < lOWindow.Slots.Count ? mOBags.Pages.SlotRect(lOWindow, liSlot) : new Rect(lOAt, Vector2.zero),
                     true);
+                break;
+
+            case MenuActionEnum.WorldSplit:
+                if (lOEntity != null)
+                {
+                    if (!mOBags.IsOpen)
+                        mOBags.Open();
+
+                    mOBags.Split.TryBeginWorld(lOEntity, new Rect(lOAt, Vector2.zero));
+                }
+
                 break;
         }
     }

@@ -100,7 +100,7 @@ namespace UWDataImport.UWData
 		/// <summary>The sources the sheet reads: the game's strings (the words), the player data
 		/// (the name and the class) and the live vitals (every number). Any may be null. peGame is
 		/// whose page the original spelling follows (the second game's list, see above).</summary>
-		public UWCharacterSheet Bind(UWStrings pOStrings, UWPlayerData pOPlayer, UWPlayerVitals pOVitals, UWGame peGame = UWGame.Uw1)
+		public UWCharacterSheet Bind(UWStrings pOStrings, UWPlayerData pOPlayer, UWPlayerVitals pOVitals, UWGame peGame)
 		{
 			mOStrings = pOStrings;
 			mOPlayer = pOPlayer;

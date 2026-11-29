@@ -59,11 +59,11 @@ public static class UWSaveFlow
             pOInteraction.AddMessage(psError);
     }
 
-    /// <summary>Loads the slot (the scene restarts, UWSavegameSlots.Restore); false with "No save
+    /// <summary>Loads the slot (the scene restarts, UWGameStart.LoadSlot); false with "No save
     /// game there." when it is empty - the caller stays where it is, just as in the original.</summary>
     public static bool Restore(Interaction pOInteraction, int piSlot)
     {
-        if (UWSavegameSlots.Restore(SavegameRoot, piSlot))
+        if (UWGameStart.LoadSlot(SavegameRoot, piSlot))
             return true;
 
         ReportNoSaveGame(pOInteraction);
@@ -86,6 +86,15 @@ public static class UWSaveFlow
     /// </summary>
     public static void QuitToMainMenu()
     {
+        // A RUNNING GAME IS LEFT for a main menu of its own (per user 2026-11-28: the game stayed loaded behind the
+        // menu): UWGameStart.LeaveToMainMenu, one way for both games.
+        if (UWScene.LevelLoader != null && UWScene.LevelLoader.HasWorld)
+        {
+            UWGameStart.LeaveToMainMenu();
+
+            return;
+        }
+
         UWMainMenu lOMenu = UWScene.MainMenu;
 
         if (lOMenu != null)

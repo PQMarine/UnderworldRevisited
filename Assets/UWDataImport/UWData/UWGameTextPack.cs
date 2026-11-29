@@ -70,7 +70,8 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static string FolderOf(UWGame peGame)
 		{
-			return peGame == UWGame.Uw2 ? "UW2" : string.Empty;
+			// The profile's TextPackFolder (phase B step 4, 2026-11-28).
+			return UWGameProfiles.Of(peGame).TextPackFolder;
 		}
 
 		/// <summary>A language's pack of a game in a Languages folder.</summary>
@@ -456,7 +457,7 @@ namespace UWDataImport.UWData
 		/// or with pbEmpty an empty text under the English as a comment. The original's text: written
 		/// where the translator chooses, never shipped.
 		/// </summary>
-		public static string Template(UWStrings pOStrings, string psCode, bool pbEmpty, UWGame peGame = UWGame.Uw1)
+		public static string Template(UWStrings pOStrings, string psCode, bool pbEmpty, UWGame peGame)
 		{
 			StringBuilder lOText = new StringBuilder();
 			List<int> lOBlocks = new List<int>(pOStrings.Blocks.Keys);
@@ -581,8 +582,8 @@ namespace UWDataImport.UWData
 		/// fragment the pack leaves English). peGame: the game whose STRINGS.PAK pOEnglish is - its own
 		/// pieces of the frames (UWTextFragments).
 		/// </summary>
-		public List<Finding> Validate(UWStrings pOEnglish, IUWGrammar pIGrammar = null, Func<string, string> pFrame = null, string psPluralCode = null,
-			UWGame peGame = UWGame.Uw1)
+		public List<Finding> Validate(UWStrings pOEnglish, UWGame peGame, IUWGrammar pIGrammar = null, Func<string, string> pFrame = null,
+			string psPluralCode = null)
 		{
 			List<Finding> lOFound = new List<Finding>(mOSkipped);
 

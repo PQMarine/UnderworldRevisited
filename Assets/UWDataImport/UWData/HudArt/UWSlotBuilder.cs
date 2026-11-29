@@ -20,17 +20,12 @@ namespace UWDataImport.Presentation
 		[UWClassicLayout.Measured("UW2 PANELS.GR 0")]
 		public static readonly UWRectInt Uw2Circle = new UWRectInt(7, 4, 17, 17);
 
-		private const int Uw2Page = 0;
-
-		private static bool fIsUw2(UWTextures pOTextures)
-		{
-			return pOTextures != null && pOTextures.Game == UWGame.Uw2;
-		}
+		private const int Uw2PagePicture = 0;
 
 		/// <summary>The second game's inventory page as a picture.</summary>
-		private static UWPicture fUw2Page(UWTextures pOTextures)
+		internal static UWPicture Uw2Page(UWTextures pOTextures)
 		{
-			return UWPicture.From(pOTextures.GetTextureByType(UWTexture.TextureTypes.PANELS, Uw2Page));
+			return UWPicture.From(pOTextures.GetTextureByType(UWTexture.TextureTypes.PANELS, Uw2PagePicture));
 		}
 
 		// ------------------------------------------------- The slot circle (MAIN.BYT)
@@ -42,7 +37,7 @@ namespace UWDataImport.Presentation
 		/// leather shows there.</summary>
 		public static UWPicture BuildCircle(UWTextures pOTextures)
 		{
-			return fIsUw2(pOTextures) ? ComposeCircle(fUw2Page(pOTextures), Uw2Circle) : ComposeCircle(UWMainFrame.Picture(pOTextures));
+			return UWGameProfiles.LayoutOf(pOTextures).BuildSlotCircle(pOTextures);
 		}
 
 		public static UWPicture ComposeCircle(UWPicture pOMain)
@@ -83,9 +78,13 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildRing(UWTextures pOTextures, List<UWColor32> pOCarve = null)
 		{
-			return fIsUw2(pOTextures)
-				? ComposeRing(fUw2Page(pOTextures), Uw2Circle, UWHudTuning.Slot.RingDarkLumaUw2, UWHudTuning.Slot.RingLightLumaUw2, pOCarve)
-				: ComposeRing(UWMainFrame.Picture(pOTextures), pOCarve);
+			return UWGameProfiles.LayoutOf(pOTextures).BuildSlotRing(pOTextures, pOCarve);
+		}
+
+		/// <summary>The second game's ring (BuildRing, through UWClassicLayoutUw2): its page's left shoulder circle.</summary>
+		public static UWPicture BuildRingUw2(UWTextures pOTextures, List<UWColor32> pOCarve)
+		{
+			return ComposeRing(Uw2Page(pOTextures), Uw2Circle, UWHudTuning.Slot.RingDarkLumaUw2, UWHudTuning.Slot.RingLightLumaUw2, pOCarve);
 		}
 
 		public static UWPicture ComposeRing(UWPicture pOMain, List<UWColor32> pOCarve = null)

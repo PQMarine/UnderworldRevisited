@@ -104,7 +104,14 @@ namespace UWDataImport.UWData
 					return "no path in the game folder";
 			}
 
-			string lsProgram = string.Equals(psGame, "uw2", StringComparison.OrdinalIgnoreCase) ? "UW2.EXE" : "UW.EXE";
+			// The game's program is its profile's (phase B step 4, 2026-11-28; until then "uw2" gave UW2.EXE and any other
+			// id UW.EXE). Every caller passes a profile's ModId.
+			IUWGameProfile lOGame = UWGameProfiles.ByModId(psGame);
+
+			if (lOGame == null)
+				return "not for a game of this port";
+
+			string lsProgram = lOGame.Executable;
 			bool lbProgram = string.Equals(lsPath, lsProgram, StringComparison.OrdinalIgnoreCase);
 			string lsFolder = lsPath.Contains("/") ? lsPath.Substring(0, lsPath.IndexOf('/')).ToUpperInvariant() : null;
 

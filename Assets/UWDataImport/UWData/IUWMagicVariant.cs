@@ -62,5 +62,29 @@ namespace UWDataImport.UWData
 		/// lasting spell). True when the game handled the class; pbTook then says whether the spell took. piMinor
 		/// is the effect minor (the low six bits).</summary>
 		bool TryApplyOwn(UWRunicMagic.Spell pOSpell, int piMinor, IUWSpellHost pIHost, out bool pbTook);
+
+		// ------------------------------------------------- Class 11's shared spells (UWMiscSpellRules; cleanup plan 2 phase B
+		// step 11, cluster 2, 2026-11-29: the two games' line copies became one rule asking these)
+
+		/// <summary>Tremor: the thing a struck square drops, rolled as the game rolls it (UW1: one of the three boulders; UW2
+		/// the same, in the Void a thing by the floor's texture slot, VoidThing); -1 for none - the square still counts.</summary>
+		int TremorThing(UWLevel pOLevel, UWTile pOTile);
+
+		/// <summary>Gate Travel: the level of the moonstone the spell goes to, 1-based, 0 for none (UW1: the story's
+		/// MoonstoneLevel; UW2: the record's first place).</summary>
+		int GateTravelLevel(IUWSpellHost pIHost);
+
+		/// <summary>"The moonstone is not available." in our block 1.</summary>
+		int NoMoonstoneString { get; }
+
+		/// <summary>Gate Travel's move onto the stone's square of that level (UW1: TravelTo; UW2: the player moved).</summary>
+		void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone);
+
+		/// <summary>Armageddon's own step before the world's (UW1: a level to be on, the runes of the player data); false:
+		/// nothing happens.</summary>
+		bool BeforeArmageddon(IUWSpellHost pIHost);
+
+		/// <summary>Armageddon's own step after the world's (UW2: the rune bag and the record's bit).</summary>
+		void AfterArmageddon(IUWSpellHost pIHost);
 	}
 }

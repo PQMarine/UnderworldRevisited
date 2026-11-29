@@ -145,7 +145,11 @@ public static class UWUserFolder
                 File.Copy(lsFrom, lsTo);
         }
 
-        foreach (string lsFolder in new[] { "UW1", "UW2", "MT32", UWMods.FolderName })
+        // The games' folders by their profiles (UWGameFolder; phase B step 4, 2026-11-28), then the ROMs and the mods.
+        foreach (UWDataImport.UWData.IUWGameProfile lOGame in UWDataImport.UWData.UWGameProfiles.All)
+            fCopyFolder(System.IO.Path.Combine(psSource, lOGame.GameFolder), System.IO.Path.Combine(psTarget, lOGame.GameFolder));
+
+        foreach (string lsFolder in new[] { "MT32", UWMods.FolderName })
             fCopyFolder(System.IO.Path.Combine(psSource, lsFolder), System.IO.Path.Combine(psTarget, lsFolder));
     }
 

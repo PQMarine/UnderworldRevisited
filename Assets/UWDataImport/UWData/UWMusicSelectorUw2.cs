@@ -15,7 +15,7 @@ namespace UWDataImport.UWData
 	/// in the session, LoopMusicMaybe in the screens that loop on their own (the menu, the creation, a conversation, the
 	/// map). The time is the host's, in seconds (GAME_TIME counts 1/256 s: 0xA00 and 0x800 are ten and eight).
 	/// </summary>
-	public sealed class UWMusicSelectorUw2
+	public sealed class UWMusicSelectorUw2 : UWMusicMachine
 	{
 		public const int MenuTheme = 1;
 
@@ -49,12 +49,6 @@ namespace UWDataImport.UWData
 
 		public const int PickKeep = -2;
 
-		/// <summary>0xA00 ticks after the last combat a combat theme gives way.</summary>
-		public const float CombatTimeout = 10f;
-
-		/// <summary>0x800 ticks between two combat themes.</summary>
-		public const float CombatChangeMinimum = 8f;
-
 		/// <summary>walking_music (SOUND.C:175), by world and pick.</summary>
 		private static readonly int[,] miWalkingMusic =
 		{
@@ -65,25 +59,11 @@ namespace UWDataImport.UWData
 
 		public const int WorldCount = 9;
 
-		private readonly IUWMusicOutput mIOutput;
-
-		/// <summary>curmusic: the theme loaded.</summary>
-		public int CurrentTheme { get; private set; }
-
-		/// <summary>newmusic: the theme wanted next, 0 for none.</summary>
-		public int NewTheme { get; private set; }
-
 		/// <summary>music_world: the world the walking theme was last chosen for, 0xFF at the start.</summary>
 		public int MusicWorld { get; private set; } = 0xFF;
 
-		private float mfLastCombat = -1000f;
-
-		/// <summary>theme_changed: when a combat theme last began.</summary>
-		private float mfThemeChanged;
-
-		public UWMusicSelectorUw2(IUWMusicOutput pIOutput)
+		public UWMusicSelectorUw2(IUWMusicOutput pIOutput) : base(pIOutput)
 		{
-			mIOutput = pIOutput;
 		}
 
 		/// <summary>The walking theme of a world and pick.</summary>
@@ -121,7 +101,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The output playing nothing counts as a piece over (music_over without a sequence).</summary>
-		private bool fMusicOver => !mIOutput.IsPlaying;
+		private bool fMusicOver => !Output.IsPlaying;
 
 		/// <summary>set_new_music: a theme asked for next, unless the victory theme is playing.</summary>
 		public void SetNewMusic(int piTheme)
@@ -155,25 +135,16 @@ namespace UWDataImport.UWData
 		/// cleared.</summary>
 		public void LoadNewMusic(int piTheme)
 		{
-			if (!mIOutput.IsReady)
+			if (!Output.IsReady)
 				return;
 
-			if (piTheme == 0)
-				piTheme = CurrentTheme;
-
-			CurrentTheme = piTheme;
-			NewTheme = 0;
-
-			if (piTheme <= 0)
-				mIOutput.Stop();
-			else
-				mIOutput.Play(piTheme);
+			Load(piTheme == 0 ? CurrentTheme : piTheme);
 		}
 
 		/// <summary>The last combat (lastcombattime, AI.C:1125, :1520, :1527).</summary>
 		public void MarkCombat(float pfNow)
 		{
-			mfLastCombat = pfNow;
+			LastCombat = pfNow;
 		}
 
 		/// <summary>loop_music_maybe: a piece over starts again, the menu, victory and death themes give way to
@@ -181,7 +152,7 @@ namespace UWDataImport.UWData
 		public void LoopMusicMaybe()
 		{
 			// Nothing loaded yet (before the menu's theme): nothing to start again.
-			if (!mIOutput.IsReady || !fMusicOver || CurrentTheme == 0)
+			if (!Output.IsReady || !fMusicOver || CurrentTheme == 0)
 				return;
 
 			int liTheme = CurrentTheme;
@@ -202,56 +173,46 @@ namespace UWDataImport.UWData
 		/// </summary>
 		/// <param name="pbDrawn">player->drawn.</param>
 		/// <param name="pbGameScreen">scrmode 1, the session's own screen.</param>
-		public void ChangeMusicMaybe(bool pbDrawn, bool pbGameScreen, int piLevel, float pfNow)
+		public new void ChangeMusicMaybe(bool pbDrawn, bool pbGameScreen, int piLevel, float pfNow)
 		{
-			if (!mIOutput.IsReady)
-				return;
+			base.ChangeMusicMaybe(pbDrawn, pbGameScreen, piLevel, pfNow);
+		}
 
-			if (CurrentTheme == VictoryTheme && !fMusicOver)
-				return;
+		/// <summary>The victory theme plays to its end (SOUND.C:1581).</summary>
+		protected override bool HoldsWhilePlaying(int piTheme)
+		{
+			return piTheme == VictoryTheme;
+		}
 
-			if (IsCombat(CurrentTheme) && pfNow > mfLastCombat + CombatTimeout)
-			{
-				if (pbDrawn)
-					NewTheme = ArmedTheme;
-				else
-					SetRandomWalkingMusic(PickRandom, piLevel);
-			}
+		protected override bool IsCombatTheme(int piTheme)
+		{
+			return IsCombat(piTheme);
+		}
 
-			if (NewTheme != 0 && NewTheme != CurrentTheme)
-			{
-				if (IsCombat(CurrentTheme) && IsCombat(NewTheme))
-				{
-					if (pfNow > mfThemeChanged + CombatChangeMinimum)
-					{
-						LoadNewMusic(NewTheme);
-						mfThemeChanged = pfNow;
-					}
-					else
-						NewTheme = CurrentTheme;
-				}
-				else
-					LoadNewMusic(NewTheme);
+		protected override int ArmedThemeId => ArmedTheme;
 
-				// After a load the request is 0; only a refused combat change leaves one here.
-				if (IsCombat(NewTheme))
-					mfThemeChanged = pfNow;
-			}
-			else if (fMusicOver)
-			{
-				bool lbKept = IsWalking(CurrentTheme) || IsCombat(CurrentTheme) || CurrentTheme == IntroTheme;
+		protected override void PickWalking(int piLevel)
+		{
+			SetRandomWalkingMusic(PickRandom, piLevel);
+		}
 
-				if ((!lbKept || IsWalking(CurrentTheme)) && pbGameScreen)
-					SetRandomWalkingMusic(PickRandom, piLevel);
+		/// <summary>A piece over without a request: on the game screen a walking theme is picked unless it was a combat
+		/// theme or the intro, the armed theme follows a drawn weapon unless it was combat, and a walking or combat theme or
+		/// the intro repeats.</summary>
+		protected override void OnPieceOver(bool pbDrawn, bool pbGameScreen, int piLevel, float pfNow)
+		{
+			bool lbKept = IsWalking(CurrentTheme) || IsCombat(CurrentTheme) || CurrentTheme == IntroTheme;
 
-				if (pbDrawn && !IsCombat(CurrentTheme))
-					NewTheme = ArmedTheme;
-				else if (lbKept && NewTheme == 0)
-					NewTheme = CurrentTheme;
+			if ((!lbKept || IsWalking(CurrentTheme)) && pbGameScreen)
+				SetRandomWalkingMusic(PickRandom, piLevel);
 
-				LoadNewMusic(NewTheme);
-				mfThemeChanged = IsCombat(NewTheme) ? pfNow : 0f;
-			}
+			if (pbDrawn && !IsCombat(CurrentTheme))
+				NewTheme = ArmedTheme;
+			else if (lbKept && NewTheme == 0)
+				NewTheme = CurrentTheme;
+
+			LoadNewMusic(NewTheme);
+			ThemeChanged = IsCombat(NewTheme) ? pfNow : 0f;
 		}
 
 		/// <summary>The weapon drawn (pick_fightmode, the fight button; INTERACT.C:683, :713): the armed theme unless

@@ -1030,7 +1030,7 @@ namespace UWDataImport.UWData
 			if (pOTrigger == null || (pOTrigger.Flags & RepeatableTrapFlag) != 0)
 				return;
 
-			UWTrapChainRemoval.AfterOneShotTrigger(pOTrigger, pOTrap, pOLevel);
+			UWTrapChainRemoval.AfterOneShotTrigger(pOTrigger, pOTrap, pOLevel, UWGameProfiles.Uw1.Traps);
 		}
 
 		/// <summary>Major class 6 is traps (384 to 415) and triggers (416 to 447). Only
@@ -1394,7 +1394,18 @@ namespace UWDataImport.UWData
 				&& UWObjectMechanics.GetLinkedObject(pOTrap, fLevel(pIHost).Masterlist) is UWNpc lOTemplate)
 				lOTemplate.NPCSpawned = true;
 
-			return fFireCreateObjectTrap(pOTrap, piTileX, piTileY, pIHost);
+			// THE TRAP LOG NAMES EVERY TRAP OF THE PASS and how it ended (per user 2026-11-28: the giant rat of level 1 at
+			// 3/17 did not come in fifty nights, and the log had no line for the pass at all; the second game's pass is
+			// logged through its own chain).
+			UWTrapLog.Detail = null;
+
+			bool lbRan = fFireCreateObjectTrap(pOTrap, piTileX, piTileY, pIHost);
+
+			UWTrapLog.Detail = string.Format("<- the game on {0}/{1} {2}", piTileX, piTileY, UWTrapLog.Detail ?? (lbRan ? "-> ran" : "-> did not run"));
+			UWTrapLog.Record(pOTrap, null, fData(pIHost), true);
+			UWTrapLog.Detail = null;
+
+			return lbRan;
 		}
 
 		/// <summary>The crowding check around a creature template: four tiles back and five
@@ -1434,16 +1445,26 @@ namespace UWDataImport.UWData
 				if (!pIHost.AlwaysFireCreateObjectTraps)
 					CreateObjectRollFails(UWRandom.Next(0x8000), pOTrap.Quality);
 
+				UWTrapLog.Detail = "-> a count as its link, nothing made";
+
 				return true;
 			}
 
 			UWObject lOTemplate = UWObjectMechanics.GetLinkedObject(pOTrap, fLevel(pIHost).Masterlist);
 
 			if (lOTemplate == null)
+			{
+				UWTrapLog.Detail = string.Format("-> no template at {0}", pOTrap.Quantity);
+
 				return false;
+			}
 
 			if (!pIHost.AlwaysFireCreateObjectTraps && CreateObjectRollFails(UWRandom.Next(0x8000), pOTrap.Quality))
+			{
+				UWTrapLog.Detail = string.Format("-> the roll missed (q {0}: {1} in 63)", pOTrap.Quality, 63 - pOTrap.Quality);
+
 				return true;
+			}
 
 			// NOT WHILE ONE OF ITS KIND IS STILL ABOUT: for a creature template the original runs
 			// CheckForBitDInArea_ovr153_148E around the TEMPLATE (Traps_ovr153_296 labels 70F-721),
@@ -1455,14 +1476,22 @@ namespace UWDataImport.UWData
 			if (UWObjectIds.IsCreature(lOTemplate.ID)
 				&& fIsSpawnedCreatureNear(pIHost, lOTemplate.TileX, lOTemplate.TileY,
 					pIHost.World.Session.Rules.Respawn.CrowdTilesBack, pIHost.World.Session.Rules.Respawn.CrowdTilesForward))
+			{
+				UWTrapLog.Detail = string.Format("-> a wanderer is still near the template's square {0}/{1}", lOTemplate.TileX, lOTemplate.TileY);
+
 				return true;
+			}
 
 			// The record copied, and of what the template holds only the first item, copied too
 			// (TRIGGER.C TRAP_CREATE_OBJECT; see UWObject.Clone).
 			UWObject lOCopy = UWObject.Clone(lOTemplate, fLevel(pIHost).Masterlist);
 
 			if (lOCopy == null)
+			{
+				UWTrapLog.Detail = "-> no free slot for the copy";
+
 				return false;
+			}
 
 			// THE MARK COMES WITH THE TEMPLATE (the record is copied whole): the original's bit 8 of
 			// word 0x0D is set on the template by the wandering-monster pass only (FireTrapInTile),
@@ -1475,7 +1504,14 @@ namespace UWDataImport.UWData
 			// put_at with stay_centered and range 4 (TRIGGER.C:316): the template's spot and height first, then a
 			// spot near it where the copy fits - a second creature no longer stands inside the first
 			// (UWLevelLoader.PutAtTemplatePosition, 2026-11-05).
-			return pIHost.World.PutAt(lOCopy, new UWTilePos(piTileX, piTileY), CreateObjectPutAtRange);
+			bool lbPut = pIHost.World.PutAt(lOCopy, new UWTilePos(piTileX, piTileY), CreateObjectPutAtRange);
+
+			UWTrapLog.Detail = lbPut
+				? string.Format("-> made {0}, object {1}, on {2}/{3}", UWTrapLog.GetName(fData(pIHost), lOCopy.ID),
+					fLevel(pIHost).Masterlist != null ? fLevel(pIHost).Masterlist.IndexOf(lOCopy) : -1, lOCopy.TileX, lOCopy.TileY)
+				: string.Format("-> {0} made but not placed", UWTrapLog.GetName(fData(pIHost), lOCopy.ID));
+
+			return lbPut;
 		}
 
 		/// <summary>a_text string trap: outputs a level-specific message from string block 9

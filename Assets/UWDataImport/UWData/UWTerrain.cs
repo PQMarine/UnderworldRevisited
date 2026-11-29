@@ -44,11 +44,6 @@ namespace UWDataImport.UWData
 		/// <summary>The second game's words, its own layout (null for the first game's data).</summary>
 		public UWTerrainUw2 Uw2 { get; private set; }
 
-		public UWTerrain(string psDataPath)
-			: this(psDataPath, UWGame.Uw1)
-		{
-		}
-
 		/// <summary>
 		/// The terrain of either game (UW2 plan phase 2 step 1, 2026-10-29). The second game's file is a
 		/// word per T64.TR texture, walls and floors alike, read by UWTerrainUw2; this class serves its

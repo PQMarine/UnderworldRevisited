@@ -261,7 +261,7 @@ public class UWDebugOverlay : MonoBehaviour
 
         // The second game's pack is its screen's model (per user, 2026-11-07: the overlay showed the idle first
         // game's parts).
-        UWObject[] lOBackpack = UWGameStartUw2.IsRunning
+        UWObject[] lOBackpack = UWGameRun.IsSecondGameWorld
             ? (UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null ? UWGameScreenUw2.Current.Inventory.Backpack : null)
             : mOInventory != null ? mOInventory.Backpack : null;
 
@@ -434,7 +434,7 @@ public class UWDebugOverlay : MonoBehaviour
     /// Without this you see the flask twitch while testing, but no number.</summary>
     private void fFillCharacter(UWDebugSnapshot pOSnapshot)
     {
-        if (UWGameStartUw2.IsRunning)
+        if (UWGameRun.IsSecondGameWorld)
         {
             fFillCharacterUw2(pOSnapshot);
 

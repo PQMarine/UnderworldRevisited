@@ -40,15 +40,7 @@ namespace UWDataImport.UWData
 			if (pIWorld == null || pOTile == null)
 				return;
 
-			int liZPos = UWAreaSpellRules.RollStrikeZPos(pOTile.FloorHeight >> 1);
-			UWSpot lOSpot = new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), NewObjectFine, NewObjectFine, liZPos);
-
-			pIWorld.Presentation.ShowEffect(ExplosionId, lOSpot, EffectSeconds, 0);
-
-			foreach (UWExplosionRules.Flame lOFlame in UWExplosionRules.ScatterFlames(ExplosionId, NewObjectFine, NewObjectFine, liZPos))
-				pIWorld.Presentation.ShowEffect(lOFlame.ObjectId,
-					new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), lOFlame.FineX, lOFlame.FineY, lOFlame.ZPos),
-					UWExplosionRules.LengthToSeconds(lOFlame.LengthTicks), lOFlame.StartFrame);
+			UWAreaSpellRules.Explosion(pIWorld, pOTile);
 
 			UWRulesMagic.FlameWindRules lOSquare = pIWorld.Session.Rules.Magic.FlameWind;
 
@@ -118,30 +110,8 @@ namespace UWDataImport.UWData
 			return TryGetEntry(piMinor, out Entry _);
 		}
 
-		// ------------------------------------------------- The effects' pictures (items.h, ANIMO.GR)
-
-		private const int AnimationFirstId = UWObjectClassProperties.AnimationFirstId;
-
-		/// <summary>ITEM_EXPLOSION_1C2, an explosion.</summary>
-		private const int ExplosionId = AnimationFirstId + 2;
-
-		/// <summary>ITEM_LIGHTNING_1C5, lightning.</summary>
-		private const int LightningId = AnimationFirstId + 5;
-
-		/// <summary>Animation class 7, the spell effect put_effect lays on a struck creature.</summary>
-		private const int SpellEffectId = AnimationFirstId + 7;
-
-		/// <summary>Animation class 11, the splash of wound_foe and Shockwave's empty squares.</summary>
-		private const int SplashId = AnimationFirstId + 11;
-
-		/// <summary>ITEM_FROST 0x1CA, some frost.</summary>
-		private const int FrostId = AnimationFirstId + 10;
-
-		/// <summary>How long a picture stays: as the first game's area pictures (UWAreaSpellRules).</summary>
-		private const float EffectSeconds = 0.7f;
-
-		/// <summary>CreateObj's fine spot of a new object (MAPADDR.C).</summary>
-		private const int NewObjectFine = 3;
+		// The effects' pictures, the fine spot of a new object and how long a picture stays are UWAreaSpellRules' since
+		// cleanup plan 2 phase B step 11 (cluster 4): both games' area spells share them.
 
 		/// <summary>put_effect's height on an empty square: the caster's z plus this (-(z + 20)).</summary>
 		private const int EmptySquareLift = 20;
@@ -258,15 +228,14 @@ namespace UWDataImport.UWData
 				return mIHost.FireLookTrigger(pOTarget, UWTrapRules.RevealSearchSkill);
 			}
 
-			/// <summary>sp_sheet_light: lightning at a random height, damage_square kind 2; always takes.</summary>
+			/// <summary>sp_sheet_light: lightning at a random height, damage_square kind 2; always takes.
+			/// THE ORIGINAL'S ORDER OF THE ROLLS (uw2 combat/SPELLS.C:277, as the first game's :306; per user 2026-11-29,
+			/// found by cleanup plan 2 phase B step 11): build_new_obj's height, the square's damage, then add_animobj's
+			/// start frame, rand() % 4. Until then ours rolled the start frame first.</summary>
 			private bool fSheetLightning(UWTile pOTile)
 			{
-				fStrikePicture(pOTile, LightningId, UWRandom.Next(4));
-
-				UWRulesMagic.SheetLightningRules lOLightning = mIHost.World.Session.Rules.Magic.SheetLightning;
-
-				mIHost.World.StrikeTile(new UWTilePos(pOTile.X, pOTile.Z), lOLightning.Dice, lOLightning.Sides, UWDamageTypes.Magic,
-					mIHost.Cast.AttackerIndex);
+				// The shared sp_sheet_light (UWAreaSpellRules.SheetLightning, both games, the original's order).
+				UWAreaSpellRules.SheetLightning(mIHost.World, pOTile, mIHost.Cast.AttackerIndex);
 
 				return true;
 			}
@@ -279,7 +248,7 @@ namespace UWDataImport.UWData
 				if (pOTarget == null)
 				{
 					if (UWRandom.Next(OneInThree) == 0)
-						fEmptySquarePicture(pOTile, SpellEffectId);
+						fEmptySquarePicture(pOTile, UWAreaSpellRules.SpellEffectObjectId);
 
 					return false;
 				}
@@ -292,7 +261,7 @@ namespace UWDataImport.UWData
 				if (leResult == UWTargetSpellRules.Result.Missed)
 					return false;
 
-				mIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
+				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
 
 				return true;
 			}
@@ -313,12 +282,7 @@ namespace UWDataImport.UWData
 				if (!lbCreature && UWRandom.Next(OneInThree) != 0)
 					return false;
 
-				int liZPos = fStrikePicture(pOTile, ExplosionId, 0);
-
-				foreach (UWExplosionRules.Flame lOFlame in UWExplosionRules.ScatterFlames(ExplosionId, NewObjectFine, NewObjectFine, liZPos))
-					mIHost.World.Presentation.ShowEffect(lOFlame.ObjectId,
-						new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), lOFlame.FineX, lOFlame.FineY, lOFlame.ZPos),
-						UWExplosionRules.LengthToSeconds(lOFlame.LengthTicks), lOFlame.StartFrame);
+				UWAreaSpellRules.Explosion(mIHost.World, pOTile);
 
 				UWRulesMagic.FlameWindRules lOFlame2 = mIHost.World.Session.Rules.Magic.FlameWind;
 
@@ -344,7 +308,7 @@ namespace UWDataImport.UWData
 				if (pOTarget == null)
 				{
 					if (UWRandom.Next(OneInThree) == 0)
-						fEmptySquarePicture(pOTile, SpellEffectId);
+						fEmptySquarePicture(pOTile, UWAreaSpellRules.SpellEffectObjectId);
 
 					return false;
 				}
@@ -361,7 +325,7 @@ namespace UWDataImport.UWData
 					lbTook = mIHost.World.CastTargetSpellOnCreature(pOTarget, CauseFearTargetMinor) != UWTargetSpellRules.Result.Missed;
 
 				miAreaState += lORecord != null ? lORecord.HitPoints : 0;
-				mIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
+				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
 
 				return lbTook;
 			}
@@ -372,7 +336,7 @@ namespace UWDataImport.UWData
 			{
 				if (pOTarget == null)
 				{
-					fEmptySquarePicture(pOTile, SplashId);
+					fEmptySquarePicture(pOTile, UWAreaSpellRules.SplashEffectObjectId);
 
 					return false;
 				}
@@ -391,7 +355,7 @@ namespace UWDataImport.UWData
 				{
 					int liRoll = UWRandom.Next(OneInThree);
 
-					fStrikePicture(pOTile, FrostId, liRoll);
+					UWAreaSpellRules.StrikePicture(mIHost.World, pOTile, UWAreaSpellRules.FrostEffectObjectId, liRoll);
 
 					return false;
 				}
@@ -410,31 +374,19 @@ namespace UWDataImport.UWData
 				if (!fIsCreature(pOTarget))
 					return false;
 
-				mIHost.World.ShowEffectAtCreature(pOTarget, SplashId, EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
+				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SplashEffectObjectId, UWAreaSpellRules.EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
 				mIHost.World.Damage(UWDamageTarget.Creature(UWAreaWalk.MobileIndexOf(mOLevel, pOTarget)),
 					UWBlow.Blast(piDamage, piType, mIHost.Cast.AttackerIndex));
 
 				return true;
 			}
 
-			/// <summary>build_new_obj and add_animobj: the picture at CreateObj's fine spot and a random height between
-			/// the floor and the ceiling, from piStartFrame. Returns the height.</summary>
-			private int fStrikePicture(UWTile pOTile, int piObjectId, int piStartFrame)
-			{
-				int liZPos = UWAreaSpellRules.RollStrikeZPos(pOTile.FloorHeight >> 1);
-
-				mIHost.World.Presentation.ShowEffect(piObjectId,
-					new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), NewObjectFine, NewObjectFine, liZPos), EffectSeconds, piStartFrame);
-
-				return liZPos;
-			}
-
 			/// <summary>put_effect with no object: the picture at CreateObj's fine spot, the caster's height plus 20.</summary>
 			private void fEmptySquarePicture(UWTile pOTile, int piObjectId)
 			{
 				mIHost.World.Presentation.ShowEffect(piObjectId,
-					new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), NewObjectFine, NewObjectFine, fCasterZPos() + EmptySquareLift),
-					EffectSeconds, 0);
+					new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), UWAreaSpellRules.NewObjectFine, UWAreaSpellRules.NewObjectFine, fCasterZPos() + EmptySquareLift),
+					UWAreaSpellRules.EffectSeconds, 0);
 			}
 
 			private int fCasterZPos()

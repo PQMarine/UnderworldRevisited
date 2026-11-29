@@ -115,7 +115,7 @@ namespace UnderworldRevisited.Tools
         /// <summary>The original's set, written, against the pin.</summary>
         private static void fCheckRulesPin(CheckContext pOContext)
         {
-            string lsNow = UWRulesJson.Write(UWRules.CreateOriginal(), false);
+            string lsNow = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
             string lsFolder = fGetPinsFolder();
 
             if (lsFolder == null)
@@ -272,28 +272,28 @@ namespace UnderworldRevisited.Tools
             Check.Str("rules: every key set to another value, nothing reported", fReportText(lOReport), "");
             Check.Int("rules: every key set to another value, each one taken", lOReport.Applied.Count, UWRules.Entries.Count);
             Check.Str("rules: every key set to another value, each one holds it", string.Join(", ", lsNotTaken), "");
-            fExpectSameRules("rules: the original's set is untouched by it", UWRulesJson.Write(UWRules.CreateOriginal(), false),
-                UWRulesJson.Write(lOOriginal, false));
+            fExpectSameRules("rules: the original's set is untouched by it", UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1),
+                UWRulesJson.Write(lOOriginal, false, UWGame.Uw1));
 
             UWRules lOAgain = UWRules.CreateOriginal();
 
-            UWRulesJson.Apply(lOAgain, UWRulesJson.Write(lOChanged, false));
-            fExpectSameRules("rules: a changed set written and read again is the same", UWRulesJson.Write(lOAgain, false),
-                UWRulesJson.Write(lOChanged, false));
+            UWRulesJson.Apply(lOAgain, UWRulesJson.Write(lOChanged, false, UWGame.Uw1));
+            fExpectSameRules("rules: a changed set written and read again is the same", UWRulesJson.Write(lOAgain, false, UWGame.Uw1),
+                UWRulesJson.Write(lOChanged, false, UWGame.Uw1));
         }
 
         /// <summary>The edges of a rules.json.</summary>
         private static void fCheckRulesFile()
         {
-            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false);
+            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
 
             // The template (uwdump rules-template) is a valid file as it stands: comments and all.
             UWRules lORules = UWRules.CreateOriginal();
-            UWRulesReport lOReport = UWRulesJson.Apply(lORules, UWRulesJson.Write(UWRules.CreateOriginal(), true), "template");
+            UWRulesReport lOReport = UWRulesJson.Apply(lORules, UWRulesJson.Write(UWRules.CreateOriginal(), true, UWGame.Uw1), "template");
 
             Check.Str("rules file: the template reads cleanly", fReportText(lOReport), "");
             Check.Int("rules file: the template sets every key", lOReport.Applied.Count, UWRules.Entries.Count);
-            fExpectSameRules("rules file: the template leaves the original's values", UWRulesJson.Write(lORules, false), lsOriginal);
+            fExpectSameRules("rules file: the template leaves the original's values", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
 
             // The second game's template (uwdump rules-template --game uw2, 2026-11-25): valid too, its values
             // the second game's set, and the keys whose value is not the first game's name that value. It is
@@ -306,8 +306,8 @@ namespace UnderworldRevisited.Tools
             lOReport = UWRulesJson.Apply(lORules, lsUw2Template, "template uw2");
             Check.Str("rules file: the second game's template reads cleanly and sets every key",
                 fReportText(lOReport) + lOReport.Applied.Count, UWRules.Entries.Count.ToString());
-            fExpectSameRules("rules file: the second game's template gives the second game's values", UWRulesJson.Write(lORules, false),
-                UWRulesJson.Write(lOUw2, false));
+            fExpectSameRules("rules file: the second game's template gives the second game's values", UWRulesJson.Write(lORules, false, UWGame.Uw1),
+                UWRulesJson.Write(lOUw2, false, UWGame.Uw1));
             Check.Int("rules file: the second game's template names the first game's value where it differs",
                 lsUw2Template.Split(new[] { "(The first game: " }, StringSplitOptions.None).Length - 1, 8);
 
@@ -315,7 +315,7 @@ namespace UnderworldRevisited.Tools
             lORules = UWRules.CreateOriginal();
             lOReport = UWRulesJson.Apply(lORules, "{\n  \"combat.player.easyAttackBonus\": 4,\n  \"combat.skillCheck.rollRange\" 41\n}");
             Check.Str("rules file: a malformed file is reported with its line", lOReport.Error, "line 3: expected :");
-            fExpectSameRules("rules file: a malformed file takes nothing", UWRulesJson.Write(lORules, false), lsOriginal);
+            fExpectSameRules("rules file: a malformed file takes nothing", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
             Check.Int("rules file: a malformed file applies no key", lOReport.Applied.Count, 0);
 
             lOReport = UWRulesJson.Apply(UWRules.CreateOriginal(), "{ \"combat.player.easyAttackBonus\": 4");
@@ -394,18 +394,18 @@ namespace UnderworldRevisited.Tools
             lOReport = UWRulesJson.ApplyFile(lORules, lsPath);
             Check.Str("rules file: no file is the original's rules", lOReport.Summary, "the original's rules (no rules.json)");
             Check.Bool("rules file: no file is no problem", lOReport.HasProblems, false);
-            fExpectSameRules("rules file: no file changes nothing", UWRulesJson.Write(lORules, false), lsOriginal);
+            fExpectSameRules("rules file: no file changes nothing", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
         }
 
         /// <summary>The set on the session: a new one has the original's, two share nothing, Current
         /// forwards, and ApplyRulesFile starts from the original's each time.</summary>
         private static void fCheckRulesSession()
         {
-            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false);
-            UWGameSession lOFirst = new UWGameSession(null, 1);
-            UWGameSession lOSecond = new UWGameSession(null, 1);
+            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
+            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw1, 1);
 
-            fExpectSameRules("rules session: a new session has the original's rules", UWRulesJson.Write(lOFirst.Rules, false), lsOriginal);
+            fExpectSameRules("rules session: a new session has the original's rules", UWRulesJson.Write(lOFirst.Rules, false, UWGame.Uw1), lsOriginal);
             Check.Bool("rules session: two sessions share no rule set", ReferenceEquals(lOFirst.Rules, lOSecond.Rules)
                 || ReferenceEquals(lOFirst.Rules.Combat, lOSecond.Rules.Combat), false);
 
@@ -433,7 +433,7 @@ namespace UnderworldRevisited.Tools
 
             UWRulesReport lOReport = lOFirst.ApplyRulesFile(lsPath);
 
-            fExpectSameRules("rules session: without the file the original's rules again", UWRulesJson.Write(lOFirst.Rules, false), lsOriginal);
+            fExpectSameRules("rules session: without the file the original's rules again", UWRulesJson.Write(lOFirst.Rules, false, UWGame.Uw1), lsOriginal);
             Check.Bool("rules session: the report is kept on the session", ReferenceEquals(lOFirst.RulesReport, lOReport), true);
         }
 
@@ -444,7 +444,7 @@ namespace UnderworldRevisited.Tools
         /// </summary>
         private static void fCheckRulesReachTheGame()
         {
-            UWGameSession lOSession = new UWGameSession(null, 3);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
 
             UWGameSession.MakeCurrent(lOSession);
 
@@ -495,7 +495,7 @@ namespace UnderworldRevisited.Tools
         {
             // The data first: loading it begins a session of its own.
             DataImport lOData = pOContext.Data;
-            UWGameSession lOSession = new UWGameSession(null, 3);
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
 
             UWGameSession.MakeCurrent(lOSession);
 

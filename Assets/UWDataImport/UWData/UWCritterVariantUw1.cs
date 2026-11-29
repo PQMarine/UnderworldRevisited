@@ -79,5 +79,7 @@ namespace UWDataImport.UWData
 		}
 
 		public bool CountsDownHeldGoal => false;
+
+		public bool TimePassKeepsTalkerFacing => false;
 	}
 }

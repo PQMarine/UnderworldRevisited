@@ -315,6 +315,28 @@ public static class UWUserSettings
 
     public static int ResolutionHeight { get => Defs.ResolutionHeight.Read(fGet()); set => Defs.ResolutionHeight.Write(fGet(), value); }
 
+    /// <summary>Vertical sync (UWFrameRateRules); setting it applies at once (UWDisplayMode.ApplyFrameRate).</summary>
+    public static bool VSync
+    {
+        get => Defs.VSync.Read(fGet());
+        set
+        {
+            Defs.VSync.Write(fGet(), value);
+            UWDisplayMode.ApplyFrameRate();
+        }
+    }
+
+    /// <summary>The frame limit without vertical sync, 0 none; setting it applies at once.</summary>
+    public static int FrameRateLimit
+    {
+        get => Defs.FrameRateLimit.Read(fGet());
+        set
+        {
+            Defs.FrameRateLimit.Write(fGet(), value);
+            UWDisplayMode.ApplyFrameRate();
+        }
+    }
+
     /// <summary>The 4:3 switch - kept for the settings.json field only (always on since
     /// 2026-10-10, see UWDisplayAspect); nothing reads or changes it.</summary>
     public static bool DisplayAs4By3 { get => Defs.DisplayAs4By3.Read(fGet()); set => Defs.DisplayAs4By3.Write(fGet(), value); }

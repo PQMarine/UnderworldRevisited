@@ -304,6 +304,13 @@ namespace UWDataImport.UWData
 				fAdd(UWGameSession.Current.Diagnostics.MarkedTrapLog, lOEntry, MaxMarkedEntries);
 		}
 
+		/// <summary>A line of its own, not a trap's: the time pass taking a wandering creature off the level (UWLevelExit;
+		/// per user 2026-11-28, the giant rat made at night that was never seen).</summary>
+		public static void Note(string psText)
+		{
+			fAdd(UWGameSession.Current.Diagnostics.TrapLog, new Entry { Time = Clock != null ? Clock() : 0f, Text = psText }, MaxEntries);
+		}
+
 		private static void fAdd(List<Entry> pOEntries, Entry pOEntry, int piMax)
 		{
 			pOEntries.Add(pOEntry);

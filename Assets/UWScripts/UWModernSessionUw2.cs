@@ -244,6 +244,9 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         return mOScreen.ModernDrop(pOScreenPoint);
     }
 
+    /// <summary>The workspace's records, as this game's look reads them (UWLookService).</summary>
+    public System.Collections.Generic.List<UWObject> ItemRecords => mOScreen.WorkspaceRecords;
+
     /// <summary>Only the first game's conversation shows a look in its own place; this game's look speaks itself.</summary>
     public string Describe(UWObject pOItem)
     {
@@ -580,7 +583,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>A general sentence by the first game's number, which the windows name: the second game's own place of
-    /// the same sentence (UWStringIds.InGame), nothing for one that has none here.</summary>
+    /// the same sentence (its text variant, IUWTextVariant.GeneralMessage), nothing for one that has none here.</summary>
     public void SayGeneral(int piIndex)
     {
         string lsText = General(piIndex);
@@ -591,8 +594,8 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
     public string General(int piIndex)
     {
-        int liOwn = UWStringIds.InGame(UWGame.Uw2, piIndex);
         DataImport lOData = Data;
+        int liOwn = lOData != null ? lOData.GameData.Profile.Texts.GeneralMessage(piIndex) : -1;
 
         return liOwn >= 0 && lOData != null ? UWText.General(lOData, liOwn) : string.Empty;
     }
@@ -679,9 +682,9 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
             UWWorldViewUw2.Current.LookAtThing(pOTarget);
     }
 
-    public bool TakeToPointer(UWEntityInfo pOTarget)
+    public bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack)
     {
-        return UWWorldViewUw2.Current != null && UWWorldViewUw2.Current.TakeToPointer(pOTarget);
+        return UWWorldViewUw2.Current != null && UWWorldViewUw2.Current.TakeToPointer(pOTarget, piCount);
     }
 
     /// <summary>The map carried and the automap on (UWAutomapStateUw2): with it off the character does not know where
@@ -732,9 +735,12 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         return mOScreen.ModernRefusesToSave();
     }
 
-    /// <summary>While the bag windows draw the pointer's thing, the screen's own pointer shows nothing.</summary>
+    /// <summary>While the bag windows draw the pointer's thing, the pointer is hidden as on the first game
+    /// (UWModernPointer.ShowForBags), and the screen's own pointer shows nothing - kept for the frame the hand empties,
+    /// before the screen has set its pointer anew.</summary>
     public void ShowPointerForBags(bool pbShow)
     {
+        UWModernPointer.ShowForBags(pbShow);
         mOScreen.ModernThingIsPointer(!pbShow);
     }
 
@@ -888,16 +894,9 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
     private static UWTexture fPicture(DataImport pOData, UWTexture.TextureTypes peType, int piId)
     {
-        try
-        {
-            UWTexture lOSource = pOData.Textures.GetTextureByType(peType, piId);
+        UWTexture lOSource = pOData != null && pOData.Textures != null ? pOData.Textures.Find(peType, piId) : null;
 
-            return lOSource != null && lOSource.PaletteIndices != null && lOSource.Width > 0 && lOSource.Height > 0 ? lOSource : null;
-        }
-        catch
-        {
-            return null;
-        }
+        return lOSource != null && lOSource.PaletteIndices != null && lOSource.Width > 0 && lOSource.Height > 0 ? lOSource : null;
     }
 
     /// <summary>The power gem's picture for the screen's frame (POWER.GR), kept per frame.</summary>

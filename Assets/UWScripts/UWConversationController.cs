@@ -77,17 +77,13 @@ public class UWConversationController : MonoBehaviour
     /// to the text, not to the commands (see UWGameUI.fCheckFontToggle).</summary>
     public static bool IsTypingAnswer { get; private set; }
 
-    /// <summary>The answer's typing (UWTextEntry since 2026-10-19: the text events, the keys where
-    /// none arrive, one filter).</summary>
-    private UWTextEntry mOAnswerEntry;
+    /// <summary>The keys, the clicks, the pad and the typed answer - both games' (UWConversationInput, cleanup plan 2 phase B
+    /// step 11, cluster 17; this class's own until then). The release rules stay this game's (fReleased,
+    /// fTypingButtonReleased); the typed answer waits for a keyboard here.</summary>
+    private UWConversationInput mOInputField;
 
-    private UWTextEntry fAnswerEntry()
-    {
-        if (mOAnswerEntry == null)
-            mOAnswerEntry = new UWTextEntry(fOnAnswerTextInput);
-
-        return mOAnswerEntry;
-    }
+    private UWConversationInput mOInput => mOInputField
+        ?? (mOInputField = new UWConversationInput(mOView, fFont, fDrawTypedAnswer, pbTyping => IsTypingAnswer = pbTyping, true));
 
     private UWFont fFont()
     {
@@ -119,7 +115,7 @@ public class UWConversationController : MonoBehaviour
             mORenderer = new UWClassicConversationRenderer(transform, mOGameUi);
 
         mOView.Begin(lOSession, pONpc, piSlot, pOData.InitialPlayer);
-        mOTypedLines.Clear();
+        mOInput.Opened();
 
         IsAnyOpen = true;
         mbClosing = false;
@@ -147,7 +143,7 @@ public class UWConversationController : MonoBehaviour
         mORenderer.Open(pOData, mOView);
 
         // "Maps & Legends" plays during conversations (reference: conversationinitialisation).
-        UWAudioService.ChangeTheme(UWMusicSelector.MapsAndLegendsTheme);
+        UWAudioService.MusicUw1?.Request(UWMusicSelector.MapsAndLegendsTheme);
 
         lOSession.Advance();
         fRedraw();
@@ -235,8 +231,8 @@ public class UWConversationController : MonoBehaviour
 
     public void Close()
     {
-        if (IsTypingAnswer)
-            fEndTyping();
+        if (mOInput.IsTyping)
+            mOInput.EndTyping();
 
         UWConversationSession lOSession = Session;
 
@@ -251,7 +247,7 @@ public class UWConversationController : MonoBehaviour
         UWGameClock.Release(UWGameClock.ConversationHold);
 
         // Afterwards a level theme again (reference: conversationvm, end of conversation).
-        UWAudioService.PickLevelTheme();
+        UWAudioService.MusicUw1?.PickLevelTheme();
 
         if (mOControlScheme != null)
             mOControlScheme.IsConversationOpen = false;
@@ -364,8 +360,8 @@ public class UWConversationController : MonoBehaviour
             return;
         }
 
-        if (IsTypingAnswer)
-            fEndTyping();
+        if (mOInput.IsTyping)
+            mOInput.EndTyping();
 
         // npc_say's \\P (uw1 conv/CONVERSE.C:510-519): scroll_wait(0xC8) before each line of the partner, which a key or a
         // click cuts short (cleanup plan 2, U3, per user 2026-11-27 on the original - as the second game's screen).
@@ -412,9 +408,11 @@ public class UWConversationController : MonoBehaviour
             return;
         }
 
-        fStepChoicesByPad();
+        // The answers on the pad, then a digit or a release on a row (UWConversationInput), the number keys
+        // UWConversationView.ChoiceKeys (1 to 4 classic, 1 to 9 modern).
+        mOInput.StepChoicesByPad(lOSession, fChoiceRows(), UWControlScheme.Ui.ConversationHistoryRect);
 
-        int liChoice = fReadChoice();
+        int liChoice = mOInput.ReadChoice(lOSession, UWControlScheme.Ui.Policy.ConversationChoiceKeys, fReleased, fChoiceRows());
 
         if (liChoice <= 0)
             return;
@@ -435,56 +433,6 @@ public class UWConversationController : MonoBehaviour
     internal IUWConversationChoiceRows ClassicChoiceRows => mORenderer;
 
     /// <summary>The gamepad steps through the answers (UWPadEntryStepper).</summary>
-    private readonly UWPadEntryStepper mOChoiceStepper = new UWPadEntryStepper();
-
-    private readonly List<Rect> mOChoiceRects = new List<Rect>();
-
-    /// <summary>The answers the stepper last saw - new ones snap the pointer onto the first.</summary>
-    private string msSteppedChoices;
-
-    /// <summary>
-    /// THE ANSWERS ON THE D-PAD AND THE LEFT STICK (per user, 2026-10-08: as in the game menu and the
-    /// context menu): they put the pointer onto the next answer, A (the pad's click) chooses it; a
-    /// new set of answers snaps it onto the first while the pad is in use. The modern rows
-    /// (UWModernConversation) or the classic scroll's lines.
-    /// </summary>
-    private void fStepChoicesByPad()
-    {
-        // A thing's menu in the bags beside the conversation has the d-pad for its entries (per user 2026-11-26: the
-        // pointer jumped to the answers instead).
-        if (UWModernBags.IsMenuOpen || UWModernBags.IsSplitting)
-            return;
-
-        UWConversationSession lOSession = Session;
-
-        if (lOSession == null || lOSession.Choices.Count == 0)
-        {
-            msSteppedChoices = null;
-            return;
-        }
-
-        IUWConversationChoiceRows lORows = fChoiceRows();
-
-        if (lORows == null)
-            return;
-
-        lORows.GetChoiceRects(mOChoiceRects);
-
-        if (mOChoiceRects.Count == 0)
-            return;
-
-        string lsChoices = lOSession.Choices.Count + "|" + lOSession.Choices[0];
-
-        if (lsChoices != msSteppedChoices)
-        {
-            msSteppedChoices = lsChoices;
-            mOChoiceStepper.Opened();
-        }
-
-        // The modern history scrolls with the stick while the pointer is on it (UWPadEntryStepper).
-        mOChoiceStepper.Update(mOChoiceRects, UWControlScheme.Ui.ConversationHistoryRect);
-    }
-
     // ------------------------------------------------------------------
     // Typed answer (babl_ask)
     // ------------------------------------------------------------------
@@ -497,65 +445,20 @@ public class UWConversationController : MonoBehaviour
     /// </summary>
     private void fUpdateTypedAnswer()
     {
-        Keyboard lOKeyboard = Keyboard.current;
-
-        if (!IsTypingAnswer)
-        {
-            IsTypingAnswer = true;
+        // The line begins; the release that ends it counts once both buttons were up since then.
+        if (mOInput.BeginTyping())
             miTypingButtonsUpFrame = -1;
-            mOView.BeginTyping();
-
-            if (lOKeyboard != null)
-                fAnswerEntry().Begin();
-
-            fDrawTypedAnswer();
-        }
-
-        if (IsKeyboardTaken)
-            return;
 
         // WDIALOG ENDS ON ENTER, ESCAPE OR A CLICK (cleanup plan 2, U3, 2026-11-27; uw1 conv/CONVERSE.C:580, SCROLLIO.C:505-631,
-        // as the second game's UWConversationScreenUw2.fUpdateTyping): the ">answer" line stays in the scroll until the next
-        // answers come, Escape answers nothing and leaves ">-". Until then a click did nothing, Escape showed no dash and the
-        // line went at once.
-        bool lbEscape = UWBack.Takes(UWBackOwner.ConversationAnswer);
+        // as the second game's): the ">answer" line stays in the scroll until the next answers come, Escape answers nothing
+        // and leaves ">-" (UWConversationInput.UpdateTyping).
+        string lsAnswer = mOInput.UpdateTyping(fTypingButtonReleased);
 
-        if (UWTextEntry.EnterPressed || lbEscape || fTypingButtonReleased())
-        {
-            string lsAnswer = lbEscape ? string.Empty : mOView.TypedAnswer;
-
-            mOTypedLines.Add(UWConversationLayout.TypedAnswerPrompt + (lbEscape ? EscapedAnswer : lsAnswer));
-            fEndTyping();
-            Session.SupplyText(lsAnswer);
-            fRedraw();
-            return;
-        }
-
-        if (lOKeyboard == null)
+        if (lsAnswer == null)
             return;
 
-        if (UWTextEntry.BackspacePressed && mOView.Backspace())
-            fDrawTypedAnswer();
-
-        // Where no text events arrive (Linux), the keys themselves (UWTypedKeys).
-        fAnswerEntry().ReadKeys();
-    }
-
-    private void fOnAnswerTextInput(char pcChar)
-    {
-        if (!IsTypingAnswer || IsKeyboardTaken)
-            return;
-
-        if (mOView.TryType(pcChar, fFont()))
-            fDrawTypedAnswer();
-    }
-
-    private void fEndTyping()
-    {
-        IsTypingAnswer = false;
-        mOView.EndTyping();
-
-        fAnswerEntry().End();
+        Session.SupplyText(lsAnswer);
+        fRedraw();
     }
 
     private void fDrawTypedAnswer()
@@ -565,20 +468,13 @@ public class UWConversationController : MonoBehaviour
         if (lOFont == null)
             return;
 
-        mORenderer.DrawTypedAnswer(mOView, lOFont, mOTypedLines);
+        mORenderer.DrawTypedAnswer(mOView, lOFont, mOInput.TypedLines);
     }
-
-    /// <summary>The answers typed since the last menu, ">answer" or ">-" for Escape: they stay in the scroll until the next
-    /// answers (U3).</summary>
-    private readonly List<string> mOTypedLines = new List<string>();
 
     /// <summary>When the running hold before a partner's line is over, and whether it has been timed.</summary>
     private float mfHoldUntil;
 
     private bool mbHoldTimed;
-
-    /// <summary>wdialog's Escape answer as the scroll shows it.</summary>
-    private const string EscapedAnswer = "-";
 
     /// <summary>The frame both buttons were up since the typing began, -1 before: the click that chose the answer
     /// leading here does not end the typing when it comes up.</summary>
@@ -597,48 +493,15 @@ public class UWConversationController : MonoBehaviour
             && (UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased);
     }
 
-    /// <summary>While the help has the keyboard (typing in its notes, reading the manual), or
-    /// anything else takes typed keys - the modern split box, the bags' menu, a count prompt
-    /// (UWControls.IsTextEntryActive, which UWTextEntryState keeps for all of them) - the conversation
-    /// hears no key: a digit typed there must not choose an answer (per user, 2026-10-14: the
-    /// split box's digits chose answers). Its own typed answer is the one entry it keeps.</summary>
-    private static bool IsKeyboardTaken => UWHelpWindow.BlocksGameKeys
-        || (UWControls.IsTextEntryActive && !IsTypingAnswer);
+    /// <summary>Another window has the keys (UWConversationInput.IsKeyboardTaken).</summary>
+    private bool IsKeyboardTaken => mOInput.IsKeyboardTaken;
 
-    /// <summary>Number key or click on an answer line. 0 means: nothing selected. The number keys
-    /// are UWConversationView.ChoiceKeys (1 to 4 classic, 1 to 9 modern).</summary>
-    private int fReadChoice()
+    /// <summary>THIS GAME'S RELEASE: either button, like everything during a conversation (per user on the original,
+    /// 2026-09-18: the right button chooses an answer too) - and not in the frame the conversation opened in, that release
+    /// belongs to the drag that started it.</summary>
+    private bool fReleased()
     {
-        Keyboard lOKeyboard = Keyboard.current;
-
-        if (lOKeyboard != null && !IsKeyboardTaken)
-        {
-            int liKeys = UWControlScheme.Ui.Policy.ConversationChoiceKeys;
-
-            for (int liIndex = 0; liIndex < Session.Choices.Count && liIndex < liKeys; liIndex++)
-            {
-                if (lOKeyboard[Key.Digit1 + liIndex].wasPressedThisFrame)
-                    return liIndex + 1;
-            }
-        }
-
-        // ON THE RELEASE of either button, like everything during a conversation (per user on
-        // the original, 2026-09-18: the right button chooses an answer too) - and not in the
-        // frame the conversation opened in, that release belongs to the drag that started it.
-        if (!UWPointer.HasMouse || !(UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased)
-            || miOpenedFrame == Time.frameCount)
-            return 0;
-
-        Vector2 lOPosition = UWPointer.Position;
-
-        // The modern scheme's rows (UWModernConversation): the left button only - the right one
-        // is the bags' there (look, the containers).
-        if (!UWControlScheme.Ui.Policy.ConversationRightClickChooses && !UWMouseButtons.LeftReleased)
-            return 0;
-
-        IUWConversationChoiceRows lORows = fChoiceRows();
-
-        return lORows != null ? lORows.ChoiceAt(lOPosition) : 0;
+        return UWPointer.HasMouse && (UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased) && miOpenedFrame != Time.frameCount;
     }
 
     /// <summary>The frame the conversation opened in: the release of the drag that started it
@@ -672,12 +535,8 @@ public class UWConversationController : MonoBehaviour
 
     private bool fAnyInput()
     {
-        Keyboard lOKeyboard = Keyboard.current;
-
-        // The F belongs to the font toggle (see UWGameUI) and should not click the
-        // conversation away along with it; Tab opens and closes the help.
-        if (lOKeyboard != null && !IsKeyboardTaken && UWTextEntry.AnyKeyPressed
-            && !lOKeyboard.fKey.wasPressedThisFrame && !lOKeyboard.tabKey.wasPressedThisFrame)
+        // Not F (the font toggle) nor Tab (the help) (UWConversationInput.AnyKeyPressed).
+        if (mOInput.AnyKeyPressed)
             return true;
 
         // Any gamepad button as well, but not while the letter grid types (UWGamepad). The press is
@@ -721,15 +580,15 @@ public class UWConversationController : MonoBehaviour
         // is empty (per user 2026-11-27 with a picture of the original, test 255.3).
         bool lbTextWaits = mOView.MorePending || mOView.HoldPending || mOView.PendingPicture != 0;
 
-        if (mOTypedLines.Count > 0 && (lbTextWaits || (Session != null && Session.Choices.Count == 0)))
-            mORenderer.DrawTypedLines(lOFont, mOTypedLines);
+        if (mOInput.TypedLines.Count > 0 && (lbTextWaits || (Session != null && Session.Choices.Count == 0)))
+            mORenderer.DrawTypedLines(lOFont, mOInput.TypedLines);
         else if (lbTextWaits)
             mORenderer.HideAnswers();
         else
         {
             // The next answers take the scroll: the typed lines go (U3, as the second game's fRedraw).
             if (Session != null && Session.Choices.Count > 0)
-                mOTypedLines.Clear();
+                mOInput.TypedLines.Clear();
 
             mORenderer.DrawChoices(mOView, lOFont);
         }

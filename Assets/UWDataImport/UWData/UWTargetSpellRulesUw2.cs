@@ -215,20 +215,20 @@ namespace UWDataImport.UWData
 			return HitCritterGoal(pOTarget, pIHost, HeldGoal, UpsetAttitude, liTime);
 		}
 
-		/// <summary>hit_critter_goal: unless the creature shrugs it off the picture, the goal and target and, if not -1,
-		/// the attitude. Takes either way. Public for the tym rune (UWRuneRulesUw2), which holds a creature with it.</summary>
+		/// <summary>hit_critter_goal (both games' one routine, UWCreatureActor.HitCritterGoal through IUWWorld.HitCreatureGoal
+		/// since cleanup plan 2 phase B step 11): unless the creature shrugs it off, the goal and target and, if not -1, the
+		/// attitude, then the picture. Takes either way. Public for the tym rune (UWRuneRulesUw2), which holds a creature
+		/// with it.</summary>
 		public static bool HitCritterGoal(UWObject pOTarget, IUWSpellHost pIHost, int piGoal, int piAttitude, int piGTarg)
 		{
-			if (fPassesResistance(pOTarget, pIHost))
-			{
+			if (pIHost.World.HitCreatureGoal(pOTarget, piGoal, piGTarg, piAttitude) == UWTargetSpellRules.Result.Shown)
 				pIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
-				pIHost.World.SetCreatureGoal(pOTarget, piGoal, piGTarg, piAttitude);
-			}
 
 			return true;
 		}
 
-		/// <summary>check_res(npc, 1, 3): one point of magic through the creature's resistance.</summary>
+		/// <summary>check_res(npc, 1, 3) for sp_charm (fCharm; Ally's counterpart, not hit_critter_goal): one point of magic
+		/// through the creature's resistance.</summary>
 		private static bool fPassesResistance(UWObject pOTarget, IUWSpellHost pIHost)
 		{
 			UWCommonObjectProperties lOProperties = pIHost.World.Data != null ? pIHost.World.Data.CommonObjectProperties : null;

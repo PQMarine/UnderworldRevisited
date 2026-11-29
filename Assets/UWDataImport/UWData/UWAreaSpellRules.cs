@@ -79,13 +79,19 @@ namespace UWDataImport.UWData
 
 		/// <summary>Fire: the same object an impacting fireball leaves behind
 		/// (450, "an explosion").</summary>
-		private const int FlameEffectObjectId = AnimationFirstId + 2;
+		public const int ExplosionEffectObjectId = AnimationFirstId + 2;
 
 		/// <summary>Lightning: the same object as on the impact of an Electrical Bolt (453). The
 		/// name in the string block is "a splash" and does not quite fit - but the number comes from
 		/// the reference and is used the same way in both places there, see
 		/// UWRunicMagic.GetProjectileImpactId.</summary>
-		private const int LightningEffectObjectId = AnimationFirstId + 5;
+		public const int LightningEffectObjectId = AnimationFirstId + 5;
+
+		/// <summary>ITEM_FROST 0x1CA, some frost (the second game's Frost).</summary>
+		public const int FrostEffectObjectId = AnimationFirstId + 10;
+
+		/// <summary>Animation class 11, the splash of wound_foe and Shockwave's empty squares (the second game's).</summary>
+		public const int SplashEffectObjectId = AnimationFirstId + 11;
 
 		/// <summary>The sparkle above a confused creature (455, "a spell effect").</summary>
 		public const int SpellEffectObjectId = AnimationFirstId + 7;
@@ -339,13 +345,7 @@ namespace UWDataImport.UWData
 					// damage, then add_animobj's start frame, rand() % 4 - each bolt starts on a frame of its own (cleanup
 					// plan 2, K10, 2026-11-28; until then all on frame 0, so they flickered in step; the second game's
 					// fSheetLightning rolls it already).
-					int liBoltZ = RollStrikeZPos(pOTile.FloorHeight >> 1);
-					// The dice are the rule set's (magic.sheetLightning.*, cleanup phase 10).
-					UWRulesMagic.SheetLightningRules lOLightning = pIHost.World.Session.Rules.Magic.SheetLightning;
-
-					fStrikeTile(pOTile.X, pOTile.Z, lOLightning.Dice, lOLightning.Sides, UWDamageTypes.Magic, pIHost);
-					fShowEffect(pOTile.X, pOTile.Z, NewObjectFine, NewObjectFine, liBoltZ, LightningEffectObjectId, pIHost,
-						-1f, UWRandom.Next(LightningStartFrames));
+					SheetLightning(pIHost.World, pOTile, pIHost.Cast.AttackerIndex);
 
 					return true;
 
@@ -379,9 +379,7 @@ namespace UWDataImport.UWData
 			int liX = pOTile.X;
 			int liZ = pOTile.Z;
 
-			int liZPos = fSpawnStrikePicture(pOTile, FlameEffectObjectId, pIHost);
-
-			fScatterFlames(liX, liZ, liZPos, pIHost);
+			Explosion(pIHost.World, pOTile);
 
 			fBurnAt(liX, liZ, pIHost);
 			fBurnAt(liX + 1, liZ, pIHost);
@@ -449,7 +447,7 @@ namespace UWDataImport.UWData
 		private const int LightningStartFrames = 4;
 
 		/// <summary>CreateObj's fine position for a new object: 3, 3 (MAPADDR.C).</summary>
-		private const int NewObjectFine = 3;
+		public const int NewObjectFine = 3;
 
 		/// <summary>The ceiling in zpos steps; build_new_obj rolls below it.</summary>
 		private const int CeilingZPos = 0x80;
@@ -457,11 +455,46 @@ namespace UWDataImport.UWData
 		/// <summary>build_new_obj (SPELLS.C): the strike's picture at CreateObj's fine spot 3, 3 and
 		/// a random height between the floor and the ceiling (RollStrikeZPos). Returns that
 		/// height, which the flames of Flame Wind scatter around.</summary>
-		private static int fSpawnStrikePicture(UWTile pOTile, int piEffectObjectId, IUWSpellHost pIHost)
+		/// <summary>
+		/// build_new_obj and add_animobj, BOTH GAMES' (cleanup plan 2 phase B step 11, cluster 4, 2026-11-29 - the second
+		/// game's area spells and special weapon had their own copies): the picture at CreateObj's fine spot 3, 3 and a
+		/// random height between the floor and the ceiling (RollStrikeZPos), from piStartFrame, for EffectSeconds. Returns
+		/// the height. The caller rolls a start frame where its game does (the first game's Sheet Lightning after the
+		/// damage, the second game's before the height).
+		/// </summary>
+		public static int StrikePicture(IUWWorld pIWorld, UWTile pOTile, int piEffectObjectId, int piStartFrame)
 		{
 			int liZPos = RollStrikeZPos(pOTile.FloorHeight >> 1);
 
-			fShowEffect(pOTile.X, pOTile.Z, NewObjectFine, NewObjectFine, liZPos, piEffectObjectId, pIHost);
+			pIWorld.Presentation.ShowEffect(piEffectObjectId, new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), NewObjectFine, NewObjectFine, liZPos),
+				EffectSeconds, piStartFrame);
+
+			return liZPos;
+		}
+
+		/// <summary>
+		/// sp_sheet_light, BOTH GAMES' ONE (uw1 combat/SPELLS.C:306, uw2 :277 the same; cleanup plan 2 phase B step 11,
+		/// cluster 4, 2026-11-29): the lightning's height, damage_square kind 2 - the rule set's dice (magic.sheetLightning.*),
+		/// pure magic, charged to piAttacker - then the picture from add_animobj's start frame rand() % 4, in that order.
+		/// </summary>
+		public static void SheetLightning(IUWWorld pIWorld, UWTile pOTile, int piAttacker)
+		{
+			int liBoltZ = RollStrikeZPos(pOTile.FloorHeight >> 1);
+			UWRulesMagic.SheetLightningRules lOLightning = pIWorld.Session.Rules.Magic.SheetLightning;
+
+			pIWorld.StrikeTile(new UWTilePos(pOTile.X, pOTile.Z), lOLightning.Dice, lOLightning.Sides, UWDamageTypes.Magic, piAttacker);
+			pIWorld.Presentation.ShowEffect(LightningEffectObjectId, new UWSpot(new UWTilePos(pOTile.X, pOTile.Z), NewObjectFine, NewObjectFine, liBoltZ),
+				EffectSeconds, UWRandom.Next(LightningStartFrames));
+		}
+
+		/// <summary>An explosion on the square (build_new_obj of ITEM_EXPLOSION_1C2 and fireball_effect's flames around it),
+		/// both games': the first game's Flame Wind, the second game's sp_meteor and the special weapon's fireball. Returns
+		/// the explosion's height.</summary>
+		public static int Explosion(IUWWorld pIWorld, UWTile pOTile)
+		{
+			int liZPos = StrikePicture(pIWorld, pOTile, ExplosionEffectObjectId, 0);
+
+			ScatterFlames(pIWorld, pOTile.X, pOTile.Z, liZPos);
 
 			return liZPos;
 		}
@@ -475,11 +508,11 @@ namespace UWDataImport.UWData
 
 		/// <summary>fireball_effect (EFFECT.C) around the explosion in the middle of the tile - the
 		/// rule is UWExplosionRules.ScatterFlames, shared with the fireball's impact.</summary>
-		private static void fScatterFlames(int piTileX, int piTileY, int piZPos, IUWSpellHost pIHost)
+		public static void ScatterFlames(IUWWorld pIWorld, int piTileX, int piTileY, int piZPos)
 		{
-			foreach (UWExplosionRules.Flame lOFlame in UWExplosionRules.ScatterFlames(FlameEffectObjectId,
+			foreach (UWExplosionRules.Flame lOFlame in UWExplosionRules.ScatterFlames(ExplosionEffectObjectId,
 				NewObjectFine, NewObjectFine, piZPos))
-				fShowEffect(piTileX, piTileY, lOFlame.FineX, lOFlame.FineY, lOFlame.ZPos, lOFlame.ObjectId, pIHost,
+				pIWorld.Presentation.ShowEffect(lOFlame.ObjectId, new UWSpot(new UWTilePos(piTileX, piTileY), lOFlame.FineX, lOFlame.FineY, lOFlame.ZPos),
 					UWExplosionRules.LengthToSeconds(lOFlame.LengthTicks), lOFlame.StartFrame);
 		}
 

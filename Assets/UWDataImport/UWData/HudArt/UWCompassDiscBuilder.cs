@@ -39,9 +39,12 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture Build(UWTextures pOTextures, bool pbOutline)
 		{
-			if (pOTextures != null && pOTextures.Game == UWGame.Uw2)
-				return BuildUw2(pOTextures, pbOutline);
+			return UWGameProfiles.LayoutOf(pOTextures).BuildCompassDisc(pOTextures, pbOutline);
+		}
 
+		/// <summary>The first game's disc (Build, through UWClassicLayout).</summary>
+		public static UWPicture BuildUw1(UWTextures pOTextures, bool pbOutline)
+		{
 			UWTexture lOStone = pOTextures.GetTextureByType(UWTexture.TextureTypes.COMPASS, 0);
 
 			return Compose(UWMainFrame.Picture(pOTextures), lOStone != null ? UWPicture.From(lOStone) : null, pbOutline);

@@ -189,7 +189,7 @@ namespace UnderworldRevisited.Tools
             fExpectBool("uw2 area: x 0xF0 to 0x13B, y 0x51 to 0xBE from the bottom",
                 lOUw2.HitLeft == 5 && lOUw2.HitRight == 80 && lOUw2.HitTop == 2 && lOUw2.HitBottom == 111, true);
             fExpectBool("uw2 area: the clear strip its rows y < 0x12", lOUw2.ClearTop == 94 && lOUw2.ClearBottom == 111, true);
-            fExpectBool("uw2 area: the page's game", lOUw2.IsSecondGame && !UWRuneTabletGeometry.Uw1.IsSecondGame, true);
+            fExpectBool("uw2 area: the page's game (its tablet opaque)", lOUw2.TabletOpaque && !UWRuneTabletGeometry.Uw1.TabletOpaque, true);
 
             int liDiffer = 0;
             int liRunes = 0;

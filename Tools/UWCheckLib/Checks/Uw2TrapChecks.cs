@@ -415,37 +415,37 @@ namespace UnderworldRevisited.Tools
             UWObject lOLocked = lFLock(2, 3, true);
 
             UWRandom.Use(new FixedRandomSource(false));
-            UWLockRules.PickResult lOFumble = UWLockRules.PickLockSecondGame(null, lOChest, lOLocked, 0, 10);
+            UWLockRules.PickResult lOFumble = UWLockRulesUw2.PickLock(null, lOChest, lOLocked, 0, 10);
             UWRandom.Use(new FixedRandomSource(true));
-            UWLockRules.PickResult lOPicked = UWLockRules.PickLockSecondGame(null, lOChest, lOLocked, 30, 10);
+            UWLockRules.PickResult lOPicked = UWLockRulesUw2.PickLock(null, lOChest, lOLocked, 30, 10);
 
             UWObject lOHard = lFLock(0xE, 3, true);
-            UWLockRules.PickResult lOHard30 = UWLockRules.PickLockSecondGame(null, lOChest, lOHard, 30, 10);
-            UWLockRules.PickResult lOHard31 = UWLockRules.PickLockSecondGame(null, lOChest, lOHard, 31, 10);
+            UWLockRules.PickResult lOHard30 = UWLockRulesUw2.PickLock(null, lOChest, lOHard, 30, 10);
+            UWLockRules.PickResult lOHard31 = UWLockRulesUw2.PickLock(null, lOChest, lOHard, 31, 10);
             UWRandom.Use(null);
 
             Check.Str("uw2 locks: the lowest roll fumbles and breaks the pick (0x86), the highest picks (0x87); a hard lock wants Picklock 31",
                 lOFumble.Broke + " " + lOFumble.MessageIndex + " " + lOPicked.Unlocked + " " + lOPicked.MessageIndex + " "
                 + lOHard30.Unlocked + " " + lOHard31.Unlocked,
-                "True " + UWLockRules.PickBrokeStringUw2 + " True " + UWLockRules.PickSucceededStringUw2 + " False True");
+                "True " + UWLockRulesUw2.PickBrokeString + " True " + UWLockRulesUw2.PickSucceededString + " False True");
 
             // A fumble with the dexterity roll on the highest number keeps the pick: a lock of 15 always fails its pick,
             // the roll of 0 skill is a critical failure only on the lowest number - so the same lowest source for both.
             UWObject lOUnpickable = lFLock(0xF, 1, true);
 
             UWRandom.Use(new FixedRandomSource(false));
-            UWLockRules.PickResult lOClumsy = UWLockRules.PickLockSecondGame(null, lOChest, lOUnpickable, 0, 0);
-            UWLockRules.PickResult lOAgile = UWLockRules.PickLockSecondGame(null, lOChest, lOUnpickable, 0, 60);
+            UWLockRules.PickResult lOClumsy = UWLockRulesUw2.PickLock(null, lOChest, lOUnpickable, 0, 0);
+            UWLockRules.PickResult lOAgile = UWLockRulesUw2.PickLock(null, lOChest, lOUnpickable, 0, 60);
             UWRandom.Use(null);
 
             UWObject lOOpenLock = lFLock(2, 2, true);
-            UWLockRules.PickResult lONoSkill = UWLockRules.PickLockSecondGame(null, lOChest, lOOpenLock, 0, 10);
-            UWLockRules.PickResult lOSkill = UWLockRules.PickLockSecondGame(null, lOChest, lOOpenLock, 5, 10);
-            UWLockRules.PickResult lONone = UWLockRules.PickLockSecondGame(null, lOChest, null, 5, 10);
+            UWLockRules.PickResult lONoSkill = UWLockRulesUw2.PickLock(null, lOChest, lOOpenLock, 0, 10);
+            UWLockRules.PickResult lOSkill = UWLockRulesUw2.PickLock(null, lOChest, lOOpenLock, 5, 10);
+            UWLockRules.PickResult lONone = UWLockRulesUw2.PickLock(null, lOChest, null, 5, 10);
 
             Check.Str("uw2 locks: on a fumble Dexterity 60 saves the pick (failed), 0 not; no Picklock on an unlocked lock fails, with it 'not locked'; no lock",
                 lOClumsy.Broke + " " + lOAgile.Broke + " " + lOAgile.MessageIndex + " " + lONoSkill.MessageIndex + " " + lOSkill.MessageIndex + " " + lONone.MessageIndex,
-                "True False " + UWLockRules.PickFailedStringUw2 + " " + UWLockRules.PickFailedStringUw2 + " " + UWLockRules.NotLockedStringUw2 + " " + UWLockRules.NoLockStringUw2);
+                "True False " + UWLockRulesUw2.PickFailedString + " " + UWLockRulesUw2.PickFailedString + " " + UWLockRulesUw2.NotLockedString + " " + UWLockRulesUw2.NoLockString);
 
             // THE LOCK IN THE CHAIN (per user 2026-11-13): level 3's portcullis at 45/56 holds a door trap first and its lock
             // behind it; it reads locked. Across all levels, the doors whose lock is not their first object.

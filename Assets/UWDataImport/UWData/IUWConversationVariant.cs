@@ -33,5 +33,14 @@ namespace UWDataImport.UWData
 		/// 2026-11-17, Jospur's 8 gold came as the special 0x208; per user 2026-11-19, the prison tower's goblin guard
 		/// refused the food delivery voucher: he compares the scroll's link with 512 + 33, the read had dropped the 512).</summary>
 		bool XObjStuffLinkSpecial { get; }
+
+		/// <summary>x_skills(skill, value), the game's reading of value (UW1: 10000 raises the skill, 0 to 30 sets it;
+		/// UW2: above 10000 a skill point's advance, 1 when it rose, 10000 a raise, 0 to 30 set, BABLHACK.C:402); the
+		/// skill's value back (the advance's 1 or 0). Registered once for both games since cleanup plan 2 phase B step 11.</summary>
+		int XSkills(IUWConversationHost pIHost, int piSkill, int piValue);
+
+		/// <summary>x_traps(variable, value): the game's variable store (UW1: the game variables, written for 0 to 0x3F,
+		/// BABLHACK.C:119-128; UW2: the record's numbered variables, written for 0 to 0x3FF); its value back.</summary>
+		int XTraps(UWGameSession pOGame, int piVariable, int piValue);
 	}
 }

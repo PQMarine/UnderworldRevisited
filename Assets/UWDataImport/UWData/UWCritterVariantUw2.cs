@@ -8,6 +8,9 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public sealed class UWCritterVariantUw2 : IUWCritterVariant
 	{
+		/// <summary>up_crit (uw2 CRITTIME.C:157) leaves a creature that comes to talk facing as it was.</summary>
+		public bool TimePassKeepsTalkerFacing => true;
+
 		private const int FirstBloodObjectId = 0xD9;
 
 		private const int LevelsPerWorld = 8;
