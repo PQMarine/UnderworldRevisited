@@ -306,6 +306,20 @@ namespace UWDataImport.UWData
 		/// uw2 :297), which the scheduler's clock leaves out on purpose (UWWorldScheduler).</summary>
 		public long ClockExtraTicks;
 
+		/// <summary>npp_func = set_me_inarena: the next arrival puts the player in the pits (UWArenaRulesUw2.InArenaOnArrival;
+		/// a static there until cleanup plan 2, phase C step 6, reset by the level loader at every game).</summary>
+		public bool ArenaOnArrival;
+
+		/// <summary>running_away: the player ran from a fight (UWArenaRulesUw2.RunningAway).</summary>
+		public bool RunningAway;
+
+		/// <summary>The castle plot stages courtyard_hacking has handled (its static "dried"), a bit each (UWTrapRulesUw2;
+		/// a static with the session it belonged to until phase C step 6).</summary>
+		public int CourtyardDried;
+
+		/// <summary>The last night's comfort, sleepfactor (UWSleepRules.LastComfort).</summary>
+		public int LastComfort;
+
 		// The switch for the original's dead resistance nibble lived here until cleanup phase 10
 		// (2026-10-26); it is the rule set's combat.resistBlowsAddsArmour now - see
 		// UWArmourProtection.ResistBlowsAddsArmour.

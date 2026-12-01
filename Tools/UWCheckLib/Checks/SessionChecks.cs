@@ -237,10 +237,9 @@ namespace UnderworldRevisited.Tools
                     lbSame &= lOSession.Next(8) == (lOOriginal.Next() & 7);
                     lbSame &= lOSession.Next(-3, 4) == -3 + (lOOriginal.Next() % 7);
                     lbSame &= lOSession.Next(1) == 0 && lOOriginal.Next() >= 0;
-                    lbSame &= lOSession.NextDouble() == lOOriginal.Next() / (double)UWOriginalRandom.Range;
                 }
 
-                Check.Bool("session rng: Next(n) is rand() % n, Next(a, b) a + rand() % (b - a), NextDouble rand() / 0x8000, one roll each", lbSame, true);
+                Check.Bool("session rng: Next(n) is rand() % n, Next(a, b) a + rand() % (b - a), one roll each", lbSame, true);
 
                 int liWide = new UWSessionRandom(5).Next(1 << 20);
                 UWOriginalRandom lOWide = new UWOriginalRandom(5);
@@ -325,7 +324,7 @@ namespace UnderworldRevisited.Tools
             Check.Group("Lizard words: the answers shown are the menu's (Sseetharee, slot 15)");
 
             UWLevel lOLevel = pOContext.Level(0);
-            Func<UWLizardWordsEnum> lFOld = UWLizardWords.ModeSource;
+            IUWGameHost lOOld = UWProgramRun.Current.Host;
 
             if (lOLevel == null)
             {
@@ -334,7 +333,7 @@ namespace UnderworldRevisited.Tools
                 return;
             }
 
-            UWLizardWords.ModeSource = () => UWLizardWordsEnum.All;
+            UWProgramRun.Current.Host = new FakeGameHost { LizardWords = UWLizardWordsEnum.All };
 
             try
             {
@@ -366,7 +365,7 @@ namespace UnderworldRevisited.Tools
             }
             finally
             {
-                UWLizardWords.ModeSource = lFOld;
+                UWProgramRun.Current.Host = lOOld;
             }
         }
 

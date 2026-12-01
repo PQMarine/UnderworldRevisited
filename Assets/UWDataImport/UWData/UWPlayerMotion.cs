@@ -164,7 +164,7 @@ namespace UWDataImport.UWData
 		private readonly UWCommonObjectProperties mOProperties;
 
 		/// <summary>The character motor of Modern, made at its first frame.</summary>
-		private UWCharacterMotor mOMotor;
+		private IUWModernMotor mOMotor;
 
 		/// <summary>The params as Modern's last frame wrote them: a difference at the next frame is a
 		/// change from outside, which the motor takes over.</summary>
@@ -189,9 +189,21 @@ namespace UWDataImport.UWData
 		public bool Modern;
 
 		/// <summary>The motor of Modern (null before its first frame), for the host and the checks.</summary>
-		public UWCharacterMotor Motor
+		public IUWModernMotor Motor
 		{
 			get { return mOMotor; }
+		}
+
+		/// <summary>The modern motor, made by the motion world (IUWMotionWorld.CreateModernMotor; cleanup plan 2, phase C
+		/// step 8: the motor is the engine's own, outside the rules' mirror set), at the player's height and pass test.</summary>
+		private IUWModernMotor fNewMotor()
+		{
+			IUWModernMotor lOMotor = mOWorld.CreateModernMotor(mOProperties);
+
+			lOMotor.Height = miHeight;
+			lOMotor.PassesThrough = mfPassesThrough;
+
+			return lOMotor;
 		}
 
 		/// <summary>The player's COMOBJ size (0x7F): radius byte 1 &amp; 7, height byte 0.</summary>
@@ -1295,7 +1307,7 @@ namespace UWDataImport.UWData
 			UWMotionParams p = Params;
 
 			if (mOMotor == null)
-				mOMotor = new UWCharacterMotor(mOWorld, mOProperties) { Height = miHeight, PassesThrough = mfPassesThrough };
+				mOMotor = fNewMotor();
 
 			fInitialCalc(piDt);
 
@@ -1304,7 +1316,7 @@ namespace UWDataImport.UWData
 
 			fModernTakeOver();
 
-			UWCharacterMotor m = mOMotor;
+			IUWModernMotor m = mOMotor;
 			double lfYaw = (p.Heading & 0xFFFF) * (System.Math.PI * 2.0 / 65536.0);
 			double lfTicks = p.FineTicks ? piDt / (double)UWMotionParams.FineTicksPerTick : piDt;
 			bool lbFloats = (Abilities & (AbilityLevitate | AbilityFly)) != 0;
@@ -1329,7 +1341,7 @@ namespace UWDataImport.UWData
 			if (lbGroundedBefore && !m.Grounded && p.Vz > 0)
 				m.DropSpeedIntoContacts();
 
-			double lfFallGravity = m.Gravity != 0.0 ? m.Gravity : UWCharacterMotor.FallGravity;
+			double lfFallGravity = m.Gravity != 0.0 ? m.Gravity : UWModernMotors.FallGravity;
 
 			int liSpeedBeforeWall = p.Speed;
 
@@ -1421,7 +1433,7 @@ namespace UWDataImport.UWData
 		private void fModernTakeOver()
 		{
 			UWMotionParams p = Params;
-			UWCharacterMotor m = mOMotor;
+			IUWModernMotor m = mOMotor;
 
 			if (p.X != miModernX || p.Y != miModernY || p.Z != miModernZ
 				|| p.XFrac != miModernXFrac || p.YFrac != miModernYFrac || p.ZFrac != miModernZFrac)
@@ -1452,7 +1464,7 @@ namespace UWDataImport.UWData
 		private void fModernWriteBack()
 		{
 			UWMotionParams p = Params;
-			UWCharacterMotor m = mOMotor;
+			IUWModernMotor m = mOMotor;
 			double lfX = m.X * 256.0;
 			double lfY = m.Y * 256.0;
 			double lfZ = m.Zf;
@@ -2020,7 +2032,7 @@ namespace UWDataImport.UWData
 			piState = UWMotionTables.ContactGround;
 
 			if (mOMotor == null)
-				mOMotor = new UWCharacterMotor(mOWorld, mOProperties) { Height = miHeight, PassesThrough = mfPassesThrough };
+				mOMotor = fNewMotor();
 
 			mOMotor.Place((p.X + (p.XFrac / 256.0)) / 256.0, (p.Y + (p.YFrac / 256.0)) / 256.0, p.Z + (p.ZFrac / 256.0));
 

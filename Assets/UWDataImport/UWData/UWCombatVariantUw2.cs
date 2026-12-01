@@ -61,9 +61,6 @@ namespace UWDataImport.UWData
 
 		private const int SharpHitSound = 0x1B;
 
-		/// <summary>The armour on a part of the player (UWVitalsUw2): the poisonous blow's roll reads it.</summary>
-		public static Func<int, int> PlayerArmour;
-
 		/// <summary>An effect below 4 adds 2e + 1 to the damage, from 4 to 7 2e - 7 to the attack score; 8 and up
 		/// are the special weapons, their tables with the player's blows (COMBAT.C:641).</summary>
 		public void WeaponEnchantment(int piMajor, int piMinor, out int piAccuracy, out int piDamage)
@@ -127,7 +124,9 @@ namespace UWDataImport.UWData
 		/// <summary>rand() % (poison + 6) must beat twice the armour at the hit (COMBAT.C:911).</summary>
 		public bool PoisonGetsThrough(in UWAttackerStats pOAttacker, in UWAttackOutcome pOOutcome)
 		{
-			int liArmour = PlayerArmour != null ? PlayerArmour(pOOutcome.Part) : 0;
+			// The armour on the part hit, from the engine's host (UWVitalsUw2 through UWEngineGameHost).
+			IUWGameHost lIHost = UWProgramRun.Current.Host;
+			int liArmour = lIHost != null ? lIHost.ArmourAt(pOOutcome.Part) : 0;
 
 			return UWRandom.Next(pOAttacker.PoisonByte + 6) > liArmour * 2;
 		}

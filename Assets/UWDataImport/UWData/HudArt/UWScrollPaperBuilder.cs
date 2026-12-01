@@ -85,7 +85,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture Build(UWTextures pOTextures, UWPicture pOWideFrame, int piExtra, int piEdgeFrame, int piWiden = 0)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildScrollPaper(pOTextures, pOWideFrame, piExtra, piEdgeFrame, piWiden);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildScrollPaper(pOTextures, pOWideFrame, piExtra, piEdgeFrame, piWiden);
 		}
 
 		/// <summary>The first game's scroll, and either game's on CLASSIC WIDE's widened frame (Build, through the layout;

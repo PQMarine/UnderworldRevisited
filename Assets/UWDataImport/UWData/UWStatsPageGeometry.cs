@@ -127,7 +127,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWStatsPageGeometry Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).StatsPage;
+			return UWClassicLayouts.LayoutOf(pOTextures).StatsPage;
 		}
 
 		public static readonly UWStatsPageGeometry Uw1 = new UWStatsPageGeometry

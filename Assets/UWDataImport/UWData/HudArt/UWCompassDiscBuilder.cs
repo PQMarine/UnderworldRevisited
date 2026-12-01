@@ -39,7 +39,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture Build(UWTextures pOTextures, bool pbOutline)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildCompassDisc(pOTextures, pbOutline);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildCompassDisc(pOTextures, pbOutline);
 		}
 
 		/// <summary>The first game's disc (Build, through UWClassicLayout).</summary>

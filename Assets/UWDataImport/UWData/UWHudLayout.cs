@@ -78,7 +78,7 @@ namespace UWDataImport.UWData
 			lfX = UWMath.Clamp(lfX, 0f, Math.Max(0f, pfScreenWidth - pODefault.Width));
 			lfY = UWMath.Clamp(lfY, 0f, Math.Max(0f, pfScreenHeight - pODefault.Height));
 
-			return new UWRect((float)Math.Round(lfX), (float)Math.Round(lfY), pODefault.Width, pODefault.Height);
+			return new UWRect((float)UWRounding.HalfToEvenWhole(lfX), (float)UWRounding.HalfToEvenWhole(lfY), pODefault.Width, pODefault.Height);
 		}
 
 		/// <summary>The part moved to this rect: its anchor by thirds, its distance from it.</summary>
@@ -125,7 +125,7 @@ namespace UWDataImport.UWData
 
 			float lfAnchorY = (lOPlacement.Anchor.Y * pfScreenHeight) + (lOPlacement.Offset.Y * pfPixelScale);
 
-			pfBottom = (float)Math.Round(UWMath.Clamp(lfAnchorY - (lOPlacement.Anchor.Y * pfHandleHeight), pfMinY, Math.Max(pfMinY, pfMaxY)));
+			pfBottom = (float)UWRounding.HalfToEvenWhole(UWMath.Clamp(lfAnchorY - (lOPlacement.Anchor.Y * pfHandleHeight), pfMinY, Math.Max(pfMinY, pfMaxY)));
 
 			return true;
 		}

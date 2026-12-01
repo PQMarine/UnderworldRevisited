@@ -53,7 +53,7 @@ public class UWSoundPlayer : MonoBehaviour
         {
             fEnsureData();
 
-            return mOData != null && mOData.Sound != null && mOData.Sound.IsAvailable;
+            return mOData != null && UWDataImport.Audio.UWSoundFolders.Of(mOData) != null && UWDataImport.Audio.UWSoundFolders.Of(mOData).IsAvailable;
         }
     }
 
@@ -67,7 +67,7 @@ public class UWSoundPlayer : MonoBehaviour
         if (mOClips.TryGetValue(psName, out AudioClip lOCached))
             return lOCached;
 
-        UWVoc lOVoc = mOData.Sound.GetSpeech(psName);
+        UWVoc lOVoc = UWDataImport.Audio.UWSoundFolders.Of(mOData).GetSpeech(psName);
         AudioClip lOClip = null;
 
         if (lOVoc != null && lOVoc.IsLoaded)

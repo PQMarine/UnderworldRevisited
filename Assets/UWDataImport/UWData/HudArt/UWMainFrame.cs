@@ -40,7 +40,7 @@ namespace UWDataImport.Presentation
 					// blue) catches the second game's near black (0, 0, 4) - the gargoyle's outline and eye sockets
 					// went clear (UW2 plan part U4d step 1, 2026-11-23; the armour's outline at U4b step 2 was the
 					// same rule). Every pixel opaque here.
-					if (UWGameProfiles.LayoutOf(pOTextures).FrameIsWholeScreen)
+					if (UWClassicLayouts.LayoutOf(pOTextures).FrameIsWholeScreen)
 					{
 						for (int liAt = 0; liAt < msOPicture.Pixels.Length; liAt++)
 							msOPicture.Pixels[liAt].A = 255;

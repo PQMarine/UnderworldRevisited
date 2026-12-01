@@ -122,10 +122,10 @@ namespace UWDataImport.UWData
 			if (pOFile == null)
 				return;
 
-			if ((piFromLevel - 1) / UWAutomapScreenUw2.LevelsAWorld == VoidWorld)
+			if ((piFromLevel - 1) / UWScheduleRulesUw2.LevelsPerWorld == VoidWorld)
 				fSetOn(pOFile, UWBinary.ReadU16(pOFile.Record, UWPlayerRecordUw2.SavedAutomapOffset) != 0);
 
-			if ((piToLevel - 1) / UWAutomapScreenUw2.LevelsAWorld == VoidWorld)
+			if ((piToLevel - 1) / UWScheduleRulesUw2.LevelsPerWorld == VoidWorld)
 			{
 				UWBinary.Write16(pOFile.Record, UWPlayerRecordUw2.SavedAutomapOffset, IsOn(pOFile) ? 1 : 0);
 				fSetOn(pOFile, false);
@@ -226,7 +226,7 @@ namespace UWDataImport.UWData
 					if (liOwn != 0 && (liScrap >= UWLevel.FirstUndiscoveredType || liOwn < UWLevel.FirstUndiscoveredType))
 						continue;
 
-					liExperience += (piLevel / UWAutomapScreenUw2.LevelsAWorld) + 1;
+					liExperience += (piLevel / UWScheduleRulesUw2.LevelsPerWorld) + 1;
 					pyLevelMap[liAt] = lyShown[liAt];
 				}
 			}

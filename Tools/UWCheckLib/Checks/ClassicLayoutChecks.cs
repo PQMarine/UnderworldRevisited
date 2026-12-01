@@ -35,7 +35,7 @@ namespace UnderworldRevisited.Tools
         {
             foreach (IUWGameProfile lOGame in UWGameProfiles.All)
             {
-                IUWClassicLayout lOLayout = lOGame.ClassicLayout;
+                IUWClassicLayout lOLayout = UWClassicLayouts.Of(lOGame.Game);
                 bool lbUw2 = lOGame.Game == UWGame.Uw2;
                 string lsName = "layout variant " + lOGame.Game + ": ";
 
@@ -58,7 +58,9 @@ namespace UnderworldRevisited.Tools
                     && lOLayout.ClassicWide.PanelSlides == lbUw2, true);
             }
 
-            Check.Bool("layout variant: without data the first game's", UWGameProfiles.LayoutOf(null) == UWGameProfiles.Uw1.ClassicLayout, true);
+            Check.Bool("layout variant: without data the first game's", UWClassicLayouts.LayoutOf(null) == UWClassicLayouts.Of(UWGame.Uw1), true);
+            Check.Int("layout: the picture words' options pitch is the layout's (phase C step 7 keeps a copy)", UWPictureWords.OptionsEntryPitch,
+                UWClassicLayout.Options.EntryPitch);
         }
 
         /// <summary>Every public field of every area carries exactly one source tag, with a note;

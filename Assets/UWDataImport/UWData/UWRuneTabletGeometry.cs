@@ -124,7 +124,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWRuneTabletGeometry Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).RuneTablet;
+			return UWClassicLayouts.LayoutOf(pOTextures).RuneTablet;
 		}
 
 		/// <summary>mous_in_rune's columns in the first game: (x - 3) / 18 (uw1 RUNES.C:127).</summary>

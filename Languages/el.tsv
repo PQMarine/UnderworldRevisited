@@ -34,8 +34,10 @@ setting.SkillRaises.choice.highest	Μέγιστη
 setting.SkillRaises.choice.fixed	Σταθερή
 setting.IceGrip	Πιάσιμο στον πάγο
 setting.IceGrip.hint	Στο Ultima Underworld II γλιστράς στον πάγο και δεν στρίβεις με ταχύτητα, όπως στο πρωτότυπο. Μισό αφήνει τον πάγο να ακολουθεί το τιμόνι με καθυστέρηση: συνεχίζεις περίπου δύο δευτερόλεπτα και ακόμα αναπηδάς στους τοίχους. Πλήρες κάνει τον επίπεδο πάγο να πιάνει σαν χώμα, χωρίς γλίστρημα και χωρίς αναπήδηση. Οι παγωμένες ράμπες σε σπρώχνουν πάντα όπως στο πρωτότυπο, γιατί μπορεί να το θέλει κάποιος γρίφος. Για κάθε τρόπο κίνησης, αμέσως.
-setting.PassPeaceful	Πέρασμα μέσα από ειρηνικούς
-setting.PassPeaceful.hint	Στο κάστρο του Ultima Underworld II περνάς μέσα από όσους δεν είναι εχθρικοί, αντί να περιμένεις να παραμερίσουν. Όποιος γίνει εχθρικός σου κόβει πάλι τον δρόμο, και μπορείς ακόμα να χτυπήσεις τον καθένα. Ανενεργό: όπως στο πρωτότυπο.
+# Changed and added 2026-12-01 in English (the aid per game, every level): waiting for a Greek translation from the community.
+setting.PassPeaceful	Walk through peaceful people in Ultima Underworld II
+setting.PassPeaceful.hint	You pass through people who are not hostile, on every level, instead of waiting for them to step aside. Someone who turns hostile blocks your way again, and you can still strike anyone. Off, as in the original.
+setting.PassPeacefulUw1	Walk through peaceful people in Ultima Underworld
 setting.IceGrip.choice.off	Ανενεργό
 setting.IceGrip.choice.half	Μισό
 setting.IceGrip.choice.full	Πλήρες

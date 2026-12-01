@@ -29,6 +29,10 @@
                              art stamps, the cutscene runner
       UWDataImport.Install   the GOG installation: finding game.gog, extracting it, the folder
                              dialog's logic (UWGogInstall, UWGameFolderBrowser)
+
+    THE RULES ON THEIR OWN (cleanup plan 2, phase C step 7, 2026-12-01): Core/Rules/UWRules.csproj compiles the rules
+    namespace and DataImport.cs without the UI models of Core/UWUiModels.txt; it builds with the self-check, so the
+    boundary holds. This project still compiles every file, for the tools.
   -->
 
   <PropertyGroup>

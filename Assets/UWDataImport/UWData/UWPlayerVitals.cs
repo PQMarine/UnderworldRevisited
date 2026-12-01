@@ -477,14 +477,10 @@ namespace UWDataImport.UWData
 		{
 			string lsText;
 
-			try
-			{
-				lsText = pOData.Strings.Blocks[1].Strings[fGame.LevelUpString].TrimEnd('\r', '\n');
-			}
-			catch
-			{
+			if (pOData != null && pOData.Strings != null && pOData.Strings.TryGetString(1, fGame.LevelUpString, out string lsLine))
+				lsText = lsLine.TrimEnd('\r', '\n');
+			else
 				lsText = UWText.T("msg.level_up.fallback");
-			}
 
 			return UWText.Sentence(pOData, "msg.level_up", UWText.Fragment(lsText), fLevelDigits(piLevel));
 		}

@@ -103,6 +103,7 @@ PaletteGrimeTone = 2
 PaletteGroundShadows = 1
 PaletteLightSources = True
 PassPeaceful = False
+PassPeacefulUw1 = False
 PointerSpeed = 1
 RemoveExploits = False
 ResolutionHeight = 1080

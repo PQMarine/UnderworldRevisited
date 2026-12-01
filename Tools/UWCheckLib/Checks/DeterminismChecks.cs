@@ -11,7 +11,8 @@ namespace UnderworldRevisited.Tools
     /// give the same result on every machine and in the coming C++ twin, so these constructs are counted per file and
     /// pinned in Pins/determinism.txt:
     ///
-    ///   round          Math.Round / MathF.Round - banker's rounding by default; UWRounding names the rule instead
+    ///   round          Math.Round / MathF.Round - banker's rounding by default; UWRounding names the rule instead (and is
+    ///                  the one file left out of this count, since phase C step 1)
     ///   float math     Math(F).Sin, Cos, Tan, Atan, Atan2, Pow, Sqrt, Exp, Log - the original uses integer tables
     ///   dictionary     foreach over a Dictionary or HashSet (or its Keys, Values) declared in the same file - its order
     ///                  is the runtime's, not the data's
@@ -55,17 +56,22 @@ namespace UnderworldRevisited.Tools
                 return;
             }
 
-            string lsCore = Path.Combine(lsRoot, "Assets", "UWDataImport");
             SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
             int liFiles = 0;
 
-            foreach (string lsPath in Directory.GetFiles(lsCore, "*.cs", SearchOption.AllDirectories))
+            // THE RULES ONLY (cleanup plan 2, phase C step 7): the files of Core/Rules/UWRules.csproj, the set a C++ twin
+            // mirrors; sound, art, installation and the UI models are not counted.
+            foreach (string lsRelative in RulesFiles(out _))
             {
-                string lsRelative = Path.GetRelativePath(lsRoot, lsPath).Replace('\\', '/');
+                string lsPath = Path.Combine(lsRoot, lsRelative);
                 string lsCode = fLintStripCommentsAndStrings(File.ReadAllText(lsPath));
                 Dictionary<string, int> lOCounts = fLintCount(lsCode);
 
                 liFiles++;
+
+                // UWRounding is where the rounding rules are named, the one place Math.Round belongs (phase C step 1).
+                if (Path.GetFileName(lsPath) == "UWRounding.cs")
+                    lOCounts.Remove("round");
 
                 foreach (KeyValuePair<string, int> lOCount in lOCounts)
                     if (lOCount.Value > 0)

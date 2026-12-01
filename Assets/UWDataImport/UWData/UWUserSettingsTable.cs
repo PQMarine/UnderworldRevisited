@@ -146,6 +146,8 @@ namespace UWDataImport.UWData
 
 		public static readonly UWBoolSettingDef PassPeaceful = fBool(nameof(UWUserData.PassPeaceful), d => d.PassPeaceful, (d, v) => d.PassPeaceful = v);
 
+		public static readonly UWBoolSettingDef PassPeacefulUw1 = fBool(nameof(UWUserData.PassPeacefulUw1), d => d.PassPeacefulUw1, (d, v) => d.PassPeacefulUw1 = v);
+
 		public static readonly UWBoolSettingDef KnowledgeShowAll = fBool(nameof(UWUserData.KnowledgeShowAll), d => d.KnowledgeShowAll, (d, v) => d.KnowledgeShowAll = v);
 
 		public static readonly UWBoolSettingDef HelpOpen = fBool(nameof(UWUserData.HelpOpen), d => d.HelpOpen, (d, v) => d.HelpOpen = v);
@@ -521,7 +523,7 @@ namespace UWDataImport.UWData
 		public static readonly UWSettingDef[] All =
 		{
 			GogInstallPath, KeyBindings, ColourMode, ColourStrength, ColourBrightness, ColourContrast, MarkPoison, ManualAttributes,
-			FixOriginalBugs, RemoveExploits, KnowledgeShowAll, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
+			FixOriginalBugs, RemoveExploits, KnowledgeShowAll, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, PassPeacefulUw1, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
 			InterfacePreset, LayoutGame, OtherGameLayout, ClassicWide4By3, MinimapHidden, ActionBarHidden, ModernCompass, ModernCompassDisc, ModernCompassOutline, ModernScroll,
 			ModernBacks, ModernScrollLines, ModernScrollWidth, ModernMessageLines, ModernMessageFade, InterfaceFont, ModernGemApart, ModernStoneShelf, ModernStoneShelfWidth,
 			ModernFlasksApart, ModernRuneHollow, ModernRuneHollowOutline, ModernSpellHollow, ModernRuneTablet, ModernStatsPanel, ModernCharacterPage,

@@ -405,7 +405,7 @@ namespace UWDataImport.UWData
 		/// <summary>Mathf.RoundToInt's rounding (half to even), which the map used.</summary>
 		private static int fRound(float pfValue)
 		{
-			return (int)Math.Round((double)pfValue);
+			return UWRounding.HalfToEven(pfValue);
 		}
 	}
 }

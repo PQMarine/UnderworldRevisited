@@ -10,6 +10,28 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-01
+
+A start that could hang from the desktop icon, walking through peaceful people in both games and on every level, and
+the third part of the second code cleanup.
+
+### Fixed
+- On some PCs the game hung at the start when it was started from a desktop shortcut: its process ran, but no window
+  ever came. While Windows loaded its gamepad interface (Windows.Gaming.Input), it asked the Explorer about the
+  shortcut and never got an answer. The game now talks to gamepads through XInput, which asks nothing of the kind.
+  Xbox controllers and XInput pads work as before (at most four at once); other pads go through Unity's own support.
+  Both games.
+
+### Changed
+- Walk through peaceful people (Gameplay window, aids) has a switch for each game now, both off by default, and works
+  on every level: in Ultima Underworld II no longer only in the castle (Killorn Keep and Talorus have passages one tile
+  wide that people stand in too), and in Ultima Underworld as well. A switch set before stays the second game's.
+- The third part of the second code cleanup: the rules a port to another engine would mirror build as an assembly of
+  their own (Core/Rules/UWRules.csproj, checked with the self-check), without sound, art, installation and the
+  interface's models; roundings, random rolls and ties are written the same way everywhere; the rules' state that
+  lived in static fields belongs to the game or to the program run; the modern motion's motor stays each engine's own.
+  Nothing plays differently.
+
 ## [0.30.0] - 2026-11-29
 
 Fixes from players' reports, most of them for the modern motion in Ultima Underworld II, a vertical sync switch and a

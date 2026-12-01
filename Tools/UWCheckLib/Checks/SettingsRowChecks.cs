@@ -103,7 +103,7 @@ namespace UnderworldRevisited.Tools
             // xBR texture scaling; 106 the same day: the sprites' xBR; 107 since 2026-11-24: the active spells' look in the
             // second game's hollow (ModernSpellHollow); 106 since 2026-11-25: the two xBR switches one choice, the textures'
             // look (TextureLook).
-            Check.Int("rows: settings described for the setup bar and the inspector", liDescribed, 108);
+            Check.Int("rows: settings described for the setup bar and the inspector", liDescribed, 109);
 
             // A few texts as the dialogs showed them (the words must not drift before step 8.5).
             Check.Str("rows: the frame rates' texts", string.Join(",", UWUserSettingsTable.OriginalFrameTicks.ChoiceLabels), "64,32,21,16");

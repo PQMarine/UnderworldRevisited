@@ -78,10 +78,10 @@ BGLOBALS.DAT
 
 # The engine-free layer and its tools are built OUTSIDE Unity as well (see Core/ and
 # Tools/). Their project files belong to the repository, unlike the ones Unity generates.
-!/Core/*.csproj
+!/Core/**/*.csproj
 !/Tools/**/*.csproj
-/Core/bin/
-/Core/obj/
+/Core/**/bin/
+/Core/**/obj/
 /Tools/**/bin/
 /Tools/**/obj/
 

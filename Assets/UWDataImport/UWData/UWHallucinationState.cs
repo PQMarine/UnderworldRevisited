@@ -58,8 +58,13 @@ namespace UWDataImport.UWData
 		public int[] ScrambleMasks { get; } =
 			{ NormalMask16, NormalMask16, NormalMask32, NormalMask32, NormalMask64, NormalMask64 };
 
-		/// <summary>Whether the second game's first effect of the program run was shown (pbFirstIsScramble).</summary>
-		private static bool msbFirstShown;
+		/// <summary>Whether the second game's first effect of the program run was shown (pbFirstIsScramble); the program
+		/// run's (UWProgramRun.FirstScrambleShown, cleanup plan 2, phase C step 6).</summary>
+		private static bool msbFirstShown
+		{
+			get => UWProgramRun.Current.FirstScrambleShown;
+			set => UWProgramRun.Current.FirstScrambleShown = value;
+		}
 
 		/// <summary>
 		/// Follows the counter; true when the effect changed. pbFirstIsScramble: THE SECOND GAME'S

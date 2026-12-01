@@ -6,13 +6,15 @@ namespace UWDataImport.UWData
 	/// THE AID "WALK THROUGH PEACEFUL PEOPLE" (per user 2026-11-02 as an idea, planned and decided 2026-11-19): in the
 	/// second game's castle, Britannia's first level, peaceful people stand in the passages and the original makes the
 	/// player wait or walk around them. With the aid (Gameplay, Aids; off by default, both schemes, every motion mode)
-	/// the player and a creature that is not turned against him pass through each other there.
+	/// the player and a creature that is not turned against him pass through each other.
+	///
+	/// A SWITCH PER GAME FOR EVERY LEVEL (per user 2026-12-01: in the second game Killorn Keep and Talorus have passages
+	/// one tile wide that people stand in too): PassPeaceful for the second game, PassPeacefulUw1 for the first; the
+	/// engine's host (IUWGameHost.PassPeaceful) answers for the running game. Until then only the second game's castle (the rule set's
+	/// levels.passPeacefulUw2, gone with it).
 	///
 	/// WHO IS PEACEFUL: the conversation's own test, UWClickRules.IsAgainstThePlayer - not hostile, not attacking,
 	/// withdrawing from or making a stand against the player; an ally counts as peaceful.
-	///
-	/// WHERE: only UW2's level levels.passPeacefulUw2 of the rule set (0-based, the castle by default), so a mod can
-	/// repoint it. Nothing changes in the first game.
 	///
 	/// HOW (the host, UWMotionHost): a pass test on the cores that MOVE the player or a creature
 	/// (UWMotionCore.PassesThrough, UWCharacterMotor.PassesThrough) - never on the blow's core, the doors' or the fit
@@ -20,19 +22,9 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public static class UWCreaturePass
 	{
-		/// <summary>Where the setting is read (the Unity layer's settings; the self-check its own); null reads off.</summary>
-		public static Func<bool> EnabledSource { get; set; }
-
-		public static bool Enabled => EnabledSource != null && EnabledSource();
-
-		/// <summary>The castle, Britannia's first level of the second game (0-based); levels.passPeacefulUw2.</summary>
-		public const int LevelUw2 = 0;
-
-		/// <summary>Whether the aid works on this level of this game: the second game's level of the rule set.</summary>
-		public static bool WorksOn(UWGame peGame, int piLevel, int piRuleLevel)
-		{
-			return peGame == UWGame.Uw2 && piLevel == piRuleLevel;
-		}
+		/// <summary>The running game's switch, from the engine's host (UWProgramRun.Host; the self-check its own); no host reads
+		/// off.</summary>
+		public static bool Enabled => UWProgramRun.Current.Host != null && UWProgramRun.Current.Host.PassPeaceful;
 
 		/// <summary>Whether a creature lets the player through: not turned against him (UWClickRules).</summary>
 		public static bool IsPeaceful(int piGoal, int piGTarg, int piAttitude, bool pbAlly)

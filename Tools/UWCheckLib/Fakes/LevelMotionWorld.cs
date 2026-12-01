@@ -13,6 +13,8 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     public sealed class LevelMotionWorld : IUWMotionWorld
     {
+            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+
         private readonly UWLevel mOLevel;
 
         private readonly UWTerrain mOTerrain;

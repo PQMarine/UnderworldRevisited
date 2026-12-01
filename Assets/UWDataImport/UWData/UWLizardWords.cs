@@ -103,10 +103,8 @@ namespace UWDataImport.UWData
 			return lOMap;
 		}
 
-		/// <summary>Where the setting is read (the Unity layer's settings; the self-check its own); null reads Off.</summary>
-		public static Func<UWLizardWordsEnum> ModeSource { get; set; }
-
-		public static UWLizardWordsEnum Mode => ModeSource == null ? UWLizardWordsEnum.Off : ModeSource();
+		/// <summary>The setting, from the engine's host (UWProgramRun.Host; the self-check its own); no host reads Off.</summary>
+		public static UWLizardWordsEnum Mode => UWProgramRun.Current.Host != null ? UWProgramRun.Current.Host.LizardWords : UWLizardWordsEnum.Off;
 
 		/// <summary>Whether a conversation slot is one of the lizardmen's.</summary>
 		public static bool IsLizardConversation(int piSlot)

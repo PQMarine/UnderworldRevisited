@@ -371,16 +371,16 @@ namespace UnderworldRevisited.Tools
             int liBar = UWClassicLayoutUw2.Commands.Left;
             int liBarTop = UWClassicLayoutUw2.Commands.Top;
             Check.Str("classic wide uw2: the command bar's icons (fight, use, talk, outside left, above)",
-                UWClickRules.CommandIconAtUw2(liBar + 1, liBarTop + 1) + " " + UWClickRules.CommandIconAtUw2(liBar + 27, liBarTop + 1) + " "
-                + UWClickRules.CommandIconAtUw2(liBar + 1, liBarTop + 16) + " " + UWClickRules.CommandIconAtUw2(UWClassicLayoutUw2.Commands.AreaLeft - 1, liBarTop + 1)
-                + " " + UWClickRules.CommandIconAtUw2(liBar + 1, liBarTop - 2), "0 1 3 -1 -1");
+                UWClickAreasUw2.CommandIconAtUw2(liBar + 1, liBarTop + 1) + " " + UWClickAreasUw2.CommandIconAtUw2(liBar + 27, liBarTop + 1) + " "
+                + UWClickAreasUw2.CommandIconAtUw2(liBar + 1, liBarTop + 16) + " " + UWClickAreasUw2.CommandIconAtUw2(UWClassicLayoutUw2.Commands.AreaLeft - 1, liBarTop + 1)
+                + " " + UWClickAreasUw2.CommandIconAtUw2(liBar + 1, liBarTop - 2), "0 1 3 -1 -1");
             Check.Str("classic wide uw2: the flask area (chain above, chain below, vitality, mana, above the words)",
-                UWClickRules.FlaskAtUw2(0x17, 11) + " " + UWClickRules.FlaskAtUw2(0x17, 5) + " " + UWClickRules.FlaskAtUw2(5, 10) + " "
-                + UWClickRules.FlaskAtUw2(0x30, 10) + " " + UWClickRules.FlaskAtUw2(5, 0x1F), "Chain None Vitality Mana None");
+                UWClickAreasUw2.FlaskAtUw2(0x17, 11) + " " + UWClickAreasUw2.FlaskAtUw2(0x17, 5) + " " + UWClickAreasUw2.FlaskAtUw2(5, 10) + " "
+                + UWClickAreasUw2.FlaskAtUw2(0x30, 10) + " " + UWClickAreasUw2.FlaskAtUw2(5, 0x1F), "Chain None Vitality Mana None");
             Check.Bool("classic wide uw2: the flask area's corners",
-                UWClickRules.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Left, UWClassicLayoutUw2.FlaskClicks.BottomY)
-                && UWClickRules.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Right, UWClassicLayoutUw2.FlaskClicks.TopY)
-                && !UWClickRules.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Left - 1, UWClassicLayoutUw2.FlaskClicks.BottomY), true);
+                UWClickAreasUw2.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Left, UWClassicLayoutUw2.FlaskClicks.BottomY)
+                && UWClickAreasUw2.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Right, UWClassicLayoutUw2.FlaskClicks.TopY)
+                && !UWClickAreasUw2.IsInFlasksUw2(UWClassicLayoutUw2.FlaskClicks.Left - 1, UWClassicLayoutUw2.FlaskClicks.BottomY), true);
 
             // THE SECOND GAME'S SLIDE (step 2b): twenty frames, the old page out eight columns a frame, the new one in from the
             // right, the flip on the eleventh, the chain's pictures 0 to 3 on frames 1, 4, 13 and 16; a frame more ends it.

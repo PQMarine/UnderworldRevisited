@@ -645,11 +645,15 @@ namespace UWDataImport.UWData
 			return new[] { new Box(0, 0, piWidth, piHeight, psId, paTops) };
 		}
 
+		/// <summary>The options panel's slot pitch, UWClassicLayout.Options.EntryPitch, kept here so the picture words need no
+		/// screen layout (cleanup plan 2, phase C step 7); the self-check holds the two equal.</summary>
+		public const int OptionsEntryPitch = 15;
+
 		/// <summary>A slot of the options backgrounds (35 x 108): the button picture's box placed at the
 		/// slot (UWClassicLayout.Options: the slots one pixel right of the panel, from row 2, 15 apart).</summary>
 		private static Box fSlot(int piSlot, string psId, params int[] paTops)
 		{
-			return new Box(2, 3 + (piSlot * UWClassicLayout.Options.EntryPitch), 29, 12, psId, paTops);
+			return new Box(2, 3 + (piSlot * OptionsEntryPitch), 29, 12, psId, paTops);
 		}
 
 		/// <summary>The ids of the options panel's words (UWTextEnglish.Pictures).</summary>

@@ -361,7 +361,7 @@ namespace UnderworldRevisited.Tools
         {
             try
             {
-                if (pOData.Sound == null || !pOData.Sound.IsAvailable)
+                if (UWDataImport.Audio.UWSoundFolders.Of(pOData) == null || !UWDataImport.Audio.UWSoundFolders.Of(pOData).IsAvailable)
                 {
                     fFail("sound", "no SOUND folder");
 
@@ -370,12 +370,12 @@ namespace UnderworldRevisited.Tools
 
                 List<string> lOProblems = new List<string>();
 
-                int liEffects = pOData.Sound.Effects == null ? 0 : pOData.Sound.Effects.Count;
+                int liEffects = UWDataImport.Audio.UWSoundFolders.Of(pOData).Effects == null ? 0 : UWDataImport.Audio.UWSoundFolders.Of(pOData).Effects.Count;
 
                 if (liEffects != 24)
                     lOProblems.Add(liEffects + " effects instead of 24");
 
-                if (pOData.Sound.AdlibBank == null)
+                if (UWDataImport.Audio.UWSoundFolders.Of(pOData).AdlibBank == null)
                     lOProblems.Add("no AdLib instrument bank");
 
                 int liTracks = 0;
@@ -383,7 +383,7 @@ namespace UnderworldRevisited.Tools
 
                 foreach (KeyValuePair<string, string> lOTrack in UWSound.MusicTrackNames)
                 {
-                    UWXmi lOMusic = pOData.Sound.GetMusic(lOTrack.Key, true);
+                    UWXmi lOMusic = UWDataImport.Audio.UWSoundFolders.Of(pOData).GetMusic(lOTrack.Key, true);
 
                     if (lOMusic == null || lOMusic.Sequences == null || lOMusic.Sequences.Count == 0)
                     {

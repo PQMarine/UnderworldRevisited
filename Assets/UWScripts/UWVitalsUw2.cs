@@ -333,7 +333,8 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
             mbRoaming = pbRoamingSight;
             mbTimeFrozen = pbTimeFrozen;
         };
-        UWCombatVariantUw2.PlayerArmour = GetArmourAt;
+        // The poisonous blow's roll reads the armour through the rules' host (phase C step 6).
+        UWEngineGameHost.Instance.Vitals = this;
         mOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, UWPlayerData.FromSecondGame(pOFile));
     }
 

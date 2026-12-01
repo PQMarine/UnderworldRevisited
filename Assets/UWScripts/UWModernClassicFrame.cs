@@ -31,7 +31,7 @@ using UWDataImport.UWData;
 /// view window at the original's angle (UWGameScreenUw2), its pieces at their places (the compass whole with the gem in
 /// it, the rune hollow, the active spells at their slots by the spells' hollow, the flasks on their stone, the scroll
 /// from its knobs, the pages at the panel), the gargoyle's eyes, the command bar drawn plain with the fight icon lit
-/// and working as the first game's column, the flasks' and the chain's clicks by its rule (UWClickRules.FlaskAtUw2);
+/// and working as the first game's column, the flasks' and the chain's clicks by its rule (UWClickAreasUw2.FlaskAtUw2);
 /// no dragons. THE PANEL SLIDES as the original's (step 2b, UWPanelTurn.Slides): the pages moved right by the slide's
 /// columns (ApplySquash), the strip they leave in colour 1, the frame right of the panel laid over them so they end at
 /// its edge, the chain's pictures on their frames. THE CONVERSATION as the first game's (step 3c, per user after a try at
@@ -104,7 +104,7 @@ public class UWModernClassicFrame : MonoBehaviour
     private static UWClassicWideGeometry Geo => UWClassicWideGeometry.Of(UWModernUi.Data != null ? UWModernUi.Data.Textures : null);
 
     /// <summary>The running game's classic screen (UWGameProfiles.LayoutOf, the first game's without data).</summary>
-    private static IUWClassicLayout Layout => UWGameProfiles.LayoutOf(UWModernUi.Data != null ? UWModernUi.Data.Textures : null);
+    private static IUWClassicLayout Layout => UWClassicLayouts.LayoutOf(UWModernUi.Data != null ? UWModernUi.Data.Textures : null);
 
     /// <summary>
     /// THIS FRAME'S OWN PER-GAME BRANCHES (cleanup plan 2 phase B step 9 left them): the places of the pieces, the
@@ -1197,24 +1197,24 @@ public class UWModernClassicFrame : MonoBehaviour
     /// THE SECOND GAME'S CLICKS on the right block (its columns piExtra off, rows from the bottom; UW2 plan stage U7 step
     /// 2): the command bar as decoration but for the fight icon, which draws or sheathes the weapon with the left button
     /// as the first game's column does (per user the same day); the flasks' area by the classic screen's rule
-    /// (UWClickRules.FlaskAtUw2) - the vitality's or the mana's words, the chain's pull the turn to the stats and back.
+    /// (UWClickAreasUw2.FlaskAtUw2) - the vitality's or the mana's words, the chain's pull the turn to the stats and back.
     /// </summary>
     private static void fClickUw2(int piX, int piY)
     {
-        int liIcon = UWClickRules.CommandIconAtUw2(piX, FrameHeight - 1 - piY);
+        int liIcon = UWClickAreasUw2.CommandIconAtUw2(piX, FrameHeight - 1 - piY);
 
         if (liIcon >= 0)
         {
-            if (UWMouseButtons.LeftPressed && liIcon == UWClickRules.FightIconUw2 && UWModernUi.Session != null && !UWRoamingSight.IsAnyRunning)
+            if (UWMouseButtons.LeftPressed && liIcon == UWClickAreasUw2.FightIconUw2 && UWModernUi.Session != null && !UWRoamingSight.IsAnyRunning)
                 UWModernUi.Session.World.ToggleFightMode();
 
             return;
         }
 
-        if (!UWClickRules.IsInFlasksUw2(piX, piY))
+        if (!UWClickAreasUw2.IsInFlasksUw2(piX, piY))
             return;
 
-        UWClickRules.FlaskPart lePart = UWClickRules.FlaskAtUw2(piX - UWClassicLayoutUw2.FlaskClicks.Left, piY - UWClassicLayoutUw2.FlaskClicks.BottomY);
+        UWClickRules.FlaskPart lePart = UWClickAreasUw2.FlaskAtUw2(piX - UWClassicLayoutUw2.FlaskClicks.Left, piY - UWClassicLayoutUw2.FlaskClicks.BottomY);
 
         if (lePart == UWClickRules.FlaskPart.Chain)
         {

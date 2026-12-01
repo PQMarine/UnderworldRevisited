@@ -268,11 +268,6 @@ namespace UnderworldRevisited.Tools
             {
                 return piMin + Next(piMaxExclusive - piMin);
             }
-
-            public double NextDouble()
-            {
-                return Next(0x8000) / (double)0x8000;
-            }
         }
     }
 }

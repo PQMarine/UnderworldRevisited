@@ -245,8 +245,8 @@ namespace UWDataImport.UWData
 				if (lfA[liAt] < SpriteShownFrom)
 					continue;
 
-				luyOut[liAt] = 0xFF000000u | ((uint)Math.Round(lfB[liAt]) << 16) | ((uint)Math.Round(lfG[liAt]) << 8)
-					| (uint)Math.Round(lfR[liAt]);
+				luyOut[liAt] = 0xFF000000u | ((uint)UWRounding.HalfToEven(lfB[liAt]) << 16) | ((uint)UWRounding.HalfToEven(lfG[liAt]) << 8)
+					| (uint)UWRounding.HalfToEven(lfR[liAt]);
 			}
 
 			return luyOut;

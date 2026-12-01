@@ -57,7 +57,7 @@ namespace UWDataImport.UWData
 	/// height and the body's height in coarse z (8 is one floor level, the core's p.Step), time in
 	/// PIT ticks, the vertical speed and gravity in the core's units.
 	/// </summary>
-	public sealed class UWCharacterMotor
+	public sealed class UWCharacterMotor : IUWModernMotor
 	{
 		/// <summary>The body's radius in tiles: the core's box reaches two eighths from the centre,
 		/// so doorways and corridors fit as before.</summary>
@@ -86,8 +86,37 @@ namespace UWDataImport.UWData
 		/// <summary>The ceiling of the world in coarse z (SetCollisionTarget: 0x80 less the height).</summary>
 		public const int CeilingZ = 0x80;
 
-		/// <summary>The gravity of a fall, per tick (the core's -4 when the ground drops away).</summary>
-		public const int FallGravity = -4;
+		/// <summary>The gravity of a fall, per tick (the core's -4 when the ground drops away); the rules know it as
+		/// UWModernMotors.FallGravity.</summary>
+		public const int FallGravity = UWModernMotors.FallGravity;
+
+		// THE RULES' VIEW (IUWModernMotor, cleanup plan 2, phase C step 8): the fields as properties; the methods and the
+		// read-only properties answer as they are.
+		double IUWModernMotor.X => X;
+
+		double IUWModernMotor.Y => Y;
+
+		double IUWModernMotor.Zf => Zf;
+
+		double IUWModernMotor.Vx { get => Vx; set => Vx = value; }
+
+		double IUWModernMotor.Vy { get => Vy; set => Vy = value; }
+
+		double IUWModernMotor.Vz { get => Vz; set => Vz = value; }
+
+		double IUWModernMotor.Gravity { get => Gravity; set => Gravity = value; }
+
+		bool IUWModernMotor.Grounded => Grounded;
+
+		int IUWModernMotor.WallBounce { get => WallBounce; set => WallBounce = value; }
+
+		bool IUWModernMotor.HoldAtLedges { get => HoldAtLedges; set => HoldAtLedges = value; }
+
+		bool IUWModernMotor.NoFall { get => NoFall; set => NoFall = value; }
+
+		int IUWModernMotor.Height { get => Height; set => Height = value; }
+
+		Func<int, UWMotionBody, bool> IUWModernMotor.PassesThrough { get => PassesThrough; set => PassesThrough = value; }
 
 		/// <summary>The fine z a sub-step moves up or down at most, so a landing is met within it.</summary>
 		public const double MaxRise = 8.0;
@@ -482,7 +511,7 @@ namespace UWDataImport.UWData
 		/// and the objects used when struck are used on the body.</summary>
 		private void fEnd(double pfDx, double pfDy)
 		{
-			int liHeading = ((int)Math.Round(Math.Atan2(pfDx, pfDy) * 65536.0 / (Math.PI * 2.0))) & 0xFFFF;
+			int liHeading = UWRounding.HalfToEven(Math.Atan2(pfDx, pfDy) * 65536.0 / (Math.PI * 2.0)) & 0xFFFF;
 
 			foreach (Box lOBox in mOPushed)
 			{

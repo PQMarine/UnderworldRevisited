@@ -12,6 +12,8 @@ namespace UnderworldRevisited.Tools
         /// check paints onto it. Bodies per tile, a host that only remembers.</summary>
         private sealed class FakeMotionWorld : IUWMotionWorld, IUWMobileObjectHost
         {
+            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+
             public const int Size = 32;
 
             public readonly int[,] Type = new int[Size, Size];

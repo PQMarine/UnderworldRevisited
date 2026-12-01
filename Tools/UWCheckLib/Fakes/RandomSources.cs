@@ -30,11 +30,6 @@ namespace UnderworldRevisited.Tools
             {
                 return mbHighest ? Math.Max(piMin, piMaxExclusive - 1) : piMin;
             }
-
-            public double NextDouble()
-            {
-                return mbHighest ? 0.9999999999999999d : 0d;
-            }
         }
 
         /// <summary>A scripted source: the values in order, then the highest of each range; every
@@ -61,11 +56,6 @@ namespace UnderworldRevisited.Tools
             {
                 return piMin + Next(piMaxExclusive - piMin);
             }
-
-            public double NextDouble()
-            {
-                return 0d;
-            }
         }
 
         /// <summary>A generator that counts its draws.</summary>
@@ -85,13 +75,6 @@ namespace UnderworldRevisited.Tools
                 Draws++;
 
                 return piMin;
-            }
-
-            public double NextDouble()
-            {
-                Draws++;
-
-                return 0d;
             }
         }
 
@@ -120,13 +103,6 @@ namespace UnderworldRevisited.Tools
 
                 return mOValues.Count > 0 ? piMin + (mOValues.Dequeue() % Math.Max(1, piMaxExclusive - piMin)) : piMin;
             }
-
-            public double NextDouble()
-            {
-                Ranges.Add("double");
-
-                return 0.0;
-            }
         }
 
         /// <summary>A scripted source that always answers the same value (modulo the range).</summary>
@@ -142,8 +118,6 @@ namespace UnderworldRevisited.Tools
             public int Next(int piMaxExclusive) => piMaxExclusive <= 0 ? 0 : miValue % piMaxExclusive;
 
             public int Next(int piMin, int piMaxExclusive) => piMin + Next(piMaxExclusive - piMin);
-
-            public double NextDouble() => 0.5;
         }
     }
 }

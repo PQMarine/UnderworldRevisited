@@ -107,7 +107,7 @@ namespace UWDataImport.UWData
 
 			float lfRatio = pfCapRatio > 0.05f && pfCapRatio < 2f ? pfCapRatio : DefaultCapRatio;
 
-			return Math.Max(1, (int)Math.Round((liBaseline - liTop) / lfRatio, MidpointRounding.AwayFromZero));
+			return Math.Max(1, UWRounding.HalfAwayFromZero((liBaseline - liTop) / lfRatio));
 		}
 
 		/// <summary>

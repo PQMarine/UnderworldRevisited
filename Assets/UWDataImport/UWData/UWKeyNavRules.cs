@@ -54,7 +54,7 @@ namespace UWDataImport.UWData
 				return pfValue;
 
 			float lfAt = (pfValue + (Math.Sign(piDirection) * lfStep)) / lfStep;
-			float lfValue = (float)Math.Round(lfAt) * lfStep;
+			float lfValue = (float)UWRounding.HalfToEvenWhole(lfAt) * lfStep;
 			float lfLow = Math.Min(pfMin, pfMax);
 			float lfHigh = Math.Max(pfMin, pfMax);
 

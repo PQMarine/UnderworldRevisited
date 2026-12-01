@@ -34,8 +34,6 @@ namespace UnderworldRevisited.Tools
             }
 
             public int Next(int piMin, int piMaxExclusive) => piMin + Next(piMaxExclusive - piMin);
-
-            public double NextDouble() => Generator.Next() / (double)UWOriginalRandom.Range;
         }
 
         private static void fCheckUw2Vectors(CheckContext pOContext)

@@ -282,11 +282,11 @@ namespace UnderworldRevisited.Tools
         {
             UWLevel lOLevel = pOImport.Levels[24];
             UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
-            Func<UWIceGripEnum> lOBefore = UWIceGrip.ModeSource;
+            IUWGameHost lOBefore = UWProgramRun.Current.Host;
 
             foreach (UWIceGripEnum leMode in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
             {
-                UWIceGrip.ModeSource = () => leMode;
+                UWProgramRun.Current.Host = new FakeGameHost { IceGrip = leMode };
 
                 foreach (bool lbModern in new[] { false, true })
                 {
@@ -332,7 +332,7 @@ namespace UnderworldRevisited.Tools
                 }
             }
 
-            UWIceGrip.ModeSource = lOBefore;
+            UWProgramRun.Current.Host = lOBefore;
         }
 
         /// <summary>LEVEL 33'S ICE SLOPE AND JUMP TRAP (2026-11-15, per user: the trap at 31/18 must throw the player over
@@ -345,12 +345,12 @@ namespace UnderworldRevisited.Tools
         {
             UWLevel lOLevel = pOImport.Levels[32];
             UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
-            Func<UWIceGripEnum> lOBefore = UWIceGrip.ModeSource;
+            IUWGameHost lOBefore = UWProgramRun.Current.Host;
 
             foreach (UWIceGripEnum leGrip in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
             foreach (int liMode in new[] { 0, 1, 2 })
             {
-                UWIceGrip.ModeSource = () => leGrip;
+                UWProgramRun.Current.Host = new FakeGameHost { IceGrip = leGrip };
                 LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOImport.Terrain, 33);
                 UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
 
@@ -405,7 +405,7 @@ namespace UnderworldRevisited.Tools
                     lbJumped && lfMaxY >= 19.5, true);
             }
 
-            UWIceGrip.ModeSource = lOBefore;
+            UWProgramRun.Current.Host = lOBefore;
         }
 
         /// <summary>THE ICE CAVERNS' OWN WALLS: every slippery ice tile (floor bits 0-6) beside a solid tile to one side,

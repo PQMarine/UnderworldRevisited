@@ -43,7 +43,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture Build(UWTextures pOTextures, int piWidth)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildStoneShelf(pOTextures, piWidth);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildStoneShelf(pOTextures, piWidth);
 		}
 
 		// ------------------------------------------------- The second game's ledge (UW2 plan stage U6 step 2)

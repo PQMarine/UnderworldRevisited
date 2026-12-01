@@ -866,8 +866,6 @@ namespace UnderworldRevisited.Tools
 
             public IUWSoundVariant Sound => mOUw2.Sound;
 
-            public IUWClassicLayout ClassicLayout => mOUw2.ClassicLayout;
-
             public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost) => mOUw2.CreateMusicDirector(pIOutput, pIHost);
 
             public UWTrapTable TrapKinds => mOUw2.TrapKinds;
@@ -1240,8 +1238,6 @@ namespace UnderworldRevisited.Tools
             public IUWTextVariant Texts => UWGameProfiles.Of(meGame).Texts;
 
             public IUWSoundVariant Sound => UWGameProfiles.Of(meGame).Sound;
-
-            public IUWClassicLayout ClassicLayout => UWGameProfiles.Of(meGame).ClassicLayout;
 
             public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
                 => UWGameProfiles.Of(meGame).CreateMusicDirector(pIOutput, pIHost);

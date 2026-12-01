@@ -48,14 +48,10 @@ public static class UWUserSettings
         // window itself; cleanup phase 8d): the kit's drawers read the theme anew on their next pass.
         Defs.WindowTheme.OnChange = fThemeChanged;
         Defs.WindowBackground.OnChange = fThemeChanged;
-        // The lizard words (GitHub issue 20): the conversations read the setting live.
-        UWLizardWords.ModeSource = () => LizardWords;
-        // A skill raise's chance point (per user, 2026-11-08): read at each raise.
-        UWSkillRaise.ModeSource = () => SkillRaises;
-        // The ice grip (per user, 2026-11-14): read at every frame on ice.
-        UWIceGrip.ModeSource = () => IceGrip;
-        // Walking through peaceful people in the second game's castle (per user, 2026-11-19): read at every move.
-        UWCreaturePass.EnabledSource = () => PassPeaceful;
+        // The rules' host (cleanup plan 2, phase C step 6; four Funcs until then): the lizard words (GitHub issue 20, read
+        // live by the conversations), a skill raise's chance point (per user 2026-11-08, at each raise), the ice grip (per
+        // user 2026-11-14, every frame on ice) and walking through peaceful people (per user 2026-11-19, every move).
+        UWProgramRun.Current.Host = UWEngineGameHost.Instance;
     }
 
     private static void fThemeChanged(UWUserData pOData)
@@ -223,6 +219,9 @@ public static class UWUserSettings
     public static bool MouseInvertY { get => Defs.MouseInvertY.Read(fGet()); set => Defs.MouseInvertY.Write(fGet(), value); }
 
     public static bool PassPeaceful { get => Defs.PassPeaceful.Read(fGet()); set => Defs.PassPeaceful.Write(fGet(), value); }
+
+    /// <summary>The first game's switch of the aid (UWCreaturePass); PassPeaceful is the second game's.</summary>
+    public static bool PassPeacefulUw1 { get => Defs.PassPeacefulUw1.Read(fGet()); set => Defs.PassPeacefulUw1.Write(fGet(), value); }
 
     public static bool AutoKey { get => Defs.AutoKey.Read(fGet()); set => Defs.AutoKey.Write(fGet(), value); }
 

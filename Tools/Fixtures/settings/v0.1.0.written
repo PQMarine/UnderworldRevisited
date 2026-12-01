@@ -19,6 +19,7 @@
     "SkillRaises": 0,
     "IceGrip": 0,
     "PassPeaceful": false,
+    "PassPeacefulUw1": false,
     "HelpOpen": false,
     "HelpTab": 1,
     "CluebookConfirmed": false,

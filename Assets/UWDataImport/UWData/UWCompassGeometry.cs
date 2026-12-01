@@ -67,7 +67,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWCompassGeometry Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).Compass;
+			return UWClassicLayouts.LayoutOf(pOTextures).Compass;
 		}
 
 		public static readonly UWCompassGeometry Uw1 = new UWCompassGeometry

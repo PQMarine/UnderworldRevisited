@@ -127,10 +127,6 @@ namespace UWDataImport.UWData
 		/// <summary>The steps of the sound where the games part (IUWSoundVariant; phase B step 5).</summary>
 		IUWSoundVariant Sound { get; }
 
-		/// <summary>The game's classic screen: its pieces, its frame's measures and its own pictures (cleanup plan 2 phase B
-		/// step 9, 2026-11-29; the geometry classes and the art builders asked with game tests until then).</summary>
-		IUWClassicLayout ClassicLayout { get; }
-
 		/// <summary>A new music director of the game on the player of the pieces and the engine side's look at the game
 		/// (IUWMusicDirector; phase B step 6, 2026-11-28).</summary>
 		IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost);

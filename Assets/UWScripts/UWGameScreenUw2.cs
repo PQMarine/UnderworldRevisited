@@ -4154,10 +4154,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         int liX = Mathf.FloorToInt(lfColumn);
         int liY = (int)UWUiFit.FrameHeight - 1 - Mathf.FloorToInt(lfRow);
 
-        // flask_info (UWClickRules.FlaskAtUw2, the rule Classic Wide asks too).
-        if (UWClickRules.IsInFlasksUw2(liX, liY))
+        // flask_info (UWClickAreasUw2.FlaskAtUw2, the rule Classic Wide asks too).
+        if (UWClickAreasUw2.IsInFlasksUw2(liX, liY))
         {
-            UWClickRules.FlaskPart lePart = UWClickRules.FlaskAtUw2(liX - UWClassicLayoutUw2.FlaskClicks.Left,
+            UWClickRules.FlaskPart lePart = UWClickAreasUw2.FlaskAtUw2(liX - UWClassicLayoutUw2.FlaskClicks.Left,
                 liY - UWClassicLayoutUw2.FlaskClicks.BottomY);
 
             if (lePart == UWClickRules.FlaskPart.Chain)
@@ -5026,8 +5026,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         if (!TryGetOriginalPoint(UWPointer.Position, out float lfColumn, out float lfRow))
             return;
 
-        // get_iconreg_button (UWClickRules.CommandIconAtUw2, the rule Classic Wide asks too).
-        int liIcon = UWClickRules.CommandIconAtUw2(lfColumn, lfRow);
+        // get_iconreg_button (UWClickAreasUw2.CommandIconAtUw2, the rule Classic Wide asks too).
+        int liIcon = UWClickAreasUw2.CommandIconAtUw2(lfColumn, lfRow);
 
         if (liIcon >= 0 && liIcon <= (int)CommandEnum.Options)
             fChoose((CommandEnum)liIcon);

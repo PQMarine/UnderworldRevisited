@@ -26,6 +26,9 @@ using UWDataImport.UWData;
 /// </summary>
 public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
 {
+    /// <summary>The modern motor (IUWModernMotor, phase C step 8): ours.</summary>
+    public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+
     public static UWMotionHost Instance { get; private set; }
 
     /// <summary>The indices the flights and the lying objects are known by in the collision
@@ -195,9 +198,7 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost
         if (lORecord == null || lOLevel == null)
             return false;
 
-        if (UWCreaturePass.Enabled && UWGameSession.Current != null
-            && UWCreaturePass.WorksOn(UnderworldRevisited.UWSettings.Game.Game, mOLoader.CurrentLevelIndex,
-                UWGameSession.Current.Rules.Levels.PassPeacefulUw2)
+        if (UWCreaturePass.Enabled
             && UWCreaturePass.IsPeaceful(lORecord.Goal, lORecord.GTarg, lORecord.Attitude, lORecord.IsAlly))
         {
             mOPassing.Add(liCreature);

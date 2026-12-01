@@ -62,19 +62,10 @@ namespace UWDataImport.UWData
 			if (pOStrings == null || !fGameHasThem() || !myNames.TryGetValue(piObjectId, out liString))
 				return null;
 
-			try
-			{
-				string lsName = pOStrings.Blocks[NameStringBlock].Strings[liString];
-
-				if (string.IsNullOrWhiteSpace(lsName))
-					return null;
-
-				return lsName.Trim().TrimEnd('.');
-			}
-			catch
-			{
+			if (!pOStrings.TryGetString(NameStringBlock, liString, out string lsName) || string.IsNullOrWhiteSpace(lsName))
 				return null;
-			}
+
+			return lsName.Trim().TrimEnd('.');
 		}
 	}
 }

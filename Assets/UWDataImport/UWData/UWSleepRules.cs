@@ -47,7 +47,11 @@ namespace UWDataImport.UWData
 	{
 		/// <summary>The last night's comfort (sleepfactor): 1 well fed in a bed or bedroll. The second game's dream reads
 		/// it after the night (UWSleepUw2, UWStoryRulesUw2.PickDream).</summary>
-		public static int LastComfort { get; private set; }
+		public static int LastComfort
+		{
+			get => UWGameSession.Current.Quirks.LastComfort;
+			private set => UWGameSession.Current.Quirks.LastComfort = value;
+		}
 
 		/// <summary>The bedroll (UWObjectIds since 2026-10-11).</summary>
 		public const int BedrollObjectId = UWObjectIds.Bedroll;
@@ -474,9 +478,13 @@ namespace UWDataImport.UWData
 			pOWorld.FindCreatures(AreaAround(pOWorld.Player.FloorSpot.Tile, piTileRadius), UWCreatureFilter.Living,
 				pOInto);
 
+			// Two on one tile by their index in the mobile list (cleanup plan 2, phase C step 4): List.Sort is not
+			// stable, so until then their order was the runtime's.
 			pOInto.Sort((pOLeft, pORight) => pOLeft.Record.TileX != pORight.Record.TileX
 				? pOLeft.Record.TileX.CompareTo(pORight.Record.TileX)
-				: pOLeft.Record.TileY.CompareTo(pORight.Record.TileY));
+				: pOLeft.Record.TileY != pORight.Record.TileY
+					? pOLeft.Record.TileY.CompareTo(pORight.Record.TileY)
+					: pOLeft.Index.CompareTo(pORight.Index));
 
 			return pOInto.Count;
 		}

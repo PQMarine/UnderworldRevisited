@@ -300,7 +300,7 @@ namespace UnderworldRevisited.Tools
         /// </summary>
         private static void fCheckSkillRaiseModes()
         {
-            Func<UWSkillRaiseEnum> lFOld = UWSkillRaise.ModeSource;
+            IUWGameHost lOOld = UWProgramRun.Current.Host;
 
             try
             {
@@ -308,7 +308,7 @@ namespace UnderworldRevisited.Tools
                 // point in 3 of Intelligence's range of 10 (14 - 11).
                 int fRaise(UWSkillRaiseEnum peMode, int piRandomBefore)
                 {
-                    UWSkillRaise.ModeSource = () => peMode;
+                    UWProgramRun.Current.Host = new FakeGameHost { SkillRaises = peMode };
 
                     for (int i = 0; i < piRandomBefore; i++)
                         UWRandom.Next(100);
@@ -373,7 +373,7 @@ namespace UnderworldRevisited.Tools
 
                 string fChantCombat(UWSkillRaiseEnum peMode, int piRandomBefore)
                 {
-                    UWSkillRaise.ModeSource = () => peMode;
+                    UWProgramRun.Current.Host = new FakeGameHost { SkillRaises = peMode };
 
                     for (int i = 0; i < piRandomBefore; i++)
                         UWRandom.Next(100);
@@ -418,7 +418,7 @@ namespace UnderworldRevisited.Tools
             }
             finally
             {
-                UWSkillRaise.ModeSource = lFOld;
+                UWProgramRun.Current.Host = lOOld;
             }
         }
 

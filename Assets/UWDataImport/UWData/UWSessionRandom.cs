@@ -97,14 +97,5 @@ namespace UWDataImport.UWData
 
 			return piMin + Next(piMaxExclusive - piMin);
 		}
-
-		/// <summary>0 up to (excluding) 1: one draw over the original's range.</summary>
-		public double NextDouble()
-		{
-			if (mIScript != null)
-				return mIScript.NextDouble();
-
-			return mOGenerator.Next() / (double)UWOriginalRandom.Range;
-		}
 	}
 }

@@ -375,7 +375,7 @@ namespace UWDataImport.Audio
 				liBlock++;
 			}
 
-			int liFNum = (int)Math.Round(lfFNum);
+			int liFNum = UWDataImport.UWData.UWRounding.HalfToEven(lfFNum);
 
 			if (liFNum > 1023)
 				liFNum = 1023;

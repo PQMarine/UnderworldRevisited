@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using UWDataImport.Audio;
 using UWDataImport.UWData;
 
 namespace UWDataImport
@@ -120,7 +119,7 @@ namespace UWDataImport
 		public UWMiscDataFiles MiscDataFiles => GameData.MiscDataFiles;
 
 		/// <summary>Sound effects and music from the "sound" folder - see UWSound.</summary>
-		public UWSound Sound => GameData.Sound;
+
 
 		/// <summary>Folder with the game data (DATA).</summary>
 		public string DataPath => GameData.DataPath;

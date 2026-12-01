@@ -288,7 +288,7 @@ namespace UnderworldRevisited.Tools
             fExpectInt("ice grip: Half steers at the run with a sixteenth", UWIceGrip.Strength(liRun, UWIceGripEnum.Half), UWIceGrip.HalfStrength);
             fExpectInt("ice grip: Half keeps a stronger original grip", UWIceGrip.Strength(0x30, UWIceGripEnum.Half), 0x30);
             fExpectInt("ice grip: Full takes the whole way", UWIceGrip.Strength(liRun, UWIceGripEnum.Full), UWMotionVariantUw2.MungeFull);
-            fExpectBool("ice grip: no setting reads Off", UWIceGrip.ModeSource == null ? UWIceGrip.Mode == UWIceGripEnum.Off : true, true);
+            fExpectBool("ice grip: no host reads Off", UWProgramRun.Current.Host == null ? UWIceGrip.Mode == UWIceGripEnum.Off : true, true);
         }
 
         private static void fCheckFineTicks(DataImport pOData, int piApex16)

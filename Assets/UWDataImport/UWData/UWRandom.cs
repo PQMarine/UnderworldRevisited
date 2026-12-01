@@ -10,9 +10,6 @@ namespace UWDataImport.UWData
 
 		/// <summary>piMin up to (excluding) piMaxExclusive.</summary>
 		int Next(int piMin, int piMaxExclusive);
-
-		/// <summary>0 up to (excluding) 1.</summary>
-		double NextDouble();
 	}
 
 	/// <summary>
@@ -82,11 +79,6 @@ namespace UWDataImport.UWData
 		public static int Next(int piMin, int piMaxExclusive)
 		{
 			return UWGameSession.Current.Random.Next(piMin, piMaxExclusive);
-		}
-
-		public static double NextDouble()
-		{
-			return UWGameSession.Current.Random.NextDouble();
 		}
 
 		/// <summary>

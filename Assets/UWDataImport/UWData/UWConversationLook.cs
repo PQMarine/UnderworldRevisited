@@ -102,7 +102,7 @@ namespace UWDataImport.UWData
 
 		public static UWConversationLook Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).Conversation;
+			return UWClassicLayouts.LayoutOf(pOTextures).Conversation;
 		}
 
 		/// <summary>The first game's: the numbers UWModernConversation kept as constants until step 3b.</summary>

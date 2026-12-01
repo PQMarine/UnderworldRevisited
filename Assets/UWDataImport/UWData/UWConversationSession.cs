@@ -893,16 +893,12 @@ namespace UWDataImport.UWData
 
 		private string fGetPartnerName(int piSlot)
 		{
-			try
-			{
-				// As the language shows it: a German name's prefix comes off (IUWGrammar.PersonName).
-				return UWGrammar.Of(mOData).PersonName(mOData.Strings.Blocks[UWConversations.PartnerNameStringBlock]
-					.Strings[UWConversations.GetPartnerNameIndex(piSlot)].TrimEnd('\r', '\n'));
-			}
-			catch
-			{
+			if (mOData == null || mOData.Strings == null || !mOData.Strings.TryGetString(UWConversations.PartnerNameStringBlock,
+				UWConversations.GetPartnerNameIndex(piSlot), out string lsName))
 				return string.Empty;
-			}
+
+			// As the language shows it: a German name's prefix comes off (IUWGrammar.PersonName).
+			return UWGrammar.Of(mOData).PersonName(lsName.TrimEnd('\r', '\n'));
 		}
 
 		/// <summary>

@@ -13,6 +13,25 @@ namespace UWDataImport.UWData
 
 		public Dictionary<int, UWStringBlock> Blocks => mOBlockDict;
 
+		/// <summary>
+		/// A string of a block as parsed (the CR/LF it carries kept, our numbering one above the original's), or false when
+		/// the block, the entry or the string is missing (cleanup plan 2, phase C step 5: the lookups that wrapped the
+		/// indexing in a try/catch ask here instead - a C++ twin has no exception to catch them with). UWText.Block is the
+		/// trimmed lookup with a fallback built on the same tests.
+		/// </summary>
+		public bool TryGetString(int piBlock, int piIndex, out string psText)
+		{
+			psText = null;
+
+			if (mOBlockDict == null || piIndex < 0 || !mOBlockDict.TryGetValue(piBlock, out UWStringBlock lOBlock)
+				|| lOBlock == null || lOBlock.Strings == null || piIndex >= lOBlock.Strings.Count)
+				return false;
+
+			psText = lOBlock.Strings[piIndex];
+
+			return psText != null;
+		}
+
 		public UWStrings(byte[] pyStringData)
 		{
 			mOStringNodes = new List<UWStringNode>();

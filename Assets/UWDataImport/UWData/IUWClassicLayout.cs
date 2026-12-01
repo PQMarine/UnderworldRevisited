@@ -7,8 +7,9 @@ namespace UWDataImport.UWData
 	/// THE CLASSIC SCREEN AS THE GAME'S VARIANT (cleanup plan 2 phase B step 9, 2026-11-29): what the geometry classes and
 	/// the art builders asked with their own game tests (pOTextures.Game == UWGame.Uw2, IsSecondGame) - the game's pieces
 	/// of the classic screen, the frame's measures and the pictures that are built another way per game. Implemented by
-	/// the two tables themselves (UWClassicLayout, UWClassicLayoutUw2, one instance each), handed out by the profile
-	/// (IUWGameProfile.ClassicLayout) and, for the art, by the data's game (UWGameProfiles.LayoutOf).
+	/// the two tables themselves (UWClassicLayout, UWClassicLayoutUw2, one instance each), handed out by game
+	/// (UWClassicLayouts.Of) and, for the art, by the data's game (UWClassicLayouts.LayoutOf). Until cleanup plan 2, phase
+	/// C step 7 the profile handed it out (IUWGameProfile.ClassicLayout), which tied the rules to the screen.
 	///
 	/// The builders keep their entry points (UWCompassDiscBuilder.Build and the rest) and hand the game's part to the
 	/// layout; each game's own composing stays in the builder (Compose / ComposeUw2), the layout only says which.
@@ -81,5 +82,25 @@ namespace UWDataImport.UWData
 
 		/// <summary>The history's parchment or the answers' piece (UWHudArt.BuildConversationParchment).</summary>
 		UWPicture BuildConversationParchment(UWTextures pOTextures, int piRows, bool pbKnobRollers, int piWidth);
+	}
+
+	/// <summary>The classic screens of the two games (cleanup plan 2, phase C step 7: the UI models' side of the game
+	/// profile).</summary>
+	public static class UWClassicLayouts
+	{
+		/// <summary>The game's classic screen; the first game's for a game without one.</summary>
+		public static IUWClassicLayout Of(UWGame peGame)
+		{
+			return peGame == UWGame.Uw2 ? (IUWClassicLayout)UWClassicLayoutUw2.Instance : UWClassicLayout.Instance;
+		}
+
+		/// <summary>
+		/// The classic screen of the data's game (UWTextures.Game): the art builders' and the geometry classes' one way to
+		/// it. Without data the first game's - the one place that still assumes it, for pictures asked for before any data.
+		/// </summary>
+		public static IUWClassicLayout LayoutOf(UWTextures pOTextures)
+		{
+			return Of(pOTextures != null ? pOTextures.Game : UWGame.Uw1);
+		}
 	}
 }

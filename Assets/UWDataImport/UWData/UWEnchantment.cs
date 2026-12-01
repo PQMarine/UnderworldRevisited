@@ -240,17 +240,11 @@ namespace UWDataImport.UWData
 				liStringNumber = piMinor + (piMajor << 4);
 			}
 
-			try
-			{
-				// The project's usual +1 on the string index.
-				string lsName = pOStrings.Blocks[SpellStringBlock].Strings[liStringNumber + 1];
-
-				return string.IsNullOrWhiteSpace(lsName) ? null : lsName.TrimEnd('\r', '\n');
-			}
-			catch
-			{
+			// The project's usual +1 on the string index.
+			if (pOStrings == null || !pOStrings.TryGetString(SpellStringBlock, liStringNumber + 1, out string lsName))
 				return null;
-			}
+
+			return string.IsNullOrWhiteSpace(lsName) ? null : lsName.TrimEnd('\r', '\n');
 		}
 	}
 }

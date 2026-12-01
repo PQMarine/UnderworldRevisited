@@ -1,0 +1,54 @@
+# THE UI MODELS (cleanup plan 2, phase C step 7, 2026-12-01): files of the namespace UWDataImport.UWData that are views,
+# layouts, screen geometry, input and settings - not rules. Core/UWRules.csproj compiles the rest of that namespace and
+# DataImport.cs (the rules a C++ twin mirrors); the self-check group RulesAssembly keeps the project to this list
+# (--record writes it). One file name a line. These are the ones the rules build without; more view and input files are
+# still woven into the rules (the cursor's origin through the inventory, the text layout through the conversation) and
+# wait for the later phases.
+# Also here: the engine's own parts outside the mirror set - the modern motor, UWCharacterMotor (decision D3, phase C
+# step 8: float by design, every engine keeps its own; the rules drive it through IUWModernMotor).
+IUWClassicLayout.cs
+UWAutomapPainter.cs
+UWAutomapScreenUw2.cs
+UWAutomapView.cs
+UWChargenLayoutUw2.cs
+UWClassicFit.cs
+UWClassicGeometry.cs
+UWClassicLayout.cs
+UWClassicLayoutUw2.cs
+UWClassicWideGeometry.cs
+UWClickAreasUw2.cs
+UWCompassGeometry.cs
+UWConversationLayout.cs
+UWConversationLook.cs
+UWConversationView.cs
+UWCutsceneSubtitles.cs
+UWDebugPanelState.cs
+UWDragSource.cs
+UWDragonAnimator.cs
+UWFlasksUw2.cs
+UWHotkeys.cs
+UWHudLayout.cs
+UWInventoryView.cs
+UWKeyNavRules.cs
+UWLayoutPresets.cs
+UWLetterGridLayout.cs
+UWLookupTables.cs
+UWMapNotesModel.cs
+UWMessageLogModel.cs
+UWOptionsMenuModel.cs
+UWOptionsPanelUw2.cs
+UWPanelTurn.cs
+UWPaperdollGeometry.cs
+UWPaperdollLayout.cs
+UWPointerMotion.cs
+UWRuneTabletGeometry.cs
+UWScrollEdgeRules.cs
+UWSettingDef.cs
+UWStatsPageGeometry.cs
+UWSwimViewRules.cs
+UWUiSchemePolicy.cs
+UWUserData.cs
+UWUserSettingsTable.Rows.cs
+UWUserSettingsTable.cs
+UWViewGammaCurve.cs
+UWCharacterMotor.cs

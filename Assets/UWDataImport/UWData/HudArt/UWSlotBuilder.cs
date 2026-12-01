@@ -37,7 +37,7 @@ namespace UWDataImport.Presentation
 		/// leather shows there.</summary>
 		public static UWPicture BuildCircle(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildSlotCircle(pOTextures);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildSlotCircle(pOTextures);
 		}
 
 		public static UWPicture ComposeCircle(UWPicture pOMain)
@@ -78,7 +78,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildRing(UWTextures pOTextures, List<UWColor32> pOCarve = null)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildSlotRing(pOTextures, pOCarve);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildSlotRing(pOTextures, pOCarve);
 		}
 
 		/// <summary>The second game's ring (BuildRing, through UWClassicLayoutUw2): its page's left shoulder circle.</summary>

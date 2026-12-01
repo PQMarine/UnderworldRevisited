@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using UWDataImport.Audio;
 
 namespace UWDataImport.UWData
 {
@@ -158,9 +157,6 @@ namespace UWDataImport.UWData
 			return lsProgram != null && File.Exists(lsProgram) && UWStartSquare.TryRead(File.ReadAllBytes(lsProgram), out piX, out piY);
 		}
 
-		/// <summary>Sound effects and music from the "sound" folder - see UWSound.</summary>
-		public UWSound Sound { get; }
-
 		/// <summary>The game-text pack laid over the English strings (translation wave 1, 2026-10-26):
 		/// null without one, or when its file could not be read - the strings are the player's English
 		/// then. See UWGameTextPack.</summary>
@@ -220,7 +216,6 @@ namespace UWDataImport.UWData
 			TransparencyTables = new UWTransparencyTables(psPath, leGame);
 			Shades = new UWShades(psPath);
 			MiscDataFiles = new UWMiscDataFiles(psPath, leGame);
-			Sound = new UWSound(psPath, leGame);
 			Strings = new UWStrings(File.ReadAllBytes(Path.Combine(psPath, "STRINGS.PAK")));
 
 			if (!string.IsNullOrEmpty(psGameTextFile))

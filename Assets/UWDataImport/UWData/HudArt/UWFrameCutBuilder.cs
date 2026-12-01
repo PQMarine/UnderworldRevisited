@@ -85,7 +85,7 @@ namespace UWDataImport.Presentation
 		/// marble ledge (UWClassicLayoutUw2.RuneHollow; UW2 plan stage U6 step 1), cut the same way.</summary>
 		public static UWRectInt RuneHollowOf(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).RuneHollow;
+			return UWClassicLayouts.LayoutOf(pOTextures).RuneHollow;
 		}
 
 		/// <summary>
@@ -110,7 +110,7 @@ namespace UWDataImport.Presentation
 		/// <summary>Where the first prepared rune lies in the data's game's hollow, and the step to the next.</summary>
 		public static void RuneHollowRunes(UWTextures pOTextures, out int piX, out int piY, out int piPitch)
 		{
-			UWGameProfiles.LayoutOf(pOTextures).RuneHollowRunes(out piX, out piY, out piPitch);
+			UWClassicLayouts.LayoutOf(pOTextures).RuneHollowRunes(out piX, out piY, out piPitch);
 		}
 
 		public static UWPicture ComposeRuneHollow(UWPicture pOMain, bool pbOutline, UWRectInt pOPlace)

@@ -150,7 +150,7 @@ namespace UWDataImport.UWData
 					int liDy = (liY << 8) - piEyeY;
 
 					mbCornerAtEye[liAt] = liDx == 0 && liDy == 0;
-					miCornerAngle[liAt] = mbCornerAtEye[liAt] ? 0 : (int)Math.Round(Math.Atan2(liDx, liDy) * 0x8000 / Math.PI);
+					miCornerAngle[liAt] = mbCornerAtEye[liAt] ? 0 : UWRounding.HalfToEven(Math.Atan2(liDx, liDy) * 0x8000 / Math.PI);
 				}
 			}
 		}

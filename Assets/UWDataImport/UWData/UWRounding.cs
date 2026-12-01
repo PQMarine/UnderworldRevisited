@@ -19,6 +19,7 @@ namespace UWDataImport.UWData
 	///   the transform hands back as 44.99998 must still be the eighth it was).
 	/// - Floor: down, also below zero - where a count of whole steps is taken from a running
 	///   total (ticks from seconds, a tile from a coordinate).
+	/// - HalfAwayFromZero: to the nearest, halves away from zero - C++'s std::round, where a rule was written so.
 	/// - Truncate: towards zero - where the original divides (momentum * 10 / speed) or shifts a
 	///   value that is never negative, and ours has the quotient as a float.
 	///
@@ -31,6 +32,21 @@ namespace UWDataImport.UWData
 		public static int HalfToEven(double pdValue)
 		{
 			return (int)Math.Round(pdValue, MidpointRounding.ToEven);
+		}
+
+		/// <summary>HalfToEven kept as a floating-point whole number (cleanup plan 2, phase C step 1): for a rule whose
+		/// result stays a float (a place on the screen, a step on a scale) - no int range, and a negative half below zero
+		/// stays -0 as Math.Round gave it.</summary>
+		public static double HalfToEvenWhole(double pdValue)
+		{
+			return Math.Round(pdValue, MidpointRounding.ToEven);
+		}
+
+		/// <summary>To the nearest whole number, halves away from zero (2.5 -> 3, -2.5 -> -3) - C++'s std::round; where a
+		/// rule was written that way (the fallback glyphs' size, phase C step 1).</summary>
+		public static int HalfAwayFromZero(double pdValue)
+		{
+			return (int)Math.Round(pdValue, MidpointRounding.AwayFromZero);
 		}
 
 		/// <summary>The largest whole number not above the value (2.7 -> 2, -2.3 -> -3).</summary>

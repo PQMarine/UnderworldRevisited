@@ -840,7 +840,9 @@ public partial class UWSetupMenu
                 Kind = Kind.ChoiceRow, Id = Defs.IceGrip.LabelId, Def = Defs.IceGrip, ChoiceColumns = WindowChoiceColumns, Advance = 30f
             })
             .Add(fHint(Defs.IceGrip, 10f))
-            // WALK THROUGH PEACEFUL PEOPLE (per user 2026-11-19): the second game's castle, both schemes; at once.
+            // WALK THROUGH PEACEFUL PEOPLE (per user 2026-11-19 in the second game's castle; since 2026-12-01 a switch per
+            // game, every level): both schemes, at once; one hint under the two.
+            .Add(fToggle(Defs.PassPeacefulUw1, 30f))
             .Add(fToggle(Defs.PassPeaceful, 30f))
             .Add(fHint(Defs.PassPeaceful, 10f));
     }

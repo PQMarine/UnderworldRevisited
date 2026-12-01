@@ -27,12 +27,6 @@ namespace UnderworldRevisited.Tools
             Check.Bool("pass: the conversation's test agrees (a hostile one answers no)",
                 UWClickRules.CreatureAnswers(136, 8, 0, UWNpc.AttitudeHostile, false), false);
 
-            // Where: the second game's level of the rule set, nowhere in the first game.
-            Check.Int("pass: the rule set's level is the castle", new UWRules().Levels.PassPeacefulUw2, 0);
-            Check.Bool("pass: works on the second game's castle", UWCreaturePass.WorksOn(UWGame.Uw2, 0, 0), true);
-            Check.Bool("pass: ... not on its second level", UWCreaturePass.WorksOn(UWGame.Uw2, 1, 0), false);
-            Check.Bool("pass: ... not in the first game", UWCreaturePass.WorksOn(UWGame.Uw1, 0, 0), false);
-
             // The overlap that keeps a pair passing: the player radius 2, a creature radius 2 (one eighth smaller).
             Check.Bool("pass: overlap at the same spot", UWCreaturePass.Overlap(100, 100, 2, 100, 100, 2), true);
             Check.Bool("pass: overlap three eighths apart", UWCreaturePass.Overlap(100, 100, 2, 103, 100, 2), true);

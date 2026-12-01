@@ -235,14 +235,14 @@ namespace UWDataImport.Presentation
 		/// <summary>The conversation's top: the game's (the second game's from its screen 2 since UW2 plan stage U7 step 3b).</summary>
 		public static UWPicture BuildConversationHeader(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildConversationHeader(pOTextures);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildConversationHeader(pOTextures);
 		}
 
 		/// <summary>The history's parchment, or with pbKnobRollers the answers' piece: the game's (the second game's answers
 		/// are its scroll the block's width, UWConversationLook).</summary>
 		public static UWPicture BuildConversationParchment(UWTextures pOTextures, int piRows, bool pbKnobRollers = false, int piWidth = -1)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildConversationParchment(pOTextures, piRows, pbKnobRollers, piWidth);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildConversationParchment(pOTextures, piRows, pbKnobRollers, piWidth);
 		}
 
 		public static UWPicture PadAndOutline(UWPicture pOPicture, bool pbOutline)

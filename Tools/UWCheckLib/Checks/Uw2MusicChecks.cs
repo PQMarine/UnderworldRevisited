@@ -221,7 +221,7 @@ namespace UnderworldRevisited.Tools
                 return;
 
             DataImport lOImport = new DataImport(lsData, null, null, UWGameProfiles.Uw2);
-            UWSound lOSound = lOImport.Sound;
+            UWSound lOSound = UWSoundFolders.Of(lOImport);
             List<string> lsMissing = new List<string>();
             int liFound = 0;
 

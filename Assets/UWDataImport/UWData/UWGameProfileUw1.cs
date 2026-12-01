@@ -97,8 +97,6 @@ namespace UWDataImport.UWData
 
 		public IUWSoundVariant Sound { get; } = new UWSoundVariantUw1();
 
-		public IUWClassicLayout ClassicLayout => UWClassicLayout.Instance;
-
 		public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
 		{
 			return new UWMusicDirectorUw1(pIOutput, pIHost);
@@ -143,17 +141,6 @@ namespace UWDataImport.UWData
 		public static IUWGameProfile Of(UWGame peGame)
 		{
 			return peGame == UWGame.Uw1 ? Uw1 : peGame == UWGame.Uw2 ? Uw2 : null;
-		}
-
-		/// <summary>
-		/// The classic screen of the data's game (UWTextures.Game): the art builders' and the geometry classes' one way to
-		/// it. Without data the first game's - the one place that still assumes it, for pictures asked for before any data.
-		/// </summary>
-		public static IUWClassicLayout LayoutOf(UWTextures pOTextures)
-		{
-			IUWGameProfile lOGame = pOTextures != null ? Of(pOTextures.Game) : null;
-
-			return (lOGame ?? Uw1).ClassicLayout;
 		}
 
 		/// <summary>The profile of a mod id ("uw1", "uw2", any case: IUWGameProfile.ModId); null for an id without one.</summary>

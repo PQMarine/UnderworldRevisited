@@ -233,7 +233,7 @@ namespace UWDataImport.UWData
 		/// <summary>The measures for the data's game.</summary>
 		public static UWPaperdollGeometry Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).Paperdoll;
+			return UWClassicLayouts.LayoutOf(pOTextures).Paperdoll;
 		}
 
 		public static readonly UWPaperdollGeometry Uw1 = new UWPaperdollGeometry

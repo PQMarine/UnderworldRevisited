@@ -32,7 +32,7 @@ public static class UWAudioService
 
     /// <summary>Is the sound the second game's? Its effects play the UWnn recordings and follow their source (PlayEffectAt,
     /// FollowDigitalSource); the music asks its director (Music).</summary>
-    public static bool IsUw2 => mOData != null && mOData.Sound != null && mOData.Sound.Game == UWGame.Uw2;
+    public static bool IsUw2 => mOData != null && UWDataImport.Audio.UWSoundFolders.Of(mOData) != null && UWDataImport.Audio.UWSoundFolders.Of(mOData).Game == UWGame.Uw2;
 
     // ------------------------------------------------------------------
     // The music directors (phase B step 6)
@@ -132,7 +132,7 @@ public static class UWAudioService
 
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
 
-        if (lOMixer == null || mOData == null || mOData.Sound == null)
+        if (lOMixer == null || mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null)
             return;
 
         // THE SECOND GAME'S RECORDINGS FROM EFFECT 100 (found 2026-11-15, per user in the original: the effect trap on
@@ -142,11 +142,11 @@ public static class UWAudioService
         if (piEffect >= UWSoundsDat.FirstUwVocEffect && fPlayUwVoc(lOMixer, piEffect))
             return;
 
-        if (piEffect < 0 || piEffect >= mOData.Sound.Effects.Count)
+        if (piEffect < 0 || piEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
             return;
 
         if (!fPlayDigital(lOMixer, piEffect, piVelocityOffset))
-            lOMixer.PlayEffect(mOData.Sound.Effects[piEffect], piVelocityOffset);
+            lOMixer.PlayEffect(UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects[piEffect], piVelocityOffset);
     }
 
     /// <summary>play_effect's two aliases (uw2 SOUND.C:1095; UW2 plan phase 5 part B): the game's sound variant's
@@ -165,7 +165,7 @@ public static class UWAudioService
     /// <summary>A UWnn.VOC recording at full volume (the second game only; GetEffectVoc gives nothing for the first).</summary>
     private static bool fPlayUwVoc(UWAudioMixer pOMixer, int piEffect)
     {
-        UWDataImport.Audio.UWVoc lOVoc = mOData.Sound.GetEffectVoc(piEffect);
+        UWDataImport.Audio.UWVoc lOVoc = UWDataImport.Audio.UWSoundFolders.Of(mOData).GetEffectVoc(piEffect);
 
         if (lOVoc == null || !lOVoc.IsLoaded)
             return false;
@@ -185,12 +185,12 @@ public static class UWAudioService
     /// </summary>
     private static bool fPlayDigital(UWAudioMixer pOMixer, int piEffect, int piVelocityOffset)
     {
-        UWSoundsDat lOTable = mOData.Sound.SoundsDat;
+        UWSoundsDat lOTable = UWDataImport.Audio.UWSoundFolders.Of(mOData).SoundsDat;
 
         if (lOTable == null || piEffect >= lOTable.Effects.Count || lOTable.Effects[piEffect].Digital == 0)
             return false;
 
-        UWDataImport.Audio.UWVoc lOVoc = mOData.Sound.GetEffectVoc(piEffect);
+        UWDataImport.Audio.UWVoc lOVoc = UWDataImport.Audio.UWSoundFolders.Of(mOData).GetEffectVoc(piEffect);
 
         if (lOVoc == null || !lOVoc.IsLoaded)
             return false;
@@ -207,7 +207,7 @@ public static class UWAudioService
     {
         piEffect = fRemapUw2(piEffect);
 
-        if (mOData == null || mOData.Sound == null || piEffect < 0 || piEffect >= mOData.Sound.Effects.Count)
+        if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || piEffect < 0 || piEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
             return;
 
         Vector3 lOListener;
@@ -223,7 +223,7 @@ public static class UWAudioService
         int liDistance = Mathf.FloorToInt(Mathf.Sqrt((lfDx * lfDx) + (lfDz * lfDz)));
 
         // The attenuation is the original's (UWSoundAttenuation, P3 of the engine separation).
-        int liBase = mOData.Sound.Effects[piEffect].Velocity;
+        int liBase = UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects[piEffect].Velocity;
         int liVolume = UWSoundAttenuation.GetVolume(liDistance, liBase, piVolumeDelta);
 
         if (liVolume < 0)
@@ -267,7 +267,7 @@ public static class UWAudioService
     {
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
 
-        if (lOMixer == null || msiFollowToken < 0 || mOData == null || mOData.Sound == null || !IsUw2)
+        if (lOMixer == null || msiFollowToken < 0 || mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || !IsUw2)
             return;
 
         if (msiFollowToken != lOMixer.DigitalToken)
@@ -281,17 +281,17 @@ public static class UWAudioService
         if (msOFollowTransform != null)
             msOFollowPoint = msOFollowTransform.position;
 
-        UWSoundsDat lOTable = mOData.Sound.SoundsDat;
+        UWSoundsDat lOTable = UWDataImport.Audio.UWSoundFolders.Of(mOData).SoundsDat;
         Vector3 lOListener;
 
-        if (lOTable == null || msiFollowEffect >= lOTable.Effects.Count || msiFollowEffect >= mOData.Sound.Effects.Count
+        if (lOTable == null || msiFollowEffect >= lOTable.Effects.Count || msiFollowEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count
             || !fListenerPosition(out lOListener))
             return;
 
         float lfDx = (msOFollowPoint.x - lOListener.x) / UWWorldScale.TileSize * UnitsPerTile;
         float lfDz = (msOFollowPoint.z - lOListener.z) / UWWorldScale.TileSize * UnitsPerTile;
         int liDistance = Mathf.FloorToInt(Mathf.Sqrt((lfDx * lfDx) + (lfDz * lfDz)));
-        int liBase = mOData.Sound.Effects[msiFollowEffect].Velocity;
+        int liBase = UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects[msiFollowEffect].Velocity;
         int liVolume = UWSoundAttenuation.GetVolume(liDistance, liBase, msiFollowDelta);
 
         // Out of reach the card plays on at nothing (sound_move gives 0), as the original's.
@@ -340,13 +340,13 @@ public static class UWAudioService
             return;
         }
 
-        if (mOData == null || mOData.Sound == null || UWSoundEffectId.Water >= mOData.Sound.Effects.Count)
+        if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || UWSoundEffectId.Water >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
             return;
 
         if (miWaterVoice >= 0 && lOMixer.IsHeldEffectPlaying(miWaterVoice))
             return;
 
-        miWaterVoice = lOMixer.StartHeldEffect(mOData.Sound.Effects[UWSoundEffectId.Water], 0);
+        miWaterVoice = lOMixer.StartHeldEffect(UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects[UWSoundEffectId.Water], 0);
     }
 
     /// <summary>Ends the water's rushing at once (UpdateWaterLoop; the second game's Leave, which loads the scene again,
@@ -418,10 +418,10 @@ public static class UWAudioService
                 return;
 
             // The second game's pieces in the log, one line a piece (its test list compares them with the original).
-            if (Data != null && Data.Sound != null && Data.Sound.Game == UWGame.Uw2)
+            if (Data != null && UWDataImport.Audio.UWSoundFolders.Of(Data) != null && UWDataImport.Audio.UWSoundFolders.Of(Data).Game == UWGame.Uw2)
                 Debug.Log("[Music] Theme " + piTheme + " (" + UWSoundsDat.MusicName(UWGame.Uw2, piTheme, false) + ").");
 
-            lOMixer.PlayPiece(Data != null ? Data.Sound : null, UWMusicSelector.GetFileNumber(piTheme));
+            lOMixer.PlayPiece(UWDataImport.Audio.UWSoundFolders.Of(Data), UWMusicSelector.GetFileNumber(piTheme));
         }
 
         public void Stop()

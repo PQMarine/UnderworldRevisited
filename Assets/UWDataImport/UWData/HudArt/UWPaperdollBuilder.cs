@@ -24,7 +24,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildPage(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollPage(pOTextures);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildPaperdollPage(pOTextures);
 		}
 
 		// ------------------------------------------------- The second game (UW2 plan, the modern interface's part U4b step 2, 2026-11-23)
@@ -414,7 +414,7 @@ namespace UWDataImport.Presentation
 		/// </summary>
 		public static UWPicture BuildMarks(UWTextures pOTextures, List<UWColor32> pOCarve = null)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollMarks(pOTextures, pOCarve);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildPaperdollMarks(pOTextures, pOCarve);
 		}
 
 		public static UWPicture ComposeMarks(UWPicture pOMain, List<UWColor32> pOCarve = null)
@@ -523,7 +523,7 @@ namespace UWDataImport.Presentation
 			UWTexture lOBodySource = pOTextures.GetTextureByType(UWTexture.TextureTypes.BODIES, piBody);
 			UWPicture lOBody = UWPicture.From(lOBodySource);
 
-			return UWGameProfiles.LayoutOf(pOTextures).BuildPaperdollFigure(pOTextures, piBody, lOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
+			return UWClassicLayouts.LayoutOf(pOTextures).BuildPaperdollFigure(pOTextures, piBody, lOBody, pOArmour, pOAt, out piOriginX, out piOriginY);
 		}
 
 		/// <summary>The first game's figure (BuildFigure, through UWClassicLayout): the body freed by the creation

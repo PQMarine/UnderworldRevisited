@@ -192,7 +192,7 @@ namespace UWDataImport.UWData
 
 					int liAt = (liY * Size) + liX;
 					float lfLevel = LevelAt(pOSource.LightLevel, lfDistance) + pOSource.Dim;
-					int liValue = (int)Math.Round(lfLevel * 16f);
+					int liValue = UWRounding.HalfToEven(lfLevel * 16f);
 
 					if (liValue >= pyMap[liAt] || !fSeen(pOSource.X, pOSource.Y, lfCentreX, lfCentreY))
 						continue;

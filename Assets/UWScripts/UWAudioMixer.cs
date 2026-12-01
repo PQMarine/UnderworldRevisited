@@ -175,7 +175,7 @@ public class UWAudioMixer : MonoBehaviour
 
     private void fFollowEffectBank(DataImport pOData)
     {
-        UWAdlibBank lOBank = pOData != null && pOData.Sound != null ? pOData.Sound.AdlibBank : null;
+        UWAdlibBank lOBank = UWDataImport.Audio.UWSoundFolders.Of(pOData) != null ? UWDataImport.Audio.UWSoundFolders.Of(pOData).AdlibBank : null;
 
         if (mOCore == null || lOBank == null || !lOBank.IsLoaded || lOBank == mOEffectBank)
             return;
@@ -190,7 +190,7 @@ public class UWAudioMixer : MonoBehaviour
 
     private void fInitialise(DataImport pOData)
     {
-        UWAdlibBank lOBank = pOData != null && pOData.Sound != null ? pOData.Sound.AdlibBank : null;
+        UWAdlibBank lOBank = UWDataImport.Audio.UWSoundFolders.Of(pOData) != null ? UWDataImport.Audio.UWSoundFolders.Of(pOData).AdlibBank : null;
 
         if (lOBank == null || !lOBank.IsLoaded)
         {

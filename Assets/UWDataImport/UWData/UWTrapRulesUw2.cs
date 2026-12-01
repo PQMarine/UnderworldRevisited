@@ -3390,10 +3390,6 @@ namespace UWDataImport.UWData
 
 		public const int FountainId = 0x12E;
 
-		/// <summary>The castle plot stages courtyard_hacking has already handled (its static "dried"), per session.</summary>
-		private static int msiDried;
-
-		private static object msODriedSession;
 
 		/// <summary>
 		/// Hack 34, courtyard_hacking (uw2 WORLDEV.C): once per stage of the castle plot, over the target square and fine x
@@ -3409,22 +3405,19 @@ namespace UWDataImport.UWData
 			if (lOFile == null)
 				return false;
 
-			if (msODriedSession != pIHost.World.Session)
-			{
-				msODriedSession = pIHost.World.Session;
-				msiDried = 0;
-			}
+			// The stages handled (its static "dried"): the session's since cleanup plan 2, phase C step 6.
+			UWSessionQuirks lOQuirks = pIHost.World.Session.Quirks;
 
 			int liStage = UWPlayerRecordUw2.XClock(lOFile, CastleXClock);
 
-			if ((msiDried & (1 << liStage)) != 0)
+			if ((lOQuirks.CourtyardDried & (1 << liStage)) != 0)
 			{
 				UWTrapLog.Detail = string.Format("-> stage {0} done already", liStage);
 
 				return true;
 			}
 
-			msiDried |= 1 << liStage;
+			lOQuirks.CourtyardDried |= 1 << liStage;
 
 			UWLevel lOLevel = pIHost.World.Level;
 

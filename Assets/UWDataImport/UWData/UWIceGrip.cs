@@ -27,10 +27,8 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public static class UWIceGrip
 	{
-		/// <summary>Where the setting is read (the Unity layer's settings; the self-check its own); null reads Off.</summary>
-		public static Func<UWIceGripEnum> ModeSource { get; set; }
-
-		public static UWIceGripEnum Mode => ModeSource == null ? UWIceGripEnum.Off : ModeSource();
+		/// <summary>The setting, from the engine's host (UWProgramRun.Host; the self-check its own); no host reads Off.</summary>
+		public static UWIceGripEnum Mode => UWProgramRun.Current.Host != null ? UWProgramRun.Current.Host.IceGrip : UWIceGripEnum.Off;
 
 		/// <summary>Half's least strength per original frame: a sixteenth of munge_vectors' whole way (0x40), so
 		/// steering and braking take about two thirds after a second and nearly all after three. 0x10 (a quarter)
@@ -66,8 +64,8 @@ namespace UWDataImport.UWData
 			double ldX = ldX1 + (((Math.Sin(ldA2) * piSpeed2) - ldX1) * ldK);
 			double ldY = ldY1 + (((Math.Cos(ldA2) * piSpeed2) - ldY1) * ldK);
 
-			piOutSpeed = (int)Math.Round(Math.Sqrt((ldX * ldX) + (ldY * ldY)));
-			piOutHeading = piOutSpeed > 0 ? (int)Math.Round(Math.Atan2(ldX, ldY) * 65536.0 / (Math.PI * 2.0)) & 0xFFFF : piHeading;
+			piOutSpeed = UWRounding.HalfToEven(Math.Sqrt((ldX * ldX) + (ldY * ldY)));
+			piOutHeading = piOutSpeed > 0 ? UWRounding.HalfToEven(Math.Atan2(ldX, ldY) * 65536.0 / (Math.PI * 2.0)) & 0xFFFF : piHeading;
 		}
 
 		/// <summary>The original's strength per original frame under the mode: Off as it is, Half at least

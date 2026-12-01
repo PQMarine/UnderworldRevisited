@@ -42,7 +42,7 @@ namespace UnderworldRevisited.Tools
             fCheckAudioSettings();
             fCheckRecordings();
 
-            UWSound lOSound = pOData != null ? pOData.Sound : null;
+            UWSound lOSound = UWSoundFolders.Of(pOData);
 
             if (lOSound == null || !lOSound.IsAvailable || lOSound.AdlibBank == null || !lOSound.AdlibBank.IsLoaded)
             {

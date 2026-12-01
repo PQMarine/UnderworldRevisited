@@ -163,8 +163,6 @@ namespace UWDataImport.UWData
 
 		public IUWSoundVariant Sound { get; } = new UWSoundVariantUw2();
 
-		public IUWClassicLayout ClassicLayout => UWClassicLayoutUw2.Instance;
-
 		public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
 		{
 			return new UWMusicDirectorUw2(pIOutput, pIHost);

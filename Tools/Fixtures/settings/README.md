@@ -48,6 +48,8 @@ format stay tied to what Unity writes.
 - `frame-rate-2026-11-29.json`: vertical sync off and a frame limit of 60 (the Display window, UWFrameRateRules), the
   switch and the number added since; every other property at its default. Every older fixture reads vertical sync on
   and the limit 144.
+- `pass-peaceful-2026-12-01.json`: the first game's switch of the aid walk through peaceful people (the Gameplay
+  window), added since; every other property at its default. Every older fixture reads it off.
 
 Record the expected and written files once with `UW_RECORD=1` in the environment after a
 deliberate change to how a value is read or written (a new field changes every `.written`

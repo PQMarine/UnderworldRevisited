@@ -43,9 +43,14 @@ namespace UWDataImport.UWData
 		/// ONE FLAG FOR THE WHOLE SESSION: the original's is a static byte that nothing resets, so a
 		/// cast before restoring a game still empties the restored hollow at the first rune (per user
 		/// on the original, 2026-10-13). Ours lived on the HUD component, which a restore builds anew;
-		/// since cleanup 5.10 it is this class's, still static for the same reason.
+		/// since cleanup 5.10 it is this class's, still static for the same reason; since cleanup plan 2, phase C step 6 the
+		/// program run's (UWProgramRun.CastSinceLastRune), which a restore does not reset either.
 		/// </summary>
-		private static bool msbCastSinceLastRune;
+		private static bool msbCastSinceLastRune
+		{
+			get => UWProgramRun.Current.CastSinceLastRune;
+			set => UWProgramRun.Current.CastSinceLastRune = value;
+		}
 
 		private readonly List<int> mOSelected = new List<int>(Capacity);
 

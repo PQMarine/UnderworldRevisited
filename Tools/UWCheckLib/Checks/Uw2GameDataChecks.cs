@@ -131,7 +131,7 @@ namespace UnderworldRevisited.Tools
                 liConversations + " " + string.Join(" ", lsBad), "102 ");
 
             // The sound.
-            UWSound lOSound = lOData.Sound;
+            UWSound lOSound = UWSoundFolders.Of(lOData);
             List<string> lsNoVoc = new List<string>();
             int liDigital = 0;
 

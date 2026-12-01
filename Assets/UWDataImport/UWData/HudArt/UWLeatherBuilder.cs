@@ -130,7 +130,7 @@ namespace UWDataImport.Presentation
 		/// <summary>The measures of the panel picture the data carries.</summary>
 		public static Frame FrameOf(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).LeatherFrame;
+			return UWClassicLayouts.LayoutOf(pOTextures).LeatherFrame;
 		}
 
 		// ------------------------------------------------- The leather's pictures

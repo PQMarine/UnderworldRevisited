@@ -32,10 +32,8 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public static class UWSkillRaise
 	{
-		/// <summary>Where the setting is read (the Unity layer's settings; the self-check its own); null reads Off.</summary>
-		public static Func<UWSkillRaiseEnum> ModeSource { get; set; }
-
-		public static UWSkillRaiseEnum Mode => ModeSource == null ? UWSkillRaiseEnum.Off : ModeSource();
+		/// <summary>The setting, from the engine's host (UWProgramRun.Host; the self-check its own); no host reads Off.</summary>
+		public static UWSkillRaiseEnum Mode => UWProgramRun.Current.Host != null ? UWProgramRun.Current.Host.SkillRaises : UWSkillRaiseEnum.Off;
 
 		/// <summary>The roll's number in 0 .. piRange - 1: the original's random for Off, the fixed one for Fixed,
 		/// 0 (the best) for Highest.</summary>

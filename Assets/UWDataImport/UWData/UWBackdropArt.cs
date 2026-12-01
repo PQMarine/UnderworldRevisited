@@ -331,7 +331,7 @@ namespace UWDataImport.Presentation
 			List<UWColor32> lORamp = new List<UWColor32>();
 
 			for (int liAt = 0; liAt < RampShades; liAt++)
-				lORamp.Add(lODistinct[(int)Math.Round(liAt * (lODistinct.Count - 1) / (double)(RampShades - 1))]);
+				lORamp.Add(lODistinct[UWRounding.HalfToEven(liAt * (lODistinct.Count - 1) / (double)(RampShades - 1))]);
 
 			return lORamp;
 		}

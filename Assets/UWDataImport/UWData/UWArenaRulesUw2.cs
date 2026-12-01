@@ -61,11 +61,20 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		/// <summary>npp_func = set_me_inarena: the next arrival puts the player in the pits.</summary>
-		public static bool InArenaOnArrival { get; set; }
+		/// <summary>npp_func = set_me_inarena: the next arrival puts the player in the pits. The session's
+		/// (UWSessionQuirks.ArenaOnArrival, cleanup plan 2, phase C step 6).</summary>
+		public static bool InArenaOnArrival
+		{
+			get => UWGameSession.Current.Quirks.ArenaOnArrival;
+			set => UWGameSession.Current.Quirks.ArenaOnArrival = value;
+		}
 
-		/// <summary>running_away: set when the player ran from a fight, read and cleared by babl_hack 1.</summary>
-		public static bool RunningAway { get; set; }
+		/// <summary>running_away: set when the player ran from a fight, read and cleared by babl_hack 1. The session's.</summary>
+		public static bool RunningAway
+		{
+			get => UWGameSession.Current.Quirks.RunningAway;
+			set => UWGameSession.Current.Quirks.RunningAway = value;
+		}
 
 		/// <summary>babl_hack 1: 1 once after running away.</summary>
 		public static int TakeRunningAway()

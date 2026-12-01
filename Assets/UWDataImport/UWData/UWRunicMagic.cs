@@ -268,14 +268,7 @@ namespace UWDataImport.UWData
 		/// icon 17, and [6:402] is "Light".</summary>
 		public static string GetEffectName(int piIconIndex, UWStrings pOStrings)
 		{
-			try
-			{
-				return pOStrings.Blocks[6].Strings[385 + piIconIndex].Trim();
-			}
-			catch
-			{
-				return string.Empty;
-			}
+			return pOStrings != null && pOStrings.TryGetString(6, 385 + piIconIndex, out string lsName) ? lsName.Trim() : string.Empty;
 		}
 
 		/// <summary>All entries of the table, in their order.</summary>
@@ -343,14 +336,8 @@ namespace UWDataImport.UWData
 		/// i.e. 257 plus the spell number in our parsed blocks, which lie one entry higher.</summary>
 		public static string GetName(Spell pOSpell, UWStrings pOStrings)
 		{
-			try
-			{
-				return pOStrings.Blocks[6].Strings[257 + pOSpell.Index].Trim();
-			}
-			catch
-			{
-				return string.Empty;
-			}
+			return pOStrings != null && pOStrings.TryGetString(6, 257 + pOSpell.Index, out string lsName)
+				? lsName.Trim() : string.Empty;
 		}
 	}
 }

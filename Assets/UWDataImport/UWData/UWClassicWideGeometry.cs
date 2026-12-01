@@ -142,7 +142,7 @@ namespace UWDataImport.UWData
 
 		public static UWClassicWideGeometry Of(UWTextures pOTextures)
 		{
-			return UWGameProfiles.LayoutOf(pOTextures).ClassicWide;
+			return UWClassicLayouts.LayoutOf(pOTextures).ClassicWide;
 		}
 
 		/// <summary>The first game's table (two cuts a band) as rows.</summary>

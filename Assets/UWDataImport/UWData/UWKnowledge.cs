@@ -231,25 +231,41 @@ namespace UWDataImport.UWData
 		{
 			List<string> lOLines = new List<string>();
 
-			foreach (KeyValuePair<int, Entry> lOMantra in mOMantras)
-				lOLines.Add(fLine("m", lOMantra.Key, lOMantra.Value));
+			// SORTED (cleanup plan 2, phase C step 4): a dictionary's or a set's order is the runtime's, so the lines come
+			// by their number (the flags by their text, ordinal); the pieces keep the order they were seen in.
+			foreach (int liMantra in fSorted(mOMantras.Keys))
+				lOLines.Add(fLine("m", liMantra, mOMantras[liMantra]));
 
-			foreach (KeyValuePair<int, Entry> lOSpell in mOSpells)
-				lOLines.Add(fLine("s", lOSpell.Key, lOSpell.Value));
+			foreach (int liSpell in fSorted(mOSpells.Keys))
+				lOLines.Add(fLine("s", liSpell, mOSpells[liSpell]));
 
-			foreach (int liSpell in mOHalfSpells)
+			foreach (int liSpell in fSorted(mOHalfSpells))
 				lOLines.Add("h " + liSpell);
 
 			foreach (int liCutscene in mOPieces)
 				lOLines.Add("p " + liCutscene);
 
-			foreach (string lsFlag in mOFlags)
+			foreach (string lsFlag in new SortedSet<string>(mOFlags, System.StringComparer.Ordinal))
 				lOLines.Add("f " + lsFlag);
 
-			foreach (KeyValuePair<int, Met> lOMet in mOMet)
-				lOLines.Add("t " + lOMet.Key + " " + lOMet.Value.Level + (string.IsNullOrEmpty(lOMet.Value.Who) ? string.Empty : " " + lOMet.Value.Who));
+			foreach (int liSlot in fSorted(mOMet.Keys))
+			{
+				Met lOMet = mOMet[liSlot];
+
+				lOLines.Add("t " + liSlot + " " + lOMet.Level + (string.IsNullOrEmpty(lOMet.Who) ? string.Empty : " " + lOMet.Who));
+			}
 
 			return lOLines.ToArray();
+		}
+
+		/// <summary>The numbers in ascending order.</summary>
+		private static List<int> fSorted(IEnumerable<int> pOValues)
+		{
+			List<int> lOSorted = new List<int>(pOValues);
+
+			lOSorted.Sort();
+
+			return lOSorted;
 		}
 
 		private static string fLine(string psKind, int piId, Entry pOEntry)

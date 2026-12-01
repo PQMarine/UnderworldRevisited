@@ -161,6 +161,7 @@ namespace UWDataImport.UWData
 			mbLavaRunning = true;
 
 			int liInterval = System.Math.Max(1, piIntervalTicks);
+			int liThreshold = RollThreshold(pdChance);
 			int liHits = 0;
 
 			while (mlLavaNow >= mlNextLavaRoll)
@@ -169,11 +170,29 @@ namespace UWDataImport.UWData
 
 				// In the original a roll is made per game frame and only in one of five a single
 				// point is subtracted. So lava hurts, but does not kill at the first step.
-				if (UWRandom.NextDouble() < pdChance)
+				if (UWRandom.Next(UWOriginalRandom.Range) < liThreshold)
 					liHits++;
 			}
 
 			return liHits;
+		}
+
+		/// <summary>
+		/// THE LAVA'S ROLL IN WHOLE NUMBERS (cleanup plan 2, phase C step 3): a roll of 0 to 0x7FFF hits below this. Until
+		/// then the roll was rand() / 0x8000 &lt; chance as a double; dividing by a power of two is exact, so that held for
+		/// exactly the rolls below the chance times 0x8000 rounded up - the same rolls hit, with the same single draw
+		/// (UWRandom.Next of the full range is the roll itself). The self-check proves it for every roll
+		/// (TerrainRuleChecks, the lava's threshold).
+		/// </summary>
+		public static int RollThreshold(double pdChance)
+		{
+			if (!(pdChance > 0.0))
+				return 0;
+
+			if (pdChance >= 1.0)
+				return UWOriginalRandom.Range;
+
+			return (int)System.Math.Ceiling(pdChance * UWOriginalRandom.Range);
 		}
 
 		/// <summary>An interval in seconds as PIT ticks (at least one) - what UWSettings.LavaDamageInterval

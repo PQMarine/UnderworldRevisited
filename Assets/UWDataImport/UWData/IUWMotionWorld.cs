@@ -54,6 +54,10 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public interface IUWMotionWorld
 	{
+		/// <summary>A modern motor for this world (cleanup plan 2, phase C step 8, D3: the motor is the engine's own, so the
+		/// world makes it; ours is UWCharacterMotor).</summary>
+		IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties);
+
 		/// <summary>The tile's type (0 solid, 1 open, 2-5 diagonals, 6-9 slopes), floor height
 		/// nibble 0..15 and terrain 0..3 (TERRAIN.DAT floor value &gt;&gt; 4: 1 water, 2 lava). False
 		/// off the map; the core then treats the tile as solid.</summary>

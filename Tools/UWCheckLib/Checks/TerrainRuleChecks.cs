@@ -126,6 +126,24 @@ namespace UnderworldRevisited.Tools
             {
                 UWRandom.Use(null);
             }
+
+            // THE ROLL IN WHOLE NUMBERS (phase C step 3): for every roll of the original's range and a spread of chances
+            // (the game's 1/5 as the float it is, thirds, the ends, beyond them) the integer threshold hits exactly the
+            // rolls the old double comparison hit.
+            double[] ldChances = { 0.0, 1e-9, 1f / 5f, 0.2, 1.0 / 3.0, 0.5, 6553.5 / 32768.0, 0.999, 1.0, 1.5, -0.1 };
+            int liWrong = 0;
+
+            foreach (double ldChance in ldChances)
+            {
+                int liThreshold = UWPlayerTerrainRules.RollThreshold(ldChance);
+
+                for (int liRoll = 0; liRoll < UWOriginalRandom.Range; liRoll++)
+                    if ((liRoll / (double)UWOriginalRandom.Range < ldChance) != (liRoll < liThreshold))
+                        liWrong++;
+            }
+
+            fExpectInt("lava: the integer threshold hits the same rolls as rand() / 0x8000 < chance (every roll, "
+                + ldChances.Length + " chances)", liWrong, 0);
         }
     }
 }

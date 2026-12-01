@@ -18,6 +18,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\UWCheckLib\UWCheckLib.csproj" />
+    <!-- The rules on their own (cleanup plan 2, phase C step 7): built with the self-check, not referenced - if a rule
+         reaches for sound, art, installation or a UI model, this build fails. -->
+    <ProjectReference Include="..\..\Core\Rules\UWRules.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

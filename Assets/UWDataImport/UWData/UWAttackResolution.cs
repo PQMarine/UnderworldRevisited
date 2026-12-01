@@ -348,7 +348,11 @@ namespace UWDataImport.UWData
 		/// The second game's special weapons ask it after a hit (player_attack), so power 5 opens a struck door only when it
 		/// happens to be set - no weapon of the shipped game has power 5.
 		/// </summary>
-		public static bool LastCritical { get; private set; }
+		public static bool LastCritical
+		{
+			get => UWProgramRun.Current.LastCritical;
+			private set => UWProgramRun.Current.LastCritical = value;
+		}
 
 		/// <summary>
 		/// What follows the check, in its order: a miss gives the blocked sound and nothing else (no
