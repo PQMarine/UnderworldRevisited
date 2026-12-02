@@ -181,6 +181,45 @@ namespace UnderworldRevisited.Tools
                 UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Refused, true);
             Check.Int("place: ... the record is left as it was", (lORock.TileX * 10) + lORock.XPos, 91);
             Check.Int("place: ... and nothing is told", pOEvents.Count, 0);
+
+            // A CREATURE PUT DOWN takes the tile into its record (drop_around_place's SET_HOMEX and SET_HOMEY, 2026-12-02): a
+            // creation trap's copy of a creature of this level; put at the point itself (put_at's fallback) it keeps the word.
+            UWNpc lOTemplate = null;
+
+            foreach (UWObject lOObject in pOLevel.Masterlist)
+            {
+                if (lOObject is UWNpc lONpc && lONpc.RawNpcBytes != null && pOLevel.GetTile(lONpc.TileX, lONpc.TileY) != null
+                    && (lONpc.TileX != pOSecond.X || lONpc.TileY != pOSecond.Y) && (lONpc.TileX != pOFirst.X || lONpc.TileY != pOFirst.Y))
+                {
+                    lOTemplate = lONpc;
+
+                    break;
+                }
+            }
+
+            if (lOTemplate == null)
+            {
+                Check.Fail("place: a creature's tile", "no creature with its bytes on this level");
+
+                return;
+            }
+
+            UWCritterRecord lOTemplateRecord = new UWCritterRecord(lOTemplate);
+            int liTemplateTile = (lOTemplateRecord.TileX * 100) + lOTemplateRecord.TileY;
+            UWNpc lOCopy = UWObject.Clone(lOTemplate, pOLevel.Masterlist) as UWNpc;
+            UWNpc lOAtPoint = UWObject.Clone(lOTemplate, pOLevel.Masterlist) as UWNpc;
+
+            Check.Bool("place: a creation trap's copy of a creature put down", pOEdit.Place(lOCopy, pOSecond.X, pOSecond.Y, 4, 4,
+                lOCopy.ZPos, true, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed, true);
+            Check.Int("place: ... its record takes the tile it was put on (drop_around_place, SET_HOMEX/Y)",
+                (new UWCritterRecord(lOCopy).TileX * 100) + new UWCritterRecord(lOCopy).TileY, (pOSecond.X * 100) + pOSecond.Y);
+            Check.Int("place: ... the template's record keeps its own", (lOTemplateRecord.TileX * 100) + lOTemplateRecord.TileY, liTemplateTile);
+            Check.Bool("place: a copy put at the point itself (put_at's fallback)", pOEdit.Place(lOAtPoint, pOFirst.X, pOFirst.Y, 4, 4,
+                lOAtPoint.ZPos, true, UWWorldEdit.Arrival.PutAtPoint) == UWWorldEdit.PlaceResult.Placed, true);
+            Check.Int("place: ... keeps the copied tile word, as the original does",
+                (new UWCritterRecord(lOAtPoint).TileX * 100) + new UWCritterRecord(lOAtPoint).TileY, liTemplateTile);
+            pOEdit.Remove(lOCopy);
+            pOEdit.Remove(lOAtPoint);
         }
 
         /// <summary>

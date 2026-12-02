@@ -40,7 +40,8 @@ namespace UWDataImport.UWData
 		/// set up.</summary>
 		public readonly UWCritterRecord Record;
 
-		/// <summary>The tile the body's world point lies in (UWCreatureTile.Body).</summary>
+		/// <summary>The body's tile (UWCreatureTile.Body): since 2026-12-01 the record's for a creature with its own data (the
+		/// picture's, the transform's, until then - see UWWorld.RefOf), the transform's for one without.</summary>
 		public readonly UWTilePos BodyTile;
 
 		/// <summary>The body is destroyed: dying or dead.</summary>

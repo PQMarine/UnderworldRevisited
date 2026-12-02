@@ -35,9 +35,23 @@ public static class UWPlayerCollision
 
     /// <summary>Same lookup as UWLevelLoader.fPlacePlayer. Cached, but thanks to Unity's
     /// overloaded == comparison resolved again after the player has been destroyed.</summary>
-    /// <summary>Does the player's body overlap this box? Asked for the door's tile when a door
-    /// tries to close (DoorMover, PortcullisMover). Works with the box switched off, because
-    /// it looks with Physics.OverlapBox at the box's place and not at the box.</summary>
+    /// <summary>The player capsule's radius in world units, or the fallback without a player (the door's blocker
+    /// subtracts it from the original's reach, UWObjectSpawner.fAddClosedDoorBlocker).</summary>
+    public static float CapsuleRadius(float pfFallback)
+    {
+        CharacterController lOPlayer = fGetPlayer();
+
+        if (lOPlayer == null)
+            return pfFallback;
+
+        Vector3 lOScale = lOPlayer.transform.lossyScale;
+
+        return lOPlayer.radius * Mathf.Max(Mathf.Abs(lOScale.x), Mathf.Abs(lOScale.z));
+    }
+
+    /// <summary>Does the player's body overlap this box? Asked for the door's blocker when a door
+    /// tries to close (DoorMover, PortcullisMover) - the original's check_door. Works with the box
+    /// switched off, because it looks with Physics.OverlapBox at the box's place and not at the box.</summary>
     public static bool OverlapsPlayer(BoxCollider pOBox)
     {
         CharacterController lOPlayer = fGetPlayer();

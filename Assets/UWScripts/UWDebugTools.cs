@@ -446,8 +446,7 @@ public class UWDebugTools : MonoBehaviour
     /// Labels every trap and trigger object of the level at its position.
     ///
     /// The position is the exact one: tile corner plus sub-tile position, height from ZPos - i.e.
-    /// the same point the trigger zone is attached to (see
-    /// UWLevelLoader.fCreateTriggerVolume). For a move trigger you can see
+    /// the point the motion core measures a trigger's reach from. For a move trigger you can see
     /// immediately that it does not sit in the tile centre.
     /// </summary>
     private void fDrawInvisibleObjects()

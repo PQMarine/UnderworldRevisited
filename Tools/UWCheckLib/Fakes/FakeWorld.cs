@@ -348,6 +348,9 @@ namespace UnderworldRevisited.Tools
 
             public IUWDoors Doors => new FakeDoors(this);
 
+            /// <summary>quick_time as the night set it (IUWDoors.Quiet).</summary>
+            public bool DoorsQuiet;
+
             private sealed class FakeDoors : IUWDoors
             {
                 private readonly FakeWorld mOWorld;
@@ -370,6 +373,17 @@ namespace UnderworldRevisited.Tools
                 public IUWDoor Find(UWObject pODoorData)
                 {
                     return mOWorld.DoorList.Find(pODoor => pODoor.Data == pODoorData);
+                }
+
+                public void RunFrames(int piFrames)
+                {
+                    mOWorld.Log.Add("door frames " + piFrames + (mOWorld.DoorsQuiet ? " quiet" : ""));
+                }
+
+                public bool Quiet
+                {
+                    get => mOWorld.DoorsQuiet;
+                    set => mOWorld.DoorsQuiet = value;
                 }
             }
 

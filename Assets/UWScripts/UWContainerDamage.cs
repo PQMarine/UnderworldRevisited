@@ -40,6 +40,8 @@ public class UWContainerDamage : MonoBehaviour
         mODamageable.Destroyed += fOnDestroyed;
     }
 
+    // The wear goes into the quality in the core (UWBodies.Make, phase D step W8; here on main since 2026-12-02).
+
     private void OnDestroy()
     {
         if (mODamageable != null)

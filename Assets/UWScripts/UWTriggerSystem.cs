@@ -7,7 +7,7 @@ using UnderworldRevisited.Build;
 /// The Unity side of the trap chain. The rules - which trigger fires what, the chain along
 /// the special links, the one-shot cleanup and every trap that works on the tile data, the
 /// variables or the player - live engine-free in UWTrapRules since 2026-09-18 (P3 of the
-/// engine separation). This facade keeps the old public API for Interaction, UWMoveTrigger,
+/// engine separation). This facade keeps the old public API for Interaction, the motion host,
 /// UWInventory and the rest, builds a UWTrapHost per firing and does what needs the
 /// engine: the sound of a switch, the flight of a trap arrow, a spell, the remote camera,
 /// the search over the creature bodies, doors and levers.
@@ -95,8 +95,8 @@ public static class UWTriggerSystem
         return UWTrapRules.TryFirePickUpTrigger(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction));
     }
 
-    /// <summary>Fires a move trigger (a_move trigger) - it lies in the tile itself and fires on
-    /// entering (see UWMoveTrigger).</summary>
+    /// <summary>Fires a move trigger (a_move trigger) - it lies in the tile itself and fires when
+    /// the player's motion touches it (UWMotionHost.TriggerMove).</summary>
     public static bool TryFireMoveTrigger(UWObject pOTrigger, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
     {
         return UWTrapRules.TryFireMoveTrigger(pOTrigger, new UWTrapHost(pOLevelLoader, pOInteraction));
@@ -438,8 +438,8 @@ public static class UWTriggerSystem
 
         // The creatures of the area through the world (cleanup step 3.2, 2026-10-17; before, a scene
         // search here): every one with its object whose BODY's tile lies within piTilesBack below
-        // and piTilesForward above the centre on both axes - the transform's tile, as this search
-        // always measured it, not the record's.
+        // and piTilesForward above the centre on both axes - the body's tile, the record's since 2026-12-01
+        // (UWWorld.RefOf; the transform's, the gliding picture's, until then).
         List<UWCritter> lOCritters = new List<UWCritter>();
 
         UWWorld.Of(pOLevelLoader).FindCritters(

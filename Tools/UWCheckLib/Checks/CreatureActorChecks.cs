@@ -80,6 +80,82 @@ namespace UnderworldRevisited.Tools
             fCheckActorBlows(pOData, lOLevel, lOWalkers, lORows);
             fCheckActorReactions(pOData, lOLevel, lOWalkers[0], lORows[0]);
             fCheckActorEvents(pOData, lOLevel, lOWalkers[0], lORows[0]);
+            fCheckLevelActors(pOData, lOLevel, lOWalkers, lORows);
+        }
+
+        /// <summary>THE CORE'S CREATURE LIST (UWLevelActors, cleanup plan 2 phase D step W2): the order of joining, a creature
+        /// coming back joins at the end, no creature twice, the index table keeps the newest and a former's leaving does not
+        /// take it out, the player's index and 0 answer nothing.</summary>
+        private static void fCheckLevelActors(DataImport pOData, UWLevel pOLevel, List<UWNpc> pOWalkers, List<UWObjectClassProperties.Critter> pORows)
+        {
+            FakeCreatureWorld lOWorld = fActorWorld(pOData, pOLevel);
+            UWCreatureActor lOOne = fMakeActor(lOWorld, pOWalkers[0], pORows[0]).Actor;
+            UWCreatureActor lOOther = fMakeActor(lOWorld, pOWalkers[1], pORows[1]).Actor;
+            UWCreatureActor lOOneAgain = fMakeActor(lOWorld, pOWalkers[0], pORows[0]).Actor;
+            UWLevelActors lOList = new UWLevelActors();
+
+            string Order()
+            {
+                List<string> lsAt = new List<string>();
+
+                foreach (UWCreatureActor lOActor in lOList.Active)
+                    lsAt.Add(lOActor == lOOne ? "one" : lOActor == lOOther ? "other" : lOActor == lOOneAgain ? "again" : "?");
+
+                return string.Join(",", lsAt);
+            }
+
+            lOList.Join(lOOne);
+            lOList.Join(lOOther);
+            lOList.Join(lOOne);
+            Check.Str("level actors: in the order of joining, none twice", Order(), "one,other");
+            fExpectBool("level actors: the index answers", lOList.AtIndex(lOOne.Index) == lOOne && lOList.AtIndex(lOOther.Index) == lOOther, true);
+
+            lOList.Leave(lOOne);
+            lOList.Join(lOOne);
+            Check.Str("level actors: one coming back joins at the end", Order(), "other,one");
+
+            lOList.Join(lOOneAgain);
+            fExpectBool("level actors: the newest of an index answers", lOList.AtIndex(lOOne.Index) == lOOneAgain, true);
+            lOList.Leave(lOOne);
+            fExpectBool("level actors: the former's leaving keeps the newest", lOList.AtIndex(lOOne.Index) == lOOneAgain, true);
+            Check.Str("level actors: the former is out of the order", Order(), "other,again");
+
+            lOList.Leave(lOOneAgain);
+            fExpectBool("level actors: the last of an index gone, nothing answers", lOList.AtIndex(lOOne.Index) == null, true);
+            fExpectBool("level actors: the player's index and 0 answer nothing", lOList.AtIndex(UWLevelActors.PlayerIndex) == null
+                && lOList.AtIndex(0) == null, true);
+            fExpectInt("level actors: one left", lOList.Count, 1);
+
+            // THE SEARCH OVER THE LIST (phase D step W3): the creature as the search sees it, the area search and the actor
+            // of an object.
+            UWLevelActors lOWorldList = new UWLevelActors();
+
+            lOWorldList.Join(lOOne);
+            lOWorldList.Join(lOOther);
+
+            UWCreatureRef lORef = lOOne.SearchRef;
+            UWCritterRecord lORecord = lOOne.Record;
+
+            fExpectBool("level actors: the search's reference is its object, record and index", lORef.Object == pOWalkers[0]
+                && lORef.Record == lORecord && lORef.Index == lOOne.Index && !lORef.IsDead, true);
+            fExpectBool("level actors: its body tile is the record's", lORef.BodyTile.X == lORecord.TileX && lORef.BodyTile.Y == lORecord.TileY, true);
+
+            List<UWCreatureRef> lOFound = new List<UWCreatureRef>();
+            List<UWCreatureActor> lOFoundActors = new List<UWCreatureActor>();
+            UWTileArea lOAround = UWTileArea.Around(new UWTilePos(lORecord.TileX, lORecord.TileY), 0, 0, UWCreatureTile.Body);
+            bool lbSameTile = lOOther.Record.TileX == lORecord.TileX && lOOther.Record.TileY == lORecord.TileY;
+
+            fExpectInt("level actors: the search finds the one on its tile", lOWorldList.FindCreatures(lOAround, UWCreatureFilter.Any, lOFound),
+                lbSameTile ? 2 : 1);
+            fExpectBool("level actors: ... first in the list's order", lOFound.Count > 0 && lOFound[0].Record == lORecord, true);
+            fExpectInt("level actors: the actors' search finds the same", lOWorldList.FindActors(lOAround, UWCreatureFilter.Any, lOFoundActors),
+                lOFound.Count);
+            fExpectInt("level actors: the whole level holds both",
+                lOWorldList.FindCreatures(UWTileArea.WholeLevel, UWCreatureFilter.Any, lOFound), 2);
+            fExpectBool("level actors: the actor of its object", lOWorldList.ActorOf(pOWalkers[0]) == lOOne
+                && lOWorldList.ActorOf(pOWalkers[1]) == lOOther, true);
+            fExpectBool("level actors: an object that is no creature in the list has none",
+                lOWorldList.ActorOf(new UWObject(0x20)) == null && lOWorldList.ActorOf(null) == null, true);
         }
 
         private static FakeCreatureWorld fActorWorld(DataImport pOData, UWLevel pOLevel)

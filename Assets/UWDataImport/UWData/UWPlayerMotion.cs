@@ -1913,7 +1913,7 @@ namespace UWDataImport.UWData
 		/// </list>
 		/// ALSO HERE since 2026-10-06: the step's own trigger loop (labels 4FB to 5C0),
 		/// ScanForCollisions around the new spot and every a_move trigger in reach to the world
-		/// (IUWMotionWorld.TriggerMove) - after every step; UWMoveTrigger fired on entering before.
+		/// (IUWMotionWorld.TriggerMove) - after every step; a trigger volume fired on entering before (UWMoveTrigger, gone 2026-12-01).
 		/// The PIT bits written into the player object's frame word are the host's animation
 		/// business.
 		/// </summary>

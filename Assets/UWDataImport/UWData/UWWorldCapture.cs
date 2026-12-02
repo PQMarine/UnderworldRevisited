@@ -69,8 +69,6 @@ namespace UWDataImport.UWData
 
 		private const int MaxZPos = 127;
 
-		private const int MaxQuality = UWObjectMechanics.MaxQuality;
-
 		private const int MaxHitPoints = UWNpc.MaxHitPoints;
 
 		/// <summary>Radius of every creature in COMOBJ.DAT, in eighths of the tile.</summary>
@@ -216,9 +214,9 @@ namespace UWDataImport.UWData
 				}
 			}
 
-			// The condition of a door is its quality.
-			if (pbHasHealth && (pOData.Quality > 0 || piCurrentHealth != piInitialHealth))
-				pOData.Quality = (ushort)Math.Clamp(piCurrentHealth, 0, MaxQuality);
+			// The condition of a door is its quality (UWObjectDamageRules.KeepWear, every thing's rule since 2026-12-02).
+			if (pbHasHealth)
+				UWObjectDamageRules.KeepWear(pOData, piCurrentHealth, piInitialHealth);
 
 			CaptureLock(pOLevel, pOData, pOLock);
 		}

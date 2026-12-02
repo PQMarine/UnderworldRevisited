@@ -42,6 +42,13 @@ public static class UWGameClock
     /// uw1 SCROLLIO.C:505-675). Interaction holds it; the second game's prompts hold their own.</summary>
     public const string PromptHold = "prompt";
 
+    /// <summary>The first game's full-screen map: the original's automap is a screen of its own whose dispatch row runs
+    /// only AutoMap and automap_scr, not check_physics - no creature, door, flight or clock moves while it lies open
+    /// (UnderworldExhumed uw1 game/UWEDIT.C:118-121; found in cleanup plan 2 W9, fixed on main 2026-12-02 per user). Ours
+    /// locked only the input until then, and a creature could strike the player reading the map. The second game's map
+    /// holds the clock since its screen was built (UWGameScreenUw2.fOpenMap).</summary>
+    public const string MapHold = "map";
+
     private static readonly HashSet<string> msHolds = new HashSet<string>();
 
     public static bool IsHeld

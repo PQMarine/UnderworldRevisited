@@ -69,7 +69,7 @@ namespace UWDataImport.UWData
 		/// THE CREATURE SEARCH (cleanup step 3.2, 2026-10-17): clears pOInto, adds every creature of
 		/// the level that passes the filter and stands in the area by the area's tile measure
 		/// (UWCreatureSearch.Matches), and returns how many. The order is the level's list of active
-		/// creatures, the one the creature driver walks (UWCritter.Active: the order they came into
+		/// creatures, the one the creature driver walks (UWSessionWorld.Actors: the order they came into
 		/// the scene); a caller that needs the original's order sorts, as the sleep does.
 		///
 		/// WHY: the hosts that needed creatures around a tile each searched the whole scene

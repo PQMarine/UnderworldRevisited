@@ -93,6 +93,9 @@ public sealed class UWHudMap
 
         fSetMapModal(true);
 
+        // THE WORLD STANDS WHILE THE MAP LIES OPEN, as the original's automap screen runs no physics (UWGameClock.MapHold).
+        UWGameClock.Hold(UWGameClock.MapHold);
+
         // With the map "Maps & Legends" plays (reference: map.cs).
         UWAudioService.MusicUw1?.Request(UWMusicSelector.MapsAndLegendsTheme);
 
@@ -124,6 +127,7 @@ public sealed class UWHudMap
             fAfterNoteEnded();
 
         fSetMapModal(false);
+        UWGameClock.Release(UWGameClock.MapHold);
     }
 
     /// <summary>Reports the open map as a modal window - then the character stands still

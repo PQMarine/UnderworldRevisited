@@ -63,9 +63,13 @@ namespace UnderworldRevisited.Tools
                 fExpectBool("night: ... before the wandering monsters, with the distance test off",
                     liCreatures >= 0 && liCreatures < lOWorld.Log.IndexOf("respawn anywhere"), true);
 
-                // Obj_GarbageCollect(1, 0x14) right after DoClosingDoors(0).
+                // DoClosingDoors(0) runs the moving doors eight steps at once (W9b, the door clock), the first game with
+                // its sounds; Obj_GarbageCollect(1, 0x14) right after.
+                fExpectInt("night: the moving doors run eight steps after the doors are walked",
+                    lOWorld.Log.IndexOf("door frames " + UWSleepRules.NightDoorFrames), lOWorld.Log.IndexOf("doors") + 1);
                 fExpectInt("night: far objects culled with range 1, twenty at most, after the doors",
-                    lOWorld.Log.IndexOf("cull 1/20"), lOWorld.Log.IndexOf("doors") + 1);
+                    lOWorld.Log.IndexOf("cull 1/20"), lOWorld.Log.IndexOf("doors") + 2);
+                fExpectBool("night: quick_time off again", lOWorld.DoorsQuiet, false);
 
                 // "Maps & Legends" once the night is sure (cleanup step 3.6: through the presentation).
                 fExpectBool("night: the sleep theme plays", lOWorld.Shown.Log.Contains("music " + UWMusicSelector.MapsAndLegendsTheme), true);

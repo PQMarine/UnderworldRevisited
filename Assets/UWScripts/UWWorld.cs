@@ -131,67 +131,88 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
 
     // ------------------------------------------------- Creatures
 
+    /// <summary>The core's search over its creature list (UWLevelActors.FindCreatures, cleanup plan 2 phase D step W3; a
+    /// walk of the views with RefOf until then - the same creatures, the same order, the same references).</summary>
     public int FindCreatures(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCreatureRef> pOInto)
     {
-        pOInto.Clear();
+        UWLevelActors lOActors = fActors;
 
-        IReadOnlyList<UWCritter> lOActive = UWCritter.Active;
-
-        for (int liAt = 0; liAt < lOActive.Count; liAt++)
+        if (lOActors == null)
         {
-            UWCritter lOCritter = lOActive[liAt];
+            pOInto.Clear();
 
-            if (lOCritter == null)
-                continue;
-
-            UWCreatureRef lOCreature = RefOf(lOCritter);
-
-            if (UWCreatureSearch.Matches(lOCreature, pOArea, peFilter))
-                pOInto.Add(lOCreature);
+            return 0;
         }
 
-        return pOInto.Count;
+        return lOActors.FindCreatures(pOArea, peFilter, pOInto);
     }
+
+    /// <summary>The session's creature list (UWSessionWorld.Actors), null without a session.</summary>
+    private static UWLevelActors fActors => UWGameSession.Current != null ? UWGameSession.Current.World.Actors : null;
+
+    private readonly List<UWCreatureActor> mOFoundActors = new List<UWCreatureActor>();
 
     /// <summary>
     /// FindCreatures for the Unity hosts that act on the creature's component (its sight, its
     /// anger, its path, its place): the same walk and the same test, handing out the UWCritter.
     /// Clears pOInto and returns how many.
     ///
-    /// THE WALK IS UWCritter.Active (cleanup step 3.2, 2026-10-17), the list OnEnable and OnDisable
-    /// keep - the same set as the scene search it replaces (FindObjectsByType without inactive
-    /// objects; nothing disables a UWCritter component on an active object), in the order the
-    /// creatures came into the scene instead of no promised order. pOInto is a snapshot: a caller
-    /// may remove a creature while it walks the result, as the special deaths do.
+    /// THE WALK IS THE CORE'S CREATURE LIST (UWLevelActors.FindActors, cleanup plan 2 phase D step W3; UWCritter.Active
+    /// since cleanup step 3.2, 2026-10-17, the scene search before) - the creatures in the world in the order they came
+    /// into it, each handed out as its view. pOInto is a snapshot: a caller may remove a creature while it walks the
+    /// result, as the special deaths do.
     /// </summary>
     public int FindCritters(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCritter> pOInto)
     {
         pOInto.Clear();
 
-        IReadOnlyList<UWCritter> lOActive = UWCritter.Active;
+        UWLevelActors lOActors = fActors;
 
-        for (int liAt = 0; liAt < lOActive.Count; liAt++)
+        if (lOActors == null)
+            return 0;
+
+        lOActors.FindActors(pOArea, peFilter, mOFoundActors);
+
+        foreach (UWCreatureActor lOActor in mOFoundActors)
         {
-            UWCritter lOCritter = lOActive[liAt];
+            UWCritter lOCritter = lOActor.View as UWCritter;
 
-            if (lOCritter != null && UWCreatureSearch.Matches(RefOf(lOCritter), pOArea, peFilter))
+            if (lOCritter != null)
                 pOInto.Add(lOCritter);
         }
+
+        mOFoundActors.Clear();
 
         return pOInto.Count;
     }
 
     /// <summary>A creature as the engine-free search sees it. The object is its entity's
     /// (UWEntityInfo on the creature's own object, UWObjectSpawner - the theft search's
-    /// GetComponentInChildren found that same one first); the body tile is the transform's, by
-    /// the loader's WorldPositionToTile arithmetic (UWTileQueries.WorldToTile).</summary>
+    /// GetComponentInChildren found that same one first).
+    ///
+    /// THE TILE IS THE RECORD'S (2026-12-01, cleanup plan 2 phase D step W3, a fix on main per user): the tile the
+    /// motion core moved it to, the tile whose list holds it in the original. Until then the transform's, which shows the
+    /// picture gliding behind the record over the interval after each step (deviation 17) - so for that moment a search
+    /// measured by the body (UWCreatureTile.Body: a creation trap's crowding test in both games, the theft's anger of the
+    /// race) found the creature on the tile it had left; the searches by the record were right already. A creature without
+    /// data keeps the transform's tile.</summary>
     public static UWCreatureRef RefOf(UWCritter pOCritter)
     {
         UWEntityInfo lOEntity = pOCritter.GetComponent<UWEntityInfo>();
-        Vector3 lOBody = pOCritter.transform.position;
+        UWCritterRecord lORecord = pOCritter.Record;
+        UWTilePos lOTile;
 
-        return new UWCreatureRef(lOEntity != null ? lOEntity.ObjectData : null, pOCritter.Record,
-            UWTileQueries.WorldToTile(lOBody.x, lOBody.z), pOCritter.IsDead, pOCritter.Index);
+        // The record is the creature's own data (not the scratch record of a creature without any).
+        if (lORecord != null && lOEntity != null && lOEntity.ObjectData != null && lOEntity.ObjectData == lORecord.Npc)
+            lOTile = new UWTilePos(lORecord.TileX, lORecord.TileY);
+        else
+        {
+            Vector3 lOBody = pOCritter.transform.position;
+
+            lOTile = UWTileQueries.WorldToTile(lOBody.x, lOBody.z);
+        }
+
+        return new UWCreatureRef(lOEntity != null ? lOEntity.ObjectData : null, lORecord, lOTile, pOCritter.IsDead, pOCritter.Index);
     }
 
     // ------------------------------------------------- Damage (cleanup step 3.3)
@@ -213,24 +234,26 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// either - the blow falls on nothing, as the site's own call on a null body did.</summary>
     private static readonly object NoBody = new object();
 
-    /// <summary>A creature as the target of a blow, with the body the site holds (its
-    /// UWDamageable).</summary>
+    /// <summary>A creature as the target of a blow, with the body the site holds (the core's
+    /// behind its UWDamageable).</summary>
     public static UWDamageTarget TargetOf(UWCritter pOCritter, UWDamageable pOBody)
     {
-        return UWDamageTarget.Creature(pOCritter != null ? pOCritter.Index : 0, (object)pOBody ?? NoBody);
+        return UWDamageTarget.Creature(pOCritter != null ? pOCritter.Index : 0, pOBody != null ? (object)pOBody.Body : NoBody);
     }
 
     /// <summary>A door, a chest or another object with hit points as the target of a blow, with the
-    /// body the site holds.</summary>
+    /// body the site holds (the core's behind its UWDamageable).</summary>
     public static UWDamageTarget TargetOf(UWDamageable pOBody)
     {
-        return UWDamageTarget.ObjectOf(null, (object)pOBody ?? NoBody);
+        return UWDamageTarget.ObjectOf(null, pOBody != null ? (object)pOBody.Body : NoBody);
     }
 
     /// <summary>
-    /// The bodies of the Unity scene behind UWBlowRouting: each member does exactly what the
-    /// damage sites did themselves until 2026-10-17. A target without a body is looked up - a
-    /// creature by its index (UWCritter.AtIndex), an object through its entity.
+    /// The bodies behind UWBlowRouting: each member does exactly what the damage sites did
+    /// themselves until 2026-10-17. A target without a body is looked up in the core (phase D step
+    /// W8, 2026-12-02) - a creature's by its index (UWLevelActors.AtIndex, its actor's body), a
+    /// thing's by its object (UWBodies); through the views (UWCritter.AtIndex, the object's entity)
+    /// until then.
     /// </summary>
     private sealed class Bodies : IUWBlowBodies
     {
@@ -241,29 +264,28 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             mOWorld = pOWorld;
         }
 
-        private UWDamageable fBodyOf(UWDamageTarget pOTarget)
+        private UWBody fBodyOf(UWDamageTarget pOTarget)
         {
-            if (pOTarget.Body is UWDamageable lOBody)
+            if (pOTarget.Body is UWBody lOBody)
                 return lOBody;
 
             if (pOTarget.Body == NoBody)
                 return null;
 
+            UWSessionWorld lOWorld = UWGameSession.Current != null ? UWGameSession.Current.World : null;
+
+            if (lOWorld == null)
+                return null;
+
             if (pOTarget.Kind == UWDamageTargetKind.Creature)
             {
                 // The registry by index (cleanup step 4.8, 2026-10-18; a walk of Active until then).
-                UWCritter lOCritter = UWCritter.AtIndex(pOTarget.Index);
+                UWCreatureActor lOActor = lOWorld.Actors.AtIndex(pOTarget.Index);
 
-                return lOCritter != null ? lOCritter.Damageable : null;
+                return lOActor != null ? lOActor.Body : null;
             }
 
-            UWLevelLoader lOLoader = mOWorld.Loader;
-
-            if (pOTarget.Object != null && lOLoader != null && lOLoader.TryGetEntity(pOTarget.Object, out UWEntityInfo lOEntity)
-                && lOEntity != null)
-                return lOEntity.GetComponentInParent<UWDamageable>();
-
-            return null;
+            return lOWorld.Bodies.Of(pOTarget.Object, lOWorld.Actors);
         }
 
         /// <summary>The body there takes blows: a creature until its death machine removes it, the
@@ -273,14 +295,14 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         /// player's blow neither.</summary>
         public bool CreatureTakesBlows(UWDamageTarget pOTarget)
         {
-            UWDamageable lOBody = fBodyOf(pOTarget);
+            UWBody lOBody = fBodyOf(pOTarget);
 
             return lOBody != null && lOBody.TakesBlows;
         }
 
         public void DamageBody(UWDamageTarget pOTarget, int piDamage, int piDamageType, int piAttacker)
         {
-            UWDamageable lOBody = fBodyOf(pOTarget);
+            UWBody lOBody = fBodyOf(pOTarget);
 
             if (lOBody != null)
                 lOBody.ApplyDamage(piDamage, piDamageType, piAttacker);
@@ -339,22 +361,33 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
             mOWorld = pOWorld;
         }
 
-        public IReadOnlyList<IUWDoor> All => UWDoor.All;
+        /// <summary>The session world's doors (UWDoorActors, phase D step W9); the UWDoor components until then.</summary>
+        private static UWDoorActors fDoors => UWGameSession.Current != null ? UWGameSession.Current.World.Doors : null;
 
-        /// <summary>The door component on the door object's entity or above it - the lookup the
-        /// trap host's FireDoorTrap and gronk_door (UWTriggerSystem.TrySetDoorState) made each
-        /// until cleanup step 3.6 (2026-10-17). Null without a level or an entity.</summary>
+        public IReadOnlyList<IUWDoor> All => fDoors != null ? fDoors.All : System.Array.Empty<IUWDoor>();
+
+        /// <summary>The door of a door object - the lookup the trap host's FireDoorTrap and gronk_door
+        /// (UWTriggerSystem.TrySetDoorState) made each until cleanup step 3.6 (2026-10-17); through the entity's UWDoor
+        /// component until W9. Null without one.</summary>
         public IUWDoor Find(UWObject pODoorData)
         {
-            UWLevelLoader lOLoader = mOWorld.Loader;
+            return fDoors != null ? fDoors.Find(pODoorData) : null;
+        }
 
-            if (lOLoader == null || lOLoader.CurrentLevel == null
-                || !lOLoader.TryGetEntity(pODoorData, out UWEntityInfo lOEntity))
-                return null;
+        public void RunFrames(int piFrames)
+        {
+            if (fDoors != null)
+                fDoors.RunFrames(piFrames);
+        }
 
-            UWDoor lODoor = lOEntity.GetComponentInParent<UWDoor>();
-
-            return lODoor != null ? lODoor : null;
+        public bool Quiet
+        {
+            get => fDoors != null && fDoors.Quiet;
+            set
+            {
+                if (fDoors != null)
+                    fDoors.Quiet = value;
+            }
         }
     }
 

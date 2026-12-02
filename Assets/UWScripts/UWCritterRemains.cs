@@ -234,32 +234,16 @@ public class UWCritterRemains : MonoBehaviour
 
     /// <summary>The tile of the body - and if that should ever be solid after all, the nearest
     /// open neighbour, so that nothing a creature carries can be lost on its death.</summary>
+    /// <summary>THE RECORD'S TILE (cleanup plan 2, phase D step W8, 2026-12-02): the record's tile through UWCreatureActor.RemainsTile; a creature
+    /// without data of its own has only its picture's tile. The body's Unity position until then.</summary>
     private UWTilePos fGetDeathTile()
     {
-        UWTilePos lOTile = mOLevelLoader.WorldPositionToTile(fGetBodyPosition());
+        UWCritter lOCritter = GetComponent<UWCritter>();
+        UWCreatureActor lOActor = lOCritter != null ? lOCritter.Actor : null;
 
-        if (fIsOpen(lOTile.X, lOTile.Y))
-            return lOTile;
+        if (lOActor != null && lOActor.HasOwnData)
+            return UWCreatureActor.RemainsTile(mOLevelLoader.CurrentLevel, new UWTilePos(lOActor.Record.TileX, lOActor.Record.TileY));
 
-        for (int liRing = 1; liRing <= 2; liRing++)
-        {
-            for (int liDy = -liRing; liDy <= liRing; liDy++)
-            {
-                for (int liDx = -liRing; liDx <= liRing; liDx++)
-                {
-                    if (fIsOpen(lOTile.X + liDx, lOTile.Y + liDy))
-                        return new UWTilePos(lOTile.X + liDx, lOTile.Y + liDy);
-                }
-            }
-        }
-
-        return lOTile;
-    }
-
-    private bool fIsOpen(int piTileX, int piTileY)
-    {
-        UWTile lOTile = mOLevelLoader.CurrentLevel != null ? mOLevelLoader.CurrentLevel.GetTile(piTileX, piTileY) : null;
-
-        return lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid;
+        return UWCreatureActor.RemainsTile(mOLevelLoader.CurrentLevel, mOLevelLoader.WorldPositionToTile(fGetBodyPosition()));
     }
 }

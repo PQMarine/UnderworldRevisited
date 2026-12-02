@@ -15,8 +15,9 @@ namespace UWDataImport.UWData
 		/// <summary>The record's tile (UWCritterRecord.TileX/TileY), where the original keeps it.</summary>
 		Record,
 
-		/// <summary>The tile the body's world point lies in (UWTileQueries.WorldToTile of the
-		/// transform).</summary>
+		/// <summary>The body's tile (UWCreatureRef.BodyTile): the record's for a creature with its own data since 2026-12-01
+		/// (UWWorld.RefOf), so the same as Record for every creature of the level; the transform's (the gliding picture's)
+		/// until then, and still for a creature without data.</summary>
 		Body
 	}
 

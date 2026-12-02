@@ -1252,6 +1252,9 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         UWScreenUi.HideLoadingCover();
     }
 
+    /// <summary>free_converse's steps of the door clock at the end (update_animobj(1) eight times).</summary>
+    private const int ConversationEndDoorFrames = 8;
+
     /// <summary>free_converse: the screen goes, and the teleport the script asked for is done.</summary>
     private void fClose()
     {
@@ -1278,6 +1281,17 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         // free_converse: Sched_SetAllClocks(1) while the partner is still talking_to (a kill row spares it), then
         // do_babl_teleport (G6 part 1).
         UWScheduleHostUw2.RunAll(mOPartner);
+
+        // free_converse then runs the moving doors eight steps at once, without a sound (quick_time; uw2
+        // conv/CONVERSE.C:238-242; W9b, the doors on the original's clock).
+        IUWDoors lODoors = UWGameSession.Current != null ? UWGameSession.Current.World.Doors : null;
+
+        if (lODoors != null)
+        {
+            lODoors.Quiet = true;
+            lODoors.RunFrames(ConversationEndDoorFrames);
+            lODoors.Quiet = false;
+        }
 
         // do_babl_teleport: the talker first in ours, the player's move below changes the level (G5 part 2).
         if (lOSession.HasTalkerTeleport && !lOSession.DoTalkerTeleport())

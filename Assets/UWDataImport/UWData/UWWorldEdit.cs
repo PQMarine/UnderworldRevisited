@@ -359,6 +359,27 @@ namespace UWDataImport.UWData
 		/// creature's own, although what it left behind went into the water as well) - that is the first
 		/// game; the second one's obj_deal splashes, which PutInWater's handler shows (UWLevelLoader.fPutInWater).
 		/// </summary>
+		/// <summary>A creature's current tile into its record (word 0x16, UWCritterRecord.TileX and TileY); one without its
+		/// bytes yet keeps it in NPCXHome and NPCYHome, which the record seeds them from.</summary>
+		public static void SetCreatureTile(UWNpc pONpc, int piTileX, int piTileY)
+		{
+			if (pONpc == null)
+				return;
+
+			if (pONpc.RawNpcBytes == null)
+			{
+				pONpc.NPCXHome = (byte)(piTileX & UWNpcRecordCodec.HomeMask);
+				pONpc.NPCYHome = (byte)(piTileY & UWNpcRecordCodec.HomeMask);
+
+				return;
+			}
+
+			UWCritterRecord lORecord = new UWCritterRecord(pONpc);
+
+			lORecord.TileX = piTileX;
+			lORecord.TileY = piTileY;
+		}
+
 		public PlaceResult Place(UWObject pOObject, int piTileX, int piTileY, int piXPos, int piYPos, int piZPos,
 			bool pbCanSink, Arrival peArrival, int piInPlaceAt = -1)
 		{
@@ -382,6 +403,14 @@ namespace UWDataImport.UWData
 			pOObject.XPos = (ushort)piXPos;
 			pOObject.YPos = (ushort)piYPos;
 			pOObject.ZPos = piZPos;
+
+			// drop_around_place GIVES A MOBILE OBJECT ITS TILE (SET_HOMEX, SET_HOMEY: UnderworldExhumed motion/COLLIDE.C), word
+			// 0x16 of the record, which the motion and our body take as where it stands. Until 2026-12-02 ours kept the copied
+			// word: a creation trap's copy stood and counted on its template's tile, not where put_at put it (found by the smoke
+			// run's step 'create', cleanup plan 2 phase D step W6). put_at's point itself (PutAtPoint, no spot fitted) leaves
+			// the word as it was, as the original does.
+			if (peArrival == Arrival.PutDown && pOObject is UWNpc lOCreature)
+				SetCreatureTile(lOCreature, piTileX, piTileY);
 
 			// A CREATURE NEVER SINKS ON PLACEMENT: drop_around_place (COLLIDE.C) settles only a static
 			// object through obj_deal, where water and lava take it; a mobile one just gets its home

@@ -330,6 +330,12 @@ namespace UnderworldRevisited.Tools
             { "UWCreatureActor.cs", "UWTileRoute.cs" },
             { "UWCreatureActor.cs", "UWLockRules.cs" },
 
+            // The missiles moved engine-free in phase D step W7 of cleanup plan 2 (2026-12-02): UWMissileWorld carries out a
+            // thing in flight destroyed (DamageObject_Debris_seg023_D6) - the flight ended, the id changed, the debris flying
+            // on - and asks UWObjectDamageRules for what remains, as UWMissiles did as a Unity file, never counted. The same
+            // caller, not a second implementation.
+            { "UWMissileWorld.cs", "UWObjectDamageRules.cs" },
+
             // What the conversation shows moved engine-free in cleanup step 5.12 (2026-10-20), with
             // the classic screen's comments. The view counts the vine edges' frame and steps it where
             // seg043_37F0_8EB does (a cleared parchment); which strips and how many steps is

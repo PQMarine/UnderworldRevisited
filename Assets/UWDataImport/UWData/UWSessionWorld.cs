@@ -17,6 +17,18 @@ namespace UWDataImport.UWData
 		/// which hold the second game's 80 too.</summary>
 		public const int MapNoteLevelCount = UWLevArkFile.Uw1MapNoteLevelCount;
 
+		/// <summary>The creatures in the world, in the tick's order and by index (cleanup plan 2, phase D step W2) - what the
+		/// scene kept as UWCritter.Active until then.</summary>
+		public UWLevelActors Actors { get; } = new UWLevelActors();
+
+		/// <summary>The bodies of the things of the level in play, by their object (cleanup plan 2, phase D step W8) - a
+		/// creature's is its actor's.</summary>
+		public UWBodies Bodies { get; } = new UWBodies();
+
+		/// <summary>The doors and portcullises of the level in play, in the order the level build made them (cleanup plan
+		/// 2, phase D step W9).</summary>
+		public UWDoorActors Doors { get; } = new UWDoorActors();
+
 		/// <summary>The level the player is on - set by the level loader whenever it builds one.</summary>
 		public UWLevel CurrentLevel { get; set; }
 

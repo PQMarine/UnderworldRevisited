@@ -55,5 +55,12 @@ namespace UWDataImport.UWData
 		/// <summary>The door of this door object in the level (the door trap's door, gronk_door's);
 		/// null when it has none or there is no level.</summary>
 		IUWDoor Find(UWObject pODoorData);
+
+		/// <summary>piFrames steps of the door clock at once (update_animobj(1) in a loop: the night's DoClosingDoors and the
+		/// second game's free_converse run 8, the Arial trap 4), the pictures where the frames are afterwards.</summary>
+		void RunFrames(int piFrames);
+
+		/// <summary>quick_time: the second game's night and a conversation's end move its doors without a sound.</summary>
+		bool Quiet { get; set; }
 	}
 }

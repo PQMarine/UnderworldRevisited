@@ -546,16 +546,29 @@ namespace UnderworldRevisited.Build
         /// </summary>
         private void fAttachCritterBrainUw2(GameObject pOGameObject, UWNpc pONpc)
         {
-            if (!mOData.ObjectClassProperties.TryGetCritter(pONpc.ID, out UWObjectClassProperties.Critter lOCritter)
-                || lOCritter.Vitality <= 0)
+            if (!UWCreatureMaking.TryGetRow(mOData.ObjectClassProperties, pONpc.ID, out UWObjectClassProperties.Critter lOCritter))
                 return;
 
-            int liHitPoints = pONpc.HitPoints > 0 ? pONpc.HitPoints : lOCritter.Vitality;
-
-            pOGameObject.AddComponent<UWDamageable>().Initialise(Mathf.Max(lOCritter.Vitality, liHitPoints), lOCritter.ArmourOfPart(UWArmourProtection.PartBody), 0,
-                lOCritter.DefensePower, 0, liHitPoints);
-            pOGameObject.AddComponent<UWCritter>().Initialise(pONpc, lOCritter, true, mOLevelLoader);
+            fAttachCritterViews(pOGameObject, pONpc, lOCritter);
             pOGameObject.AddComponent<UWCritterRemains>().Initialise(lOCritter, mOLevelLoader);
+        }
+
+        /// <summary>
+        /// THE CREATURE'S GAME SIDE IS THE CORE'S (cleanup plan 2, phase D step W4, 2026-12-01): the actor the level build made
+        /// from the level data (UWLevelActors.PrepareFrom) - or, for a creature that comes later (a creation trap, a
+        /// summon), UWCreatureMaking makes it now by the same rules this spawner applied until then; here only the views
+        /// attach - the UWDamageable showing its body's hit points, the UWCritter showing the actor.
+        /// </summary>
+        private void fAttachCritterViews(GameObject pOGameObject, UWObject pOObject, UWObjectClassProperties.Critter pORow)
+        {
+            UWCreatureActor lOActor = UWGameSession.Current != null ? UWGameSession.Current.World.Actors.TakePrepared(pOObject) : null;
+
+            if (lOActor == null)
+                lOActor = UWCreatureMaking.Make(pOObject.ID, pOObject as UWNpc, pORow, mOData.CommonObjectProperties,
+                    fIsUw2 ? UWGame.Uw2 : UWGame.Uw1, UWCritter.CreatureWorldOf(mOLevelLoader), UWGameSession.Current);
+
+            pOGameObject.AddComponent<UWDamageable>().Use(lOActor.Body);
+            pOGameObject.AddComponent<UWCritter>().Attach(lOActor, mOLevelLoader);
         }
 
         /// <summary>
@@ -608,37 +621,10 @@ namespace UnderworldRevisited.Build
                 return;
             }
 
-            // The UWDamageable's single armour value is the body's (row byte 0). A blow or a
-            // missile asks UWCritter.GetArmourOfPart for the part it hits instead
-            // (AttackerAppliesFinalDamage: row[part % 4], 0xFF falls back to byte 0, deviation
-            // 49); this one remains for everything that has no heights, such as a blast.
-            int liArmour = lOCritter.ArmourOfPart(UWArmourProtection.PartBody);
-
-            // Which damage types the creature is immune to is not in the
-            // creature table but in comobj.dat for each object (see
-            // UWDamageTypes). Undead is likewise only noted there.
-            int liResistances = 0;
-
-            if (mOData != null && mOData.CommonObjectProperties != null
-                && mOData.CommonObjectProperties.TryGet(pOObject.ID, out UWCommonObjectProperties.Entry lOCommon))
-                liResistances = lOCommon.Resistances;
-
-            // Hit points are stored PER CREATURE in the object data (npc_hp) - the table
-            // only supplies the average. Counted (2026-09-10): of 595 creatures in the
-            // data folder only 37 match the table, 281 have fewer, 272 more.
-            // The reference subtracts damage from npc_hp and lets the creature die at 0
-            // (damage.cs). Only then does an injury also survive saving and loading. Where
-            // the data holds 0, the body starts from the table value, but the record keeps its
-            // 0 and is the store the body reads (the UWCreatureActor constructor, since 2026-10-18).
-            UWNpc lONpc = pOObject as UWNpc;
-            int liHitPoints = lONpc != null && lONpc.HitPoints > 0 ? lONpc.HitPoints : lOCritter.Vitality;
-
-            pOGameObject.AddComponent<UWDamageable>().Initialise(Mathf.Max(lOCritter.Vitality, liHitPoints), liArmour, 0,
-                lOCritter.DefensePower, liResistances, liHitPoints);
-
-            // Behaviour: perceive, pursue, strike (see UWCritter). The attitude
-            // is stored on the object itself, speed and damage in the creature table.
-            pOGameObject.AddComponent<UWCritter>().Initialise(pOObject as UWNpc, lOCritter, true, mOLevelLoader);
+            // The body and the mind: the core makes them (UWCreatureMaking - the body's single armour value the row's body
+            // part, the resistances COMOBJ's, the hit points the record's npc_hp or the table's vitality where it holds 0;
+            // the reasons are written there), the views attach (phase D step W4).
+            fAttachCritterViews(pOGameObject, pOObject, lOCritter);
 
             // Animated images instead of a static sprite (see UWCritterAnimator). If the
             // creature finds no animation, it keeps the previous sprite.
@@ -653,48 +639,53 @@ namespace UnderworldRevisited.Build
         }
 
         /// <summary>
-        /// Attaches hit points to a door. Unlike creatures there is no dedicated field
-        /// for it - the object's QUALITY is used, which in the original also carries
-        /// the displayed condition (broken to massive, string block 5). The
-        /// quality class from COMOBJ.DAT selects the right group of six words.
+        /// Attaches the view of a thing's body (a door, a barrel, a chest, a bench). The body is the core's: the session
+        /// world makes it by the data and keeps it under the object (UWBodies.MakeFor - the quality as hit points, COMOBJ's
+        /// quality type and class, word 0 bit 13; the rules were here until phase D step W8, 2026-12-02).
         /// </summary>
         /// <returns>False if the thing cannot be damaged at all. It still gets a
         /// UWDamageable - its condition is part of the look message - but no behaviour
         /// that only matters when something breaks.</returns>
         private bool fAttachHealth(GameObject pOGameObject, UWObject pOObject)
         {
-            int liQualityType = 0;
-            int liQualityClass = 0;
+            UWCommonObjectProperties lOCommon = mOData != null ? mOData.CommonObjectProperties : null;
+            UWBodies lOBodies = UWGameSession.Current != null ? UWGameSession.Current.World.Bodies : null;
+            UWBody lOBody = lOBodies != null ? lOBodies.MakeFor(pOObject, lOCommon) : UWBodies.Make(pOObject, lOCommon);
 
-            if (mOData != null && mOData.CommonObjectProperties != null
-                && mOData.CommonObjectProperties.TryGet(pOObject.ID, out UWCommonObjectProperties.Entry lOCommon))
-            {
-                liQualityType = lOCommon.QualityType;
-                liQualityClass = lOCommon.QualityClass;
-            }
-
-            // Quality 0 would be a door that starts out already broken - at least 1.
-            int liHealth = pOObject.Quality < 1 ? 1 : pOObject.Quality;
-
-            UWDamageable lODamageable = pOGameObject.AddComponent<UWDamageable>();
-
-            lODamageable.Initialise(liHealth, 0, liQualityType, 0, 0, -1, liQualityClass);
-
-            // WORD 0 BIT 13 shrugs every blow off as well (DamageObjectAndDoors returns at once) -
-            // 48 of the doors in LEV.ARK, wooden ones included (see UWHealth.IsProtected).
-            lODamageable.IsProtected = UWObjectDamageRules.IsProtected(pOObject);
+            pOGameObject.AddComponent<UWDamageable>().Use(lOBody);
 
             // Class 3 shrugs every blow off (reference: damage.DamageOtherObjectTypes returns
-            // straight away for it) - the metal door, the portcullis, pillar and bridge.
-            return !UWObjectDamageRules.ShrugsOff(lODamageable.IsProtected, liQualityClass);
+            // straight away for it) - the metal door, the portcullis, pillar and bridge; word 0
+            // bit 13 as well (48 of the doors in LEV.ARK, wooden ones included).
+            return !lOBody.Health.IsIndestructible;
         }
 
-        /// <summary>Hit points for a door. What a broken door does is UWDoor's (BurstOpen, since
-        /// 2026-10-12; UWDoorDamage before): it listens to the UWDamageable, and one that cannot be
-        /// harmed never reports a destruction.</summary>
-        private void fAttachDoorHealth(GameObject pOGameObject, UWObject pOObject)
+        /// <summary>
+        /// THE DOOR ITSELF (cleanup plan 2, phase D step W9, 2026-12-02): its body's view (fAttachHealth), then the core's
+        /// door - the object, the leaf's motion (a door's swing or the portcullis' lift), the body - kept by the session
+        /// world (UWDoorActors), and its views bound to it: UWDoor, by which rays and uses find it, and the leaf. What a
+        /// broken door does is the actor's (BurstOpen); one that cannot be harmed never reports a destruction.
+        /// </summary>
+        private void fBindDoor(GameObject pOGameObject, UWObject pOObject, UWDoorLeafView pOLeaf)
         {
             fAttachHealth(pOGameObject, pOObject);
+
+            UWDamageable lODamageable = pOGameObject.GetComponent<UWDamageable>();
+            PortcullisMover lOPortcullis = pOLeaf as PortcullisMover;
+            UWDoorMotion lOMotion = lOPortcullis != null ? UWDoorMotion.Portcullis(lOPortcullis.LiftHeight) : UWDoorMotion.Door();
+
+            UWDoorActor lOActor = new UWDoorActor(pOObject, lOMotion, lODamageable != null ? lODamageable.Body : null, UWDoorHost.Instance);
+
+            if (UWGameSession.Current != null)
+                UWGameSession.Current.World.Doors.Add(lOActor);
+
+            UWDoor lODoor = pOGameObject.GetComponent<UWDoor>();
+
+            if (lODoor != null)
+                lODoor.Bind(lOActor);
+
+            if (pOLeaf != null)
+                pOLeaf.Bind(lOActor);
         }
 
         /// <summary>
@@ -2803,36 +2794,65 @@ namespace UnderworldRevisited.Build
 
 
         /// <summary>
-        /// A CLOSED DOOR OR PORTCULLIS BLOCKS ITS WHOLE TILE for the player, not just the leaf
-        /// or the plane of the bars. Measured in the original (per user, 2026-09-19, level 1):
-        /// walking at the closed portcullis on 56/49 from the east, and at the closed door on
-        /// 55/46 likewise, the player stops with FINE POSITION 0 on the neighbouring tile - exactly
-        /// on the tile edge - although both sit at sub-tile 3, in the middle of their tile. The
-        /// reference agrees: a class 0x14 object with index below 8 is a collision by itself
-        /// (FindClosedDoorCollision). For the pole puzzle this is the whole point: from the edge
-        /// the button at 55/49 lies 13 by 3 eighths away, 178 squared, beyond the hand; with an
-        /// eight unit box at the bars the player got two eighths closer and pressed it without
-        /// the pole.
+        /// A CLOSED DOOR OR PORTCULLIS KEEPS THE PLAYER'S CENTRE FIVE EIGHTHS FROM ITS OWN SPOT
+        /// along the way through it, not just off the leaf or the plane of the bars. Measured in
+        /// the original (per user): on 2026-09-19 (level 1) walking at the closed portcullis on
+        /// 56/49 and the closed door on 55/46 from the east, both at sub-tile 3, the player stops
+        /// with FINE POSITION 0 on the neighbouring tile - five eighths past the door's eighth;
+        /// on 2026-12-02 walking at the closed door on 21/15 from the east, which sits at sub-tile
+        /// 0 on the tile's west edge, the player stops at FINE 160 OF THE DOOR'S OWN TILE - again
+        /// five eighths past the door's eighth. The second test showed that the whole-tile block
+        /// we had built from the first one held only for doors in the middle of their tile.
+        /// For the pole puzzle the stop is the whole point: from the edge the button at 55/49
+        /// lies 13 by 3 eighths away, 178 squared, beyond the hand; with an eight unit box at the
+        /// bars the player got two eighths closer and pressed it without the pole.
         ///
-        /// The box stands on the TILE CENTRE with the door's facing, not on the door, which sits
-        /// at its sub-tile spot and (as a leaf) swings. The mover switches it OFF while the door
-        /// is open - unlike the frame, which is only ignored for the player, because rays and
-        /// missiles must pass through an open doorway - and asks it whether the player stands
-        /// in the tile when the door tries to close (the bounce, see DoorMover.BounceAngle).
-        /// The player capsule still stops its centre one radius before the edge, about one and
-        /// a half eighths further out than the original's point.
+        /// The same box is the CLOSING TEST (the mover asks it, see DoorMover.BounceAngle): the
+        /// original's check_door asks can_place with the door's own COMOBJ circle at the door's
+        /// own spot (UnderworldExhumed uw1 obj/EFFECT.C:441, motion/COLLIDE.C:578), so in the
+        /// 2026-12-02 test the door shut with the player standing in the far part of its tile,
+        /// and the player walked out afterwards; ours bounced there while the box filled the tile.
+        ///
+        /// The box stands on the DOOR'S SPOT along the way through it and on the tile centre
+        /// across it (the door's facing), not on the leaf, which swings. Its half depth is the
+        /// measured reach less the player capsule's radius, so the capsule's centre stops where
+        /// the original's player does. The mover switches it OFF while the door is open - unlike
+        /// the frame, which is only ignored for the player, because rays and missiles must pass
+        /// through an open doorway.
         /// </summary>
         /// <summary>A door's COMOBJ radius in eighths - every door and the portcullis have 3.</summary>
         private const int DoorCollisionRadius = 3;
+
+        /// <summary>How far the player's centre stays from the start of a closed door's eighth along the way
+        /// through it, in eighths (measured in the original, see fAddClosedDoorBlocker).</summary>
+        private const int DoorPlayerReachEighths = 5;
+
+        /// <summary>The player capsule's radius in the scene (UW.unity), for a level built without a player.</summary>
+        private const float PlayerCapsuleRadiusFallback = 12f;
 
         private static void fAddClosedDoorBlocker(int xPos, int zPos, UWObject pOObject, float pfBottom, float pfHeight,
             float pfHalfWidth, Transform pOParent, IUsableDoor pIDoor)
         {
             GameObject lOBlock = new GameObject(string.Format("Door blocker ({0},{1})", xPos, zPos));
             lOBlock.transform.SetParent(pOParent, false);
-            lOBlock.transform.position = new Vector3(UWUnits.TileCentreToWorldAxis(xPos), 0f, UWUnits.TileCentreToWorldAxis(zPos));
+
+            // ON THE DOOR'S SPOT along the way through it (heading 0/4: north-south, 2/6: east-west).
+            float lfX = UWUnits.TileCentreToWorldAxis(xPos);
+            float lfZ = UWUnits.TileCentreToWorldAxis(zPos);
+            int liHeading = pOObject.Heading & 7;
+
+            if (liHeading == 0 || liHeading == 4)
+                lfZ = UWUnits.SubTileToWorldAxis(zPos, pOObject.YPos);
+            else if (liHeading == 2 || liHeading == 6)
+                lfX = UWUnits.SubTileToWorldAxis(xPos, pOObject.XPos);
+
+            lOBlock.transform.position = new Vector3(lfX, 0f, lfZ);
             lOBlock.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
             lOBlock.layer = IgnoreRaycastLayer;
+
+            // The measured reach counts from the start of the door's eighth; the door's spot lies SubTileOffset into it.
+            float lfReach = (DoorPlayerReachEighths * UWWorldScale.SubTileStep) - UWWorldScale.SubTileOffset;
+            float lfHalfDepth = Mathf.Max(lfReach - UWPlayerCollision.CapsuleRadius(PlayerCapsuleRadiusFallback), UWWorldScale.SubTileStep);
 
             // AS WIDE AND AS TALL AS THE ORIGINAL'S DOOR COLLISION for a missile: the door object is
             // a circle of radius 3 (24 units) and height 128, so a missile of radius 8 strikes it 32
@@ -2845,7 +2865,7 @@ namespace UnderworldRevisited.Build
 
             BoxCollider lOBox = lOBlock.AddComponent<BoxCollider>();
             lOBox.center = new Vector3(0f, (pfBottom + lfTop) * 0.5f, 0f);
-            lOBox.size = new Vector3(lfWidth, lfTop - pfBottom, UWWorldScale.TileSize);
+            lOBox.size = new Vector3(lfWidth, lfTop - pfBottom, lfHalfDepth * 2f);
 
             pIDoor.SetTileBlocker(lOBox);
 
@@ -3084,11 +3104,10 @@ namespace UnderworldRevisited.Build
             DoorMover lOMover = lODoor.AddComponent<DoorMover>();
             lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
             lOMover.DoorDirection = pOObject.DoorDirection;
-            lOMover.StartsOpen = UWObjectIds.IsOpenDoor(pOObject.ID);
 
             lODoor.AddComponent<UWDoor>();
 
-            fAttachDoorHealth(lODoor, pOObject);
+            fBindDoor(lODoor, pOObject, lOMover);
 
             fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
 
@@ -3354,7 +3373,6 @@ namespace UnderworldRevisited.Build
             lOPortcullis.AddComponent<MeshCollider>().sharedMesh = lOCollisionMesh;
 
             PortcullisMover lOMover = lOPortcullis.AddComponent<PortcullisMover>();
-            lOMover.StartsOpen = UWObjectIds.IsOpenDoor(pOObject.ID);
             lOMover.LiftHeight = lfLiftHeight;
 
             fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
@@ -3366,7 +3384,7 @@ namespace UnderworldRevisited.Build
             // original's damage_object as for every door: COMOBJ gives the portcullis (0x146) quality class 3 in both
             // games, so it takes nothing and is never smashed - the blow lands, the weapon wears (frp_check, 2 * (id & 7)
             // in 12, always for it) and the powers fire. Until then deliberately none, for want of an observation.
-            fAttachDoorHealth(lOPortcullis, pOObject);
+            fBindDoor(lOPortcullis, pOObject, lOMover);
 
             UWEntityInfo lOInfo = lOPortcullis.AddComponent<UWEntityInfo>();
             lOInfo.ObjectData = pOObject;
@@ -3631,11 +3649,10 @@ namespace UnderworldRevisited.Build
             DoorMover lOMover = lODoor.AddComponent<DoorMover>();
             lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
             lOMover.DoorDirection = pOObject.DoorDirection;
-            lOMover.StartsOpen = UWObjectIds.IsOpenDoor(pOObject.ID);
 
             lODoor.AddComponent<UWDoor>();
 
-            fAttachDoorHealth(lODoor, pOObject);
+            fBindDoor(lODoor, pOObject, lOMover);
 
             fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
 

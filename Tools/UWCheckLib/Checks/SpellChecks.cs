@@ -169,6 +169,20 @@ namespace UnderworldRevisited.Tools
             fExpectInt("wear: never below 0", liQuality, 0);
             fExpectBool("wear: class 1 halves 1 to nothing", UWObjectDamageRules.Wear(1, 1, 1, false, out _), false);
 
+            // A thing with a body keeps its wear in the quality (damage_object, 2026-12-02).
+            UWObject lOBarrel = new UWObject(0x15D) { Quality = 40 };
+
+            UWObjectDamageRules.KeepWear(lOBarrel, 33, 40);
+            fExpectInt("keep wear: the hit points into the quality", lOBarrel.Quality, 33);
+            UWObjectDamageRules.KeepWear(lOBarrel, 0, 40);
+            fExpectInt("keep wear: broken is 0", lOBarrel.Quality, 0);
+
+            UWObject lOWhole = new UWObject(0x15D);
+
+            UWObjectDamageRules.KeepWear(lOWhole, 1, 1);
+            fExpectInt("keep wear: quality 0 unworn stays 0 (its 1 hit point untouched)", lOWhole.Quality, 0);
+            UWObjectDamageRules.KeepWear(null, 5, 10);
+
             UWRandom.Use(new FixedRandomSource(false));
             fExpectBool("remains: fire and a zero roll raise smoke",
                 UWObjectDamageRules.DecideRemains(0x05, UWDamageTypes.Fire) == UWObjectDamageRules.Remains.DebrisWithSmoke, true);

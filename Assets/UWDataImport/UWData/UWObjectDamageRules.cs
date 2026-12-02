@@ -153,6 +153,20 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		/// <summary>
+		/// THE CONDITION OF A THING WITH A BODY IS ITS QUALITY (2026-12-02, found in cleanup plan 2 step W8, per user
+		/// "Fix on main first"): damage_object (UnderworldExhumed combat/DAMAGE.C) takes every blow off the quality of a
+		/// non-mobile object at once, a barrel's, a chest's or a bench's as a door's. Ours wrote the worn hit points back
+		/// for doors only (UWWorldCapture.CaptureDoor), so a barrel or chest hit but not broken was whole again after a
+		/// reload or a level change - the spawner makes the hit points from the quality. Written on every blow that
+		/// lands; a thing of quality 0 starts with 1 hit point and keeps its 0 while nothing wears it.
+		/// </summary>
+		public static void KeepWear(UWObject pOData, int piCurrentHealth, int piInitialHealth)
+		{
+			if (pOData != null && (pOData.Quality > 0 || piCurrentHealth != piInitialHealth))
+				pOData.Quality = (ushort)System.Math.Clamp(piCurrentHealth, 0, UWObjectIds.MaxQuality);
+		}
+
 		public static bool IsDebris(int piObjectId)
 		{
 			return piObjectId >= FirstDebrisObjectId && piObjectId < FirstDebrisObjectId + DebrisVariants;

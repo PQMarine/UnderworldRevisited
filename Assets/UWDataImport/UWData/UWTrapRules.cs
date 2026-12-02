@@ -123,7 +123,8 @@ namespace UWDataImport.UWData
 		/// within piTilesBack below and piTilesForward above this tile on both axes? The crowding
 		/// check of a creation trap - see fFireCreateObjectTrap. Through the world's creature search
 		/// since cleanup step 3.2 (2026-10-17; before, a scene search on the host), by the BODY's
-		/// tile as before; asked here instead of on the host since step 3.6.</summary>
+		/// tile - the record's since 2026-12-01 (UWWorld.RefOf), the gliding picture's until then; asked here instead of on
+		/// the host since step 3.6.</summary>
 		private static bool fIsSpawnedCreatureNear(IUWTrapHost pIHost, int piTileX, int piTileY, int piTilesBack,
 			int piTilesForward)
 		{
@@ -482,7 +483,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>Fires a move trigger (a_move trigger) - unlike use/look triggers it does
 		/// not hang on a clicked object but lies in the tile itself
-		/// and fires on entering (see UWMoveTrigger). For the rune of warding the host carries
+		/// and fires when a mover touches it in its step (IUWMotionWorld.TriggerMove). For the rune of warding the host carries
 		/// the creature that stepped on it (IUWTrapHost.Firing, UWTrapFiring.ByCreature).</summary>
 		public static bool TryFireMoveTrigger(UWObject pOTrigger, IUWTrapHost pIHost)
 		{
@@ -1300,6 +1301,9 @@ namespace UWDataImport.UWData
 				.Register(UWObjectMechanics.DoTrapArialAction, "Arial",
 					(pOTrap, pOTrigger, pOSwitch, pIHost) =>
 					{
+						// do_arial_talking: four steps of the door clock first, then the cutscene (UnderworldExhumed uw1
+						// event/WORLDEV.C:503-508; W9b).
+						pIHost.World.Doors.RunFrames(ArialDoorFrames);
 						pIHost.World.Presentation.PlayCutscene(ArialCutscene);
 						return true;
 					})
@@ -1548,6 +1552,9 @@ namespace UWDataImport.UWData
 
 		/// <summary>Cutscene 3, the freeing of Arial (ArialTalking_ovr107_1373).</summary>
 		private const int ArialCutscene = 3;
+
+		/// <summary>do_arial_talking runs the door clock this many steps before the cutscene.</summary>
+		public const int ArialDoorFrames = 4;
 
 		/// <summary>
 		/// a_do trap 41, the exploding book - the same routine as opening Bronus' book, see

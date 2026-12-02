@@ -37,7 +37,6 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place of the original | Engine-free files |
 |---|---|
 | `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
-| `MissileAttackHit` (seg022_14BF) | UWCreatureActor.cs, UWCritterCombat.cs, UWCritterRules.cs, UWMissileHitRules.cs |
 | `seg034_2F89_4E` | UWClassicLayout.cs, UWPlayerMotion.cs |
 | `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `seg017_1FDD_DBC` | UWExplorationRules.cs, UWLevel.cs |
@@ -69,6 +68,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs |
 | `RegisterEventHandler` (seg010_105) | UWClickRules.cs, UWEasyMovement.cs |
 | `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
+| `DamageObject_Debris` (seg023_D6) | UWMissileWorld.cs, UWObjectDamageRules.cs |
 | `seg034_2F89_406` | UWCritterClock.cs, UWCritterRules.cs |
 | `SurfaceFootsteps` (seg034_2F89_713) | UWSoundEffectId.cs, UWTvfxVoice.cs |
 | `MajorSpellClassB` (seg038_1645) | UWMiscSpellRules.cs, UWPlayerCritterRow.cs |
@@ -98,6 +98,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `ChooseMeleeAttackToMake` (seg007_1798_AFF) | UWCritterBrain.cs, UWCritterRules.cs |
 | `AttackGoalSearchForTarget` (seg007_E5D) | UWCritterBrain.cs, UWCritterRules.cs |
 | `QuakeTrap` (seg008_DE7) | UWObjectMechanics.cs, UWTrapRules.cs |
+| `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
 | `ObjectCullingTest` (seg027_2861_1A6) | UWLiquidCulling.cs, UWTileQueries.cs |
 | `SwimSkillCheck` (seg028_4AE) | UWPlayerData.cs, UWPlayerTerrainRules.cs |
 | `seg030_2B26` | UWImpactRules.cs, UWSoundEffectId.cs |
@@ -238,7 +239,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `ItemRepair` (ovr107_1754) | UWRepairRules.cs, Interaction.cs, UWPendingSpell.cs |
 | `ResetObjectIdentifcation` (ovr107_19BC) | UWLoreCheck.cs |
 | `Teleport` (ovr107_949) | UWTrapRules.cs |
-| `DamageTrap` (ovr107_CB2) | UWTrapRules.cs, UWMissiles.cs, UWTriggerSystem.cs |
+| `DamageTrap` (ovr107_CB2) | UWMissileWorld.cs, UWTrapRules.cs, UWTriggerSystem.cs |
 
 ### ovr109
 
@@ -426,7 +427,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `TriggerCreateObjectTrap` (ovr153_1517) | UWRespawnRules.cs, UWSleepRules.cs |
 | `RunTrap` (ovr153_24A) | UWTrapChainRemoval.cs, UWTrapRules.cs |
 | `Traps` (ovr153_296) | UWTrapRules.cs |
-| `Trigger` (ovr153_3B) | UWTrapChainRemoval.cs, UWTrapRules.cs, UWMotionHost.cs, EasyStepChecks.cs, LevelCommands.cs |
+| `Trigger` (ovr153_3B) | UWMobileWorld.cs, UWTrapChainRemoval.cs, UWTrapRules.cs, EasyStepChecks.cs, LevelCommands.cs |
 | `DeleteObjectTrap` (ovr153_ADC) | UWTrapRules.cs |
 | `TriggerNext` (ovr153_D03) | UWTrapRules.cs |
 | `ovr153_DC2` | IUWTrapVariant.cs, UWTrapChainRemoval.cs |
@@ -624,7 +625,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place | Files |
 |---|---|
 | `PlayerCombat` (seg022_11BA) | UWPlayerAttackInput.cs |
-| `MissileAttackHit` (seg022_14BF) | IUWMotionWorld.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWCritterRules.cs, UWMissileHitRules.cs, UWCritter.cs, UWMissiles.cs, UWRuleIndexScan.cs, MissileHitChecks.cs |
+| `MissileAttackHit` (seg022_14BF) | IUWMotionWorld.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWCritterRules.cs, UWMissileHitRules.cs, UWMissileWorld.cs, UWCritter.cs, UWRuleIndexScan.cs, MissileHitChecks.cs |
 | `NPCExecuteAttack` (seg022_15DE) | ICritterHost.cs, UWCreatureActor.cs, UWCritterBrain.cs, UWCritterCombat.cs, UWObjectClassProperties.cs |
 | `AwardKillEXP` (seg022_1725) | ICritterHost.cs, UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
 | `seg022_230E` | UWClickRules.cs |
@@ -634,7 +635,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg022_230E_A6B` | UWPlayerMelee.cs |
 | `CalcFlankingBonus` (seg022_230E_D48) | UWCritterRules.cs, UWPlayerMelee.cs, BrainCombatChecks.cs |
 | `seg022_230E_F16` | UWPlayerData.cs |
-| `SpawnImpactAnimo` (seg022_2D2) | UWSoundEffectId.cs, UWMissiles.cs |
+| `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
 | `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs, UWCreatureWorld.cs |
 | `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWCreatureWorld.cs, UWHitFeedback.cs, UWPlayerMelee.cs, UWRuleIndexScan.cs, PlayerChecks.cs |
 | `PickBodyHitPoint` (seg022_A) | UWArmourProtection.cs |
@@ -648,7 +649,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `DamageObject` (seg023_35A) | IUWMobileObjectHost.cs, UWEquipmentWear.cs, UWTargetSpellRules.cs |
 | `DamageObjectAndDoors` (seg023_3E7) | UWObjectDamageRules.cs |
-| `DamageObject_Debris` (seg023_D6) | UWObjectDamageRules.cs, UWMissiles.cs |
+| `DamageObject_Debris` (seg023_D6) | UWMissileWorld.cs, UWObjectDamageRules.cs, UWRuleIndexScan.cs |
 
 ### seg024
 
@@ -741,8 +742,8 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `PlacedObjectCollison` (seg029_104D) | UWLiquidCulling.cs, UWMobileObjectMotion.cs |
 | `seg029_29EE_100B` | UWMobileObjectMotion.cs |
-| `CollideObjects` (seg029_29EE_173) | IUWMotionWorld.cs, UWCommonObjectProperties.cs, UWCreatureMotion.cs, UWMotionCore.cs, UWMotionHost.cs |
-| `seg029_29EE_3` | IUWMotionWorld.cs, UWCreatureMotion.cs, UWMotionCore.cs, UWMissiles.cs, UWMotionHost.cs |
+| `CollideObjects` (seg029_29EE_173) | IUWMotionWorld.cs, UWCommonObjectProperties.cs, UWCreatureMotion.cs, UWMobileWorld.cs, UWMotionCore.cs |
+| `seg029_29EE_3` | IUWMotionWorld.cs, UWCreatureMotion.cs, UWMotionCore.cs, UWMotionHost.cs |
 | `InitMotionParams` (seg029_29EE_3CC) | UWCommonObjectProperties.cs, UWCreatureMotion.cs, UWCritterRules.cs, UWMobileObjectMotion.cs |
 | `ApplyProjectileMotion` (seg029_29EE_61A) | UWLiquidCulling.cs, UWMobileObjectMotion.cs |
 | `MakeMobile` (seg029_29EE_A1F) | UWMobileObjectMotion.cs |
@@ -835,7 +836,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `PrepareNewObjectProps` (seg035_3E) | UWCommonObjectProperties.cs, UWMissiles.cs |
+| `PrepareNewObjectProps` (seg035_3E) | UWCommonObjectProperties.cs |
 
 ### seg036
 
@@ -865,7 +866,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `MajorSpellClassD` (seg038_258) | UWItemSpellRules.cs |
 | `SpellTrapWandCast` (seg038_27) | ICritterHost.cs, UWCreatureActor.cs |
 | `ManaChange` (seg038_2B6) | UWPlayerVitals.cs, UWWornRegeneration.cs |
-| `QuakeSpell` (seg038_3307_1211) | UWMiscSpellRules.cs, UWMissiles.cs |
+| `QuakeSpell` (seg038_3307_1211) | UWMiscSpellRules.cs, UWMissileWorld.cs |
 | `DetectMonsterString` (seg038_3307_12FD) | UWMiscSpellRules.cs |
 | `DoorAndTrapSpells` (seg038_3307_1560) | UWStringIds.cs, UWPendingSpell.cs |
 | `DamageObjectsInTile` (seg038_3307_182A) | UWAreaSpellRules.cs, UWTileBlast.cs |

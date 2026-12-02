@@ -1708,13 +1708,13 @@ public class UWLevelLoader : MonoBehaviour
         if (UWGameRun.IsSecondGameWorld)
             fHideInvisibleObjects();
 
-        // The second game's stairs and teleports come with step 5 of its plan.
-        if (!UWGameRun.IsSecondGameWorld)
-            fSpawnTransitions(mOLevelRoot.transform);
+        // NO TRIGGER VOLUMES (cleanup plan 2, phase D W1, 2026-12-01): the player's motion meets a move trigger on the motion
+        // core (UWMotionHost.TriggerMove), as the creatures' does; the volumes UWMoveTrigger read went with it. Until then
+        // the first game still built one per move trigger, and the modern blow's ray took it for a wall.
 
         // After Armageddon every level is empty, even one never entered - see
         // ArmageddonActive. Clearing happens after the build instead of before: only then are the tile lists
-        // complete, and the transitions do not hang on objects.
+        // complete.
         if (ArmageddonActive)
             fWipeObjects();
 
@@ -1829,6 +1829,11 @@ public class UWLevelLoader : MonoBehaviour
 
     private void LateUpdate()
     {
+        // THE DOOR CLOCK (cleanup plan 2, phase D step W9b): the world's time steps the moving doors on the original's grid
+        // (UWDoorActors.Advance); a held clock (conversation, options, prompt, menu) passes none.
+        if (CurrentLevel != null && UWGameSession.Current != null)
+            UWGameSession.Current.World.Doors.Advance(Time.deltaTime);
+
         if (mbGeometryDirty)
             fRebuildChangedGeometry();
     }
@@ -1989,10 +1994,32 @@ public class UWLevelLoader : MonoBehaviour
 
         UWObjectSpawner lOSpawner = fGetRuntimeSpawner();
 
+        // THE CREATURES' GAME SIDE FIRST (cleanup plan 2, phase D step W4b): the core makes every creature's actor from the
+        // level data; the spawner attaches the views; the ones whose picture the build left out are dropped (decision D8).
+        UWLevelActors lOActors = UWGameSession.Current != null ? UWGameSession.Current.World.Actors : null;
+
+        if (lOActors != null && UWDataImporter != null)
+            lOActors.PrepareFrom(CurrentLevel, UWDataImporter.ObjectClassProperties, UWDataImporter.CommonObjectProperties,
+                UWDataImporter.GameData != null && UWDataImporter.GameData.Profile.Game == UWGame.Uw2 ? UWGame.Uw2 : UWGame.Uw1,
+                UWCritter.CreatureWorldOf(this), UWGameSession.Current);
+
+        // The things' bodies and the doors are made anew while they are placed (UWBodies, phase D step W8; UWDoorActors,
+        // W9).
+        if (UWGameSession.Current != null)
+        {
+            UWGameSession.Current.World.Bodies.Clear();
+            UWGameSession.Current.World.Doors.Clear();
+        }
+
         // The doors register their planes while they are spawned (UWOwnTile.ClearDoors).
         UWOwnTile.ClearDoors();
         lOSpawner.Spawn(CurrentLevel, lOObjectRoot.transform);
         UWOwnTile.ApplyDoors();
+
+        int liLeftOut = lOActors != null ? lOActors.DiscardPrepared() : 0;
+
+        if (liLeftOut > 0)
+            Debug.Log(liLeftOut + " creature(s) of level " + (miLevelIndex + 1) + " left out of the game: the build drew no picture for them");
 
         if (lOSpawner.UnresolvedCount > 0)
             Debug.LogWarning(lOSpawner.UnresolvedCount + " objects without texture on level " + (miLevelIndex + 1));
@@ -2483,10 +2510,8 @@ public class UWLevelLoader : MonoBehaviour
         if (!fSpawnObjectAt(pOObject, liX >> 3, liY >> 3, lOPosition, leArrival, false, true, liZ))
             return false;
 
-        // The next copy of the same press must see this one before its body comes alive (UWMotionHost).
-        if (UWMotionHost.Instance != null)
-            UWMotionHost.Instance.NoteJustPlaced(pOObject);
-
+        // The next copy of the same press sees this one: its view joined the core's actors as it was placed (ObjectPlaced),
+        // so the motion world's bodies hold it (UWMobileWorld; the bridge NoteJustPlaced went in phase D step W6).
         return true;
     }
 
@@ -3225,79 +3250,6 @@ public class UWLevelLoader : MonoBehaviour
     }
 
     /// <summary>
-    /// Creates trigger volumes for the move triggers, level transitions included (see the
-    /// comment in the loop). The GameObject node is still called "Transitions".
-    ///
-    /// The teleport trap itself always lies on a solid tile, on which the player
-    /// cannot stand at all. It becomes reachable via a trigger object that sits in a
-    /// walkable neighbouring tile and points to the trap via its special link.
-    /// So the volume belongs on the trigger's tile, not on the trap's.
-    ///
-    /// Iteration runs over the tiles and not over the master list: that also contains
-    /// free list slots with random values, which would otherwise pass as transitions.
-    /// </summary>
-    private void fSpawnTransitions(Transform pOParent)
-    {
-        GameObject lORoot = new GameObject("Transitions");
-        lORoot.transform.SetParent(pOParent, false);
-
-        UWLevel lOLevel = CurrentLevel;
-        System.Collections.Generic.List<UWObject> lOMaster = lOLevel.Masterlist;
-        int liCount = 0;
-
-        for (int z = 0; z < UWWorldScale.TilesPerAxis; z++)
-        {
-            for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
-            {
-                UWTile lOTile = lOLevel.GetTile(x, z);
-
-                for (int i = 0; i < lOTile.ObjectsInTile.Count; i++)
-                {
-                    UWObject lOTrigger = lOTile.ObjectsInTile[i];
-
-                    if (lOTrigger == null)
-                        continue;
-
-                    // CREATE TRAPS get NOTHING here. Until 2026-09-06 there was a
-                    // tile volume here that fired on entering - that does not exist in the original.
-                    // Whoever has a trigger is addressed through it; the
-                    // rest are refilled by the respawn on the player tick (UWTriggerSystem.RespawnCreatures).
-                    // ONLY MOVE TRIGGERS get a volume. The filter used to let every trigger
-                    // id through (0x1A0 to 0x1BF, so pick-up, use and look triggers too),
-                    // which built volumes that UWTriggerSystem.TryFireMoveTrigger rejects
-                    // anyway and inflated the count in the log below.
-                    if (lOTrigger.ID != UWObjectMechanics.MoveTriggerId)
-                        continue;
-
-                    // The special link lies in the Quantity field and refers as an index into
-                    // the master list.
-                    int liLink = lOTrigger.Quantity;
-
-                    if (liLink <= 0 || liLink >= lOMaster.Count)
-                        continue;
-
-                    UWObject lOTrap = lOMaster[liLink];
-
-                    if (lOTrap == null)
-                        continue;
-
-                    // ALL move triggers alike, level transitions included: the
-                    // teleport trap hangs on a perfectly normal a_move trigger and therefore runs
-                    // through the same trap chain as everything else (see
-                    // UWTriggerSystem). Until 2026-09-06 it got its own
-                    // zone instead (UWLevelTransition), built on the assumption that no
-                    // trigger addresses it - but counted up, ALL 62 teleport traps
-                    // that lie in a tile have a trigger pointing to them.
-                    fCreateMoveTrigger(lORoot.transform, x, z, lOTile, lOTrigger);
-                    liCount++;
-                }
-            }
-        }
-
-        Debug.Log(liCount + " transitions on level " + (miLevelIndex + 1));
-    }
-
-    /// <summary>
     /// Places a WARD RUNE in a tile - the Rune of Warding spell (see UWSummonSpellRules): the
     /// original's cast_trap_spell, a move trigger and an a_ward trap in the tile's list
     /// (UWTrapRules.CastTrapSpell). Any tile, a wall included. False when the level had no slot.
@@ -3313,77 +3265,6 @@ public class UWLevelLoader : MonoBehaviour
 
         return UWTrapRules.CastTrapSpell(WorldEdit, UWDataImporter != null ? UWDataImporter.CommonObjectProperties : null,
             piTileX, piTileZ, UWObjectMechanics.WardTrapId);
-    }
-
-    /// <summary>Trigger volume for a move trigger, level transitions included (see
-    /// fSpawnTransitions). The volume sits around the trigger's sub-tile point, not over the
-    /// whole tile - see fCreateTriggerVolume.</summary>
-    private void fCreateMoveTrigger(Transform pOParent, int xPos, int zPos, UWTile pOTile, UWObject pOTriggerData)
-    {
-        GameObject lOObject = fCreateTriggerVolume(pOParent, xPos, zPos, pOTile, pOTriggerData,
-            string.Format("Move trigger ({0},{1})", xPos, zPos));
-
-        lOObject.AddComponent<UWMoveTrigger>().Initialise(this, pOTriggerData,
-            fGetTriggerReach(pOTriggerData.ID), TileQueries.TriggerReachCells(pOTriggerData.ID));
-    }
-
-
-    /// <summary>
-    /// The volume of a move trigger.
-    ///
-    /// A trigger is a POINT in its tile, not an area. It sits at its
-    /// sub-tile position (XPos/YPos, zero to seven each) and carries in comobj.dat a
-    /// RADIUS in eighth-tiles - for the a_move trigger that is two, i.e. 16 world units.
-    /// The original fires when the player COLLIDES with it, not when he enters the
-    /// tile (motion_collisions calls RunTrigger from within the collision, and
-    /// only for triggers - traps carry radius zero and cannot be bumped into at all).
-    ///
-    /// Until 2026-09-06 the zone covered the whole tile. That this is too coarse can be seen
-    /// at the level transitions: there the trigger sits visibly offset towards the stairs
-    /// (e.g. on level 1 at 27/20 at XPos 5, while the stairs lie to the east).
-    /// Exactly that is where the earlier workaround came from of shrinking the transition zone to a narrow
-    /// strip on the wall side - the sub-tile position gives the same,
-    /// only from the data instead of guessed from the neighbour direction.
-    ///
-    /// THE PLAYER COUNTS WITH HIS OWN RADIUS. The original checks two boxes for
-    /// overlap, separately per axis - so contact happens at a distance less than or
-    /// equal to (trigger radius + player radius). The player is object 63 and also carries
-    /// radius two in comobj.dat (checked at object slot 1 of all nine levels, in the
-    /// shipped data as well as in the save game).
-    ///
-    /// Two plus two eighth-tiles are 32 units per side, so the zone is exactly
-    /// ONE TILE wide - around the trigger point, not around the tile centre. So one cannot
-    /// cross the tile without touching the trigger, and where it sits towards the edge
-    /// the zone reaches one eighth-tile into the neighbouring tile.
-    ///
-    /// The box only serves as a pre-filter - Unity adds the extent of the player body
-    /// on top. The exact test is done by UWMoveTrigger itself, with the same calculation as
-    /// the original.
-    ///
-    /// VERTICALLY it stays the full tile height - the trigger should not fail because
-    /// the player stands a little higher or lower.
-    /// </summary>
-    private GameObject fCreateTriggerVolume(Transform pOParent, int xPos, int zPos, UWTile pOTile, UWObject pOTriggerData, string psName)
-    {
-        GameObject lOObject = new GameObject(psName);
-        lOObject.transform.SetParent(pOParent, false);
-
-        // The height here does NOT come from the trigger's zpos, but from the tile floor -
-        // the volume should catch the player even when he stands a little higher.
-        Vector3 lOAt = UWViewpoint.SubTileToWorld(xPos, zPos, pOTriggerData);
-
-        lOObject.transform.localPosition = new Vector3(
-            lOAt.x,
-            pOTile.FloorHeight + UWWorldScale.TileHalfSize,
-            lOAt.z);
-
-        float lfReach = fGetTriggerReach(pOTriggerData.ID);
-
-        BoxCollider lOCollider = lOObject.AddComponent<BoxCollider>();
-        lOCollider.isTrigger = true;
-        lOCollider.size = new Vector3(lfReach * 2f, UWWorldScale.TileSize, lfReach * 2f);
-
-        return lOObject;
     }
 
     /// <summary>The player is an object himself - number 63, checked at object slot 1

@@ -122,19 +122,12 @@ public sealed class UWCreatureWorld : ICreatureWorld
 
     // ------------------------------------------------- The other creatures
 
-    /// <summary>The creature component on the object's entity or above it - the lookup UWCritter
+    /// <summary>The actor in the world whose object this is: the core's creature list (UWLevelActors.ActorOf, cleanup plan
+    /// 2 phase D step W3). Until then the creature component on the object's entity or above it - the lookup UWCritter
     /// made for a snapshot (fCritterOf) until cleanup step 4.11.</summary>
     public UWCreatureActor ActorOf(UWObject pOObject)
     {
-        UWLevelLoader lOLoader = fLoader;
-        UWEntityInfo lOEntity;
-
-        if (lOLoader == null || !lOLoader.TryGetEntity(pOObject, out lOEntity) || lOEntity == null)
-            return null;
-
-        UWCritter lOCritter = lOEntity.GetComponentInParent<UWCritter>();
-
-        return lOCritter != null ? lOCritter.Actor : null;
+        return UWGameSession.Current != null ? UWGameSession.Current.World.Actors.ActorOf(pOObject) : null;
     }
 
     // ------------------------------------------------- The player

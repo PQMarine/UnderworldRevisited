@@ -118,6 +118,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWConversations.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCountInput.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCreatureActor.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWCreatureMaking.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCreatureMotion.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCreaturePass.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCreatureSearch.cs" />
@@ -149,6 +150,8 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDebugReport.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDebugSnapshot.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDjinnRulesUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorActor.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorMotion.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEasyMovement.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEnchantSpellRulesUw2.cs" />
@@ -167,6 +170,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFlaskGauge.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFlasks.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFlicker.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWFlight.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFont.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFontGlyphBuilder.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWFonts.cs" />
@@ -192,6 +196,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHallucinationState.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeadBobRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeadings.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWBody.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHealth.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeightMap.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHelpTabId.cs" />
@@ -225,6 +230,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelChangeRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelExit.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelHacksUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelActors.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelIds.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelWriter.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLightLevels.cs" />
@@ -247,9 +253,11 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMiscDataFiles.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMiscSpellRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMissileHitRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWMissileWorld.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMobileObjectMotion.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMobileRecord.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMobileRecordCodec.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWMobileWorld.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModCatalog.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModDelta.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModFolderArgument.cs" />

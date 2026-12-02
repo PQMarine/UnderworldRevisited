@@ -67,6 +67,9 @@ namespace UWDataImport.UWData
 		/// <summary>The chance in ten that an open door shuts in the night (DoClosingDoors).</summary>
 		internal const int DoorClosesInTen = 3;
 
+		/// <summary>DoClosingDoors runs the moving doors this many steps of the door clock at once.</summary>
+		public const int NightDoorFrames = 8;
+
 		/// <summary>The night's Obj_GarbageCollect(1, 0x14): range 1, twenty objects at most.</summary>
 		public const int NightCullRange = 1;
 
@@ -626,6 +629,8 @@ namespace UWDataImport.UWData
 		{
 			UWLevel lOLevel = pOWorld.Level;
 
+			pOWorld.Doors.Quiet = pOWorld.Session != null && pOWorld.Session.Game.Game == UWGame.Uw2;
+
 			// Walked over a copy: a door closing from here raises its state into the data, and
 			// the registry must not change under the loop.
 			foreach (IUWDoor lODoor in new List<IUWDoor>(pOWorld.Doors.All))
@@ -646,6 +651,12 @@ namespace UWDataImport.UWData
 
 				lODoor.Close();
 			}
+
+			// The moving doors run to the end (DoClosingDoors with is_player clear: update_animobj(1) eight times) - a door
+			// just closed is shut by the morning (W9b, the doors on the original's clock). The second game does it all
+			// without a sound (quick_time, uw2 event/TRIGGER.C:1054-1077).
+			pOWorld.Doors.RunFrames(NightDoorFrames);
+			pOWorld.Doors.Quiet = false;
 		}
 
 		/// <summary>The carried lights burn for this many player ticks at once, with counter 0

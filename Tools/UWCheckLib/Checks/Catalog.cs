@@ -31,6 +31,12 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("TemplateRepair", pOContext => fCheckTemplateRepair(pOContext), false, "save");
             lOCatalog.Add("CorePins", pOContext => fCheckCorePins(pOContext), false, "meta", "pin");
             lOCatalog.Add("GoldenTrace", pOContext => fCheckGoldenTrace(pOContext), false, "motion", "pin");
+            lOCatalog.Add("GoldenFlights", pOContext => fCheckGoldenFlights(pOContext), false, "motion", "pin");
+            lOCatalog.Add("CreatureMaking", pOContext => fCheckCreatureMaking(pOContext), false, "creature", "pin").MutatesData = true;
+            lOCatalog.Add("MobileWorld", pOContext => fCheckMobileWorld(pOContext), false, "motion", "pin").MutatesData = true;
+            lOCatalog.Add("MissileWorld", pOContext => fCheckMissileWorld(pOContext), false, "motion", "pin").MutatesData = true;
+            lOCatalog.Add("Bodies", pOContext => fCheckBodies(pOContext), false, "combat", "pin").MutatesData = true;
+            lOCatalog.Add("Doors", pOContext => fCheckDoors(pOContext), false, "trap", "pin").MutatesData = true;
             lOCatalog.Add("Strings", pOContext => fCheckStrings(pOContext.Data), true, "env");
             lOCatalog.Add("Textures", pOContext => fCheckTextures(pOContext.Data), true, "env");
             lOCatalog.Add("Models", pOContext => fCheckModels(pOContext.DataPath), true, "env");

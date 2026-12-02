@@ -67,7 +67,9 @@ namespace UWDataImport.UWData
 
 		private readonly ICreatureWorld mIWorld;
 
-		private readonly ICreatureView mIView;
+		/// <summary>Its picture - attached after the actor is made (AttachView, cleanup plan 2 phase D step W4), null until
+		/// then.</summary>
+		private ICreatureView mIView;
 
 		/// <summary>The session's services its brain draws on, the rule set among them (cleanup
 		/// phase 10 wave 4, 2026-10-26: UWGameSession.Current until then).</summary>
@@ -76,6 +78,8 @@ namespace UWDataImport.UWData
 		/// <summary>The hit points' rules of its body (the UWDamageable's UWHealth), reading and
 		/// writing the record's byte 8 (KeepHitPointsIn).</summary>
 		private readonly UWHealth mOHealth;
+
+		private readonly UWBody mOBody;
 
 		private readonly UWObjectClassProperties.Critter mOStats;
 
@@ -127,7 +131,8 @@ namespace UWDataImport.UWData
 		/// <param name="pOStats">Its table row.</param>
 		/// <param name="pbHasStats">Whether the row is there.</param>
 		/// <param name="pIWorld">The level's creature world; null without a level.</param>
-		/// <param name="pIView">Its picture.</param>
+		/// <param name="pIView">Its picture; null when the view comes later (AttachView - the actor made first by
+		/// UWCreatureMaking, phase D step W4).</param>
 		/// <param name="pOHealth">Its body's hit points (they read the record from now on); null for
 		/// none.</param>
 		/// <param name="pIServices">The session's random source, clock, alarm, path slots and rule set
@@ -150,6 +155,7 @@ namespace UWDataImport.UWData
 			// A creature without data still gets a record over a scratch UWNpc so the brain can
 			// run; nothing of it is saved.
 			mONpc = pONpc ?? new UWNpc((ushort)(pbHasStats ? UWObjectClassProperties.CritterFirstId : 0));
+			HasOwnData = pONpc != null;
 			mORecord = new UWCritterRecord(mONpc);
 
 			// clear_paths with every level build (init_level_creature_stuff): no creature holds a
@@ -195,6 +201,16 @@ namespace UWDataImport.UWData
 			if (mOHealth != null)
 				mOHealth.KeepHitPointsIn(mORecord);
 
+			// THE BODY IS THE ACTOR'S (cleanup plan 2, phase D step W8, 2026-12-02): the blow reaches its mind through
+			// TakeBlow (DamageNPC) and lands while the death machine lets it (TakesBlows, cleanup step 4.12c) - UWCritter
+			// wired both on its UWDamageable until then, which now shows this body.
+			if (mOHealth != null)
+			{
+				mOBody = new UWBody(mOHealth);
+				mOBody.CreatureTakesBlow = TakeBlow;
+				mOBody.TakesBlowsRule = () => TakesBlows;
+			}
+
 			// The machine starts where the record stands: one saved while dying goes on dying - the
 			// body committed at once, without experience, a sound or a second death (B11), and the
 			// brain counts on from the saved frame to the removal. UWCritter.Initialise committed it
@@ -219,11 +235,36 @@ namespace UWDataImport.UWData
 		/// <summary>Its object data (a scratch one for a creature without data).</summary>
 		public UWNpc Npc => mONpc;
 
+		/// <summary>Its data is its own (the level's object), not the scratch record of a creature without any.</summary>
+		public bool HasOwnData { get; }
+
+		/// <summary>
+		/// THE CREATURE AS THE SEARCH SEES IT (cleanup plan 2, phase D step W3, 2026-12-01): its object, record, the record's
+		/// tile, whether it is dead and its index - what UWWorld.RefOf builds from the view, without the view. A creature
+		/// without data of its own asks its view (the tile of its picture).
+		/// </summary>
+		public UWCreatureRef SearchRef => HasOwnData
+			? new UWCreatureRef(mONpc, mORecord, new UWTilePos(mORecord.TileX, mORecord.TileY), IsDead, miIndex)
+			: mIView.Ref;
+
 		/// <summary>The brain, for tools that want to look at the record (F1 overlay).</summary>
 		public UWCritterBrain Brain => mOBrain;
 
-		/// <summary>Its picture - the world's melee search and launch start from the body.</summary>
+		/// <summary>Its picture - the world's melee search and launch start from the body. Null until attached.</summary>
 		public ICreatureView View => mIView;
+
+		/// <summary>Its body's hit points (the record is their store); null for a creature made without.</summary>
+		public UWHealth Health => mOHealth;
+
+		/// <summary>Its body - what a blow lands on (phase D step W8); null for a creature made without hit points.</summary>
+		public UWBody Body => mOBody;
+
+		/// <summary>The picture comes to the actor made before it (UWCreatureMaking, cleanup plan 2 phase D step W4) - once.</summary>
+		public void AttachView(ICreatureView pIView)
+		{
+			if (mIView == null)
+				mIView = pIView;
+		}
 
 		public UWObjectClassProperties.Critter Stats => mOStats;
 
@@ -1642,7 +1683,12 @@ namespace UWDataImport.UWData
 			if (psWhy != null)
 				fTrace("death committed {0}", psWhy);
 
-			mIView.MarkDestroyed();
+			// Before its view is attached (a creature saved while dying, made by UWCreatureMaking) the body is the actor's own:
+			// marked destroyed as the view's UWDamageable would do it (no one listens to a creature body's Destroyed).
+			if (mIView != null)
+				mIView.MarkDestroyed();
+			else if (mOHealth != null && !mOHealth.IsDestroyed)
+				mOHealth.MarkDestroyed();
 		}
 
 		/// <summary>The brain's GoalChanged (ICritterHost.OnGoalChanged until cleanup step 4.13).</summary>
@@ -2029,6 +2075,33 @@ namespace UWDataImport.UWData
 			return lOWorld != null ? lOWorld.Data : null;
 		}
 
+		/// <summary>
+		/// WHERE THE REMAINS GO (cleanup plan 2, phase D step W8, 2026-12-02): the tile of a creature dying on pOTile - its
+		/// record's (UWCritterRemains took the body's Unity position until then, the same tile, the record being the
+		/// position since stage 2 of the motion rework) - when it is open, else the first open one of the two rings around
+		/// it (row by row), else that one after all - UWCritterRemains' search until W8.
+		/// </summary>
+		public static UWTilePos RemainsTile(UWLevel pOLevel, UWTilePos pOTile)
+		{
+			if (fIsOpenTile(pOLevel, pOTile.X, pOTile.Y))
+				return pOTile;
+
+			for (int liRing = 1; liRing <= 2; liRing++)
+				for (int liDy = -liRing; liDy <= liRing; liDy++)
+					for (int liDx = -liRing; liDx <= liRing; liDx++)
+						if (fIsOpenTile(pOLevel, pOTile.X + liDx, pOTile.Y + liDy))
+							return new UWTilePos(pOTile.X + liDx, pOTile.Y + liDy);
+
+			return pOTile;
+		}
+
+		private static bool fIsOpenTile(UWLevel pOLevel, int piTileX, int piTileY)
+		{
+			UWTile lOTile = pOLevel != null ? pOLevel.GetTile(piTileX, piTileY) : null;
+
+			return lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid;
+		}
+
 		private UWLevel fLevel()
 		{
 			IUWWorld lOWorld = World;
@@ -2079,7 +2152,8 @@ namespace UWDataImport.UWData
 
 		private void fTrace(string psFormat, params object[] pOArguments)
 		{
-			mIView.Trace(psFormat, pOArguments);
+			if (mIView != null)
+				mIView.Trace(psFormat, pOArguments);
 		}
 
 		private void fEvent(string psFormat, params object[] pOArguments)
