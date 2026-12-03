@@ -55,7 +55,7 @@ namespace UWDataImport.UWData
 				mOData != null ? mOData.ObjectClassProperties : null, mIHost != null ? mIHost.World : null);
 
 			if (mIHost != null && mIHost.World != null)
-				mIHost.World.RedrawObject(mONpc);
+				UWWorldObjects.Redraw(mIHost.World, mONpc);
 		}
 
 		private UWPlayerFile fFileUw2 => mOGame != null ? mOGame.PlayerFileUw2 : null;

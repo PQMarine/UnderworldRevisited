@@ -219,9 +219,22 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static UWTilePos MoveAlong(UWTilePos pOFrom, int piHeading, int piDistance)
 		{
+			int liX = pOFrom.X;
+			int liY = pOFrom.Y;
+
+			MoveAlong(ref liX, ref liY, piHeading, piDistance);
+
+			return new UWTilePos(liX, liY);
+		}
+
+		/// <summary>The same step on a coordinate pair of any unit - find_wall_coll walks in sixteenths of an eighth
+		/// (UWPlayerAttack.FindWallCollision).</summary>
+		public static void MoveAlong(ref int piX, ref int piY, int piHeading, int piDistance)
+		{
 			UWMotionTables.SinCosCoarse(((MoveAlongQuarterTurn - piHeading) & 0xFF) << 8, out int liSin, out int liCos);
 
-			return new UWTilePos(pOFrom.X + fMoveAlongStep(liCos, piDistance), pOFrom.Y + fMoveAlongStep(liSin, piDistance));
+			piX += fMoveAlongStep(liCos, piDistance);
+			piY += fMoveAlongStep(liSin, piDistance);
 		}
 
 		/// <summary>move_along's 0x140: the compass heading turned into the sine table's angle.</summary>
@@ -300,14 +313,14 @@ namespace UWDataImport.UWData
 			UWAreaWalk.Square(UWSpellCasting.LevelOf(pIHost), GetCentreTile(pIHost), TileRadius, TargetSpellMaxEffects,
 				UWCritterBrain.PlayerIndex, UWAreaWalk.Critters, (pOTile, pOTarget) =>
 				{
-					UWTargetSpellRules.Result leResult = pIHost.World.CastTargetSpellOnCreature(pOTarget, piMinorClass);
+					UWTargetSpellRules.Result leResult = pIHost.World.CastTargetSpellOnCreature(UWWorldCreatures.IndexOf(pIHost.World, pOTarget), piMinorClass);
 
 					if (leResult == UWTargetSpellRules.Result.Missed)
 						return false;
 
 					// The picture only where the spell took (UWTargetSpellRules.Result).
 					if (leResult == UWTargetSpellRules.Result.Shown)
-						pIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectObjectId, EffectSeconds);
+						UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, SpellEffectObjectId, EffectSeconds);
 
 					return true;
 				});
@@ -532,14 +545,14 @@ namespace UWDataImport.UWData
 			if (pOCreature == null)
 				return false;
 
-			UWTargetSpellRules.Result leResult = pIHost.World.ConfuseCreature(pOCreature);
+			UWTargetSpellRules.Result leResult = pIHost.World.ConfuseCreature(UWWorldCreatures.IndexOf(pIHost.World, pOCreature));
 
 			if (leResult == UWTargetSpellRules.Result.Missed)
 				return false;
 
 			// A resisted Confusion still counts (sp_confusion returns 1), without the picture.
 			if (leResult == UWTargetSpellRules.Result.Shown)
-				pIHost.World.ShowEffectAtCreature(pOCreature, SpellEffectObjectId, EffectSeconds);
+				UWWorldObjects.ShowEffectAt(pIHost.World, pOCreature, SpellEffectObjectId, EffectSeconds);
 
 			return true;
 		}

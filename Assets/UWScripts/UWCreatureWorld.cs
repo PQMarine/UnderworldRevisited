@@ -16,27 +16,6 @@ public sealed class UWCreatureWorld : ICreatureWorld
 {
     // ------------------------------------------------- Constants (from UWCritter)
 
-    /// <summary>Layer of the sprites - the same number as in UWObjectSpawner.SpriteLayer. It is
-    /// left out when searching for the floor and for a line of sight.</summary>
-    private const int SpriteLayer = 8;
-
-    /// <summary>
-    /// What the blow probe of fScanForDefender may meet: EVERY layer. Until 2026-09-27 the
-    /// sprite layer was left out, so that items lying about would not catch a blow - but the
-    /// creatures' bodies are on that layer too (UWObjectSpawner gives every object's collider
-    /// the sprite layer), so a creature's blow could never find another creature: "nothing in
-    /// reach" with the reaper right in front of a summoned feral troll, and the reaper never
-    /// turned on it (per user). The probe now filters instead: on the sprite layer only a
-    /// living creature counts, as defender and as obstacle alike.
-    /// </summary>
-    private const int SweepLayerMask = Physics.AllLayers;
-
-    /// <summary>How far in front of the surface a blow's impact sits, in world units.</summary>
-    private const float BlowEffectSetback = 4f;
-
-    /// <summary>COMOBJ radius of every door, open or closed, portcullis included (0x140-0x14F).</summary>
-    private const int DoorRadiusEighths = 3;
-
     /// <summary>An open door object stands this much above its floor, in zpos (UWWorldCapture,
     /// the original's data).</summary>
     private const int OpenDoorRaiseZ = 24;
@@ -272,288 +251,70 @@ public sealed class UWCreatureWorld : ICreatureWorld
     }
 
     /// <summary>
-    /// The defender of a creature's blow (the front of UWCritter.OnBlow until cleanup step 4.11):
-    /// the capsule probe (fScanForDefender), then a door nearer than what it met, then the player,
-    /// a creature, an object with hit points, or the world.
+    /// The defender of a creature's blow (the front of UWCritter.OnBlow until cleanup step 4.11): resolve_attack on the core
+    /// (UWMobileWorld.FindCreatureBlowTarget) - the probe of critter_attack's weapon size 2 at the third of the body the
+    /// ninth picks, five eighths along the full facing, the nearest body in its height from the level data's boxes: the
+    /// player, a creature, or a lying object. A DOOR is such an object, its box radius 3 around its position, open or
+    /// closed (per user, 2026-09-29, SAVE3 of the original: a goblin in the frame of an open door strikes the door, not the
+    /// player behind it). With no object in the probe the wall walk and its spark (find_wall_coll). Phase D2 W10c, a fix on
+    /// main 2026-12-02 per user (D1, the original's rule): until then a PhysX capsule over the whole body, a door test in
+    /// the plane beside it and a ray's point on the drawn walls.
     /// </summary>
-    public UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker)
+    public UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker, int piNinth)
     {
         UWCritter lOAttacker = pOAttacker != null ? pOAttacker.View as UWCritter : null;
+        UWLevelLoader lOLoader = fLoader;
+        UWMotionHost lOHost = lOLoader != null ? UWMotionHost.Ensure(lOLoader) : null;
 
-        if (lOAttacker == null)
+        if (lOAttacker == null || lOHost == null)
             return UWMeleeContact.Nothing;
 
-        Vector3 lOBody = lOAttacker.BodyPosition;
-
-        RaycastHit lOHit;
-        UWCritter lODefender;
-        bool lbPlayer;
-
-        bool lbFound = fScanForDefender(lOAttacker, pOAttacker, out lOHit, out lODefender, out lbPlayer);
-
-        // A DOOR NEARER THAN THAT IS THE DEFENDER (per user, 2026-09-29, SAVE3 of the original: a
-        // goblin standing in the frame of an OPEN door strikes the door, not the player behind
-        // it). The door is an object of COMOBJ radius 3 in its tile, open or closed; the open
-        // door's colliders sit raised above the head (see UWObjectSpawner, OpenDoorRaise), so
-        // the physics probe never sees it - the door is tested in the plane.
-        float lfDefenderDistance = float.MaxValue;
-
-        if (lbFound)
-        {
-            Transform lOPlayer = fPlayerTransform;
-            Vector3 lODefenderAt = lbPlayer && lOPlayer != null ? lOPlayer.position
-                : (lODefender != null ? lODefender.BodyPosition : lOHit.point);
-
-            lfDefenderDistance = fFlatDistance(lOBody, lODefenderAt);
-        }
-
-        if (fTryDoorInReach(pOAttacker, lOBody, lfDefenderDistance, out UWDoor lODoor))
-            return fObjectContact(lODoor.Damageable, lODoor.Centre);
-
-        if (!lbFound)
-            return UWMeleeContact.Nothing;
+        lOHost.Mobile.FindCreatureBlowTarget(pOAttacker, piNinth, out UWObject lOObject, out UWCreatureActor lODefender,
+            out bool lbPlayer, out bool lbWall, out int liSparkX8, out int liSparkY8, out int liSparkZ);
 
         if (lbPlayer)
             return UWMeleeContact.Player();
 
         if (lODefender != null)
-            return UWMeleeContact.OfCreature(lODefender.Actor);
+            return UWMeleeContact.OfCreature(lODefender);
+
+        if (lbWall)
+            return UWMeleeContact.OfWorld(string.Format("the wall at eighths {0}/{1}", liSparkX8, liSparkY8),
+                new Vector3(UWUnits.EighthsToWorldAxis(liSparkX8), UWUnits.ZPosToWorld(liSparkZ), UWUnits.EighthsToWorldAxis(liSparkY8)));
+
+        if (lOObject == null)
+            return UWMeleeContact.Nothing;
 
         // AN OBJECT IN THE WAY IS THE DEFENDER (per user, 2026-09-29: a goblin striking at the
         // player through an open door knocked the door from quality 40 to 33 in the original,
-        // ours never touched it). The nearest collision is the defender whatever it is;
-        // CalculateAttackResults_seg022_230E_6B9 rolls no check against an object that is not a
-        // creature, and AttackerAppliesFinalDamage_seg022_8A5 subtracts armour only for
-        // creatures - the rolled damage, charge and flank go into DamageObject with type 4.
-        UWDamageable lOObject = lOHit.collider != null ? lOHit.collider.GetComponentInParent<UWDamageable>() : null;
+        // ours never touched it). CalculateAttackResults_seg022_230E_6B9 rolls no check against an
+        // object that is not a creature, and AttackerAppliesFinalDamage_seg022_8A5 subtracts armour
+        // only for creatures - the rolled damage, charge and flank go into DamageObject with type 4.
+        // One without hit points shows the impact on it and the miss, as the world does.
+        UWDamageable lOBody = fObjectBody(lOLoader, lOObject, lOAttacker.BodyPosition, out Vector3 lOAt);
 
-        // A frame post or a lintel belongs to its door (UWEntityInfo.PartOf, as for missiles).
-        UWEntityInfo lOHitInfo = lOHit.collider != null ? lOHit.collider.GetComponentInParent<UWEntityInfo>() : null;
+        if (lOBody != null && lOBody.TakesBlows && lOBody.GetComponentInParent<UWCritter>() == null)
+            return fObjectContact(lOBody, lOAt);
 
-        if (lOObject == null && lOHitInfo != null && lOHitInfo.PartOf != null)
-            lOObject = lOHitInfo.PartOf.GetComponent<UWDamageable>();
-
-        if (lOObject != null && lOObject.TakesBlows && lOObject.GetComponentInParent<UWCritter>() == null)
-            return fObjectContact(lOObject, lOHit.point);
-
-        return UWMeleeContact.OfWorld(lOHit.point.ToString(), lOHit);
+        return UWMeleeContact.OfWorld(string.Format("object 0x{0:X3} at {1}/{2}", lOObject.ID, lOObject.TileX, lOObject.TileY), lOAt);
     }
 
-    /// <summary>
-    /// The nearest door the blow's probe meets in the plane: the probe of radius 3 eighths
-    /// moved 5 eighths along the facing from the creature's centre (CheckForAttackHit_seg022_466)
-    /// against the door object of radius 3 at its centre, on the creature's floor. Nearer than
-    /// pfLimit (the distance of what the physics probe found), else none.
-    /// </summary>
-    private bool fTryDoorInReach(UWCreatureActor pOAttacker, Vector3 pOBody, float pfLimit, out UWDoor pODoor)
+    /// <summary>The picture of a lying object the blow struck: its body with hit points (a door's own, a chest's) and the
+    /// point of its drawn bounds nearest the attacker - or, without a picture, its position in the level data.</summary>
+    private static UWDamageable fObjectBody(UWLevelLoader pOLoader, UWObject pOObject, Vector3 pOFrom, out Vector3 pOAt)
     {
-        pODoor = null;
+        pOAt = new Vector3(UWUnits.EighthsToWorldAxis((pOObject.TileX << 3) + pOObject.XPos), UWUnits.ZPosToWorld(pOObject.ZPos),
+            UWUnits.EighthsToWorldAxis((pOObject.TileY << 3) + pOObject.YPos));
 
-        UWLevelLoader lOLoader = fLoader;
-        Vector3 lODirection = UWViewpoint.HeadingByteToDirection(pOAttacker.Record.FullFacing);
-        float lfReach = UWCritterRules.AttackReachEighths * UWWorldScale.SubTileStep;
-        float lfTouch = (UWCritterRules.AttackReachRadius + DoorRadiusEighths) * UWWorldScale.SubTileStep;
-        float lfBest = pfLimit;
+        if (!pOLoader.TryGetEntity(pOObject, out UWEntityInfo lOEntity) || lOEntity == null)
+            return null;
 
-        foreach (UWDoor lOCandidate in UWDoor.All)
-        {
-            // The door object stands at height 0 - its mesh carries the floor - so its floor is
-            // the tile's.
-            if (lOCandidate == null || lOLoader == null
-                || Mathf.Abs(lOLoader.GetFloorHeightAt(lOCandidate.Centre) - pOBody.y) > UWWorldScale.TileSize)
-                continue;
+        UWPickTarget lOShape = UWPickTarget.ShapeOf(lOEntity);
 
-            Vector3 lOOffset = lOCandidate.Centre - pOBody;
+        if (lOShape != null)
+            pOAt = lOShape.WorldBounds.ClosestPoint(pOFrom);
 
-            lOOffset.y = 0f;
-
-            float lfAlong = Mathf.Clamp(Vector3.Dot(lOOffset, lODirection), 0f, lfReach);
-
-            if ((lOOffset - (lODirection * lfAlong)).magnitude > lfTouch)
-                continue;
-
-            float lfDistance = lOOffset.magnitude;
-
-            if (lfDistance >= lfBest)
-                continue;
-
-            lfBest = lfDistance;
-            pODoor = lOCandidate;
-        }
-
-        return pODoor != null;
-    }
-
-    private static float fFlatDistance(Vector3 pOA, Vector3 pOB)
-    {
-        return new Vector2(pOA.x - pOB.x, pOA.z - pOB.z).magnitude;
-    }
-
-    /// <summary>
-    /// The reach scan as a capsule probe: from the creature's feet to its COMOBJ height,
-    /// radius 3 eighths, cast 5 eighths along the fine heading (UWCritterRules.AttackReach*,
-    /// one eighth = UWWorldScale.SubTileStep world units), sprites and triggers ignored, the
-    /// creature's own colliders skipped. True with the nearest hit: the player, a creature,
-    /// or the world (both out parameters null). The original's height band per swing type
-    /// (attacker zpos + height * (swingType / 3) / 3, label 4CE) is replaced by the whole
-    /// body: what the band chose is what PickBodyPart chooses from the heights below.
-    /// </summary>
-    private bool fScanForDefender(UWCritter pOAttacker, UWCreatureActor pOActor, out RaycastHit pOHit, out UWCritter pODefender,
-        out bool pbPlayer)
-    {
-        pOHit = default;
-        pODefender = null;
-        pbPlayer = false;
-
-        int liOwnRadius;
-        int liOwnHeight;
-        pOActor.GetOwnSize(out liOwnRadius, out liOwnHeight);
-
-        Vector3 lOBody = pOAttacker.BodyPosition;
-        float lfRadius = UWCritterRules.AttackReachRadius * UWWorldScale.SubTileStep;
-        float lfHeight = Mathf.Max(liOwnHeight * UWWorldScale.ZPosStep, 2f * lfRadius);
-
-        // THE BLOW GOES WHERE THE CREATURE LOOKS, not where its feet carry it. The original
-        // hands GetCoordinateInDirection the FULL FACING - word 2 bits 7-9 times 32 plus byte
-        // 0x18 bits 0-4 - not the movement heading of byte 9 (CheckForAttackHit_seg022_466,
-        // labels 581-5B3). The two differ exactly in melee: a creature that is too close backs
-        // off, so its feet point AWAY from the player while it faces and strikes him. We
-        // searched along the feet and found nothing, which is why a reaper standing right next
-        // to the player reported "nothing in reach" on every swing (per user, 2026-09-20).
-        Vector3 lODirection = UWViewpoint.HeadingByteToDirection(pOActor.Record.FullFacing);
-        Vector3 lOFeet = lOBody + (Vector3.up * lfRadius);
-        Vector3 lOTop = lOBody + (Vector3.up * (lfHeight - lfRadius));
-
-        // A BODY THAT ALREADY TOUCHES THE PROBE IS THE DEFENDER, and it has to be looked for
-        // separately: Unity's sweeps do not report a collider that overlaps the capsule at its
-        // start. The original moves a body of this radius FROM the attacker's centre
-        // (GetCoordinateInDirection, then ScanForCollisions_seg026_BF6), so whoever stands
-        // against a WIDE creature collides on the first step and sorts first. Without this a
-        // reaper never reached the player while the original hit him from the same spot (per
-        // user, 2026-09-20: "nothing in reach" where the original lands its blows).
-        Collider[] lOTouching = Physics.OverlapCapsule(lOFeet, lOTop, lfRadius,
-            SweepLayerMask, QueryTriggerInteraction.Ignore);
-
-        float lfNearestCentre = float.MaxValue;
-        bool lbTouched = false;
-
-        foreach (Collider lOCandidate in lOTouching)
-        {
-            UWCritter lOTouchingCritter;
-            bool lbTouchingPlayer;
-
-            if (!fIsDefenderCollider(pOAttacker, lOCandidate, out lOTouchingCritter, out lbTouchingPlayer))
-                continue;
-
-            float lfCentre = Vector3.Distance(lOBody, lOCandidate.bounds.center);
-
-            if (lbTouched && lfCentre >= lfNearestCentre)
-                continue;
-
-            lfNearestCentre = lfCentre;
-            pODefender = lOTouchingCritter;
-            pbPlayer = lbTouchingPlayer;
-            lbTouched = true;
-        }
-
-        if (lbTouched)
-            return true;
-
-        RaycastHit[] lOHits = Physics.CapsuleCastAll(lOFeet, lOTop, lfRadius, lODirection,
-            UWCritterRules.AttackReachEighths * UWWorldScale.SubTileStep, SweepLayerMask,
-            QueryTriggerInteraction.Ignore);
-
-        bool lbFound = false;
-        bool lbFoundBody = false;
-        float lfNearest = float.MaxValue;
-
-        foreach (RaycastHit lOCandidate in lOHits)
-        {
-            if (lOCandidate.collider == null || lOCandidate.distance > lfNearest)
-                continue;
-
-            // A projectile or an effect in flight is neither a defender nor an obstacle
-            // (UWProjectileFlight skips them the same way).
-            if (lOCandidate.collider.GetComponentInParent<UWProjectileFlight>() != null)
-                continue;
-
-            UWCritter lOCritter;
-            bool lbPlayerBody;
-            bool lbBody = fIsDefenderCollider(pOAttacker, lOCandidate.collider, out lOCritter, out lbPlayerBody);
-
-            // A creature that is removed (a dying one is a defender since cleanup step 4.12b), this
-            // creature itself, or something in flight is no defender - and no obstacle either
-            // (fIsDefenderCollider).
-            if (lOCritter != null && !lbBody)
-                continue;
-
-            // An item on the floor (sprite layer, no body) is neither defender nor obstacle.
-            if (!lbBody && lOCandidate.collider.gameObject.layer == SpriteLayer)
-                continue;
-
-            // THE FLOOR IS NOT IN THE WAY. The capsule starts at the feet, so the floor (and
-            // on a slope the tile the creature stands on) overlaps its start and reports
-            // distance 0 with no point - and won every blow against the player, who stood a
-            // few units further ("hits the world" on every strike, never any damage, per user
-            // 2026-09-20). The original's scan starts inside the attacker's own body, never
-            // inside a wall or a floor: an overlap at the start and any floor or ceiling
-            // (a mostly vertical normal) count for nothing unless they are a body.
-            if (!lbBody && (lOCandidate.distance <= 0f || Mathf.Abs(lOCandidate.normal.y) > 0.5f))
-                continue;
-
-            // A collider that overlaps the capsule's start reports distance 0 for a body and a
-            // wall alike; on that tie the body is the defender, as the original's scan finds
-            // the creature before the tile behind it.
-            if (lOCandidate.distance == lfNearest && (lbFoundBody || !lbBody))
-                continue;
-
-            lfNearest = lOCandidate.distance;
-            pOHit = lOCandidate;
-            pODefender = lOCritter;
-            pbPlayer = lbPlayerBody;
-            lbFound = true;
-            lbFoundBody = lbBody;
-        }
-
-        return lbFound;
-    }
-
-    /// <summary>
-    /// Is this collider a body the blow can land on - a living or dying creature other than the attacker,
-    /// or the player? False for walls, floors, doors and anything in flight.
-    /// </summary>
-    private static bool fIsDefenderCollider(UWCritter pOAttacker, Collider pOCollider, out UWCritter pOCritter, out bool pbPlayer)
-    {
-        pOCritter = pOCollider != null ? pOCollider.GetComponentInParent<UWCritter>() : null;
-        pbPlayer = false;
-
-        if (pOCollider == null || pOCritter == pOAttacker)
-            return false;
-
-        if (pOCollider.GetComponentInParent<UWProjectileFlight>() != null)
-            return false;
-
-        // A DYING CREATURE IS A DEFENDER (cleanup step 4.12b, 2026-10-19, the user's decision "as
-        // the original"): resolve_attack's probe and set_hitobj (UnderworldExhumed
-        // combat/COMBAT.C:133-184, 232-272) find every creature in the tile lists, and a dying one
-        // stays there until frame 3 (critter/AI.C:1140). Only one the death machine has removed is
-        // gone. Until then a creature whose body was destroyed - dying - was neither defender nor
-        // obstacle. A creature without an actor keeps the body's flag. The body's one rule since
-        // cleanup step 4.12c (2026-10-19, UWDamageable.TakesBlows - the actor's TakesBlows); the same
-        // test written out here until then.
-        if (pOCritter != null)
-            return pOCritter.Damageable != null && pOCritter.Damageable.TakesBlows;
-
-        pbPlayer = fIsPlayerCollider(pOCollider);
-
-        return pbPlayer;
-    }
-
-    /// <summary>Is this the player's own body? Recognised by the CharacterController, which
-    /// only he has - NOT by UWCharacter, which sits on the CAMERA (2026-09-16).</summary>
-    private static bool fIsPlayerCollider(Collider pOCollider)
-    {
-        return pOCollider != null && pOCollider.GetComponent<CharacterController>() != null;
+        return lOEntity.GetComponentInParent<UWDamageable>();
     }
 
     public UWMeleeContact DoorContact(UWObject pODoorData)
@@ -649,13 +410,9 @@ public sealed class UWCreatureWorld : ICreatureWorld
         UWLevelLoader lOLoader = fLoader;
         UWCritter lOAttacker = pOAttacker != null ? pOAttacker.View as UWCritter : null;
 
-        if (lOLoader == null || lOAttacker == null || !(pOContact.Place is RaycastHit lOHit))
+        // The spark's eighth and z from find_wall_coll, or the point on a struck object without hit points.
+        if (lOLoader == null || lOAttacker == null || !(pOContact.Place is Vector3 lOAt))
             return;
-
-        Vector3 lOAt = lOHit.distance > 0f
-            ? lOHit.point + (lOHit.normal * BlowEffectSetback)
-            : lOAttacker.EyePosition + (UWViewpoint.HeadingByteToDirection(pOAttacker.Record.FullFacing)
-                * (UWCritterRules.AttackReachRadius * UWWorldScale.SubTileStep));
 
         lOLoader.SpawnEffectAt(UWObjectMechanics.FlashEffectObjectId, lOAt, UWCritter.BlowEffectSeconds);
 

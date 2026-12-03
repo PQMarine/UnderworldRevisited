@@ -13,22 +13,14 @@ public interface IUWMeleeHost
 
     UWLevelLoader LevelLoader { get; }
 
-    /// <summary>The player's body, null without one.</summary>
-    CharacterController MeleeController { get; }
+    /// <summary>The player's body (the object UWPlayerMovement moves), null without one.</summary>
+    Transform MeleeBody { get; }
 
     /// <summary>What the blow's heading is read from, and the spot where a broken piece falls.</summary>
     Transform MeleeFacing { get; }
 
     /// <summary>The view, for the pitch that raises or lowers the blow.</summary>
     Camera MeleeCamera { get; }
-
-    float AttackRange { get; }
-
-    /// <summary>The modern scheme's ray to the target.</summary>
-    Ray InteractionRay();
-
-    /// <summary>The classic scheme's area before the character instead of that ray.</summary>
-    bool MeleeByHitArea { get; }
 
     UWPlayerVitals MeleeVitals { get; }
 

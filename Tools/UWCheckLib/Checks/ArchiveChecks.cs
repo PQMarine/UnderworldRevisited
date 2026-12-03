@@ -15,6 +15,8 @@ namespace UnderworldRevisited.Tools
     /// - The encoder gives every shipped compressed stream of the second game back byte for byte.
     /// - Every block of the second game's archives written again through the writer (compression,
     ///   flags, room) gives the shipped file back: the original's rules reproduced, not only its bytes.
+    ///   The first game's archives and saves too since 2026-12-03 (cleanup plan 2 step W13a): a block
+    ///   written again with its own bytes keeps its place, before its LEV.ARK goes through the writer.
     /// - A grown block with the room flag gets its length plus 15%, a shrunk one keeps its room, a
     ///   block that compresses to no gain is stored plain.
     /// </summary>
@@ -30,7 +32,7 @@ namespace UnderworldRevisited.Tools
             if (pOContext.DataPath != null)
             {
                 foreach (string lsName in new[] { "LEV.ARK", "CNV.ARK" })
-                    fCheckArchiveRoundTrip("UW1 " + lsName, Path.Combine(pOContext.DataPath, lsName), UWArk.LayoutEnum.Uw1, false);
+                    fCheckArchiveRoundTrip("UW1 " + lsName, Path.Combine(pOContext.DataPath, lsName), UWArk.LayoutEnum.Uw1, true);
             }
 
             if (pOContext.SavesPath != null && Directory.Exists(pOContext.SavesPath))
@@ -40,7 +42,7 @@ namespace UnderworldRevisited.Tools
                     string lsFile = Path.Combine(lsSave, "LEV.ARK");
 
                     if (File.Exists(lsFile))
-                        fCheckArchiveRoundTrip("UW1 " + Path.GetFileName(lsSave) + " LEV.ARK", lsFile, UWArk.LayoutEnum.Uw1, false);
+                        fCheckArchiveRoundTrip("UW1 " + Path.GetFileName(lsSave) + " LEV.ARK", lsFile, UWArk.LayoutEnum.Uw1, true);
                 }
             }
 
@@ -151,6 +153,29 @@ namespace UnderworldRevisited.Tools
             byte[] lyFirst = lOFirst.ToBytes();
 
             Check.Str("ark: the first game's layout (count, offsets, then the blocks plain)", System.BitConverter.ToString(lyFirst), "02-00-00-00-00-00-0A-00-00-00-07-08-09");
+
+            // The first game's rules (put_arc, uw1 sys/ARC.C:89): the same length in place, another length to the end;
+            // a block taken away (ours, UWArk.RemoveBlock) has offset 0 and comes back as a new one at the end.
+            UWArk lOThree = UWArk.Create(UWArk.LayoutEnum.Uw1, 3);
+
+            lOThree.WriteBlock(0, new byte[] { 1, 1 });
+            lOThree.WriteBlock(1, new byte[] { 2, 2 });
+            lOThree.WriteBlock(2, new byte[] { 3, 3 });
+            lOThree = UWArk.Read(lOThree.ToBytes(), UWArk.LayoutEnum.Uw1);
+            lOThree.WriteBlock(1, new byte[] { 5, 5 });
+            Check.Str("ark: the first game's block of the same length is written in place",
+                System.BitConverter.ToString(lOThree.ToBytes()), "03-00-0E-00-00-00-10-00-00-00-12-00-00-00-01-01-05-05-03-03");
+            lOThree.WriteBlock(0, new byte[] { 6, 6, 6 });
+            Check.Str("ark: ... one of another length goes to the file's end and the others move up",
+                System.BitConverter.ToString(lOThree.ToBytes()), "03-00-12-00-00-00-0E-00-00-00-10-00-00-00-05-05-03-03-06-06-06");
+            lOThree.RemoveBlock(1);
+            Check.Str("ark: ... one taken away has offset 0 and is not there",
+                System.BitConverter.ToString(lOThree.ToBytes()) + " " + lOThree.IsPresent(1) + " " + lOThree.ReadBlock(1).Length,
+                "03-00-10-00-00-00-00-00-00-00-0E-00-00-00-03-03-06-06-06 False 0");
+            lOThree = UWArk.Read(lOThree.ToBytes(), UWArk.LayoutEnum.Uw1);
+            lOThree.WriteBlock(1, new byte[] { 7 });
+            Check.Str("ark: ... and written again it is a new block at the end",
+                System.BitConverter.ToString(lOThree.ToBytes()), "03-00-10-00-00-00-13-00-00-00-0E-00-00-00-03-03-06-06-06-07");
         }
 
         /// <summary>A read and a write give the file back; for the second game also the encoder and the writer.</summary>

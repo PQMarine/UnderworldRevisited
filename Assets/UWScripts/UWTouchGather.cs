@@ -38,12 +38,12 @@ public class UWTouchGather : MonoBehaviour
             mOEntity = GetComponent<UWEntityInfo>();
 
         UWObject lOData = mOEntity != null ? mOEntity.ObjectData : null;
-        CharacterController lOBody = lOCharacter.GetComponentInParent<CharacterController>();
+        UWPlayerMovement lOBody = lOCharacter.GetComponentInParent<UWPlayerMovement>();
 
         if (lOData == null || lOBody == null)
             return;
 
-        Vector3 lOFeet = new Vector3(lOBody.bounds.center.x, lOBody.bounds.min.y, lOBody.bounds.center.z);
+        Vector3 lOFeet = lOBody.BodyBottom;
         bool lbMoved = !mbHasLastFeet || (lOFeet - mOLastFeet).sqrMagnitude > MoveThreshold * MoveThreshold;
 
         mOLastFeet = lOFeet;

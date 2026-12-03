@@ -227,7 +227,7 @@ namespace UWDataImport.UWData
 						lONpc.ID = HordlingId;
 						lORecord.HitPoints = HordlingHitPoints;
 						fSetGoal(lORecord, AttackGoal);
-						lOWorld.RedrawObject(lONpc);
+						UWWorldObjects.Redraw(lOWorld, lONpc);
 
 						return false;
 					}
@@ -525,7 +525,7 @@ namespace UWDataImport.UWData
 
 			foreach (UWNpc lONpc in UWScheduleRulesUw2.Select(lOLevel, UWScheduleRulesUw2.AllCritters, pIHost.Properties))
 			{
-				if (UWScheduleRulesUw2.RaceOf(lONpc, pIHost.Properties) == piRace && pIHost.World.KillCreature(lONpc))
+				if (UWScheduleRulesUw2.RaceOf(lONpc, pIHost.Properties) == piRace && pIHost.World.KillCreature(UWWorldCreatures.IndexOf(pIHost.World, lONpc)))
 					liKilled++;
 			}
 

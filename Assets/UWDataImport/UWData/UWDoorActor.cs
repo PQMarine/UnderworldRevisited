@@ -82,10 +82,6 @@ namespace UWDataImport.UWData
 		/// <summary>quick_time of the second game (IUWDoors.Quiet): its views play no sound now.</summary>
 		public bool IsQuiet => Registry != null && Registry.Quiet;
 
-		/// <summary>The player in the doorway by the view's measure (the tile blocker's box, UWDoorLeafView), asked with
-		/// check_door until the player's test is the core's alone.</summary>
-		public Func<bool> PlayerBlocks { get; set; }
-
 		/// <summary>The leaf's motion; its views show it.</summary>
 		public UWDoorMotion Motion { get; }
 
@@ -246,16 +242,13 @@ namespace UWDataImport.UWData
 			return Data != null && mIHost != null && mIHost.ClosedDoorBlocked(Data);
 		}
 
-		/// <summary>One step of the door clock: the leaf's next frame, blocked by the player (PlayerBlocks) or by anything
-		/// check_door finds in the doorway.</summary>
+		/// <summary>One step of the door clock: the leaf's next frame, blocked by anything check_door finds in the doorway -
+		/// the player among it, as one of the world's bodies (UWMobileWorld.ClosedDoorBlocked). Until phase D2 W11a
+		/// (2026-12-02) the view asked PhysX for the player as well, a box round the door's spot against the player's
+		/// capsule; that box lay inside what check_door finds.</summary>
 		public void Step()
 		{
-			Motion.Step(fBlocked);
-		}
-
-		private bool fBlocked()
-		{
-			return (PlayerBlocks != null && PlayerBlocks()) || ClosedLeafBlocked();
+			Motion.Step(ClosedLeafBlocked);
 		}
 
 		/// <summary>

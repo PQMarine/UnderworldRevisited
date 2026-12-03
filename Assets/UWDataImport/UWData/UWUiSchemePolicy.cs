@@ -135,10 +135,6 @@ namespace UWDataImport.UWData
 		/// UWPendingSpell).</summary>
 		public UWAimSource AimSource { get; private set; }
 
-		/// <summary>A blow hits what stands in the hit area in front of the character, as the
-		/// original; else what the ray to the aim hits (UWPlayerMelee).</summary>
-		public bool MeleeByHitArea { get; private set; }
-
 		/// <summary>A projectile cast from the runes or a wand flies at once towards the crosshair
 		/// while the pointer is locked; else it waits for the click that aims it (UWPendingSpell.AfterModernCast).</summary>
 		public bool ProjectileFliesWhenPointerLocked { get; private set; }
@@ -200,7 +196,6 @@ namespace UWDataImport.UWData
 			KeyUsedAutomatically = false,
 			TrapSearchNeedsLookMode = true,
 			AimSource = UWAimSource.PointerInView,
-			MeleeByHitArea = true,
 			ProjectileFliesWhenPointerLocked = false,
 			RoamingSightEndsOnEscape = false,
 			PointerThirdsSteerSight = true,
@@ -234,7 +229,6 @@ namespace UWDataImport.UWData
 			KeyUsedAutomatically = true,
 			TrapSearchNeedsLookMode = false,
 			AimSource = UWAimSource.AimRay,
-			MeleeByHitArea = false,
 			ProjectileFliesWhenPointerLocked = true,
 			RoamingSightEndsOnEscape = true,
 			PointerThirdsSteerSight = false,

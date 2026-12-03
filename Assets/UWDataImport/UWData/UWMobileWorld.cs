@@ -260,6 +260,15 @@ namespace UWDataImport.UWData
 			if (!lOLevel.InFlight.Contains(lORecord))
 				lOLevel.InFlight.Add(lORecord);
 
+			// A carried thing thrown gives its static slot back, as static_to_mob and missile_fire free the record the
+			// flight was made from (motion/OBJPHYS.C:382, combat/MISSILE.C:115); where it comes to rest it takes the top
+			// of the list (UWWorldEdit, slots at creation, 2026-12-03). Until then the number stayed on the object.
+			if (UWLevArkLayout.IsStaticSlot(lORecord.Object.SlotIndex))
+			{
+				lOLevel.ReturnStaticSlot(lORecord.Object.SlotIndex);
+				lORecord.Object.SlotIndex = 0;
+			}
+
 			if (!HoldsSlot(lOLevel, lORecord))
 				lORecord.Slot = lOLevel.TryPlaceInFreeMobileSlot(lORecord.Object, out int liSlot) ? liSlot : 0;
 		}
@@ -278,7 +287,8 @@ namespace UWDataImport.UWData
 		/// The flight is over: out of the list (with every gone one) and of the level's things in flight, pfEndView for the
 		/// pictures still shown, its mobile slot back on the free list (Obj_Free, OBJECTS.C:250-262). A thing that comes to rest
 		/// (pbRests) is a lying object from now on, in a static slot of its own as mob_to_static gives it (OBJPHYS.C:455-467):
-		/// its old mobile number is forgotten, so the writer numbers it anew.
+		/// its old mobile number is forgotten, and it takes its static one where it is placed (UWWorldEdit.Place, slots at
+		/// creation, 2026-12-03; until then the writer numbered it on saving).
 		/// </summary>
 		public void EndFlight(UWMobileRecord pORecord, bool pbRests, Action<UWFlight> pfEndView)
 		{
@@ -543,6 +553,16 @@ namespace UWDataImport.UWData
 		/// range 8. Anything solid in the box - a creature, the player, a barrel - turns it round (per user, 2026-10-13: ours
 		/// shut on a goblin standing in the doorway). The test is the motion core's CheckIfItemFitsInTile over this world's
 		/// bodies.
+		///
+		/// THE PLAYER IS ONE OF THOSE BODIES, and this is the whole test since phase D2 W11a (2026-12-02; self-check group
+		/// Doorway): the door is blocked with the player up to five eighths before or behind its own eighth, free from six.
+		/// WATCHED IN THE ORIGINAL (per user): 2026-09-19 anyone in the doorway turns a closing door round, and it blocks
+		/// again only when wholly shut; 2026-12-02 (level 1, the door on 21/15 at fine 0 of its tile) it shuts with the
+		/// player at fine 192 of the same tile, six eighths away, and the player walks out afterwards - so it is the door's
+		/// own circle at the door's own spot, not its tile. Walking at a CLOSED door the player stops five eighths past the
+		/// door's eighth (fine 0 of the next tile for a door at sub-tile 3, fine 160 of the door's tile for one at 0); that
+		/// stop is the motion core's collision with the door object, and the pole puzzle on level 1 rests on it (from there
+		/// the button behind the portcullis on 56/49 is beyond the hand).
 		/// </summary>
 		public bool ClosedDoorBlocked(UWObject pODoor)
 		{
@@ -631,6 +651,131 @@ namespace UWDataImport.UWData
 				pOActor = ActorAt(liIndex);
 
 			return liFound;
+		}
+
+		/// <summary>
+		/// WHAT A CREATURE'S BLOW STRIKES - resolve_attack for critter_attack (UnderworldExhumed uw1 combat/COMBAT.C:232-272,
+		/// 787-810, read 2026-12-02): weapon size 2, so a probe of radius 3 and height (2 * 2 + 1) * 4, its bottom the
+		/// creature's z plus height * (ninth / 3) / 3 (the ninth is AI.C's rand() % 9, the brain's swing), moved 5 eighths
+		/// along the full facing (move_along). ObjectCheck, process_objlist and set_hitobj as for the player's blow
+		/// (UWPlayerAttack.PickBlowTarget; no ally rule - that is the player's alone). With no object in the probe the
+		/// terrain test and the wall walk from the creature's eighth (UWPlayerAttack.FindWallCollision; the spark, no sound -
+		/// the miss is the attacker's). Returns PickBlowTarget's answer; on a hit pbPlayer, pOActor or pOObject says what.
+		/// Phase D2 W10c, a fix on main 2026-12-02 per user (D1, the original's rule): until then PhysX capsules over the
+		/// whole body found the defender, a door test in the plane beside them.
+		/// </summary>
+		public int FindCreatureBlowTarget(UWCreatureActor pOAttacker, int piNinth, out UWObject pOObject, out UWCreatureActor pOActor,
+			out bool pbPlayer, out bool pbWall, out int piSparkX8, out int piSparkY8, out int piSparkZ)
+		{
+			pOObject = null;
+			pOActor = null;
+			pbPlayer = false;
+			pbWall = false;
+			piSparkX8 = 0;
+			piSparkY8 = 0;
+			piSparkZ = 0;
+
+			UWCommonObjectProperties lOProperties = mIHost.Properties;
+			UWCritterRecord lORecord = pOAttacker != null ? pOAttacker.Record : null;
+
+			if (lOProperties == null || lORecord == null)
+				return UWPlayerAttack.BlowFoundNothing;
+
+			if (mOBlowCore == null)
+				mOBlowCore = new UWMotionCore(mIMotionWorld, lOProperties);
+
+			int liX8 = (lORecord.TileX << 3) + lORecord.FineX;
+			int liY8 = (lORecord.TileY << 3) + lORecord.FineY;
+			int liHeading = lORecord.FullFacing;
+			int liSize = UWCritterCombat.CritterBlowReach;
+
+			UWCritterCombat.GetBlowProbe(lORecord.ZPos, Entry(lORecord.ItemId).Height, piNinth, liSize, out int liBottom, out int liTop);
+
+			int liProbeX8 = liX8;
+			int liProbeY8 = liY8;
+
+			UWAreaSpellRules.MoveAlong(ref liProbeX8, ref liProbeY8, liHeading, liSize + 3);
+
+			// The creature is the mover (ObjectCheck's isnpc), and its own record is skipped by its index.
+			mOBlowCore.Mover = new UWMotionBody
+			{
+				Index = pOAttacker.Index,
+				ItemId = lORecord.ItemId,
+				XPos = lORecord.FineX,
+				YPos = lORecord.FineY,
+				ZPos = lORecord.ZPos,
+				IsMobile = true,
+				IsCreature = true,
+				Direction = lORecord.FacingEighth
+			};
+			mOBlowCore.SetCalc(liProbeX8, liProbeY8, liBottom, liSize + 1, liTop - liBottom, pOAttacker.Index);
+
+			int liFound = UWPlayerAttack.PickBlowTarget(mOBlowCore, liX8, liY8, null);
+
+			if (liFound == UWPlayerAttack.BlowFoundNothing)
+			{
+				pbWall = UWPlayerAttack.FindWallCollision(mOBlowCore, liProbeX8, liProbeY8, liBottom, liSize, liTop - liBottom,
+					liX8, liY8, liHeading, out piSparkX8, out piSparkY8, out piSparkZ);
+
+				return liFound;
+			}
+
+			if (liFound < 0)
+				return liFound;
+
+			int liIndex = mOBlowCore.Records[liFound].Body.Index;
+
+			if (liIndex == PlayerIndex)
+				pbPlayer = true;
+			else if (IsStaticIndex(liIndex))
+				pOObject = StaticObjectAt(liIndex);
+			else
+				pOActor = ActorAt(liIndex);
+
+			return liFound;
+		}
+
+		/// <summary>The player's drop from the pointer (UWPlacement.FindDropSpot on a core of its own).</summary>
+		public bool FindDropSpot(int piItemId, int piPlayerRadius, int piItemRadius, int piX8, int piY8, int piZ, int piHeading,
+			out int piSpotX8, out int piSpotY8, out int piRestZ)
+		{
+			piSpotX8 = piX8;
+			piSpotY8 = piY8;
+			piRestZ = -1;
+
+			UWCommonObjectProperties lOProperties = mIHost.Properties;
+
+			if (lOProperties == null)
+				return false;
+
+			if (mODropCore == null)
+				mODropCore = new UWMotionCore(mIMotionWorld, lOProperties);
+
+			return UWPlacement.FindDropSpot(mODropCore, piItemId, piPlayerRadius, piItemRadius, piX8, piY8, piZ, piHeading,
+				out piSpotX8, out piSpotY8, out piRestZ);
+		}
+
+		private UWMotionCore mODropCore;
+
+		/// <summary>The player's blow that met no object: where it meets the wall, the spark's eighths and z
+		/// (UWPlayerAttack.FindWallCollision on the blow's core), or false.</summary>
+		public bool FindWallImpact(int piProbeX8, int piProbeY8, int piZ, int piWeaponSize, int piHeight, int piAttackerX8,
+			int piAttackerY8, int piHeading, out int piSparkX8, out int piSparkY8, out int piSparkZ)
+		{
+			piSparkX8 = 0;
+			piSparkY8 = 0;
+			piSparkZ = 0;
+
+			UWCommonObjectProperties lOProperties = mIHost.Properties;
+
+			if (lOProperties == null)
+				return false;
+
+			if (mOBlowCore == null)
+				mOBlowCore = new UWMotionCore(mIMotionWorld, lOProperties);
+
+			return UWPlayerAttack.FindWallCollision(mOBlowCore, piProbeX8, piProbeY8, piZ, piWeaponSize, piHeight,
+				piAttackerX8, piAttackerY8, piHeading, out piSparkX8, out piSparkY8, out piSparkZ);
 		}
 
 		// ------------------------------------------------- What the motion met: move triggers and runes

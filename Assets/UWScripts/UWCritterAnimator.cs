@@ -281,21 +281,20 @@ public class UWCritterAnimator : MonoBehaviour
 
         mORenderer.sharedMaterial = lOMaterial;
 
-        // The collider so far comes from the static object sprite (usually 16x16) and is
+        // The body's box so far comes from the static object sprite (usually 16x16) and is
         // far too small for a creature - a goblin is 68x58. It follows the largest frame of
         // the animation so it does not jump on frame changes, and is square in plan so the
         // creature can be hit from any direction.
-        BoxCollider lOCollider = GetComponent<BoxCollider>();
+        UWPickTarget lOPick = GetComponent<UWPickTarget>();
 
-        if (lOCollider != null && mOAtlas.MaxSize.x > 0 && mOAtlas.MaxSize.y > 0)
+        if (lOPick != null && lOPick.IsBox && mOAtlas.MaxSize.x > 0 && mOAtlas.MaxSize.y > 0)
         {
             // The second game's pictures are drawn smaller (fBuildMesh).
             float lfScale = mONpcUw2 != null ? UWCritterArtUw2.CreaturePixelScale : 1f;
             float lfWidth = mOAtlas.MaxSize.x * lfScale;
             float lfHeight = mOAtlas.MaxSize.y * lfScale;
 
-            lOCollider.size = new Vector3(lfWidth, lfHeight, lfWidth);
-            lOCollider.center = new Vector3(0f, lfHeight * 0.5f, 0f);
+            lOPick.SetBox(new Vector3(0f, lfHeight * 0.5f, 0f), new Vector3(lfWidth, lfHeight, lfWidth));
         }
 
         return true;
@@ -374,6 +373,41 @@ public class UWCritterAnimator : MonoBehaviour
     {
         mOCritter = GetComponent<UWCritter>();
         mODamageable = GetComponent<UWDamageable>();
+    }
+
+    // ------------------------------------------------- The pictures the pointer picks by
+
+    private static readonly List<UWCritterAnimator> msLive = new List<UWCritterAnimator>();
+
+    /// <summary>
+    /// The creatures' pictures in the world, for the pointer (UWWorldPicker, decision D14 of cleanup plan 2,
+    /// 2026-12-02): a creature is picked where its current frame is drawn, and its body's box is far narrower
+    /// than its picture. Kept by OnEnable and OnDisable.
+    /// </summary>
+    public static IReadOnlyList<UWCritterAnimator> Live => msLive;
+
+    private UWPickTarget mOBody;
+
+    private UWEntityInfo mOEntity;
+
+    /// <summary>The body on the same object (the sprite's box, UWObjectSpawner).</summary>
+    public UWPickTarget Body => mOBody != null ? mOBody : (mOBody = GetComponent<UWPickTarget>());
+
+    public UWEntityInfo Entity => mOEntity != null ? mOEntity : (mOEntity = GetComponent<UWEntityInfo>());
+
+    /// <summary>A frame is on the quad and the renderer draws it (the second game hides a sequence without a
+    /// picture in a view).</summary>
+    public bool IsShown => mOFilter != null && mOFilter.sharedMesh != null && mORenderer != null && mORenderer.enabled;
+
+    private void OnEnable()
+    {
+        if (!msLive.Contains(this))
+            msLive.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        msLive.Remove(this);
     }
 
     /// <summary>The brain's Motion: this slot at this frame until the next update

@@ -102,7 +102,194 @@ namespace UnderworldRevisited.Tools
             fCheckWorldEditListsAgree(lOLevel);
             fCheckWorldEditEffects(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
             fCheckLevelChangeOrder(lOData);
+            fCheckSlotsAtCreation(pOContext);
             fCheckWorldEditWipe(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
+        }
+
+        /// <summary>
+        /// SLOTS AT CREATION (2026-12-03, cleanup plan 2 phase D2 step W13c, decision D15), on level 3 of a world of
+        /// its own: a thing has its number from the moment it joins the level, keeps it while the player carries it,
+        /// and gives it back when it is destroyed - to the next new thing, as the original's Obj_Free and Obj_Alloc
+        /// pass it on. The file: a level in which only the inventory took its slots comes back byte for byte, the
+        /// carried things' slots are free in it and on top again, and the writer numbers only what no placement saw.
+        /// </summary>
+        private static void fCheckSlotsAtCreation(CheckContext pOContext)
+        {
+            UWGameSession lOBefore = UWGameSession.Current;
+
+            try
+            {
+                const int LevelIndex = 2;
+
+                DataImport lOData = pOContext.Data;
+                UWGameSession lOSession = UWSaveCodec.Load(lOData.GameData, null);
+                UWLevel lOLevel = lOSession.World.Levels.Count > LevelIndex ? lOSession.World.Levels[LevelIndex] : null;
+                UWTileQueries lOQueries = lOLevel != null ? new UWTileQueries(lOLevel, lOData) : null;
+                UWTilePos lOFirst = default(UWTilePos);
+                UWTilePos lOSecond = default(UWTilePos);
+                UWTilePos lOSolid;
+                UWObject lOOld = null;
+
+                if (lOLevel == null || lOLevel.FreeStaticSlots == null || lOLevel.FreeStaticSlots.Count < 16
+                    || !fFindWorldEditTiles(lOQueries, out lOFirst, out lOSecond, out lOSolid))
+                {
+                    Check.Fail("slots at creation", "level 3 has no free list or no two dry open tiles");
+
+                    return;
+                }
+
+                foreach (UWTile lOTile in lOLevel.TileData)
+                {
+                    if (lOOld != null || lOTile == null || lOTile.ObjectsInTile == null)
+                        continue;
+
+                    lOOld = lOTile.ObjectsInTile.Find(pOAt => pOAt != null && !(pOAt is UWNpc) && pOAt.ID > 0 && pOAt.ID < UWObjectIds.FirstContainer
+                        && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(pOAt)));
+                }
+
+                if (lOOld == null)
+                {
+                    Check.Fail("slots at creation", "level 3 has no lying thing");
+
+                    return;
+                }
+
+                UWCommonObjectProperties lOProperties = lOData.CommonObjectProperties;
+                byte[] lyOriginal = lOSession.World.Ark.ReadBlock(lOSession.Game.LevArk.MapBlock(LevelIndex));
+                List<int> lOFileFree = UWLevArkCodec.ReadStaticFreeList(lyOriginal, 0);
+                UWWorldEdit lOEdit = new UWWorldEdit(lOQueries);
+                List<UWObject> lOCarried = new List<UWObject>();
+
+                lOEdit.CarriedRoots = () => lOCarried;
+
+                // The inventory arrives: a sack with two things in it and a dagger.
+                UWObject lOSack = UWObjectFactory.Create(UWObjectIds.FirstContainer, lOProperties);
+
+                lOSack.HasQuantity = false;
+                lOSack.Quantity = 0;
+                lOSack.EnsureContentsLoaded(lOLevel.Masterlist);
+                lOSack.Contents.Add(UWObjectFactory.Create(1, lOProperties));
+                lOSack.Contents.Add(UWObjectFactory.Create(2, lOProperties));
+
+                UWObject lODagger = UWObjectFactory.Create(3, lOProperties);
+
+                lOCarried.Add(lOSack);
+                lOCarried.Add(lODagger);
+                UWLevelChangeRules.Arrive(lOEdit, lOCarried, UWObjectLimitRules.CountObjects(lOCarried), lOFirst.X, lOFirst.Y);
+
+                Check.Bool("slots at creation: a level in which only the inventory took its slots is saved byte for byte",
+                    fSameBlock(UWLevelWriter.BuildBlock(lOLevel, lyOriginal), lyOriginal), true);
+
+                // A carried thing put down brings its number along, and takes it along again when it is picked up.
+                int liDagger = lODagger.SlotIndex;
+                bool lbPut = lOEdit.Place(lODagger, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+
+                lOCarried.Remove(lODagger);
+                Check.Bool("slots at creation: a carried thing put down lies in the slot it was carried in (" + liDagger + ")",
+                    lbPut && lOLevel.Masterlist.IndexOf(lODagger) == liDagger && lODagger.SlotIndex == 0 && !lOLevel.IsStaticSlotFree(liDagger), true);
+
+                lOEdit.Remove(lODagger);
+                lOCarried.Add(lODagger);
+                lOEdit.SettleLeftSlots();
+                Check.Bool("slots at creation: ... and picked up again it carries that number, which is not free",
+                    lODagger.SlotIndex == liDagger && !lOLevel.IsStaticSlotFree(liDagger), true);
+
+                // A thing of the level picked up keeps its number; the next new thing takes the top of the free list.
+                int liOld = lOLevel.Masterlist.IndexOf(lOOld);
+                int liTop = lOLevel.FreeStaticSlots[lOLevel.FreeStaticSlots.Count - 1];
+
+                lOEdit.Remove(lOOld);
+                lOCarried.Add(lOOld);
+
+                UWObject lONew = UWObjectFactory.Create(4, lOProperties);
+
+                lbPut = lOEdit.Place(lONew, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                Check.Bool("slots at creation: a new thing takes the top of the free list at once (" + liTop + ")",
+                    lbPut && lOLevel.Masterlist.IndexOf(lONew) == liTop && !lOLevel.IsStaticSlotFree(liTop), true);
+                Check.Bool("slots at creation: a thing of the level picked up keeps its number (" + liOld + ") as its carried one",
+                    lOOld.SlotIndex == liOld && !lOLevel.IsStaticSlotFree(liOld), true);
+
+                lbPut = lOEdit.Place(lOOld, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                lOCarried.Remove(lOOld);
+                Check.Bool("slots at creation: ... and lies in it again when it is put down elsewhere",
+                    lbPut && lOLevel.Masterlist.IndexOf(lOOld) == liOld && lOOld.SlotIndex == 0, true);
+
+                // Destroyed: the slot goes back, and the next new thing takes it.
+                lOEdit.Remove(lOOld);
+
+                UWObject lONext = UWObjectFactory.Create(5, lOProperties);
+
+                lbPut = lOEdit.Place(lONext, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                Check.Bool("slots at creation: a thing destroyed gives its slot back, and the next new thing takes it (" + liOld + ")",
+                    lbPut && lOLevel.Masterlist.IndexOf(lONext) == liOld, true);
+
+                // The file: nothing left for the writer to number, the carried things' slots free and on top as they were.
+                byte[] lySaved = UWLevelWriter.BuildBlock(lOLevel, lyOriginal);
+                List<int> lOSavedFree = UWLevArkCodec.ReadStaticFreeList(lySaved, 0);
+
+                Check.Int("slots at creation: saved, the writer had nothing to number", UWLevelWriter.LastNumbered, 0);
+                Check.Seq("slots at creation: ... the four carried things' slots are free in the file and on top, in the file's order",
+                    lOSavedFree.GetRange(Math.Max(0, lOSavedFree.Count - 4), Math.Min(4, lOSavedFree.Count)).ToArray(),
+                    lOFileFree.GetRange(lOFileFree.Count - 4, 4).ToArray());
+                Check.Bool("slots at creation: ... the new thing's slot is not, and the list has one less",
+                    !lOSavedFree.Contains(liTop) && lOSavedFree.Count == lOFileFree.Count - 1, true);
+
+                // A thing no placement saw - put into a lying sack by hand - is the writer's to number still.
+                UWObject lOLying = UWObjectFactory.Create(UWObjectIds.FirstContainer, lOProperties);
+
+                lOLying.HasQuantity = false;
+                lOLying.Quantity = 0;
+                lOLying.EnsureContentsLoaded(lOLevel.Masterlist);
+                lOLying.Contents.Add(UWObjectFactory.Create(6, lOProperties));
+                lOEdit.Place(lOLying, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown);
+                Check.Bool("slots at creation: a sack put down has its number, and so has what is in it",
+                    UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOLying))
+                    && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOLying.Contents[0])), true);
+
+                UWObject lOUnseen = UWObjectFactory.Create(7, lOProperties);
+
+                lOLying.Contents.Add(lOUnseen);
+                UWLevelWriter.BuildBlock(lOLevel, lyOriginal);
+                Check.Bool("slots at creation: a thing no placement saw is numbered by the writer (1), and its slot leaves the level's list",
+                    UWLevelWriter.LastNumbered == 1 && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOUnseen))
+                    && !lOLevel.IsStaticSlotFree(lOLevel.Masterlist.IndexOf(lOUnseen)), true);
+
+                // The level's list run empty although slots are free (lost where nobody told the level): they come back.
+                List<int> lOFreeNow = new List<int>(lOLevel.FreeStaticSlots);
+
+                while (lOLevel.TakeStaticSlot() > 0)
+                {
+                }
+
+                UWObject lOLast = UWObjectFactory.Create(8, lOProperties);
+
+                lOFreeNow.Sort();
+                lbPut = lOEdit.Place(lOLast, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                Check.Bool("slots at creation: the list run empty, every slot nothing holds comes back and the highest is taken",
+                    lbPut && lOLevel.Masterlist.IndexOf(lOLast) == lOFreeNow[lOFreeNow.Count - 1]
+                    && lOLevel.FreeStaticSlots.Count == lOFreeNow.Count - 1, true);
+                Check.Bool("slots at creation: ... not the carried things' (" + lOSack.SlotIndex + ", " + liDagger + ")",
+                    !lOLevel.IsStaticSlotFree(lOSack.SlotIndex) && !lOLevel.IsStaticSlotFree(lOSack.Contents[1].SlotIndex)
+                    && !lOLevel.IsStaticSlotFree(liDagger), true);
+            }
+            finally
+            {
+                UWGameSession.MakeCurrent(lOBefore);
+            }
+        }
+
+        private static bool fSameBlock(byte[] pyOne, byte[] pyOther)
+        {
+            if (pyOne == null || pyOther == null || pyOne.Length != pyOther.Length)
+                return false;
+
+            for (int liAt = 0; liAt < pyOne.Length; liAt++)
+            {
+                if (pyOne[liAt] != pyOther[liAt])
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>Two dry open tiles of level 1 (no water, no lava) and a solid one.</summary>
@@ -414,6 +601,9 @@ namespace UnderworldRevisited.Tools
         private static void fCheckWorldEditEffects(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
             List<string> pOEvents, UWTilePos pOAt)
         {
+            // What the checks before this one took away is settled first (UWLevel.LeftStaticSlots).
+            pOEdit.SettleLeftSlots();
+
             List<int> lOFreeBefore = new List<int>(pOLevel.FreeStaticSlots);
             int liTop = lOFreeBefore[lOFreeBefore.Count - 1];
             int liMobile;
@@ -472,8 +662,17 @@ namespace UnderworldRevisited.Tools
             pOEdit.TryTakeEffectSlot(out liThird);
             pOEdit.ReleaseAllEffectSlots();
             Check.Int("effect: all given back, none held", pOEdit.EffectSlotsHeld, 0);
-            Check.Bool("effect: ... the static free list as it was before, in its order",
-                string.Join(",", pOLevel.FreeStaticSlots) == string.Join(",", lOFreeBefore), true);
+
+            // Since the slots at creation (2026-12-03) the thing placed meanwhile took a number and gave it back, and the
+            // culled things' numbers came back with it: every slot free before is free again, and one more for each
+            // thing that went.
+            int liStaticNow;
+
+            pOEdit.SettleLeftSlots();
+            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStaticNow);
+            Check.Bool("effect: ... every static slot free before is free again, and the culled things' with them",
+                lOFreeBefore.TrueForAll(pOLevel.IsStaticSlotFree)
+                && pOLevel.FreeStaticSlots.Count == lOFreeBefore.Count + (liStatic - liStaticNow), true);
         }
 
         /// <summary>

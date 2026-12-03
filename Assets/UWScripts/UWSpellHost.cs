@@ -125,7 +125,7 @@ public sealed class UWSpellHost : IUWSpellHost
             lOSight = mOCharacter.gameObject.AddComponent<UWRoamingSight>();
 
         // From the body, as UWCharacter.fApplyRoamingSight starts it (home_cam at the player).
-        CharacterController lOBody = mOCharacter.GetComponentInParent<CharacterController>();
+        UWPlayerMovement lOBody = mOCharacter.GetComponentInParent<UWPlayerMovement>();
         Transform lOFrom = lOBody != null ? lOBody.transform : mOCharacter.transform;
 
         lOSight.Begin(lOFrom.position, lOFrom.eulerAngles.y, true);

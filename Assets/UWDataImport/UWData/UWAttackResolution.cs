@@ -478,8 +478,9 @@ namespace UWDataImport.UWData
 		/// A CREATURE'S BLOW ON A BODY - the player or another creature - with its draws in the
 		/// original's order (cleanup step 4.9b, 2026-10-18, by the user's decision to follow the
 		/// original): the ninth of the attacker's height the blow comes from (rand() % 9, handed to
-		/// critter_attack as the swing, UnderworldExhumed critter/AI.C:1155; the probe
-		/// UWCritterCombat.RollCritterBlowProbe), the strong creature's bonus to the score and the
+		/// critter_attack as the swing, UnderworldExhumed critter/AI.C:1155; drawn by the brain and
+		/// handed in as piNinth - the same ninth placed the probe that found the defender, phase D2
+		/// W10c 2026-12-02, until then a second one was rolled here), the strong creature's bonus to the score and the
 		/// damage (critter_attack, combat/COMBAT.C:802; UWAttackerStats.Creature), the part from the
 		/// probe's heights against the defender's (resolve_attack -> pickloc, COMBAT.C:260), and only
 		/// then frp_check and do_damage or do_miss (do_attack, COMBAT.C:501-505; Resolve).
@@ -493,10 +494,11 @@ namespace UWDataImport.UWData
 		/// <param name="piOwnFeet">The attacker's z and COMOBJ height, for the blow's probe.</param>
 		/// <param name="piDefenderFeet">The defender's z and top (its z plus its height), for pickloc.</param>
 		public static UWAttackOutcome CreatureBlow(UWObjectClassProperties.Critter pORow, bool pbHasRow, int piAttack,
-			bool pbStrong, int piIndex, int piCharge, int piFlank, int piOwnFeet, int piOwnHeight,
+			bool pbStrong, int piIndex, int piCharge, int piFlank, int piOwnFeet, int piOwnHeight, int piNinth,
 			IUWAttackDefender pIDefender, int piDefenderFeet, int piDefenderTop, out UWAttackerStats pOAttacker)
 		{
-			UWCritterCombat.RollCritterBlowProbe(piOwnFeet, piOwnHeight, out int liProbeBottom, out int liProbeTop);
+			UWCritterCombat.GetBlowProbe(piOwnFeet, piOwnHeight, piNinth, UWCritterCombat.CritterBlowReach, out int liProbeBottom,
+				out int liProbeTop);
 
 			pOAttacker = UWAttackerStats.Creature(pORow, pbHasRow, piAttack, pbStrong, piIndex, piCharge, piFlank);
 

@@ -138,10 +138,22 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public sealed class UWBodies
 	{
-		private readonly Dictionary<UWObject, UWBody> mOByObject = new Dictionary<UWObject, UWBody>();
+		/// <summary>The bodies under the slot of their thing in the level's list (cleanup plan 2, phase D2 step W13e,
+		/// 2026-12-03; a dictionary by the object's reference until then).</summary>
+		private readonly UWSlotMap<UWBody> mOBySlot = new UWSlotMap<UWBody>();
 
 		/// <summary>The things holding a body now.</summary>
-		public int Count => mOByObject.Count;
+		public int Count => mOBySlot.Count;
+
+		/// <summary>Of them, those kept by reference: their thing has no slot in the level's list.</summary>
+		public int WithoutSlot => mOBySlot.RestCount;
+
+		/// <summary>Whether the thing's body is kept under the slot the thing holds in pOLevel's list now - for the
+		/// guard (UWWorld.CheckSlotTables): every lying thing's is.</summary>
+		public bool IsKeptBySlot(UWObject pOObject, UWLevel pOLevel)
+		{
+			return mOBySlot.IsKeptBySlot(pOLevel, pOObject);
+		}
 
 		/// <summary>
 		/// A THING'S BODY BY THE DATA (the spawner's fAttachHealth until W8): the hit points are the object's QUALITY,
@@ -177,24 +189,28 @@ namespace UWDataImport.UWData
 			return lOBody;
 		}
 
-		/// <summary>Makes the thing's body (Make) and keeps it under its object, in place of one it held before.</summary>
-		public UWBody MakeFor(UWObject pOObject, UWCommonObjectProperties pOCommon)
+		/// <summary>Makes the thing's body (Make) and keeps it under the thing's slot in pOLevel's list (by reference
+		/// when it has none: a thing in flight), in place of one it held before.</summary>
+		public UWBody MakeFor(UWObject pOObject, UWCommonObjectProperties pOCommon, UWLevel pOLevel)
 		{
 			UWBody lOBody = Make(pOObject, pOCommon);
 
 			if (pOObject != null)
-				mOByObject[pOObject] = lOBody;
+			{
+				mOBySlot.Set(pOLevel, pOObject, lOBody);
+			}
 
 			return lOBody;
 		}
 
-		/// <summary>The body of this object: a thing's kept here, else the creature's of its actor (pOActors), else null.</summary>
-		public UWBody Of(UWObject pOObject, UWLevelActors pOActors)
+		/// <summary>The body of this object of pOLevel: a thing's kept here, else the creature's of its actor (pOActors),
+		/// else null.</summary>
+		public UWBody Of(UWObject pOObject, UWLevelActors pOActors, UWLevel pOLevel)
 		{
 			if (pOObject == null)
 				return null;
 
-			if (mOByObject.TryGetValue(pOObject, out UWBody lOBody))
+			if (mOBySlot.TryGet(pOLevel, pOObject, out UWBody lOBody))
 				return lOBody;
 
 			UWCreatureActor lOActor = pOActors != null ? pOActors.ActorOf(pOObject) : null;
@@ -205,7 +221,7 @@ namespace UWDataImport.UWData
 		/// <summary>With every level build: the things of the level left behind hold no body any more.</summary>
 		public void Clear()
 		{
-			mOByObject.Clear();
+			mOBySlot.Clear();
 		}
 	}
 }

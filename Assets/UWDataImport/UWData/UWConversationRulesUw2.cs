@@ -135,7 +135,7 @@ namespace UWDataImport.UWData
 			if (!pIWorld.CanPlace(pONpc.ID, (piTileX << 3) + liSubX, (piTileY << 3) + liSubY, liZ, pbFlier, PlaceRange))
 				return false;
 
-			return pIWorld.TeleportCreature(pONpc, new UWTilePos(piTileX, piTileY), liSubX, liSubY, liZ);
+			return pIWorld.TeleportCreature(UWWorldCreatures.IndexOf(pIWorld, pONpc), new UWTilePos(piTileX, piTileY), liSubX, liSubY, liZ);
 		}
 
 		/// <summary>

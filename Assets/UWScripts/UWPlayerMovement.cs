@@ -16,9 +16,9 @@ using UWDataImport.UWData;
 /// original controls unusable.
 /// Here there is exactly one movement per frame from exactly one source. The
 /// CharacterController's own movement path, which the core replaced, went in cleanup step 4.1
-/// (2026-10-18); the controller stays as the body other systems probe.
+/// (2026-10-18), THE CONTROLLER ITSELF in cleanup plan 2, phase D2 step W11b (2026-12-02): it no
+/// longer moved, nothing collided with it and nothing but the measures below was read from it.
 /// </summary>
-[RequireComponent(typeof(CharacterController))]
 [DefaultExecutionOrder(UWUpdateOrder.Movement)]
 public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 {
@@ -41,7 +41,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     [SerializeField]
     private float mfModernForwardSpeed = 200f;
 
-    private CharacterController mController;
     private UWControlScheme mScheme;
 
     /// <summary>The input of both schemes turned into the frame's command (UWPlayerInput, its own
@@ -186,7 +185,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 
     private void Awake()
     {
-        mController = GetComponent<CharacterController>();
         mScheme = GetComponent<UWControlScheme>();
         mOInput = new UWPlayerInput(this, mScheme);
     }
@@ -238,9 +236,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// </summary>
     public bool TryEasyMovement(int piCommand)
     {
-        if (mController == null || !mController.enabled)
-            return false;
-
         if ((mScheme != null && mScheme.IsWorldInputBlocked) || UWVitalsUw2.PlayerParalysed)
             return false;
 
@@ -353,8 +348,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// tenth, flying seven tenths, slow fall two tenths), the ledge that holds a creeping
     /// player and lets a running one off, the jump of 0x263 with the height cuts, the fall
     /// damage through the Acrobat check, the slide along walls with the camera following. The
-    /// CharacterController stays as the body other systems probe and as the trigger volumes'
-    /// visitor, but it no longer moves: the transform is set from the params every frame.
+    /// transform is set from the params every frame; there is no physics body (W11b).
     ///
     /// This component is the FACADE: it has the input of both schemes turned into the one command
     /// a frame of the original takes (keyboard poll seg034_2F89_1DA, pointer scheme seg034_2F89_4E;
@@ -663,7 +657,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-        return !(mController == null || IsInLiquid || fIsHovering() || !fIsOnGround()
+        return !(IsInLiquid || fIsHovering() || !fIsOnGround()
             || (!UWGameRun.IsWorldRunning) || UWGameRun.IsSecondGameWorld);
     }
 
@@ -854,24 +848,25 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// 4.1, 2026-10-18). Without a world the transform's feet.</summary>
     public int FeetZPos => Motion != null ? Motion.FeetZPos : UWUnits.WorldToZPos(transform.position.y - FootOffset);
 
-    /// <summary>How far the transform's origin sits above the feet - the controller's bottom,
-    /// plus its skin. THE ONE HOME since cleanup 4.1 (2026-10-18): the motion's write-back, its
-    /// placement and the loader's placement on the floor (UWLevelLoader.fPlacePlayerOnFloor, which
-    /// had a copy) all use it.</summary>
-    public float FootOffset
-    {
-        get
-        {
-            CharacterController lOController = mController != null ? mController : GetComponent<CharacterController>();
+    /// <summary>How far the transform's origin sits above the body's bottom, in world units: half the height (40) of
+    /// the capsule the player carried until phase D2 W11b (2026-12-02), whose centre was the origin. The bottom is
+    /// what the capsule's bounds gave as the feet (BodyBottom).</summary>
+    public const float OriginAboveBottom = 20f;
 
-            if (lOController == null)
-                return 0f;
+    /// <summary>The capsule's skin, which lay between its bottom and the floor: the motion's feet are this much
+    /// below the body's bottom.</summary>
+    public const float BottomAboveFeet = 0.05f;
 
-            float lfBottom = lOController.center.y - Mathf.Max(lOController.height * 0.5f, lOController.radius);
+    /// <summary>How far the transform's origin sits above the feet. THE ONE HOME since cleanup 4.1 (2026-10-18): the
+    /// motion's write-back, its placement and the loader's placement on the floor (UWLevelLoader.fPlacePlayerOnFloor)
+    /// all use it. A constant since W11b; until then read from the CharacterController (its bottom plus its skin).</summary>
+    public const float FeetBelowOrigin = OriginAboveBottom + BottomAboveFeet;
 
-            return (-lfBottom * transform.lossyScale.y) + lOController.skinWidth;
-        }
-    }
+    public float FootOffset => FeetBelowOrigin;
+
+    /// <summary>The middle of the body's bottom - where the capsule's bounds ended, BottomAboveFeet above the
+    /// motion's feet. The drop, the throw, the touch and the liquid entry measure from here (UWPlayerThrow.GetFeet).</summary>
+    public Vector3 BodyBottom => transform.position - (Vector3.up * OriginAboveBottom);
 
     /// <summary>
     /// The transform's yaw in the original's units, ROUNDED (since 2026-10-10): the transform

@@ -212,8 +212,74 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>PickBlowTarget: no object in the probe at all - the terrain decides
-		/// (resolve_attack's TerrainCheck and find_wall_coll).</summary>
+		/// (resolve_attack's TerrainCheck and find_wall_coll, FindWallCollision).</summary>
 		public const int BlowFoundNothing = -2;
+
+		/// <summary>The terrain's wall bits (hits0 | hits1 &amp; 0x300): a wall or a floor above the probe.</summary>
+		public const int WallBits = 0x300;
+
+		/// <summary>find_wall_coll's step: 0x10 sixteenths, one eighth of a tile along the heading.</summary>
+		public const int WallWalkStep = 0x10;
+
+		/// <summary>find_wall_coll's box: radius 1 eighth.</summary>
+		public const int WallWalkRadius = 1;
+
+		/// <summary>The spark stands this many z units above the probe's bottom (SET_Z(obj, curP-&gt;z + 8)).</summary>
+		public const int WallSparkRaise = 8;
+
+		/// <summary>
+		/// WHERE A BLOW THAT FOUND NO OBJECT MEETS THE WALL, as resolve_attack and find_wall_coll (UnderworldExhumed uw1
+		/// combat/COMBAT.C:186-272, read 2026-12-02) decide it. First TerrainCheck(0) on the blow's own probe - its
+		/// centre wsize + 3 eighths ahead (pre-moved by the caller), radius wsize + 1, its bottom and height: without
+		/// the wall bits there is no wall and no spark, even with a wall a step further on. Then the walk from the
+		/// attacker's own eighth at the probe's bottom and height with a box of radius 1: TerrainCheck, and if the wall
+		/// bits are set the spark goes there, z + 8; else move_along one eighth (0x10 in sixteenths of an eighth) along
+		/// the 256-step heading, wsize + 4 tests in all. A walk that never enters the wall makes no spark although the
+		/// probe touched one (a wall met only at the probe's side). Uses the core's calc; the caller's step must be done.
+		/// Phase D2 W10a, a fix on main 2026-12-02 per user: until then ours cast a level ray (radius + 4) eighths long
+		/// at the drawn walls without the probe's test first.
+		/// </summary>
+		public static bool FindWallCollision(UWMotionCore pOCore, int piProbeX8, int piProbeY8, int piZ, int piWeaponSize,
+			int piHeight, int piAttackerX8, int piAttackerY8, int piHeading, out int piSparkX8, out int piSparkY8, out int piSparkZ)
+		{
+			piSparkX8 = 0;
+			piSparkY8 = 0;
+			piSparkZ = 0;
+
+			// resolve_attack: TerrainCheck(0) on the probe that met no object.
+			pOCore.SetCalc(piProbeX8, piProbeY8, piZ, piWeaponSize + 1, piHeight, 1);
+			pOCore.ProcessMotionTileHeights(0);
+
+			if (((pOCore.Flags | pOCore.AllFlags) & WallBits) == 0)
+				return false;
+
+			// find_wall_coll: from the attacker's eighth, dist + 1 tests with dist = wsize + 3.
+			int liFx = piAttackerX8 << 4;
+			int liFy = piAttackerY8 << 4;
+			int liX = piAttackerX8;
+			int liY = piAttackerY8;
+
+			for (int liLeft = piWeaponSize + 3 + 1; liLeft > 0; liLeft--)
+			{
+				pOCore.SetCalc(liX, liY, piZ, WallWalkRadius, piHeight, 0);
+				pOCore.ProcessMotionTileHeights(0);
+
+				if (((pOCore.Flags | pOCore.AllFlags) & WallBits) != 0)
+				{
+					piSparkX8 = liX;
+					piSparkY8 = liY;
+					piSparkZ = piZ + WallSparkRaise;
+
+					return true;
+				}
+
+				UWAreaSpellRules.MoveAlong(ref liFx, ref liFy, piHeading, WallWalkStep);
+				liX = liFx >> 4;
+				liY = liFy >> 4;
+			}
+
+			return false;
+		}
 
 		/// <summary>PickBlowTarget: objects in the probe, none struck (all below or above the blow,
 		/// or skipped) - resolve_attack returns without the wall test.</summary>

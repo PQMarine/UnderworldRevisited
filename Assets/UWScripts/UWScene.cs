@@ -16,7 +16,7 @@ public static class UWScene
     /// <summary>The object carrying UWLevelLoader, UWLighting and the palette renderer.</summary>
     public const string LevelObjectName = "Level";
 
-    /// <summary>The player body with its CharacterController.</summary>
+    /// <summary>The player body, which UWPlayerMovement moves.</summary>
     public const string PlayerObjectName = "First Person Controller";
 
     /// <summary>The free camera of the debug tools.</summary>

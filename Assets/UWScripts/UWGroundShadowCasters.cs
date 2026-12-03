@@ -6,7 +6,7 @@ using UWDataImport.UWData;
 /// 2026-10-24): whether a world entity casts a blob and how wide it is, asked by the Remastered
 /// blobs (UWRemasterGroundShadows) and the palette path's ground shadows (UWPaletteEffects).
 /// What the rule needs from Unity is here - in flight (UWProjectileFlight), standing as a sprite
-/// (the billboard shaders), the collider's size; the decision and the numbers are the rule's.
+/// (the billboard shaders), the body's box (UWPickTarget); the decision and the numbers are the rule's.
 /// </summary>
 public static class UWGroundShadowCasters
 {
@@ -42,10 +42,10 @@ public static class UWGroundShadowCasters
         if (lsShader != BillboardShaderName && !(pbPaletteSprites && lsShader == BillboardPaletteShaderName))
             return false;
 
-        BoxCollider lOCollider = pOEntity.GetComponent<BoxCollider>();
+        UWPickTarget lOShape = pOEntity.GetComponent<UWPickTarget>();
 
-        pfWidth = lOCollider != null
-            ? UWGroundShadowRule.Width(true, lOCollider.size.x, lOCollider.size.z)
+        pfWidth = lOShape != null && lOShape.IsBox
+            ? UWGroundShadowRule.Width(true, lOShape.BoxSize.x, lOShape.BoxSize.z)
             : UWGroundShadowRule.Width(false, 0f, 0f);
 
         return true;

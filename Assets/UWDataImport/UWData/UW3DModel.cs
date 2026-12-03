@@ -5,6 +5,13 @@ namespace UWDataImport.UWData
     /// <summary>
     /// Lightweight replacement for UnityEngine.Vector3 - this assembly deliberately stays
     /// engine-independent (see UWDataImport.asmdef, noEngineReferences).
+    ///
+    /// THE ARITHMETIC IS THE ENGINE VECTOR'S, TERM BY TERM (cleanup plan 2, phase D2 step W12a, 2026-12-02): the level
+    /// geometry moved onto this type from UnityEngine.Vector3, and its streams had to stay equal value by value - the
+    /// cross product and the interpolation with its clamp are written as the engine writes them. There is no length and
+    /// no normalising here on purpose: a square root is not the core's (the determinism lint), and no rule needs one -
+    /// the engine brings a drawn face's normal to length one itself. Which axis is up is the user's matter: a model has
+    /// its height in Z (UW3DModel), the world geometry in Y (UWChunkGeometry).
     /// </summary>
     public struct UWVector3
     {
@@ -22,6 +29,44 @@ namespace UWDataImport.UWData
         public static UWVector3 operator +(UWVector3 pA, UWVector3 pB)
         {
             return new UWVector3(pA.X + pB.X, pA.Y + pB.Y, pA.Z + pB.Z);
+        }
+
+        public static UWVector3 operator -(UWVector3 pA, UWVector3 pB)
+        {
+            return new UWVector3(pA.X - pB.X, pA.Y - pB.Y, pA.Z - pB.Z);
+        }
+
+        public static UWVector3 operator *(UWVector3 pA, float pfBy)
+        {
+            return new UWVector3(pA.X * pfBy, pA.Y * pfBy, pA.Z * pfBy);
+        }
+
+        public static UWVector3 operator /(UWVector3 pA, float pfBy)
+        {
+            return new UWVector3(pA.X / pfBy, pA.Y / pfBy, pA.Z / pfBy);
+        }
+
+        public static UWVector3 Cross(UWVector3 pA, UWVector3 pB)
+        {
+            return new UWVector3((pA.Y * pB.Z) - (pA.Z * pB.Y), (pA.Z * pB.X) - (pA.X * pB.Z), (pA.X * pB.Y) - (pA.Y * pB.X));
+        }
+
+        public static float Dot(UWVector3 pA, UWVector3 pB)
+        {
+            return (pA.X * pB.X) + (pA.Y * pB.Y) + (pA.Z * pB.Z);
+        }
+
+        /// <summary>From pA to pB by pfT, which is held within 0 to 1.</summary>
+        public static UWVector3 Lerp(UWVector3 pA, UWVector3 pB, float pfT)
+        {
+            pfT = pfT < 0f ? 0f : pfT > 1f ? 1f : pfT;
+
+            return new UWVector3(pA.X + ((pB.X - pA.X) * pfT), pA.Y + ((pB.Y - pA.Y) * pfT), pA.Z + ((pB.Z - pA.Z) * pfT));
+        }
+
+        public float SqrMagnitude
+        {
+            get { return (X * X) + (Y * Y) + (Z * Z); }
         }
 
         public override string ToString()

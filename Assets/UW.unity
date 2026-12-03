@@ -311,22 +311,6 @@ PrefabInstance:
       propertyPath: sensitivityY
       value: 10
       objectReference: {fileID: 0}
-    - target: {fileID: 14300000, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
-      propertyPath: m_Height
-      value: 40
-      objectReference: {fileID: 0}
-    - target: {fileID: 14300000, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
-      propertyPath: m_Radius
-      value: 12
-      objectReference: {fileID: 0}
-    - target: {fileID: 14300000, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
-      propertyPath: m_Center.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 14300000, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
-      propertyPath: m_StepOffset
-      value: 16
-      objectReference: {fileID: 0}
     - target: {fileID: 2436218943864865751, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
       propertyPath: meDefaultScheme
       value: 0
@@ -371,7 +355,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   mbLogUseAttempts: 0
-  mfAttackRange: 48
   mfSpellProjectileSpeedFactor: 10.7
   mfSpellProjectileRange: 2000
   mfSpellProjectileOffset: 50

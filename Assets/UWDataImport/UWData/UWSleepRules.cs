@@ -530,9 +530,13 @@ namespace UWDataImport.UWData
 		/// It then walks that way at once. It is set down on the tile TWO STEPS before him (the path buffer's entry count - 2), on the
 		/// fixed spot of that tile's type (TryGetAmbushSpot) if it fits there - otherwise the
 		/// next one is tried -, confirms its target and heads for him. The sleep is interrupted.
-		/// THE FIT is the original's item-fits-in-tile test with the creature's radius;
-		/// ours asks the open half of the tile (UWTileQueries.IsSubTileInOpenHalf) and the
-		/// creature's own blockers (UWCritter.PlaceAtSpot).
+		/// THE HEIGHT AND THE FIT (wander_that_monster, UnderworldExhumed CRITTIME.C:348-358, read 2026-12-03): the
+		/// creature is set down at THE PATH SEARCH's height of that square (STILES[tx][ty].height &lt;&lt; 3 - on a
+		/// bridge the bridge's, not the floor's below) if can_place lets it stand there, with its own index, its
+		/// kind's flier bit and range 8 (AmbushPlaceRange); the ground under the square is not asked. Until that
+		/// day ours set it down at the tile's floor and refused a land creature a water tile, so nobody came over a
+		/// bridge (UWCreatureActor.PlaceAtSpot). The open half of a diagonal (UWTileQueries.IsSubTileInOpenHalf)
+		/// is still asked first; can_place's terrain test refuses the closed half too.
 		/// Until 2026-09-24 ours interrupted for any hostile within two tiles and moved nobody.
 		/// </summary>
 		public static bool TryAmbush(IUWWorld pOWorld)
@@ -542,25 +546,62 @@ namespace UWDataImport.UWData
 			int liCount = CollectCreaturesAround(pOWorld, lORules.Ambush.TileRadius, lOCreatures);
 			UWTilePos lOPlayer = pOWorld.Player.FloorSpot.Tile;
 			List<UWTilePos> lOPath = new List<UWTilePos>();
+			List<int> lOHeights = new List<int>();
 
+			// WHY IT CAME OR DID NOT, for the log (2026-12-03, per user: a goblin in sight and night after night
+			// undisturbed): every hostile creature around with what stopped it, the others counted. No rule reads it.
+			System.Text.StringBuilder lOReport = new System.Text.StringBuilder();
+			int liNotHostile = 0;
+
+			lOReport.Append("sleeper on ").Append(lOPlayer.X).Append('/').Append(lOPlayer.Y).Append(" height ").Append(fSleeperHeight(pOWorld))
+				.Append(", ").Append(liCount).Append(" creatures around");
+
+			try
+			{
 			for (int liAt = 0; liAt < liCount; liAt++)
 			{
 				UWCreatureRef lOCreature = lOCreatures[liAt];
 				UWCritterRecord lORecord = lOCreature.Record;
 
 				if (lORecord == null || lORecord.Attitude != HostileAttitude)
+				{
+					liNotHostile++;
+
 					continue;
+				}
+
+				lOReport.Append("; #").Append(lOCreature.Index).Append(" 0x").Append(lOCreature.ObjectId.ToString("X")).Append(" on ")
+					.Append(lORecord.TileX).Append('/').Append(lORecord.TileY).Append(" height ").Append(lORecord.FloorLevel).Append(": ");
 
 				if (UWRandom.Next(2) == 0)
-					continue;
+				{
+					lOReport.Append("the coin");
 
-				if (!WithinAmbushReach(lORecord.TileX - lOPlayer.X, lORecord.TileY - lOPlayer.Y,
-					pOWorld.CreatureTravelRange(lOCreature)))
 					continue;
+				}
 
-				if (!pOWorld.TryGetCreaturePath(lOCreature, lOPlayer, fSleeperHeight(pOWorld), lOPath)
-					|| lOPath.Count - 1 < lORules.Ambush.MinSteps)
+				int liRange = pOWorld.CreatureTravelRange(lOCreature);
+
+				if (!WithinAmbushReach(lORecord.TileX - lOPlayer.X, lORecord.TileY - lOPlayer.Y, liRange))
+				{
+					lOReport.Append("out of reach (range ").Append(liRange).Append(')');
+
 					continue;
+				}
+
+				if (!pOWorld.TryGetCreaturePath(lOCreature, lOPlayer, fSleeperHeight(pOWorld), lOPath, lOHeights))
+				{
+					lOReport.Append("no path (range ").Append(liRange).Append(')');
+
+					continue;
+				}
+
+				if (lOPath.Count - 1 < lORules.Ambush.MinSteps)
+				{
+					lOReport.Append("a path of ").Append(lOPath.Count - 1).Append(" steps only");
+
+					continue;
+				}
 
 				// A RUNE OF WARDING ON THE WAY DOES NOTHING: wander_that_monster (UnderworldExhumed
 				// CRITTIME.C) runs UseTrap on every ward trap under a trigger along the path, but
@@ -571,20 +612,41 @@ namespace UWDataImport.UWData
 
 				UWTilePos lOLanding = lOPath[lOPath.Count - 3];
 				UWTile.TileTypeEnum leType = fTileTypeAt(pOWorld, lOLanding);
+				int liZPos = (lOPath.Count - 3 < lOHeights.Count ? lOHeights[lOPath.Count - 3] : 0) << 3;
 
 				if (!TryGetAmbushSpot(leType, out int liSubX, out int liSubY)
 					|| !UWTileQueries.IsSubTileInOpenHalf(leType, liSubX, liSubY)
-					|| !pOWorld.PlaceCreature(lOCreature, lOLanding, liSubX, liSubY))
+					|| !pOWorld.PlaceCreature(lOCreature, lOLanding, liSubX, liSubY, liZPos, AmbushPlaceRange))
+				{
+					lOReport.Append("a path of ").Append(lOPath.Count - 1).Append(" steps, no room on ").Append(lOLanding.X).Append('/').Append(lOLanding.Y)
+						.Append(" at height ").Append(liZPos);
+
 					continue;
+				}
 
 				lORecord.TargetConfirmed = true;
 				lORecord.SetDestination(lOPlayer.X, lOPlayer.Y, fSleeperHeight(pOWorld));
+
+				lOReport.Append("CAME over ").Append(lOPath.Count - 1).Append(" steps to ").Append(lOLanding.X).Append('/').Append(lOLanding.Y)
+					.Append(" at height ").Append(liZPos);
 
 				return true;
 			}
 
 			return false;
+			}
+			finally
+			{
+				lOReport.Append("; ").Append(liNotHostile).Append(" not hostile");
+
+				if (pOWorld.Session != null)
+					pOWorld.Session.Quirks.LastAmbushReport = lOReport.ToString();
+			}
 		}
+
+		/// <summary>can_place's range for the ambusher's landing (wander_that_monster's last argument): how far it
+		/// may hang above what it would rest on.</summary>
+		public const int AmbushPlaceRange = 8;
 
 		/// <summary>The player's zpos (0 to 127) shifted by three, as the record keeps a height - the
 		/// FEET's height (the avatar's FeetSpot), not the floor's under the eye.</summary>

@@ -258,9 +258,37 @@ namespace UnderworldRevisited.Tools
                 fExpectBool("ambush: the friend was not asked for a path", lOWorld.Log.Exists(psLine => psLine.StartsWith("path of 65")), false);
                 fExpectBool("ambush: its path goes to the sleeper's tile and the feet's height",
                     lOWorld.Log.Contains("path of 66 to 32/32 at 2"), true);
-                fExpectBool("ambush: set down two steps before him, on the open tile's 4/4",
-                    lOWorld.Log.Contains("place 66 on 34/32 at 4/4"), true);
+                fExpectBool("ambush: set down two steps before him, on the open tile's 4/4, at the path's height there, range 8",
+                    lOWorld.Log.Contains("place 66 on 34/32 at 4/4 z 16 range 8"), true);
                 fExpectBool("ambush: its target is confirmed", lOHostile.Record.TargetConfirmed, true);
+
+                // OVER A BRIDGE (2026-12-03, per user: the goblin across the bridge never came): the square two steps
+                // before the sleeper has the path search's height 12 - the bridge's, whatever floor lies under it.
+                lOWorld = fNightWorld();
+                lOHostile = fFakeCreature(2, 38, 32, 38, 32);
+                lOHostile.Record.Attitude = 0;
+                lOWorld.Creatures.Add(lOHostile);
+                lOWorld.TravelRanges[0x42] = 8;
+                lOWorld.Paths[0x42] = fPath(38, 37, 36, 35, 34, 33, 32);
+                lOWorld.PathHeights[0x42] = new Dictionary<int, int> { { 4, 12 } };
+
+                fExpectBool("ambush: over a bridge it comes too", UWSleepRules.TryAmbush(lOWorld), true);
+                fExpectBool("ambush: ... set down at the search's height of that square, not at the tile's floor",
+                    lOWorld.Log.Contains("place 66 on 34/32 at 4/4 z 96 range 8"), true);
+
+                // No room there: it stays where it is and knows nothing, the night goes on.
+                lOWorld = fNightWorld();
+                lOHostile = fFakeCreature(2, 38, 32, 38, 32);
+                lOHostile.Record.Attitude = 0;
+                lOWorld.Creatures.Add(lOHostile);
+                lOWorld.TravelRanges[0x42] = 8;
+                lOWorld.Paths[0x42] = fPath(38, 37, 36, 35, 34, 33, 32);
+                lOWorld.CreaturePlaced = false;
+
+                fExpectBool("ambush: where it does not fit nobody comes", UWSleepRules.TryAmbush(lOWorld), false);
+                fExpectBool("ambush: ... and its target stays unconfirmed", lOHostile.Record.TargetConfirmed, false);
+                Check.Str("ambush: ... the night's report says who and why", lOWorld.Session.Quirks.LastAmbushReport,
+                    "sleeper on 32/32 height 2, 1 creatures around; #0 0x42 on 38/32 height 0: a path of 6 steps, no room on 34/32 at height 16; 0 not hostile");
 
                 // Out of reach: 3 * range^2 below the squared distance.
                 lOWorld = fNightWorld();
@@ -287,6 +315,89 @@ namespace UnderworldRevisited.Tools
             {
                 UWRandom.Use(null);
             }
+        }
+
+        /// <summary>
+        /// THE AMBUSH OVER THE BRIDGE of the game's own level 1 (36..38/24..25, the chasm between the rows 23 and
+        /// 26; per user 2026-12-03: a gray goblin in sight across it, night after night undisturbed, where the
+        /// original wakes the sleeper). The real path search and the real can_place over the level's tiles and
+        /// objects, as the actor asks them (UWCreatureActor.TryGetPathTo, PlaceAtSpot): the goblin's way from
+        /// 36/26 to a sleeper on 37/23, both at floor level 12, leads over the bridge; the square two steps before
+        /// him is a bridge square whose floor lies ten levels below, the search's height there is the bridge's 12,
+        /// and at 12 * 8 a goblin fits - at the tile's floor, where ours set it down until then, it would stand in
+        /// the chasm. First game only.
+        /// </summary>
+        private static void fCheckAmbushOverBridge(UWDataImport.DataImport pOData)
+        {
+            Check.Group("The night: the ambush over the bridge of level 1");
+
+            UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+
+            if (lOLevel == null)
+            {
+                fExpectBool("ambush over the bridge: level 1 loaded", false, true);
+                return;
+            }
+
+            const int GrayGoblin = 0x4D;
+            LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOData.Terrain, 1);
+            UWTileRoute lORoute = new UWTileRoute();
+            UWTileTraverse lOTraverse = new UWTileTraverse(lOWorld, pOData.CommonObjectProperties, lORoute);
+            UWCommonObjectProperties.Entry lOEntry;
+
+            pOData.CommonObjectProperties.TryGet(GrayGoblin, out lOEntry);
+            UWCreatureMotion.ResetHandlers();
+            lOTraverse.SetCreature(UWCreatureMotion.Kind.Land, lOEntry.Height, false);
+
+            bool lbFound = lORoute.FindPath(36, 26, 12, 37, 23, 12, 0, lOTraverse.Triple);
+            System.Text.StringBuilder lOWay = new System.Text.StringBuilder();
+
+            foreach (UWTilePos lOStep in lORoute.Tiles)
+                lOWay.Append(lOWay.Length > 0 ? " " : "").Append(lOStep.X).Append('/').Append(lOStep.Y).Append('@').Append(lORoute.HeightAt(lOStep.X, lOStep.Y));
+
+            Check.Str("ambush over the bridge: the goblin's way with the search's heights", (lbFound ? "" : "none ") + lOWay,
+                "36/26@12 37/26@12 37/25@12 37/24@12 37/23@12");
+
+            if (!lbFound || lORoute.Tiles.Count < 3)
+                return;
+
+            UWTilePos lOLanding = lORoute.Tiles[lORoute.Tiles.Count - 3];
+            UWTile lOTile = lOLevel.GetTile(lOLanding.X, lOLanding.Y);
+            int liHeight = lORoute.HeightAt(lOLanding.X, lOLanding.Y);
+
+            Check.Str("ambush over the bridge: two steps before the sleeper, the tile's own floor level",
+                lOLanding.X + "/" + lOLanding.Y + " floor " + (lOTile.FloorHeight >> 4), "37/25 floor 2");
+
+            UWSleepRules.TryGetAmbushSpot(lOTile.TileType, out int liSubX, out int liSubY);
+
+            // The goblin's own index where the level has one (it is not in its own way), else a free mobile one.
+            int liIndex = 250;
+
+            for (int liAt = UWLevArkLayout.FirstFreeMobileSlot; liAt < UWLevArkLayout.MobileCount; liAt++)
+            {
+                if (lOLevel.Masterlist[liAt] is UWNpc && lOLevel.Masterlist[liAt].ID == GrayGoblin)
+                {
+                    liIndex = liAt;
+                    break;
+                }
+            }
+
+            UWMotionCore lOCore = new UWMotionCore(lOWorld, pOData.CommonObjectProperties);
+
+            bool fFits(int piZ)
+            {
+                lOCore.Mover = new UWMotionBody
+                {
+                    Index = liIndex, ItemId = GrayGoblin, XPos = liSubX, YPos = liSubY, ZPos = piZ, IsMobile = true, IsCreature = true
+                };
+
+                return lOCore.CheckIfItemFitsInTile(GrayGoblin, liIndex, (lOLanding.X << 3) + liSubX, (lOLanding.Y << 3) + liSubY, piZ,
+                    false, UWSleepRules.AmbushPlaceRange, out int _, out int _);
+            }
+
+            fExpectBool("ambush over the bridge: at the search's height the goblin fits (can_place, its own index, range 8)",
+                fFits(liHeight << 3), true);
+            Check.Str("ambush over the bridge: ... standing on the bridge", lOCore.StoodOnRecord >= 0 ? "an object" : "the floor", "an object");
         }
 
         /// <summary>A path along row 32, start first.</summary>

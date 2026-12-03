@@ -267,19 +267,33 @@ namespace UnderworldRevisited.Tools
                 Log.Add("teleport " + piLevelIndex + " " + piTileX + "/" + piTileY);
             }
 
-            public bool RedrawObject(UWObject pOObject)
+            /// <summary>The object the presentation members' index names: the one in that slot of the level's list.</summary>
+            public UWObject ObjectAt(int piObject)
+            {
+                return Level != null ? Level.ObjectAt(piObject) : null;
+            }
+
+            public bool RedrawObject(int piObject)
+            {
+                UWObject lOObject = ObjectAt(piObject);
+
+                Log.Add("redraw " + (lOObject != null ? lOObject.ID : -1));
+
+                return lOObject != null;
+            }
+
+            public bool RedrawCarriedObject(UWObject pOObject)
             {
                 Log.Add("redraw " + (pOObject != null ? pOObject.ID : -1));
 
                 return pOObject != null;
             }
 
-            public void SetObjectHidden(UWObject pOObject, bool pbHidden)
+            public void SetObjectHidden(int piObject, bool pbHidden)
             {
-                if (pOObject != null)
-                    pOObject.IsHidden = pbHidden;
+                UWObject lOObject = ObjectAt(piObject);
 
-                Log.Add("hidden " + (pOObject != null ? pOObject.ID : -1) + " " + pbHidden);
+                Log.Add("hidden " + (lOObject != null ? lOObject.ID : -1) + " " + pbHidden);
             }
 
             public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
@@ -504,6 +518,13 @@ namespace UnderworldRevisited.Tools
                 return CreaturesFit;
             }
 
+            public bool CanPlace(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+            {
+                Log.Add("fits " + piItemId + " #" + piIndex + " at " + piX8 + "/" + piY8 + " z " + piZ + (pbFlier ? " flier" : "") + " range " + piRange);
+
+                return CreaturesFit;
+            }
+
             public bool LaunchSatellite(int piX8, int piY8, int piZ, int piHeading, int piSpeedByte, int piOwner)
             {
                 Log.Add("satellite at " + piX8 + "/" + piY8 + " z " + piZ + " heading " + piHeading + " speed " + piSpeedByte);
@@ -528,66 +549,94 @@ namespace UnderworldRevisited.Tools
             }
 
             /// <summary>Puts a creature (UWNpc, object id piId) at the tail of the tile's list in
-            /// Level, as a creature that walked in is relinked (UWWorldEdit.Move), under a name.</summary>
+            /// Level, as a creature that walked in is relinked (UWWorldEdit.Move), under a name - and into a free slot
+            /// of the level's mobile list, so it has the index IUWWorld's creature members go by (a level made without a
+            /// file gets its object store for it, UWLevel.MakeObjectStore).</summary>
             public UWNpc PutCreature(int piTileX, int piTileY, string psName, int piId = UWObjectIds.FirstCreature)
             {
                 UWNpc lONpc = new UWNpc((ushort)piId) { TileX = piTileX, TileY = piTileY };
 
+                Level.MakeObjectStore();
+                Level.TryPlaceInFreeMobileSlot(lONpc, out int _);
                 Level.GetTile(piTileX, piTileY).ObjectsInTile.Add(lONpc);
                 Names[lONpc] = psName;
 
                 return lONpc;
             }
 
+            /// <summary>The creature a member is handed by its index: the level's object in that slot of the mobile list,
+            /// null for 0 and a slot that holds no creature's object.</summary>
+            public UWObject CreatureAt(int piCreature)
+            {
+                UWObject lOObject = Level != null && Level.Masterlist != null && piCreature >= UWLevArkLayout.FirstFreeMobileSlot
+                    && UWLevArkLayout.IsMobileSlot(piCreature) ? Level.Masterlist[piCreature] : null;
+
+                return lOObject != null && Level.CreatureIndexOf(lOObject) == piCreature ? lOObject : null;
+            }
+
+            /// <summary>No creature behind the index: Missed, as the game's world answers (an area walk that hands over
+            /// every object of a square asks for the loose things too; until the members went by the index this fake
+            /// answered for any object).</summary>
             private UWTargetSpellRules.Result fAnswerOf(UWObject pOCreature)
             {
+                if (pOCreature == null)
+                    return UWTargetSpellRules.Result.Missed;
+
                 return Answers.TryGetValue(pOCreature, out UWTargetSpellRules.Result leAnswer) ? leAnswer : TargetAnswer;
             }
 
-            public UWTargetSpellRules.Result ConfuseCreature(UWObject pOCreature)
+            public UWTargetSpellRules.Result ConfuseCreature(int piCreature)
             {
-                Log.Add("confuse " + NameOf(pOCreature));
+                UWObject lOCreature = CreatureAt(piCreature);
 
-                return fAnswerOf(pOCreature);
+                Log.Add("confuse " + NameOf(lOCreature));
+
+                return fAnswerOf(lOCreature);
             }
 
-            public UWTargetSpellRules.Result CastTargetSpellOnCreature(UWObject pOCreature, int piMinorClass)
+            public UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass)
             {
-                Log.Add("target spell " + piMinorClass + " on " + NameOf(pOCreature));
+                UWObject lOCreature = CreatureAt(piCreature);
 
-                return fAnswerOf(pOCreature);
+                Log.Add("target spell " + piMinorClass + " on " + NameOf(lOCreature));
+
+                return fAnswerOf(lOCreature);
             }
 
             /// <summary>As the actor's hit_critter_goal (UWCreatureActor.HitCritterGoal): one point of magic through the
             /// kind's resistance in the data, then the goal line SetCreatureGoal writes.</summary>
-            public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+            public UWTargetSpellRules.Result HitCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
             {
+                UWObject lOCreature = CreatureAt(piCreature);
                 UWCommonObjectProperties lOProperties = Data != null ? Data.CommonObjectProperties : null;
 
-                if (lOProperties != null && lOProperties.TryGet(pOCreature.ID, out UWCommonObjectProperties.Entry lOEntry)
+                if (lOCreature == null)
+                    return UWTargetSpellRules.Result.Missed;
+
+                if (lOProperties != null && lOProperties.TryGet(lOCreature.ID, out UWCommonObjectProperties.Entry lOEntry)
                     && UWDamageTypes.Scale(lOEntry.Resistances, 1, UWDamageTypes.Magic) == 0)
                     return UWTargetSpellRules.Result.Spent;
 
-                SetCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
+                SetCreatureGoal(piCreature, piGoal, piGTarg, piAttitude);
 
                 return UWTargetSpellRules.Result.Shown;
             }
 
-            public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+            public bool SetCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
             {
-                Log.Add("goal " + piGoal + " gtarg " + piGTarg + " attitude " + piAttitude + " on " + NameOf(pOCreature));
+                Log.Add("goal " + piGoal + " gtarg " + piGTarg + " attitude " + piAttitude + " on " + NameOf(CreatureAt(piCreature)));
 
-                return true;
+                return CreatureAt(piCreature) != null;
             }
 
-            public int CreatureHitPoints(UWObject pOCreature)
+            public int CreatureHitPoints(int piCreature)
             {
-                return pOCreature is UWNpc lONpc ? lONpc.NPC_HP : 0;
+                return CreatureAt(piCreature) is UWNpc lONpc ? lONpc.NPC_HP : 0;
             }
 
-            public void ShowEffectAtCreature(UWObject pOCreature, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
+            public void ShowEffectAtObject(int piObject, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
             {
-                Log.Add("effect " + piEffectObjectId + " at " + NameOf(pOCreature) + (piEighths != UWAreaSpellRules.SpellEffectEighths ? " eighths " + piEighths : ""));
+                Log.Add("effect " + piEffectObjectId + " at " + NameOf(ObjectAt(piObject)) + (piEighths != UWAreaSpellRules.SpellEffectEighths ? " eighths " + piEighths : ""));
             }
 
             public void StrikeTile(UWTilePos pOTile, int piDiceCount, int piDiceRange, int piDamageType, int piAttacker)
@@ -607,40 +656,61 @@ namespace UnderworldRevisited.Tools
                 return TravelRanges.TryGetValue(pOCreature.ObjectId, out int liRange) ? liRange : 0;
             }
 
-            public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath)
+            /// <summary>The height the path search leaves for the tile at this place of a creature's path (by object
+            /// id, then the place in the path); PathHeight where nothing is given.</summary>
+            public readonly Dictionary<int, Dictionary<int, int>> PathHeights = new Dictionary<int, Dictionary<int, int>>();
+
+            public int PathHeight = 2;
+
+            public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
             {
                 pOPath.Clear();
+                pOHeights.Clear();
 
                 if (!Paths.TryGetValue(pOCreature.ObjectId, out List<UWTilePos> lOPath))
                     return false;
 
                 pOPath.AddRange(lOPath);
+
+                PathHeights.TryGetValue(pOCreature.ObjectId, out Dictionary<int, int> lOGiven);
+
+                for (int liAt = 0; liAt < lOPath.Count; liAt++)
+                    pOHeights.Add(lOGiven != null && lOGiven.TryGetValue(liAt, out int liHeight) ? liHeight : PathHeight);
+
                 Log.Add("path of " + pOCreature.ObjectId + " to " + pOTo.X + "/" + pOTo.Y + " at " + piToHeight);
 
                 return true;
             }
 
-            public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY)
-            {
-                Log.Add("place " + pOCreature.ObjectId + " on " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY);
+            /// <summary>What PlaceCreature answers: whether the creature fits where the ambush would set it down.</summary>
+            public bool CreaturePlaced = true;
 
-                return true;
+            public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
+            {
+                Log.Add("place " + pOCreature.ObjectId + " on " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY + " z " + piZPos
+                    + " range " + piRange + (CreaturePlaced ? "" : ": no room"));
+
+                return CreaturePlaced;
             }
 
-            public bool KillCreature(UWObject pOCreature)
+            public bool KillCreature(int piCreature)
             {
-                Log.Add("kill " + (pOCreature != null ? pOCreature.ID : -1));
+                UWObject lOCreature = CreatureAt(piCreature);
 
-                return pOCreature != null;
+                Log.Add("kill " + (lOCreature != null ? lOCreature.ID : -1));
+
+                return lOCreature != null;
             }
 
             public IUWScheduleHost Schedules { get; set; }
 
-            public bool TeleportCreature(UWObject pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
+            public bool TeleportCreature(int piCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
             {
-                Log.Add("teleport " + (pOCreature != null ? pOCreature.ID : -1) + " to " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY + " z " + piZPos);
+                UWObject lOCreature = CreatureAt(piCreature);
 
-                return pOCreature != null;
+                Log.Add("teleport " + (lOCreature != null ? lOCreature.ID : -1) + " to " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY + " z " + piZPos);
+
+                return lOCreature != null;
             }
 
             public int RunRespawn(bool pbAnyDistance)

@@ -258,7 +258,9 @@ public static class UWPlayerThrow
     /// item's radius - dropped uphill from a slope (up to the tolerance of four) it lies inside the
     /// floor and is deleted unless the culling test spares it; level 2, 54/60 facing east, lost ale
     /// every time and a key one time in six. Ours puts it on the floor of the spot
-    /// (DropCursorItemInWorld, UWLevelLoader.fSpawnObjectAt) without that test (Docs/DEVIATIONS.md).
+    /// (DropCursorItemInWorld, UWLevelLoader.fSpawnObjectAt) without that test (Docs/DEVIATIONS.md),
+    /// or on what can_place stood it on (a bridge's planks, a table). No ban on slopes of our own any
+    /// more: can_place decides them (phase D2 W10b, 2026-12-02).
     /// </summary>
     private static bool fTryDrop(UWObject pOItem, Transform pOCamera, UWInventory pOInventory,
         UWLevelLoader pOLevelLoader, Interaction pOInteraction)
@@ -268,7 +270,7 @@ public static class UWPlayerThrow
         if (lOData == null)
             return false;
 
-        if (!TryFindDropSpot(pOItem, pOCamera, pOLevelLoader, out Vector3 lOSpot))
+        if (!TryFindDropSpot(pOItem, pOCamera, pOLevelLoader, out Vector3 lOSpot, out int liRestZPos))
         {
             pOInteraction?.AddGeneralMessage(NoSpaceMessage);
 
@@ -289,7 +291,8 @@ public static class UWPlayerThrow
             pOInventory.ApplyCarriedLight();
 
         // Arrows and bolts lie in the facing (per user, 2026-09-07) - see SpawnDroppedObject.
-        bool lbDropped = pOInventory.DropCursorItemInWorld(lOSpot, true, UWLevelLoader.HeadingFromDirection(pOCamera.forward));
+        bool lbDropped = pOInventory.DropCursorItemInWorld(lOSpot, false, UWLevelLoader.HeadingFromDirection(pOCamera.forward),
+            liRestZPos);
 
         if (lbWasLit)
             pOInventory.ApplyCarriedLight();
@@ -298,194 +301,38 @@ public static class UWPlayerThrow
     }
 
     /// <summary>
-    /// The drop's spot (ReturnObject, the same in both games): (player radius + item radius + 1)
-    /// eighth tiles ahead in the player's facing, and if the item fits there three eighths further,
-    /// where it must fit again. False when it does not - the spot is then where it was tried. The
-    /// second game's session drops through it too (UWGameScreenUw2, UW2 plan phase 3 step 3).
+    /// The drop's spot (ReturnObject, the same in both games): the core's UWPlacement.FindDropSpot from the
+    /// player's eighth, feet and 256-step heading - (player radius + item radius + 1) eighths ahead, and if
+    /// the item fits there (can_place) three eighths further, where it must fit again. False when it does
+    /// not - the spot is then where it was tried. piRestZPos is the top of what it would stand on there (a
+    /// bridge's planks, a table), -1 for the floor. The second game's session drops through it too
+    /// (UWGameScreenUw2, UW2 plan phase 3 step 3). Until phase D2 W10b (2026-12-02) an approximation stood
+    /// here: a flat-tile rule, a floor check, an overlap sphere on the drawn bodies and a camera ray.
     /// </summary>
-    public static bool TryFindDropSpot(UWObject pOItem, Transform pOCamera, UWLevelLoader pOLevelLoader, out Vector3 pOSpot)
+    public static bool TryFindDropSpot(UWObject pOItem, Transform pOCamera, UWLevelLoader pOLevelLoader, out Vector3 pOSpot,
+        out int piRestZPos)
     {
         DataImport lOData = pOLevelLoader.UWDataImporter;
         Vector3 lOFeet = GetFeet(pOCamera);
-        int liHeading = GetPlayerHeading(pOCamera);
 
-        int liPlayerRadius;
-        int liPlayerHeight;
-        int liItemRadius;
-        int liItemHeight;
+        fGetSize(lOData, RuntimePlayerObjectId, out int liPlayerRadius, out int _);
+        fGetSize(lOData, pOItem.ID, out int liItemRadius, out int _);
 
-        fGetSize(lOData, RuntimePlayerObjectId, out liPlayerRadius, out liPlayerHeight);
-        fGetSize(lOData, pOItem.ID, out liItemRadius, out liItemHeight);
+        int liX8 = UWViewpoint.WorldToOriginalX(lOFeet.x) >> 5;
+        int liY8 = UWViewpoint.WorldToOriginalY(lOFeet.z) >> 5;
+        int liSpotX8 = liX8;
+        int liSpotY8 = liY8;
 
-        int liDistance = liPlayerRadius + liItemRadius + 1;
+        piRestZPos = -1;
 
-        int liEighthX = UWViewpoint.WorldToOriginalX(lOFeet.x) >> 5;
-        int liEighthY = UWViewpoint.WorldToOriginalY(lOFeet.z) >> 5;
+        UWMotionHost lOWorld = UWMotionHost.Ensure(pOLevelLoader);
 
-        StepInDirection(liHeading, liDistance, ref liEighthX, ref liEighthY);
+        bool lbFits = lOWorld != null && lOWorld.FindDropSpot(pOItem.ID, liPlayerRadius, liItemRadius, liX8, liY8,
+            UWUnits.WorldToZPos(lOFeet.y), GetPlayerHeading(pOCamera), out liSpotX8, out liSpotY8, out piRestZPos);
 
-        bool lbFits = fFitsAt(liEighthX, liEighthY, liItemRadius, liItemHeight, liDistance, lOFeet, pOCamera, pOLevelLoader);
-
-        if (lbFits)
-        {
-            StepInDirection(liHeading, 3, ref liEighthX, ref liEighthY);
-
-            lbFits = fFitsAt(liEighthX, liEighthY, liItemRadius, liItemHeight, liDistance, lOFeet, pOCamera, pOLevelLoader);
-        }
-
-        pOSpot = fEighthToWorld(liEighthX, liEighthY, pOCamera.position.y);
+        pOSpot = fEighthToWorld(liSpotX8, liSpotY8, pOCamera.position.y);
 
         return lbFits;
-    }
-
-    /// <summary>
-    /// Whether the item fits at this eighth-tile spot.
-    ///
-    /// APPROXIMATION of CheckIfItemFitsInTile_seg026_1008, which runs the whole collision scan.
-    /// Checked here: the tile is open and level (dropping on a slope does not work, per the
-    /// earlier test in the original), no wall lies between the player and the spot plus the item's
-    /// radius, and the floor there is not higher than the player's feet plus the tolerance UW.EXE
-    /// passes along (the same distance, in zpos steps).
-    /// </summary>
-    private static bool fFitsAt(int piEighthX, int piEighthY, int piItemRadius, int piItemHeight, int piTolerance,
-        Vector3 pOFeet, Transform pOCamera, UWLevelLoader pOLevelLoader)
-    {
-        Vector3 lOSpot = fEighthToWorld(piEighthX, piEighthY, pOCamera.position.y);
-
-        if (!pOLevelLoader.CanDropAt(lOSpot, true))
-            return false;
-
-        if (pOLevelLoader.GetFloorHeightAt(lOSpot) > pOFeet.y + (piTolerance * UWWorldScale.ZPosStep))
-            return false;
-
-        if (fIsBlockedByObject(lOSpot, pOFeet.y, piItemRadius, piItemHeight, pOLevelLoader))
-            return false;
-
-        Vector3 lOFrom = pOCamera.position;
-        Vector3 lOTo = new Vector3(lOSpot.x, lOFrom.y, lOSpot.z);
-        Vector3 lOLine = lOTo - lOFrom;
-        float lfLength = lOLine.magnitude + (piItemRadius * UWWorldScale.SubTileStep);
-
-        if (lOLine.sqrMagnitude < 0.0001f)
-            return true;
-
-        return !Physics.Raycast(lOFrom, lOLine.normalized, lfLength, fGetMaskWithoutPlayer(pOCamera),
-            QueryTriggerInteraction.Ignore);
-    }
-
-    /// <summary>
-    /// Whether an object stands in the way at the spot - the collision part of can_place (UnderworldExhumed uw1
-    /// motion/COLLIDE.C, CheckIfItemFitsInTile_seg026_1008), at the drop's height, the player's feet.
-    ///
-    /// Collisions are found like in ScanForCollisions: a creature always counts, a lying object only with a height in
-    /// COMOBJ.DAT, and they touch as a BOX per axis, |dx| and |dy| at most the sum of both radii
-    /// (CreateCollisonRecord_Seg028_2941_A78). process_objlist then sorts them: what does not reach above the drop's
-    /// height is UNDERFOOT, and the highest of those is what the thing would rest on - it must be solid; anything that
-    /// reaches into the thing's own height (its COMOBJ height, one for a flat thing) is IN THE WAY and refuses the drop,
-    /// "There is no space to drop that."
-    ///
-    /// NO EXCEPTION FOR 3D MODELS (per user 2026-11-19 on the original, SAVE3 of the first game: beside the barrels ours
-    /// put a thing down, the original says there is no space): until then every model was let through as something to
-    /// put the thing on, at any height. A model is put on only where it is underfoot - a bridge one stands on, a table
-    /// lower than the feet.
-    /// </summary>
-    private static bool fIsBlockedByObject(Vector3 pOSpot, float pfFeet, int piItemRadius, int piItemHeight, UWLevelLoader pOLevelLoader)
-    {
-        DataImport lOData = pOLevelLoader.UWDataImporter;
-
-        if (lOData == null || lOData.CommonObjectProperties == null)
-            return false;
-
-        Collider[] lOColliders = Physics.OverlapSphere(new Vector3(pOSpot.x, pfFeet, pOSpot.z),
-            UWWorldScale.TileSize, ~0, QueryTriggerInteraction.Ignore);
-
-        System.Collections.Generic.HashSet<UWEntityInfo> lODone = new System.Collections.Generic.HashSet<UWEntityInfo>();
-
-        // The thing's top at the drop (z + height + flat: a thing of height 0 counts one).
-        float lfItemTop = pfFeet + (Mathf.Max(piItemHeight, 1) * UWWorldScale.ZPosStep);
-
-        // Underfoot within a hair: a bridge or floor model the player stands on.
-        float lfUnderfoot = pfFeet + (UWWorldScale.ZPosStep * 0.5f);
-        float lfRestTop = float.MinValue;
-        bool lbRestSolid = true;
-
-        foreach (Collider lOCollider in lOColliders)
-        {
-            UWEntityInfo lOInfo = lOCollider.GetComponentInParent<UWEntityInfo>();
-
-            if (lOInfo == null || lOInfo.ObjectData == null || !lODone.Add(lOInfo))
-                continue;
-
-            UWCommonObjectProperties.Entry lOEntry;
-
-            if (!lOData.CommonObjectProperties.TryGet(lOInfo.ObjectData.ID, out lOEntry))
-                continue;
-
-            bool lbCritter = lOCollider.GetComponentInParent<UWCritter>() != null;
-
-            if (!lbCritter && lOEntry.Height == 0)
-                continue;
-
-            Bounds lOBounds = lOCollider.bounds;
-            float lfReach = (piItemRadius + lOEntry.Radius) * UWWorldScale.SubTileStep;
-
-            if (Mathf.Abs(lOBounds.center.x - pOSpot.x) > lfReach || Mathf.Abs(lOBounds.center.z - pOSpot.z) > lfReach)
-                continue;
-
-            if (lOBounds.max.y <= lfUnderfoot)
-            {
-                // Underfoot: the highest is what the thing would rest on.
-                if (lOBounds.max.y > lfRestTop)
-                {
-                    lfRestTop = lOBounds.max.y;
-                    lbRestSolid = lOEntry.IsSolid;
-                }
-
-                continue;
-            }
-
-            // Reaching into the thing's height: in the way.
-            if (lOBounds.min.y < lfItemTop)
-                return true;
-        }
-
-        // Resting on something that is not solid: no place (can_place's best, ComObjData solid).
-        return lfRestTop > float.MinValue && !lbRestSolid;
-    }
-
-    /// <summary>
-    /// Moves an eighth-tile position by a distance in a heading - GetCoordinateInDirection_seg041_4D.
-    ///
-    /// The quirk is kept: the table value is divided by 0x80, times the distance, divided by
-    /// 0x100 - which loses a little - and then pushed one further AWAY from zero on each axis
-    /// that moved at all.
-    /// </summary>
-    public static void StepInDirection(int piHeading, int piDistance, ref int piX, ref int piY)
-    {
-        int liAngle = (0x140 - piHeading) & 0xFF;
-
-        int liX = ((fSine(liAngle + 0x40) / 0x80) * piDistance) / 0x100;
-        int liY = ((fSine(liAngle) / 0x80) * piDistance) / 0x100;
-
-        if (liX > 0)
-            liX++;
-        else if (liX < 0)
-            liX--;
-
-        if (liY > 0)
-            liY++;
-        else if (liY < 0)
-            liY--;
-
-        piX += liX;
-        piY += liY;
-    }
-
-    /// <summary>The heading lookup table of the original: a sine over 256 steps, scaled to
-    /// 0x7FFF (reference: motion_lookuptables, 0, 804, 1608, ...).</summary>
-    private static int fSine(int piStep)
-    {
-        return Mathf.RoundToInt(Mathf.Sin((piStep & 0xFF) * Mathf.PI * 2f / 256f) * 0x7FFF);
     }
 
     /// <summary>The player's heading in 256ths of the circle, 0 is north, clockwise - the
@@ -511,14 +358,9 @@ public static class UWPlayerThrow
     /// <summary>Where the player's feet are - the zpos of the player object.</summary>
     public static Vector3 GetFeet(Transform pOCamera)
     {
-        CharacterController lOBody = pOCamera.GetComponentInParent<CharacterController>();
+        UWPlayerMovement lOBody = pOCamera.GetComponentInParent<UWPlayerMovement>();
 
-        if (lOBody == null)
-            return pOCamera.position;
-
-        Bounds lOBounds = lOBody.bounds;
-
-        return new Vector3(lOBounds.center.x, lOBounds.min.y, lOBounds.center.z);
+        return lOBody != null ? lOBody.BodyBottom : pOCamera.position;
     }
 
     /// <summary>An eighth-tile position as a world point: the one eighth-spot formula, the
@@ -532,18 +374,6 @@ public static class UWPlayerThrow
     private static Vector3 fEighthToWorld(int piEighthX, int piEighthY, float pfHeight)
     {
         return new Vector3(UWUnits.EighthsToWorldAxis(piEighthX), pfHeight, UWUnits.EighthsToWorldAxis(piEighthY));
-    }
-
-    private static int fGetMaskWithoutPlayer(Transform pOCamera)
-    {
-        CharacterController lOBody = pOCamera.GetComponentInParent<CharacterController>();
-
-        int liMask = ~(1 << pOCamera.gameObject.layer);
-
-        if (lOBody != null)
-            liMask &= ~(1 << lOBody.gameObject.layer);
-
-        return liMask;
     }
 
     private static void fGetSize(DataImport pOData, int piObjectId, out int piRadius, out int piHeight)

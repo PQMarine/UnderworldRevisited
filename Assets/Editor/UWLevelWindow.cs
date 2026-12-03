@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UWDataImport;
+using UWDataImport.UWData;
 using UnderworldRevisited;
 using UnderworldRevisited.Build;
 
@@ -23,7 +24,7 @@ public sealed class UWLevelWindow : EditorWindow
     private UWSettings mOSettings;
     private int miLevelIndex;
     private string msStatus = string.Empty;
-    private bool mbAddColliders = true;
+    private bool mbAddPickBodies = true;
 
     [MenuItem("Underworld Revisited/Level Tools")]
     public static void ShowWindow()
@@ -91,7 +92,7 @@ public sealed class UWLevelWindow : EditorWindow
             lsLevelNames[i] = "Level " + (i + 1);
 
         miLevelIndex = EditorGUILayout.Popup("Level", miLevelIndex, lsLevelNames);
-        mbAddColliders = EditorGUILayout.Toggle("Create colliders", mbAddColliders);
+        mbAddPickBodies = EditorGUILayout.Toggle("Create pick bodies", mbAddPickBodies);
 
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Preview", EditorStyles.boldLabel);
@@ -225,7 +226,7 @@ public sealed class UWLevelWindow : EditorWindow
         fMarkAsPreview(UWTextureArrayBuilder.AttachSwatches(lOMaterial, lOData));
         lOMaterial.SetFloat(UWShaderIds.AmbientFloor, mOSettings.AmbientFloor);
 
-        GameObject lORoot = UWLevelAssembler.CreateLevelRoot(PreviewRootName, lOChunks, lOMaterial, miLevelIndex, mbAddColliders);
+        GameObject lORoot = UWLevelAssembler.CreateLevelRoot(PreviewRootName, lOChunks, lOMaterial, miLevelIndex, mbAddPickBodies);
 
         // So that the preview does not end up in the scene and disappears
         // without a trace on the next load.
@@ -328,7 +329,7 @@ public sealed class UWLevelWindow : EditorWindow
 
         UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(lOData.Levels[piLevelIndex], UWTextureArrayBuilder.GetFloorSliceOffset(lOData));
 
-        GameObject lORoot = UWLevelAssembler.CreateLevelRoot("Level" + (piLevelIndex + 1), lOChunks, lOMaterial, piLevelIndex, mbAddColliders);
+        GameObject lORoot = UWLevelAssembler.CreateLevelRoot("Level" + (piLevelIndex + 1), lOChunks, lOMaterial, piLevelIndex, mbAddPickBodies);
 
         // The meshes must exist as assets before the prefab is created - otherwise
         // the prefab points to objects that exist only in memory.

@@ -10,6 +10,68 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.30.2] - 2026-12-03
+
+Melee attacks, doors and putting things down follow the original's own calculation, the night's ambush reaches the
+sleeper over a bridge, and the fourth part of the second code cleanup: the world's creatures, flights, doors and the
+pointer's pick are the engine-free core's, and the engine's physics is asked nowhere any more.
+
+### Closer to the original
+- A creature's melee attack looks for its target as the player's does: in a box five eighths in front of it, at one
+  third of its body's height, rolled once. The nearest in the box is hit - the player, another creature, a thing or a
+  door - and with nothing in it a wall in the way gives the spark. A capsule over the whole body searched before, with
+  a test of its own for doors, and the third was rolled twice. Both games.
+- A melee attack that hits nothing sparks on a wall as the original finds it: only when the attack's box touches a
+  wall, and then in steps of an eighth from the player. The spark sits on the eighth before the wall, a little above
+  the attack's height, no longer on the wall's face; a walk that does not reach the wall gives the sound of a miss
+  alone. Classic and modern scheme, both games.
+- Putting a thing down from the pointer asks the original's rule whether it fits, a little before the player and three
+  eighths further: it knows walls, steps, things in the way and things to stand on. So a thing can be put down on a
+  slope and into the open half of a diagonal wall tile where the rule allows it. As before the thing lies on the floor
+  of the spot, on a bridge or on a table, and is not lost. Both games.
+- Doors and portcullises run on the original's clock: four steps a second for all doors together, a door with 5
+  pictures at rest after 1.5 seconds, a portcullis with 4 after 1.25 (1.5 before). The picture glides between the
+  steps. A closing door asks at every step whether somebody stands in the doorway, and opens again by as many steps as
+  it was shut. During the night moving doors run to their end at once, in Ultima Underworld II at the end of a
+  conversation too. Both games.
+- A closed door keeps the player five eighths from its own spot and no longer from its whole tile: a door at the edge
+  of its tile closes while the player stands in the far part of the tile, where it sprang open again. Both games.
+- Ultima Underworld: the world stands while the map is open, as it does in Ultima Underworld II. A creature could
+  strike while the map was read.
+- Barrels, chests and benches keep their damage through a level change and a save, as doors did already: every hit
+  that lands goes into the thing's quality at once. Both games.
+- The night's ambush comes over a bridge: the creature is set down at the height its way to the sleeper found and
+  where the original's rule lets it stand. Ours took the floor under the bridge, a chasm or water, and nobody ever
+  came that way. Both games.
+- The pointer finds a creature wherever its current picture is drawn - an outstretched arm, a wing, the top of its
+  head - for looking, talking and aiming a spell. It had to meet a narrow box in the picture's middle first. Both
+  games.
+- A creature a creation trap puts down stands and counts on the tile it was put on, not on its template's; and a trap,
+  an area spell or the search before the sleep finds a walking creature on the tile it has stepped onto, not on the
+  one its picture is still leaving. Both games.
+- Saves: a thing that comes to lie in the level - put down, landed, created - takes its number there at that moment
+  and keeps it when it is picked up, a destroyed thing's number goes to the next new thing - as the original numbers
+  its objects, where ours numbered on saving. In Ultima Underworld a block of map notes that grew moves to the end of
+  LEV.ARK, as the original writes it. A level nothing happened in is saved byte for byte as before, and saves go to
+  the original and back as before.
+
+### Fixed
+- Ultima Underworld, the modern scheme: a melee attack missed a creature standing behind or in one of the invisible
+  boxes the game still built around its move triggers. The boxes are gone.
+
+### Changed
+- The modern scheme's melee attack uses the attack box of the classic scheme and the original: in front of the player
+  along the view, its height from the kind of attack and the view's pitch, its reach the original's. The nearest in
+  the box is hit, which need not be what the crosshair points at. A ray through the crosshair decided before. Both
+  games.
+- Where two things lie exactly as far under the pointer, the one made later counts, and a thing counts before a frame
+  or a wall as far away as it. The engine's physics answered that by chance.
+- The fourth part of the second code cleanup: creatures, flights, doors and the things' bodies belong to the
+  engine-free core, as do the level's geometry, the shapes of doors and models, the place a thing is drawn at and the
+  pointer's pick. The engine's physics is asked nowhere: no collider is left in the world and the player's capsule is
+  gone. Most of the moves ran beside the old code for one step and were compared over every level of both games before
+  the old code went. Apart from the entries above nothing plays differently.
+
 ## [0.30.1] - 2026-12-01
 
 A start that could hang from the desktop icon, walking through peaceful people in both games and on every level, and

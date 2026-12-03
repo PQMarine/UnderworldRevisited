@@ -15,6 +15,10 @@ namespace UnderworldRevisited.Tools
     /// spike before the hit points with the shifted damage, class 3 and bit 13, the creature's body handing the blow to its
     /// mind (DamageNPC) and asking its death machine, the registry, and the remains' tile. Re-record with
     /// --only Bodies --record when a change is meant.
+    ///
+    /// BY THE SLOT (phase D2 step W13e, 2026-12-03): the bodies are kept under their thing's slot in the level's list
+    /// (UWSlotMap) - every lying thing of every level of both games has one, none is kept by reference; and the table's
+    /// own rules on a made-up level (fCheckSlotMap).
     /// </summary>
     public static partial class SelfChecks
     {
@@ -28,6 +32,7 @@ namespace UnderworldRevisited.Tools
             {
                 fBodiesOf("uw1", pOContext.Data, lONow);
                 fCheckBodyRules(pOContext.Data);
+                fCheckSlotMap();
             }
 
             if (pOContext.Uw2DataPath != null)
@@ -44,6 +49,7 @@ namespace UnderworldRevisited.Tools
         {
             int liMade = 0;
             int liRegistryWrong = 0;
+            int liWithoutSlot = 0;
 
             for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
             {
@@ -70,10 +76,10 @@ namespace UnderworldRevisited.Tools
                             if (lOObject == null || UWObjectIds.IsCreature(lOObject.ID))
                                 continue;
 
-                            UWBody lOBody = lOBodies.MakeFor(lOObject, pOData.CommonObjectProperties);
+                            UWBody lOBody = lOBodies.MakeFor(lOObject, pOData.CommonObjectProperties, lOLevel);
                             UWHealth lOHealth = lOBody.Health;
 
-                            if (lOBodies.Of(lOObject, null) != lOBody)
+                            if (lOBodies.Of(lOObject, null, lOLevel) != lOBody)
                                 liRegistryWrong++;
 
                             liMade++;
@@ -89,12 +95,112 @@ namespace UnderworldRevisited.Tools
                 if (lOBodies.Count > liLevelMade)
                     liRegistryWrong++;
 
+                liWithoutSlot += lOBodies.WithoutSlot;
+
                 if (lOText.Length > 0)
                     pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = liLevelMade + " bodies, " + fGoldenHash(lOText.ToString());
             }
 
             Check.Int("bodies: " + psGame + " things the registry does not hand back", liRegistryWrong, 0);
-            Check.Pass("bodies: " + psGame, liMade + " things get a body by the data");
+            Check.Int("bodies: " + psGame + " lying things whose body is not kept under their slot in the level's list", liWithoutSlot, 0);
+            Check.Pass("bodies: " + psGame, liMade + " things get a body by the data, each kept under its slot");
+        }
+
+        /// <summary>
+        /// THE TABLE BY SLOT (UWSlotMap, W13e) on a level made without a file: a value under its object's slot, found by
+        /// the object and by the slot's number; by reference what has no slot; a slot handed on never gives the old
+        /// object's value and the old one's stays findable by its object; a value kept under a slot its object left is
+        /// found and removed; the whole table anew from a list; without a level everything by reference.
+        /// </summary>
+        private static void fCheckSlotMap()
+        {
+            UWLevel lOLevel = new UWLevel(0);
+
+            lOLevel.MakeObjectStore();
+
+            int liSlotA = UWLevArkLayout.MobileCount + 10;
+            int liSlotB = UWLevArkLayout.MobileCount + 20;
+            UWObject lOA = lOLevel.Masterlist[liSlotA];
+            UWObject lOB = lOLevel.Masterlist[liSlotB];
+            UWObject lOLoose = new UWObject(0x10);
+            UWSlotMap<string> lOMap = new UWSlotMap<string>();
+
+            fExpectBool("slot table: the level names an object's slot and the object in a slot; none for a loose one, slot 0 and beyond",
+                lOLevel.ObjectIndexOf(lOA) == liSlotA && lOLevel.ObjectAt(liSlotA) == lOA && lOLevel.ObjectIndexOf(lOLoose) == 0
+                && lOLevel.ObjectIndexOf(null) == 0 && lOLevel.ObjectAt(0) == null && lOLevel.ObjectAt(-1) == null
+                && lOLevel.ObjectAt(UWLevArkLayout.ObjectCount) == null && new UWLevel(0).ObjectIndexOf(lOA) == 0, true);
+
+            lOMap.Set(lOLevel, lOA, "a");
+            lOMap.Set(lOLevel, lOLoose, "loose");
+
+            fExpectBool("slot table: a value under its object's slot, found by the object and by the slot",
+                lOMap.TryGet(lOLevel, lOA, out string lsA) && lsA == "a" && lOMap.TryGetAt(lOLevel, liSlotA, out string lsAt) && lsAt == "a"
+                && lOMap.IsKeptBySlot(lOLevel, lOA) && lOMap.SlotCount == 1, true);
+            fExpectBool("slot table: an object without a slot keeps its value by reference",
+                lOMap.TryGet(lOLevel, lOLoose, out string lsLoose) && lsLoose == "loose" && !lOMap.IsKeptBySlot(lOLevel, lOLoose)
+                && lOMap.RestCount == 1 && lOMap.Count == 2, true);
+            fExpectBool("slot table: nothing for slot 0, an empty slot, an object nothing is kept for and no object",
+                !lOMap.TryGetAt(lOLevel, 0, out _) && !lOMap.TryGetAt(lOLevel, liSlotB, out _) && !lOMap.TryGet(lOLevel, lOB, out _)
+                && !lOMap.TryGet(lOLevel, null, out _) && !lOMap.TryGetAt(null, liSlotA, out _), true);
+
+            lOMap.Set(lOLevel, lOA, "a2");
+
+            fExpectBool("slot table: a value set again takes the first one's place",
+                lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2" && lOMap.Count == 2, true);
+
+            // The slot goes to another object while the first one's value is kept (a creature gone, the next in its slot).
+            UWObject lONext = new UWObject(0x11);
+
+            lOLevel.Masterlist[liSlotA] = lONext;
+
+            fExpectBool("slot table: the slot handed on gives the new object nothing of the old one's, the old one still finds its own",
+                !lOMap.TryGet(lOLevel, lONext, out _) && !lOMap.TryGetAt(lOLevel, liSlotA, out _)
+                && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2" && !lOMap.IsKeptBySlot(lOLevel, lOA), true);
+
+            lOMap.Set(lOLevel, lONext, "next");
+
+            fExpectBool("slot table: the new object's value under the slot, the old one's kept by reference beside it",
+                lOMap.TryGetAt(lOLevel, liSlotA, out lsAt) && lsAt == "next" && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2"
+                && lOMap.SlotCount == 1 && lOMap.RestCount == 2, true);
+            fExpectBool("slot table: removed, the old one's value is gone and the new one's stays",
+                lOMap.Remove(lOLevel, lOA) && !lOMap.Remove(lOLevel, lOA) && !lOMap.TryGet(lOLevel, lOA, out _)
+                && lOMap.TryGet(lOLevel, lONext, out string lsNext) && lsNext == "next" && lOMap.Count == 2, true);
+
+            // The object leaves its slot while its value is kept there (a thing picked up, its picture removed after).
+            lOMap.Set(lOLevel, lOB, "b");
+            lOLevel.Masterlist[liSlotB] = null;
+
+            fExpectBool("slot table: a value under a slot its object left is still the object's, not the slot's",
+                lOMap.TryGet(lOLevel, lOB, out string lsB) && lsB == "b" && !lOMap.TryGetAt(lOLevel, liSlotB, out _)
+                && !lOMap.IsKeptBySlot(lOLevel, lOB), true);
+            fExpectBool("slot table: and is removed from there",
+                lOMap.Remove(lOLevel, lOB) && !lOMap.TryGet(lOLevel, lOB, out _) && lOMap.SlotCount == 1 && lOMap.Count == 2, true);
+
+            lOLevel.Masterlist[liSlotA] = lOA;
+            lOLevel.Masterlist[liSlotB] = lOB;
+
+            // The whole table anew.
+            lOMap.SetAll(lOLevel, new[]
+            {
+                new KeyValuePair<UWObject, string>(lOA, "first"), new KeyValuePair<UWObject, string>(lOLoose, "loose 2"),
+                new KeyValuePair<UWObject, string>(lOB, "b 2"), new KeyValuePair<UWObject, string>(null, "none"),
+                new KeyValuePair<UWObject, string>(lOA, "last"),
+            });
+
+            fExpectBool("slot table: anew from a list, what was kept before gone, the last value of an object, nothing for no object",
+                lOMap.SlotCount == 2 && lOMap.RestCount == 1 && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "last"
+                && lOMap.TryGetAt(lOLevel, liSlotB, out lsAt) && lsAt == "b 2" && lOMap.TryGet(lOLevel, lOLoose, out lsLoose)
+                && lsLoose == "loose 2" && !lOMap.TryGet(lOLevel, lONext, out _), true);
+
+            lOMap.Clear();
+
+            fExpectBool("slot table: emptied", lOMap.Count == 0 && !lOMap.TryGet(lOLevel, lOA, out _) && !lOMap.TryGet(lOLevel, lOLoose, out _), true);
+
+            lOMap.Set(null, lOA, "no level");
+
+            fExpectBool("slot table: without a level everything is kept by reference",
+                lOMap.RestCount == 1 && lOMap.SlotCount == 0 && lOMap.TryGet(null, lOA, out lsA) && lsA == "no level"
+                && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "no level" && lOMap.Remove(lOLevel, lOA) && lOMap.Count == 0, true);
         }
 
         private static UWBody fThingBody(int piHealth, int piQualityClass, List<string> pOLog)
@@ -195,11 +301,11 @@ namespace UnderworldRevisited.Tools
                 .Health.MaxHealth, 1);
 
             UWBodies lOBodies = new UWBodies();
-            UWBody lOFirst = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties);
-            UWBody lOAgain = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties);
+            UWBody lOFirst = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties, null);
+            UWBody lOAgain = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties, null);
 
             fExpectBool("bodies: a thing placed again gets a new body in place of the old",
-                lOFirst != lOAgain && lOBodies.Of(lOThing, null) == lOAgain && lOBodies.Count == 1, true);
+                lOFirst != lOAgain && lOBodies.Of(lOThing, null, null) == lOAgain && lOBodies.Count == 1, true);
 
             // The wear into the quality at once (damage_object; fixed on main 2026-12-02).
             UWObject lOWornThing = new UWObject(0x15D) { Quality = 40 };
@@ -227,8 +333,8 @@ namespace UnderworldRevisited.Tools
             lOActors.Join(lOActor.Actor);
             fExpectBool("bodies: a creature's body is its actor's, found by its object, none for a thing unknown",
                 lOActor.Actor.Body != null && lOActor.Actor.Body.Health == lOActor.Health
-                && lOBodies.Of(lOCreature, lOActors) == lOActor.Actor.Body && lOBodies.Of(new UWObject(0x20), lOActors) == null
-                && lOBodies.Of(null, lOActors) == null, true);
+                && lOBodies.Of(lOCreature, lOActors, null) == lOActor.Actor.Body && lOBodies.Of(new UWObject(0x20), lOActors, null) == null
+                && lOBodies.Of(null, lOActors, null) == null, true);
 
             lORecord.HitPoints = 20;
             lORecord.Attitude = 2;

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UWDataImport.UWData;
 
@@ -20,24 +19,9 @@ public class DoorMover : UWDoorLeafView
     /// <summary>The angle by which a door swings open (UWDoorMotion.DoorOpenAngle).</summary>
     public const float OpenAngle = UWDoorMotion.DoorOpenAngle;
 
-    private Collider mOCollider;
-
     private Vector3 mvClosedPosition;
 
     private Quaternion mqClosedRotation;
-
-    private void Awake()
-    {
-        // The MeshCollider is added BEFORE this component on creation (see
-        // UWObjectSpawner.fSpawnDoor/fSpawnSecretDoor), so it is already available here.
-        mOCollider = GetComponent<Collider>();
-    }
-
-    protected override IEnumerable<Collider> OwnColliders()
-    {
-        if (mOCollider != null)
-            yield return mOCollider;
-    }
 
     /// <summary>The closed leaf's pose, where every closing ends (ShowShut).</summary>
     protected override void RememberClosedPose()

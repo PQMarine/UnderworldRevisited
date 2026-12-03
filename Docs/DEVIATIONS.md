@@ -121,7 +121,7 @@ thing's radius above it counts as lying inside the floor, and the thing is delet
 culling test finds it valuable. Standing on a slope and dropping uphill, onto floor up to four
 units higher than the feet, so deletes almost anything: ale, food, weapons, now and then even a
 key (level 2, 54/60 facing east, measured in the GOG original and in ours with the original's
-rule; also at the very start, on the ramp out of the first hall facing back into it). Ours puts it on the floor of the spot and has no such test; this is not behind the
+rule; also at the very start, on the ramp out of the first hall facing back into it). Ours puts it on the floor of the spot, or on the bridge or table it stands on there, and has no such test; this is not behind the
 option. A thrown thing still meets the original's test where it comes to rest.
 
 **Every open trigger of a door fires.** When a door opens, the first game looks only at the first

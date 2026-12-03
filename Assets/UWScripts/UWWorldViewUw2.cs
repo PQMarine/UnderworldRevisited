@@ -53,7 +53,7 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         UWWorldPicker.Measurement lOMeasured = UWWorldPicker.Measure(lOCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)));
         bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
-            lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
+            lOMeasured.FrontmostHit.Point + (lOMeasured.FrontmostHit.Normal * 0.5f), fViewingDistance());
 
         return lbSeen && lOMeasured.Frontmost != null && lOMeasured.Frontmost.ObjectData != null ? lOMeasured.Frontmost : null;
     }
@@ -783,7 +783,7 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
         bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
-            lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
+            lOMeasured.FrontmostHit.Point + (lOMeasured.FrontmostHit.Normal * 0.5f), fViewingDistance());
 
         return lbSeen && lOMeasured.Frontmost != null && lOMeasured.Frontmost.ObjectData != null ? lOMeasured.Frontmost : null;
     }
@@ -966,14 +966,14 @@ public class UWWorldViewUw2 : MonoBehaviour
         if (fTryThrow(pOInventory, lOItem, lOCamera.transform, pOPointer))
             return;
 
-        bool lbFits = UWPlayerThrow.TryFindDropSpot(lOItem, lOCamera.transform, mOLoader, out Vector3 lOSpot);
+        bool lbFits = UWPlayerThrow.TryFindDropSpot(lOItem, lOCamera.transform, mOLoader, out Vector3 lOSpot, out int liRestZPos);
 
         // Only once it is sure to fit: else it would stay on the pointer doused.
         if (lbFits)
             UWObjectMechanics.ExtinguishInWorld(lOItem, lOData.Textures);
 
-        if (!lbFits || !mOLoader.SpawnDroppedObject(lOItem, lOSpot, true, UWWorldEdit.Arrival.PutDown,
-            UWLevelLoader.HeadingFromDirection(lOCamera.transform.forward), true, true))
+        if (!lbFits || !mOLoader.SpawnDroppedObject(lOItem, lOSpot, false, UWWorldEdit.Arrival.PutDown,
+            UWLevelLoader.HeadingFromDirection(lOCamera.transform.forward), true, true, liRestZPos))
         {
             UWAudioService.PlayEffect(UWGameSession.Current.Game.Combat.NoRoomSound);
             UWGameScreenUw2.Say(UWText.Block(lOData, 1, NoSpaceToDropString + 1, string.Empty));
@@ -1112,7 +1112,7 @@ public class UWWorldViewUw2 : MonoBehaviour
         // behind it is used.
         foreach (UWWorldPicker.Hit lOHit in fMeasuredHits(UWWorldPicker.Range))
         {
-            UWDoor lODoor = lOHit.Raw.collider.GetComponentInParent<UWDoor>();
+            UWDoor lODoor = lOHit.Body.GetComponentInParent<UWDoor>();
 
             if (lODoor != null)
                 return new UseTarget { Door = lODoor };
@@ -1120,7 +1120,7 @@ public class UWWorldViewUw2 : MonoBehaviour
             if (lOHit.Entity != null && lOHit.Entity.ObjectData != null)
                 return new UseTarget { Thing = lOHit.Entity };
 
-            if (lOHit.Raw.collider.GetComponent<UnderworldRevisited.Build.UWLevelChunk>() != null)
+            if (lOHit.Body.GetComponent<UnderworldRevisited.Build.UWLevelChunk>() != null)
                 break;
         }
 
@@ -1540,7 +1540,7 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         UWWorldPicker.Measurement lOMeasured = fMeasureAtPointer(lOCamera);
         bool lbSeen = lOMeasured.HasFrontmost && Interaction.IsInSightBand(lOCamera.transform,
-            lOMeasured.FrontmostHit.point + (lOMeasured.FrontmostHit.normal * 0.5f), fViewingDistance());
+            lOMeasured.FrontmostHit.Point + (lOMeasured.FrontmostHit.Normal * 0.5f), fViewingDistance());
         UWEntityInfo lOThing = lbSeen ? lOMeasured.Frontmost : null;
         string lsChunk = lbSeen && lOThing == null
             ? Interaction.ChunkDescriptionAt(mOLoader != null ? mOLoader.UWDataImporter : null, lOMeasured.FrontmostHit) : null;

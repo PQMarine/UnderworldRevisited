@@ -109,5 +109,59 @@ namespace UWDataImport.UWData
 					&& (pbAlsoFits == null || pbAlsoFits(piAtX, piAtY)),
 				out piX, out piY, pbStayCentered);
 		}
+
+		/// <summary>ReturnObject's second try: three eighths further along the heading.</summary>
+		public const int DropFurther = 3;
+
+		/// <summary>
+		/// WHERE THE PLAYER PUTS THE THING FROM THE POINTER, as ReturnObject (UnderworldExhumed uw1 combat/MISSILE.C:169-232,
+		/// read 2026-12-02) decides it: from the player's eighth, dist = player radius + thing radius + 1 along the 256-step
+		/// heading (move_along), can_place(thing, index 0, there, the player's z, flier, range dist); if it fits, three
+		/// eighths further and can_place again. can_place is the core's CheckIfItemFitsInTile (the terrain with dist as the
+		/// step allowance, the things in the way, a thing under it only if one stands on it) - no line of sight and no ban
+		/// on slopes of its own. piRestZ is the top of what it would stand on (a bridge's planks, a table) or -1 for the
+		/// floor: ours lays the thing on the floor of the spot where the original leaves it at the feet' height and deletes
+		/// it inside a floor (Docs/DEVIATIONS.md, "Something put down lies on the floor"). The core's Mover is set to the
+		/// thing here. Phase D2 W10b, a fix on main 2026-12-02 per user ('can_place entscheidet, aber unseren Bugfix
+		/// beruecksichtigen'): until then a flat-tile rule, a floor check, an overlap sphere on the drawn bodies and a
+		/// camera ray stood in for it.
+		/// </summary>
+		public static bool FindDropSpot(UWMotionCore pOCore, int piItemId, int piPlayerRadius, int piItemRadius, int piX8,
+			int piY8, int piZ, int piHeading, out int piSpotX8, out int piSpotY8, out int piRestZ)
+		{
+			int liDistance = piPlayerRadius + piItemRadius + 1;
+			int liX = piX8;
+			int liY = piY8;
+
+			pOCore.Mover = new UWMotionBody { Index = 0, ItemId = piItemId };
+
+			UWAreaSpellRules.MoveAlong(ref liX, ref liY, piHeading, liDistance);
+
+			bool lbFits = fCanPlace(pOCore, piItemId, liX, liY, piZ, liDistance, out piRestZ);
+
+			if (lbFits)
+			{
+				UWAreaSpellRules.MoveAlong(ref liX, ref liY, piHeading, DropFurther);
+				lbFits = fCanPlace(pOCore, piItemId, liX, liY, piZ, liDistance, out piRestZ);
+			}
+
+			piSpotX8 = liX;
+			piSpotY8 = liY;
+
+			if (!lbFits)
+				piRestZ = -1;
+
+			return lbFits;
+		}
+
+		private static bool fCanPlace(UWMotionCore pOCore, int piItemId, int piX8, int piY8, int piZ, int piRange, out int piRestZ)
+		{
+			bool lbFits = pOCore.CheckIfItemFitsInTile(piItemId, 0, piX8, piY8, piZ, true, piRange, out int liStandZ, out int liUnusedState);
+
+			piRestZ = lbFits && pOCore.StoodOnRecord >= 0 ? liStandZ : -1;
+
+			return lbFits;
+		}
 	}
+
 }

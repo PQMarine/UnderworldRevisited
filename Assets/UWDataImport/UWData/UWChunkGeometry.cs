@@ -1,12 +1,15 @@
 using System.Collections.Generic;
-using UnityEngine;
-using UWDataImport.UWData;
 
-namespace UnderworldRevisited.Build
+namespace UWDataImport.UWData
 {
     /// <summary>
-    /// Raw data of a chunk mesh. Deliberately without any reference to UnityEngine.Object, so
-    /// that the same build code can run in the editor (baking, preview) and at runtime.
+    /// Raw data of a chunk mesh: the drawn faces of a block of 16 by 16 tiles as vertex streams in world space (x east,
+    /// y up, z north, our world units).
+    ///
+    /// ENGINE-FREE since cleanup plan 2, phase D2 step W12a (2026-12-02; until then in Assets/UWScripts/Build on the
+    /// engine's vectors): the engine makes its mesh from these streams (UWLevelAssembler.CreateMesh), and the core can
+    /// meet exactly the triangles that are drawn (the picker, W10e). The streams of every level of both games are pinned
+    /// (self-check group ChunkGeometry, Pins/chunk-geometry.txt).
     /// </summary>
     public sealed class UWChunkGeometry
     {
@@ -19,11 +22,15 @@ namespace UnderworldRevisited.Build
         public readonly int ChunkX;
         public readonly int ChunkZ;
 
-        public readonly List<Vector3> Positions = new List<Vector3>();
-        public readonly List<Vector3> Normals = new List<Vector3>();
+        public readonly List<UWVector3> Positions = new List<UWVector3>();
 
-        /// <summary>xy = texture coordinate, z = slice in the Texture2DArray.</summary>
-        public readonly List<Vector3> TexCoords = new List<Vector3>();
+        /// <summary>Per vertex: the sum of the cross products of its triangles' edges - the face's direction, NOT of
+        /// length one (zero for a vertex of triangles without area). The engine brings it to length one when it makes
+        /// the mesh (UWLevelAssembler.CreateMesh); no rule reads it, and the core keeps clear of the square root.</summary>
+        public readonly List<UWVector3> Normals = new List<UWVector3>();
+
+        /// <summary>xy = texture coordinate, z = slice in the texture array.</summary>
+        public readonly List<UWVector3> TexCoords = new List<UWVector3>();
 
         public readonly List<int> Triangles = new List<int>();
 
@@ -32,7 +39,7 @@ namespace UnderworldRevisited.Build
         /// palette path needs to paint in the original's order (Assets/UWShaders/UWPainterOrder.hlsl).
         /// A wall belongs to the open tile it bounds, as in the original. Kinds, see the constants.
         /// </summary>
-        public readonly List<Vector3> TileInfo = new List<Vector3>();
+        public readonly List<UWVector3> TileInfo = new List<UWVector3>();
 
         public const int KindFloor = 1;
 
@@ -66,7 +73,7 @@ namespace UnderworldRevisited.Build
         /// from the triangle faces; since no vertices are shared between faces,
         /// this yields the desired hard edges.
         /// </summary>
-        public void Append(int piTileIndex, Vector3 pOOrigin, Vector3[] pOVertices, int[] piIndices, Vector2[] pOUVs, int piSlice,
+        public void Append(int piTileIndex, UWVector3 pOOrigin, UWVector3[] pOVertices, int[] piIndices, UWVector2[] pOUVs, int piSlice,
             int piKind)
         {
             int liBase = Positions.Count;
@@ -74,9 +81,9 @@ namespace UnderworldRevisited.Build
             for (int i = 0; i < pOVertices.Length; i++)
             {
                 Positions.Add(pOOrigin + pOVertices[i]);
-                TexCoords.Add(new Vector3(pOUVs[i].x, pOUVs[i].y, piSlice));
-                TileInfo.Add(new Vector3(piTileIndex % UWWorldScale.TilesPerAxis, piTileIndex / UWWorldScale.TilesPerAxis, piKind));
-                Normals.Add(Vector3.zero);
+                TexCoords.Add(new UWVector3(pOUVs[i].X, pOUVs[i].Y, piSlice));
+                TileInfo.Add(new UWVector3(piTileIndex % UWWorldScale.TilesPerAxis, piTileIndex / UWWorldScale.TilesPerAxis, piKind));
+                Normals.Add(new UWVector3(0f, 0f, 0f));
             }
 
             for (int i = 0; i < piIndices.Length; i += 3)
@@ -90,38 +97,11 @@ namespace UnderworldRevisited.Build
                 Triangles.Add(c);
                 TriangleToTile.Add(piTileIndex);
 
-                Vector3 lONormal = Vector3.Cross(Positions[b] - Positions[a], Positions[c] - Positions[a]);
+                UWVector3 lONormal = UWVector3.Cross(Positions[b] - Positions[a], Positions[c] - Positions[a]);
                 Normals[a] += lONormal;
                 Normals[b] += lONormal;
                 Normals[c] += lONormal;
             }
-        }
-
-        /// <summary>Creates the finished mesh. Only here is a UnityEngine.Object created.</summary>
-        public Mesh CreateMesh(string psName)
-        {
-            for (int i = 0; i < Normals.Count; i++)
-            {
-                Normals[i] = Normals[i].sqrMagnitude > 0f ? Normals[i].normalized : Vector3.up;
-            }
-
-            Mesh lOMesh = new Mesh();
-            lOMesh.name = psName;
-
-            // 4096 tiles per level do not overflow 16-bit indices, but the chunk size
-            // is configurable - better to switch as a precaution than to silently get
-            // wrong geometry later.
-            if (Positions.Count > 65000)
-                lOMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-
-            lOMesh.SetVertices(Positions);
-            lOMesh.SetNormals(Normals);
-            lOMesh.SetUVs(0, TexCoords);
-            lOMesh.SetUVs(1, TileInfo);
-            lOMesh.SetTriangles(Triangles, 0);
-            lOMesh.RecalculateBounds();
-
-            return lOMesh;
         }
     }
 }

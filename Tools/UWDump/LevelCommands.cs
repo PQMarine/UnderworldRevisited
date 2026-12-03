@@ -25,13 +25,18 @@ namespace UnderworldRevisited.Tools
             if (lOData.Levels == null)
                 return 0;
 
-            foreach (UWLevel lOLevel in lOData.Levels)
+            for (int liLevel = 0; liLevel < lOData.Levels.Count; liLevel++)
             {
+                UWLevel lOLevel = lOData.Levels[liLevel];
+
                 if (lOLevel == null || lOLevel.TileData == null)
                     continue;
 
                 int liObjects = 0;
                 int liSolid = 0;
+
+                // The notes are the world's since the first game's LEV.ARK is read through the archive (2026-12-03).
+                List<UWLevel.MapNote> lONotes = lOData.GetMapNotes(liLevel);
 
                 foreach (UWTile lOTile in lOLevel.TileData)
                 {
@@ -46,7 +51,7 @@ namespace UnderworldRevisited.Tools
 
                 Console.WriteLine(string.Format("  Level {0}: {1,4} objects in tiles, {2,4} solid tiles, {3,3} map notes",
                     lOLevel.LevelNumber, liObjects, liSolid,
-                    lOLevel.MapNotes == null ? 0 : lOLevel.MapNotes.Count));
+                    lONotes == null ? 0 : lONotes.Count));
             }
 
             return 0;

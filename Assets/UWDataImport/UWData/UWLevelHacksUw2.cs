@@ -188,7 +188,7 @@ namespace UWDataImport.UWData
 					continue;
 				}
 
-				if (fIsUndead(lOObject, pOCommon) && pIWorld.KillCreature(lOObject))
+				if (fIsUndead(lOObject, pOCommon) && pIWorld.KillCreature(liIndex))
 					liKilled++;
 			}
 
@@ -207,7 +207,7 @@ namespace UWDataImport.UWData
 			if (!pIWorld.CanPlace(FallenSkullId, (pOSkull.TileX << 3) + pOSkull.XPos, (pOSkull.TileY << 3) + pOSkull.YPos, pOSkull.ZPos, true, 0))
 				pOSkull.Quality = 0;
 
-			pIWorld.RedrawObject(pOSkull);
+			UWWorldObjects.Redraw(pIWorld, pOSkull);
 
 			return true;
 		}

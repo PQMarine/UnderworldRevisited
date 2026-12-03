@@ -27,13 +27,11 @@ using UnderworldRevisited.Build;
 /// Creatures are deliberately not affected here. They do not avoid lava and take no
 /// damage there either, see UWCritter.
 /// </summary>
-[RequireComponent(typeof(CharacterController))]
 // After the movement: the view of where the frame ended (UWUpdateOrder, cleanup 4.7).
 [DefaultExecutionOrder(UWUpdateOrder.Terrain)]
 public class UWPlayerTerrain : MonoBehaviour
 {
     private UWLevelLoader mOLevelLoader;
-    private CharacterController mOController;
     private UWPlayerMovement mOMovement;
     private UWCharacter mOPlayer;
     private Transform mOCamera;
@@ -75,7 +73,6 @@ public class UWPlayerTerrain : MonoBehaviour
 
     private void Awake()
     {
-        mOController = GetComponent<CharacterController>();
         mOMovement = GetComponent<UWPlayerMovement>();
     }
 
@@ -445,7 +442,7 @@ public class UWPlayerTerrain : MonoBehaviour
         UWSettings lOSettings = UWSettings.Instance;
         float lfTolerance = lOSettings != null ? lOSettings.LiquidEntryTolerance : 8f;
 
-        return mOController.bounds.min.y <= pfTileFloor + lfTolerance;
+        return transform.position.y - UWPlayerMovement.OriginAboveBottom <= pfTileFloor + lfTolerance;
     }
 
     /// <summary>

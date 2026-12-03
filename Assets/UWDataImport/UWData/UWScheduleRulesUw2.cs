@@ -642,7 +642,7 @@ namespace UWDataImport.UWData
 				return false;
 			}
 
-			return pIHost.World != null && pIHost.World.KillCreature(pONpc);
+			return pIHost.World != null && pIHost.World.KillCreature(UWWorldCreatures.IndexOf(pIHost.World, pONpc));
 		}
 
 		private static void fSetHome(UWNpc pONpc, int piX, int piY)

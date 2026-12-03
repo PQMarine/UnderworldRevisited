@@ -933,9 +933,12 @@ namespace UWDataImport.UWData
 		/// The blow at frame 4 - NPCExecuteAttack_seg022_15DE (83437), spec 8.3. The reach scan
 		/// of CheckForAttackHit_seg022_466 (80356) is a collision scan from the attacker along
 		/// its facing over 2 + 3 = 5 eighths with radius 2 + 1 = 3, and the NEAREST collision is
-		/// the defender - not necessarily the goal target. The host does it as a capsule probe
-		/// over the body height (the world's FindMeleeDefender): the player, a creature, or
-		/// something of the world. Nothing in reach is a plain miss with sound 0x0A at the
+		/// the defender - not necessarily the goal target. The world's FindMeleeDefender runs it on
+		/// the core (resolve_attack, UWMobileWorld.FindCreatureBlowTarget) at the third of the body
+		/// piSwingType - AI.C's one rand() % 9 - picks, and the same ninth picks the part (phase D2
+		/// W10c, 2026-12-02; until then a capsule over the whole body found the defender and
+		/// UWAttackResolution.CreatureBlow rolled a second ninth for the part): the player, a
+		/// creature, or something of the world. Nothing in reach is a plain miss with sound 0x0A at the
 		/// attacker (label C34); a wall in the way gets the impact animation as well
 		/// (SpawnImpactAnimo). The arithmetic - score, skill check, critical, dice, charge, flank,
 		/// armour, difficulty - is UWAttackResolution's. Creature against creature is refused for
@@ -946,7 +949,7 @@ namespace UWDataImport.UWData
 		{
 			miAttackIndex = Math.Clamp(piAttack, 0, 2);
 
-			UWMeleeContact lOContact = mIWorld != null ? mIWorld.FindMeleeDefender(this) : UWMeleeContact.Nothing;
+			UWMeleeContact lOContact = mIWorld != null ? mIWorld.FindMeleeDefender(this, piSwingType) : UWMeleeContact.Nothing;
 
 			switch (lOContact.Kind)
 			{
@@ -965,12 +968,12 @@ namespace UWDataImport.UWData
 					return;
 
 				case UWMeleeContactKind.Player:
-					fStrikePlayer(piAttack, piCharge, piFlank);
+					fStrikePlayer(piAttack, piCharge, piFlank, piSwingType);
 
 					return;
 
 				case UWMeleeContactKind.Creature:
-					fStrikeCreature(lOContact.Creature, piAttack, piCharge, piFlank);
+					fStrikeCreature(lOContact.Creature, piAttack, piCharge, piFlank, piSwingType);
 
 					return;
 			}
@@ -1020,11 +1023,11 @@ namespace UWDataImport.UWData
 		/// <summary>This creature's blow on a body - the player or another creature - whose feet and
 		/// top (zpos) are given: the ninth, the strong bonus, the part, the check, in the original's
 		/// order (UWAttackResolution.CreatureBlow, cleanup step 4.9b, 2026-10-18).</summary>
-		private UWAttackOutcome fStrikeBody(int piAttack, int piCharge, int piFlank, int piOwnHeight, IUWAttackDefender pIDefender,
+		private UWAttackOutcome fStrikeBody(int piAttack, int piCharge, int piFlank, int piNinth, int piOwnHeight, IUWAttackDefender pIDefender,
 			int piDefenderFeet, int piDefenderTop, out UWAttackerStats pOAttacker)
 		{
 			return UWAttackResolution.CreatureBlow(mOStats, mbHasStats, piAttack, mbHasStats && mORecord.IsStrong, miIndex,
-				piCharge, piFlank, mORecord.ZPos, piOwnHeight, pIDefender, piDefenderFeet, piDefenderTop, out pOAttacker);
+				piCharge, piFlank, mORecord.ZPos, piOwnHeight, piNinth, pIDefender, piDefenderFeet, piDefenderTop, out pOAttacker);
 		}
 
 		/// <summary>
@@ -1036,7 +1039,7 @@ namespace UWDataImport.UWData
 		/// part; half on the easy difficulty; then the damage, the shake (in the vitals) and
 		/// the poison. A miss is DamageObject with 0 on the player, i.e. nothing.
 		/// </summary>
-		private void fStrikePlayer(int piAttack, int piCharge, int piFlank)
+		private void fStrikePlayer(int piAttack, int piCharge, int piFlank, int piNinth)
 		{
 			if (!mIWorld.TryGetPlayerAsDefender(out IUWAttackDefender lIPlayerBody, out int liPlayerFeet, out int liPlayerHeight))
 				return;
@@ -1057,7 +1060,7 @@ namespace UWDataImport.UWData
 			// IN THE ORIGINAL'S ORDER since cleanup step 4.9b (2026-10-18, by the user's decision): the
 			// ninth, the strong creature's bonus, the part, the check (UWAttackResolution.CreatureBlow;
 			// ours drew the part before the strong bonus until then).
-			UWAttackOutcome lOOutcome = fStrikeBody(piAttack, piCharge, piFlank, liOwnHeight, lIPlayerBody, liPlayerFeet,
+			UWAttackOutcome lOOutcome = fStrikeBody(piAttack, piCharge, piFlank, piNinth, liOwnHeight, lIPlayerBody, liPlayerFeet,
 				liPlayerFeet + liPlayerHeight, out UWAttackerStats lOAttacker);
 			int liPart = lOOutcome.Part;
 
@@ -1120,7 +1123,7 @@ namespace UWDataImport.UWData
 		/// world's routing, which let no blow through to a committed body until cleanup step 4.12c
 		/// (2026-10-19); since then damage_critter's part runs on the dying one too (TakesBlows).
 		/// </summary>
-		private void fStrikeCreature(UWCreatureActor pOOther, int piAttack, int piCharge, int piFlank)
+		private void fStrikeCreature(UWCreatureActor pOOther, int piAttack, int piCharge, int piFlank, int piNinth)
 		{
 			if (pOOther == null || pOOther.mOHealth == null || !pOOther.TakesBlows)
 				return;
@@ -1146,7 +1149,7 @@ namespace UWDataImport.UWData
 			// IUWAttackDefender).
 			pOOther.GetOwnSize(out int liOtherRadius, out int liOtherHeight);
 
-			UWAttackOutcome lOOutcome = fStrikeBody(piAttack, piCharge, piFlank, liOwnHeight, pOOther, pOOther.mORecord.ZPos,
+			UWAttackOutcome lOOutcome = fStrikeBody(piAttack, piCharge, piFlank, piNinth, liOwnHeight, pOOther, pOOther.mORecord.ZPos,
 				pOOther.mORecord.ZPos + liOtherHeight, out _);
 			int liPart = lOOutcome.Part;
 			UWSkillCheck.ResultEnum leResult = lOOutcome.Result;
@@ -1899,12 +1902,15 @@ namespace UWDataImport.UWData
 		/// range 0 - the brain's own search (UWTileRoute.FindPath with this creature's triple test)
 		/// with no danger allowed: no drop of more than a level, no costly terrain, a closed door
 		/// blocked by its orientation alone, whatever the creature's door skill. pOPath gets the
-		/// tiles, start first. Until 2026-10-15 this was the old walker (UWTilePath.TryGetPath) with
+		/// tiles, start first, and pOHeights the height the search left for each (UWTileRoute.HeightAt,
+		/// the original's STILES[x][y].height) - the level the creature has there, a bridge's where it
+		/// crosses one. Until 2026-10-15 this was the old walker (UWTilePath.TryGetPath) with
 		/// the door and lava terms left over from the last brain search (audit round 2, A11 / KR D11).
 		/// </summary>
-		public bool TryGetPathTo(UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath)
+		public bool TryGetPathTo(UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
 		{
 			pOPath.Clear();
+			pOHeights.Clear();
 
 			if (!fPrepareRoute())
 				return false;
@@ -1915,29 +1921,39 @@ namespace UWDataImport.UWData
 
 			pOPath.AddRange(mORoute.Tiles);
 
+			foreach (UWTilePos lOTile in mORoute.Tiles)
+				pOHeights.Add(mORoute.HeightAt(lOTile.X, lOTile.Y));
+
 			return true;
 		}
 
 		/// <summary>
-		/// Sets the creature down on a sub-tile spot (0..7 each) of a tile - the sleep ambush
-		/// (UWSleepRules.TryAmbush). Refused on a solid tile or the wrong ground for its kind; the
-		/// motion core sorts out whatever else stands there on its first step (until stage 2 the
-		/// host's probes also refused a door, the player, a creature and a force field).
+		/// Sets the creature down on a sub-tile spot (0..7 each) of a tile at a height (zpos) IF IT FITS THERE -
+		/// the sleep ambush (UWSleepRules.TryAmbush), as wander_that_monster does it (UnderworldExhumed
+		/// CRITTIME.C:348-358): can_place with the creature's kind, ITS OWN INDEX (on its own tile it is not in
+		/// its own way), its kind's flier bit and piRange, then the record onto the tile at exactly that height.
+		/// Nothing else is asked.
+		///
+		/// UNTIL 2026-12-03 ours asked the tile's ground instead (no land creature onto a water tile, a rule the
+		/// original does not have here) and set the creature down at the TILE's floor (the IDA reading took the
+		/// path search's squares for the map's tiles) - so nobody ever came over a bridge: the tile under it is
+		/// water or a chasm, and the height there is the bridge's. Per user 2026-12-03: a gray goblin in sight
+		/// across the bridge on level 1 (37/24, 37/25), night after night undisturbed, where the original wakes
+		/// the sleeper; the night's report said "a path of 4 steps, no room on 37/25" every time.
 		/// </summary>
-		public bool PlaceAtSpot(UWTilePos pOTile, int piSubX, int piSubY)
+		public bool PlaceAtSpot(UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
 		{
-			UWTile lOTile = fGetTileAt(pOTile.X, pOTile.Y);
+			IUWWorld lOWorld = World;
 
-			if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+			if (lOWorld == null || mONpc == null)
 				return false;
 
-			if (!mbFlying && mbSwimming != fIsWater(lOTile))
+			if (!lOWorld.CanPlace(mONpc.ID, miIndex, (pOTile.X << 3) + (piSubX & 7), (pOTile.Y << 3) + (piSubY & 7), piZPos,
+				mbFlying, piRange))
 				return false;
 
-			// On the floor, fliers too: the ambush hands the tile's floor height times eight as zpos
-			// (ovr104_71C) - unlike the level exit, which lifts a flier halfway up.
-			fRelocate(pOTile.X, pOTile.Y, piSubX & 7, piSubY & 7, (lOTile.FloorHeight >> 4) << 3);
-			fTrace("set down by the sleep ambush on {0}/{1} at {2}/{3}", pOTile.X, pOTile.Y, piSubX, piSubY);
+			fRelocate(pOTile.X, pOTile.Y, piSubX & 7, piSubY & 7, piZPos);
+			fTrace("set down by the sleep ambush on {0}/{1} at {2}/{3}, height {4}", pOTile.X, pOTile.Y, piSubX, piSubY, piZPos);
 
 			return true;
 		}

@@ -168,7 +168,11 @@ namespace UnderworldRevisited.Tools
 
             Array.Copy(lyArk, liStart, lyBlock, 0, lyBlock.Length);
 
-            UWLevel lOLevel = new UWLevel(1, lyArk, (uint)liStart, lOOffsets[UWLevArkFile.Uw1.TextureMapBlock(0)], pOContext.Data.Textures);
+            byte[] lyTextures = new byte[UWLevArkFile.Uw1TextureMapSize];
+
+            Array.Copy(lyArk, lOOffsets[UWLevArkFile.Uw1.TextureMapBlock(0)], lyTextures, 0, lyTextures.Length);
+
+            UWLevel lOLevel = new UWLevel(1, lyBlock, lyTextures, pOContext.Data.Textures);
             UWTile lOTile = lOLevel.GetTile(43, 58);
             UWMobileRecord lORecord = lOLevel.InFlight.Count == 1 ? lOLevel.InFlight[0] : null;
 
@@ -229,12 +233,7 @@ namespace UnderworldRevisited.Tools
             fExpectBool("ours: the top mobile slot, at the head of its tile, on the active list",
                 liOursHead == liTop && UWLevArkCodec.ReadActiveMobiles(lyOurs, 0).Contains(liTop), true);
 
-            byte[] lyWholeArk = (byte[])lyArk.Clone();
-
-            Array.Copy(lyOurs, 0, lyWholeArk, liStart, lyOurs.Length);
-
-            UWLevel lOReread = new UWLevel(1, lyWholeArk, (uint)liStart, lOOffsets[UWLevArkFile.Uw1.TextureMapBlock(0)],
-                pOContext.Data.Textures);
+            UWLevel lOReread = new UWLevel(1, lyOurs, lyTextures, pOContext.Data.Textures);
             UWMobileRecord lOReadBack = null;
 
             foreach (UWMobileRecord lOAt in lOReread.InFlight)

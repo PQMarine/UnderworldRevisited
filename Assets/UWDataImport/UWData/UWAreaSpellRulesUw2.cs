@@ -256,12 +256,12 @@ namespace UWDataImport.UWData
 				if (!fIsCreature(pOTarget))
 					return false;
 
-				UWTargetSpellRules.Result leResult = mIHost.World.ConfuseCreature(pOTarget);
+				UWTargetSpellRules.Result leResult = mIHost.World.ConfuseCreature(UWWorldCreatures.IndexOf(mIHost.World, pOTarget));
 
 				if (leResult == UWTargetSpellRules.Result.Missed)
 					return false;
 
-				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
+				UWWorldObjects.ShowEffectAt(mIHost.World, pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
 
 				return true;
 			}
@@ -322,10 +322,10 @@ namespace UWDataImport.UWData
 				if (lORecord != null && lORecord.Goal == FleeingGoal)
 					lbTook = fWound(pOTile, pOTarget, fCasting(), UWDamageTypes.Magic);
 				else
-					lbTook = mIHost.World.CastTargetSpellOnCreature(pOTarget, CauseFearTargetMinor) != UWTargetSpellRules.Result.Missed;
+					lbTook = mIHost.World.CastTargetSpellOnCreature(UWWorldCreatures.IndexOf(mIHost.World, pOTarget), CauseFearTargetMinor) != UWTargetSpellRules.Result.Missed;
 
 				miAreaState += lORecord != null ? lORecord.HitPoints : 0;
-				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
+				UWWorldObjects.ShowEffectAt(mIHost.World, pOTarget, UWAreaSpellRules.SpellEffectObjectId, UWAreaSpellRules.EffectSeconds);
 
 				return lbTook;
 			}
@@ -374,7 +374,7 @@ namespace UWDataImport.UWData
 				if (!fIsCreature(pOTarget))
 					return false;
 
-				mIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SplashEffectObjectId, UWAreaSpellRules.EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
+				UWWorldObjects.ShowEffectAt(mIHost.World, pOTarget, UWAreaSpellRules.SplashEffectObjectId, UWAreaSpellRules.EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
 				mIHost.World.Damage(UWDamageTarget.Creature(UWAreaWalk.MobileIndexOf(mOLevel, pOTarget)),
 					UWBlow.Blast(piDamage, piType, mIHost.Cast.AttackerIndex));
 

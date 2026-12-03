@@ -83,7 +83,7 @@ public class UWEntityInfo : MonoBehaviour
     }
 
     /// <summary>The owner's component when its UWEntityInfo does not exist yet at build time -
-    /// PartOf looks it up on first use (the door blocker is built before the door's info).</summary>
+    /// PartOf looks it up on first use.</summary>
     public Component PartOfOwner
     {
         set { mOPartOfOwner = value; }

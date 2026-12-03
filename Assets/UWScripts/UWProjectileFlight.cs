@@ -106,8 +106,8 @@ public class UWProjectileFlight : MonoBehaviour
         mbIsModel = lOInfo != null && lOInfo.IsModel;
 
         // A flying thing has no body of its own: the core tests its path itself.
-        foreach (Collider lOCollider in GetComponentsInChildren<Collider>())
-            lOCollider.enabled = false;
+        foreach (UWPickTarget lOPick in GetComponentsInChildren<UWPickTarget>())
+            lOPick.Met = false;
 
         fFace();
     }

@@ -186,12 +186,12 @@ public sealed class UWHitFeedback
             return new Vector3(lOSpot.x, pOHitPoint.y, lOSpot.z);
         }
 
-        Collider lOCollider = pOTarget.GetComponentInChildren<Collider>();
+        UWPickTarget lOShape = UWPickTarget.ShapeOf(pOTarget);
 
-        if (lOCollider == null)
+        if (lOShape == null)
             return pOHitPoint;
 
-        Bounds lOBounds = lOCollider.bounds;
+        Bounds lOBounds = lOShape.WorldBounds;
         Vector3 lOToCamera = Camera.main != null ? Camera.main.transform.position - lOBounds.center : Vector3.forward;
 
         lOToCamera.y = 0f;
@@ -201,7 +201,7 @@ public sealed class UWHitFeedback
 
         lOToCamera.Normalize();
 
-        // The collider's extent along the line to the camera: the model's front lies that far
+        // The body's extent along the line to the camera: the model's front lies that far
         // before its middle.
         float lfAlongX = Mathf.Abs(lOToCamera.x) > 0.0001f ? lOBounds.extents.x / Mathf.Abs(lOToCamera.x) : float.MaxValue;
         float lfAlongZ = Mathf.Abs(lOToCamera.z) > 0.0001f ? lOBounds.extents.z / Mathf.Abs(lOToCamera.z) : float.MaxValue;
@@ -215,7 +215,7 @@ public sealed class UWHitFeedback
     /// The spot where the hit effect appears on a CREATURE.
     ///
     /// HORIZONTALLY the figure itself, NOT the point where the ray hit:
-    /// a creature's collider is square in plan and thus for a
+    /// a creature's body is square in plan and thus for a
     /// goblin 68 units deep, so its ray hit lies half a tile in front of the
     /// figure. The splatter therefore floated in front of the enemy and looked too big up close
     /// (per user, 2026-08-30).
@@ -236,26 +236,27 @@ public sealed class UWHitFeedback
         }
 
         UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
-        Collider lOCollider = pOTarget == null ? null : pOTarget.GetComponentInChildren<Collider>();
+        UWPickTarget lOShape = UWPickTarget.ShapeOf(pOTarget);
+        Bounds lOBounds = lOShape != null ? lOShape.WorldBounds : default(Bounds);
 
         // The starting point is the enemy's BODY CENTRE, not the ray hit. That lies
         // at the player's eye height and thus moves with distance and view angle; the
         // centre does not (per user, 2026-08-30).
-        if (lOCollider != null)
-            lOPoint.y = lOCollider.bounds.center.y;
+        if (lOShape != null)
+            lOPoint.y = lOBounds.center.y;
 
         lOPoint.y += lOSettings != null ? lOSettings.HitEffectHeightOffset : 0f;
 
         if (pfVariation > 0f)
             lOPoint.y += Random.Range(-pfVariation, pfVariation);
 
-        if (lOCollider != null)
+        if (lOShape != null)
         {
             // A little away from the edge, so the effect does not stick halfway out of the figure.
-            float lfMargin = lOCollider.bounds.size.y * 0.15f;
+            float lfMargin = lOBounds.size.y * 0.15f;
 
             lOPoint.y = Mathf.Clamp(lOPoint.y,
-                lOCollider.bounds.min.y + lfMargin, lOCollider.bounds.max.y - lfMargin);
+                lOBounds.min.y + lfMargin, lOBounds.max.y - lfMargin);
         }
 
         return lOPoint;

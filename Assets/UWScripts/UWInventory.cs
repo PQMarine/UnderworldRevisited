@@ -257,14 +257,16 @@ public class UWInventory : MonoBehaviour
         return mOLevelLoader.SpawnDroppedObject(pOItem, lOFloor, false, UWWorldEdit.Arrival.PutDown);
     }
 
-    public bool DropCursorItemInWorld(Vector3 pOWorldPosition, bool pbRequireFlatFloor, int? piHeading = null)
+    public bool DropCursorItemInWorld(Vector3 pOWorldPosition, bool pbRequireFlatFloor, int? piHeading = null,
+        int piRestZPos = -1)
     {
         if (CursorItem == null || mOLevelLoader == null)
             return false;
 
-        // ReturnObject's Obj_AddEnd: at the tail of the tile's list (2026-10-18).
+        // ReturnObject's Obj_AddEnd: at the tail of the tile's list (2026-10-18). piRestZPos: what can_place stood it on
+        // (UWPlayerThrow.TryFindDropSpot), -1 for the floor.
         if (!mOLevelLoader.SpawnDroppedObject(CursorItem, pOWorldPosition, pbRequireFlatFloor, UWWorldEdit.Arrival.PutDown,
-                piHeading, true, true))
+                piHeading, true, true, piRestZPos))
             return false;
 
         Model.ReleaseCursorItem();

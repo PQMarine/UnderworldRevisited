@@ -150,7 +150,7 @@ namespace UnderworldRevisited.Tools
 
             public UWMeleeContact Contact = UWMeleeContact.Nothing;
 
-            public UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker) => Contact;
+            public UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker, int piNinth) => Contact;
 
             public UWMeleeContact DoorContact(UWObject pODoorData)
             {

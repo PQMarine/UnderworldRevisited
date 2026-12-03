@@ -610,7 +610,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         if (mORoamingSight == null)
             mORoamingSight = gameObject.AddComponent<UWRoamingSight>();
 
-        CharacterController lOBody = GetComponentInParent<CharacterController>();
+        UWPlayerMovement lOBody = GetComponentInParent<UWPlayerMovement>();
 
         Transform lOFrom = lOBody != null ? lOBody.transform : transform;
 
@@ -620,7 +620,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     /// <summary>The feet in zpos steps - the height the original keeps in the player object,
     /// from the motion core since cleanup 4.1 (2026-10-18, UWPlayerMovement.FeetZPos: the params'
     /// height over eight, as phys_affect_player writes it); until then the bottom of the
-    /// CharacterController's bounds, rounded. The rules that count on the tile grid measure from
+    /// player capsule's bounds, rounded. The rules that count on the tile grid measure from
     /// here (UWReachRules, UWArmourProtection.PickBodyPart).</summary>
     public int GetFeetZPos()
     {

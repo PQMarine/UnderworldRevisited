@@ -35,14 +35,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     [Tooltip("On every release, logs which target was detected, whether a drag was detected and how far away it is. Debugging only.")]
     private bool mbLogUseAttempts;
 
-    // Combat range, deliberately separate from mfUseRange: striking and using are
-    // different actions in the original, and the reach of a sword swing has nothing to do
-    // with the reach for a switch. Same starting value, for tuning
-    // in the Inspector.
-    [SerializeField]
-    [Tooltip("Range of a melee attack (world units, 64 = one tile).")]
-    private float mfAttackRange = 48f;
-
     private UWDataImport.DataImport mOUWDataImporter;
     private UWLevelLoader mLevelLoader;
     private UWGameUI mGameUi;
@@ -114,18 +106,21 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         }
     }
 
-    /// <summary>The melee range set in the Inspector - for UWPlayerMelee's modern ray.</summary>
-    public float AttackRange => mfAttackRange;
-
     // ------------------------------------------------- IUWMeleeHost
 
-    public CharacterController MeleeController => GetComponentInParent<CharacterController>();
+    public Transform MeleeBody
+    {
+        get
+        {
+            UWPlayerMovement lOBody = GetComponentInParent<UWPlayerMovement>();
+
+            return lOBody != null ? lOBody.transform : null;
+        }
+    }
 
     public Transform MeleeFacing => mCharacter != null ? mCharacter.transform : transform;
 
     public Camera MeleeCamera => Camera.main;
-
-    public bool MeleeByHitArea => UWControlScheme.Ui.Policy.MeleeByHitArea;
 
     public UWPlayerVitals MeleeVitals => mCharacter != null ? mCharacter.Vitals : null;
 
@@ -646,11 +641,11 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
     /// the Taper of Sacrifice (brightness 3, viewing distance 4) it is exactly one tile more, as
     /// the user measured.
     /// </summary>
-    internal bool IsWithinSight(RaycastHit pOHit)
+    internal bool IsWithinSight(UWWorldPicker.Surface pOHit)
     {
         // A hair out of the surface, towards the eye: a wall face is drawn on the open tile in
         // front of it, and that is the row the band counts.
-        return IsWithinSight(pOHit.point + (pOHit.normal * 0.5f));
+        return IsWithinSight(pOHit.Point + (pOHit.Normal * 0.5f));
     }
 
     /// <summary>The same for a point that already lies on the tile that is drawn - a creature's
@@ -1538,26 +1533,26 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     /// <summary>
     /// Walls, floors and ceilings are merged into chunk meshes and therefore
-    /// no longer have their own UWEntityInfo. Via the hit triangle index the
+    /// no longer have their own UWEntityInfo. Via the met triangle's number the
     /// tile can be found again and the description built from it.
     /// </summary>
-    internal string DescribeChunkHit(RaycastHit pOHit)
+    internal string DescribeChunkHit(UWWorldPicker.Surface pOHit)
     {
         return ChunkDescriptionAt(mOUWDataImporter, pOHit);
     }
 
     /// <summary>The same for either game (the second game's session asks here).</summary>
-    public static string ChunkDescriptionAt(UWDataImport.DataImport pOData, RaycastHit pOHit)
+    public static string ChunkDescriptionAt(UWDataImport.DataImport pOData, UWWorldPicker.Surface pOHit)
     {
         if (pOData == null)
             return null;
 
-        UWLevelChunk lOChunk = pOHit.collider.GetComponent<UWLevelChunk>();
+        UWLevelChunk lOChunk = pOHit.Chunk;
 
         if (lOChunk == null)
             return null;
 
-        int liTileIndex = lOChunk.GetTileIndex(pOHit.triangleIndex);
+        int liTileIndex = lOChunk.GetTileIndex(pOHit.Triangle);
 
         if (liTileIndex < 0 || lOChunk.LevelIndex >= pOData.Levels.Count)
             return null;
@@ -1565,7 +1560,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         UWTile lOTile = pOData.Levels[lOChunk.LevelIndex].TileData[liTileIndex];
 
         // The surface normal tells whether floor, ceiling or wall was hit.
-        float lfUp = Vector3.Dot(pOHit.normal, Vector3.up);
+        float lfUp = Vector3.Dot(pOHit.Normal, Vector3.up);
 
         int liTextureIndex;
 

@@ -244,7 +244,8 @@ namespace UWDataImport.UWData
 		/// <summary>A floor, ceiling or wall of a tile (UWLevelChunk).</summary>
 		Surface = 3,
 
-		/// <summary>Anything else with a collider; HasEntity when it carries a description.</summary>
+		/// <summary>Anything else with a body the pointer meets (an engine collider until 2026-12-03, hence the name); HasEntity
+		/// when it carries a description.</summary>
 		Collider = 4
 	}
 

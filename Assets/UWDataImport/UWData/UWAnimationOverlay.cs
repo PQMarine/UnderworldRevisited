@@ -103,12 +103,25 @@ namespace UWDataImport.UWData
 
 		public bool IsLoaded { get; private set; }
 
-		/// <summary>Reads the block at the offset; a short block gives an empty, unloaded list.</summary>
+		/// <summary>Reads the list at an offset inside a longer block (the second game's level block); offset 0 or a
+		/// short block gives an empty, unloaded list.</summary>
 		public static UWAnimationOverlay Load(byte[] pyData, int piOffset, List<UWObject> pOMasterlist)
+		{
+			return piOffset <= 0 ? new UWAnimationOverlay() : fLoad(pyData, piOffset, pOMasterlist);
+		}
+
+		/// <summary>Reads a block that is the list itself (the first game's, as the archive holds it); a short or absent
+		/// block gives an empty, unloaded list.</summary>
+		public static UWAnimationOverlay LoadBlock(byte[] pyBlock, List<UWObject> pOMasterlist)
+		{
+			return fLoad(pyBlock, 0, pOMasterlist);
+		}
+
+		private static UWAnimationOverlay fLoad(byte[] pyData, int piOffset, List<UWObject> pOMasterlist)
 		{
 			UWAnimationOverlay lOOverlay = new UWAnimationOverlay();
 
-			if (pyData == null || piOffset <= 0 || piOffset + BlockLength > pyData.Length)
+			if (pyData == null || piOffset + BlockLength > pyData.Length)
 				return lOOverlay;
 
 			Array.Copy(pyData, piOffset, lOOverlay.myRaw, 0, BlockLength);

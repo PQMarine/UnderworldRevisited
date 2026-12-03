@@ -113,6 +113,9 @@ of what is built was also read out of the original's executable.
   vertical sync switch and a frame limit, and the second part of the second code cleanup
 - A start that could hang from the desktop icon fixed, walking through peaceful people in both games
   and on every level, and the third part of the second code cleanup (0.30.1)
+- Melee attacks, doors and putting things down on the original's own calculation, the night's ambush
+  over a bridge, and the fourth part of the second code cleanup: the world's creatures, flights,
+  doors and the pointer's pick in the engine-free core, without the engine's physics (0.30.2)
 
 ## Next
 

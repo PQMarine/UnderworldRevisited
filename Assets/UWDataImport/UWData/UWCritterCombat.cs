@@ -304,12 +304,6 @@ namespace UWDataImport.UWData
 
 		public const int CritterBlowNinths = 9;
 
-		/// <summary>The probe of one creature blow, the ninth rolled on UWRandom.</summary>
-		public static void RollCritterBlowProbe(int piFeet, int piHeight, out int piBottom, out int piTop)
-		{
-			GetBlowProbe(piFeet, piHeight, UWRandom.Next(0, CritterBlowNinths), CritterBlowReach, out piBottom, out piTop);
-		}
-
 		/// <summary>What missile_thwack adds to pickloc's part.</summary>
 		public const int MissilePartOffset = 4;
 

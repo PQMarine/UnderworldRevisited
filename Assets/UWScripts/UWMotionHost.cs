@@ -366,6 +366,22 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, 
         return liFound;
     }
 
+    /// <summary>The player's drop from the pointer (UWMobileWorld.FindDropSpot).</summary>
+    public bool FindDropSpot(int piItemId, int piPlayerRadius, int piItemRadius, int piX8, int piY8, int piZ, int piHeading,
+        out int piSpotX8, out int piSpotY8, out int piRestZ)
+    {
+        return Mobile.FindDropSpot(piItemId, piPlayerRadius, piItemRadius, piX8, piY8, piZ, piHeading, out piSpotX8,
+            out piSpotY8, out piRestZ);
+    }
+
+    /// <summary>The blow's wall spark (UWMobileWorld.FindWallImpact).</summary>
+    public bool FindWallImpact(int piProbeX8, int piProbeY8, int piZ, int piWeaponSize, int piHeight, int piAttackerX8,
+        int piAttackerY8, int piHeading, out int piSparkX8, out int piSparkY8, out int piSparkZ)
+    {
+        return Mobile.FindWallImpact(piProbeX8, piProbeY8, piZ, piWeaponSize, piHeight, piAttackerX8, piAttackerY8,
+            piHeading, out piSparkX8, out piSparkY8, out piSparkZ);
+    }
+
     // ------------------------------------------------- IUWMotionWorld
 
     public bool TryGetTile(int piTileX, int piTileY, out int piType, out int piFloorNibble, out int piTerrain)

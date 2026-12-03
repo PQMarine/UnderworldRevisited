@@ -36,7 +36,7 @@ namespace UWDataImport.UWData
 		/// user found the bug on an axe on level 3, tile 48/55: it has xpos 7 and ypos 7, and the
 		/// tile is solid both to the east and to the north. With 9 it ended up 0.9 units before
 		/// the edge and was stuck in the wall; in the original it is not. Things that hang ON A
-		/// WALL still use the 9 (UWObjectSpawner.DecalSubTileScale): a plaque has to reach the
+		/// WALL still use the 9 (UWDrawnPlace.DecalSubTileScale): a plaque has to reach the
 		/// wall face. Until the cleanup of 2026-10-11 this lived on UWObjectSpawner.SubTileScale.</summary>
 		public const float SubTileStep = 8f;
 

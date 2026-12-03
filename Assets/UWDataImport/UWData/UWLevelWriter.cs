@@ -59,6 +59,10 @@ namespace UWDataImport.UWData
 		/// animation list that follows the level (DataImport.SaveMapData).</summary>
 		public static Dictionary<UWObject, int> LastIndices { get; private set; }
 
+		/// <summary>How many objects the last BuildBlock had to number itself - the ones that came without a number
+		/// (for the self-check: a thing placed through UWWorldEdit has its number already).</summary>
+		public static int LastNumbered { get; private set; }
+
 		public static byte[] BuildBlock(UWLevel pOLevel, byte[] pyOriginal)
 		{
 			byte[] lyOut = (byte[])pyOriginal.Clone();
@@ -100,10 +104,18 @@ namespace UWDataImport.UWData
 					fCollect(lOObject, lOMaster, lOLive, lOChildren, lOUnresolved, lOOrder);
 			}
 
-			// --- 3. Numbers: whoever has one keeps it; whoever is new gets a slot from the
-			//        top of the free list.
+			// --- 3. Numbers: whoever has one keeps it - since 2026-12-03 every thing placed in the level
+			//        (UWWorldEdit, slots at creation); what comes without one gets a slot from the top
+			//        of the free list.
+			// THE STATIC FREE LIST IS THE LEVEL'S OWN (2026-12-03, cleanup plan 2 phase D2 step W13c, decision D15): a thing
+			// takes its number when it joins the level and the slot of one destroyed goes back then (UWWorldEdit), so the
+			// list in memory has the order of play, as the original's has. Until then the list was read from the file's
+			// bytes here and the writer handed the numbers out, in the order of the tiles. The file's list is the level's
+			// with what the level cannot know settled below (lOHeld).
 			List<int> lOMobileFree = UWLevArkCodec.ReadMobileFreeList(pyOriginal, 0);
-			List<int> lOStaticFree = UWLevArkCodec.ReadStaticFreeList(pyOriginal, 0);
+			List<int> lOFileStaticFree = UWLevArkCodec.ReadStaticFreeList(pyOriginal, 0);
+			bool lbLevelsList = pOLevel.FreeStaticSlots != null;
+			List<int> lOStaticFree = lbLevelsList ? new List<int>(pOLevel.FreeStaticSlots) : lOFileStaticFree;
 
 			Dictionary<UWObject, int> lOIndex = new Dictionary<UWObject, int>();
 			HashSet<int> lOUsed = new HashSet<int>();
@@ -148,6 +160,24 @@ namespace UWDataImport.UWData
 			lOMobileFree.RemoveAll(liIndex => lOUsed.Contains(liIndex));
 			lOStaticFree.RemoveAll(liIndex => lOUsed.Contains(liIndex));
 
+			if (lbLevelsList)
+			{
+				// ... nor on the level's own.
+				foreach (int liIndex in new List<int>(pOLevel.FreeStaticSlots))
+				{
+					if (lOUsed.Contains(liIndex))
+						pOLevel.ClaimStaticSlot(liIndex);
+				}
+
+				// What left the tiles' lists and was not settled yet (UWLevel.LeftStaticSlots), in the order it left. A
+				// thing the player picked up is among them: what he carries lies in no slot of the file.
+				foreach (int liIndex in pOLevel.LeftStaticSlots)
+				{
+					if (UWLevArkLayout.IsStaticSlot(liIndex) && !lOUsed.Contains(liIndex) && !lOStaticFree.Contains(liIndex))
+						lOStaticFree.Add(liIndex);
+				}
+			}
+
 			foreach (int liIndex in lORemoved)
 			{
 				List<int> lOList = UWLevArkLayout.IsMobileSlot(liIndex) ? lOMobileFree : lOStaticFree;
@@ -159,7 +189,24 @@ namespace UWDataImport.UWData
 			// The leaked copies of a split stack (bug plan E2) go back onto the free list, after the removed.
 			fTidyLeakedCopies(pOLevel, pyOriginal, lOReachOriginal, lOUsed, lOMobileFree, lOStaticFree);
 
+			// HELD WHILE PLAYING, FREE IN THE FILE: the slots the carried things and the running effects took from the
+			// level's list (UWCarriedSlots, UWWorldEdit.TryTakeEffectSlot) - free in the file read, off the level's list,
+			// used by nothing written. They go back last, in the file's own order, so they are on top again: the
+			// inventory takes the same numbers on loading (the original frees its inventory onto the top before it writes
+			// the level, FreePlayerInv in inv/INVSAVE.C), and a level nothing happened in comes back byte for byte.
+			if (lbLevelsList)
+			{
+				foreach (int liIndex in lOFileStaticFree)
+				{
+					if (!lOUsed.Contains(liIndex) && !lOStaticFree.Contains(liIndex))
+						lOStaticFree.Add(liIndex);
+				}
+			}
+
+			// What comes without a number still gets one here, from the top: a thing made where no placement saw it (a
+			// creature's belongings, a flight without a mobile slot). LastNumbered counts them.
 			List<UWObject> lODropped = new List<UWObject>();
+			int liNumbered = 0;
 
 			foreach (UWObject lOObject in lOOrder)
 			{
@@ -206,9 +253,14 @@ namespace UWDataImport.UWData
 
 				lOIndex[lOObject] = liIndex;
 				lOUsed.Add(liIndex);
+				liNumbered++;
+
+				if (lbLevelsList)
+					pOLevel.ClaimStaticSlot(liIndex);
 			}
 
 			LastIndices = lOIndex;
+			LastNumbered = liNumbered;
 
 			// --- 4. Chain successors: tile chains and child chains
 			Dictionary<UWObject, int> lONext = new Dictionary<UWObject, int>();

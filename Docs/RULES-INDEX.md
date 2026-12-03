@@ -67,7 +67,6 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg007_1798_3825` | UWCritterClock.cs, UWCritterRules.cs |
 | `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs |
 | `RegisterEventHandler` (seg010_105) | UWClickRules.cs, UWEasyMovement.cs |
-| `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
 | `DamageObject_Debris` (seg023_D6) | UWMissileWorld.cs, UWObjectDamageRules.cs |
 | `seg034_2F89_406` | UWCritterClock.cs, UWCritterRules.cs |
 | `SurfaceFootsteps` (seg034_2F89_713) | UWSoundEffectId.cs, UWTvfxVoice.cs |
@@ -99,6 +98,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `AttackGoalSearchForTarget` (seg007_E5D) | UWCritterBrain.cs, UWCritterRules.cs |
 | `QuakeTrap` (seg008_DE7) | UWObjectMechanics.cs, UWTrapRules.cs |
 | `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
+| `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
 | `ObjectCullingTest` (seg027_2861_1A6) | UWLiquidCulling.cs, UWTileQueries.cs |
 | `SwimSkillCheck` (seg028_4AE) | UWPlayerData.cs, UWPlayerTerrainRules.cs |
 | `seg030_2B26` | UWImpactRules.cs, UWSoundEffectId.cs |
@@ -208,7 +208,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place | Files |
 |---|---|
 | `CalmNPCS` (ovr104_115) | UWCritterRecord.cs |
-| `ovr104_71C` | UWCreatureActor.cs, UWSleepRules.cs, SleepChecks.cs |
+| `ovr104_71C` | UWSleepRules.cs, SleepChecks.cs |
 | `UpdateNearByNPCMovements` (ovr104_B80) | UWSleepRules.cs |
 | `ovr104_BB` | UWSleepRules.cs, SleepChecks.cs |
 | `AngerNPCByIllegalAction` (ovr104_C37) | UWCreatureActor.cs, UWCritterRules.cs, UWTriggerSystem.cs, StackRuleChecks.cs |
@@ -636,7 +636,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `CalcFlankingBonus` (seg022_230E_D48) | UWCritterRules.cs, UWPlayerMelee.cs, BrainCombatChecks.cs |
 | `seg022_230E_F16` | UWPlayerData.cs |
 | `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
-| `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs, UWCreatureWorld.cs |
+| `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
 | `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWCreatureWorld.cs, UWHitFeedback.cs, UWPlayerMelee.cs, UWRuleIndexScan.cs, PlayerChecks.cs |
 | `PickBodyHitPoint` (seg022_A) | UWArmourProtection.cs |
 | `CombatMissImpactSound` (seg022_C29) | UWObjectClassProperties.cs |
@@ -691,7 +691,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `CheckIfItemFitsInTile` (seg026_1008) | UWEasyMovement.cs, UWMotionCore.cs, UWPlacement.cs, UWPlayerThrow.cs |
+| `CheckIfItemFitsInTile` (seg026_1008) | UWEasyMovement.cs, UWMotionCore.cs, UWPlacement.cs |
 | `MoveObjectToCoordinates` (seg026_122B) | UWScatterRules.cs |
 | `PlaceObjectAtNPC` (seg026_12E5) | IUWWorld.cs, UWScatterRules.cs |
 | `InsertObjectToList` (seg026_133F) | UWScatterRules.cs |
@@ -702,7 +702,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg026_4` | UWMotionCore.cs |
 | `seg026_7F6` | UWMotionCore.cs, UWMotionTables.cs |
 | `CreateColllisionRecord` (seg026_A60) | UWMotionCore.cs, UWTileQueries.cs, UWObjectSpawner.cs |
-| `ScanForCollisions` (seg026_BF6) | IUWMotionWorld.cs, UWMotionCore.cs, UWTileQueries.cs, UWCreatureWorld.cs |
+| `ScanForCollisions` (seg026_BF6) | IUWMotionWorld.cs, UWMotionCore.cs, UWTileQueries.cs |
 | `SortCollisions` (seg026_EBF) | UWMotionCore.cs |
 
 ### seg027
@@ -932,7 +932,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place | Files |
 |---|---|
 | `DiceRoll` (seg041_11E) | UWCritterCombat.cs |
-| `GetCoordinateInDirection` (seg041_4D) | UWEasyMovement.cs, UWMobileObjectMotion.cs, UWPlayerThrow.cs |
+| `GetCoordinateInDirection` (seg041_4D) | UWEasyMovement.cs, UWMobileObjectMotion.cs |
 
 ### seg043
 

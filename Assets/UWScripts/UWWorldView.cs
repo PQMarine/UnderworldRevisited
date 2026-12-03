@@ -18,6 +18,11 @@ using UnderworldRevisited.Build;
 /// no click hit through which they could find a UWEntityInfo for the target tile, and all
 /// objects hang flat under the object node, not grouped per tile.
 ///
+/// THE REGISTRY IS KEPT BY THE OBJECT'S SLOT in the level's list (cleanup plan 2, phase D2 step W13e,
+/// 2026-12-03, decision D17; a dictionary by the object's reference until then): UWSlotMap, with
+/// its rest by reference for what has no slot - the picture of a thing in flight. TryGetEntityAt
+/// answers the world's presentation members, which name an object by its index.
+///
 /// A moved object needs nothing here: a creature's picture follows its own motion.
 ///
 /// One per level build; UWLevelLoader makes it with the object node and attaches it to the
@@ -31,9 +36,28 @@ public sealed class UWWorldView
 
     private readonly Action<GameObject> mOApplyRenderMode;
 
-    private readonly Dictionary<UWObject, UWEntityInfo> mEntityByData = new Dictionary<UWObject, UWEntityInfo>();
+    /// <summary>The pictures under the slot of their object (W13e).</summary>
+    private readonly UWSlotMap<UWEntityInfo> mOBySlot = new UWSlotMap<UWEntityInfo>();
 
     private UWWorldEdit mOEdit;
+
+    /// <summary>The level whose list gives the slots: the one this view follows.</summary>
+    private UWLevel fLevel
+    {
+        get { return mOEdit != null ? mOEdit.Level : null; }
+    }
+
+    /// <summary>The pictures kept under a slot, and those kept by reference (their object has none).</summary>
+    public int BySlotCount => mOBySlot.SlotCount;
+
+    public int WithoutSlotCount => mOBySlot.RestCount;
+
+    /// <summary>Whether the object's picture is kept under the slot the object holds in the level's list now - for
+    /// the guard (UWWorld.CheckSlotTables): every lying object's is.</summary>
+    public bool IsKeptBySlot(UWObject pOData)
+    {
+        return mOBySlot.IsKeptBySlot(fLevel, pOData);
+    }
 
     /// <param name="pFSpawner">The spawner of the level build (UWLevelLoader keeps one per build
     /// and renews it when atlas or materials change).</param>
@@ -83,28 +107,35 @@ public sealed class UWWorldView
     /// build and after objects were caught up in a tile.</summary>
     public void RebuildRegistry()
     {
-        mEntityByData.Clear();
+        mOBySlot.Clear();
 
         if (mOObjectRoot == null)
             return;
 
+        List<KeyValuePair<UWObject, UWEntityInfo>> lOAll = new List<KeyValuePair<UWObject, UWEntityInfo>>();
+
         foreach (UWEntityInfo lOEntity in mOObjectRoot.GetComponentsInChildren<UWEntityInfo>(true))
         {
             if (lOEntity.ObjectData != null)
-                mEntityByData[lOEntity.ObjectData] = lOEntity;
+                lOAll.Add(new KeyValuePair<UWObject, UWEntityInfo>(lOEntity.ObjectData, lOEntity));
         }
+
+        mOBySlot.SetAll(fLevel, lOAll);
     }
 
     /// <summary>The picture of a data object (the door trap finds the door's GameObject for a
-    /// UWObject found via the target tile, without a player click hit).</summary>
+    /// UWObject found via the target tile, without a player click hit) - by the object's slot in
+    /// the level's list.</summary>
     public bool TryGetEntity(UWObject pOData, out UWEntityInfo pOEntity)
     {
-        if (pOData != null)
-            return mEntityByData.TryGetValue(pOData, out pOEntity);
+        return mOBySlot.TryGet(fLevel, pOData, out pOEntity);
+    }
 
-        pOEntity = null;
-
-        return false;
+    /// <summary>The picture of the object with this index in the level's list (W13e) - for the
+    /// world's presentation members.</summary>
+    public bool TryGetEntityAt(int piIndex, out UWEntityInfo pOEntity)
+    {
+        return mOBySlot.TryGetAt(fLevel, piIndex, out pOEntity);
     }
 
     /// <summary>Whether a live picture of the object is registered.</summary>
@@ -134,7 +165,7 @@ public sealed class UWWorldView
         foreach (UWEntityInfo lOEntity in pOSpawned.GetComponentsInChildren<UWEntityInfo>(true))
         {
             if (lOEntity.ObjectData != null)
-                mEntityByData[lOEntity.ObjectData] = lOEntity;
+                mOBySlot.Set(fLevel, lOEntity.ObjectData, lOEntity);
         }
     }
 
@@ -260,7 +291,7 @@ public sealed class UWWorldView
         if (lOEntity != null)
             UnityEngine.Object.Destroy(lOEntity.gameObject);
 
-        mEntityByData.Remove(pOObject);
+        mOBySlot.Remove(fLevel, pOObject);
     }
 
     private void fOnCleared()
@@ -271,6 +302,6 @@ public sealed class UWWorldView
                 UnityEngine.Object.Destroy(mOObjectRoot.GetChild(liChild).gameObject);
         }
 
-        mEntityByData.Clear();
+        mOBySlot.Clear();
     }
 }

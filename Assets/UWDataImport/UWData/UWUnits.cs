@@ -69,8 +69,7 @@ namespace UWDataImport.UWData
 		/// the ceiling or below the floor is an error or gets clamped (UWWorldCapture clamps,
 		/// the trespass trap clamps, a dropped item takes the floor as it is). One home for the
 		/// five identical copies since the cleanup of 2026-10-11 (Interaction, UWCharacter,
-		/// UWTouchGather, UWWorldCapture, UWLevelLoader.fSpawnObjectAt); the bridge probe that
-		/// rounds UP stays on its own (UWLevelLoader.fGetBridgeZPosBelow).</summary>
+		/// UWTouchGather, UWWorldCapture, UWLevelLoader.fSpawnObjectAt).</summary>
 		public static int WorldToZPos(float pfWorldHeight)
 		{
 			return RoundToInt(pfWorldHeight / UWWorldScale.ZPosStep);

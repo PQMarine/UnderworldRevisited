@@ -39,6 +39,10 @@ namespace UWDataImport.UWData
 
 			pOEdit.ReleaseAllEffectSlots();
 
+			// What left the tiles' lists and is held by nothing goes back first, in the order of play; a thing picked up
+			// here takes its number along as a carried one, so that the next line gives it back.
+			pOEdit.SettleLeftSlots();
+
 			if (pOCarriedChain != null)
 				UWCarriedSlots.ReturnSlots(pOEdit.Level, pOCarriedChain);
 		}

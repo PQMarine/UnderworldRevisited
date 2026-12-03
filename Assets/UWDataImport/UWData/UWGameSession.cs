@@ -320,6 +320,10 @@ namespace UWDataImport.UWData
 		/// <summary>The last night's comfort, sleepfactor (UWSleepRules.LastComfort).</summary>
 		public int LastComfort;
 
+		/// <summary>Why the last night's ambush came or did not (UWSleepRules.TryAmbush): every creature around the
+		/// sleeper with what stopped it. For the log, one line a night; null before the first night.</summary>
+		public string LastAmbushReport;
+
 		// The switch for the original's dead resistance nibble lived here until cleanup phase 10
 		// (2026-10-26); it is the rule set's combat.resistBlowsAddsArmour now - see
 		// UWArmourProtection.ResistBlowsAddsArmour.

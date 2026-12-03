@@ -420,14 +420,21 @@ public class UWDebugOverlay : MonoBehaviour
         if (lOCamera == null)
             return null;
 
-        Ray lORay = UWWorldPicker.CrosshairRay(lOCamera);
+        return fFirstAlongTheCrosshair(lOCamera, out UWWorldPicker.Hit lOHit) ? lOHit.Body.GetComponentInParent<UWCritter>() : null;
+    }
 
-        RaycastHit lOHit;
+    /// <summary>
+    /// The first body along the crosshair's ray, by the pointer's own picker (UWWorldPicker; until W10f, 2026-12-03,
+    /// the engine's physics was asked here, its last two queries): what the pointer meets - a sprite where its picture
+    /// is drawn, a logic volume looked through.
+    /// </summary>
+    private bool fFirstAlongTheCrosshair(Camera pOCamera, out UWWorldPicker.Hit pOHit)
+    {
+        UWWorldPicker.Measurement lOFound = UWWorldPicker.Measure(UWWorldPicker.CrosshairRay(pOCamera), mfLookRange);
 
-        if (!Physics.Raycast(lORay, out lOHit, mfLookRange))
-            return null;
+        pOHit = lOFound.Hits.Count > 0 ? lOFound.Hits[0] : default(UWWorldPicker.Hit);
 
-        return lOHit.collider.GetComponentInParent<UWCritter>();
+        return lOFound.Hits.Count > 0 && pOHit.Body != null;
     }
 
     /// <summary>Hit points, mana and poison - so a hit can be attributed.
@@ -706,17 +713,14 @@ public class UWDebugOverlay : MonoBehaviour
             return;
         }
 
-        Ray lORay = UWWorldPicker.CrosshairRay(pOCamera);
-        RaycastHit lOHit;
-
-        if (!Physics.Raycast(lORay, out lOHit, mfLookRange))
+        if (!fFirstAlongTheCrosshair(pOCamera, out UWWorldPicker.Hit lOHit))
         {
             pOLook.Kind = UWDebugLookKind.Nothing;
 
             return;
         }
 
-        UWEntityInfo lOEntity = lOHit.collider.GetComponentInParent<UWEntityInfo>();
+        UWEntityInfo lOEntity = lOHit.Entity;
 
         if (lOEntity != null && lOEntity.ObjectData != null)
         {
@@ -738,11 +742,11 @@ public class UWDebugOverlay : MonoBehaviour
             return;
         }
 
-        UWLevelChunk lOChunk = lOHit.collider.GetComponent<UWLevelChunk>();
+        UWLevelChunk lOChunk = lOHit.Raw.Chunk;
 
         if (lOChunk != null)
         {
-            int liTileIndex = lOChunk.GetTileIndex(lOHit.triangleIndex);
+            int liTileIndex = lOChunk.GetTileIndex(lOHit.Raw.Triangle);
 
             if (liTileIndex >= 0)
             {
@@ -751,7 +755,7 @@ public class UWDebugOverlay : MonoBehaviour
 
                 UWTile lOTile = fGetTile(liTileX, liTileZ);
 
-                float lfUp = Vector3.Dot(lOHit.normal, Vector3.up);
+                float lfUp = Vector3.Dot(lOHit.Raw.Normal, Vector3.up);
 
                 pOLook.Kind = UWDebugLookKind.Surface;
                 pOLook.TileX = liTileX;
@@ -779,7 +783,7 @@ public class UWDebugOverlay : MonoBehaviour
         }
 
         pOLook.Kind = UWDebugLookKind.Collider;
-        pOLook.ColliderName = lOHit.collider.name;
+        pOLook.ColliderName = lOHit.Body.name;
         pOLook.HasEntity = lOEntity != null;
 
         if (lOEntity != null)

@@ -74,7 +74,7 @@ namespace UnderworldRevisited.Tools
                 UWRandom.UseSeed(liSeed);
 
                 UWAttackOutcome lONew = UWAttackResolution.CreatureBlow(lORow, true, 0, lbStrong, 5, Charge, Flank,
-                    ChainOwnFeet, ChainOwnHeight, new UWFixedDefender(UWDefenderKind.Creature, Defence, Armour, Protection),
+                    ChainOwnFeet, ChainOwnHeight, UWRandom.Next(0, UWCritterCombat.CritterBlowNinths), new UWFixedDefender(UWDefenderKind.Creature, Defence, Armour, Protection),
                     ChainDefenderFeet, ChainDefenderTop, out UWAttackerStats _);
 
                 if (lONew.Result != leOld || lONew.Part != liOldPart || lONew.Rolled != liOldRolled
@@ -102,7 +102,7 @@ namespace UnderworldRevisited.Tools
                 UWRandom.UseSeed(liSeed);
 
                 lONew = UWAttackResolution.CreatureBlow(lORow, true, 0, lbStrong, 5, Charge, Flank, ChainOwnFeet,
-                    ChainOwnHeight, new UWFixedDefender(UWDefenderKind.Player, Defence, Armour, Protection),
+                    ChainOwnHeight, UWRandom.Next(0, UWCritterCombat.CritterBlowNinths), new UWFixedDefender(UWDefenderKind.Player, Defence, Armour, Protection),
                     ChainDefenderFeet, ChainDefenderTop, out UWAttackerStats _);
 
                 if (lONew.Result != leOld || lONew.Part != liOldPart || lONew.Rolled != liOldRolled
@@ -404,7 +404,7 @@ namespace UnderworldRevisited.Tools
             try
             {
                 UWAttackOutcome lOBlow = UWAttackResolution.CreatureBlow(fChainRow(), true, 0, true, 5, 128, 0, ChainOwnFeet,
-                    ChainOwnHeight, new UWFixedDefender(UWDefenderKind.Player, 30), ChainDefenderFeet, ChainDefenderTop,
+                    ChainOwnHeight, UWRandom.Next(0, UWCritterCombat.CritterBlowNinths), new UWFixedDefender(UWDefenderKind.Player, 30), ChainDefenderFeet, ChainDefenderTop,
                     out UWAttackerStats lOStrongAttacker);
 
                 Check.Str("creature's blow: the draws - ninth, strong score, strong damage, pickloc, check",

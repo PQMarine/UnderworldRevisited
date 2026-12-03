@@ -121,6 +121,10 @@ namespace UWDataImport.UWData
 
 		public int AllFlags;
 
+		/// <summary>CheckIfItemFitsInTile: the record (in Records) whose top became the height to stand at, or -1 when it
+		/// is the floor - a bridge's planks, a table.</summary>
+		public int StoodOnRecord = -1;
+
 		/// <summary>+0x10 (2778): the centre floor in coarse z, 0x80 solid; +0x11 (2779): the
 		/// highest corner floor, 0x80 when a corner is blocked.</summary>
 		public int CentreFloor;
@@ -1398,7 +1402,8 @@ namespace UWDataImport.UWData
 		/// does not fit - the ledge rule of the easy step.</item>
 		/// </list>
 		/// Mover must be set before (the scan asks whether the mover is a creature). The calc
-		/// array is this core's own, so the caller's step must be finished.
+		/// array is this core's own, so the caller's step must be finished. StoodOnRecord tells
+		/// which record the height to stand at came from, -1 for the floor.
 		/// </summary>
 		public bool CheckIfItemFitsInTile(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbMayDrop, int piStep,
 			out int piStandZ, out int piState)
@@ -1407,6 +1412,7 @@ namespace UWDataImport.UWData
 
 			piStandZ = 0;
 			piState = 0;
+			StoodOnRecord = -1;
 
 			SetCalc(piX8, piY8, piZ, lOEntry.Radius & 7, lOEntry.Height, piIndex);
 
@@ -1456,6 +1462,7 @@ namespace UWDataImport.UWData
 					if (!fEntry(Records[liStoodOn].Body.ItemId).Is3DModel)
 						return false;
 
+					StoodOnRecord = liStoodOn;
 					piState = UWMotionTables.ContactGround;
 				}
 			}

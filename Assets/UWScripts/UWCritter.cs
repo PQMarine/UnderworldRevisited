@@ -658,10 +658,10 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
     {
         get
         {
-            Collider lOCollider = GetComponent<Collider>();
+            UWPickTarget lOShape = GetComponent<UWPickTarget>();
 
-            return lOCollider != null
-                ? new Vector3(mOBody.x, lOCollider.bounds.center.y, mOBody.z)
+            return lOShape != null && lOShape.HasShape
+                ? new Vector3(mOBody.x, lOShape.WorldBounds.center.y, mOBody.z)
                 : mOBody + (Vector3.up * FallbackEyeHeight);
         }
     }
@@ -900,20 +900,21 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender
     public bool WearsWeaponOnCriticalFailure => mOActor != null && mOActor.WearsWeaponOnCriticalFailure;
 
     /// <summary>The sleep ambush's path - UWCreatureActor.TryGetPathTo.</summary>
-    public bool TryGetPathTo(UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath)
+    public bool TryGetPathTo(UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
     {
         if (mOActor != null)
-            return mOActor.TryGetPathTo(pOTo, piToHeight, pOPath);
+            return mOActor.TryGetPathTo(pOTo, piToHeight, pOPath, pOHeights);
 
         pOPath.Clear();
+        pOHeights.Clear();
 
         return false;
     }
 
     /// <summary>The sleep ambush sets it down - UWCreatureActor.PlaceAtSpot.</summary>
-    public bool PlaceAtSpot(UWTilePos pOTile, int piSubX, int piSubY)
+    public bool PlaceAtSpot(UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
     {
-        return mOActor != null && mOActor.PlaceAtSpot(pOTile, piSubX, piSubY);
+        return mOActor != null && mOActor.PlaceAtSpot(pOTile, piSubX, piSubY, piZPos, piRange);
     }
 
     /// <summary>The night's time pass rewrote the record - UWCreatureActor.FollowRecord.</summary>

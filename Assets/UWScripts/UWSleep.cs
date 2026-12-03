@@ -31,8 +31,15 @@ public static class UWSleep
         IUWWorld lONight = UWScopedWorld.With(lOWorld, UWPresentation.For(lOWorld, pOInteraction));
 
         // 1-based (the dungeon level the dreams are chosen by); the loader is there, so is the world.
+        if (UWGameSession.Current != null)
+            UWGameSession.Current.Quirks.LastAmbushReport = null;
+
         bool lbSlept = UWSleepRules.Sleep(pOCharacter.Vitals, UWWorldLevels.NumberOr(lOWorld, 1), lONight, pbPassedOut,
             pbBedroll);
+
+        // One line a night: who could have come and what stopped each (UWSleepRules.TryAmbush).
+        if (UWGameSession.Current != null && UWGameSession.Current.Quirks.LastAmbushReport != null)
+            UnityEngine.Debug.Log("The night's ambush: " + UWGameSession.Current.Quirks.LastAmbushReport);
 
         // Passing out waits for no dream but has its fades, shorter than the night's black (per user on the
         // original, 2026-11-02; player_sleep's fadeout3d and fadein3d, UWSleepUw2.FadeSeconds each).

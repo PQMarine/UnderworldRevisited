@@ -19,8 +19,6 @@ namespace UWDataImport.UWData
 			return TileData[(piTileY * UWWorldScale.TilesPerAxis) + piTileX];
 		}
 
-		private readonly uint miBlockOffset;
-
 		private ushort[] miTextureInfos;
 
 		private readonly UWTextures mOTextures;
@@ -72,7 +70,6 @@ namespace UWDataImport.UWData
 		{
 			IsUw2 = true;
 			mOTextures = pOTextures;
-			miBlockOffset = 0;
 			TextureMapUw2 = UWTextureMapUw2.Read(pyTextureMap);
 			miTextureInfos = new ushort[Uw2TextureInfoCount];
 
@@ -105,8 +102,9 @@ namespace UWDataImport.UWData
 				Timers = lOBlock.Timers;
 		}
 
-		/// <summary>The second game's automap block as stored (0x1000 bytes; its own field order, see
-		/// UWAutomapCode); a block of another length is left out, as GetAutoMapLevel refuses it.</summary>
+		/// <summary>An automap block as stored (0x1000 bytes; the second game's in its own field order, see
+		/// UWAutomapCode); a block of another length is left out, as the second game's GetAutoMapLevel refuses it.
+		/// The first game's loader hands over the first 0x1000 bytes of a longer block (UWSaveCodec).</summary>
 		public void LoadAutomap(byte[] pyBlock)
 		{
 			if (pyBlock == null || pyBlock.Length != 0x1000)
@@ -145,16 +143,6 @@ namespace UWDataImport.UWData
 			public byte[] TextField;
 		}
 
-		public System.Collections.Generic.List<MapNote> MapNotes { get; private set; }
-
-		/// <summary>Reads the labels. 54 bytes per record: text up to 0x31, then X and Y as
-		/// two-byte numbers. Unused records are filled with padding bytes - reading stops at
-		/// the first record whose text does not start with a printable character.</summary>
-		public void LoadMapNotes(byte[] pyRawLevelData, uint piOffset)
-		{
-			MapNotes = ParseMapNotes(pyRawLevelData, piOffset, pyRawLevelData.Length);
-		}
-
 		/// <summary>A Latin-1 letter, 0xC0 to 0xFF without the signs for times and division - the bytes a
 		/// note or a save name typed in a language with letters beyond ASCII may hold (translation wave
 		/// 2, 2026-10-26: written as their Latin-1 byte, read back as the same character).</summary>
@@ -163,8 +151,10 @@ namespace UWDataImport.UWData
 			return piByte >= 0xC0 && piByte <= 0xFF && piByte != 0xD7 && piByte != 0xF7;
 		}
 
-		/// <summary>Reads the labels of one block. Static because there are notes for
-		/// ninety-nine levels, but only nine UWLevel objects.</summary>
+		/// <summary>Reads the labels of one block at an offset inside a file. 54 bytes per record: text up to
+		/// 0x31, then X and Y as two-byte numbers. Unused records are filled with padding bytes - reading stops
+		/// at the first record whose text does not start with a printable character. Static because there are
+		/// notes for ninety-nine levels, but only nine UWLevel objects.</summary>
 		public static System.Collections.Generic.List<MapNote> ParseMapNotes(byte[] pyRawLevelData, uint piOffset, int piBlockEnd)
 		{
 			System.Collections.Generic.List<MapNote> lONotes =
@@ -176,9 +166,9 @@ namespace UWDataImport.UWData
 			return fParseMapNotes(pyRawLevelData, (int)piOffset, piBlockEnd);
 		}
 
-		/// <summary>The labels of a block on its own - the second game's, decoded by UWArk, start at 0
-		/// (UW2 plan phase 2 step 2; the records are the first game's, Underworld Exhumed
-		/// docs/FORMATS.md "The automap and map notes").</summary>
+		/// <summary>The labels of a block on its own, as UWArk holds it - both games' (the second game's since
+		/// UW2 plan phase 2 step 2, the first game's since cleanup plan 2 step W13b; the records are the same,
+		/// Underworld Exhumed docs/FORMATS.md "The automap and map notes").</summary>
 		public static System.Collections.Generic.List<MapNote> ParseMapNoteBlock(byte[] pyBlock)
 		{
 			return fParseMapNotes(pyBlock, 0, pyBlock.Length);
@@ -244,18 +234,11 @@ namespace UWDataImport.UWData
 		/// empty and unloaded without the block.</summary>
 		public UWAnimationOverlay Animations { get; private set; } = new UWAnimationOverlay();
 
-		public void LoadAnimations(byte[] pyRawLevelData, uint piOffset)
+		/// <summary>The first game's animation list from its own block (the second game's lies inside the level
+		/// block and is read with it).</summary>
+		public void LoadAnimations(byte[] pyBlock)
 		{
-			Animations = UWAnimationOverlay.Load(pyRawLevelData, (int)piOffset, mOMasterlist);
-		}
-
-		public void LoadAutomap(byte[] pyRawLevelData, uint piOffset)
-		{
-			if (piOffset == 0 || piOffset + 0x1000 > pyRawLevelData.Length)
-				return;
-
-			AutomapTiles = new byte[0x1000];
-			Array.Copy(pyRawLevelData, piOffset, AutomapTiles, 0L, 0x1000);
+			Animations = UWAnimationOverlay.LoadBlock(pyBlock, mOMasterlist);
 		}
 
 		/// <summary>
@@ -419,27 +402,34 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		public UWLevel(int piLevelNumber, byte[] pyRawLevelData, uint piBlockOffset, uint piTextureUsageOffset, UWTextures pOTextures)
+		/// <summary>
+		/// A LEVEL OF THE FIRST GAME from its LEV.ARK block and its texture block as the archive holds them (UWArk;
+		/// until cleanup plan 2 step W13b, 2026-12-03, from the whole file and the two blocks' offsets). A texture
+		/// block shorter than its 122 bytes is read as far as it goes.
+		/// </summary>
+		public UWLevel(int piLevelNumber, byte[] pyBlock, byte[] pyTextureMap, UWTextures pOTextures)
 			: this(piLevelNumber)
 		{
 			mOTextures = pOTextures;
-			miBlockOffset = piBlockOffset;
 			// The first game's texture map (the second's is UWTextureMapUw2).
 			byte[] array = new byte[UWLevArkFile.Uw1TextureMapSize];
-			Array.Copy(pyRawLevelData, piTextureUsageOffset, array, 0L, UWLevArkFile.Uw1TextureMapSize);
+
+			if (pyTextureMap != null)
+				Array.Copy(pyTextureMap, 0, array, 0L, Math.Min(pyTextureMap.Length, array.Length));
+
 			fLoadTextureInfo(array);
 			array = new byte[UWLevArkLayout.TileMapSize];
-			Array.Copy(pyRawLevelData, miBlockOffset, array, 0L, UWLevArkLayout.TileMapSize);
+			Array.Copy(pyBlock, 0, array, 0L, UWLevArkLayout.TileMapSize);
 			fLoadTileMap(array);
 			// Until 2026-10-12 this copied 13200 bytes, 144 past the two object lists into the
 			// mobile free list; the parse never read them.
 			array = new byte[UWLevArkLayout.ObjectListSize];
-			Array.Copy(pyRawLevelData, miBlockOffset + UWLevArkLayout.MobileBase, array, 0L, UWLevArkLayout.ObjectListSize);
+			Array.Copy(pyBlock, UWLevArkLayout.MobileBase, array, 0L, UWLevArkLayout.ObjectListSize);
 			fLoadObjectLists(array);
 			// The lists at the block's end, through UWLevArkCodec (the layout in UWLevArkLayout).
-			mOFreeMobileSlots = UWLevArkCodec.ReadMobileFreeList(pyRawLevelData, (int)miBlockOffset);
-			mOFreeStaticSlots = UWLevArkCodec.ReadStaticFreeList(pyRawLevelData, (int)miBlockOffset);
-			mOActiveMobiles = UWLevArkCodec.ReadActiveMobiles(pyRawLevelData, (int)miBlockOffset);
+			mOFreeMobileSlots = UWLevArkCodec.ReadMobileFreeList(pyBlock, 0);
+			mOFreeStaticSlots = UWLevArkCodec.ReadStaticFreeList(pyBlock, 0);
+			mOActiveMobiles = UWLevArkCodec.ReadActiveMobiles(pyBlock, 0);
 
 			fTakeFlightsOutOfTiles();
 
@@ -567,8 +557,9 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// GetFreeObject for a static object (see UWObjectLimitRules): the top of the level's
-		/// static free list, or 0 when it is empty (the original culls then). Only the carried
-		/// objects take their numbers from here - see UWCarriedSlots.
+		/// static free list, or 0 when it is empty (the original culls then). The carried objects
+		/// take their numbers from here (UWCarriedSlots), the running effects, and since 2026-12-03
+		/// every thing that joins the level (UWWorldEdit, slots at creation).
 		/// </summary>
 		public int TakeStaticSlot()
 		{
@@ -606,6 +597,37 @@ namespace UWDataImport.UWData
 			mOFreeStaticSlots.Add(piIndex);
 		}
 
+		/// <summary>A static slot off the free list wherever it stands in it, because an object holds it: a number a
+		/// thing kept while it was away (UWWorldEdit, slots at creation), one the writer had to hand out. False when
+		/// it was not on the list.</summary>
+		public bool ClaimStaticSlot(int piIndex)
+		{
+			return mOFreeStaticSlots != null && mOFreeStaticSlots.Remove(piIndex);
+		}
+
+		/// <summary>
+		/// THE STATIC SLOTS WHOSE THINGS LEFT THE TILES' LISTS, in the order they left (2026-12-03, cleanup plan 2
+		/// phase D2 step W13c). The original pushes a slot back the moment its object is destroyed (Obj_Free,
+		/// UnderworldExhumed obj/OBJECTS.C) and leaves it alone when the object is picked up. Ours cannot tell the two
+		/// apart where a thing leaves (UWWorldEdit.Remove), so the slot waits here until the next one is needed or the
+		/// level is left or saved: then whatever nothing holds any more goes back in this order
+		/// (UWWorldEdit.SettleLeftSlots, UWLevelWriter).
+		/// </summary>
+		private readonly List<int> mOLeftStaticSlots = new List<int>();
+
+		public IReadOnlyList<int> LeftStaticSlots => mOLeftStaticSlots;
+
+		public void NoteStaticSlotLeft(int piIndex)
+		{
+			if (mOFreeStaticSlots != null && UWLevArkLayout.IsStaticSlot(piIndex))
+				mOLeftStaticSlots.Add(piIndex);
+		}
+
+		public void ClearLeftStaticSlots()
+		{
+			mOLeftStaticSlots.Clear();
+		}
+
 		/// <summary>
 		/// THE OBJECT STORE EMPTIED, as Map_ObjFix (OBJECTS.C) leaves it - what the Armageddon
 		/// spell's clearobj (UWEDIT.C) runs, and do_level_hacks (GAMEWRAP.C) on every arrival
@@ -634,6 +656,8 @@ namespace UWDataImport.UWData
 					mOFreeStaticSlots.Add(liIndex);
 			}
 
+			mOLeftStaticSlots.Clear();
+
 			if (mOActiveMobiles != null)
 				mOActiveMobiles.Clear();
 
@@ -641,6 +665,76 @@ namespace UWDataImport.UWData
 			InFlight.Clear();
 
 			Animations.Entries.Clear();
+		}
+
+		/// <summary>
+		/// THE INDEX A CREATURE ANSWERS TO (cleanup plan 2, phase D2 step W13d, 2026-12-03): the object's place in the
+		/// mobile part of the list, from the first slot a creature can have (the player's is before it) - what
+		/// UWCreatureActor.Index is made from and UWLevelActors.AtIndex finds. 0 when the object has no such place.
+		/// </summary>
+		public int CreatureIndexOf(UWObject pOObject)
+		{
+			int liIndex = pOObject != null && mOMasterlist != null ? mOMasterlist.IndexOf(pOObject) : -1;
+
+			return liIndex >= UWLevArkLayout.FirstFreeMobileSlot && UWLevArkLayout.IsMobileSlot(liIndex) ? liIndex : 0;
+		}
+
+		/// <summary>
+		/// THE INDEX AN OBJECT OF THE LEVEL ANSWERS TO (cleanup plan 2, phase D2 step W13e, 2026-12-03): its place in
+		/// the level's list - a creature's among the mobile slots, a thing's among the static ones, from the first slot
+		/// an object can have (0 is nothing, 1 the player's). 0 when it has none: nothing, a thing that is in no list
+		/// (in flight, an effect), a carried thing that never lay in this level. What the pictures and the bodies are
+		/// kept under (UWSlotMap) and what the rules hand to IUWWorld's presentation members (UWWorldObjects.IndexOf).
+		/// </summary>
+		public int ObjectIndexOf(UWObject pOObject)
+		{
+			if (pOObject == null || mOMasterlist == null)
+				return 0;
+
+			for (int liIndex = UWLevArkLayout.FirstFreeMobileSlot; liIndex < mOMasterlist.Count; liIndex++)
+			{
+				if (ReferenceEquals(mOMasterlist[liIndex], pOObject))
+					return liIndex;
+			}
+
+			return 0;
+		}
+
+		/// <summary>The object in a slot of the level's list (W13e); null for slot 0, beyond the list and where the list
+		/// holds none.</summary>
+		public UWObject ObjectAt(int piIndex)
+		{
+			return piIndex > 0 && mOMasterlist != null && piIndex < mOMasterlist.Count ? mOMasterlist[piIndex] : null;
+		}
+
+		/// <summary>
+		/// AN OBJECT STORE FOR A LEVEL MADE WITHOUT A FILE (cleanup plan 2, phase D2 step W13d, 2026-12-03): the 1024
+		/// records blank and every slot free, in the order Map_ObjFix leaves the free lists (ResetObjectStore), nothing
+		/// active. So a creature put into such a level takes a slot and has an index to answer to - the self-check's
+		/// made-up levels need it since IUWWorld's creature members go by the index. A level that has its store keeps
+		/// it: false.
+		/// </summary>
+		public bool MakeObjectStore()
+		{
+			if (mOMasterlist != null)
+				return false;
+
+			mOMasterlist = new List<UWObject>(UWLevArkLayout.ObjectCount);
+
+			for (int liIndex = 0; liIndex < UWLevArkLayout.ObjectCount; liIndex++)
+				mOMasterlist.Add(UWLevArkLayout.IsMobileSlot(liIndex) ? new UWNpc(0) : new UWObject(0));
+
+			mOFreeMobileSlots = new List<int>();
+			mOFreeStaticSlots = new List<int>();
+			mOActiveMobiles = new List<int>();
+
+			for (int liIndex = UWLevArkLayout.FirstFreeMobileSlot; UWLevArkLayout.IsMobileSlot(liIndex); liIndex++)
+				mOFreeMobileSlots.Add(liIndex);
+
+			for (int liIndex = UWLevArkLayout.MobileCount; liIndex < UWLevArkLayout.ObjectCount; liIndex++)
+				mOFreeStaticSlots.Add(liIndex);
+
+			return true;
 		}
 
 		public bool TryPlaceInFreeMobileSlot(UWObject pOObject, out int piIndex)

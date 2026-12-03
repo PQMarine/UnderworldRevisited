@@ -71,6 +71,19 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public readonly List<bool> Jumps = new List<bool>();
 
+		/// <summary>
+		/// The height the last PATH SEARCH (FindPath) left for a tile, in floor levels: the original's
+		/// STILES[x][y].height (flood_path, UnderworldExhumed PATHFIND.C:637, :686) - the level the mover has on
+		/// that square, which over a bridge is the bridge's and not the floor's below; the start has the height
+		/// the search began with. The sleep ambush sets its creature down at this height (wander_that_monster,
+		/// CRITTIME.C:348). 0 off the grid and for a tile the search never took; not kept for the goal of a path
+		/// of one step.
+		/// </summary>
+		public int HeightAt(int piX, int piY)
+		{
+			return fInGrid(piX, piY) ? mOCells[piX, piY].Height : 0;
+		}
+
 		/// <summary>A cell of the search grid seg049 (5 bytes: prev x, prev y, height, cost &lt;&lt; 1 |
 		/// climb, depth). Visited = prev x != 0 (the original's test, line 44077), which is why the
 		/// box starts at 1.</summary>

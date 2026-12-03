@@ -63,7 +63,7 @@ namespace UWDataImport.UWData
 		/// <summary>A tile qualifies when its distance is above this minus the range.</summary>
 		private const int CullDistanceBase = 10;
 
-		private const int MaxDepth = 16;
+		internal const int MaxDepth = 16;
 
 		/// <summary>Whether a NEW object of this kind needs a mobile slot.</summary>
 		public static bool NeedsMobileSlot(UWObject pOObject)
@@ -99,6 +99,63 @@ namespace UWDataImport.UWData
 				foreach (UWObject lOObject in lOTile.ObjectsInTile)
 					fCount(lOObject, lOMaster, lOSlots, lOSeen, 0, ref piMobile, ref piStatic);
 			}
+		}
+
+		/// <summary>
+		/// EVERYTHING THAT LIES IN THE LEVEL: the tiles' lists with what hangs below each object (a container's
+		/// contents, a creature's belongings, a trap's chain), and what hangs below the things in flight - not the
+		/// flights themselves, which hold mobile slots (UWMobileWorld.AddFlight). For the question which static slots
+		/// are held (UWWorldEdit, slots at creation).
+		/// </summary>
+		public static HashSet<UWObject> LyingObjects(UWLevel pOLevel)
+		{
+			HashSet<UWObject> lOSeen = new HashSet<UWObject>();
+
+			if (pOLevel == null || pOLevel.TileData == null)
+				return lOSeen;
+
+			foreach (UWTile lOTile in pOLevel.TileData)
+			{
+				if (lOTile == null || lOTile.ObjectsInTile == null)
+					continue;
+
+				foreach (UWObject lOObject in lOTile.ObjectsInTile)
+					fGather(lOObject, pOLevel.Masterlist, lOSeen, 0);
+			}
+
+			foreach (UWMobileRecord lOFlight in pOLevel.InFlight)
+			{
+				if (lOFlight == null || lOFlight.Object == null || lOSeen.Contains(lOFlight.Object))
+					continue;
+
+				foreach (UWObject lOChild in fChildren(lOFlight.Object, pOLevel.Masterlist))
+					fGather(lOChild, pOLevel.Masterlist, lOSeen, 1);
+			}
+
+			return lOSeen;
+		}
+
+		/// <summary>The given objects with everything in them (resolved contents only): what the player carries.</summary>
+		public static HashSet<UWObject> WithContents(IEnumerable<UWObject> pORoots)
+		{
+			HashSet<UWObject> lOSeen = new HashSet<UWObject>();
+
+			if (pORoots == null)
+				return lOSeen;
+
+			foreach (UWObject lORoot in pORoots)
+				fGather(lORoot, null, lOSeen, 0);
+
+			return lOSeen;
+		}
+
+		private static void fGather(UWObject pOObject, List<UWObject> pOMaster, HashSet<UWObject> pOSeen, int piDepth)
+		{
+			if (pOObject == null || piDepth > MaxDepth || !pOSeen.Add(pOObject))
+				return;
+
+			foreach (UWObject lOChild in fChildren(pOObject, pOMaster))
+				fGather(lOChild, pOMaster, pOSeen, piDepth + 1);
 		}
 
 		private static void fCount(UWObject pOObject, List<UWObject> pOMaster, Dictionary<UWObject, int> pOSlots,

@@ -17,9 +17,6 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 {
     public static UWAttackUw2 Current { get; private set; }
 
-    /// <summary>How far a blow reaches in the modern scheme (Interaction's mfAttackRange).</summary>
-    private const float Reach = 48f;
-
     private readonly UWPlayerAttackState mOState = new UWPlayerAttackState();
 
     private UWPlayerMelee mOMelee;
@@ -52,20 +49,16 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
     public UWLevelLoader LevelLoader => UWScene.LevelLoader;
 
-    public CharacterController MeleeController => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.GetComponentInParent<CharacterController>() : null;
+    public Transform MeleeBody => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.transform : null;
 
     public Transform MeleeFacing => UWViewpoint.Current != null ? UWViewpoint.Current.transform : transform;
 
     public Camera MeleeCamera => UWViewpoint.Current;
 
-    public float AttackRange => Reach;
-
     public Ray InteractionRay()
     {
         return new Ray(MeleeFacing.position, MeleeFacing.forward);
     }
-
-    public bool MeleeByHitArea => !UWGameScreenUw2.IsModernScheme;
 
     public UWPlayerVitals MeleeVitals => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
 
@@ -541,7 +534,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
     private bool fStudyMonster(UWObject pOTarget, IUWSpellHost pIHost)
     {
         int liHitPoints = pIHost != null && pIHost.World != null && UWObjectIds.Major(pOTarget.ID) == UWObjectIds.CreatureMajorClass
-            ? pIHost.World.CreatureHitPoints(pOTarget) : 0;
+            ? pIHost.World.CreatureHitPoints(UWWorldCreatures.IndexOf(pIHost.World, pOTarget)) : 0;
         System.Collections.Generic.List<string> lOLines = UWObjectSpellRulesUw2.StudyLines(GameData, pOTarget, liHitPoints);
 
         if (lOLines == null)

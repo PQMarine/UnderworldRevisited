@@ -64,9 +64,10 @@ namespace UWDataImport.UWData
 		// ------------------------------------------------- Melee (CheckForAttackHit)
 
 		/// <summary>The defender of this creature's blow: the nearest thing its reach probe meets
-		/// along its full facing - the player, a creature, a door or another object with hit
-		/// points, or the world - or nothing (see UWCreatureWorld.FindMeleeDefender).</summary>
-		UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker);
+		/// along its full facing at the third of its body the ninth (0..8) picks - the player, a
+		/// creature, a door or another object, or the wall - or nothing (see
+		/// UWCreatureWorld.FindMeleeDefender).</summary>
+		UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker, int piNinth);
 
 		/// <summary>The door of this door object as the object a creature bashes; Kind Nothing when
 		/// it has no body to take the bash.</summary>

@@ -20,8 +20,13 @@ namespace UWDataImport.UWData
 	///   Splitting a stack ("Move how many?", ovr121_A14): the part taken KEEPS the number, the
 	///     rest left behind is a new object from GetFreeObject.
 	///
+	/// SINCE 2026-12-03 (slots at creation, UWWorldEdit): a thing picked up in the level keeps the
+	/// slot it lay in as its carried number, and a carried thing put down lies in the slot it was
+	/// carried in - the original moves neither record.
+	///
 	/// NOT FOLLOWED: objects used up, destroyed or created in the inventory otherwise (they would
-	/// free or take a slot in the original), and the place in the chain an item picked up during
+	/// free or take a slot in the original; a slot lost that way comes back when the level's list
+	/// runs empty or the level is saved), and the place in the chain an item picked up during
 	/// play gets - on a level change ours takes the chain in the order the save game writer uses.
 	/// Right after loading the numbers are exact; the longer the play, the more they can drift.
 	/// </summary>

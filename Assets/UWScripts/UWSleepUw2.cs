@@ -144,7 +144,14 @@ public sealed class UWSleepUw2 : MonoBehaviour
         };
         IUWWorld lONight = UWScopedWorld.With(lOWorld, lONightShown);
 
+        if (UWGameSession.Current != null)
+            UWGameSession.Current.Quirks.LastAmbushReport = null;
+
         bool lbSlept = UWSleepRules.Sleep(lOPlayer.Vitals, liLevel, lONight, pbPassedOut, pbBedroll, pbBed);
+
+        // One line a night: who could have come and what stopped each (UWSleepRules.TryAmbush).
+        if (UWGameSession.Current != null && UWGameSession.Current.Quirks.LastAmbushReport != null)
+            Debug.Log("The night's ambush: " + UWGameSession.Current.Quirks.LastAmbushReport);
 
         if (lbKeepCrashes && (lbSlept || pbPassedOut))
         {

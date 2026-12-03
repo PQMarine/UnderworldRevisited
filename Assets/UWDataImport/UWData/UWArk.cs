@@ -304,6 +304,25 @@ namespace UWDataImport.UWData
 			lOBlock.Data = (byte[])lyData.Clone();
 		}
 
+		/// <summary>
+		/// Makes a block absent: it has no place in the file any more (offset 0) and what followed it moves up. Written
+		/// again, it is a new block and goes to the file's end.
+		/// NOT put_arc's: the original cannot take a block away. This is the first game's emptied note page as our writer
+		/// has always left it (UWSaveCodec.BuildMapNoteBlock, a deliberate deviation: without lines the block does not
+		/// exist).
+		/// </summary>
+		public void RemoveBlock(int piBlock)
+		{
+			Block lOBlock = mOBlocks[piBlock];
+
+			lOBlock.Present = false;
+			lOBlock.Flags = 0;
+			lOBlock.Room = 0;
+			lOBlock.Stored = null;
+			lOBlock.Leftover = null;
+			lOBlock.Data = null;
+		}
+
 		/// <summary>The whole file: the header, then the present blocks in block order, each in its room.</summary>
 		public byte[] ToBytes()
 		{

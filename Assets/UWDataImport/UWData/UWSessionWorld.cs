@@ -36,16 +36,13 @@ namespace UWDataImport.UWData
 		/// second game's 80, null where LEV.ARK has no map block (UW2 plan phase 2 step 2).</summary>
 		public List<UWLevel> Levels { get; internal set; }
 
-		/// <summary>The second game's LEV.ARK as read (null for the first game's, whose blocks are found
-		/// through BlockOffsets).</summary>
+		/// <summary>LEV.ARK's blocks: what the levels, automaps and notes are read from and what a save writes into,
+		/// in both games (the second game's from the start, the first game's since cleanup plan 2 step W13b). A
+		/// block the model does not know stays in it as read.</summary>
 		public UWArk Ark { get; internal set; }
 
-		/// <summary>LEV.ARK as it was last read or written - the base every save rebuilds from
-		/// (UWSaveCodec.SaveWorld copies every block the model does not know byte for byte).</summary>
+		/// <summary>LEV.ARK's bytes as last read or written.</summary>
 		public byte[] RawLevelData { get; internal set; }
-
-		/// <summary>The block starts of RawLevelData's header, zero for a block that does not exist.</summary>
-		public List<uint> BlockOffsets { get; internal set; }
 
 		/// <summary>Folder of the loaded save game, or empty for a fresh world from the data folder.</summary>
 		public string SavegamePath { get; internal set; }

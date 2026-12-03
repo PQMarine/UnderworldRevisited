@@ -18,25 +18,6 @@ namespace UnderworldRevisited.Build
     public sealed class UWObjectSpawner
     {
         /// <summary>
-        /// For everything that hangs ON A WALL: writing plaques, wall decoration, switches,
-        /// pillars, force fields - i.e. everything that goes through fSpawnDecal.
-        ///
-        /// They need the other scale because their highest value has to reach the TILE EDGE:
-        /// a writing plaque belongs on the wall, not eight units in front of it
-        /// in the air. Nine times seven is 63, so practically the edge, and the scant
-        /// remaining unit keeps it out of the wall surface.
-        ///
-        /// Free-lying items need exactly the opposite (see UWWorldScale.SubTileStep) -
-        /// they must NOT reach the edge, otherwise they get stuck in the neighbouring wall.
-        /// Same number range, two purposes.
-        ///
-        /// Confirmed by the user on a writing plaque on level 3, tile 23/8: it has
-        /// ypos 7 with a solid neighbour tile to the north. With the scale for free
-        /// items it floated in front of the wall (2026-09-06).
-        /// </summary>
-        private const float DecalSubTileScale = 9f;
-
-        /// <summary>
         /// Model shade values (per-vertex D4 bytes, flat BC levels) to LIGHT.DAT levels: ONE TO ONE.
         /// Read out of UW.EXE 2026-09-23: the D4 handler (segment 004, right after the loop at
         /// seg004_2BB4) adds each vertex's byte to colour register 10 and clamps at
@@ -189,13 +170,8 @@ namespace UnderworldRevisited.Build
         /// </summary>
         private const float LightBrightnessAtOneTile = 1.2f;
 
-        private const float DoorHeight = 52f;
-        private const float DoorHalfWidth = 16f;
-
-        /// <summary>Unity's built-in layer "Ignore Raycast": collides with everything, but
-        /// is skipped by Physics.Raycast without a mask. For colliders that should only
-        /// stop the player (see fSpawnPortcullis).</summary>
-        private const int IgnoreRaycastLayer = 2;
+        private const float DoorHeight = UWDoorGeometry.DoorHeight;
+        private const float DoorHalfWidth = UWDoorGeometry.DoorHalfWidth;
 
         /// <summary>Distance of the hinge axis from the door centre - half a tile width plus play.</summary>
         private const float DoorHingeOffset = 16.5f;
@@ -640,7 +616,7 @@ namespace UnderworldRevisited.Build
 
         /// <summary>
         /// Attaches the view of a thing's body (a door, a barrel, a chest, a bench). The body is the core's: the session
-        /// world makes it by the data and keeps it under the object (UWBodies.MakeFor - the quality as hit points, COMOBJ's
+        /// world makes it by the data and keeps it under the object's slot in the level's list (UWBodies.MakeFor - the quality as hit points, COMOBJ's
         /// quality type and class, word 0 bit 13; the rules were here until phase D step W8, 2026-12-02).
         /// </summary>
         /// <returns>False if the thing cannot be damaged at all. It still gets a
@@ -650,7 +626,9 @@ namespace UnderworldRevisited.Build
         {
             UWCommonObjectProperties lOCommon = mOData != null ? mOData.CommonObjectProperties : null;
             UWBodies lOBodies = UWGameSession.Current != null ? UWGameSession.Current.World.Bodies : null;
-            UWBody lOBody = lOBodies != null ? lOBodies.MakeFor(pOObject, lOCommon) : UWBodies.Make(pOObject, lOCommon);
+            UWBody lOBody = lOBodies != null
+                ? lOBodies.MakeFor(pOObject, lOCommon, mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null)
+                : UWBodies.Make(pOObject, lOCommon);
 
             pOGameObject.AddComponent<UWDamageable>().Use(lOBody);
 
@@ -694,6 +672,9 @@ namespace UnderworldRevisited.Build
         ///
         /// The threshold is nine tenths of a tile: bridge and door frame measure
         /// exactly one, table (0.6) and shrine (0.4) considerably less.
+        ///
+        /// STILL THE ENGINE SIDE'S (cleanup plan 2, phase D2 step W12d): the extent is turned by the engine's quaternion,
+        /// whose quarter turns are a few millionths off. The core's own turn by eighths comes with the picker (W10e).
         /// </summary>
         private static Vector3 fAlignFullTileModel(Vector3 pOPosition, int piTileX, int piTileZ, Mesh pOMesh, float pfHeadingDegrees)
         {
@@ -720,24 +701,10 @@ namespace UnderworldRevisited.Build
                 pOPosition.y,
                 UWUnits.TileCentreToWorldAxis(piTileZ) - lOCentre.z);
         }
-        /// <summary>Like fGetObjectPosition, but with the scale for wall-mounted things - see
-        /// DecalSubTileScale.</summary>
+        /// <summary>Where a wall-mounted thing is drawn (the core's UWDrawnPlace.Decal).</summary>
         private static Vector3 fGetDecalPosition(int xPos, int zPos, UWObject pOObject)
         {
-            Vector3 lOAt = UWViewpoint.SubTileToWorld(xPos, zPos, pOObject, DecalSubTileScale);
-
-            // ALONG THE WALL the object stands where every object stands, with the offset
-            // within its eighth (see UWWorldScale.SubTileOffset) - the wall plate in front of Drog had to
-            // move 4 to 5 units along the wall (per user, 2026-09-17). ACROSS the wall the
-            // decal scale stays, so a plaque at 7 keeps touching the wall. Facing 0 and 4
-            // turn the quad to face along Z (wall runs along X), 2 and 6 along X; diagonal
-            // facings keep both axes as they were.
-            if (pOObject.Heading == 0 || pOObject.Heading == 4)
-                lOAt.x = UWUnits.SubTileToWorldAxis(xPos, pOObject.XPos);
-            else if (pOObject.Heading == 2 || pOObject.Heading == 6)
-                lOAt.z = UWUnits.SubTileToWorldAxis(zPos, pOObject.YPos);
-
-            return lOAt + fGetDrawOffset();
+            return UWViewpoint.ToEngine(UWDrawnPlace.Decal(xPos, zPos, pOObject));
         }
 
         /// <summary>The same calculation as fGetObjectPosition, for callers outside the spawner - the detached
@@ -748,31 +715,21 @@ namespace UnderworldRevisited.Build
             return fGetObjectPosition(piTileX, piTileZ, pOObject);
         }
 
-        /// <summary>Position of an object within its tile, as in the old build.</summary>
+        /// <summary>Where an object is drawn within its tile (the core's UWDrawnPlace.Object).</summary>
         private static Vector3 fGetObjectPosition(int xPos, int zPos, UWObject pOObject)
         {
-            return UWViewpoint.SubTileToWorld(xPos, zPos, pOObject) + fGetDrawOffset();
+            return UWViewpoint.ToEngine(UWDrawnPlace.Object(xPos, zPos, pOObject));
         }
 
-        /// <summary>The tiny offset against z-fighting. It belongs to CREATING a
-        /// visible body, not to the conversion - that is why it is here and not in
-        /// UWViewpoint.SubTileToWorld.</summary>
+        /// <summary>The tiny offset against z-fighting (UWDrawnPlace.DrawOffset), for a body the spawner places
+        /// itself.</summary>
         private static Vector3 fGetDrawOffset()
         {
             return new Vector3(DrawOffset, 0f, DrawOffset);
         }
 
-        private const float DrawOffset = 0.1f;
+        private const float DrawOffset = UWDrawnPlace.DrawOffset;
 
-        /// <summary>
-        /// A 3D MODEL WHERE THE ORIGINAL'S DRAWING PUTS IT (per user 2026-11-19: a bridge on level 7 by SAVE3 flickered at
-        /// its edge over the pillar it rests on, and reached into the next tile at its near end): the renderer places an
-        /// object at (tile &lt;&lt; 8) + (xpos &lt;&lt; 5) + 16 (UnderworldExhumed GAMESORT.C, objxloc and objzloc), one unit
-        /// further than the 0xF of the game's rules (UWWorldScale.SubTileOffset). The bridge model, 256 units from -112 to
-        /// +144, covers exactly its tile there; a quarter unit off it stuck out on one side and fell short on the other, in
-        /// the plane of a floor at its height. Only the models move (to 4 of our units within the eighth, the 0.1 draw offset
-        /// included); the sprites and the rules keep their place.
-        /// </summary>
         /// <summary>How far a bridge's face moves along the line of sight to settle a tie as the original's painter does
         /// (UWOwnTile.hlsl, UWModelOwnTileDepth; per user 2026-11-19): a fifth of a unit, below any pixel.</summary>
         private const float BridgeTieBias = 0.2f;
@@ -787,8 +744,6 @@ namespace UnderworldRevisited.Build
 
         /// <summary>Bridges spawned per tile in this build, in chain order (Spawn clears it).</summary>
         private readonly System.Collections.Generic.Dictionary<int, int> mOBridgesInTile = new System.Collections.Generic.Dictionary<int, int>();
-
-        private const float ModelDrawShift = 16f * UWWorldScale.UnitsPerOriginalUnit - UWWorldScale.SubTileOffset - DrawOffset;
 
         /// <summary>Hands a model the floor of the tile it stands in, for the own-tile rule
         /// (UWOwnTile): its origin may lie below that floor, the shrine's does. Only the model face
@@ -840,24 +795,6 @@ namespace UnderworldRevisited.Build
                 lOBlock.SetFloat(UWShaderIds.ChainIndex, Mathf.Min(miSpawnChainIndex, UWOwnTile.MaxChainIndex));
 
             pORenderer.SetPropertyBlock(lOBlock);
-        }
-
-        /// <summary>A model's triangle, wound so that its front faces pOFront when given (Unity's front: the normal of
-        /// cross(b - a, c - a)); in the order given otherwise.</summary>
-        private static void fAddTriangle(List<int> pOTriangles, List<Vector3> pOVerts, int piA, int piB, int piC, Vector3? pOFront)
-        {
-            if (pOFront.HasValue
-                && Vector3.Dot(Vector3.Cross(pOVerts[piB] - pOVerts[piA], pOVerts[piC] - pOVerts[piA]), pOFront.Value) < 0f)
-            {
-                int liSwap = piB;
-
-                piB = piC;
-                piC = liSwap;
-            }
-
-            pOTriangles.Add(piA);
-            pOTriangles.Add(piB);
-            pOTriangles.Add(piC);
         }
 
         /// <summary>How far an image on a diagonal wall stands out from the wall plane.</summary>
@@ -1190,10 +1127,10 @@ namespace UnderworldRevisited.Build
                 fApplyAnimationFate(lOObject, pOObject);
             }
 
-            BoxCollider lOCollider = lOObject.AddComponent<BoxCollider>();
+            UWPickTarget lOPick = UWPickTarget.Attach(lOObject);
 
             // Square in plan, not paper-thin: the sprite always turns towards the camera in the
-            // shader, but the collider does not - with a depth of 1 it stood
+            // shader, but its body does not - with a depth of 1 it stood
             // rigidly in the world XY plane and was hard to hit from the side.
             // That is exactly where the clicks that sometimes missed came from (per user, 2026-08-30).
             // As tall as the picture (UWSpriteScale).
@@ -1204,16 +1141,15 @@ namespace UnderworldRevisited.Build
             // both sides (a wider picture reaches further right than left of its point).
             float lfAcross = 2f * Mathf.Max(UWSpriteScale.AnchorX, lOResolved.Size.x - UWSpriteScale.AnchorX);
 
-            lOCollider.size = new Vector3(lfAcross, lfSpriteHeight, lfAcross);
-            lOCollider.center = new Vector3(0f, (UWSpriteScale.AnchorY * UWSpriteScale.PixelHeight) - (lfSpriteHeight * 0.5f), 0f);
+            lOPick.SetBox(new Vector3(0f, (UWSpriteScale.AnchorY * UWSpriteScale.PixelHeight) - (lfSpriteHeight * 0.5f), 0f),
+                new Vector3(lfAcross, lfSpriteHeight, lfAcross));
 
             // COMOBJ.DAT gives every object a height, and 0 there means "no collision".
             // Exactly the things you walk over in the original are at 0: bones,
             // sacks, poles, campfires - and the animated water of a fountain (457),
-            // while the basin (302) with height 20 still blocks. As a trigger the
-            // body remains for rays (look, use, pick up still hit it),
-            // only the player walks through.
-            lOCollider.isTrigger = fHasNoCollision(pOObject.ID);
+            // while the basin (302) with height 20 still blocks. Walked through, the
+            // body remains for the pointer's ray (look, use, pick up still meet it).
+            lOPick.WalkedThrough = fHasNoCollision(pOObject.ID);
 
             // Walked over, a glowing rock joins the one the player carries (UWGlowingRockRules).
             if (UWGlowingRockRules.IsGatheredByTouch(pOObject.ID))
@@ -1304,9 +1240,9 @@ namespace UnderworldRevisited.Build
                 || !mOData.CommonObjectProperties.TryGet(piObjectId, out lOEntry) || lOEntry.Radius <= 0)
                 return;
 
-            BoxCollider lOCollider = pOGameObject.GetComponent<BoxCollider>();
+            UWPickTarget lOPick = pOGameObject.GetComponent<UWPickTarget>();
 
-            if (lOCollider == null)
+            if (lOPick == null || !lOPick.IsBox)
                 return;
 
             float lfSize = lOEntry.Radius * 2f * fGetCritterRadiusScale();
@@ -1325,10 +1261,9 @@ namespace UnderworldRevisited.Build
                 ? fGetSwimmerMinimumHeight()
                 : fGetCritterMinimumHeight();
 
-            float lfHeight = Mathf.Max(lOCollider.size.y, lfMinimum);
+            float lfHeight = Mathf.Max(lOPick.BoxSize.y, lfMinimum);
 
-            lOCollider.size = new Vector3(lfSize, lfHeight, lfSize);
-            lOCollider.center = new Vector3(0f, lfHeight * 0.5f, 0f);
+            lOPick.SetBox(new Vector3(0f, lfHeight * 0.5f, 0f), new Vector3(lfSize, lfHeight, lfSize));
         }
 
         /// <summary>Category 3 in the critter table is the swimmer - in uw1 only the lurker.
@@ -1540,11 +1475,11 @@ namespace UnderworldRevisited.Build
             pOObject.transform.SetPositionAndRotation(lOOrigin + (lORotation * lOLocalOffset) + fGetDrawOffset(), lORotation);
             pOObject.GetComponent<MeshFilter>().sharedMesh = pOPanel;
 
-            // The flat body of the panel is dropped - the collision is the box.
-            MeshCollider lOOldCollider = pOObject.GetComponent<MeshCollider>();
+            // The flat body of the panel is dropped - the body is the box.
+            UWPickTarget lOFlat = pOObject.GetComponent<UWPickTarget>();
 
-            if (lOOldCollider != null)
-                Object.DestroyImmediate(lOOldCollider);
+            if (lOFlat != null)
+                Object.DestroyImmediate(lOFlat);
 
             int liRadius = ForceFieldFallbackRadius;
             int liHeight = ForceFieldFallbackHeight;
@@ -1557,7 +1492,7 @@ namespace UnderworldRevisited.Build
             }
 
             // A separate child without rotation, because the box does not follow the heading. Look
-            // hits it and finds the force field via GetComponentInParent.
+            // meets it and finds the force field above it (UWPickTarget.Entity).
             GameObject lOBox = new GameObject("ForceField-Collision");
             lOBox.layer = pOObject.layer;
             lOBox.transform.SetParent(pOObject.transform, false);
@@ -1571,9 +1506,8 @@ namespace UnderworldRevisited.Build
             lOBox.transform.SetPositionAndRotation(
                 new Vector3((lfMinX + lfMaxX) * 0.5f, lfBottom, (lfMinZ + lfMaxZ) * 0.5f), Quaternion.identity);
 
-            BoxCollider lOCollider = lOBox.AddComponent<BoxCollider>();
-            lOCollider.center = new Vector3(0f, (lfTop - lfBottom) * 0.5f, 0f);
-            lOCollider.size = new Vector3(lfMaxX - lfMinX, lfTop - lfBottom, lfMaxZ - lfMinZ);
+            UWPickTarget.AttachBox(lOBox, new Vector3(0f, (lfTop - lfBottom) * 0.5f, 0f),
+                new Vector3(lfMaxX - lfMinX, lfTop - lfBottom, lfMaxZ - lfMinZ));
         }
 
         /// <summary>Offset of the centre of model 22 from its origin, sideways and
@@ -1769,22 +1703,22 @@ namespace UnderworldRevisited.Build
             // the cave on 57/53 - has to be swum through, and ours stopped the player). COMOBJ.DAT
             // gives 0x16E, the writings and the switches height 0, and the original's motion
             // collides with nothing of height 0 (see fHasNoCollision); 0x16F (height 32) and the
-            // force field keep a solid body. The trigger box still answers looking and using.
+            // force field keep a solid body. The box still answers looking and using.
+            UWPickTarget lOPick = UWPickTarget.Attach(lOObject);
+
             if (fHasNoCollision(pOObject.ID))
             {
-                BoxCollider lOBox = lOObject.AddComponent<BoxCollider>();
-
                 // A WALL PANEL'S BOX LIES BEHIND IT, towards the wall (found 2026-11-15, per user on UW2 level 26,
                 // 18/45: the button in front of the marble panel could not be looked at or used, the panel's box,
                 // half of it in front of the panel, took the ray). Its local back (+z) points at the wall.
                 bool lbPanel = pOObject.ID == DecalObjectId || pOObject.ID == DecalObjectId + 1;
 
-                lOBox.center = new Vector3(0f, lOResolved.Size.y * 0.5f, lbPanel ? DecalPickDepth * 0.5f : 0f);
-                lOBox.size = new Vector3(lOResolved.Size.x, lOResolved.Size.y, DecalPickDepth);
-                lOBox.isTrigger = true;
+                lOPick.SetBox(new Vector3(0f, lOResolved.Size.y * 0.5f, lbPanel ? DecalPickDepth * 0.5f : 0f),
+                    new Vector3(lOResolved.Size.x, lOResolved.Size.y, DecalPickDepth));
+                lOPick.WalkedThrough = true;
             }
             else
-                lOObject.AddComponent<MeshCollider>().sharedMesh = lOMesh;
+                lOPick.SetMesh(lOMesh);
 
             // The force field (365): panel and collision box as per UW.EXE, see fMakeForceField.
             if (pOObject.ID == ForceFieldObjectId)
@@ -2130,6 +2064,161 @@ namespace UnderworldRevisited.Build
             // model UV directly with the wall texture slice, no atlas rect.
             bool lbObjectIsArrayTexture = lOResolved.IsArray && mODungeonMaterial != null;
 
+            Vector3 lOPosition;
+            System.Func<int, int> lOLiveColour;
+            List<int> lOLiveKeys;
+            List<Vector2> lOPaletteData;
+            int liVertexCount;
+            Mesh lOMesh = fBuildModelMesh(xPos, zPos, pOObject, piModelIndex, lOModel, lOResolved, lOModelPicture, lbObjectIsArrayTexture,
+                out lOPosition, out lOLiveColour, out lOLiveKeys, out lOPaletteData, out liVertexCount);
+
+            // Models that fill a whole tile are structures and belong on the
+            // tile grid, not on the object's sub-tile position.
+            //
+            // Confirmed on the bridge on level 1: its model spans -0.4 to +0.6 tiles in both
+            // horizontal axes, so it is exactly one tile wide, but built offset by
+            // a tenth of a tile. Together with the sub-tile position
+            // (XY 3/3) the deck ended up one and a half units beside the tile - visible
+            // as a gap at the transition from the rock ledge, and the creatures' ground ray
+            // fell through exactly there, which is why the goblin could not get onto the bridge (reported
+            // by user, 2026-08-30). Furniture such as chair or barrel stays untouched,
+            // those rightly stand anywhere in the tile.
+            // A freely placed model (projectile) brings its own position and is
+            // not moved to the tile centre.
+            if (!pOPositionOverride.HasValue)
+                lOPosition = fAlignFullTileModel(lOPosition, xPos, zPos, lOMesh, UWHeadings.EighthToDegrees(pOObject.Heading));
+
+            GameObject lOObj = new GameObject("Model " + pOObject.ID);
+            lOObj.transform.SetParent(pOParent, false);
+            lOObj.transform.position = pOPositionOverride ?? lOPosition;
+
+            if (pORotationOverride.HasValue)
+                lOObj.transform.rotation = pORotationOverride.Value;
+            else
+                lOObj.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
+
+            lOObj.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+
+            // The gem's and the moongate's colours follow the game; a repeated side would have added vertices without a
+            // key, then the model keeps its first colours.
+            if (lOLiveColour != null && lOLiveKeys.Count == liVertexCount)
+                lOObj.AddComponent<UWModelColourView>().Init(lOMesh, lOLiveKeys, lOPaletteData, mOData, lOLiveColour);
+
+            // Submesh 0 (dungeon material) stays empty (0 triangles) if no wall/
+            // floor-referencing face occurs - that is the vast majority of models
+            // (shrine, boulder, bench, ...), but it costs nothing extra.
+            Material lOSolidMaterial = mOModelSolidMaterial != null ? mOModelSolidMaterial : lOResolved.Material;
+            Material lOSolidFrontMaterial = mOLevelLoader != null && mOLevelLoader.ModelSolidFrontMaterial != null
+                && lOSolidMaterial == mOLevelLoader.ModelSolidMaterial
+                ? mOLevelLoader.ModelSolidFrontMaterial : fGetSingleSided(lOSolidMaterial);
+
+            lOObj.AddComponent<MeshRenderer>().sharedMaterials = new Material[]
+            {
+                mODungeonMaterial != null ? mODungeonMaterial : lOResolved.Material,
+                fModelFaceMaterial(lOResolved.Material),
+                lOSolidMaterial,
+                fGetSingleSided(fModelFaceMaterial(lOResolved.Material)),
+                lOSolidFrontMaterial
+            };
+
+            // ITS OWN TILE DOES NOT HIDE IT - floor, ceiling, walls; see UWOwnTile.
+            // The model stays at its true height (the shrine on level 3, 28/44 at zpos 102, two
+            // units in its floor and a little into the ceiling, as the original has it); the
+            // shader only lets it win against those two planes. A projectile brings its own
+            // position and is left alone.
+            if (!pOPositionOverride.HasValue && mOLevelLoader != null)
+                fSetModelDepthRange(lOObj.GetComponent<MeshRenderer>(), mOLevelLoader.GetFloorHeightAt(lOPosition),
+                    pOObject.ID == BridgeObjectId ? BridgeTieBias + (BridgeStackBias * fBridgesBefore(xPos, zPos)) : 0f);
+
+            Vector3 lOBoxCentre;
+            Vector3 lOBoxSize;
+
+            // A BOX ROUND THE MODEL'S EXTENT is its body: the pointer's ray meets the box first and then the model's
+            // drawn faces (UWPicker). The box is the core's (UWModelBody.Box): at least as tall and as wide as COMOBJ.DAT
+            // says, and larger to be clicked for a model one walks over.
+            fModelBox(lOMesh, pOObject, lOResolved, out lOBoxCentre, out lOBoxSize);
+
+            UWPickTarget lOPick = UWPickTarget.AttachBox(lOObj, lOBoxCentre, lOBoxSize);
+
+            // A MODEL YOU WALK OVER behaves physically like a sprite. COMOBJ.DAT height 0 means "no collision" (see
+            // fHasNoCollision), and among the model objects that applies to ammunition: an arrow lies on the floor, you
+            // walk over it, and it must block neither the player nor a creature's line of sight - hence walked through
+            // and on the sprite layer, just like the sprite.
+            if (fHasNoCollision(pOObject.ID))
+            {
+                lOPick.WalkedThrough = true;
+                lOObj.layer = SpriteLayer;
+            }
+
+            // What lies under a bridge is covered by its deck - see UWOwnTile.RegisterBridge.
+            if (pOObject.ID == BridgeObjectId && !pOPositionOverride.HasValue)
+            {
+                UWOwnTile.RegisterBridge(xPos, zPos, lOPosition.y);
+                lOObj.AddComponent<UWBridgePlane>().Set(xPos, zPos);
+            }
+            else if (!pOPositionOverride.HasValue)
+                UWOwnTile.RegisterModelTile(xPos, zPos, pOObject.XPos, pOObject.YPos, fGetBigRadius(pOObject.ID),
+                    miSpawnChainIndex >= 0 ? miSpawnChainIndex : UWOwnTile.MaxChainIndex);
+
+            UWEntityInfo lOInfo = lOObj.AddComponent<UWEntityInfo>();
+            lOInfo.ObjectData = pOObject;
+            lOInfo.IsModel = true;
+
+            // A BRIDGE WITH A FLOOR TEXTURE IS NAMED AFTER THAT FLOOR (UWItemDescriptions.BridgeTextureDescription:
+            // "a marble floor" in the first game, "a trapdoor" in the second).
+            int liBridgeTexture = UWItemDescriptions.BridgeTextureDescription(pOObject);
+
+            if (liBridgeTexture >= 0)
+            {
+                fDescribeByTexture(lOInfo, liBridgeTexture);
+                lOInfo.NamedByTexture = true;
+            }
+            else
+                fDescribeByName(lOInfo, pOObject.ID + 1);
+
+            // PICKABLE, BUT ONLY WHAT LIES ON THE FLOOR. The model path never set this
+            // flag, and that was right as long as there was only scenery here - nobody takes
+            // shrine, bridge, pillar, barrel or table along. Since ammunition gets a model,
+            // that no longer holds: the user could look at the arrows on tile 2/9/44
+            // but not drag them (2026-09-07).
+            //
+            // The same gate as for the grab area above: only objects without collision
+            // (COMOBJ.DAT height 0). Among the model objects those are exactly bolt and
+            // arrow - scenery always has a height and therefore stays put.
+            // ONLY THE AMMUNITION (per user 2026-11-16: the second game's shelf 0x169 has height 0 too and could be taken, in
+            // the original not): the arrow and the bolt are taken although COMOBJ's pickable bit is clear for them.
+            lOInfo.CanBePickedUp = pOObject.ID == ArrowObjectId || pOObject.ID == CrossbowBoltObjectId;
+
+            // A BLOW MEETS EVERY MODEL WITH A BODY: resolve_attack (UnderworldExhumed COMBAT.C)
+            // takes any object its probe touches - every one with a height, the collision's test -
+            // and do_damage gives it the hit sound and the flash; damage_object wears it by its
+            // quality class, and a worn one becomes debris (remove_object, see UWContainerDamage).
+            // A barrel or chest is smashed in and spills (since 2026-09-16, per user with a
+            // screenshot of the original). Until 2026-10-14 only barrel, chest and nightstand took
+            // blows; a pillar or a bench let the swing through as a miss (per user on the
+            // original: both are hit, at the spot of the blow). Class 3 (pillar, shrine, boulders,
+            // gravestone) takes the blow and no harm. THE BRIDGE stays out: height 2 under the
+            // feet, and whether a stab on it meets it in the original was not tested.
+            if (!lOInfo.CanBePickedUp && !fHasNoCollision(pOObject.ID) && pOObject.ID != BridgeObjectId)
+            {
+                if (fAttachHealth(lOObj, pOObject))
+                    lOObj.AddComponent<UWContainerDamage>();
+            }
+
+            SpawnedCount++;
+
+            return lOObj;
+        }
+
+        /// <summary>
+        /// The mesh of a 3D model: the corners and triangles are the core's (UWModelShape, since cleanup plan 2, phase D2
+        /// step W12d), the pictures, the colours and the sorting of the faces onto the five submeshes are laid on here.
+        /// Gives the object's place, the mesh's corner count, and what a model whose colours follow the game needs.
+        /// </summary>
+        private Mesh fBuildModelMesh(int xPos, int zPos, UWObject pOObject, int piModelIndex, UW3DModel pOModel, UWTextureRef pOResolved,
+            UWTexture pOModelPicture, bool pbObjectIsArrayTexture, out Vector3 pOPosition, out System.Func<int, int> pOLiveColour,
+            out List<int> pOLiveKeys, out List<Vector2> pOPaletteData, out int piVertexCount)
+        {
             // Fallback UV in case the palette tiles are missing from the atlas (e.g. an old
             // atlas built before this fix) - old guess "most frequent pixel of the
             // sprite graphic". The actual colour value now comes from the real
@@ -2141,25 +2230,22 @@ namespace UnderworldRevisited.Build
             Vector2 lOFallbackSolid = new Vector2(0.5f, 0.5f);
             UWObjectAtlas.Entry lOEntry;
 
-            if (!lbObjectIsArrayTexture && mOAtlas != null && mOAtlas.TryGetEntry(lOModelPicture, out lOEntry) && lOEntry.Size.y > 0)
+            if (!pbObjectIsArrayTexture && mOAtlas != null && mOAtlas.TryGetEntry(pOModelPicture, out lOEntry) && lOEntry.Size.y > 0)
             {
                 lOFallbackSolid = new Vector2(
                     (lOEntry.SolidPixel.x + 0.5f) / lOEntry.Size.x,
                     (lOEntry.SolidPixel.y + 0.5f) / lOEntry.Size.y);
             }
 
-            Vector2 lOUvOrigin = lOResolved.UvRect.position;
-            Vector2 lOUvSize = lOResolved.UvRect.size;
+            Vector2 lOUvOrigin = pOResolved.UvRect.position;
+            Vector2 lOUvSize = pOResolved.UvRect.size;
 
-            // Model space is normalised to 1.0 = one tile width (CONFIRMED on the
-            // bridge, which measures exactly 1x1). Y/Z swapped: the model bytecode stores X, Y, Z with Z
-            // as the height (UW.EXE model interpreter), Unity is Y-up. An intermediate attempt
-            // without the swap left the object lying flat on the floor instead of upright.
-            const float lfModelScale = UWWorldScale.TileSize;
+            // Model space is normalised to 1.0 = one tile width (UWModelShape.ModelScale).
+            const float lfModelScale = UWModelShape.ModelScale;
 
             // Computed up front, because node 008C ("reach up to the ceiling", see below) needs
             // to know the object's Y position to derive the local target height from it.
-            Vector3 lOPosition = fGetObjectPosition(xPos, zPos, pOObject) + new Vector3(ModelDrawShift, 0f, ModelDrawShift);
+            Vector3 lOPosition = UWViewpoint.ToEngine(UWDrawnPlace.Model(xPos, zPos, pOObject));
 
             float lfLocalCeiling = UWWorldScale.CeilingHeight - lOPosition.y;
 
@@ -2220,13 +2306,14 @@ namespace UnderworldRevisited.Build
                 : lbMoongate ? piKey => UWMoongateLook.Colour(liGateLink, piKey, UWModelColourView.GameTime) : (System.Func<int, int>)null;
             List<int> lOLiveKeys = lOLiveColour != null ? new List<int>() : null;
 
-            // THE ORIGINAL PAINTS IN PROGRAM ORDER (per user 2026-11-18, the chest's bands): the faces of one back-face
-            // test laid on its plane, the later ones a hair above the earlier (UW3DModelLayering).
-            List<UWVector3[]> lOLayered = UW3DModelLayering.FaceCorners(lOModel);
-            List<UWVector3?> lOFronts = UW3DModelLayering.FaceFronts(lOModel);
+            // THE CORNERS AND TRIANGLES OF EVERY FACE ARE THE CORE'S (UWModelShape, since cleanup plan 2, phase D2 step
+            // W12d): the layered corners in the mesh's axes (the original paints in program order, per user 2026-11-18,
+            // the chest's bands), the corners that reach the ceiling at this room's height, the fan or the ear clipping,
+            // and the winding of a face seen from one side.
+            UWModelShape lOShape = UWModelShape.Build(pOModel, lfLocalCeiling);
             int liFaceAt = -1;
 
-            foreach (UW3DModelFace lOFace in lOModel.Faces)
+            foreach (UW3DModelFace lOFace in pOModel.Faces)
             {
                 int liBase = lOVerts.Count;
                 liFaceAt++;
@@ -2234,11 +2321,11 @@ namespace UnderworldRevisited.Build
                 // Textured faces (00A8/00B4/00CE/00A0) always show the graphic of the
                 // object itself (pOObject.Texture) - for most models an atlas icon,
                 // for some (pillar, see UWLevel.load_object_list ID 352) a real
-                // wall texture that differs per instance (lOResolved.IsArray). The
+                // wall texture that differs per instance (pOResolved.IsArray). The
                 // model UV (Face.Uvs) only defines HOW the texture is laid over the geometry,
                 // not WHICH one - that was the mistake in the previous attempt using the
                 // model's internal "TextureNumber".
-                bool lbUseArraySlice = lOFace.Uvs != null && lbObjectIsArrayTexture;
+                bool lbUseArraySlice = lOFace.Uvs != null && pbObjectIsArrayTexture;
 
                 // A TEXTURED SIDE UP TO THE CEILING (the pillar) REPEATS ITS PICTURE instead of
                 // stretching it over the whole height (per user, 2026-10-07, screenshots of the
@@ -2252,30 +2339,21 @@ namespace UnderworldRevisited.Build
                 // texture coordinates run in texel units over the whole height and wrap in its
                 // rasterizer; the picture is the same.
                 if (lOFace.Uvs != null && !lbUseArraySlice && lOFace.VertexIndices.Count == 4
-                    && lOFace.VertexIndices.Exists(piAt => lOModel.CeilingVertexIndices.Contains(piAt))
-                    && fAddRepeatedSide(lOModel, lOFace, lfModelScale, lfLocalCeiling, lOPosition.y, lOResolved,
+                    && lOFace.VertexIndices.Exists(piAt => pOModel.CeilingVertexIndices.Contains(piAt))
+                    && fAddRepeatedSide(pOModel, lOFace, lfModelScale, lfLocalCeiling, lOPosition.y, pOResolved,
                         lOVerts, lOUvs, lOColors, lOPaletteData, lOAtlasTriangles))
                     continue;
 
                 for (int i = 0; i < lOFace.VertexIndices.Count; i++)
                 {
                     int liVertexIndex = lOFace.VertexIndices[i];
-                    UWVector3 lV = lOLayered[liFaceAt][i];
 
-                    // Pillar/door-frame-like models mark individual vertices as "stretch up
-                    // to the ceiling" (node 008C) - the actual ceiling height is only known
-                    // here at runtime (current tile), not by the engine-independent
-                    // parser. Without this such vertices would stay at their base height, the model
-                    // would be degenerate/invisible (X/Z extent 0).
-                    float lfY = lOModel.CeilingVertexIndices.Contains(liVertexIndex)
-                        ? lfLocalCeiling
-                        : lV.Z * lfModelScale;
-
-                    lOVerts.Add(new Vector3(lV.X * lfModelScale, lfY, lV.Y * lfModelScale));
+                    // The corner is the shape's - a corner that reaches the ceiling (node 008C) stands at this room's.
+                    lOVerts.Add(UWViewpoint.ToEngine(lOShape.Positions[lOShape.FaceStart[liFaceAt] + i]));
 
                     if (lbUseArraySlice)
                     {
-                        lOUvs.Add(new Vector3(lOFace.Uvs[i].X, lOFace.Uvs[i].Y, lOResolved.Slice));
+                        lOUvs.Add(new Vector3(lOFace.Uvs[i].X, lOFace.Uvs[i].Y, pOResolved.Slice));
                         lOColors.Add(new Color32(255, 255, 255, 255));
                         lOPaletteData.Add(Vector2.zero);
                         lOLiveKeys?.Add(-1);
@@ -2352,7 +2430,7 @@ namespace UnderworldRevisited.Build
 
                         if (lOFace.IsGouraud
                             && mOData != null && mOData.LightLevels != null
-                            && lOModel.VertexDarkValues.TryGetValue(liVertexIndex, out byte lyDark))
+                            && pOModel.VertexDarkValues.TryGetValue(liVertexIndex, out byte lyDark))
                         {
                             int liLevel = Mathf.Clamp(lyDark * ModelShadeToLightLevel, 0,
                                 Mathf.Min(GouraudMaxLevel, UWLightLevels.LevelCount - 1));
@@ -2389,41 +2467,16 @@ namespace UnderworldRevisited.Build
 
                 // Three targets: wall texture, atlas graphic, solid-colour face. The third
                 // is recognised by the face having no UV at all in the model.
-                UWVector3? lOFrontAt = lOFronts[liFaceAt];
-                // The model's X, Y, Z (height) are the mesh's x, z, y.
-                Vector3? lOFront = lOFrontAt.HasValue ? new Vector3(lOFrontAt.Value.X, lOFrontAt.Value.Z, lOFrontAt.Value.Y) : (Vector3?)null;
+                bool lbOneSided = lOShape.FaceOneSided[liFaceAt];
                 List<int> lOTargetTriangles = lbUseArraySlice
                     ? lOArrayTriangles
                     : lOFace.Uvs != null
-                        ? (lOFront.HasValue ? lOAtlasFrontTriangles : lOAtlasTriangles)
-                        : (lOFront.HasValue ? lOSolidFrontTriangles : lOSolidTriangles);
-                int liCount = lOFace.VertexIndices.Count;
+                        ? (lbOneSided ? lOAtlasFrontTriangles : lOAtlasTriangles)
+                        : (lbOneSided ? lOSolidFrontTriangles : lOSolidTriangles);
 
-                if (liCount <= 4)
-                {
-                    // For triangles/quads the simple fan is enough (0,1,2 then 0,2,3),
-                    // as usual. An earlier version swapped
-                    // i/i+1 here because the object initially seemed invisible - but the actual
-                    // reason was a parser bug (missing faces due to the sort node
-                    // bug), not the winding. The object material (UW/Decal) renders double-sided
-                    // anyway (Cull Off), so the swap only turned the normal computed from the same
-                    // winding inwards - light practically never arrived
-                    // (dot(normalWS, lightDir) near 0). Reverted to the standard order.
-                    for (int i = 1; i + 1 < liCount; i++)
-                        fAddTriangle(lOTargetTriangles, lOVerts, liBase, liBase + i, liBase + i + 1, lOFront);
-                }
-                else
-                {
-                    // From five points on a fan is no longer enough: the ankh outline for
-                    // example is re-entrant at the crossbar/stem transition (not convex),
-                    // a fan from point 0 wrongly fills in such notches, so a
-                    // polygon tessellator is used for these. fTriangulatePolygon() returns the same
-                    // winding order as the fan above.
-                    List<int> lOEarTriangles = fTriangulatePolygon(lOVerts, liBase, liCount);
-
-                    for (int i = 0; i + 2 < lOEarTriangles.Count; i += 3)
-                        fAddTriangle(lOTargetTriangles, lOVerts, lOEarTriangles[i], lOEarTriangles[i + 1], lOEarTriangles[i + 2], lOFront);
-                }
+                // The face's triangles are the shape's, as corner numbers within the face.
+                foreach (int liCorner in lOShape.FaceTriangles[liFaceAt])
+                    lOTargetTriangles.Add(liBase + liCorner);
             }
 
             Mesh lOMesh = new Mesh();
@@ -2446,326 +2499,32 @@ namespace UnderworldRevisited.Build
             lOMesh.RecalculateNormals();
             lOMesh.RecalculateBounds();
 
-            // Models that fill a whole tile are structures and belong on the
-            // tile grid, not on the object's sub-tile position.
-            //
-            // Confirmed on the bridge on level 1: its model spans -0.4 to +0.6 tiles in both
-            // horizontal axes, so it is exactly one tile wide, but built offset by
-            // a tenth of a tile. Together with the sub-tile position
-            // (XY 3/3) the deck ended up one and a half units beside the tile - visible
-            // as a gap at the transition from the rock ledge, and the creatures' ground ray
-            // fell through exactly there, which is why the goblin could not get onto the bridge (reported
-            // by user, 2026-08-30). Furniture such as chair or barrel stays untouched,
-            // those rightly stand anywhere in the tile.
-            // A freely placed model (projectile) brings its own position and is
-            // not moved to the tile centre.
-            if (!pOPositionOverride.HasValue)
-                lOPosition = fAlignFullTileModel(lOPosition, xPos, zPos, lOMesh, UWHeadings.EighthToDegrees(pOObject.Heading));
+            pOPosition = lOPosition;
+            pOLiveColour = lOLiveColour;
+            pOLiveKeys = lOLiveKeys;
+            pOPaletteData = lOPaletteData;
+            piVertexCount = lOVerts.Count;
 
-            GameObject lOObj = new GameObject("Model " + pOObject.ID);
-            lOObj.transform.SetParent(pOParent, false);
-            lOObj.transform.position = pOPositionOverride ?? lOPosition;
-
-            if (pORotationOverride.HasValue)
-                lOObj.transform.rotation = pORotationOverride.Value;
-            else
-                lOObj.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
-
-            lOObj.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-
-            // The gem's and the moongate's colours follow the game; a repeated side would have added vertices without a
-            // key, then the model keeps its first colours.
-            if (lOLiveColour != null && lOLiveKeys.Count == lOVerts.Count)
-                lOObj.AddComponent<UWModelColourView>().Init(lOMesh, lOLiveKeys, lOPaletteData, mOData, lOLiveColour);
-
-            // Submesh 0 (dungeon material) stays empty (0 triangles) if no wall/
-            // floor-referencing face occurs - that is the vast majority of models
-            // (shrine, boulder, bench, ...), but it costs nothing extra.
-            Material lOSolidMaterial = mOModelSolidMaterial != null ? mOModelSolidMaterial : lOResolved.Material;
-            Material lOSolidFrontMaterial = mOLevelLoader != null && mOLevelLoader.ModelSolidFrontMaterial != null
-                && lOSolidMaterial == mOLevelLoader.ModelSolidMaterial
-                ? mOLevelLoader.ModelSolidFrontMaterial : fGetSingleSided(lOSolidMaterial);
-
-            lOObj.AddComponent<MeshRenderer>().sharedMaterials = new Material[]
-            {
-                mODungeonMaterial != null ? mODungeonMaterial : lOResolved.Material,
-                fModelFaceMaterial(lOResolved.Material),
-                lOSolidMaterial,
-                fGetSingleSided(fModelFaceMaterial(lOResolved.Material)),
-                lOSolidFrontMaterial
-            };
-
-            // ITS OWN TILE DOES NOT HIDE IT - floor, ceiling, walls; see UWOwnTile.
-            // The model stays at its true height (the shrine on level 3, 28/44 at zpos 102, two
-            // units in its floor and a little into the ceiling, as the original has it); the
-            // shader only lets it win against those two planes. A projectile brings its own
-            // position and is left alone.
-            if (!pOPositionOverride.HasValue && mOLevelLoader != null)
-                fSetModelDepthRange(lOObj.GetComponent<MeshRenderer>(), mOLevelLoader.GetFloorHeightAt(lOPosition),
-                    pOObject.ID == BridgeObjectId ? BridgeTieBias + (BridgeStackBias * fBridgesBefore(xPos, zPos)) : 0f);
-
-            // BoxCollider instead of MeshCollider: a concave MeshCollider (ankh outline with
-            // notches) easily makes the CharacterController snag or slip through thin spots.
-            // A simple box around the extent is sufficient and robust for collision with the
-            // player.
-            BoxCollider lOCollider = lOObj.AddComponent<BoxCollider>();
-            lOCollider.center = lOMesh.bounds.center;
-            lOCollider.size = lOMesh.bounds.size;
-
-            // AT LEAST AS TALL AS COMOBJ.DAT SAYS: the original collides with an object's
-            // height from that table, not with its picture; the boulder's model is lower than
-            // its height of 15. With the table height one gets onto a boulder on flat ground
-            // from standing and from a run, as in the original (per user, 2026-09-24).
-            if (!fHasNoCollision(pOObject.ID) && mOData != null && mOData.CommonObjectProperties != null
-                && mOData.CommonObjectProperties.TryGet(pOObject.ID, out UWCommonObjectProperties.Entry lOHeightEntry))
-            {
-                float lfTableHeight = lOHeightEntry.Height * UWWorldScale.ZPosStep;
-
-                // AND AT LEAST AS WIDE AS ITS RADIUS: the original's object is a circle of that
-                // many eighths. A boulder (3, 48 units across) closes a corridor of 64 - in the
-                // original one cannot pass it without jumping on, in ours one walked by beside
-                // the model (per user, 2026-09-24).
-                float lfTableWidth = lOHeightEntry.Radius * 2f * UWWorldScale.SubTileStep;
-
-                if (lfTableWidth > lOCollider.size.x || lfTableWidth > lOCollider.size.z)
-                    lOCollider.size = new Vector3(Mathf.Max(lOCollider.size.x, lfTableWidth), lOCollider.size.y,
-                        Mathf.Max(lOCollider.size.z, lfTableWidth));
-
-                if (lfTableHeight > lOCollider.size.y)
-                {
-                    float lfBottom = lOMesh.bounds.min.y;
-
-                    lOCollider.size = new Vector3(lOCollider.size.x, lfTableHeight, lOCollider.size.z);
-                    lOCollider.center = new Vector3(lOCollider.center.x, lfBottom + (lfTableHeight * 0.5f), lOCollider.center.z);
-                }
-            }
-
-            // A MODEL YOU WALK OVER behaves physically like a sprite.
-            // COMOBJ.DAT height 0 means "no collision" (see fHasNoCollision), and among
-            // the model objects that applies to ammunition: an arrow lies on the floor, you
-            // walk over it, and it must block neither the player nor a creature's
-            // line of sight - hence trigger and sprite layer, just like the sprite.
-            //
-            // AND IT NEEDS A LARGER GRAB AREA. The arrow model measures only 25 by 6
-            // by 6 world units; lying flat on the floor, seen from the eye forty
-            // units above, that is a very narrow target - the user could barely pick up the arrows on
-            // tile 2/9/44 (2026-09-07). As a sprite the same object had
-            // an area the size of its sprite graphic. That is exactly what it gets back,
-            // and since the body here only exists for clicking, it costs nothing.
-            if (fHasNoCollision(pOObject.ID))
-            {
-                lOCollider.isTrigger = true;
-                lOObj.layer = SpriteLayer;
-
-                Vector3 lOPickSize = Vector3.Max(lOCollider.size,
-                    new Vector3(lOResolved.Size.x, lOResolved.Size.y, lOResolved.Size.x));
-
-                lOCollider.center = new Vector3(lOCollider.center.x, lOPickSize.y * 0.5f, lOCollider.center.z);
-                lOCollider.size = lOPickSize;
-            }
-
-            // What lies under a bridge is covered by its deck - see UWOwnTile.RegisterBridge.
-            if (pOObject.ID == BridgeObjectId && !pOPositionOverride.HasValue)
-            {
-                UWOwnTile.RegisterBridge(xPos, zPos, lOPosition.y);
-                lOObj.AddComponent<UWBridgePlane>().Set(xPos, zPos);
-            }
-            else if (!pOPositionOverride.HasValue)
-                UWOwnTile.RegisterModelTile(xPos, zPos, pOObject.XPos, pOObject.YPos, fGetBigRadius(pOObject.ID),
-                    miSpawnChainIndex >= 0 ? miSpawnChainIndex : UWOwnTile.MaxChainIndex);
-
-            UWEntityInfo lOInfo = lOObj.AddComponent<UWEntityInfo>();
-            lOInfo.ObjectData = pOObject;
-            lOInfo.IsModel = true;
-
-            // A BRIDGE WITH A FLOOR TEXTURE IS NAMED AFTER THAT FLOOR (UWItemDescriptions.BridgeTextureDescription:
-            // "a marble floor" in the first game, "a trapdoor" in the second).
-            int liBridgeTexture = UWItemDescriptions.BridgeTextureDescription(pOObject);
-
-            if (liBridgeTexture >= 0)
-            {
-                fDescribeByTexture(lOInfo, liBridgeTexture);
-                lOInfo.NamedByTexture = true;
-            }
-            else
-                fDescribeByName(lOInfo, pOObject.ID + 1);
-
-            // PICKABLE, BUT ONLY WHAT LIES ON THE FLOOR. The model path never set this
-            // flag, and that was right as long as there was only scenery here - nobody takes
-            // shrine, bridge, pillar, barrel or table along. Since ammunition gets a model,
-            // that no longer holds: the user could look at the arrows on tile 2/9/44
-            // but not drag them (2026-09-07).
-            //
-            // The same gate as for the grab area above: only objects without collision
-            // (COMOBJ.DAT height 0). Among the model objects those are exactly bolt and
-            // arrow - scenery always has a height and therefore stays put.
-            // ONLY THE AMMUNITION (per user 2026-11-16: the second game's shelf 0x169 has height 0 too and could be taken, in
-            // the original not): the arrow and the bolt are taken although COMOBJ's pickable bit is clear for them.
-            lOInfo.CanBePickedUp = pOObject.ID == ArrowObjectId || pOObject.ID == CrossbowBoltObjectId;
-
-            // A BLOW MEETS EVERY MODEL WITH A BODY: resolve_attack (UnderworldExhumed COMBAT.C)
-            // takes any object its probe touches - every one with a height, the collision's test -
-            // and do_damage gives it the hit sound and the flash; damage_object wears it by its
-            // quality class, and a worn one becomes debris (remove_object, see UWContainerDamage).
-            // A barrel or chest is smashed in and spills (since 2026-09-16, per user with a
-            // screenshot of the original). Until 2026-10-14 only barrel, chest and nightstand took
-            // blows; a pillar or a bench let the swing through as a miss (per user on the
-            // original: both are hit, at the spot of the blow). Class 3 (pillar, shrine, boulders,
-            // gravestone) takes the blow and no harm. THE BRIDGE stays out: height 2 under the
-            // feet, and whether a stab on it meets it in the original was not tested.
-            if (!lOInfo.CanBePickedUp && !fHasNoCollision(pOObject.ID) && pOObject.ID != BridgeObjectId)
-            {
-                if (fAttachHealth(lOObj, pOObject))
-                    lOObj.AddComponent<UWContainerDamage>();
-            }
-
-            SpawnedCount++;
-
-            return lOObj;
+            return lOMesh;
         }
 
-        /// <summary>
-        /// Ear-clipping triangulation for a possibly non-convex polygon in
-        /// 3D space (e.g. the ankh outline: at the armpits between crossbar and
-        /// stem the edge turns inwards). A simple fan would fill in such
-        /// notches. First projects onto its own face plane, then triangulates
-        /// in 2D.
-        /// </summary>
-        /// <returns>Flat list of absolute vertex indices, three per triangle.</returns>
-        private static List<int> fTriangulatePolygon(List<Vector3> pVerts, int piBase, int piCount)
+        /// <summary>The box of a model's body in the mesh's space (the core's UWModelBody.Box), from the mesh's bounds, the
+        /// object's COMOBJ entry and its picture's size.</summary>
+        private void fModelBox(Mesh pOMesh, UWObject pOObject, UWTextureRef pOResolved, out Vector3 pOCentre, out Vector3 pOSize)
         {
-            List<int> lOResult = new List<int>();
+            UWCommonObjectProperties.Entry lOEntry = default(UWCommonObjectProperties.Entry);
+            bool lbTable = mOData != null && mOData.CommonObjectProperties != null
+                && mOData.CommonObjectProperties.TryGet(pOObject.ID, out lOEntry);
+            Bounds lOBounds = pOMesh.bounds;
+            UWVector3 lOCentre;
+            UWVector3 lOSize;
 
-            // Face normal via Newell's method - robust even for slightly non-planar points.
-            Vector3 lONormal = Vector3.zero;
+            UWModelBody.Box(new UWVector3(lOBounds.center.x, lOBounds.center.y, lOBounds.center.z),
+                new UWVector3(lOBounds.size.x, lOBounds.size.y, lOBounds.size.z), lOBounds.min.y, fHasNoCollision(pOObject.ID), lbTable,
+                lOEntry.Height, lOEntry.Radius, pOResolved.Size.x, pOResolved.Size.y, out lOCentre, out lOSize);
 
-            for (int i = 0; i < piCount; i++)
-            {
-                Vector3 lOCurrent = pVerts[piBase + i];
-                Vector3 lONext = pVerts[piBase + ((i + 1) % piCount)];
-                lONormal.x += (lOCurrent.y - lONext.y) * (lOCurrent.z + lONext.z);
-                lONormal.y += (lOCurrent.z - lONext.z) * (lOCurrent.x + lONext.x);
-                lONormal.z += (lOCurrent.x - lONext.x) * (lOCurrent.y + lONext.y);
-            }
-
-            if (lONormal.sqrMagnitude < 1e-8f)
-                lONormal = Vector3.up; // degenerate/collinear - emergency exit
-
-            lONormal.Normalize();
-
-            Vector3 lOTangent = Mathf.Abs(Vector3.Dot(lONormal, Vector3.up)) < 0.9f ? Vector3.up : Vector3.right;
-            Vector3 lOU = Vector3.Normalize(Vector3.Cross(lONormal, lOTangent));
-            Vector3 lOV = Vector3.Cross(lONormal, lOU);
-
-            Vector3 lOOrigin = pVerts[piBase];
-            Vector2[] lO2D = new Vector2[piCount];
-
-            for (int i = 0; i < piCount; i++)
-            {
-                Vector3 lORel = pVerts[piBase + i] - lOOrigin;
-                lO2D[i] = new Vector2(Vector3.Dot(lORel, lOU), Vector3.Dot(lORel, lOV));
-            }
-
-            // Ear clipping expects a fixed winding direction - determined via the shoelace formula
-            // instead of assumed, reversed if needed.
-            float lfArea = 0f;
-
-            for (int i = 0; i < piCount; i++)
-            {
-                Vector2 lOA = lO2D[i];
-                Vector2 lOB = lO2D[(i + 1) % piCount];
-                lfArea += (lOA.x * lOB.y) - (lOB.x * lOA.y);
-            }
-
-            List<int> lOIndices = new List<int>(piCount);
-
-            for (int i = 0; i < piCount; i++)
-                lOIndices.Add(i);
-
-            if (lfArea < 0f)
-                lOIndices.Reverse();
-
-            int liGuard = (piCount * piCount) + 8; // safety net against endless loops on degenerate data
-
-            while (lOIndices.Count > 3 && liGuard-- > 0)
-            {
-                bool lbClipped = false;
-
-                for (int i = 0; i < lOIndices.Count; i++)
-                {
-                    int liPrev = lOIndices[(i - 1 + lOIndices.Count) % lOIndices.Count];
-                    int liCurr = lOIndices[i];
-                    int liNext = lOIndices[(i + 1) % lOIndices.Count];
-
-                    Vector2 lOA = lO2D[liPrev];
-                    Vector2 lOB = lO2D[liCurr];
-                    Vector2 lOC = lO2D[liNext];
-
-                    // Convexity: with the now CCW order the cross product of the
-                    // edges must be positive, otherwise the corner is re-entrant - not an ear.
-                    float lfCross = ((lOB.x - lOA.x) * (lOC.y - lOA.y)) - ((lOB.y - lOA.y) * (lOC.x - lOA.x));
-
-                    if (lfCross <= 0f)
-                        continue;
-
-                    bool lbAnyInside = false;
-
-                    for (int j = 0; j < lOIndices.Count; j++)
-                    {
-                        int liTest = lOIndices[j];
-
-                        if (liTest == liPrev || liTest == liCurr || liTest == liNext)
-                            continue;
-
-                        if (fPointInTriangle(lO2D[liTest], lOA, lOB, lOC))
-                        {
-                            lbAnyInside = true;
-                            break;
-                        }
-                    }
-
-                    if (lbAnyInside)
-                        continue;
-
-                    // Same order as the fan above (prev, curr, next).
-                    lOResult.Add(piBase + liPrev);
-                    lOResult.Add(piBase + liCurr);
-                    lOResult.Add(piBase + liNext);
-
-                    lOIndices.RemoveAt(i);
-                    lbClipped = true;
-                    break;
-                }
-
-                if (!lbClipped)
-                    break; // degenerate polygon - better fewer triangles than an endless loop
-            }
-
-            if (lOIndices.Count == 3)
-            {
-                lOResult.Add(piBase + lOIndices[0]);
-                lOResult.Add(piBase + lOIndices[1]);
-                lOResult.Add(piBase + lOIndices[2]);
-            }
-
-            return lOResult;
-        }
-
-        private static bool fPointInTriangle(Vector2 pP, Vector2 pA, Vector2 pB, Vector2 pC)
-        {
-            float lfD1 = fSign(pP, pA, pB);
-            float lfD2 = fSign(pP, pB, pC);
-            float lfD3 = fSign(pP, pC, pA);
-
-            bool lbHasNeg = lfD1 < 0f || lfD2 < 0f || lfD3 < 0f;
-            bool lbHasPos = lfD1 > 0f || lfD2 > 0f || lfD3 > 0f;
-
-            return !(lbHasNeg && lbHasPos);
-        }
-
-        private static float fSign(Vector2 pP1, Vector2 pP2, Vector2 pP3)
-        {
-            return ((pP1.x - pP3.x) * (pP2.y - pP3.y)) - ((pP2.x - pP3.x) * (pP1.y - pP3.y));
+            pOCentre = UWViewpoint.ToEngine(lOCentre);
+            pOSize = UWViewpoint.ToEngine(lOSize);
         }
 
         private UWTexture fGetTexture(UWTexture.TextureTypes peSource, int piIndex)
@@ -2793,150 +2552,18 @@ namespace UnderworldRevisited.Build
         }
 
 
-        /// <summary>
-        /// A CLOSED DOOR OR PORTCULLIS KEEPS THE PLAYER'S CENTRE FIVE EIGHTHS FROM ITS OWN SPOT
-        /// along the way through it, not just off the leaf or the plane of the bars. Measured in
-        /// the original (per user): on 2026-09-19 (level 1) walking at the closed portcullis on
-        /// 56/49 and the closed door on 55/46 from the east, both at sub-tile 3, the player stops
-        /// with FINE POSITION 0 on the neighbouring tile - five eighths past the door's eighth;
-        /// on 2026-12-02 walking at the closed door on 21/15 from the east, which sits at sub-tile
-        /// 0 on the tile's west edge, the player stops at FINE 160 OF THE DOOR'S OWN TILE - again
-        /// five eighths past the door's eighth. The second test showed that the whole-tile block
-        /// we had built from the first one held only for doors in the middle of their tile.
-        /// For the pole puzzle the stop is the whole point: from the edge the button at 55/49
-        /// lies 13 by 3 eighths away, 178 squared, beyond the hand; with an eight unit box at the
-        /// bars the player got two eighths closer and pressed it without the pole.
-        ///
-        /// The same box is the CLOSING TEST (the mover asks it, see DoorMover.BounceAngle): the
-        /// original's check_door asks can_place with the door's own COMOBJ circle at the door's
-        /// own spot (UnderworldExhumed uw1 obj/EFFECT.C:441, motion/COLLIDE.C:578), so in the
-        /// 2026-12-02 test the door shut with the player standing in the far part of its tile,
-        /// and the player walked out afterwards; ours bounced there while the box filled the tile.
-        ///
-        /// The box stands on the DOOR'S SPOT along the way through it and on the tile centre
-        /// across it (the door's facing), not on the leaf, which swings. Its half depth is the
-        /// measured reach less the player capsule's radius, so the capsule's centre stops where
-        /// the original's player does. The mover switches it OFF while the door is open - unlike
-        /// the frame, which is only ignored for the player, because rays and missiles must pass
-        /// through an open doorway.
-        /// </summary>
-        /// <summary>A door's COMOBJ radius in eighths - every door and the portcullis have 3.</summary>
-        private const int DoorCollisionRadius = 3;
-
-        /// <summary>How far the player's centre stays from the start of a closed door's eighth along the way
-        /// through it, in eighths (measured in the original, see fAddClosedDoorBlocker).</summary>
-        private const int DoorPlayerReachEighths = 5;
-
-        /// <summary>The player capsule's radius in the scene (UW.unity), for a level built without a player.</summary>
-        private const float PlayerCapsuleRadiusFallback = 12f;
-
-        private static void fAddClosedDoorBlocker(int xPos, int zPos, UWObject pOObject, float pfBottom, float pfHeight,
-            float pfHalfWidth, Transform pOParent, IUsableDoor pIDoor)
-        {
-            GameObject lOBlock = new GameObject(string.Format("Door blocker ({0},{1})", xPos, zPos));
-            lOBlock.transform.SetParent(pOParent, false);
-
-            // ON THE DOOR'S SPOT along the way through it (heading 0/4: north-south, 2/6: east-west).
-            float lfX = UWUnits.TileCentreToWorldAxis(xPos);
-            float lfZ = UWUnits.TileCentreToWorldAxis(zPos);
-            int liHeading = pOObject.Heading & 7;
-
-            if (liHeading == 0 || liHeading == 4)
-                lfZ = UWUnits.SubTileToWorldAxis(zPos, pOObject.YPos);
-            else if (liHeading == 2 || liHeading == 6)
-                lfX = UWUnits.SubTileToWorldAxis(xPos, pOObject.XPos);
-
-            lOBlock.transform.position = new Vector3(lfX, 0f, lfZ);
-            lOBlock.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
-            lOBlock.layer = IgnoreRaycastLayer;
-
-            // The measured reach counts from the start of the door's eighth; the door's spot lies SubTileOffset into it.
-            float lfReach = (DoorPlayerReachEighths * UWWorldScale.SubTileStep) - UWWorldScale.SubTileOffset;
-            float lfHalfDepth = Mathf.Max(lfReach - UWPlayerCollision.CapsuleRadius(PlayerCapsuleRadiusFallback), UWWorldScale.SubTileStep);
-
-            // AS WIDE AND AS TALL AS THE ORIGINAL'S DOOR COLLISION for a missile: the door object is
-            // a circle of radius 3 (24 units) and height 128, so a missile of radius 8 strikes it 32
-            // units from the centre - the box's face - anywhere in front of leaf, frame and lintel.
-            // With the leaf's width and height only, a shot at the upper corner of the frame
-            // brushed the corridor wall first and ended there (per user, 2026-09-24). For the
-            // player nothing changes: frame and lintel close that part anyway.
-            float lfWidth = Mathf.Max(pfHalfWidth * 2f, DoorCollisionRadius * 2f * UWWorldScale.SubTileStep);
-            float lfTop = UWWorldScale.CeilingHeight;
-
-            BoxCollider lOBox = lOBlock.AddComponent<BoxCollider>();
-            lOBox.center = new Vector3(0f, (pfBottom + lfTop) * 0.5f, 0f);
-            lOBox.size = new Vector3(lfWidth, lfTop - pfBottom, lfHalfDepth * 2f);
-
-            pIDoor.SetTileBlocker(lOBox);
-
-            // A BLOW OR A MISSILE ON THE BLOCKER HITS THE DOOR, and the flash shows at the door
-            // (per user, 2026-09-24) - the blocker stands where the original's door object has
-            // its collision (UWEntityInfo.PartOf, as for the frame).
-            if (pIDoor is Component lODoorComponent)
-                lOBlock.AddComponent<UWEntityInfo>().PartOfOwner = lODoorComponent;
-        }
-
-        /// <summary>
-        /// The world position of a door. Until now that was always the tile centre - doors were
-        /// the only object type for which the object's sub-tile position was ignored.
-        ///
-        /// That is noticeable because some doors do not sit centred at all: on level 1
-        /// 19 of 33 are at 3/3, the rest at 0/4, 3/0, 3/1, 3/2, 3/5, 4/6, 4/7 and
-        /// similar - one in three of the secret doors. The user reported it on the
-        /// secret doors (2026-08-30): in the original some of them sit at the side of the tile
-        /// instead of in the middle.
-        ///
-        /// The shift is only ACROSS the door face, not sideways - a door sits further
-        /// forward or further back in its tile, but always centred in the opening. Which
-        /// axis that is follows from the facing direction.
-        ///
-        /// The reference point is 3.5, i.e. the middle of the eight sub-tiles - measured
-        /// in the original (user, 2026-08-30): the secret door on tile 35/58 has
-        /// sub-tile 0 and stands exactly four wall texture pixels away from the tile edge.
-        /// A wall texture is 64 pixels over 64 world units, so one pixel is one
-        /// unit, and (0 - 3.5) times eight gives minus 28 - four units before the edge at
-        /// 32. This also makes clear that the sub-tile number means the centre of an eighth-cell
-        /// and not its edge.
-        /// </summary>
+        /// <summary>The world position of a door (the core's UWDrawnPlace.Door), with the editor's two switches: whether
+        /// the door's sub-tile position counts at all, and the reference point it counts from.</summary>
         private static Vector3 fGetDoorTranslation(int xPos, int zPos, UWObject pOObject)
         {
-            Vector3 lOTranslation = new Vector3(UWUnits.TileCentreToWorldAxis(xPos), 0f, UWUnits.TileCentreToWorldAxis(zPos));
-
             UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
 
-            if (lOSettings != null && !lOSettings.UseDoorSubTilePosition)
-                return lOTranslation;
-
-            const float lfSubTileSize = UWWorldScale.SubTileStep;
-
-            // Without settings the MEASURED reference point applies, the same default
-            // UWSettings carries (3.5 = centre of the eight sub-tiles). The 4 that used to
-            // stand here put every edge door onto the tile edge, where the clamp below had
-            // to catch it.
-            float lfReference = lOSettings != null
-                ? lOSettings.DoorSubTileReference
-                : UnderworldRevisited.UWSettings.DefaultDoorSubTileReference;
-
-            // Facing 2 and 6 means: the door face lies across the X axis, so the
-            // X sub-tile position decides. Otherwise the Z axis.
-            bool lbAlongX = pOObject.Heading == 2 || pOObject.Heading == 6;
-
-            float lfOffset = ((lbAlongX ? pOObject.XPos : pOObject.YPos) - lfReference) * lfSubTileSize;
-
-            // Safeguard in case the reference point is set to 4: then an edge door would lie
-            // exactly on the tile edge and stick out beyond it by half its thickness.
-            // With the measured value 3.5 the clamp never kicks in.
-            float lfLimit = (UWWorldScale.TileSize * 0.5f) - DoorAssemblyHalfDepth;
-
-            lfOffset = Mathf.Clamp(lfOffset, -lfLimit, lfLimit);
-
-            if (lbAlongX)
-                lOTranslation.x += lfOffset;
-            else
-                lOTranslation.z += lfOffset;
-
-            return lOTranslation;
+            return UWViewpoint.ToEngine(UWDrawnPlace.Door(xPos, zPos, pOObject,
+                lOSettings == null || lOSettings.UseDoorSubTilePosition,
+                lOSettings != null ? lOSettings.DoorSubTileReference : UnderworldRevisited.UWSettings.DefaultDoorSubTileReference,
+                DoorAssemblyHalfDepth));
         }
+
         private void fSpawnDoor(int xPos, int zPos, UWTile pOTile, UWObject pOObject, Transform pOParent)
         {
             // Secret door (327, 0x0147): according to game knowledge (not docs) it shows the tile's
@@ -2978,6 +2605,46 @@ namespace UnderworldRevisited.Build
                 return;
             }
 
+            float lfBottom;
+            float lfHeight;
+            Mesh lOMesh = fBuildDoorMesh(pOObject, lOResolved, out lfBottom, out lfHeight);
+
+            GameObject lODoor = new GameObject(string.Format("Door ({0},{1})", xPos, zPos));
+            lODoor.transform.SetParent(pOParent, false);
+
+            Vector3 lOTranslation = fGetDoorTranslation(xPos, zPos, pOObject);
+            lODoor.transform.position = lOTranslation;
+            lODoor.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
+
+            lODoor.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+            lODoor.AddComponent<MeshRenderer>().sharedMaterial = fDoorLeafMaterial(lOResolved.Material);
+            UWPickTarget.AttachMesh(lODoor, lOMesh);
+
+            DoorMover lOMover = lODoor.AddComponent<DoorMover>();
+            lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
+            lOMover.DoorDirection = pOObject.DoorDirection;
+
+            lODoor.AddComponent<UWDoor>();
+
+            fBindDoor(lODoor, pOObject, lOMover);
+
+            UWEntityInfo lOInfo = lODoor.AddComponent<UWEntityInfo>();
+            lOInfo.ObjectData = pOObject;
+            lOInfo.IsDoor = true;
+            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
+
+            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
+
+            SpawnedCount++;
+        }
+
+        /// <summary>
+        /// The mesh of a door's leaf: the shape is the core's (UWDoorGeometry.Leaf, since cleanup plan 2, phase D2 step
+        /// W12c), the picture is laid on here by each face's tag. Gives the leaf's bottom and height, which the frame
+        /// is built to.
+        /// </summary>
+        private Mesh fBuildDoorMesh(UWObject pOObject, UWTextureRef pOResolved, out float pfBottom, out float pfHeight)
+        {
             // At the door's own height as the original draws it, not the tile's floor (UWDoorRules.DrawnZPos).
             float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(pOObject));
 
@@ -3007,8 +2674,8 @@ namespace UnderworldRevisited.Build
             // the narrow sides (see below) point to a different atlas tile than the
             // door graphic itself - a single UvRect scaling at the end (as otherwise via
             // fApplyUVs) would no longer be sufficient for that.
-            Vector2 lOUvOrigin = lOResolved.UvRect.position;
-            Vector2 lOUvSize = lOResolved.UvRect.size;
+            Vector2 lOUvOrigin = pOResolved.UvRect.position;
+            Vector2 lOUvSize = pOResolved.UvRect.size;
 
             // Narrow sides: in the original a real palette colour - THE DOOR LEAF MODEL'S (0xE, UW3DModelImport.ModelIndex.
             // DoorLeaf; per user 2026-11-19: the second game's sides looked wrong). Until then the door frame's (model 1),
@@ -3036,19 +2703,7 @@ namespace UnderworldRevisited.Build
                 lOSolid = lOUvOrigin + Vector2.Scale(lOFallbackNormalised, lOUvSize);
             }
 
-            float lfTop = lfBottom + lfHeight;
-            const float lfHalfDepth = 1f;
-
-            GameObject lODoor = new GameObject(string.Format("Door ({0},{1})", xPos, zPos));
-            lODoor.transform.SetParent(pOParent, false);
-
-            Vector3 lOTranslation = fGetDoorTranslation(xPos, zPos, pOObject);
-            lODoor.transform.position = lOTranslation;
-            lODoor.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
-
-            System.Collections.Generic.List<Vector3> lOVertices = new System.Collections.Generic.List<Vector3>();
-            System.Collections.Generic.List<Vector2> lOUVs = new System.Collections.Generic.List<Vector2>();
-            System.Collections.Generic.List<int> liTriangles = new System.Collections.Generic.List<int>();
+            UWDoorShape lOShape = UWDoorGeometry.Leaf(lfHalfWidth, lfBottom, lfBottom + lfHeight);
 
             Vector2 lOUvA = lOUvOrigin + Vector2.Scale(new Vector2(lfUMax, lfVMin), lOUvSize);
             Vector2 lOUvB = lOUvOrigin + Vector2.Scale(new Vector2(lfUMin, lfVMin), lOUvSize);
@@ -3059,72 +2714,71 @@ namespace UnderworldRevisited.Build
             // one side it reads correctly, from the other it is necessarily
             // mirrored - like a real door whose lock moves to the other side
             // when you walk around it.
-            fAddQuad(lOVertices, lOUVs, liTriangles,
-                new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth), new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth),
-                new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth), new Vector3(lfHalfWidth, lfTop, -lfHalfDepth),
-                lOUvA, lOUvB, lOUvC, lOUvD);
-
-            fAddQuad(lOVertices, lOUVs, liTriangles,
-                new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth), new Vector3(lfHalfWidth, lfBottom, lfHalfDepth),
-                new Vector3(lfHalfWidth, lfTop, lfHalfDepth), new Vector3(-lfHalfWidth, lfTop, lfHalfDepth),
-                lOUvB, lOUvA, lOUvD, lOUvC);
-
+            //
             // Narrow sides solid-coloured: in the original they do not show the door graphic.
-            fAddSolidQuad(lOVertices, lOUVs, liTriangles, lOSolid,
-                new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth), new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth),
-                new Vector3(-lfHalfWidth, lfTop, lfHalfDepth), new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth));
+            Vector2[] lOUVs = new Vector2[lOShape.Positions.Count];
 
-            fAddSolidQuad(lOVertices, lOUVs, liTriangles, lOSolid,
-                new Vector3(lfHalfWidth, lfBottom, lfHalfDepth), new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth),
-                new Vector3(lfHalfWidth, lfTop, -lfHalfDepth), new Vector3(lfHalfWidth, lfTop, lfHalfDepth));
+            for (int liQuad = 0; liQuad < lOShape.QuadCount; liQuad++)
+            {
+                int liAt = liQuad * 4;
 
-            fAddSolidQuad(lOVertices, lOUVs, liTriangles, lOSolid,
-                new Vector3(-lfHalfWidth, lfTop, lfHalfDepth), new Vector3(lfHalfWidth, lfTop, lfHalfDepth),
-                new Vector3(lfHalfWidth, lfTop, -lfHalfDepth), new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth));
+                switch (lOShape.QuadTags[liQuad])
+                {
+                    case UWDoorGeometry.LeafFront:
+                        lOUVs[liAt] = lOUvA;
+                        lOUVs[liAt + 1] = lOUvB;
+                        lOUVs[liAt + 2] = lOUvC;
+                        lOUVs[liAt + 3] = lOUvD;
+                        break;
 
-            fAddSolidQuad(lOVertices, lOUVs, liTriangles, lOSolid,
-                new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth), new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth),
-                new Vector3(lfHalfWidth, lfBottom, lfHalfDepth), new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth));
+                    case UWDoorGeometry.LeafBack:
+                        lOUVs[liAt] = lOUvB;
+                        lOUVs[liAt + 1] = lOUvA;
+                        lOUVs[liAt + 2] = lOUvD;
+                        lOUVs[liAt + 3] = lOUvC;
+                        break;
+
+                    default:
+                        lOUVs[liAt] = lOSolid;
+                        lOUVs[liAt + 1] = lOSolid;
+                        lOUVs[liAt + 2] = lOSolid;
+                        lOUVs[liAt + 3] = lOSolid;
+                        break;
+                }
+            }
 
             Mesh lOMesh = new Mesh();
             lOMesh.name = "Door";
-            lOMesh.SetVertices(lOVertices);
-            lOMesh.SetTriangles(liTriangles, 0);
+            lOMesh.SetVertices(fToEngine(lOShape.Positions));
+            lOMesh.SetTriangles(lOShape.Triangles, 0);
 
             // No fApplyUVs: lOUVs already contains final atlas coordinates (see above).
-            lOMesh.uv = lOUVs.ToArray();
+            lOMesh.uv = lOUVs;
 
             lOMesh.RecalculateBounds();
             lOMesh.RecalculateNormals();
 
-            lODoor.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-            lODoor.AddComponent<MeshRenderer>().sharedMaterial = fDoorLeafMaterial(lOResolved.Material);
-            lODoor.AddComponent<MeshCollider>().sharedMesh = lOMesh;
+            pfBottom = lfBottom;
+            pfHeight = lfHeight;
 
-            DoorMover lOMover = lODoor.AddComponent<DoorMover>();
-            lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
-            lOMover.DoorDirection = pOObject.DoorDirection;
+            return lOMesh;
+        }
 
-            lODoor.AddComponent<UWDoor>();
+        /// <summary>A core shape's corners as the engine's.</summary>
+        private static List<Vector3> fToEngine(List<UWVector3> pOPoints)
+        {
+            List<Vector3> lOResult = new List<Vector3>(pOPoints.Count);
 
-            fBindDoor(lODoor, pOObject, lOMover);
+            for (int i = 0; i < pOPoints.Count; i++)
+                lOResult.Add(UWViewpoint.ToEngine(pOPoints[i]));
 
-            fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
-
-            UWEntityInfo lOInfo = lODoor.AddComponent<UWEntityInfo>();
-            lOInfo.ObjectData = pOObject;
-            lOInfo.IsDoor = true;
-            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
-
-            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
-
-            SpawnedCount++;
+            return lOResult;
         }
 
         /// <summary>
         /// Portcullis (326, 0x0146): procedural bar grille (vertical + horizontal
         /// bars), striped in the palette slots 106 to 110 of the blue-grey row as measured on
-        /// an original screenshot (see the method body). Moves vertically into the ceiling via PortcullisMover
+        /// an original screenshot (see fBuildPortcullisMesh). Moves vertically into the ceiling via PortcullisMover
         /// instead of swinging open like a door.
         /// </summary>
         private void fSpawnPortcullis(int xPos, int zPos, UWTile pOTile, UWObject pOObject, Transform pOParent)
@@ -3135,11 +2789,10 @@ namespace UnderworldRevisited.Build
                 return;
             }
 
-            // At the door's own height as the original draws it, not the tile's floor (UWDoorRules.DrawnZPos).
-            float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(pOObject));
-            float lfHeight = DoorHeight;
-            float lfHalfWidth = DoorHalfWidth;
-            float lfTop = lfBottom + lfHeight;
+            float lfBottom;
+            float lfHeight;
+            Mesh lOCollisionMesh;
+            Mesh lOMesh = fBuildPortcullisMesh(pOObject, out lfBottom, out lfHeight, out lOCollisionMesh);
 
             // Do not raise it by its full height - in the original a narrow strip of the grille
             // stays visible at the bottom of the frame, see screenshot comparison
@@ -3162,6 +2815,64 @@ namespace UnderworldRevisited.Build
             Vector3 lOTranslation = fGetDoorTranslation(xPos, zPos, pOObject);
             lOPortcullis.transform.position = lOTranslation;
             lOPortcullis.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
+
+            lOPortcullis.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+            // Separate material: like the one for solid-colour model faces, but without the face
+            // facing the viewer (see UWLevelLoader.PortcullisMaterial).
+            lOPortcullis.AddComponent<MeshRenderer>().sharedMaterial =
+                mOPortcullisMaterial != null ? mOPortcullisMaterial : mODecalMaterial;
+
+            // TWO COLLIDERS WITH DIFFERENT JOBS.
+            //
+            // The ray for look, click and strike only hits the BARS - through
+            // the gaps you reach what lies behind, as in the original. The
+            // visual mesh is not directly suitable for that: its faces are deliberately wound
+            // back to front (UWDoorGeometry.Portcullis), and rays only hit front faces. Hence a
+            // separate collision mesh with every triangle in BOTH windings.
+            //
+            // The PLAYER, on the other hand, is stopped by a generous box that fills the whole
+            // opening - just as the original presumably puts a rough frame around
+            // closed doors and grilles (per user, 2026-09-05). Previously
+            // the visual mesh served as collider; with Unity's one-sided movement collision
+            // you slipped in through the front face and got stuck on the back face
+            // (per user: "I get stuck on the grille").
+            //
+            // That box was an engine collider until the player's motion became the core's; what is left here is the
+            // body the pointer's ray meets, the bars' own triangles.
+            UWPickTarget.AttachMesh(lOPortcullis, lOCollisionMesh);
+
+            PortcullisMover lOMover = lOPortcullis.AddComponent<PortcullisMover>();
+            lOMover.LiftHeight = lfLiftHeight;
+
+            lOPortcullis.AddComponent<UWDoor>();
+
+            // A BODY FOR BLOWS (per user 2026-11-19 with a picture of the second game: a blow at a portcullis wears the
+            // weapon, and a special weapon's door power lifts it; ours struck the wall behind). The damage follows the
+            // original's damage_object as for every door: COMOBJ gives the portcullis (0x146) quality class 3 in both
+            // games, so it takes nothing and is never smashed - the blow lands, the weapon wears (frp_check, 2 * (id & 7)
+            // in 12, always for it) and the powers fire. Until then deliberately none, for want of an observation.
+            fBindDoor(lOPortcullis, pOObject, lOMover);
+
+            UWEntityInfo lOInfo = lOPortcullis.AddComponent<UWEntityInfo>();
+            lOInfo.ObjectData = pOObject;
+            lOInfo.IsDoor = true;
+            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
+
+            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
+
+            SpawnedCount++;
+        }
+
+        /// <summary>
+        /// The meshes of a portcullis: the bars' shape is the core's (UWDoorGeometry.Portcullis, since cleanup plan 2,
+        /// phase D2 step W12c - the counts and measures and their accounts are there), the tones are laid on here by each
+        /// stripe's tag. The second mesh is the one a ray meets: the same bars from both sides.
+        /// </summary>
+        private Mesh fBuildPortcullisMesh(UWObject pOObject, out float pfBottom, out float pfHeight, out Mesh pOCollisionMesh)
+        {
+            // At the door's own height as the original draws it, not the tile's floor (UWDoorRules.DrawnZPos).
+            float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(pOObject));
+            float lfHeight = DoorHeight;
 
             Vector2 lOWhiteUv = Vector2.zero;
 
@@ -3219,78 +2930,31 @@ namespace UnderworldRevisited.Build
             // width. Horizontal from bottom to top.
             //
             // Vertical MIRRORED relative to the image: you see the FAR face of the
-            // bar (see below), and from that side its pattern appears
+            // bar (UWDoorGeometry.Portcullis), and from that side its pattern appears
             // mirrored. The stripes are arranged here so that the image is right
             // again (per user, 2026-09-05).
             Color32[] lOVerticalStripes = { lOTone109, lOTone106, lOTone106, lOTone108, lOTone110, lOTone110 };
             Color32[] lOHorizontalStripes = { lOTone110, lOTone109, lOTone107, lOTone106, lOTone107, lOTone109, lOTone110 };
 
-            List<Vector3> lOVerts = new List<Vector3>();
-            List<Vector2> lOUvs = new List<Vector2>();
-            List<Color32> lOColors = new List<Color32>();
-            List<int> liTriangles = new List<int>();
+            // One quad a stripe, tagged with the stripe's number across its bar and whether the bar lies. The picture is
+            // the atlas's neutral white, the tone is the corners' colour.
+            UWDoorShape lOShape = UWDoorGeometry.Portcullis(DoorHalfWidth, lfBottom, lfBottom + lfHeight);
+            List<Vector3> lOVerts = fToEngine(lOShape.Positions);
+            List<int> liTriangles = lOShape.Triangles;
+            List<Vector2> lOUvs = new List<Vector2>(lOVerts.Count);
+            List<Color32> lOColors = new List<Color32>(lOVerts.Count);
 
-            // COUNTED ON THE ORIGINAL (per user, 2026-09-05): three vertical bars, four
-            // horizontal. The thicknesses were adjusted by eye - first 4 and 5,
-            // then found too thick and reduced to 3 and 3.5. Before that it was five and
-            // three, both 1.5 thick - nobody had cared about that back then. The by-eye
-            // thicknesses are superseded by the measurement below.
-            //
-            // DIMENSIONS FROM THE SAME SCREENSHOT, converted via the gate width: the
-            // opening is 256 pixels wide in the image and 32 units in the world, so one
-            // pixel is 0.125 units wide; vertically one image row corresponds to
-            // 0.5 units (4 pixels per original row, and those are 1.2 times as high as
-            // wide).
-            //
-            //   vertical bars:      three, each 6 original columns = 2.5 units wide, with
-            //                       centres at 19.5 %, 50 % and 80.5 % of the width -
-            //                       i.e. 6.25 units from the edge to the centre.
-            //   horizontal bars:    four, each 7 original rows = 3.5 units high, at a
-            //                       spacing of 22 rows = 11 units; the topmost sits
-            //                       10.5 units below the top edge, the lowest therefore
-            //                       8.5 above the floor.
-            //
-            // VERTICALS IN FRONT: in the middle of a horizontal bar the stripes
-            // of the vertical ones run through undisturbed, so the verticals lie in front. Solved
-            // here via depth.
-            //
-            // CAUTION, BACK TO FRONT: the two faces of a bar are wound so
-            // that with back-face culling you always see the FAR one - just
-            // like in the original (per user in image comparison, 2026-09-05). So the visible
-            // face is the more distant one. For the verticals to lie in front, their
-            // faces therefore have to sit closer to the centre than those of the horizontals, not
-            // further out: the smaller depth wins the depth test from behind.
-            const int VerticalBarCount = 3;
-            const int HorizontalBarCount = 4;
-            const float VerticalBarWidth = 2.5f;
-            const float HorizontalBarHeight = 3.5f;
-            const float VerticalBarDepth = 1f;
-            const float HorizontalBarDepth = 2f;
-            const float VerticalBarMargin = 6.25f;
-            const float HorizontalBarSpacing = 11f;
-            const float LowestHorizontalBar = 8.5f;
-
-            for (int i = 0; i < VerticalBarCount; i++)
+            for (int liQuad = 0; liQuad < lOShape.QuadCount; liQuad++)
             {
-                float lfT = VerticalBarCount == 1 ? 0.5f : (float)i / (VerticalBarCount - 1);
-                float lfX = Mathf.Lerp(-lfHalfWidth + VerticalBarMargin, lfHalfWidth - VerticalBarMargin, lfT);
+                int liTag = lOShape.QuadTags[liQuad];
+                Color32[] lOStripes = (liTag & UWDoorGeometry.PortcullisHorizontal) != 0 ? lOHorizontalStripes : lOVerticalStripes;
+                Color32 lOTone = lOStripes[liTag & UWDoorGeometry.PortcullisStripeMask];
 
-                fAddBar(lOVerts, lOUvs, lOColors, liTriangles, lOWhiteUv, lOVerticalStripes,
-                    new Vector3(lfX - VerticalBarWidth * 0.5f, lfBottom, -VerticalBarDepth * 0.5f),
-                    new Vector3(lfX + VerticalBarWidth * 0.5f, lfTop, VerticalBarDepth * 0.5f));
-            }
-
-            // After raising (lfLiftHeight) the lowest bar must disappear completely into the
-            // frame - in the original no crossbar is visible any more when open
-            // (screenshot comparison). At 8.5 plus 0.9 times 52 its lower edge lies
-            // at 53.55, i.e. above the top edge of 52.
-            for (int i = 0; i < HorizontalBarCount; i++)
-            {
-                float lfY = lfBottom + LowestHorizontalBar + (HorizontalBarSpacing * i);
-
-                fAddBar(lOVerts, lOUvs, lOColors, liTriangles, lOWhiteUv, lOHorizontalStripes,
-                    new Vector3(-lfHalfWidth, lfY - HorizontalBarHeight * 0.5f, -HorizontalBarDepth * 0.5f),
-                    new Vector3(lfHalfWidth, lfY + HorizontalBarHeight * 0.5f, HorizontalBarDepth * 0.5f));
+                for (int liCorner = 0; liCorner < 4; liCorner++)
+                {
+                    lOUvs.Add(lOWhiteUv);
+                    lOColors.Add(lOTone);
+                }
             }
 
             Mesh lOMesh = new Mesh();
@@ -3303,7 +2967,7 @@ namespace UnderworldRevisited.Build
             // Second UV set for the palette renderer, derived from the vertex colours.
             //
             // This works in ONE pass, because every face of the grille already carries a
-            // uniform colour (see fAddStrip: one separate quad per stripe, not a
+            // uniform colour (one separate quad per stripe, not a
             // gradient). The user observed exactly that in the original - there too
             // every colour is a face of its own, visible in a rendering glitch in which
             // the triangles get twisted (2026-09-05).
@@ -3328,32 +2992,7 @@ namespace UnderworldRevisited.Build
             lOMesh.RecalculateBounds();
             lOMesh.RecalculateNormals();
 
-            lOPortcullis.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-            // Separate material: like the one for solid-colour model faces, but without the face
-            // facing the viewer (see UWLevelLoader.PortcullisMaterial).
-            lOPortcullis.AddComponent<MeshRenderer>().sharedMaterial =
-                mOPortcullisMaterial != null ? mOPortcullisMaterial : mODecalMaterial;
-
-            // TWO COLLIDERS WITH DIFFERENT JOBS.
-            //
-            // The ray for look, click and strike only hits the BARS - through
-            // the gaps you reach what lies behind, as in the original. The
-            // visual mesh is not directly suitable for that: its faces are deliberately wound
-            // back to front (see above), and rays only hit front faces. Hence a
-            // separate collision mesh with every triangle in BOTH windings.
-            //
-            // The PLAYER, on the other hand, is stopped by a generous box that fills the whole
-            // opening - just as the original presumably puts a rough frame around
-            // closed doors and grilles (per user, 2026-09-05). Previously
-            // the visual mesh served as collider; with Unity's one-sided movement collision
-            // you slipped in through the front face and got stuck on the back face
-            // (per user: "I get stuck on the grille").
-            //
-            // The box lies on Unity's built-in layer "Ignore Raycast" (number 2): the
-            // physics matrix lets it collide with everything, Physics.Raycast skips it
-            // by itself without a mask. Both colliders hang on the same object or
-            // below it, so the lift mechanism moves them together and disables them together
-            // when open (see PortcullisMover).
+            // The mesh a ray meets: every triangle in BOTH windings (see fSpawnPortcullis, two colliders).
             Mesh lOCollisionMesh = new Mesh();
             lOCollisionMesh.name = "Portcullis (Collision)";
             lOCollisionMesh.SetVertices(lOVerts);
@@ -3370,162 +3009,11 @@ namespace UnderworldRevisited.Build
             lOCollisionMesh.SetTriangles(lOBothSides, 0);
             lOCollisionMesh.RecalculateBounds();
 
-            lOPortcullis.AddComponent<MeshCollider>().sharedMesh = lOCollisionMesh;
+            pfBottom = lfBottom;
+            pfHeight = lfHeight;
+            pOCollisionMesh = lOCollisionMesh;
 
-            PortcullisMover lOMover = lOPortcullis.AddComponent<PortcullisMover>();
-            lOMover.LiftHeight = lfLiftHeight;
-
-            fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
-
-            lOPortcullis.AddComponent<UWDoor>();
-
-            // A BODY FOR BLOWS (per user 2026-11-19 with a picture of the second game: a blow at a portcullis wears the
-            // weapon, and a special weapon's door power lifts it; ours struck the wall behind). The damage follows the
-            // original's damage_object as for every door: COMOBJ gives the portcullis (0x146) quality class 3 in both
-            // games, so it takes nothing and is never smashed - the blow lands, the weapon wears (frp_check, 2 * (id & 7)
-            // in 12, always for it) and the powers fire. Until then deliberately none, for want of an observation.
-            fBindDoor(lOPortcullis, pOObject, lOMover);
-
-            UWEntityInfo lOInfo = lOPortcullis.AddComponent<UWEntityInfo>();
-            lOInfo.ObjectData = pOObject;
-            lOInfo.IsDoor = true;
-            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
-
-            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
-
-            SpawnedCount++;
-        }
-
-        /// <summary>
-        /// One portcullis bar: a front and a back face, each split into stripes across the
-        /// thin axis of the bar, one stripe per entry of pOStripes - the thin axis is detected
-        /// automatically (X for standing, Y for lying bars). UV always points to the neutral
-        /// white atlas tile, the colour is carried by the vertex colour.
-        ///
-        /// The stripe colours are real palette colours and are NO LONGER lightened and
-        /// darkened from a base colour - in the original they are neighbouring
-        /// slots of the same row (see fSpawnPortcullis).
-        /// </summary>
-        private static void fAddBar(List<Vector3> pOVerts, List<Vector2> pOUvs, List<Color32> pOColors, List<int> piTriangles,
-            Vector2 pOUv, Color32[] pOStripes, Vector3 pOMin, Vector3 pOMax)
-        {
-
-            bool lbThinX = (pOMax.x - pOMin.x) <= (pOMax.y - pOMin.y);
-
-            if (lbThinX)
-            {
-                fAddGradientQuadX(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes,
-                    pOMin.x, pOMax.x, pOMin.y, pOMax.y, pOMin.z, false);
-                fAddGradientQuadX(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes,
-                    pOMin.x, pOMax.x, pOMin.y, pOMax.y, pOMax.z, true);
-            }
-            else
-            {
-                fAddGradientQuadY(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes,
-                    pOMin.x, pOMax.x, pOMin.y, pOMax.y, pOMin.z, false);
-                fAddGradientQuadY(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes,
-                    pOMin.x, pOMax.x, pOMin.y, pOMax.y, pOMax.z, true);
-            }
-
-            // NO SIDE FACES. Previously every bar was a box with four additional
-            // faces on the narrow sides. The original has none: from the frame the user
-            // sees the FAR face of the grille there (2026-09-05), which only
-            // works if nothing lies in between. That fits the rendering glitch in the original
-            // in which the triangles get twisted - those are flat polygons, not solids.
-            //
-            // The bar depth is still preserved, because front and back faces lie at
-            // different Z. The portcullis material culls back faces (see
-            // UWLevelLoader.PortcullisMaterial), and because of the reversed winding the face
-            // that remains per view direction is the far one - exactly the observed image.
-        }
-
-        /// <summary>Front/back face of a bar, split into one stripe per entry of pOStripes
-        /// along X - for standing bars whose thin axis is X.</summary>
-        private static void fAddGradientQuadX(List<Vector3> pOVerts, List<Vector2> pOUvs, List<Color32> pOColors, List<int> piTriangles,
-            Vector2 pOUv, Color32[] pOStripes, float pfXMin, float pfXMax, float pfYMin, float pfYMax, float pfZ, bool pbBack)
-        {
-            int liCount = pOStripes.Length;
-
-            Vector2[] lyBottom = new Vector2[liCount + 1];
-            Vector2[] lyTop = new Vector2[liCount + 1];
-
-            for (int liAt = 0; liAt <= liCount; liAt++)
-            {
-                float lfX = Mathf.Lerp(pfXMin, pfXMax, (float)liAt / liCount);
-
-                lyBottom[liAt] = new Vector2(lfX, pfYMin);
-                lyTop[liAt] = new Vector2(lfX, pfYMax);
-            }
-
-            fAddStrip(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes, lyBottom, lyTop, pfZ, pbBack);
-        }
-
-        /// <summary>Like fAddGradientQuadX, but split into stripes along Y - for lying
-        /// bars whose thin axis is Y.</summary>
-        private static void fAddGradientQuadY(List<Vector3> pOVerts, List<Vector2> pOUvs, List<Color32> pOColors, List<int> piTriangles,
-            Vector2 pOUv, Color32[] pOStripes, float pfXMin, float pfXMax, float pfYMin, float pfYMax, float pfZ, bool pbBack)
-        {
-            int liCount = pOStripes.Length;
-
-            // Edge order (right first, left second) swapped compared to fAddGradientQuadX,
-            // so that with this stripe direction rotated by 90 degrees the triangles keep
-            // the same winding (and thus normal direction) - otherwise the
-            // normals of the lying bars point backwards instead of forwards.
-            Vector2[] lyRight = new Vector2[liCount + 1];
-            Vector2[] lyLeft = new Vector2[liCount + 1];
-
-            for (int liAt = 0; liAt <= liCount; liAt++)
-            {
-                float lfY = Mathf.Lerp(pfYMin, pfYMax, (float)liAt / liCount);
-
-                lyRight[liAt] = new Vector2(pfXMax, lfY);
-                lyLeft[liAt] = new Vector2(pfXMin, lfY);
-            }
-
-            fAddStrip(pOVerts, pOUvs, pOColors, piTriangles, pOUv, pOStripes, lyRight, lyLeft, pfZ, pbBack);
-        }
-
-        /// <summary>Builds one partial quad per stripe colour from two edge lines of
-        /// (stripe count + 1) points each, from start to end.</summary>
-        private static void fAddStrip(List<Vector3> pOVerts, List<Vector2> pOUvs, List<Color32> pOColors, List<int> piTriangles,
-            Vector2 pOUv, Color32[] pOStripes, Vector2[] pOEdge1, Vector2[] pOEdge2,
-            float pfZ, bool pbBack)
-        {
-            Vector2[] lyEdge1 = pOEdge1;
-            Vector2[] lyEdge2 = pOEdge2;
-            Color32[] lyColors = pOStripes;
-
-            for (int i = 0; i < lyColors.Length; i++)
-            {
-                Vector3 lOA = new Vector3(lyEdge1[i].x, lyEdge1[i].y, pfZ);
-                Vector3 lOB = new Vector3(lyEdge1[i + 1].x, lyEdge1[i + 1].y, pfZ);
-                Vector3 lOC = new Vector3(lyEdge2[i + 1].x, lyEdge2[i + 1].y, pfZ);
-                Vector3 lOD = new Vector3(lyEdge2[i].x, lyEdge2[i].y, pfZ);
-
-                int liBase = pOVerts.Count;
-
-                if (!pbBack)
-                {
-                    pOVerts.Add(lOA); pOVerts.Add(lOB); pOVerts.Add(lOC); pOVerts.Add(lOD);
-                }
-                else
-                {
-                    pOVerts.Add(lOD); pOVerts.Add(lOC); pOVerts.Add(lOB); pOVerts.Add(lOA);
-                }
-
-                for (int v = 0; v < 4; v++)
-                {
-                    pOUvs.Add(pOUv);
-                    pOColors.Add(lyColors[i]);
-                }
-
-                piTriangles.Add(liBase);
-                piTriangles.Add(liBase + 1);
-                piTriangles.Add(liBase + 2);
-                piTriangles.Add(liBase);
-                piTriangles.Add(liBase + 2);
-                piTriangles.Add(liBase + 3);
-            }
+            return lOMesh;
         }
 
         /// <summary>A palette colour, or the fallback value if there is no palette.</summary>
@@ -3554,12 +3042,10 @@ namespace UnderworldRevisited.Build
                 return;
             }
 
-            // At the door's own height as the original draws it, not the tile's floor (UWDoorRules.DrawnZPos).
-            float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(pOObject));
-            float lfHeight = DoorHeight;
-            float lfHalfWidth = DoorHalfWidth;
-            float lfTop = lfBottom + lfHeight;
-            const float lfHalfDepth = 1f;
+            float lfBottom;
+            float lfHeight;
+            bool lbFlatSides;
+            Mesh lOMesh = fBuildSecretDoorMesh(pOTile, pOObject, out lfBottom, out lfHeight, out lbFlatSides);
 
             GameObject lODoor = new GameObject(string.Format("SecretDoor ({0},{1})", xPos, zPos));
             lODoor.transform.SetParent(pOParent, false);
@@ -3568,18 +3054,43 @@ namespace UnderworldRevisited.Build
             lODoor.transform.position = lOTranslation;
             lODoor.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
 
-            List<Vector3> lOVertices = new List<Vector3>();
-            List<Vector2> lOUVs = new List<Vector2>();
-            List<int> liTriangles = new List<int>();
+            lODoor.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+            lODoor.AddComponent<MeshRenderer>().sharedMaterials = lbFlatSides
+                ? new[] { mODungeonMaterial, fDoorLeafMaterial(mODecalMaterial) }
+                : new[] { mODungeonMaterial };
+            UWPickTarget.AttachMesh(lODoor, lOMesh);
 
-            Vector3 lOA = new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth);
-            Vector3 lOB = new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth);
-            Vector3 lOC = new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth);
-            Vector3 lOD = new Vector3(lfHalfWidth, lfTop, -lfHalfDepth);
-            Vector3 lOE = new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth);
-            Vector3 lOF = new Vector3(lfHalfWidth, lfBottom, lfHalfDepth);
-            Vector3 lOG = new Vector3(lfHalfWidth, lfTop, lfHalfDepth);
-            Vector3 lOH = new Vector3(-lfHalfWidth, lfTop, lfHalfDepth);
+            DoorMover lOMover = lODoor.AddComponent<DoorMover>();
+            lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
+            lOMover.DoorDirection = pOObject.DoorDirection;
+
+            lODoor.AddComponent<UWDoor>();
+
+            fBindDoor(lODoor, pOObject, lOMover);
+
+            UWEntityInfo lOInfo = lODoor.AddComponent<UWEntityInfo>();
+            lOInfo.ObjectData = pOObject;
+            lOInfo.IsDoor = true;
+            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
+
+            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
+
+            SpawnedCount++;
+        }
+
+        /// <summary>
+        /// The mesh of a secret door's leaf: the shape is the core's (UWDoorGeometry.Leaf, since cleanup plan 2, phase D2
+        /// step W12c), the tile's wall picture is laid on here. With pbFlatSides the narrow sides are a second submesh in
+        /// one colour of the object atlas.
+        /// </summary>
+        private Mesh fBuildSecretDoorMesh(UWTile pOTile, UWObject pOObject, out float pfBottom, out float pfHeight, out bool pbFlatSides)
+        {
+            // At the door's own height as the original draws it, not the tile's floor (UWDoorRules.DrawnZPos).
+            float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(pOObject));
+            float lfHeight = DoorHeight;
+
+            UWDoorShape lOShape = UWDoorGeometry.Leaf(DoorHalfWidth, lfBottom, lfBottom + lfHeight);
+            List<Vector3> lOVertices = fToEngine(lOShape.Positions);
 
             // Both broad sides carry the same tile wall texture as the surroundings, but
             // according to the user's comparison with the original deliberately shifted slightly against it - in the
@@ -3587,14 +3098,6 @@ namespace UnderworldRevisited.Build
             // door is disguised but does not merge completely invisibly with the wall). Without
             // the offset it was completely invisible in testing.
             Vector2 lOSecretDoorUvOffset = new Vector2(3f / 64f, 2f / 64f);
-
-            fAddQuad(lOVertices, lOUVs, liTriangles, lOA, lOB, lOC, lOD,
-                fGetWallUv(lOA) + lOSecretDoorUvOffset, fGetWallUv(lOB) + lOSecretDoorUvOffset,
-                fGetWallUv(lOC) + lOSecretDoorUvOffset, fGetWallUv(lOD) + lOSecretDoorUvOffset);
-
-            fAddQuad(lOVertices, lOUVs, liTriangles, lOE, lOF, lOG, lOH,
-                fGetWallUv(lOE) + lOSecretDoorUvOffset, fGetWallUv(lOF) + lOSecretDoorUvOffset,
-                fGetWallUv(lOG) + lOSecretDoorUvOffset, fGetWallUv(lOH) + lOSecretDoorUvOffset);
 
             // THE NARROW SIDES IN ONE COLOUR, THE WALL TEXTURE'S FIRST PIXEL (per user 2026-11-19 with a picture of the
             // original: a flat brown strip, ours showed the wall's grain): do_door draws the secret door as model 0xF, whose
@@ -3604,28 +3107,39 @@ namespace UnderworldRevisited.Build
             // atlas colour the sides keep a point of the wall texture, as before.
             Vector2 lOSideUv;
             bool lbFlatSides = fTryGetWallFirstPixelUv(pOTile.TextureWall, out lOSideUv) && mODecalMaterial != null;
+            List<int> liTriangles = new List<int>();
             List<int> liSideTriangles = lbFlatSides ? new List<int>() : liTriangles;
+            List<Vector3> lOTexCoords = new List<Vector3>(lOVertices.Count);
 
-            fAddSolidQuad(lOVertices, lOUVs, liSideTriangles, lbFlatSides ? lOSideUv : fGetWallUv(lOB),
-                new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth), new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth),
-                new Vector3(-lfHalfWidth, lfTop, lfHalfDepth), new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth));
+            for (int liQuad = 0; liQuad < lOShape.QuadCount; liQuad++)
+            {
+                int liTag = lOShape.QuadTags[liQuad];
+                bool lbFace = liTag == UWDoorGeometry.LeafFront || liTag == UWDoorGeometry.LeafBack;
 
-            fAddSolidQuad(lOVertices, lOUVs, liSideTriangles, lbFlatSides ? lOSideUv : fGetWallUv(lOA),
-                new Vector3(lfHalfWidth, lfBottom, lfHalfDepth), new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth),
-                new Vector3(lfHalfWidth, lfTop, -lfHalfDepth), new Vector3(lfHalfWidth, lfTop, lfHalfDepth));
+                // Without the atlas colour a narrow side keeps ONE point of the wall picture: that of a corner of the front
+                // face (the first quad) - its second for the left side and the bottom, its first for the right, its third
+                // for the top.
+                int liSideCorner = liTag == UWDoorGeometry.LeafRight ? 0 : liTag == UWDoorGeometry.LeafTop ? 2 : 1;
 
-            fAddSolidQuad(lOVertices, lOUVs, liSideTriangles, lbFlatSides ? lOSideUv : fGetWallUv(lOC),
-                new Vector3(-lfHalfWidth, lfTop, lfHalfDepth), new Vector3(lfHalfWidth, lfTop, lfHalfDepth),
-                new Vector3(lfHalfWidth, lfTop, -lfHalfDepth), new Vector3(-lfHalfWidth, lfTop, -lfHalfDepth));
+                for (int liCorner = 0; liCorner < 4; liCorner++)
+                {
+                    Vector2 lOUv;
 
-            fAddSolidQuad(lOVertices, lOUVs, liSideTriangles, lbFlatSides ? lOSideUv : fGetWallUv(lOB),
-                new Vector3(-lfHalfWidth, lfBottom, -lfHalfDepth), new Vector3(lfHalfWidth, lfBottom, -lfHalfDepth),
-                new Vector3(lfHalfWidth, lfBottom, lfHalfDepth), new Vector3(-lfHalfWidth, lfBottom, lfHalfDepth));
+                    if (lbFace)
+                        lOUv = fGetWallUv(lOVertices[(liQuad * 4) + liCorner]) + lOSecretDoorUvOffset;
+                    else if (lbFlatSides)
+                        lOUv = lOSideUv;
+                    else
+                        lOUv = fGetWallUv(lOVertices[liSideCorner]);
 
-            List<Vector3> lOTexCoords = new List<Vector3>(lOUVs.Count);
+                    lOTexCoords.Add(new Vector3(lOUv.x, lOUv.y, pOTile.TextureWall));
+                }
 
-            for (int i = 0; i < lOUVs.Count; i++)
-                lOTexCoords.Add(new Vector3(lOUVs[i].x, lOUVs[i].y, pOTile.TextureWall));
+                List<int> liInto = lbFace ? liTriangles : liSideTriangles;
+
+                for (int liIndex = 0; liIndex < 6; liIndex++)
+                    liInto.Add(lOShape.Triangles[(liQuad * 6) + liIndex]);
+            }
 
             Mesh lOMesh = new Mesh();
             lOMesh.name = "SecretDoor";
@@ -3640,63 +3154,12 @@ namespace UnderworldRevisited.Build
             lOMesh.RecalculateBounds();
             lOMesh.RecalculateNormals();
 
-            lODoor.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-            lODoor.AddComponent<MeshRenderer>().sharedMaterials = lbFlatSides
-                ? new[] { mODungeonMaterial, fDoorLeafMaterial(mODecalMaterial) }
-                : new[] { mODungeonMaterial };
-            lODoor.AddComponent<MeshCollider>().sharedMesh = lOMesh;
+            pfBottom = lfBottom;
+            pfHeight = lfHeight;
+            pbFlatSides = lbFlatSides;
 
-            DoorMover lOMover = lODoor.AddComponent<DoorMover>();
-            lOMover.RotationPoint = (Quaternion.Euler(0f, UWHeadings.EighthToDegrees(pOObject.Heading), 0f) * new Vector3(-DoorHingeOffset, 0f, 0f)) + lOTranslation;
-            lOMover.DoorDirection = pOObject.DoorDirection;
-
-            lODoor.AddComponent<UWDoor>();
-
-            fBindDoor(lODoor, pOObject, lOMover);
-
-            fAddClosedDoorBlocker(xPos, zPos, pOObject, lfBottom, lfHeight, lfHalfWidth, pOParent, lOMover);
-
-            UWEntityInfo lOInfo = lODoor.AddComponent<UWEntityInfo>();
-            lOInfo.ObjectData = pOObject;
-            lOInfo.IsDoor = true;
-            fDescribeByName(lOInfo, fGetDoorStringIndex(pOObject));
-
-            fSpawnDoorFrames(xPos, zPos, pOTile, pOObject, lfBottom, lfHeight, pOParent, lOMover);
-
-            SpawnedCount++;
+            return lOMesh;
         }
-
-        private static void fAddQuad(System.Collections.Generic.List<Vector3> pOVertices, System.Collections.Generic.List<Vector2> pOUVs, System.Collections.Generic.List<int> piTriangles,
-            Vector3 pOA, Vector3 pOB, Vector3 pOC, Vector3 pOD,
-            Vector2 pOUvA, Vector2 pOUvB, Vector2 pOUvC, Vector2 pOUvD)
-        {
-            int liBase = pOVertices.Count;
-
-            pOVertices.Add(pOA);
-            pOVertices.Add(pOB);
-            pOVertices.Add(pOC);
-            pOVertices.Add(pOD);
-
-            pOUVs.Add(pOUvA);
-            pOUVs.Add(pOUvB);
-            pOUVs.Add(pOUvC);
-            pOUVs.Add(pOUvD);
-
-            piTriangles.Add(liBase);
-            piTriangles.Add(liBase + 1);
-            piTriangles.Add(liBase + 2);
-            piTriangles.Add(liBase);
-            piTriangles.Add(liBase + 2);
-            piTriangles.Add(liBase + 3);
-        }
-
-        /// <summary>Face whose four corners point to the same texture point - i.e. solid-coloured.</summary>
-        private static void fAddSolidQuad(System.Collections.Generic.List<Vector3> pOVertices, System.Collections.Generic.List<Vector2> pOUVs, System.Collections.Generic.List<int> piTriangles,
-            Vector2 pOUv, Vector3 pOA, Vector3 pOB, Vector3 pOC, Vector3 pOD)
-        {
-            fAddQuad(pOVertices, pOUVs, piTriangles, pOA, pOB, pOC, pOD, pOUv, pOUv, pOUv, pOUv);
-        }
-
 
         /// <summary>
         /// Where the raw description of a door lies (block 4), with the "_" between article and name.
@@ -3777,34 +3240,18 @@ namespace UnderworldRevisited.Build
 
             float lfTop = pfBottom + pfDoorHeight;
             float lfCeiling = UWWorldScale.CeilingHeight;
-            const float lfDepth = 1f;
 
-            // Frame narrow sides and lintel underside: in the original solid dark grey
-            // (#171717, determined by screenshot comparison - see
-            // RevealPaletteIndex), not the wall texture and not the
-            // 0xEB colour of the door leaf.
-            Collider lORight = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorFrame right", pOParent, lfTextureShift, new FrameQuad[]
-            {
-                FrameQuad.Textured(new Vector3(-16f, pfBottom, -lfDepth), new Vector3(-32f, pfBottom, -lfDepth), new Vector3(-32f, lfTop, -lfDepth), new Vector3(-16f, lfTop, -lfDepth)),
-                FrameQuad.Textured(new Vector3(-32f, pfBottom, lfDepth), new Vector3(-16f, pfBottom, lfDepth), new Vector3(-16f, lfTop, lfDepth), new Vector3(-32f, lfTop, lfDepth)),
-                FrameQuad.Solid(new Vector3(-16f, pfBottom, lfDepth), new Vector3(-16f, pfBottom, -lfDepth), new Vector3(-16f, lfTop, -lfDepth), new Vector3(-16f, lfTop, lfDepth))
-            });
-
-            // Left frame: x from 16 to 32
-            Collider lOLeft = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorFrame left", pOParent, lfTextureShift, new FrameQuad[]
-            {
-                FrameQuad.Textured(new Vector3(32f, pfBottom, -lfDepth), new Vector3(16f, pfBottom, -lfDepth), new Vector3(16f, lfTop, -lfDepth), new Vector3(32f, lfTop, -lfDepth)),
-                FrameQuad.Textured(new Vector3(16f, pfBottom, lfDepth), new Vector3(32f, pfBottom, lfDepth), new Vector3(32f, lfTop, lfDepth), new Vector3(16f, lfTop, lfDepth)),
-                FrameQuad.Solid(new Vector3(16f, pfBottom, -lfDepth), new Vector3(16f, pfBottom, lfDepth), new Vector3(16f, lfTop, lfDepth), new Vector3(16f, lfTop, -lfDepth))
-            });
-
-            // Lintel above the door
-            Collider lOLintel = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorLintel", pOParent, lfTextureShift, new FrameQuad[]
-            {
-                FrameQuad.Textured(new Vector3(32f, lfTop, -lfDepth), new Vector3(-32f, lfTop, -lfDepth), new Vector3(-32f, lfCeiling, -lfDepth), new Vector3(32f, lfCeiling, -lfDepth)),
-                FrameQuad.Textured(new Vector3(-32f, lfTop, lfDepth), new Vector3(32f, lfTop, lfDepth), new Vector3(32f, lfCeiling, lfDepth), new Vector3(-32f, lfCeiling, lfDepth)),
-                FrameQuad.Solid(new Vector3(-32f, lfTop, -lfDepth), new Vector3(32f, lfTop, -lfDepth), new Vector3(32f, lfTop, lfDepth), new Vector3(-32f, lfTop, lfDepth))
-            });
+            // The three parts' shapes are the core's (UWDoorGeometry, since cleanup plan 2, phase D2 step W12c): the post
+            // at x from -32 to -16, the post at x from 16 to 32 and the lintel above the door, each two faces with the
+            // wall's picture and one narrow face towards the opening. Those narrow faces and the lintel's underside:
+            // in the original solid dark grey (#171717, determined by screenshot comparison - see RevealPaletteIndex),
+            // not the wall texture and not the 0xEB colour of the door leaf.
+            UWPickTarget lORight = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorFrame right", pOParent, lfTextureShift,
+                UWDoorGeometry.FrameRight(pfBottom, lfTop));
+            UWPickTarget lOLeft = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorFrame left", pOParent, lfTextureShift,
+                UWDoorGeometry.FrameLeft(pfBottom, lfTop));
+            UWPickTarget lOLintel = fSpawnFrame(xPos, zPos, pOTile, pOObject, "DoorLintel", pOParent, lfTextureShift,
+                UWDoorGeometry.Lintel(lfTop, lfCeiling));
 
             // In the original frames have no collision of their own. They belong to the door object, and
             // its collision block sits 24 higher when the door is open - just above the head of the
@@ -3812,16 +3259,12 @@ namespace UnderworldRevisited.Build
             // but cannot get past a closed one (per user, 2026-09-11).
             if (pIDoor != null)
             {
-                pIDoor.AddCoupledCollider(lORight);
-                pIDoor.AddCoupledCollider(lOLeft);
-                pIDoor.AddCoupledCollider(lOLintel);
-
                 // A missile on the frame hits the DOOR (UWEntityInfo.PartOf).
                 UWEntityInfo lODoorInfo = pIDoor is Component lODoorComponent
                     ? lODoorComponent.GetComponent<UWEntityInfo>()
                     : null;
 
-                foreach (Collider lOPart in new[] { lORight, lOLeft, lOLintel })
+                foreach (UWPickTarget lOPart in new[] { lORight, lOLeft, lOLintel })
                 {
                     UWEntityInfo lOPartInfo = lOPart != null ? lOPart.GetComponent<UWEntityInfo>() : null;
 
@@ -3831,88 +3274,61 @@ namespace UnderworldRevisited.Build
             }
         }
 
-        /// <summary>One face of a frame part, either textured or the solid
-        /// notch/reveal colour (see RevealPaletteIndex).</summary>
-        private struct FrameQuad
-        {
-            public Vector3 A;
-            public Vector3 B;
-            public Vector3 C;
-            public Vector3 D;
-            public bool IsSolid;
-
-            public static FrameQuad Textured(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-            {
-                FrameQuad lOResult = new FrameQuad();
-                lOResult.A = a; lOResult.B = b; lOResult.C = c; lOResult.D = d;
-                lOResult.IsSolid = false;
-                return lOResult;
-            }
-
-            public static FrameQuad Solid(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-            {
-                FrameQuad lOResult = new FrameQuad();
-                lOResult.A = a; lOResult.B = b; lOResult.C = c; lOResult.D = d;
-                lOResult.IsSolid = true;
-                return lOResult;
-            }
-        }
-
-        private Collider fSpawnFrame(int xPos, int zPos, UWTile pOTile, UWObject pOObject, string psName, Transform pOParent, float pfTextureShift, FrameQuad[] pOQuads)
+        private UWPickTarget fSpawnFrame(int xPos, int zPos, UWTile pOTile, UWObject pOObject, string psName, Transform pOParent, float pfTextureShift, UWDoorShape pOShape)
         {
             GameObject lOFrame = new GameObject(psName);
             lOFrame.transform.SetParent(pOParent, false);
             lOFrame.transform.position = fGetDoorTranslation(xPos, zPos, pOObject);
             lOFrame.transform.Rotate(Vector3.up, UWHeadings.EighthToDegrees(pOObject.Heading));
 
-            List<Vector3> lOVertices = new List<Vector3>();
-            List<Vector2> lOUVs = new List<Vector2>();
-            List<bool> lOIsSolid = new List<bool>();
-            List<int> liTriangles = new List<int>();
+            Mesh lOMesh = fBuildFrameMesh(pOTile, psName, pfTextureShift, pOShape);
 
-            for (int i = 0; i < pOQuads.Length; i++)
-            {
-                FrameQuad lOQuad = pOQuads[i];
+            lOFrame.AddComponent<MeshFilter>().sharedMesh = lOMesh;
+            lOFrame.AddComponent<MeshRenderer>().sharedMaterial = mODungeonMaterial;
+            UWPickTarget lOPick = UWPickTarget.AttachMesh(lOFrame, lOMesh);
 
-                fAddQuad(lOVertices, lOUVs, liTriangles, lOQuad.A, lOQuad.B, lOQuad.C, lOQuad.D,
-                    fGetWallUv(lOQuad.A, pfTextureShift), fGetWallUv(lOQuad.B, pfTextureShift), fGetWallUv(lOQuad.C, pfTextureShift), fGetWallUv(lOQuad.D, pfTextureShift));
+            UWEntityInfo lOInfo = lOFrame.AddComponent<UWEntityInfo>();
+            lOInfo.TileData = pOTile;
+            fDescribeByTexture(lOInfo, pOTile.TextureWall + 1);
 
-                while (lOIsSolid.Count < lOVertices.Count)
-                    lOIsSolid.Add(lOQuad.IsSolid);
-            }
+            return lOPick;
+        }
+
+        /// <summary>The mesh of a frame part: the shape is the core's (UWDoorGeometry), the wall's picture or the reveal's
+        /// one colour is laid on here by each face's tag.</summary>
+        private Mesh fBuildFrameMesh(UWTile pOTile, string psName, float pfTextureShift, UWDoorShape pOShape)
+        {
+            List<Vector3> lOVertices = fToEngine(pOShape.Positions);
 
             // Solid-colour corners point to the fixed notch/reveal slice instead of the
             // tile's wall texture. Without loaded .exe palette data (miRevealSlice == -1)
             // it falls back to the wall texture instead of showing no face at all.
             int liRevealSlice = miRevealSlice >= 0 ? miRevealSlice : pOTile.TextureWall;
 
-            List<Vector3> lOTexCoords = new List<Vector3>(lOUVs.Count);
+            List<Vector3> lOTexCoords = new List<Vector3>(lOVertices.Count);
 
-            for (int i = 0; i < lOUVs.Count; i++)
+            for (int liQuad = 0; liQuad < pOShape.QuadCount; liQuad++)
             {
-                float lfSlice = lOIsSolid[i] ? liRevealSlice : pOTile.TextureWall;
-                Vector2 lOUv = lOIsSolid[i] ? new Vector2(0.5f, 0.5f) : lOUVs[i];
-                lOTexCoords.Add(new Vector3(lOUv.x, lOUv.y, lfSlice));
+                bool lbSolid = pOShape.QuadTags[liQuad] == UWDoorGeometry.FrameSolid;
+
+                for (int liCorner = 0; liCorner < 4; liCorner++)
+                {
+                    float lfSlice = lbSolid ? liRevealSlice : pOTile.TextureWall;
+                    Vector2 lOUv = lbSolid ? new Vector2(0.5f, 0.5f) : fGetWallUv(lOVertices[(liQuad * 4) + liCorner], pfTextureShift);
+
+                    lOTexCoords.Add(new Vector3(lOUv.x, lOUv.y, lfSlice));
+                }
             }
 
             Mesh lOMesh = new Mesh();
             lOMesh.name = psName;
             lOMesh.SetVertices(lOVertices);
-            lOMesh.SetTriangles(liTriangles, 0);
+            lOMesh.SetTriangles(pOShape.Triangles, 0);
             lOMesh.SetUVs(0, lOTexCoords);
             lOMesh.RecalculateBounds();
             lOMesh.RecalculateNormals();
 
-            lOFrame.AddComponent<MeshFilter>().sharedMesh = lOMesh;
-            lOFrame.AddComponent<MeshRenderer>().sharedMaterial = mODungeonMaterial;
-            MeshCollider lOCollider = lOFrame.AddComponent<MeshCollider>();
-            lOCollider.sharedMesh = lOMesh;
-
-            UWEntityInfo lOInfo = lOFrame.AddComponent<UWEntityInfo>();
-            lOInfo.TileData = pOTile;
-            fDescribeByTexture(lOInfo, pOTile.TextureWall + 1);
-
-            return lOCollider;
+            return lOMesh;
         }
 
         /// <summary>Wall textures tile over 64 units, as with the dungeon geometry. pfShift moves

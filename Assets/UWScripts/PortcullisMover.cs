@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UWDataImport.UWData;
 
@@ -20,22 +19,7 @@ public class PortcullisMover : UWDoorLeafView
     /// UWObjectSpawner.fSpawnPortcullis) - set on creation, the measure of its motion.</summary>
     public float LiftHeight { get; set; }
 
-    /// <summary>All colliders of the grate - the collision mesh for rays and the blocking box for the player (see
-    /// UWObjectSpawner.fSpawnPortcullis).</summary>
-    private Collider[] mOColliders;
-
     private Vector3 mvClosedPosition;
-
-    private void Awake()
-    {
-        // The children too: the blocking box hangs below the grate.
-        mOColliders = GetComponentsInChildren<Collider>(true);
-    }
-
-    protected override IEnumerable<Collider> OwnColliders()
-    {
-        return mOColliders ?? new Collider[0];
-    }
 
     protected override void RememberClosedPose()
     {

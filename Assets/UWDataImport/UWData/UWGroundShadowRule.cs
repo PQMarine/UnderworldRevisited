@@ -38,11 +38,11 @@ namespace UWDataImport.UWData
 			return !pbInFlight && !UWLightSourceTable.IsLightSource(piObjectId);
 		}
 
-		/// <summary>The caster's width in plan view: the larger side of its collider, or
+		/// <summary>The caster's width in plan view: the larger side of its body's box, or
 		/// FallbackWidth.</summary>
-		public static float Width(bool pbHasCollider, float pfSizeX, float pfSizeZ)
+		public static float Width(bool pbHasBox, float pfSizeX, float pfSizeZ)
 		{
-			return pbHasCollider ? fMax(pfSizeX, pfSizeZ) : FallbackWidth;
+			return pbHasBox ? fMax(pfSizeX, pfSizeZ) : FallbackWidth;
 		}
 
 		/// <summary>The Remastered blob's diameter: the width times the user's size setting

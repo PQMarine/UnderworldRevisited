@@ -92,7 +92,7 @@ namespace UWDataImport.UWData
 					if (!fIsCreature(pOTarget))
 						return false;
 
-					pIHost.World.SetCreatureGoal(pOTarget, -1, -1, UpsetAttitude);
+					pIHost.World.SetCreatureGoal(UWWorldCreatures.IndexOf(pIHost.World, pOTarget), -1, -1, UpsetAttitude);
 
 					return HitCritterGoal(pOTarget, pIHost, FleeGoal, -1, 1);
 
@@ -106,7 +106,7 @@ namespace UWDataImport.UWData
 					if (!fIsCreature(pOTarget))
 						return false;
 
-					pIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
+					UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, SpellEffectId, EffectSeconds);
 					fDamage(pOTarget, pIHost, UWTargetSpellRules.RollPoisonDamage(), UWTargetSpellRules.PoisonDamageType);
 
 					return true;
@@ -141,7 +141,7 @@ namespace UWDataImport.UWData
 				return false;
 			}
 
-			pIHost.World.ShowEffectAtCreature(pOTarget, WoundEffectId, EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
+			UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, WoundEffectId, EffectSeconds, UWAreaSpellRules.WoundSplashEighths);
 			fDamage(pOTarget, pIHost, piDamage, WoundDamageType);
 
 			return true;
@@ -157,7 +157,7 @@ namespace UWDataImport.UWData
 			UWObjectClassProperties lOClasses = pIHost.World.Data != null ? pIHost.World.Data.ObjectClassProperties : null;
 
 			if (lOClasses != null && lOClasses.TryGetCritter(pOTarget.ID, out UWObjectClassProperties.Critter lORow) && lORow.Race == LicheRace)
-				liDamage = pIHost.World.CreatureHitPoints(pOTarget) / 2;
+				liDamage = pIHost.World.CreatureHitPoints(UWWorldCreatures.IndexOf(pIHost.World, pOTarget)) / 2;
 
 			fDamage(pOTarget, pIHost, liDamage, UWDamageTypes.Magic);
 
@@ -174,7 +174,7 @@ namespace UWDataImport.UWData
 			if (!fPassesResistance(pOTarget, pIHost))
 				return true;
 
-			pIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
+			UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, SpellEffectId, EffectSeconds);
 
 			int liWhoami = pOTarget is UWNpc lONpc ? lONpc.NPCwhoami : 0;
 			int liString = CharmString;
@@ -189,7 +189,7 @@ namespace UWDataImport.UWData
 
 			if (liWhoami < lsFlags.Length && lsFlags[liWhoami] == '+')
 			{
-				pIHost.World.SetCreatureGoal(pOTarget, FriendlyGoal, 0, FriendlyAttitude);
+				pIHost.World.SetCreatureGoal(UWWorldCreatures.IndexOf(pIHost.World, pOTarget), FriendlyGoal, 0, FriendlyAttitude);
 
 				if (pIHost is IUWSpellHostUw2 lIPlayer && UWPlayerRecordUw2.IsInPits(lIPlayer.Record))
 				{
@@ -221,8 +221,8 @@ namespace UWDataImport.UWData
 		/// with it.</summary>
 		public static bool HitCritterGoal(UWObject pOTarget, IUWSpellHost pIHost, int piGoal, int piAttitude, int piGTarg)
 		{
-			if (pIHost.World.HitCreatureGoal(pOTarget, piGoal, piGTarg, piAttitude) == UWTargetSpellRules.Result.Shown)
-				pIHost.World.ShowEffectAtCreature(pOTarget, SpellEffectId, EffectSeconds);
+			if (pIHost.World.HitCreatureGoal(UWWorldCreatures.IndexOf(pIHost.World, pOTarget), piGoal, piGTarg, piAttitude) == UWTargetSpellRules.Result.Shown)
+				UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, SpellEffectId, EffectSeconds);
 
 			return true;
 		}

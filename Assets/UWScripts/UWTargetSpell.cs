@@ -37,11 +37,19 @@ public static class UWTargetSpell
     /// </summary>
     public static UWTargetSpellRules.Result Cast(int piMinorClass, UWEntityInfo pOTarget)
     {
-        if (pOTarget == null)
+        return pOTarget != null ? Cast(piMinorClass, pOTarget.GetComponentInParent<UWCritter>()) : UWTargetSpellRules.Result.Missed;
+    }
+
+    /// <summary>The same on the creature itself - the world's way since it is handed the creature's index (cleanup plan 2
+    /// phase D2 step W13d, 2026-12-03); the body is the creature's own (UWCritter.Damageable, on its object, which the
+    /// search upward from the picture found).</summary>
+    public static UWTargetSpellRules.Result Cast(int piMinorClass, UWCritter pOCreature)
+    {
+        if (pOCreature == null)
             return UWTargetSpellRules.Result.Missed;
 
-        UWCritter lOCritter = pOTarget.GetComponentInParent<UWCritter>();
-        UWDamageable lODamageable = pOTarget.GetComponentInParent<UWDamageable>();
+        UWCritter lOCritter = pOCreature;
+        UWDamageable lODamageable = pOCreature.Damageable;
 
         // ALL FIVE TARGET CREATURES. The reference checks major class 1 for this, i.e.
         // NPC; for us that is the critter component.

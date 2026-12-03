@@ -48,7 +48,7 @@ namespace UWDataImport.UWData
 			// session has none.
 			if (pOData.Profile.Game == UWGame.Uw2)
 			{
-				fLoadLevelsUw2(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk);
+				fLoadLevels(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk, true, null);
 
 				// A save's PLAYER.DAT (step 6); DATA's fits neither game's layout (Underworld Exhumed
 				// docs/FORMATS.md "PLAYER.DAT").
@@ -62,17 +62,29 @@ namespace UWDataImport.UWData
 
 			lOSession.Player = new UWPlayerData(lsFolder);
 			lOSession.Player.AssignTextures(pOData.Textures);
-			fLoadLevels(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk,
+			fLoadLevels(lOWorld, Path.Combine(lsFolder, "LEV.ARK"), pOData.Textures, pOData.Profile.LevArk, false,
 				lOWorld.IsSavegame ? Path.Combine(pOData.DataPath, "LEV.ARK") : null);
 
 			return lOSession;
 		}
 
-		/// <summary>The five kinds of blocks by the game's numbers (UWLevArkFile; the reasons for 27
-		/// and for ninety-nine note blocks stand there); the header through UWLevArkCodec. psDataLevels: the game's own
-		/// DATA\LEV.ARK for a save, whose dying creation-trap templates are repaired from it first (UWTemplateRepair).</summary>
+		/// <summary>
+		/// LEV.ARK INTO THE SESSION, both games' through UWArk (the second game's since UW2 plan phase 2 step 2,
+		/// 2026-10-29; the first game's since cleanup plan 2 step W13b, 2026-12-03 - until then it was read from the
+		/// whole file by the header's offsets), its blocks decoded as they are asked for. The kinds of blocks by the
+		/// game's numbers (UWLevArkFile; the reasons for 27 and for ninety-nine note blocks stand there).
+		/// THE FIRST GAME: nine levels, each from its map block and its texture block, with its animation list and its
+		/// automap from blocks of their own. psDataLevels: the game's own DATA\LEV.ARK for a save, whose dying
+		/// creation-trap templates are repaired from it first, in the file's bytes (UWTemplateRepair).
+		/// THE SECOND GAME: each of the 80 levels with a map block becomes a UWLevel (with its texture block, its
+		/// overlays and timers inside the map block); the shipped file has 42 (Underworld Exhumed docs/FORMATS.md
+		/// "LEV.ARK"). Its automaps of levels 74 and 79, which have no map block, stay in the archive only.
+		/// A level without a map block stays null. Automaps and notes by the same numbers in both games; the notes are
+		/// the first game's records, kept for every page.
+		/// RawLevelData keeps the file as read.
+		/// </summary>
 		private static void fLoadLevels(UWSessionWorld pOWorld, string psLevelFullPath, UWTextures pOTextures, UWLevArkFile pOFile,
-			string psDataLevels)
+			bool pbUw2, string psDataLevels)
 		{
 			byte[] lyRaw = File.ReadAllBytes(psLevelFullPath);
 
@@ -85,57 +97,10 @@ namespace UWDataImport.UWData
 						+ string.Join(", ", lORepaired));
 			}
 
-			List<uint> lOOffsets = UWLevArkCodec.ReadBlockOffsets(lyRaw);
+			UWArk lOArk = UWArk.Read(lyRaw, pbUw2 ? UWArk.LayoutEnum.Uw2 : UWArk.LayoutEnum.Uw1);
 			List<UWLevel> lOLevels = new List<UWLevel>();
 
 			pOWorld.RawLevelData = lyRaw;
-			pOWorld.BlockOffsets = lOOffsets;
-
-			for (int j = 0; j < pOFile.LevelCount; j++)
-			{
-				UWLevel item = new UWLevel(j + 1, lyRaw, lOOffsets[pOFile.MapBlock(j)],
-					lOOffsets[pOFile.TextureMapBlock(j)], pOTextures);
-
-				if (lOOffsets.Count > pOFile.AutomapBlock(j))
-					item.LoadAutomap(lyRaw, lOOffsets[pOFile.AutomapBlock(j)]);
-
-				// The animation list (UWAnimationOverlay).
-				if (pOFile.AnimationBlock(j) >= 0 && lOOffsets.Count > pOFile.AnimationBlock(j))
-					item.LoadAnimations(lyRaw, lOOffsets[pOFile.AnimationBlock(j)]);
-
-				lOLevels.Add(item);
-			}
-
-			pOWorld.Levels = lOLevels;
-
-			for (int liLevel = 0; liLevel < pOFile.MapNoteLevelCount; liLevel++)
-			{
-				int liBlock = pOFile.MapNoteBlock(liLevel);
-
-				pOWorld.SetMapNotes(liLevel, liBlock < lOOffsets.Count
-					? UWLevel.ParseMapNotes(lyRaw, lOOffsets[liBlock], fGetBlockEnd(pOWorld, lOOffsets[liBlock]))
-					: new List<UWLevel.MapNote>());
-			}
-		}
-
-		/// <summary>
-		/// THE SECOND GAME'S LEV.ARK (UW2 plan phase 2 step 2, 2026-10-29): read through UWArk, its
-		/// blocks decoded as they are asked for. Each of the 80 levels with a map block becomes a
-		/// UWLevel (with its texture block, its overlays and timers inside the map block); a level
-		/// without one stays null - the shipped file has 42 (Underworld Exhumed docs/FORMATS.md
-		/// "LEV.ARK"). Automaps and notes by the same numbers; the notes are the first game's records,
-		/// kept for every page. The shipped file's automaps of levels 74 and 79, which have no map block,
-		/// stay in the archive only.
-		/// RawLevelData keeps the file as read, BlockOffsets stays empty: the blocks are UWArk's.
-		/// </summary>
-		private static void fLoadLevelsUw2(UWSessionWorld pOWorld, string psLevelFullPath, UWTextures pOTextures, UWLevArkFile pOFile)
-		{
-			byte[] lyRaw = File.ReadAllBytes(psLevelFullPath);
-			UWArk lOArk = UWArk.Read(lyRaw, UWArk.LayoutEnum.Uw2);
-			List<UWLevel> lOLevels = new List<UWLevel>();
-
-			pOWorld.RawLevelData = lyRaw;
-			pOWorld.BlockOffsets = new List<uint>();
 			pOWorld.Ark = lOArk;
 
 			for (int liLevel = 0; liLevel < pOFile.LevelCount; liLevel++)
@@ -149,20 +114,34 @@ namespace UWDataImport.UWData
 					continue;
 				}
 
-				UWLevel lOLevel = new UWLevel(liLevel + 1, lyBlock, fArkBlock(lOArk, pOFile.TextureMapBlock(liLevel)), pOTextures, pOFile);
+				byte[] lyTextures = fArkBlock(lOArk, pOFile.TextureMapBlock(liLevel));
+				byte[] lyAutomap = fArkBlock(lOArk, pOFile.AutomapBlock(liLevel));
+				UWLevel lOLevel;
 
-				lOLevel.LoadAutomap(fArkBlock(lOArk, pOFile.AutomapBlock(liLevel)));
+				if (pbUw2)
+				{
+					lOLevel = new UWLevel(liLevel + 1, lyBlock, lyTextures, pOTextures, pOFile);
+				}
+				else
+				{
+					lOLevel = new UWLevel(liLevel + 1, lyBlock, lyTextures, pOTextures);
+
+					// The animation list (UWAnimationOverlay), a block of its own.
+					lOLevel.LoadAnimations(fArkBlock(lOArk, pOFile.AnimationBlock(liLevel)));
+
+					// The first game takes the 0x1000 bytes an automap block starts with.
+					if (lyAutomap.Length > 0x1000)
+						System.Array.Resize(ref lyAutomap, 0x1000);
+				}
+
+				lOLevel.LoadAutomap(lyAutomap);
 				lOLevels.Add(lOLevel);
 			}
 
 			pOWorld.Levels = lOLevels;
 
 			for (int liLevel = 0; liLevel < pOFile.MapNoteLevelCount; liLevel++)
-			{
-				byte[] lyNotes = fArkBlock(lOArk, pOFile.MapNoteBlock(liLevel));
-
-				pOWorld.SetMapNotes(liLevel, UWLevel.ParseMapNoteBlock(lyNotes));
-			}
+				pOWorld.SetMapNotes(liLevel, UWLevel.ParseMapNoteBlock(fArkBlock(lOArk, pOFile.MapNoteBlock(liLevel))));
 		}
 
 		public const string PlayerFileName = "PLAYER.DAT";
@@ -306,36 +285,22 @@ namespace UWDataImport.UWData
 			return piBlock >= 0 && piBlock < pOArk.BlockCount ? pOArk.ReadBlock(piBlock) : new byte[0];
 		}
 
-		/// <summary>Where does the block that starts at this position end? The file only lists
-		/// starts, so the next start after it counts as the end - and for the last one the
-		/// end of the file.</summary>
-		private static int fGetBlockEnd(UWSessionWorld pOWorld, uint piOffset)
-		{
-			int liEnd = pOWorld.RawLevelData.Length;
-
-			foreach (uint lyOther in pOWorld.BlockOffsets)
-			{
-				if (lyOther > piOffset && lyOther < liEnd)
-					liEnd = (int)lyOther;
-			}
-
-			return liEnd;
-		}
-
 		// ------------------------------------------------- LEV.ARK
 
 		/// <summary>
 		/// Writes map notes, automaps AND the levels themselves (tiles and objects, see
 		/// UWLevelWriter) back into LEV.ARK.
 		///
-		/// The file is REBUILT in the process, because a note block grows and shrinks: header
-		/// with all block starts, then the blocks in the order they had in the file (blocks
-		/// that did not exist before at the end). Everything except the notes, the automaps
-		/// and the level blocks is copied byte for byte.
+		/// THROUGH THE ARCHIVE (UWArk, since cleanup plan 2 step W13b, 2026-12-03; until then the file was assembled
+		/// here by hand): every block the model knows is written into it, the others stay as read, and the file
+		/// is written whole. A block of the same length stays where it lay; a NEW block and one whose LENGTH
+		/// CHANGED (a page of notes with a line more or less) go to the file's end, as the original's put_arc
+		/// puts them (Underworld Exhumed uw1 sys/ARC.C:89). Until W13b a block that grew stayed in its place
+		/// and the following ones moved - the same blocks, in another order. A save without changes gives the
+		/// file back byte for byte.
 		///
-		/// Before the first write a backup is created as LEV.ARK.bak. An empty
-		/// note block gets the start zero - that is how the file marks a block that
-		/// does not exist.
+		/// Before the first write a backup is created as LEV.ARK.bak. A page of notes without lines gets the
+		/// start zero - that is how the file marks a block that does not exist (UWArk.RemoveBlock).
 		/// </summary>
 		/// <param name="psTargetFolder">Selects the save game that is written to - empty means the
 		/// loaded one. Saving from the options panel (see UWSavegameWriter) selects the folder
@@ -347,12 +312,8 @@ namespace UWDataImport.UWData
 		{
 			UWSessionWorld lOWorld = pOSession != null ? pOSession.World : null;
 
-			if (lOWorld == null || lOWorld.RawLevelData == null || lOWorld.BlockOffsets == null)
+			if (lOWorld == null || lOWorld.Ark == null || lOWorld.Ark.Layout != UWArk.LayoutEnum.Uw1)
 				return false;
-
-			byte[] lyRaw = lOWorld.RawLevelData;
-			List<uint> lOOffsets = lOWorld.BlockOffsets;
-			List<UWLevel> lOLevels = lOWorld.Levels;
 
 			// Without a save game only into an explicitly named folder - that is the case of
 			// a newly created character whose world still comes from the data folder.
@@ -370,17 +331,17 @@ namespace UWDataImport.UWData
 			if (!File.Exists(lsBackup))
 				File.Copy(lsPath, lsBackup);
 
-			int liCount = lOOffsets.Count;
+			UWArk lOArk = lOWorld.Ark;
+			List<UWLevel> lOLevels = lOWorld.Levels;
 			UWLevArkFile lOFile = pOSession.Game.LevArk;
-
-			byte[][] lyBlocks = new byte[liCount][];
 			Dictionary<UWObject, int>[] lOIndices = new Dictionary<UWObject, int>[lOFile.LevelCount];
 
 			UWLevelWriter.Warnings.Clear();
 
-			// The block numbers of the five kinds are the game's (UWLevArkLayout's from 2026-10-12,
-			// UWLevArkFile's since UW2 plan phase 1 step 2).
-			for (int liBlock = 0; liBlock < liCount; liBlock++)
+			// IN THE ORDER OF THE BLOCKS' NUMBERS: the maps, the animation lists, the automaps, the notes. The order
+			// decides only where blocks go that are new or changed their length - those lie at the file's end in the
+			// order they were written (UWArk.WriteBlock, put_arc's rule).
+			for (int liBlock = 0; liBlock < lOArk.BlockCount; liBlock++)
 			{
 				// THE LEVELS THEMSELVES - tiles and objects, i.e. the state of the world (since
 				// 2026-09-10, see UWLevelWriter). The basis is the block as it last stood in
@@ -388,18 +349,22 @@ namespace UWDataImport.UWData
 				int liMapLevel = lOFile.MapLevelOf(liBlock);
 
 				if (lOLevels != null && liMapLevel >= 0 && liMapLevel < lOLevels.Count
-					&& lOOffsets[liBlock] != 0
-					&& lOOffsets[liBlock] + lOFile.BlockSize <= lyRaw.Length)
+					&& lOArk.StoredLength(liBlock) >= lOFile.BlockSize)
 				{
-					byte[] lyOriginal = new byte[lOFile.BlockSize];
-					Array.Copy(lyRaw, (int)lOOffsets[liBlock], lyOriginal, 0, lOFile.BlockSize);
+					byte[] lyOriginal = lOArk.ReadBlock(liBlock);
 
-					lyBlocks[liBlock] = UWLevelWriter.BuildBlock(lOLevels[liMapLevel], lyOriginal);
+					if (lyOriginal.Length != lOFile.BlockSize)
+						Array.Resize(ref lyOriginal, lOFile.BlockSize);
+
+					byte[] lyMap = UWLevelWriter.BuildBlock(lOLevels[liMapLevel], lyOriginal);
+
 					lOIndices[liMapLevel] = UWLevelWriter.LastIndices;
 
 					// Object 1 of the level, the player character (UWPlayerData.GetLevelPlayerSlot).
 					if (liMapLevel == piPlayerLevel && pyPlayerSlot != null && pyPlayerSlot.Length == UWLevArkLayout.MobileRecordSize)
-						Array.Copy(pyPlayerSlot, 0, lyBlocks[liBlock], UWLevArkLayout.PlayerSlotOffset, pyPlayerSlot.Length);
+						Array.Copy(pyPlayerSlot, 0, lyMap, UWLevArkLayout.PlayerSlotOffset, pyPlayerSlot.Length);
+
+					lOArk.WriteBlock(liBlock, lyMap);
 
 					continue;
 				}
@@ -415,16 +380,25 @@ namespace UWDataImport.UWData
 				{
 					Dictionary<UWObject, int> lOMap = lOIndices[liAnimationLevel];
 
-					lyBlocks[liBlock] = lOLevels[liAnimationLevel].Animations.Serialize(
-						pOObject => lOMap != null && lOMap.TryGetValue(pOObject, out int liIndex) ? liIndex : -1);
+					lOArk.WriteBlock(liBlock, lOLevels[liAnimationLevel].Animations.Serialize(
+						pOObject => lOMap != null && lOMap.TryGetValue(pOObject, out int liIndex) ? liIndex : -1));
+
 					continue;
 				}
 
+				// THE NOTES OF A PAGE. A page without lines has no block (BuildMapNoteBlock); one whose length
+				// changed goes to the file's end.
 				int liNoteLevel = lOFile.MapNoteLevelOf(liBlock);
 
 				if (liNoteLevel >= 0)
 				{
-					lyBlocks[liBlock] = BuildMapNoteBlock(lOWorld.GetMapNotes(liNoteLevel));
+					byte[] lyNotes = BuildMapNoteBlock(lOWorld.GetMapNotes(liNoteLevel));
+
+					if (lyNotes != null)
+						lOArk.WriteBlock(liBlock, lyNotes);
+					else if (lOArk.IsPresent(liBlock))
+						lOArk.RemoveBlock(liBlock);
+
 					continue;
 				}
 
@@ -434,102 +408,17 @@ namespace UWDataImport.UWData
 
 				if (liAutomapLevel >= 0 && lOLevels != null && liAutomapLevel < lOLevels.Count
 					&& lOLevels[liAutomapLevel].AutomapTiles != null)
-				{
-					lyBlocks[liBlock] = (byte[])lOLevels[liAutomapLevel].AutomapTiles.Clone();
-					continue;
-				}
+					lOArk.WriteBlock(liBlock, (byte[])lOLevels[liAutomapLevel].AutomapTiles.Clone());
 
-				uint lyOffset = lOOffsets[liBlock];
-
-				if (lyOffset == 0)
-					continue;
-
-				int liEnd = fGetBlockEnd(lOWorld, lyOffset);
-				int liLength = liEnd - (int)lyOffset;
-
-				if (liLength <= 0)
-					continue;
-
-				lyBlocks[liBlock] = new byte[liLength];
-				Array.Copy(lyRaw, (int)lyOffset, lyBlocks[liBlock], 0, liLength);
+				// Every other block stays as the archive read it.
 			}
 
-			int liHeader = 2 + (liCount * 4);
-			int liTotal = liHeader;
-
-			foreach (byte[] lyBlock in lyBlocks)
-			{
-				if (lyBlock != null)
-					liTotal += lyBlock.Length;
-			}
-
-			byte[] lyOut = new byte[liTotal];
-
-			lyOut[0] = (byte)(liCount & 0xFF);
-			lyOut[1] = (byte)((liCount >> 8) & 0xFF);
-
-			int liAt = liHeader;
-
-			// Write in the ORDER OF THE FILE, not by index - that way a save without
-			// changes stays byte for byte the same file. Blocks that did not exist before
-			// are appended at the end.
-			//
-			// The original orders slightly differently: it also moves a GROWN block to the
-			// end, while we leave it in place and shift the following ones up. Checked against
-			// a save of the original (2026-09-03): same file size, 134 of 135
-			// blocks identical byte for byte - differing only in the game state that the original
-			// had changed itself. Replicating its order exactly is not worth it: the
-			// moved blocks stand there in the order in which they were EDITED,
-			// not according to a rule.
-			List<int> lOOrder = new List<int>();
-
-			for (int liBlock = 0; liBlock < liCount; liBlock++)
-			{
-				if (lyBlocks[liBlock] != null)
-					lOOrder.Add(liBlock);
-			}
-
-			lOOrder.Sort((piLeft, piRight) =>
-			{
-				uint lyLeft = lOOffsets[piLeft];
-				uint lyRight = lOOffsets[piRight];
-
-				if (lyLeft == 0 && lyRight == 0)
-					return piLeft.CompareTo(piRight);
-
-				if (lyLeft == 0)
-					return 1;
-
-				if (lyRight == 0)
-					return -1;
-
-				return lyLeft.CompareTo(lyRight);
-			});
-
-			foreach (int liBlock in lOOrder)
-			{
-				int liEntry = 2 + (liBlock * 4);
-
-				lyOut[liEntry + 0] = (byte)(liAt & 0xFF);
-				lyOut[liEntry + 1] = (byte)((liAt >> 8) & 0xFF);
-				lyOut[liEntry + 2] = (byte)((liAt >> 16) & 0xFF);
-				lyOut[liEntry + 3] = (byte)((liAt >> 24) & 0xFF);
-
-				Array.Copy(lyBlocks[liBlock], 0, lyOut, liAt, lyBlocks[liBlock].Length);
-
-				liAt += lyBlocks[liBlock].Length;
-			}
+			byte[] lyOut = lOArk.ToBytes();
 
 			File.WriteAllBytes(lsPath, lyOut);
 
-			// Our own state has to follow, otherwise a later save computes with the
-			// old starts.
+			// Our own state follows the file.
 			lOWorld.RawLevelData = lyOut;
-
-			lOOffsets.Clear();
-
-			for (int liBlock = 0; liBlock < liCount; liBlock++)
-				lOOffsets.Add(UWBinary.Read32(lyOut, 2 + (liBlock * 4)));
 
 			return true;
 		}

@@ -58,12 +58,20 @@ namespace UWDataImport.UWData
 		/// walk carries the move out, with its fall, heading and map scrap (G3 part H1, 2026-11-13).</summary>
 		void TeleportSecondGame(UWTeleportUw2.Target pOTarget);
 
-		/// <summary>SET_INVIS (G3 part H6, the hack trap 39): the object's invisible bit, and its picture shown or hidden.</summary>
-		void SetObjectHidden(UWObject pOObject, bool pbHidden);
+		/// <summary>SET_INVIS (G3 part H6, the hack trap 39): the picture of the object with this index in the level's
+		/// list shown or hidden. The invisible bit itself is the data's and the rule's (UWWorldObjects.SetHidden writes
+		/// it and calls this). By the index since cleanup plan 2 phase D2 step W13e (2026-12-03).</summary>
+		void SetObjectHidden(int piObject, bool pbHidden);
 
-		/// <summary>A listed object's picture built anew after its kind or a field that shows changed (G3 part H6c: a wall
-		/// picture's owner, a bottle turned coin). False without a picture.</summary>
-		bool RedrawObject(UWObject pOObject);
+		/// <summary>The picture of the object with this index in the level's list built anew after its kind or a field
+		/// that shows changed (G3 part H6c: a wall picture's owner, a bottle turned coin). False without a picture.
+		/// By the index since W13e; the rules call UWWorldObjects.Redraw.</summary>
+		bool RedrawObject(int piObject);
+
+		/// <summary>The same for a thing that has NO place in the level's list - one the player carries that never lay
+		/// in this level (the second game's hack traps turn potions in the pack, take coins from it): its look follows
+		/// its new kind and the pack is drawn again. By reference on purpose (D17: where a number is missing).</summary>
+		bool RedrawCarriedObject(UWObject pOObject);
 
 		/// <summary>
 		/// THE CREATURE SEARCH (cleanup step 3.2, 2026-10-17): clears pOInto, adds every creature of
@@ -164,6 +172,12 @@ namespace UWDataImport.UWData
 		/// included, and unless pbFlier not hanging more than piRange above what it would rest on.</summary>
 		bool CanPlace(int piItemId, int piX8, int piY8, int piZ, bool pbFlier, int piRange);
 
+		/// <summary>can_place for an object that IS in the level: piIndex is its index in the level's list (can_place's
+		/// index argument, curP->index) - the scan passes over it, so it is not in its own way, and takes the mover's
+		/// kind from it (a creature's box is one narrower and passes switches, ObjectCheck's isnpc). The sleep ambush
+		/// asks it for the creature it moves (wander_that_monster, CRITTIME.C:349).</summary>
+		bool CanPlace(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange);
+
 		/// <summary>The magic satellite in flight at the spot (eighths, zpos) with its heading byte and speed, its source
 		/// the mobile index piOwner (1 the player). False when it could not be made.</summary>
 		bool LaunchSatellite(int piX8, int piY8, int piZ, int piHeading, int piSpeedByte, int piOwner);
@@ -172,31 +186,37 @@ namespace UWDataImport.UWData
 
 		// Which creatures an area spell reaches is the rules' walk over the squares' lists
 		// (UWAreaWalk, cleanup step 4.0, 2026-10-18); the world only acts on the creature it is
-		// handed - its level object from a tile list. The physics collection (CollectAreaTargets)
-		// is gone.
+		// handed. The physics collection (CollectAreaTargets) is gone.
+		//
+		// A CREATURE IS HANDED OVER BY ITS INDEX (cleanup plan 2, phase D2 step W13d, 2026-12-03, decision D17): its
+		// place in the level's mobile list, as the original names a creature everywhere (UWWorldCreatures.IndexOf
+		// for a level object from a tile list, UWCreatureRef.Index for a found one); 0 is no creature. Until then the
+		// world took the level object and found the creature through the object's picture.
 
-		/// <summary>Confusion on the creature with this level object: Missed when it has no body to
+		/// <summary>Confusion on the creature with this index: Missed when it has no body to
 		/// take it, Spent when resisted, Shown when it took.</summary>
-		UWTargetSpellRules.Result ConfuseCreature(UWObject pOCreature);
+		UWTargetSpellRules.Result ConfuseCreature(int piCreature);
 
-		/// <summary>A class 7 spell on the creature with this level object (UWTargetSpell).</summary>
-		UWTargetSpellRules.Result CastTargetSpellOnCreature(UWObject pOCreature, int piMinorClass);
+		/// <summary>A class 7 spell on the creature with this index (UWTargetSpell).</summary>
+		UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass);
 
 		/// <summary>change_critter_goal and SET_ATTITUDE by a spell (the second game's target spells): the goal and its
 		/// target, -1 keeps them; the attitude, -1 keeps it. False when there is no living creature.</summary>
-		bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude);
+		bool SetCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude);
 
-		/// <summary>hit_critter_goal on the creature with this level object (UWCreatureActor.HitCritterGoal, both games' one
+		/// <summary>hit_critter_goal on the creature with this index (UWCreatureActor.HitCritterGoal, both games' one
 		/// routine): Missed without a body, Spent when resisted, Shown when the goal took - the caller puts the picture.</summary>
-		UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude);
+		UWTargetSpellRules.Result HitCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude);
 
-		/// <summary>The creature's hit points now (Smite Undead's liche).</summary>
-		int CreatureHitPoints(UWObject pOCreature);
+		/// <summary>The hit points now of the creature with this index (Smite Undead's liche).</summary>
+		int CreatureHitPoints(int piCreature);
 
-		/// <summary>An effect picture on that creature for pfSeconds, as put_effect places it: at its spot, its
-		/// feet plus piEighths eighths of its COMOBJ height (UWAreaSpellRules.CreatureEffectZPos) - 7 for a spell's
-		/// sparkle, 2 for a wound's splash.</summary>
-		void ShowEffectAtCreature(UWObject pOCreature, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths);
+		/// <summary>An effect picture on the object with this index in the level's list - a creature, or a thing a
+		/// trap marks - for pfSeconds, as put_effect places it: at its spot, its feet plus piEighths eighths of its
+		/// COMOBJ height (UWAreaSpellRules.CreatureEffectZPos) - 7 for a spell's sparkle, 2 for a wound's splash.
+		/// By the index since W13e (ShowEffectAtCreature with the level object until then); the rules call
+		/// UWWorldObjects.ShowEffectAt.</summary>
+		void ShowEffectAtObject(int piObject, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths);
 
 		/// <summary>Every thing on the tile takes a roll of its own - the player when he stands there,
 		/// then the tile's list in its order: creatures, doors and chests, the loose objects
@@ -216,21 +236,23 @@ namespace UWDataImport.UWData
 
 		/// <summary>The creature's flood_path with range 0 from its tile and height to pOTo at
 		/// piToHeight (floor levels), both ends included - the sleep ambush's path. pOPath gets the
-		/// tiles; false without a way.</summary>
-		bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath);
+		/// tiles and pOHeights, in step with them, the floor level the search left for each (the creature's
+		/// height there, a bridge's where it crosses one); false without a way.</summary>
+		bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights);
 
-		/// <summary>Sets the creature down on this sub-tile spot (0..7 each) of the tile; false on a
-		/// solid tile or the wrong ground for its kind.</summary>
-		bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY);
+		/// <summary>Sets the creature down on this sub-tile spot (0..7 each) of the tile at the height piZPos, if it
+		/// fits there: can_place with its own index, its kind's flier bit and piRange (how far it may hang above what
+		/// it would rest on). False when it does not fit; nothing is moved then.</summary>
+		bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange);
 
-		/// <summary>teleport_critter's move (uw2 critter/CRITTIME.C:374, G5 part 2): the creature with this level object
+		/// <summary>teleport_critter's move (uw2 critter/CRITTIME.C:374, G5 part 2): the creature with this index
 		/// to the sub-tile spot and zpos the caller worked out (UWConversationRulesUw2.TeleportCritter), its transient
-		/// bits of byte 0x19 cleared. False without a living creature behind the object.</summary>
-		bool TeleportCreature(UWObject pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos);
+		/// bits of byte 0x19 cleared. False without a living creature behind the index.</summary>
+		bool TeleportCreature(int piCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos);
 
 		/// <summary>instant_kill (uw2 WORLDEV.C:1703, G6 part 1: a schedule's event 3): the creature gone at once with its
-		/// corpse and what it carries, no death picture drawn. False without a living creature behind the object.</summary>
-		bool KillCreature(UWObject pOCreature);
+		/// corpse and what it carries, no death picture drawn. False without a living creature behind the index.</summary>
+		bool KillCreature(int piCreature);
 
 		/// <summary>The second game's schedule host on this level (UWScheduleRulesUw2, G6): the plot's deaths ask it for
 		/// the record, the triggers and the creature table (UWSpecialDeathsUw2). Null in the first game and without a
@@ -316,14 +338,19 @@ namespace UWDataImport.UWData
 			mOInner.TeleportSecondGame(pOTarget);
 		}
 
-		public void SetObjectHidden(UWObject pOObject, bool pbHidden)
+		public void SetObjectHidden(int piObject, bool pbHidden)
 		{
-			mOInner.SetObjectHidden(pOObject, pbHidden);
+			mOInner.SetObjectHidden(piObject, pbHidden);
 		}
 
-		public bool RedrawObject(UWObject pOObject)
+		public bool RedrawObject(int piObject)
 		{
-			return mOInner.RedrawObject(pOObject);
+			return mOInner.RedrawObject(piObject);
+		}
+
+		public bool RedrawCarriedObject(UWObject pOObject)
+		{
+			return mOInner.RedrawCarriedObject(pOObject);
 		}
 
 		public int FindCreatures(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCreatureRef> pOInto)
@@ -406,39 +433,44 @@ namespace UWDataImport.UWData
 			return mOInner.CanPlace(piItemId, piX8, piY8, piZ, pbFlier, piRange);
 		}
 
+		public bool CanPlace(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+		{
+			return mOInner.CanPlace(piItemId, piIndex, piX8, piY8, piZ, pbFlier, piRange);
+		}
+
 		public bool LaunchSatellite(int piX8, int piY8, int piZ, int piHeading, int piSpeedByte, int piOwner)
 		{
 			return mOInner.LaunchSatellite(piX8, piY8, piZ, piHeading, piSpeedByte, piOwner);
 		}
 
-		public UWTargetSpellRules.Result ConfuseCreature(UWObject pOCreature)
+		public UWTargetSpellRules.Result ConfuseCreature(int piCreature)
 		{
-			return mOInner.ConfuseCreature(pOCreature);
+			return mOInner.ConfuseCreature(piCreature);
 		}
 
-		public UWTargetSpellRules.Result CastTargetSpellOnCreature(UWObject pOCreature, int piMinorClass)
+		public UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass)
 		{
-			return mOInner.CastTargetSpellOnCreature(pOCreature, piMinorClass);
+			return mOInner.CastTargetSpellOnCreature(piCreature, piMinorClass);
 		}
 
-		public bool SetCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+		public bool SetCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
 		{
-			return mOInner.SetCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
+			return mOInner.SetCreatureGoal(piCreature, piGoal, piGTarg, piAttitude);
 		}
 
-		public UWTargetSpellRules.Result HitCreatureGoal(UWObject pOCreature, int piGoal, int piGTarg, int piAttitude)
+		public UWTargetSpellRules.Result HitCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
 		{
-			return mOInner.HitCreatureGoal(pOCreature, piGoal, piGTarg, piAttitude);
+			return mOInner.HitCreatureGoal(piCreature, piGoal, piGTarg, piAttitude);
 		}
 
-		public int CreatureHitPoints(UWObject pOCreature)
+		public int CreatureHitPoints(int piCreature)
 		{
-			return mOInner.CreatureHitPoints(pOCreature);
+			return mOInner.CreatureHitPoints(piCreature);
 		}
 
-		public void ShowEffectAtCreature(UWObject pOCreature, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
+		public void ShowEffectAtObject(int piObject, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
 		{
-			mOInner.ShowEffectAtCreature(pOCreature, piEffectObjectId, pfSeconds, piEighths);
+			mOInner.ShowEffectAtObject(piObject, piEffectObjectId, pfSeconds, piEighths);
 		}
 
 		public void StrikeTile(UWTilePos pOTile, int piDiceCount, int piDiceRange, int piDamageType, int piAttacker)
@@ -451,24 +483,24 @@ namespace UWDataImport.UWData
 			return mOInner.CreatureTravelRange(pOCreature);
 		}
 
-		public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath)
+		public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
 		{
-			return mOInner.TryGetCreaturePath(pOCreature, pOTo, piToHeight, pOPath);
+			return mOInner.TryGetCreaturePath(pOCreature, pOTo, piToHeight, pOPath, pOHeights);
 		}
 
-		public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY)
+		public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
 		{
-			return mOInner.PlaceCreature(pOCreature, pOTile, piSubX, piSubY);
+			return mOInner.PlaceCreature(pOCreature, pOTile, piSubX, piSubY, piZPos, piRange);
 		}
 
-		public bool TeleportCreature(UWObject pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
+		public bool TeleportCreature(int piCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
 		{
-			return mOInner.TeleportCreature(pOCreature, pOTile, piSubX, piSubY, piZPos);
+			return mOInner.TeleportCreature(piCreature, pOTile, piSubX, piSubY, piZPos);
 		}
 
-		public bool KillCreature(UWObject pOCreature)
+		public bool KillCreature(int piCreature)
 		{
-			return mOInner.KillCreature(pOCreature);
+			return mOInner.KillCreature(piCreature);
 		}
 
 		public IUWScheduleHost Schedules => mOInner.Schedules;
@@ -486,6 +518,73 @@ namespace UWDataImport.UWData
 		public int CollectGarbage(int piRange, int piLimit)
 		{
 			return mOInner.CollectGarbage(piRange, piLimit);
+		}
+	}
+
+	/// <summary>
+	/// WHO A CREATURE IS TO THE WORLD (cleanup plan 2, phase D2 step W13d, 2026-12-03, decision D17): its index in the
+	/// level's mobile list. The rules that walk the squares' lists hold the creature's level object; this is the number
+	/// they hand to IUWWorld's creature members for it.
+	/// </summary>
+	public static class UWWorldCreatures
+	{
+		/// <summary>The creature's index in the world's level (UWLevel.CreatureIndexOf); 0 without a world, a level or a
+		/// place of the object in the mobile list - no creature to any member.</summary>
+		public static int IndexOf(IUWWorld pOWorld, UWObject pOCreature)
+		{
+			UWLevel lOLevel = pOWorld != null ? pOWorld.Level : null;
+
+			return lOLevel != null ? lOLevel.CreatureIndexOf(pOCreature) : 0;
+		}
+	}
+
+	/// <summary>
+	/// WHO AN OBJECT IS TO THE WORLD'S PRESENTATION (cleanup plan 2, phase D2 step W13e, 2026-12-03, decision D17): its
+	/// index in the level's list. The rules hold the level object their walk found; these hand IUWWorld's three
+	/// presentation members the number for it, and do the part that is the data's themselves.
+	/// </summary>
+	public static class UWWorldObjects
+	{
+		/// <summary>The object's index in the world's level (UWLevel.ObjectIndexOf); 0 without a world, a level or a
+		/// place of the object in the list.</summary>
+		public static int IndexOf(IUWWorld pOWorld, UWObject pOObject)
+		{
+			UWLevel lOLevel = pOWorld != null ? pOWorld.Level : null;
+
+			return lOLevel != null ? lOLevel.ObjectIndexOf(pOObject) : 0;
+		}
+
+		/// <summary>The object's look built anew after its kind or a field that shows changed: its picture in the world
+		/// by its index (IUWWorld.RedrawObject); a thing without a place in the list - carried, never of this level -
+		/// by itself (RedrawCarriedObject).</summary>
+		public static bool Redraw(IUWWorld pOWorld, UWObject pOObject)
+		{
+			if (pOWorld == null)
+				return false;
+
+			int liIndex = IndexOf(pOWorld, pOObject);
+
+			return liIndex > 0 ? pOWorld.RedrawObject(liIndex) : pOWorld.RedrawCarriedObject(pOObject);
+		}
+
+		/// <summary>SET_INVIS: the object's invisible bit written, then its picture shown or hidden by its index.</summary>
+		public static void SetHidden(IUWWorld pOWorld, UWObject pOObject, bool pbHidden)
+		{
+			if (pOObject == null)
+				return;
+
+			pOObject.IsHidden = pbHidden;
+
+			if (pOWorld != null)
+				pOWorld.SetObjectHidden(IndexOf(pOWorld, pOObject), pbHidden);
+		}
+
+		/// <summary>An effect picture on the object, by its index (IUWWorld.ShowEffectAtObject).</summary>
+		public static void ShowEffectAt(IUWWorld pOWorld, UWObject pOObject, int piEffectObjectId, float pfSeconds,
+			int piEighths = UWAreaSpellRules.SpellEffectEighths)
+		{
+			if (pOWorld != null && pOObject != null)
+				pOWorld.ShowEffectAtObject(IndexOf(pOWorld, pOObject), piEffectObjectId, pfSeconds, piEighths);
 		}
 	}
 

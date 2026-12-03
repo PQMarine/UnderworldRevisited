@@ -3,9 +3,10 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE PLAYER'S BLOW AT ITS HIT FRAME (cleanup step 5.14, 2026-10-22: out of Interaction, which
-/// keeps the public surface and forwards): the target - the classic scheme's box probe on the
-/// level data (UWPlayerAttack.PickBlowTarget through UWMotionHost.FindBlowTarget), the modern
-/// scheme's ray through the crosshair -, the wall a blow meets, the hit check and damage
+/// keeps the public surface and forwards): the target - the box probe on the level data
+/// (UWPlayerAttack.PickBlowTarget through UWMotionHost.FindBlowTarget) in both schemes, the modern
+/// one with its view's heading and pitch and its kind's middle ninth (phase D2 W10d, 2026-12-02;
+/// until then a ray through the crosshair) -, the wall a blow meets, the hit check and damage
 /// (UWPlayerAttack.ResolveMelee over UWAttackResolution, whose random draws keep the original's
 /// order), the door bash with its spike (UWDamageable.TakesBlowFirst), and the wear of the weapon
 /// and of the armour a critical hit on the player picks. The pictures and the eyes are
@@ -49,9 +50,6 @@ public sealed class UWPlayerMelee
 
     private static IUWCombatVariant fCombat => UWGameSession.Current.Game.Combat;
 
-    /// <summary>Radius of the fallback check for close range, see fFindModernMeleeTarget.</summary>
-    private const float CloseCombatRadius = 12f;
-
     /// <summary>
     /// Evaluates a strike: what is in range, what is used to strike, how much
     /// damage it does.
@@ -65,17 +63,20 @@ public sealed class UWPlayerMelee
     {
         bool lbLog = UnderworldRevisited.UWSettings.Instance != null && UnderworldRevisited.UWSettings.Instance.LogAttacks;
 
-        Collider lOHitCollider;
+        UWPickTarget lOHitBody;
         Vector3 lOHitPoint;
         float lfHitDistance;
 
         mbBlowStruckNothing = false;
 
-        // CLASSIC SCHEME: as in the original a hit area in front of the character, not the
-        // ray to the mouse cursor - see fFindClassicMeleeTarget.
-        bool lbFound = mOHost.MeleeByHitArea
-            ? fFindClassicMeleeTarget(lbLog, out lOHitCollider, out lOHitPoint, out lfHitDistance)
-            : fFindModernMeleeTarget(lbLog, out lOHitCollider, out lOHitPoint, out lfHitDistance);
+        // BOTH SCHEMES: as in the original a hit area in front of the character - see
+        // fFindClassicMeleeTarget. THE MODERN BLOW TAKES THE CLASSIC BLOW'S RULE (phase D2 W10d, a fix
+        // on main 2026-12-02 per user, D10 'Regel des klassischen', as E and the auto key call the rule
+        // path): the same probe, its heading the body's (which turns with the view), its height the
+        // kind's middle ninth (2, 5, 8; UWPlayerAttackState.SetKind) raised or lowered by the view's
+        // pitch. Until then the modern scheme struck what a ray through the crosshair met within the
+        // host's range (48 world units), with a sphere of 12 behind it for a body too close for the ray.
+        bool lbFound = fFindClassicMeleeTarget(lbLog, out lOHitBody, out lOHitPoint, out lfHitDistance);
 
         // A SWING INTO THE AIR still makes the miss sound (effect 0x0A, the same as throwing):
         // the reference plays it at the attacker when the hit check finds no target ("swing
@@ -87,18 +88,17 @@ public sealed class UWPlayerMelee
             return;
         }
 
-        UWEntityInfo lOTarget = lOHitCollider.GetComponentInParent<UWEntityInfo>();
+        UWEntityInfo lOTarget = lOHitBody.GetComponentInParent<UWEntityInfo>();
 
-        // A door's frame or blocker is the door (UWEntityInfo.PartOf) - for the modern scheme's
-        // ray too; the classic search resolves it already.
+        // A door's frame is the door (UWEntityInfo.PartOf); the search resolves it already.
         if (lOTarget != null && lOTarget.PartOf != null)
         {
             lOTarget = lOTarget.PartOf;
 
-            Collider lOWhole = lOTarget.GetComponentInChildren<Collider>();
+            UWPickTarget lOWhole = UWPickTarget.ShapeOf(lOTarget);
 
             if (lOWhole != null)
-                lOHitPoint = lOWhole.bounds.ClosestPoint(lOHitPoint);
+                lOHitPoint = lOWhole.WorldBounds.ClosestPoint(lOHitPoint);
         }
 
         UWDamageable lODamageable = lOTarget == null ? null : lOTarget.GetComponentInParent<UWDamageable>();
@@ -111,7 +111,7 @@ public sealed class UWPlayerMelee
 
         if (lbLog)
             Debug.Log(string.Format("[Attack] hit: {0} at {1:0.0}, object={2}, damageable={3}.",
-                lOHitCollider.name, lfHitDistance,
+                lOHitBody.name, lfHitDistance,
                 lOTarget == null || lOTarget.ObjectData == null ? -1 : lOTarget.ObjectData.ID,
                 lODamageable != null));
 
@@ -133,49 +133,6 @@ public sealed class UWPlayerMelee
         UWObject lOWeapon = fInventory() == null ? null : fInventory().GetEquipped(fInventory().MainHandSlot);
 
         return fCombat.PlayerWeaponKind(lOWeapon != null ? lOWeapon.ID : UWCombat.FistObjectId);
-    }
-
-    /// <summary>Modern scheme: the ray from the camera through the screen centre, as before.
-    /// </summary>
-    private bool fFindModernMeleeTarget(bool pbLog, out Collider pOCollider, out Vector3 pOPoint, out float pfDistance)
-    {
-        pOCollider = null;
-        pOPoint = Vector3.zero;
-        pfDistance = 0f;
-
-        RaycastHit lOHit;
-
-        bool lbHit = Physics.Raycast(mOHost.InteractionRay(), out lOHit, mOHost.AttackRange);
-
-        // If the enemy stands very close, the camera point lies INSIDE its
-        // collider - for a creature that is square in plan and therefore
-        // 68 units deep, so it reaches 34 units forward. A ray that starts inside a
-        // body reports no hit, and the strike went nowhere (per user,
-        // 2026-08-30). So on a miss, check once more with a sphere.
-        if (!lbHit)
-            lbHit = Physics.SphereCast(mOHost.InteractionRay(), CloseCombatRadius, out lOHit, mOHost.AttackRange);
-
-        if (!lbHit)
-        {
-            if (pbLog)
-            {
-                // Check again without a range limit: so the log shows what lies THERE and how
-                // far away it is. That distinguishes "nothing hit" from "just too far".
-                if (Physics.Raycast(mOHost.InteractionRay(), out RaycastHit lOFar, UWWorldPicker.Range))
-                    Debug.Log(string.Format("[Attack] nothing within range {0}. Nearest target: {1} at {2:0.0}.",
-                        mOHost.AttackRange, lOFar.collider.name, lOFar.distance));
-                else
-                    Debug.Log(string.Format("[Attack] nothing hit, not even in the distance."));
-            }
-
-            return false;
-        }
-
-        pOCollider = lOHit.collider;
-        pOPoint = lOHit.point;
-        pfDistance = lOHit.distance;
-
-        return true;
     }
 
     /// <summary>Object 127 is the avatar; its height from COMOBJ.DAT determines the
@@ -222,8 +179,8 @@ public sealed class UWPlayerMelee
     private void fGetMeleeProbe(out Transform pOBody, out Vector3 pOForward, out Vector3 pOCentre,
         out Vector3 pOHalfExtents, out Quaternion pORotation, out int piRadius)
     {
-        CharacterController lOController = mOHost.MeleeController;
-        Transform lOBody = lOController != null ? lOController.transform : mOHost.MeleeFacing;
+        Transform lOOwnBody = mOHost.MeleeBody;
+        Transform lOBody = lOOwnBody != null ? lOOwnBody : mOHost.MeleeFacing;
 
         pOBody = lOBody;
 
@@ -251,9 +208,7 @@ public sealed class UWPlayerMelee
         // 2 for 6 to 8 and 3 for 9 - a bash in the top right corner aims above the head.
         int liSwingHeight = mOState.PendingNinth;
 
-        float lfFeetY = lOController != null
-            ? lOBody.position.y + lOController.center.y - (lOController.height * 0.5f)
-            : lOBody.position.y;
+        float lfFeetY = lOOwnBody != null ? lOBody.position.y - UWPlayerMovement.OriginAboveBottom : lOBody.position.y;
 
         // View pitch in degrees, positive downwards (Unity) - in the original a positive
         // value raises the area, hence the inverted sign.
@@ -338,10 +293,11 @@ public sealed class UWPlayerMelee
     /// steps of an eighth of a tile, (radius + 3) + 1 of them, at the probe's height, and at the
     /// first step inside the wall puts the impact picture 0x1CB and, for the player's blow,
     /// plays effect 7 - before the miss. Where the walk does not reach the wall (a wall touched
-    /// only at the probe's side) there is neither. Ours does the same with the same probe
-    /// (fGetMeleeProbe) and the walk as one level ray at its height (fTryFindWallInReach). Until
-    /// 2026-10-11 ours played the miss alone; the first version that day looked along at eye
-    /// height and missed the low walls (per user: "not at every wall").
+    /// only at the probe's side) there is neither. Until 2026-10-11 ours played the miss alone; the
+    /// first version that day looked along at eye height and missed the low walls (per user: "not at
+    /// every wall"). Since 2026-12-02 (phase D2 W10a, a fix on main per user) the core walks it as the
+    /// original does, the probe's terrain test first (UWPlayerAttack.FindWallCollision); until then a
+    /// level ray at the drawn walls.
     /// </summary>
     private bool fTryWallImpact()
     {
@@ -355,40 +311,32 @@ public sealed class UWPlayerMelee
     }
 
     /// <summary>
-    /// Where the walk of find_wall_coll first enters the wall, or false: a level ray (radius
-    /// + 4) eighths long from the attacker along the facing at the probe's height - the walk's
-    /// steps of an eighth as one ray. The terrain the original tests is the walls (its hit bits
-    /// 0x300), so only a collider without an entity counts whose face stands upright, not the
-    /// floor or the ceiling a low or high blow brushes.
+    /// Where the walk of find_wall_coll first enters the wall, or false - the core's rule
+    /// (UWPlayerAttack.FindWallCollision) on the same probe as the classic target search: its centre,
+    /// bottom and height from fGetMeleeProbe, the attacker's eighth and the 256-step heading. The spark
+    /// stands where the original puts its object: the eighth's spot, z + 8.
     /// </summary>
     private bool fTryFindWallInReach(out Vector3 pOAt)
     {
         pOAt = Vector3.zero;
 
-        fGetMeleeProbe(out Transform lOBody, out Vector3 lOForward, out Vector3 lOCentre, out Vector3 lOUnusedExtents,
-            out Quaternion lOUnusedRotation, out int liRadius);
+        fGetMeleeProbe(out Transform lOBody, out Vector3 lOUnusedForward, out Vector3 lOUnusedCentre,
+            out Vector3 lOUnusedExtents, out Quaternion lOUnusedRotation, out int liRadius);
 
-        Vector3 lOOrigin = new Vector3(lOBody.position.x, lOCentre.y, lOBody.position.z);
-        RaycastHit[] lOHits = Physics.RaycastAll(lOOrigin, lOForward, (liRadius + 4) * UWWorldScale.SubTileStep, ~0,
-            QueryTriggerInteraction.Ignore);
+        UWMotionHost lOWorld = fLoader() != null ? UWMotionHost.Ensure(fLoader()) : null;
 
-        // RaycastAll comes in no order - the nearest first.
-        System.Array.Sort(lOHits, (pOLeft, pORight) => pOLeft.distance.CompareTo(pORight.distance));
+        if (lOWorld == null)
+            return false;
 
-        foreach (RaycastHit lOHit in lOHits)
-        {
-            if (lOHit.collider == null || lOHit.collider.transform.IsChildOf(lOBody))
-                continue;
+        int liProbeBottom = mOHost.MeleeFeetZPos + miMeleeProbeOffsetZ;
 
-            if (lOHit.collider.GetComponentInParent<UWEntityInfo>() != null || Mathf.Abs(lOHit.normal.y) > 0.5f)
-                return false;
+        if (!lOWorld.FindWallImpact(mOMeleeAt.X, mOMeleeAt.Y, liProbeBottom, liRadius, miMeleeProbeHeightZ,
+            mOMeleeFrom.X, mOMeleeFrom.Y, UWPlayerThrow.GetPlayerHeading(lOBody), out int liX8, out int liY8, out int liZ))
+            return false;
 
-            pOAt = lOHit.point - (lOForward * UWWorldScale.SubTileStep * 0.5f);
+        pOAt = new Vector3(UWUnits.EighthsToWorldAxis(liX8), UWUnits.ZPosToWorld(liZ), UWUnits.EighthsToWorldAxis(liY8));
 
-            return true;
-        }
-
-        return false;
+        return true;
     }
 
     /// <summary>
@@ -423,9 +371,9 @@ public sealed class UWPlayerMelee
     /// diagonally behind the wall's edge is hit; ours cast a ray to the hit point and struck the
     /// wall instead, until that day.
     /// </summary>
-    private bool fFindClassicMeleeTarget(bool pbLog, out Collider pOCollider, out Vector3 pOPoint, out float pfDistance)
+    private bool fFindClassicMeleeTarget(bool pbLog, out UWPickTarget pOStruck, out Vector3 pOPoint, out float pfDistance)
     {
-        pOCollider = null;
+        pOStruck = null;
         pOPoint = Vector3.zero;
         pfDistance = 0f;
 
@@ -455,8 +403,7 @@ public sealed class UWPlayerMelee
         else if (lOObject != null && fLoader() != null)
             fLoader().TryGetEntity(lOObject, out lOEntity);
 
-        Collider lOStruck = lOCritter != null ? lOCritter.GetComponentInChildren<Collider>()
-            : lOEntity != null ? lOEntity.GetComponentInChildren<Collider>() : null;
+        UWPickTarget lOStruck = lOCritter != null ? UWPickTarget.ShapeOf(lOCritter) : UWPickTarget.ShapeOf(lOEntity);
 
         if (pbLog)
             Debug.Log(string.Format("[Attack] probe at eighths {0}/{1}, z {2}, radius {3}, height {4}: {5}.",
@@ -468,14 +415,13 @@ public sealed class UWPlayerMelee
         if (lOStruck == null)
             return false;
 
-        // The flash on the body's bounds, nearest the probe's centre (the door leaf is a concave
-        // mesh collider, for which ClosestPoint hands the point back unchanged).
-        Vector3 lOPoint = lOStruck.bounds.ClosestPoint(lOCentre);
+        // The flash on the body's bounds, nearest the probe's centre.
+        Vector3 lOPoint = lOStruck.WorldBounds.ClosestPoint(lOCentre);
         Vector3 lOFlat = lOPoint - lOBody.position;
 
         lOFlat.y = 0f;
 
-        pOCollider = lOStruck;
+        pOStruck = lOStruck;
         pOPoint = lOPoint;
         pfDistance = lOFlat.magnitude;
 

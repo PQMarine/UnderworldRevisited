@@ -142,6 +142,10 @@ namespace UWDataImport.UWData
 		/// count against the level's static slots. Null counts none.</summary>
 		public Func<int> CarriedObjectCount { get; set; }
 
+		/// <summary>What the player carries, the roots only (equipment, backpack, the thing at the pointer) - for the
+		/// question which static slots are held (slots at creation). Null: nothing is carried.</summary>
+		public Func<IEnumerable<UWObject>> CarriedRoots { get; set; }
+
 		/// <summary>The player's tile, the centre the culling keeps its distance from. Null
 		/// stands far off the map, so every tile qualifies.</summary>
 		public Func<UWTilePos> PlayerTile { get; set; }
@@ -224,6 +228,260 @@ namespace UWDataImport.UWData
 		private int fHeldStaticSlots()
 		{
 			return (CarriedObjectCount != null ? CarriedObjectCount() : 0) + mOEffectSlots.Count;
+		}
+
+		// ------------------------------------------------- Numbers
+
+		/// <summary>Who holds what, taken once for a placement: the things lying in the level, the things carried, and
+		/// the carried things by the numbers they hold.</summary>
+		private sealed class Census
+		{
+			public HashSet<UWObject> Lying;
+			public HashSet<UWObject> Carried;
+
+			/// <summary>Who holds a slot as its carried number (UWObject.SlotIndex).</summary>
+			public Dictionary<int, UWObject> CarriedNumbers;
+		}
+
+		private Census fCensus()
+		{
+			Census lOCensus = new Census
+			{
+				Lying = UWObjectLimitRules.LyingObjects(Level),
+				Carried = UWObjectLimitRules.WithContents(CarriedRoots != null ? CarriedRoots() : null),
+				CarriedNumbers = new Dictionary<int, UWObject>()
+			};
+
+			foreach (UWObject lOCarried in lOCensus.Carried)
+			{
+				if (lOCarried.SlotIndex > 0 && !lOCensus.CarriedNumbers.ContainsKey(lOCarried.SlotIndex))
+					lOCensus.CarriedNumbers[lOCarried.SlotIndex] = lOCarried;
+			}
+
+			// A thing handed over without a placement - to a creature, in a conversation - still has its carried number,
+			// and the writer keeps it (UWLevelWriter: Shak's repair).
+			foreach (UWObject lOLying in lOCensus.Lying)
+			{
+				if (lOLying.SlotIndex > 0 && !lOCensus.CarriedNumbers.ContainsKey(lOLying.SlotIndex))
+					lOCensus.CarriedNumbers[lOLying.SlotIndex] = lOLying;
+			}
+
+			return lOCensus;
+		}
+
+		/// <summary>
+		/// Whether something alive holds a static slot: a running effect, a carried thing by its carried number, or the
+		/// object the level's list names there - if that lies in the level or is carried without a number of its own,
+		/// and this is its place in the list (its first; a later one is an old record). pOExcept: the object asking,
+		/// which does not stand in its own way.
+		/// </summary>
+		private bool fHolds(Census pOCensus, int piIndex, UWObject pOExcept)
+		{
+			foreach (KeyValuePair<int, int> lOEffect in mOEffectSlots)
+			{
+				if (lOEffect.Value == piIndex)
+					return true;
+			}
+
+			UWObject lOCarried;
+
+			if (pOCensus.CarriedNumbers.TryGetValue(piIndex, out lOCarried) && lOCarried != pOExcept)
+				return true;
+
+			List<UWObject> lOMaster = Level.Masterlist;
+			UWObject lOThere = piIndex < lOMaster.Count ? lOMaster[piIndex] : null;
+
+			if (lOThere == null || lOThere == pOExcept)
+				return false;
+
+			if (!pOCensus.Lying.Contains(lOThere) && !(pOCensus.Carried.Contains(lOThere) && lOThere.SlotIndex == 0))
+				return false;
+
+			return lOMaster.IndexOf(lOThere) == piIndex;
+		}
+
+		/// <summary>
+		/// THE SLOTS OF WHAT LEFT THE TILES' LISTS (UWLevel.LeftStaticSlots), settled in the order the things left: a
+		/// thing the player carries now KEEPS its number, as the original's does, whose inventory lies in the level's
+		/// own slots - it becomes its carried number (UWObject.SlotIndex); a number nothing holds goes back onto the
+		/// top of the free list, as Obj_Free puts it there the moment the object is destroyed (UnderworldExhumed
+		/// obj/OBJECTS.C). Run before a number is taken and before the level is left; UWLevelWriter settles the file's
+		/// list by itself.
+		/// </summary>
+		public void SettleLeftSlots()
+		{
+			if (Level != null && Level.Masterlist != null && Level.LeftStaticSlots.Count > 0)
+				fSettle(fCensus());
+		}
+
+		private void fSettle(Census pOCensus)
+		{
+			List<UWObject> lOMaster = Level.Masterlist;
+
+			foreach (int liIndex in new List<int>(Level.LeftStaticSlots))
+			{
+				UWObject lOThere = liIndex < lOMaster.Count ? lOMaster[liIndex] : null;
+
+				if (lOThere != null && lOThere.SlotIndex == 0 && pOCensus.Carried.Contains(lOThere)
+					&& lOMaster.IndexOf(lOThere) == liIndex && !pOCensus.CarriedNumbers.ContainsKey(liIndex))
+				{
+					lOThere.SlotIndex = liIndex;
+					pOCensus.CarriedNumbers[liIndex] = lOThere;
+
+					continue;
+				}
+
+				if (!fHolds(pOCensus, liIndex, null))
+					Level.ReturnStaticSlot(liIndex);
+			}
+
+			Level.ClearLeftStaticSlots();
+		}
+
+		/// <summary>
+		/// OBJ_ALLOC(0): the top of the level's static free list, after what left was settled. A number something
+		/// still holds was stale on the list and is passed over. A list run empty although the count found room
+		/// (ReserveSlot) lost slots to things used up where nobody told the level - in the inventory, in a creature's
+		/// belongings: every static slot nothing holds goes back then, the lowest first, and the top is taken. 0 when
+		/// even that gave none (the writer finds the thing a number on saving).
+		/// </summary>
+		private int fTakeStaticSlot(ref Census pOCensus)
+		{
+			if (pOCensus == null)
+				pOCensus = fCensus();
+
+			if (Level.LeftStaticSlots.Count > 0)
+				fSettle(pOCensus);
+
+			for (int liPass = 0; liPass < 2; liPass++)
+			{
+				for (int liIndex = Level.TakeStaticSlot(); liIndex > 0; liIndex = Level.TakeStaticSlot())
+				{
+					if (!fHolds(pOCensus, liIndex, null))
+						return liIndex;
+				}
+
+				if (liPass > 0)
+					break;
+
+				for (int liIndex = UWLevArkLayout.MobileCount; liIndex < UWLevArkLayout.ObjectCount; liIndex++)
+				{
+					if (!fHolds(pOCensus, liIndex, null))
+						Level.ReturnStaticSlot(liIndex);
+				}
+			}
+
+			return 0;
+		}
+
+		/// <summary>
+		/// A THING HAS ITS NUMBER FROM THE MOMENT IT JOINS THE LEVEL (2026-12-03, cleanup plan 2 phase D2 step W13c,
+		/// decision D15), as the original's has, where every object is a record of the level's list from Obj_Alloc on
+		/// (UnderworldExhumed obj/OBJECTS.C, CreateObj in map/MAPADDR.C). Until then only a creature and a spell-laid
+		/// trap took theirs at once; every other new thing was counted while playing and numbered by UWLevelWriter on
+		/// saving, in the order of the tiles. The object, then what is in it:
+		///   - a thing the player carried brings its carried number along (UWCarriedSlots: the inventory lies in the
+		///     level's static slots), and an old place of its own in the list is given up;
+		///   - a thing that has a place in the list keeps it - one picked up here and put down again;
+		///   - a new thing takes the top of the static free list (fTakeStaticSlot).
+		/// The level's list names it there from now on, and the writer keeps the number.
+		/// </summary>
+		private void fGiveNumbers(UWObject pOObject, ref Census pOCensus, int piDepth)
+		{
+			if (pOObject == null || piDepth > UWObjectLimitRules.MaxDepth)
+				return;
+
+			if (!(pOObject is UWNpc))
+				fGiveNumber(pOObject, ref pOCensus);
+
+			if (pOObject.Contents == null)
+				return;
+
+			foreach (UWObject lOInside in pOObject.Contents)
+				fGiveNumbers(lOInside, ref pOCensus, piDepth + 1);
+		}
+
+		private void fGiveNumber(UWObject pOObject, ref Census pOCensus)
+		{
+			List<UWObject> lOMaster = Level.Masterlist;
+			int liHas = lOMaster.IndexOf(pOObject);
+			int liCarried = pOObject.SlotIndex;
+
+			pOObject.SlotIndex = 0;
+
+			if (UWLevArkLayout.IsStaticSlot(liCarried) && liCarried != liHas)
+			{
+				if (pOCensus == null)
+					pOCensus = fCensus();
+
+				if (!fHolds(pOCensus, liCarried, pOObject))
+				{
+					// The place it had before it was carried to another level and back is given up (a mobile one is
+					// its flight's to end, UWMobileWorld.EndFlight).
+					if (UWLevArkLayout.IsStaticSlot(liHas))
+					{
+						lOMaster[liHas] = null;
+						Level.NoteStaticSlotLeft(liHas);
+					}
+
+					while (lOMaster.Count <= liCarried)
+						lOMaster.Add(null);
+
+					lOMaster[liCarried] = pOObject;
+					Level.ClaimStaticSlot(liCarried);
+					pOCensus.CarriedNumbers.Remove(liCarried);
+
+					return;
+				}
+			}
+
+			// A place among the mobile slots is the writer's business, as it was.
+			if (liHas >= 0 && !UWLevArkLayout.IsStaticSlot(liHas))
+				return;
+
+			if (pOCensus == null)
+				pOCensus = fCensus();
+
+			if (liHas >= 0)
+			{
+				if (!fHolds(pOCensus, liHas, pOObject))
+				{
+					Level.ClaimStaticSlot(liHas);
+
+					return;
+				}
+
+				// Its old place went to something else meanwhile: a new one.
+				lOMaster[liHas] = null;
+			}
+
+			int liIndex = fTakeStaticSlot(ref pOCensus);
+
+			if (liIndex <= 0)
+				return;
+
+			while (lOMaster.Count <= liIndex)
+				lOMaster.Add(null);
+
+			lOMaster[liIndex] = pOObject;
+		}
+
+		/// <summary>A thing leaves the tiles' lists: its static slot, and those of what is in it, are noted in the
+		/// order they leave (UWLevel.LeftStaticSlots) - whether it was destroyed or picked up shows when they are
+		/// settled.</summary>
+		private static void fNoteLeft(UWLevel pOLevel, UWObject pOObject, bool pbWithContents, int piDepth)
+		{
+			if (pOLevel == null || pOLevel.Masterlist == null || pOObject == null || piDepth > UWObjectLimitRules.MaxDepth)
+				return;
+
+			if (!(pOObject is UWNpc))
+				pOLevel.NoteStaticSlotLeft(pOLevel.Masterlist.IndexOf(pOObject));
+
+			if (!pbWithContents || pOObject.Contents == null)
+				return;
+
+			foreach (UWObject lOInside in pOObject.Contents)
+				fNoteLeft(pOLevel, lOInside, true, piDepth + 1);
 		}
 
 		// ------------------------------------------------- Effects
@@ -398,6 +656,14 @@ namespace UWDataImport.UWData
 			if (pOObject is UWNpc && Level.Masterlist != null && Level.Masterlist.IndexOf(pOObject) < 0)
 				Level.TryPlaceInFreeMobileSlot(pOObject, out int _);
 
+			// Every other thing takes its number now too, and what is in it (fGiveNumbers).
+			if (Level.Masterlist != null)
+			{
+				Census lOCensus = null;
+
+				fGiveNumbers(pOObject, ref lOCensus, 0);
+			}
+
 			pOObject.TileX = piTileX;
 			pOObject.TileY = piTileY;
 			pOObject.XPos = (ushort)piXPos;
@@ -440,6 +706,7 @@ namespace UWDataImport.UWData
 			lOTile.ObjectsInTile.Remove(pOObject);
 			Level.Animations.Remove(pOObject);
 			ObjectRemoved?.Invoke(pOObject);
+			fNoteLeft(Level, pOObject, true, 0);
 
 			return PlaceResult.Swallowed;
 		}
@@ -450,8 +717,8 @@ namespace UWDataImport.UWData
 		/// reserved as for any placed object (ReserveSlot, culling a full level); the number is the
 		/// top of the level's static free list, and the object takes that place in the Masterlist,
 		/// where UWLevelWriter keeps it and the trap chain finds it (UWObjectMechanics.
-		/// GetLinkedObject). A number whose Masterlist record still lies in a tile list was stale on
-		/// the free list and is passed over. 0 when no number was free.
+		/// GetLinkedObject). The number comes as every placed thing's does (fTakeStaticSlot, since
+		/// 2026-12-03). 0 when no number was free.
 		/// </summary>
 		public int TakeStaticNumber(UWObject pOObject)
 		{
@@ -459,21 +726,18 @@ namespace UWDataImport.UWData
 				return 0;
 
 			List<UWObject> lOMaster = Level.Masterlist;
+			Census lOCensus = null;
+			int liTaken = fTakeStaticSlot(ref lOCensus);
 
-			for (int liIndex = Level.TakeStaticSlot(); liIndex > 0; liIndex = Level.TakeStaticSlot())
-			{
-				if (liIndex < lOMaster.Count && lOMaster[liIndex] != null && Queries.FindTileHolding(lOMaster[liIndex]) != null)
-					continue;
+			if (liTaken <= 0)
+				return 0;
 
-				while (lOMaster.Count <= liIndex)
-					lOMaster.Add(null);
+			while (lOMaster.Count <= liTaken)
+				lOMaster.Add(null);
 
-				lOMaster[liIndex] = pOObject;
+			lOMaster[liTaken] = pOObject;
 
-				return liIndex;
-			}
-
-			return 0;
+			return liTaken;
 		}
 
 		/// <summary>Obj_Free for a number from TakeStaticNumber whose object never joined a list.</summary>
@@ -498,6 +762,14 @@ namespace UWDataImport.UWData
 			pOObject.TileX = piTileX;
 			pOObject.TileY = piTileY;
 
+			// One that TakeStaticNumber did not number (the trigger above the trap) takes its number here.
+			if (Level.Masterlist != null)
+			{
+				Census lOCensus = null;
+
+				fGiveNumbers(pOObject, ref lOCensus, 0);
+			}
+
 			fLink(lOTile, pOObject, Arrival.Created, -1);
 
 			ObjectPlaced?.Invoke(pOObject, piTileX, piTileY);
@@ -509,9 +781,9 @@ namespace UWDataImport.UWData
 		/// Removes an object from the world for good - from the list of the tile its record
 		/// names, from the animation list, and (ObjectRemoved) its picture: a pickup, the
 		/// a_delete object trap, the culling. A creature gone for good gives its slot back
-		/// (UWLevel.ReleaseMobileSlot). Only creatures: an item that leaves the world here may
-		/// live on elsewhere - in the inventory, in an NPC's after a conversation - and the
-		/// original counts carried things against the level's slots anyway.
+		/// (UWLevel.ReleaseMobileSlot). An item that leaves the world here may live on elsewhere -
+		/// in the inventory, in an NPC's after a conversation - so its static slot is only noted
+		/// (fNoteLeft) and goes back once nothing holds it (SettleLeftSlots, since 2026-12-03).
 		///
 		/// pbHeldElsewhere: the picture still held the object although its tile list did not
 		/// (the caller asks the view) - it counts as removed then, as it did when the loader
@@ -537,6 +809,10 @@ namespace UWDataImport.UWData
 
 			if (lbRemoved && pOObject is UWNpc)
 				Level.ReleaseMobileSlot(pOObject);
+
+			// A thing's static slot waits until it shows whether the thing lives on (UWLevel.LeftStaticSlots).
+			if (lbRemoved)
+				fNoteLeft(Level, pOObject, true, 0);
 
 			return lbRemoved;
 		}
@@ -612,7 +888,14 @@ namespace UWDataImport.UWData
 		{
 			UWTile lOTile = pOQueries != null ? pOQueries.FindTileHolding(pOObject) : null;
 
-			return lOTile != null && lOTile.ObjectsInTile.Remove(pOObject);
+			if (lOTile == null || !lOTile.ObjectsInTile.Remove(pOObject))
+				return false;
+
+			// A thing set flying or taken out of its list otherwise: its static slot is noted (fNoteLeft); what is in it
+			// stays with it.
+			fNoteLeft(pOQueries.Level, pOObject, false, 0);
+
+			return true;
 		}
 
 		/// <summary>The data half of Move, for the callers that work on UWTileQueries alone: false

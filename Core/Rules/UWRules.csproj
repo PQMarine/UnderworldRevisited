@@ -46,8 +46,8 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernCharacter.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMagic.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMessages.cs" />
-    <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMotionVariant.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMotor.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMotionVariant.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMotionWorld.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMusicDirector.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWObjectVariant.cs" />
@@ -88,11 +88,13 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWBinary.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWBlackrockGemLook.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWBlow.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWBody.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCarriedSlots.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCarriedSpellRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterGeneration.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterSheet.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterText.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWChunkGeometry.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWClickRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWColor32.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWColourFilter.cs" />
@@ -151,8 +153,10 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDebugSnapshot.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDjinnRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorActor.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorGeometry.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorMotion.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDoorRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWDrawnPlace.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEasyMovement.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEnchantSpellRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEnchantment.cs" />
@@ -196,7 +200,6 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHallucinationState.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeadBobRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeadings.cs" />
-    <Compile Include="..\..\Assets\UWDataImport\UWData\UWBody.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHealth.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHeightMap.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWHelpTabId.cs" />
@@ -226,12 +229,13 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevArkFile.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevArkLayout.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevel.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelActors.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelBlock.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelChangeRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelExit.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelHacksUw2.cs" />
-    <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelActors.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelIds.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelMeshBuilder.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelWriter.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLightLevels.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLightSourceTable.cs" />
@@ -266,6 +270,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModOrder.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModSaveRecord.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWModSource.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWModelShape.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMoongateFlight.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMoongateLook.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWMoonstoneRules.cs" />
@@ -307,6 +312,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPalettes.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPaperdollRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPendingSpellState.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWPicker.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPickupRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPicture.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPictureExtension.cs" />
@@ -388,6 +394,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSkillCheck.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSkillRaise.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSleepRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWSlotMap.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSoundAttenuation.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSoundEffectId.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSoundsDat.cs" />
@@ -454,6 +461,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTickClock.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTile.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTileArea.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWTileGeometrySignatures.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTilePath.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTilePos.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTileQueries.cs" />

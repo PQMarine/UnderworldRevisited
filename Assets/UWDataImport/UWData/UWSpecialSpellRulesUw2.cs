@@ -256,7 +256,7 @@ namespace UWDataImport.UWData
 						bool lbAlready = (liLines & liBit) != 0;
 
 						if (!lbAlready)
-							pIHost.World.ShowEffectAtCreature(pOTarget, UWAreaSpellRules.SpellEffectObjectId,
+							UWWorldObjects.ShowEffectAt(pIHost.World, pOTarget, UWAreaSpellRules.SpellEffectObjectId,
 								UWAreaSpellRules.EffectSeconds, CutSparkleEighths);
 
 						pIHost.World.Remove(pOTarget);

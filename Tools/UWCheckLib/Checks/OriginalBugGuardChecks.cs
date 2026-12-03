@@ -118,6 +118,10 @@ namespace UnderworldRevisited.Tools
             UWRulesDeviations lODeviations = UWRules.Current.Deviations;
             bool lbBefore = lODeviations.TidyLeakedObjects;
 
+            // The level as it is read from those bytes: the leaked slot is not on its free list either (the writer goes
+            // by the level's own list since 2026-12-03, slots at creation).
+            bool lbWasFree = pOLevel.ClaimStaticSlot(liLeak);
+
             try
             {
                 lODeviations.TidyLeakedObjects = true;
@@ -150,6 +154,9 @@ namespace UnderworldRevisited.Tools
             finally
             {
                 lODeviations.TidyLeakedObjects = lbBefore;
+
+                if (lbWasFree)
+                    pOLevel.ReturnStaticSlot(liLeak);
             }
         }
 

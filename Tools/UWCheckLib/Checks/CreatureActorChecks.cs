@@ -181,6 +181,31 @@ namespace UnderworldRevisited.Tools
             UWCritterRecord lORecord = lOOne.Actor.Record;
 
             fExpectInt("setup: the index is the master list's", lOOne.Actor.Index, pOLevel.Masterlist.IndexOf(pONpc));
+
+            // THE INDEX THE WORLD'S CREATURE MEMBERS GO BY (cleanup plan 2 phase D2 step W13d): the level's answer for the
+            // creature's object is the actor's index; no creature is 0; a level made without a file gets a store to
+            // give a creature one.
+            fExpectInt("index: the level's creature index of the object is the actor's", pOLevel.CreatureIndexOf(pONpc), lOOne.Actor.Index);
+            fExpectInt("index: the world's for a level object is the same", UWWorldCreatures.IndexOf(lOWorld.WorldFake, pONpc), lOOne.Actor.Index);
+            fExpectBool("index: nothing, a thing in no list, a static slot's thing and the player's slot are no creature",
+                pOLevel.CreatureIndexOf(null) == 0 && pOLevel.CreatureIndexOf(new UWNpc(pONpc.ID)) == 0
+                && pOLevel.CreatureIndexOf(pOLevel.Masterlist[UWLevArkLayout.MobileCount]) == 0
+                && pOLevel.CreatureIndexOf(pOLevel.Masterlist[UWLevelActors.PlayerIndex]) == 0
+                && UWWorldCreatures.IndexOf(null, pONpc) == 0, true);
+
+            UWLevel lOMadeUp = new UWLevel(0);
+            UWNpc lOPut = new UWNpc(pONpc.ID);
+            bool lbMade = lOMadeUp.MakeObjectStore();
+
+            fExpectBool("index: a level made without a file gets its store once, every slot free",
+                lbMade && !lOMadeUp.MakeObjectStore() && lOMadeUp.Masterlist.Count == UWLevArkLayout.ObjectCount
+                && lOMadeUp.FreeMobileSlots.Count == UWLevArkLayout.MobileCount - UWLevArkLayout.FirstFreeMobileSlot
+                && lOMadeUp.FreeStaticSlots.Count == UWLevArkLayout.ObjectCount - UWLevArkLayout.MobileCount
+                && lOMadeUp.ActiveMobiles.Count == 0, true);
+            fExpectBool("index: a creature put into it takes the top slot and answers to it",
+                lOMadeUp.TryPlaceInFreeMobileSlot(lOPut, out int liPut) && liPut == UWLevArkLayout.MobileCount - 1
+                && lOMadeUp.CreatureIndexOf(lOPut) == liPut, true);
+            fExpectBool("index: a level read from a file keeps its store", pOLevel.MakeObjectStore(), false);
             fExpectBool("setup: no stored path (clear_paths)", lORecord.HasPath, false);
             fExpectBool("setup: it has not moved", lOOne.Actor.HasMoved, false);
             fExpectBool("setup: the body reads the record", lOOne.Health.HasStore && lOOne.Health.CurrentHealth == lORecord.HitPoints, true);
@@ -393,7 +418,7 @@ namespace UnderworldRevisited.Tools
 
                 UWRandom.UseSeed(liSeed);
                 UWAttackOutcome lOExpected = UWAttackResolution.CreatureBlow(pORows[0], true, liSeed % 3, lOOne.Actor.Record.IsStrong,
-                    lOOne.Actor.Index, 160, liSeed % 5, lOOne.Actor.Record.ZPos, liOwnHeight, lOOther.Actor,
+                    lOOne.Actor.Index, 160, liSeed % 5, lOOne.Actor.Record.ZPos, liOwnHeight, 0, lOOther.Actor,
                     lOOther.Actor.Record.ZPos, lOOther.Actor.Record.ZPos + liOtherHeight, out UWAttackerStats lOStats);
                 int liExpectedAfter = UWRandom.Next(1000);
 
@@ -572,6 +597,29 @@ namespace UnderworldRevisited.Tools
                 lIHost.Teleport(liTileX, liTileY) && lORecord.FineX == 4 && lORecord.FineY == 4
                 && lORecord.ZPos == (pOLevel.GetTile(liTileX, liTileY).FloorHeight >> 4) << 3
                 && lOWorld.Log.Contains("relink " + liTileX + "/" + liTileY) && lOOne.View.Log.Contains("body now"), true);
+
+            // The sleep ambush's landing (2026-12-03): can_place with its kind, ITS OWN INDEX, its kind's flier bit and the
+            // range; then the record at exactly the spot and height handed - whatever ground the tile has (a bridge's
+            // square has its floor far below). Until then: the tile's floor, and no land creature onto a water tile.
+            int liOldZ = lORecord.ZPos;
+            UWTilePos lOOwn = new UWTilePos(liTileX, liTileY);
+
+            lOWorld.WorldFake.Log.Clear();
+            lOWorld.WorldFake.CreaturesFit = false;
+            fExpectBool("ambush landing: no room, nothing moves",
+                !lOOne.Actor.PlaceAtSpot(lOOwn, 6, 1, 96, UWSleepRules.AmbushPlaceRange) && lORecord.FineX == 4 && lORecord.FineY == 4
+                && lORecord.ZPos == liOldZ, true);
+            lOWorld.WorldFake.CreaturesFit = true;
+            fExpectBool("ambush landing: where it fits, the record at the spot and the height handed",
+                lOOne.Actor.PlaceAtSpot(lOOwn, 6, 1, 96, UWSleepRules.AmbushPlaceRange) && lORecord.FineX == 6 && lORecord.FineY == 1
+                && lORecord.ZPos == 96 && lORecord.TileX == liTileX && lORecord.TileY == liTileY, true);
+            Check.Str("ambush landing: can_place asked with its kind, its own index, the point, the height and the range",
+                lOWorld.WorldFake.Log.Count > 0 ? lOWorld.WorldFake.Log[lOWorld.WorldFake.Log.Count - 1] : "",
+                "fits " + pONpc.ID + " #" + lOOne.Actor.Index + " at " + ((liTileX << 3) + 6) + "/" + ((liTileY << 3) + 1) + " z 96"
+                + (lOOne.Actor.IsFlying ? " flier" : "") + " range 8");
+            lORecord.FineX = 4;
+            lORecord.FineY = 4;
+            lORecord.ZPos = liOldZ;
 
             // The talk: only when a conversation can start.
             lOWorld.Talks = false;

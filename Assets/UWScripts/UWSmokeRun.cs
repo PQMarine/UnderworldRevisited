@@ -27,6 +27,8 @@ using UWDataImport.UWData;
 /// second game's conversation is opened, answered and closed too (UWConversationScreenUw2.Close). Later the same day:
 /// a stack split through the count prompt (its hold, a scripted answer of one), the save name typed and aborted (nothing
 /// saved), and the nearest free door opened and closed from a tile beside it.
+/// 2026-12-02 (decision D14 of cleanup plan 2): the pick step - rays through single pixels of the nearest creature's
+/// frame, every drawn pixel must give the creature, beside its body's box too, and no empty one (fPick).
 ///
 /// Without a save given, Tools/Smoke/RunSmoke.ps1 takes each game's fixed smoke save (SaveArchive\smoke), so the run
 /// does not change with the test slots.
@@ -280,6 +282,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         yield return fWalk();
         yield return fCast();
+        fPick();
         yield return fFight();
         fActors("actors after the fight");
         yield return fWear();
@@ -297,13 +300,29 @@ public sealed class UWSmokeRun : MonoBehaviour
     }
 
     /// <summary>The core's creature list (UWSessionWorld.Actors) holds the scene's creatures, each once, each view showing
-    /// its actor (cleanup plan 2, phase D step W2; the comparison with the scene's former list passed in both games).</summary>
+    /// its actor (cleanup plan 2, phase D step W2; the comparison with the scene's former list passed in both games) - and
+    /// every creature object of the tiles answers by its index as by its picture (phase D2 step W13d,
+    /// UWWorld.CheckCreaturesByIndex: the world's creature members go by the index).</summary>
     private void fActors(string psStep)
     {
         string lsDiffers = UWCritter.CheckCoreActors();
+        int liByIndex = 0;
+        int liPictures = 0;
+        int liPicturesWithoutSlot = 0;
+        int liBodies = 0;
+        int liBodiesWithoutSlot = 0;
 
         if (lsDiffers == null)
-            fOk(psStep, UWGameSession.Current.World.Actors.Count + " creatures, the core's list holds the scene's");
+            lsDiffers = UWScene.World != null ? UWScene.World.CheckCreaturesByIndex(out liByIndex) : "no world";
+
+        // The pictures and the bodies of what lies in the level are kept under their object's slot (phase D2 step W13e).
+        if (lsDiffers == null)
+            lsDiffers = UWScene.World.CheckSlotTables(out liPictures, out liPicturesWithoutSlot, out liBodies, out liBodiesWithoutSlot);
+
+        if (lsDiffers == null)
+            fOk(psStep, UWGameSession.Current.World.Actors.Count + " creatures, the core's list holds the scene's; "
+                + liByIndex + " in the tiles answer by index as by picture; " + liPictures + " pictures by their object's slot ("
+                + liPicturesWithoutSlot + " without a slot), " + liBodies + " bodies (" + liBodiesWithoutSlot + " without)");
         else
             fFail(psStep, lsDiffers);
     }
@@ -655,6 +674,200 @@ public sealed class UWSmokeRun : MonoBehaviour
             fFail("create", lsWhere + " was taken out again but is still in the actor list");
         else
             fOk("create", lsWhere + " joined the actors and the tile's bodies in the same frame, left them when taken out");
+    }
+
+    /// <summary>How many of the nearest creatures the pick step tries until one's picture reaches beside its body.</summary>
+    private const int PickCandidates = 8;
+
+    /// <summary>The most pixels across and up that the pick step aims at in one frame.</summary>
+    private const int PickSamplesPerAxis = 24;
+
+    /// <summary>
+    /// THE POINTER PICKS A CREATURE BY ITS PICTURE (decision D14 of cleanup plan 2, 2026-12-02; UWWorldPicker.
+    /// fAddCreaturesByPicture): the camera turned level towards one of the nearest living creatures, rays from the eye
+    /// through single pixels of its current frame as drawn. Every opaque pixel must give the creature among the
+    /// measurement's hits - also where the ray passes beside its body's box, which is the rule's point - and no
+    /// transparent pixel may. The pixels are read here from the frame itself, not through the picker. Nothing moves:
+    /// the camera's rotation is put back in the same frame.
+    /// </summary>
+    private void fPick()
+    {
+        Camera lOCamera = Camera.main;
+
+        if (lOCamera == null)
+        {
+            fFail("pick", "no camera");
+            return;
+        }
+
+        List<UWCritter> lONear = new List<UWCritter>();
+
+        foreach (UWCritter lOCritter in UWCritter.Active)
+        {
+            if (lOCritter != null && !lOCritter.IsDead)
+                lONear.Add(lOCritter);
+        }
+
+        if (lONear.Count == 0)
+        {
+            fSkip("pick", "no living creature on this level");
+            return;
+        }
+
+        Vector3 lOEye = lOCamera.transform.position;
+
+        lONear.Sort((lOA, lOB) => Vector3.Distance(lOEye, lOA.BodyPosition).CompareTo(Vector3.Distance(lOEye, lOB.BodyPosition)));
+
+        Quaternion lOBefore = lOCamera.transform.rotation;
+        string lsLast = "none of the nearest " + Mathf.Min(PickCandidates, lONear.Count) + " shows a picture";
+
+        try
+        {
+            for (int liAt = 0; liAt < lONear.Count && liAt < PickCandidates; liAt++)
+            {
+                UWCritterAnimator lOPicture = lONear[liAt].GetComponent<UWCritterAnimator>();
+
+                if (lOPicture == null || !lOPicture.IsShown || lOPicture.Body == null || !lOPicture.Body.Met || lOPicture.Entity == null)
+                    continue;
+
+                Vector3 lOTowards = lOPicture.transform.position - lOEye;
+
+                lOTowards.y = 0f;
+
+                if (lOTowards.sqrMagnitude < 1f)
+                    continue;
+
+                lOCamera.transform.rotation = Quaternion.LookRotation(lOTowards);
+
+                string lsName = lOPicture.Entity.ObjectData != null ? "id 0x" + lOPicture.Entity.ObjectData.ID.ToString("X") : "?";
+
+                if (!fPickPixels(lOCamera, lOPicture, out int liDrawn, out int liDrawnMissed, out int liBeside, out int liEmpty,
+                        out int liEmptyPicked))
+                {
+                    lsLast = lsName + ": its frame could not be read";
+                    continue;
+                }
+
+                if (liDrawnMissed > 0 || liEmptyPicked > 0)
+                {
+                    fFail("pick", lsName + ": " + liDrawnMissed + " of " + liDrawn + " drawn pixels not picked, " + liEmptyPicked + " of "
+                        + liEmpty + " empty pixels picked");
+                    return;
+                }
+
+                lsLast = lsName + ": " + liDrawn + " drawn pixels picked, but none of them beside its body's box";
+
+                if (liBeside > 0)
+                {
+                    if (!fPickShortcutsHold(out string lsShortcuts))
+                    {
+                        fFail("pick", lsShortcuts);
+                        return;
+                    }
+
+                    fOk("pick", lsName + ": " + liDrawn + " drawn pixels all picked, " + liBeside + " of them beside its body's box; "
+                        + liEmpty + " empty pixels, none picked; " + lsShortcuts + "; " + fPickCost());
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            lOCamera.transform.rotation = lOBefore;
+        }
+
+        fFail("pick", lsLast);
+    }
+
+    /// <summary>Rays through a grid of the frame's pixels; false when the frame cannot be read.</summary>
+    private static bool fPickPixels(Camera pOCamera, UWCritterAnimator pOPicture, out int piDrawn, out int piDrawnMissed,
+        out int piBeside, out int piEmpty, out int piEmptyPicked)
+    {
+        piDrawn = 0;
+        piDrawnMissed = 0;
+        piBeside = 0;
+        piEmpty = 0;
+        piEmptyPicked = 0;
+
+        MeshFilter lOFilter = pOPicture.GetComponent<MeshFilter>();
+        MeshRenderer lORenderer = pOPicture.GetComponent<MeshRenderer>();
+        Material lOMaterial = lORenderer != null ? lORenderer.sharedMaterial : null;
+
+        if (lOFilter == null || lOFilter.sharedMesh == null || lOMaterial == null)
+            return false;
+
+        Texture2D lOTexture = lOMaterial.HasProperty(UWShaderIds.MainTex) ? lOMaterial.mainTexture as Texture2D : null;
+
+        if (lOTexture == null && lOMaterial.HasProperty(UWShaderIds.IndexTex))
+            lOTexture = lOMaterial.GetTexture(UWShaderIds.IndexTex) as Texture2D;
+
+        Vector3[] laVertices = lOFilter.sharedMesh.vertices;
+        Vector2[] laUvs = lOFilter.sharedMesh.uv;
+
+        if (lOTexture == null || !lOTexture.isReadable || laVertices.Length < 4 || laUvs.Length < 4)
+            return false;
+
+        // The frame's place in the atlas, in its pixels: 0 bottom left, 1 bottom right, 3 top left (UWCritterAnimator.fBuildMesh).
+        int liLeft = Mathf.RoundToInt(laUvs[0].x * lOTexture.width);
+        int liRight = Mathf.RoundToInt(laUvs[1].x * lOTexture.width);
+        int liBottom = Mathf.RoundToInt(laUvs[0].y * lOTexture.height);
+        int liTop = Mathf.RoundToInt(laUvs[3].y * lOTexture.height);
+
+        if (liRight <= liLeft || liTop <= liBottom)
+            return false;
+
+        float lfCutoff = lOMaterial.HasProperty(UWShaderIds.Cutoff) ? lOMaterial.GetFloat(UWShaderIds.Cutoff) : 0.5f;
+        int liStepX = Mathf.Max(1, (liRight - liLeft) / PickSamplesPerAxis);
+        int liStepY = Mathf.Max(1, (liTop - liBottom) / PickSamplesPerAxis);
+        Vector3 lOEye = pOCamera.transform.position;
+        UWPickTarget lOTarget = pOPicture.GetComponent<UWPickTarget>();
+
+        for (int liY = liBottom; liY < liTop; liY += liStepY)
+        {
+            for (int liX = liLeft; liX < liRight; liX += liStepX)
+            {
+                bool lbDrawn = lOTexture.GetPixel(liX, liY).a >= lfCutoff;
+
+                // The pixel's middle on the quad, and where the shader draws it.
+                float lfAcross = Mathf.Lerp(laVertices[0].x, laVertices[1].x, (liX + 0.5f - liLeft) / (liRight - liLeft));
+                float lfUp = Mathf.Lerp(laVertices[0].y, laVertices[3].y, (liY + 0.5f - liBottom) / (liTop - liBottom));
+
+                if (!UWWorldPicker.TryGetSpritePoint(pOPicture.transform, lfAcross, lfUp, out Vector3 lOWorld))
+                    return false;
+
+                Ray lORay = new Ray(lOEye, lOWorld - lOEye);
+                bool lbPicked = false;
+
+                foreach (UWWorldPicker.Hit lOHit in UWWorldPicker.Measure(lORay).Hits)
+                {
+                    if (lOHit.Entity == pOPicture.Entity)
+                    {
+                        lbPicked = true;
+                        break;
+                    }
+                }
+
+                if (lbDrawn)
+                {
+                    piDrawn++;
+
+                    if (!lbPicked)
+                        piDrawnMissed++;
+                    else if (lOTarget != null && !UWPicker.MeetBody(lOTarget.Body, new UWVector3(lORay.origin.x, lORay.origin.y, lORay.origin.z),
+                        new UWVector3(lORay.direction.x, lORay.direction.y, lORay.direction.z), UWWorldPicker.Range, out UWPickHit _))
+                        piBeside++;
+                }
+                else
+                {
+                    piEmpty++;
+
+                    if (lbPicked)
+                        piEmptyPicked++;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static UWCritter fNearestCreature(Predicate<UWCritter> pfWhich)
@@ -2003,6 +2216,147 @@ public sealed class UWSmokeRun : MonoBehaviour
                 + " (wanted " + miWornQuality + ")");
 
         mOWorn = lOFound ?? mOWorn;
+    }
+
+    /// <summary>
+    /// THE PICKER'S SHORT CUTS CHANGE NO ANSWER, IN THE RUNNING GAME (the first look by a body's ball and the squares
+    /// along the ray, UWPicker.Shortcuts; 2026-12-03): a fan of rays from the eye all round and up and down, each
+    /// measured with the short cuts and without - the same hits to the bit, the same two answers.
+    /// </summary>
+    private static bool fPickShortcutsHold(out string psText)
+    {
+        Camera lOCamera = Camera.main;
+
+        if (lOCamera == null)
+        {
+            psText = "no camera for the short cuts' comparison";
+            return false;
+        }
+
+        Vector3 lOEye = lOCamera.transform.position;
+        int liRays = 0;
+        int liHits = 0;
+
+        // What a body keeps from an earlier frame (its pose, box and ball, set anew only when the object changed) is
+        // what a full reading gives now.
+        UWWorldPicker.Invalidate();
+        UWWorldPicker.Measure(new Ray(lOEye, Vector3.down));
+
+        int liKept = 0;
+        string lsStale = null;
+        string lsShapeless = null;
+
+        foreach (UWPickTarget lOTarget in UWPickTarget.Live)
+        {
+            if (lOTarget == null)
+                continue;
+
+            liKept++;
+
+            if (!lOTarget.IsCurrent() && lsStale == null)
+                lsStale = lOTarget.name;
+
+            if (!lOTarget.HasShape && lsShapeless == null)
+                lsShapeless = lOTarget.name;
+        }
+
+        if (lsStale != null)
+        {
+            psText = "a pick body is not where its object stands: " + lsStale;
+            return false;
+        }
+
+        if (lsShapeless != null)
+        {
+            psText = "a pick body without a shape: " + lsShapeless;
+            return false;
+        }
+
+        // THE ENGINE'S PHYSICS HAS NOTHING TO WORK ON (W10f, 2026-12-03): every shape is a pick body's own. A collider
+        // that comes back would be met by nothing and read by nobody.
+        Collider[] laColliders = FindObjectsByType<Collider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+
+        if (laColliders.Length > 0)
+        {
+            psText = laColliders.Length + " engine colliders in the scene, the first on " + laColliders[0].name;
+            return false;
+        }
+
+        try
+        {
+            for (int liYaw = 0; liYaw < 360; liYaw += 9)
+            {
+                for (int liPitch = -70; liPitch <= 70; liPitch += 14)
+                {
+                    Ray lORay = new Ray(lOEye, Quaternion.Euler(liPitch + 0.37f, liYaw + 0.61f, 0f) * Vector3.forward);
+
+                    UWWorldPicker.Shortcuts = true;
+
+                    UWWorldPicker.Measurement lOShort = UWWorldPicker.Measure(lORay);
+
+                    UWWorldPicker.Shortcuts = false;
+
+                    UWWorldPicker.Measurement lOLong = UWWorldPicker.Measure(lORay);
+                    bool lbSame = lOShort.Hits.Count == lOLong.Hits.Count && lOShort.HasFrontmost == lOLong.HasFrontmost
+                        && lOShort.Frontmost == lOLong.Frontmost && lOShort.Pickable == lOLong.Pickable;
+
+                    for (int liAt = 0; lbSame && liAt < lOShort.Hits.Count; liAt++)
+                    {
+                        UWWorldPicker.Hit lOA = lOShort.Hits[liAt];
+                        UWWorldPicker.Hit lOB = lOLong.Hits[liAt];
+
+                        lbSame = lOA.Body == lOB.Body && lOA.Kind == lOB.Kind && lOA.Distance == lOB.Distance && lOA.Raw.Triangle == lOB.Raw.Triangle
+                            && lOA.Raw.Point == lOB.Raw.Point;
+                    }
+
+                    liRays++;
+                    liHits += lOShort.Hits.Count;
+
+                    if (!lbSame)
+                    {
+                        psText = "the picker's short cuts change an answer: from " + lOEye.ToString("F2") + " along " + lORay.direction.ToString("F4")
+                            + " " + lOShort.Hits.Count + " hits with them, " + lOLong.Hits.Count + " without";
+                        return false;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            UWWorldPicker.Shortcuts = true;
+        }
+
+        psText = liKept + " bodies, each with its shape, stand where their objects stand, no engine collider in the scene; " + liRays + " rays all round (" + liHits
+            + " hits) the same with the picker's short cuts and without";
+
+        return true;
+    }
+
+    /// <summary>
+    /// What the pointer's ray costs, for the report (the core's picker brings every body up to date once a frame and runs
+    /// its own ray over them, since W10e): the crosshair's ray with the state read anew, the quickest of five, and the same
+    /// ray again within the frame.
+    /// </summary>
+    private static string fPickCost()
+    {
+        Ray lORay = UWWorldPicker.CrosshairRay();
+        double ldAnew = double.MaxValue;
+        double ldAgain = double.MaxValue;
+
+        for (int liAt = 0; liAt < 5; liAt++)
+        {
+            System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+
+            UWWorldPicker.Invalidate();
+            UWWorldPicker.Measure(lORay);
+            ldAnew = Math.Min(ldAnew, lOWatch.Elapsed.TotalMilliseconds);
+            lOWatch.Restart();
+            UWWorldPicker.Measure(lORay);
+            ldAgain = Math.Min(ldAgain, lOWatch.Elapsed.TotalMilliseconds);
+        }
+
+        return "a ray over " + UWWorldPicker.Bodies.Count + " bodies takes " + ldAnew.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)
+            + " ms with their state read anew, " + ldAgain.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " ms again within the frame";
     }
 
     /// <summary>To the main menu: the game's session ends, the menu stands with none of the game's world behind it

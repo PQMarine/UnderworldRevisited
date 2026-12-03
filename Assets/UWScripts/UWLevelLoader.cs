@@ -143,6 +143,7 @@ public class UWLevelLoader : MonoBehaviour
                 mOWorldEdit = new UWWorldEdit(TileQueries)
                 {
                     CarriedObjectCount = fCarriedObjectCount,
+                    CarriedRoots = fCarriedRoots,
                     PlayerTile = fPlayerTile,
                     Log = psMessage => Debug.Log(psMessage),
                     PutInWater = fPutInWater
@@ -933,19 +934,34 @@ public class UWLevelLoader : MonoBehaviour
     /// would rest on, piRange is how far it may (plant_seed asks 0 and 0).</summary>
     public bool ObjectFitsAt(int piItemId, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
     {
+        return ObjectFitsAt(piItemId, 0, piX8, piY8, piZ, pbFlier, piRange);
+    }
+
+    /// <summary>can_place with its index argument too (curP->index): 0 for an object that is not in the world yet;
+    /// the index in the level's list of one that is - the scan passes over it, so it is not in its own way, and a
+    /// creature's makes the mover a creature (ObjectCheck's isnpc: the box one narrower, switches passed). The
+    /// sleep ambush asks it for the creature it sets down (wander_that_monster, CRITTIME.C:349).</summary>
+    public bool ObjectFitsAt(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+    {
         if (!fEnsureArrivalCore())
             return false;
 
+        List<UWObject> lOList = CurrentLevel != null ? CurrentLevel.Masterlist : null;
+        bool lbMobile = piIndex > 0 && piIndex < UWLevArkLayout.MobileCount;
+        bool lbCreature = lbMobile && lOList != null && piIndex < lOList.Count && lOList[piIndex] is UWNpc;
+
         mOArrivalCore.Mover = new UWMotionBody
         {
-            Index = 0,
+            Index = piIndex,
             ItemId = piItemId,
             XPos = piX8 & 7,
             YPos = piY8 & 7,
-            ZPos = piZ
+            ZPos = piZ,
+            IsMobile = lbMobile,
+            IsCreature = lbCreature
         };
 
-        return mOArrivalCore.CheckIfItemFitsInTile(piItemId, 0, piX8, piY8, piZ, pbFlier, piRange, out int _, out int _);
+        return mOArrivalCore.CheckIfItemFitsInTile(piItemId, piIndex, piX8, piY8, piZ, pbFlier, piRange, out int _, out int _);
     }
 
     /// <summary>The core for the fit tests over the current world (arrival, scatter).</summary>
@@ -1747,85 +1763,16 @@ public class UWLevelLoader : MonoBehaviour
 
         // What the geometry was built from, for the rebuilds after a floor change (fRebuildChangedGeometry).
         mbGeometryDirty = false;
-        fTakeTileSignatures(null);
+        mOTileSignatures.Take(CurrentLevel, null);
     }
 
     // ------------------------------------------------- The rebuild after a change of the tiles
 
-    /// <summary>What each tile's faces were last built from (fTileSignature), by tile index; null before a build.</summary>
-    private ulong[] mlTileSignatures;
+    /// <summary>What each tile's faces were last built from, and which chunks a change touches (the core's).</summary>
+    private readonly UWTileGeometrySignatures mOTileSignatures = new UWTileGeometrySignatures();
 
     /// <summary>A rebuild is asked for and runs once in LateUpdate (RebuildGeometry).</summary>
     private bool mbGeometryDirty;
-
-    /// <summary>The fields of a tile its faces and its neighbours' depend on (UWLevelMeshBuilder).</summary>
-    private static ulong fTileSignature(UWTile pOTile)
-    {
-        if (pOTile == null)
-            return 0UL;
-
-        ulong luSignature = (ulong)pOTile.TileType;
-
-        luSignature = (luSignature * 31UL) + pOTile.FloorHeight;
-        luSignature = (luSignature * 31UL) + pOTile.CeilingHeight;
-        luSignature = (luSignature * 31UL) + pOTile.Slope;
-        luSignature = (luSignature * 31UL) + pOTile.TextureWall;
-        luSignature = (luSignature * 31UL) + pOTile.TextureFloor;
-        luSignature = (luSignature * 31UL) + pOTile.TextureCeiling;
-        luSignature = (luSignature * 31UL) + (pOTile.HasDoor ? 1UL : 0UL);
-
-        return luSignature;
-    }
-
-    /// <summary>Takes every tile's signature now; with pbChunks marks the chunks a changed tile or its neighbours lie in
-    /// (a tile's walls hang on its neighbours' heights). False when nothing changed.</summary>
-    private bool fTakeTileSignatures(bool[] pbChunks)
-    {
-        UWLevel lOLevel = CurrentLevel;
-
-        if (lOLevel == null || lOLevel.TileData == null)
-        {
-            mlTileSignatures = null;
-
-            return false;
-        }
-
-        bool lbFirst = mlTileSignatures == null || mlTileSignatures.Length != lOLevel.TileData.Length;
-        bool lbChanged = false;
-
-        if (lbFirst)
-            mlTileSignatures = new ulong[lOLevel.TileData.Length];
-
-        for (int liZ = 0; liZ < UWWorldScale.TilesPerAxis; liZ++)
-        {
-            for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
-            {
-                int liAt = new UWTilePos(liX, liZ).Index;
-                ulong luNow = fTileSignature(lOLevel.TileData[liAt]);
-
-                if (!lbFirst && luNow != mlTileSignatures[liAt] && pbChunks != null)
-                {
-                    lbChanged = true;
-
-                    for (int liDz = -1; liDz <= 1; liDz++)
-                    {
-                        for (int liDx = -1; liDx <= 1; liDx++)
-                        {
-                            int liNx = liX + liDx;
-                            int liNz = liZ + liDz;
-
-                            if (liNx >= 0 && liNz >= 0 && liNx < UWWorldScale.TilesPerAxis && liNz < UWWorldScale.TilesPerAxis)
-                                pbChunks[UWLevelMeshBuilder.ChunkIndexOf(liNx, liNz)] = true;
-                        }
-                    }
-                }
-
-                mlTileSignatures[liAt] = luNow;
-            }
-        }
-
-        return lbFirst || lbChanged;
-    }
 
     private void LateUpdate()
     {
@@ -1870,9 +1817,9 @@ public class UWLevelLoader : MonoBehaviour
         Transform lOGeometry = mOLevelRoot.transform.Find("Geometry");
         int liChunksPerAxis = UWWorldScale.TilesPerAxis / UWChunkGeometry.ChunkSizeInTiles;
         bool[] lbChunks = new bool[liChunksPerAxis * liChunksPerAxis];
-        bool lbHadSignatures = mlTileSignatures != null;
+        bool lbHadSignatures = mOTileSignatures.HasAny;
 
-        if (!fTakeTileSignatures(lbChunks))
+        if (!mOTileSignatures.Take(CurrentLevel, lbChunks))
             return;
 
         if (lOGeometry == null || !lbHadSignatures)
@@ -2115,6 +2062,23 @@ public class UWLevelLoader : MonoBehaviour
         return false;
     }
 
+    /// <summary>The picture of the object with this index in the level's list (UWWorldView.TryGetEntityAt; cleanup plan 2,
+    /// phase D2 step W13e).</summary>
+    public bool TryGetEntityAt(int piIndex, out UWEntityInfo pOEntity)
+    {
+        if (mOWorldView != null)
+            return mOWorldView.TryGetEntityAt(piIndex, out pOEntity);
+
+        pOEntity = null;
+        return false;
+    }
+
+    /// <summary>The view of this build - for the smoke run's guard on its registry.</summary>
+    public UWWorldView WorldViewForChecks
+    {
+        get { return mOWorldView; }
+    }
+
     /// <summary>For UWInventory (original: drop/throw an item from the hand) - which
     /// tile lies under a world position (e.g. the player position itself).</summary>
     public UWTilePos WorldPositionToTile(Vector3 pOWorldPosition)
@@ -2303,18 +2267,26 @@ public class UWLevelLoader : MonoBehaviour
     /// at the pointer, with the contents of containers.</summary>
     private static int fCarriedObjectCount()
     {
+        return UWObjectLimitRules.CountObjects(fCarriedRoots());
+    }
+
+    /// <summary>The carried things themselves, what is in them not unfolded: for the question which of the level's
+    /// static slots are held (UWWorldEdit.CarriedRoots, slots at creation).</summary>
+    private static IEnumerable<UWObject> fCarriedRoots()
+    {
         UWInventory lOInventory = UWScene.Inventory;
+        List<UWObject> lORoots = new List<UWObject>();
 
         if (lOInventory == null || lOInventory.Model == null)
-            return 0;
+            return lORoots;
 
         UWInventoryModel lOModel = lOInventory.Model;
-        List<UWObject> lORoots = new List<UWObject>(lOModel.EquipSlots);
 
+        lORoots.AddRange(lOModel.EquipSlots);
         lORoots.AddRange(lOModel.Backpack);
         lORoots.Add(lOModel.CursorItem);
 
-        return UWObjectLimitRules.CountObjects(lORoots);
+        return lORoots;
     }
 
     /// <summary>
@@ -2664,10 +2636,10 @@ public class UWLevelLoader : MonoBehaviour
 
         // A projectile should not intercept anything - it checks its path itself (see
         // UWProjectileFlight), and a body of its own would get in the way.
-        Collider lOCollider = lOSpawned.GetComponent<Collider>();
+        UWPickTarget lOPick = lOSpawned.GetComponent<UWPickTarget>();
 
-        if (lOCollider != null)
-            lOCollider.enabled = false;
+        if (lOPick != null)
+            lOPick.Met = false;
 
         if (mOWorldView != null)
             mOWorldView.ApplyRenderModeFrom(liBefore);
@@ -2786,10 +2758,10 @@ public class UWLevelLoader : MonoBehaviour
                 lOInfo.Description = string.Empty;
             }
 
-            Collider lOCollider = lOSpawned.GetComponent<Collider>();
+            UWPickTarget lOPick = lOSpawned.GetComponent<UWPickTarget>();
 
-            if (lOCollider != null)
-                lOCollider.enabled = false;
+            if (lOPick != null)
+                lOPick.Met = false;
 
             if (pfDepthBias > 0f)
             {
@@ -2851,9 +2823,15 @@ public class UWLevelLoader : MonoBehaviour
     ///
     /// peArrival: PutDown for what the player puts down (ReturnObject's Obj_AddEnd, the tail),
     /// Created for what a spell conjures on the spot (creat_spell's Obj_Add, the head).
+    ///
+    /// pbPutDown: the player's own drop - the wall distance rule (fTrySnapOutOfRock). piRestZPos: the top
+    /// of what the core's can_place stood it on (a bridge's planks, a table; UWPlayerThrow.TryFindDropSpot),
+    /// -1 for the floor of the spot. Until phase D2 W10b (2026-12-02) a ray down onto the drawn bridges
+    /// found that height here.
     /// </summary>
     public bool SpawnDroppedObject(UWObject pOObject, Vector3 pOWorldPosition, bool pbRequireFlatFloor,
-        UWWorldEdit.Arrival peArrival, int? piHeading = null, bool pbCanSinkInLiquid = true, bool pbRestOnBridge = false)
+        UWWorldEdit.Arrival peArrival, int? piHeading = null, bool pbCanSinkInLiquid = true, bool pbPutDown = false,
+        int piRestZPos = -1)
     {
         if (pOObject == null || CurrentLevel == null || mOObjectRoot == null)
             return false;
@@ -2874,43 +2852,12 @@ public class UWLevelLoader : MonoBehaviour
 
         // Put down by the player: the same wall distance rule as a thrown item - see
         // fTrySnapOutOfRock.
-        if (pbRestOnBridge && CurrentLevel != null && CurrentLevel.TileData != null
+        if (pbPutDown && CurrentLevel != null && CurrentLevel.TileData != null
             && !fTrySnapOutOfRock(ref pOWorldPosition, lOTargetTile.X, lOTargetTile.Y, pOObject.ID))
             return false;
 
         return fSpawnObjectAt(pOObject, lOTargetTile.X, lOTargetTile.Y, pOWorldPosition, peArrival,
-            pbRequireFlatFloor, pbCanSinkInLiquid, pbRestOnBridge ? fGetBridgeZPosBelow(pOWorldPosition) : -1);
-    }
-
-    private const int BridgeObjectId = UWObjectMechanics.BridgeObjectId;
-
-    /// <summary>
-    /// The zpos of the highest BRIDGE surface below a point, or -1 if there is none.
-    ///
-    /// A bridge is an object above the tile floor, not part of it, so the floor height alone
-    /// put every dropped or landing item under it (per user, 2026-09-14). Searched with a ray
-    /// down from the point and only bridge bodies count - otherwise an item would come to rest
-    /// on top of another item's pick-up box. Rounded up, so it lies on the planks, not in them.
-    /// </summary>
-    private int fGetBridgeZPosBelow(Vector3 pOFrom)
-    {
-        RaycastHit[] lOHits = Physics.RaycastAll(pOFrom + Vector3.up, Vector3.down,
-            UWWorldScale.CeilingHeight, ~0, QueryTriggerInteraction.Ignore);
-
-        float lfBest = float.MinValue;
-
-        foreach (RaycastHit lOHit in lOHits)
-        {
-            UWEntityInfo lOInfo = lOHit.collider.GetComponentInParent<UWEntityInfo>();
-
-            if (lOInfo == null || lOInfo.ObjectData == null || lOInfo.ObjectData.ID != BridgeObjectId)
-                continue;
-
-            if (lOHit.point.y > lfBest)
-                lfBest = lOHit.point.y;
-        }
-
-        return lfBest > float.MinValue ? Mathf.CeilToInt(lfBest / UWWorldScale.ZPosStep) : -1;
+            pbRequireFlatFloor, pbCanSinkInLiquid, piRestZPos);
     }
 
     /// <summary>
@@ -3122,7 +3069,7 @@ public class UWLevelLoader : MonoBehaviour
         int liZPos = UWUnits.WorldToZPos(fGetFloorHeightAt(lOTile, pOWorldPosition.x, pOWorldPosition.z, liTileX, liTileZ));
 
         // Keep a template's height if it lies above the floor (see
-        // SpawnObjectInTileAtTemplatePosition), or a bridge's (see fGetBridgeZPosBelow).
+        // SpawnObjectInTileAtTemplatePosition), or what can_place stood it on (see SpawnDroppedObject).
         bool lbAboveFloor = piMinimumZPos > liZPos;
 
         if (lbAboveFloor)
@@ -3599,12 +3546,11 @@ public class UWLevelLoader : MonoBehaviour
     }
 
     /// <summary>
-    /// Places the character so that the bottom of its CharacterController stands exactly on the
-    /// floor - the floor from the tile data, interpolated on slopes
-    /// (GetFloorHeightAt), the dimensions from the controller itself.
+    /// Places the character so that its feet stand exactly on the floor - the floor from the tile
+    /// data, interpolated on slopes (GetFloorHeightAt).
     ///
     /// Until 2026-09-11 there was a fixed offset of 34 above the tile floor here. But the
-    /// controller has its centre at the origin, the feet lie half a height below,
+    /// body has its centre at the origin, the feet lie half a height below,
     /// and the character fell a bit after every load and level change (per user). As long as
     /// a lock held gravity, it even hung there in mid-air. The offset is
     /// UWPlayerMovement.FootOffset, the one the motion core's write-back uses (this method had a
@@ -3686,18 +3632,7 @@ public class UWLevelLoader : MonoBehaviour
         if (lOPlayer == null)
             return;
 
-        // The CharacterController must be off while moving, otherwise it pulls the
-        // player back to the old spot in the same frame.
-        CharacterController lOController = lOPlayer.GetComponent<CharacterController>();
-        bool lbWasEnabled = lOController != null && lOController.enabled;
-
-        if (lOController != null)
-            lOController.enabled = false;
-
         lOPlayer.transform.position = pOPosition;
-
-        if (lOController != null)
-            lOController.enabled = lbWasEnabled;
 
         UWPlayerMovement lOMovement = lOPlayer.GetComponent<UWPlayerMovement>();
 
@@ -3831,11 +3766,11 @@ public class UWLevelLoader : MonoBehaviour
             lOInventory.LoadFromPlayerData(UWDataImporter.InitialPlayer);
     }
 
-    /// <summary>Water and lava under the player's feet. Hangs on the body, not
-    /// on the camera - that is where the CharacterController sits.</summary>
+    /// <summary>Water and lava under the player's feet. Hangs on the body (the object
+    /// UWPlayerMovement moves), not on the camera.</summary>
     private void fInitialisePlayerTerrain(Camera pOCamera)
     {
-        CharacterController lOBody = pOCamera.GetComponentInParent<CharacterController>();
+        UWPlayerMovement lOBody = pOCamera.GetComponentInParent<UWPlayerMovement>();
 
         if (lOBody == null)
             return;

@@ -63,8 +63,6 @@ namespace UnderworldRevisited.Tools
             Check.Bool("modern: every look searches", lOModern.TrapSearchNeedsLookMode, false);
             Check.Bool("classic: the aim from the pointer in the view", lOClassic.AimSource == UWAimSource.PointerInView, true);
             Check.Bool("modern: the aim along a ray", lOModern.AimSource == UWAimSource.AimRay, true);
-            Check.Bool("classic: the blow hits the area in front", lOClassic.MeleeByHitArea, true);
-            Check.Bool("modern: the blow follows the ray", lOModern.MeleeByHitArea, false);
             Check.Bool("classic: a cast projectile waits for the click", lOClassic.ProjectileFliesWhenPointerLocked, false);
             Check.Bool("modern: a cast projectile flies when locked", lOModern.ProjectileFliesWhenPointerLocked, true);
             Check.Bool("classic: Escape does not end the Roaming Sight", lOClassic.RoamingSightEndsOnEscape, false);

@@ -7,8 +7,8 @@ namespace UnderworldRevisited.Build
     /// triangle to the tile.
     ///
     /// Previously every face was its own GameObject with its own UWEntityInfo, so a
-    /// raycast returned the tile directly. After merging, the raycast only returns
-    /// a triangle index within the chunk - this table translates it back.
+    /// ray returned the tile directly. After merging, the pick only returns
+    /// a triangle's number within the chunk - this table translates it back.
     /// </summary>
     public sealed class UWLevelChunk : MonoBehaviour
     {
@@ -30,8 +30,8 @@ namespace UnderworldRevisited.Build
         }
 
         /// <summary>
-        /// Returns the tile index for the hit triangle, or -1 if the index does not
-        /// fit. The value comes from RaycastHit.triangleIndex.
+        /// Returns the tile index for the met triangle, or -1 if the index does not
+        /// fit. The value comes from the pick (UWWorldPicker.Surface.Triangle).
         /// </summary>
         public int GetTileIndex(int piTriangleIndex)
         {

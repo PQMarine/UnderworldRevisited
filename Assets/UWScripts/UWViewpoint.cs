@@ -32,36 +32,26 @@ public static class UWViewpoint
         return UWDataImport.UWData.UWUnits.TileToWorldAxis(piTile);
     }
 
-    /// <summary>
-    /// Where an object with this tile, sub-tile position and height lies in the world.
-    ///
-    /// THE ONE PLACE where this formula lives. Until 2026-09-08 it was copied word for word
-    /// in seven places - twice in the spawner, in the debugging code, twice in the level loader
-    /// and twice in the trap system. The risk was not the scale, but
-    /// the copies: whoever changes one of them does not change the others along with it.
-    ///
-    /// WITHOUT the render offset against z-fighting - that belongs to creating a visible
-    /// body, not to the conversion, and for a camera or a projectile start it would
-    /// only be noise.
-    /// </summary>
+    /// <summary>A vector of the core as the engine's (both count x east, y up, z north in world space).</summary>
+    public static Vector3 ToEngine(UWDataImport.UWData.UWVector3 pOVector)
+    {
+        return new Vector3(pOVector.X, pOVector.Y, pOVector.Z);
+    }
+
+    /// <summary>Where an object with this tile, sub-tile position and height lies in the world (the core's
+    /// UWDrawnPlace.Spot) - WITHOUT the draw offset against z-fighting, which belongs to creating a visible body.</summary>
     public static Vector3 SubTileToWorld(int piTileX, int piTileZ, UWDataImport.UWData.UWObject pOObject)
     {
-        return new Vector3(
-            UWDataImport.UWData.UWUnits.SubTileToWorldAxis(piTileX, pOObject.XPos),
-            UWDataImport.UWData.UWUnits.ZPosToWorld(pOObject.ZPos),
-            UWDataImport.UWData.UWUnits.SubTileToWorldAxis(piTileZ, pOObject.YPos));
+        return ToEngine(UWDataImport.UWData.UWDrawnPlace.Spot(piTileX, piTileZ, pOObject));
     }
 
     /// <summary>Like SubTileToWorld, but with its own scale for the
-    /// sub-tile position - wall items need a different one, see UWObjectSpawner.
+    /// sub-tile position - wall items need a different one, see UWDrawnPlace.DecalSubTileScale.
     /// </summary>
     public static Vector3 SubTileToWorld(int piTileX, int piTileZ,
         UWDataImport.UWData.UWObject pOObject, float pfSubScale)
     {
-        return new Vector3(
-            TileToWorldAxis(piTileX) + (pOObject.XPos * pfSubScale),
-            UWDataImport.UWData.UWUnits.ZPosToWorld(pOObject.ZPos),
-            TileToWorldAxis(piTileZ) + (pOObject.YPos * pfSubScale));
+        return ToEngine(UWDataImport.UWData.UWDrawnPlace.Spot(piTileX, piTileZ, pOObject, pfSubScale));
     }
 
     /// <summary>A point in original units as a world position.</summary>

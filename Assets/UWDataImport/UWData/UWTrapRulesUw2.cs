@@ -2237,7 +2237,7 @@ namespace UWDataImport.UWData
 				return false;
 
 			lOMoved.ZPos = liHeight;
-			pIHost.World.RedrawObject(lOMoved);
+			UWWorldObjects.Redraw(pIHost.World, lOMoved);
 			UWTrapLog.Detail = string.Format("-> z {0} for object {1}", liHeight, liIndex);
 
 			return true;
@@ -2388,7 +2388,7 @@ namespace UWDataImport.UWData
 					if (!pbCheck)
 					{
 						lOCoins.Quantity = (ushort)(liCount - liMoney);
-						pIHost.World.RedrawObject(lOCoins);
+						UWWorldObjects.Redraw(pIHost.World, lOCoins);
 					}
 
 					liMoney = 0;
@@ -2590,7 +2590,7 @@ namespace UWDataImport.UWData
 				lOWeapon.Quantity = (ushort)liCount;
 			}
 
-			pIHost.World.RedrawObject(lOWeapon);
+			UWWorldObjects.Redraw(pIHost.World, lOWeapon);
 			UWTrapLog.Detail = string.Format("-> best skill {0} ({1}), magic {2}: 0x{3:X3}{4}", leBest, liCombat, liMagic, liItem,
 				liCount > 0 ? " x" + liCount : string.Empty);
 
@@ -2676,7 +2676,7 @@ namespace UWDataImport.UWData
 			if (lOObject == null)
 				return false;
 
-			pIHost.World.SetObjectHidden(lOObject, (pOTrap.Owner & 1) != 0);
+			UWWorldObjects.SetHidden(pIHost.World, lOObject, (pOTrap.Owner & 1) != 0);
 			UWTrapLog.Detail = string.Format("-> 0x{0:X3} {1}", lOObject.ID, (pOTrap.Owner & 1) != 0 ? "hidden" : "shown");
 
 			return true;
@@ -2702,7 +2702,7 @@ namespace UWDataImport.UWData
 				if (!(lOCreature.Object is UWNpc lONpc) || lONpc.NPCwhoami != liWhoami)
 					continue;
 
-				if (pIHost.World.SetCreatureGoal(lOCreature.Object, pOTrap.Owner, liTarget, -1))
+				if (pIHost.World.SetCreatureGoal(lOCreature.Index, pOTrap.Owner, liTarget, -1))
 					liChanged++;
 
 				if (!lbAll)
@@ -3145,7 +3145,7 @@ namespace UWDataImport.UWData
 				foreach (UWObject lOAt in new List<UWObject>(lOTile.ObjectsInTile))
 				{
 					if (lOAt != null && fDeep(new List<UWObject> { lOAt }, pIHost.World.Level.Masterlist).Exists(o => o.ID == LightSphereId))
-						pIHost.World.ShowEffectAtCreature(lOAt, RechargeEffectId, UWAreaSpellRules.EffectSeconds, 0);
+						UWWorldObjects.ShowEffectAt(pIHost.World, lOAt, RechargeEffectId, UWAreaSpellRules.EffectSeconds, 0);
 				}
 			}
 
@@ -3271,7 +3271,7 @@ namespace UWDataImport.UWData
 							continue;
 
 						lOPicture.Owner = (ushort)liTo;
-						pIHost.World.RedrawObject(lOPicture);
+						UWWorldObjects.Redraw(pIHost.World, lOPicture);
 						liChanged++;
 					}
 				}
@@ -3301,7 +3301,7 @@ namespace UWDataImport.UWData
 						continue;
 
 					lOAt.ID = CoinId;
-					pIHost.World.RedrawObject(lOAt);
+					UWWorldObjects.Redraw(pIHost.World, lOAt);
 					liRedeemed++;
 				}
 			}
@@ -3366,7 +3366,7 @@ namespace UWDataImport.UWData
 					lOPotion.ID = GreenPotionId;
 				}
 
-				pIHost.World.RedrawObject(lOPotion);
+				UWWorldObjects.Redraw(pIHost.World, lOPotion);
 				liRuined++;
 			}
 
@@ -3433,7 +3433,7 @@ namespace UWDataImport.UWData
 					foreach (UWObject lOAt in fDeep(lOTile.ObjectsInTile, lOLevel.Masterlist))
 					{
 						if (fKillPlant(lOAt))
-							pIHost.World.RedrawObject(lOAt);
+							UWWorldObjects.Redraw(pIHost.World, lOAt);
 					}
 
 					if (liStage >= 13)
@@ -3732,7 +3732,7 @@ namespace UWDataImport.UWData
 						if (fQbertGet(pOFile, liAt) == lOPicture.Owner)
 						{
 							lOPicture.Owner = 5;
-							pIHost.World.RedrawObject(lOPicture);
+							UWWorldObjects.Redraw(pIHost.World, lOPicture);
 						}
 					}
 				}
@@ -3825,7 +3825,7 @@ namespace UWDataImport.UWData
 
 							if (lOShown != null)
 							{
-								pIHost.World.SetObjectHidden(lOShown, false);
+								UWWorldObjects.SetHidden(pIHost.World, lOShown, false);
 
 								if (lOLift != null)
 									fSetZ(lOLift, lOShown.ZPos, pIHost);
@@ -3840,11 +3840,11 @@ namespace UWDataImport.UWData
 				{
 					lOMoongate.HasQuantity = true;
 					lOMoongate.Quantity = (ushort)(UWObjectRecordCodec.SpecialLinkBit | miQbertGates[liColour]);
-					pIHost.World.SetObjectHidden(lOMoongate, false);
+					UWWorldObjects.SetHidden(pIHost.World, lOMoongate, false);
 
 					// The moongate's colour is its link (UWObjectSpawner's moongate colour): its model is built anew (per user
 					// 2026-11-16: the pyramid turned green and the gate stayed white).
-					pIHost.World.RedrawObject(lOMoongate);
+					UWWorldObjects.Redraw(pIHost.World, lOMoongate);
 				}
 			}
 
@@ -3856,7 +3856,7 @@ namespace UWDataImport.UWData
 				UWObject lOMoongate = fAtIndex(lOMaster, 0x3CE);
 
 				if (lOMoongate != null)
-					pIHost.World.SetObjectHidden(lOMoongate, true);
+					UWWorldObjects.SetHidden(pIHost.World, lOMoongate, true);
 			}
 
 			pIHost.RebuildGeometry();

@@ -1,7 +1,6 @@
-using UnityEngine;
-using UWDataImport.UWData;
+using System;
 
-namespace UnderworldRevisited.Build
+namespace UWDataImport.UWData
 {
     /// <summary>
     /// Builds the static architecture of a level - floor, ceiling and
@@ -14,6 +13,12 @@ namespace UnderworldRevisited.Build
     /// The geometry rules - slopes, diagonals, wall heights at transitions - were
     /// deliberately taken over verbatim from the old construction code. The only change
     /// is where the triangles are written to.
+    ///
+    /// ENGINE-FREE since cleanup plan 2, phase D2 step W12a (2026-12-02; until then in Assets/UWScripts/Build on the
+    /// engine's vectors): the streams of every level of both games were compared value by value with the old builder's
+    /// in the running game before it went (smoke step 'geometry'), and are pinned since (self-check group
+    /// ChunkGeometry). The engine only makes meshes from them (UWLevelAssembler); which chunks a change of the tiles
+    /// touches is UWTileGeometrySignatures'.
     /// </summary>
     public sealed class UWLevelMeshBuilder
     {
@@ -218,92 +223,92 @@ namespace UnderworldRevisited.Build
         /// </summary>
         private void fAddFloorAndCeiling(int xPos, int zPos)
         {
-            Vector3[] verticesFloor = null;
+            UWVector3[] verticesFloor = null;
             int[] indicesFloor = null;
-            Vector2[] uvsFloor = null;
+            UWVector2[] uvsFloor = null;
 
             switch (CurrentTile.TileType)
             {
                 case UWTile.TileTypeEnum.diagonal_se:
-                    verticesFloor = new Vector3[3];
+                    verticesFloor = new UWVector3[3];
                     verticesFloor[0] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2 };
-                    uvsFloor = new Vector2[] { new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.diagonal_sw:
-                    verticesFloor = new Vector3[3];
+                    verticesFloor = new UWVector3[3];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.diagonal_ne:
-                    verticesFloor = new Vector3[3];
+                    verticesFloor = new UWVector3[3];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1) };
                     break;
                 case UWTile.TileTypeEnum.diagonal_nw:
-                    verticesFloor = new Vector3[3];
+                    verticesFloor = new UWVector3[3];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.slope_n:
-                    verticesFloor = new Vector3[4];
+                    verticesFloor = new UWVector3[4];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     verticesFloor[3] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.slope_e:
-                    verticesFloor = new Vector3[4];
+                    verticesFloor = new UWVector3[4];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[3] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.slope_s:
-                    verticesFloor = new Vector3[4];
+                    verticesFloor = new UWVector3[4];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[3] = fCreateVertex(-1, -1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     indicesFloor = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 case UWTile.TileTypeEnum.slope_w:
-                    verticesFloor = new Vector3[4];
+                    verticesFloor = new UWVector3[4];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     verticesFloor[3] = fCreateVertex(-1, -1, CurrentTile.FloorHeight + CurrentTile.Slope);
                     indicesFloor = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
                 default:
-                    verticesFloor = new Vector3[4];
+                    verticesFloor = new UWVector3[4];
                     verticesFloor[0] = fCreateVertex(-1, 1, CurrentTile.FloorHeight);
                     verticesFloor[1] = fCreateVertex(1, 1, CurrentTile.FloorHeight);
                     verticesFloor[2] = fCreateVertex(1, -1, CurrentTile.FloorHeight);
                     verticesFloor[3] = fCreateVertex(-1, -1, CurrentTile.FloorHeight);
                     indicesFloor = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvsFloor = new Vector2[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                    uvsFloor = new UWVector2[] { new UWVector2(0, 0), new UWVector2(1, 0), new UWVector2(1, 1), new UWVector2(0, 1) };
                     break;
             }
 
-            Vector3 lOOrigin = fGetTileOrigin(xPos, zPos);
+            UWVector3 lOOrigin = fGetTileOrigin(xPos, zPos);
             UWChunkGeometry lOChunk = fGetChunk(xPos, zPos);
 
             if (verticesFloor != null && indicesFloor != null)
@@ -316,9 +321,9 @@ namespace UnderworldRevisited.Build
             if (mbNoCeiling)
                 return;
 
-            Vector3[] verticesCeiling = new Vector3[4];
+            UWVector3[] verticesCeiling = new UWVector3[4];
             int[] indicesCeiling = new int[] { 3, 1, 0, 3, 2, 1 };
-            Vector2[] uvsCeiling = new Vector2[] { new Vector2(1, 0), new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1) };
+            UWVector2[] uvsCeiling = new UWVector2[] { new UWVector2(1, 0), new UWVector2(0, 0), new UWVector2(0, 1), new UWVector2(1, 1) };
             verticesCeiling[0] = fCreateVertex(-1, 1, UWWorldScale.CeilingHeight);
             verticesCeiling[1] = fCreateVertex(1, 1, UWWorldScale.CeilingHeight);
             verticesCeiling[2] = fCreateVertex(1, -1, UWWorldScale.CeilingHeight);
@@ -330,9 +335,9 @@ namespace UnderworldRevisited.Build
 
         private void fAddStraightWall(int xPos, int zPos, int side, float top, float bottom)
         {
-            Vector3[] vertices = null;
+            UWVector3[] vertices = null;
             int[] indices = null;
-            Vector2[] uvs = null;
+            UWVector2[] uvs = null;
 
             if (AdjacentTile.FloorHeight + AdjacentTile.Slope > CurrentTile.FloorHeight || AdjacentTile.TileType == UWTile.TileTypeEnum.solid
                 || (AdjacentTile.TileType == UWTile.TileTypeEnum.diagonal_ne && (side == 0 || side == 1))
@@ -413,21 +418,21 @@ namespace UnderworldRevisited.Build
 
                 // v0/v1 on the floor at corner 0/1, v2 above v1, v3 above v0 - the order and
                 // winding of the former quads per side.
-                Vector3 lOBottom0 = fCreateVertex(liCornerX0, liCornerZ0, lfBottom0);
-                Vector3 lOBottom1 = fCreateVertex(liCornerX1, liCornerZ1, lfBottom1);
-                Vector3 lOTop0 = fCreateVertex(liCornerX0, liCornerZ0, lfTop0);
-                Vector3 lOTop1 = fCreateVertex(liCornerX1, liCornerZ1, lfTop1);
+                UWVector3 lOBottom0 = fCreateVertex(liCornerX0, liCornerZ0, lfBottom0);
+                UWVector3 lOBottom1 = fCreateVertex(liCornerX1, liCornerZ1, lfBottom1);
+                UWVector3 lOTop0 = fCreateVertex(liCornerX0, liCornerZ0, lfTop0);
+                UWVector3 lOTop1 = fCreateVertex(liCornerX1, liCornerZ1, lfTop1);
 
-                vertices = new Vector3[] { lOBottom0, lOBottom1, lOTop1, lOTop0 };
-                uvs = new Vector2[] { new Vector2(lfU0, 0f), new Vector2(lfU1, 0f), new Vector2(lfU1, 0f), new Vector2(lfU0, 0f) };
+                vertices = new UWVector3[] { lOBottom0, lOBottom1, lOTop1, lOTop0 };
+                uvs = new UWVector2[] { new UWVector2(lfU0, 0f), new UWVector2(lfU1, 0f), new UWVector2(lfU1, 0f), new UWVector2(lfU0, 0f) };
 
                 // Higher at one corner only: the other corner collapses onto the point where the
                 // two floors cross, which turns the quad into a triangle.
                 if (lfRise0 <= 0f || lfRise1 <= 0f)
                 {
                     float lfT = lfRise0 / (lfRise0 - lfRise1);
-                    Vector3 lOCross = Vector3.Lerp(lOBottom0, lOBottom1, lfT);
-                    Vector2 lOCrossUv = new Vector2(Mathf.Lerp(lfU0, lfU1, lfT), 0f);
+                    UWVector3 lOCross = UWVector3.Lerp(lOBottom0, lOBottom1, lfT);
+                    UWVector2 lOCrossUv = new UWVector2(fLerp(lfU0, lfU1, lfT), 0f);
 
                     if (lfRise0 <= 0f)
                     {
@@ -452,7 +457,7 @@ namespace UnderworldRevisited.Build
                 float lfHighest = CurrentTile.FloorHeight;
 
                 for (int i = 0; i < vertices.Length; i++)
-                    lfHighest = Mathf.Max(lfHighest, vertices[i].y);
+                    lfHighest = Math.Max(lfHighest, vertices[i].Y);
 
                 // Where two floors meet flush, a wall without height results.
                 // It draws nothing and only costs vertices and triangles.
@@ -494,7 +499,7 @@ namespace UnderworldRevisited.Build
                 // "in the original it looks silly anyway" (2026-09-06).
                 for (int i = 0; i < uvs.Length; i++)
                 {
-                    uvs[i].x = uvs[i].x * vScale;
+                    uvs[i].X = uvs[i].X * vScale;
                     // A STEP (a wall that ends below the ceiling, up to a higher floor) STARTS THE
                     // PICTURE AT ITS OWN TOP EDGE (per user on the original, 2026-09-29: the sides
                     // of the Ring of Humility's pedestal on level 5, 16/59, floor 112 to 144, sat
@@ -504,9 +509,9 @@ namespace UnderworldRevisited.Build
                     // ceiling lies on a whole repeat - which is why the secret wall of 2026-09-06
                     // fitted either way.
                     if (lbFullWall)
-                        uvs[i].y = vertices[i].y / 64f;
+                        uvs[i].Y = vertices[i].Y / 64f;
                     else
-                        uvs[i].y = 1f + ((vertices[i].y - (i == 0 || i == 3 ? lfTop0 : lfTop1)) / 64f);
+                        uvs[i].Y = 1f + ((vertices[i].Y - (i == 0 || i == 3 ? lfTop0 : lfTop1)) / 64f);
                 }
 
                 fGetChunk(xPos, zPos).Append(miCurrentTileIndex, fGetTileOrigin(xPos, zPos), vertices, indices, uvs, CurrentTile.TextureWall,
@@ -519,9 +524,9 @@ namespace UnderworldRevisited.Build
             float top = UWWorldScale.CeilingHeight;
             float bottom = CurrentTile.FloorHeight;
 
-            Vector3[] vertices = null;
+            UWVector3[] vertices = null;
             int[] indices = null;
-            Vector2[] uvs = null;
+            UWVector2[] uvs = null;
             // A diagonal tile always has a solid half, so its diagonal wall must
             // ALWAYS be drawn - regardless of what lies next to it.
             //
@@ -542,7 +547,7 @@ namespace UnderworldRevisited.Build
                 top = UWWorldScale.CeilingHeight;
                 float vScale = 1f;
 
-                vertices = new Vector3[4];
+                vertices = new UWVector3[4];
 
                 if (CurrentTile.TileType == UWTile.TileTypeEnum.diagonal_ne)
                 {
@@ -551,7 +556,7 @@ namespace UnderworldRevisited.Build
                     vertices[2] = fCreateVertex(1, -1, top);
                     vertices[3] = fCreateVertex(-1, 1, top);
                     indices = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvs = new Vector2[] { new Vector2(1, 1), new Vector2(0, 1), new Vector2(0, 0), new Vector2(1, 0) };
+                    uvs = new UWVector2[] { new UWVector2(1, 1), new UWVector2(0, 1), new UWVector2(0, 0), new UWVector2(1, 0) };
                 }
                 else if (CurrentTile.TileType == UWTile.TileTypeEnum.diagonal_nw)
                 {
@@ -560,7 +565,7 @@ namespace UnderworldRevisited.Build
                     vertices[2] = fCreateVertex(-1, -1, top);
                     vertices[3] = fCreateVertex(1, 1, top);
                     indices = new int[] { 0, 3, 2, 2, 1, 0 };
-                    uvs = new Vector2[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 0) };
+                    uvs = new UWVector2[] { new UWVector2(0, 1), new UWVector2(1, 1), new UWVector2(1, 0), new UWVector2(0, 0) };
                 }
                 else if (CurrentTile.TileType == UWTile.TileTypeEnum.diagonal_se)
                 {
@@ -569,7 +574,7 @@ namespace UnderworldRevisited.Build
                     vertices[2] = fCreateVertex(-1, -1, top);
                     vertices[3] = fCreateVertex(1, 1, top);
                     indices = new int[] { 0, 1, 2, 2, 3, 0 };
-                    uvs = new Vector2[] { new Vector2(1, 1), new Vector2(0, 1), new Vector2(0, 0), new Vector2(1, 0) };
+                    uvs = new UWVector2[] { new UWVector2(1, 1), new UWVector2(0, 1), new UWVector2(0, 0), new UWVector2(1, 0) };
                 }
                 else if (CurrentTile.TileType == UWTile.TileTypeEnum.diagonal_sw)
                 {
@@ -578,7 +583,7 @@ namespace UnderworldRevisited.Build
                     vertices[2] = fCreateVertex(1, -1, top);
                     vertices[3] = fCreateVertex(-1, 1, top);
                     indices = new int[] { 2, 1, 0, 0, 3, 2 };
-                    uvs = new Vector2[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 0) };
+                    uvs = new UWVector2[] { new UWVector2(0, 1), new UWVector2(1, 1), new UWVector2(1, 0), new UWVector2(0, 0) };
                 }
 
                 if (vertices == null || indices == null || uvs == null)
@@ -588,8 +593,8 @@ namespace UnderworldRevisited.Build
                 // see there (a diagonal wall always reaches the ceiling, so no step case here).
                 for (int i = 0; i < uvs.Length; i++)
                 {
-                    uvs[i].x = uvs[i].x * vScale;
-                    uvs[i].y = vertices[i].y / 64f;
+                    uvs[i].X = uvs[i].X * vScale;
+                    uvs[i].Y = vertices[i].Y / 64f;
                 }
 
                 fGetChunk(xPos, zPos).Append(miCurrentTileIndex, fGetTileOrigin(xPos, zPos), vertices, indices, uvs, CurrentTile.TextureWall,
@@ -597,9 +602,9 @@ namespace UnderworldRevisited.Build
             }
         }
 
-        private static Vector3 fGetTileOrigin(int xPos, int zPos)
+        private static UWVector3 fGetTileOrigin(int xPos, int zPos)
         {
-            return new Vector3(UWUnits.TileCentreToWorldAxis(xPos), 0f, UWUnits.TileCentreToWorldAxis(zPos));
+            return new UWVector3(UWUnits.TileCentreToWorldAxis(xPos), 0f, UWUnits.TileCentreToWorldAxis(zPos));
         }
 
         /// <summary>Floor height of a tile at one of its corners (x and z -1 or 1): a slope is
@@ -619,9 +624,17 @@ namespace UnderworldRevisited.Build
             }
         }
 
-        private static Vector3 fCreateVertex(int x, int z, float height)
+        /// <summary>From pfA to pfB by pfT, which is held within 0 to 1.</summary>
+        private static float fLerp(float pfA, float pfB, float pfT)
         {
-            return new Vector3(x * UWWorldScale.TileHalfSize, height, z * UWWorldScale.TileHalfSize);
+            pfT = pfT < 0f ? 0f : pfT > 1f ? 1f : pfT;
+
+            return pfA + ((pfB - pfA) * pfT);
+        }
+
+        private static UWVector3 fCreateVertex(int x, int z, float height)
+        {
+            return new UWVector3(x * UWWorldScale.TileHalfSize, height, z * UWWorldScale.TileHalfSize);
         }
     }
 }
