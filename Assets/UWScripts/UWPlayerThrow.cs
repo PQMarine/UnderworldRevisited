@@ -188,7 +188,7 @@ public static class UWPlayerThrow
 
     private static void fAim(int piMissileHeading, int piPitchOffset, Transform pOCamera, out int piHeading, out int piPitch)
     {
-        piPitch = (fGetOriginalCameraPitch(pOCamera) / 0x300) + piPitchOffset;
+        piPitch = (GetOriginalCameraPitch(pOCamera) / 0x300) + piPitchOffset;
 
         // Projectile_Pitch is a five bit field with 16 as level. UW.EXE would wrap a value
         // outside it; our camera looks further up and down than the original's, so a wrap
@@ -338,21 +338,28 @@ public static class UWPlayerThrow
     /// <summary>The player's heading in 256ths of the circle, 0 is north, clockwise - the
     /// object's heading bits times 32 plus its fine heading (seg025_57C), which the original
     /// writes as PlayerFacing &gt;&gt; 8: UWHeadings.DegreesToHeadingByte, the truncation this
-    /// method always did and the compass shares since 2026-10-12 (decision 23).</summary>
+    /// method always did and the compass shares since 2026-10-12 (decision 23); the shift of the 16-bit facing
+    /// since 2026-12-04.</summary>
     public static int GetPlayerHeading(Transform pOCamera)
     {
         return UWHeadings.DegreesToHeadingByte(pOCamera.eulerAngles.y);
     }
 
-    /// <summary>The camera pitch as the original's 16 bit angle, positive is up.</summary>
-    private static int fGetOriginalCameraPitch(Transform pOCamera)
+    /// <summary>
+    /// The camera pitch as the original's 16 bit angle, positive is up. ROUNDED to the unit since 2026-12-04: the
+    /// camera gives an angle back a hair short - three steps down of the classic look, 16.875 degrees, as 16.874998 -
+    /// and the truncation this had made 0xBFF of the original's 0xC00, of which the aim's part (a 0x300th) is 3 and
+    /// not 4. Found by the smoke run's measure of cleanup plan 2, phase E step E2c; the smoke step 'throw aim'
+    /// checks every step of the classic look. The same trap as the yaw's (UWHeadings.DegreesToAngleUnits).
+    /// </summary>
+    public static int GetOriginalCameraPitch(Transform pOCamera)
     {
         float lfPitch = pOCamera.eulerAngles.x;
 
         if (lfPitch > 180f)
             lfPitch -= 360f;
 
-        return -(int)(lfPitch * UWWorldScale.FullCircleUnits / 360f);
+        return -Mathf.RoundToInt(lfPitch * UWWorldScale.FullCircleUnits / 360f);
     }
 
     /// <summary>Where the player's feet are - the zpos of the player object.</summary>

@@ -634,7 +634,10 @@ public static class UWPointer
     {
         bool lbCaptured = msOMotion.IsCaptured;
         CursorLockMode leLock = lbCaptured ? CursorLockMode.Locked : CursorLockMode.None;
-        bool lbVisible = !lbCaptured && (msbShown || fSystemArrow);
+        // HIDDEN UNDER THE LOADING COVER WITHOUT A WORLD (per user, 2026-12-05: a switch to the second game showed the
+        // system arrow over the black until its menu's pointer came): the launch's black, a switch, a creation's end. A
+        // conversation's fade in a world keeps the pointer as it is.
+        bool lbVisible = !lbCaptured && (msbShown || fSystemArrow) && !(UWScreenUi.IsLoadingCoverShown && !UWGameRun.IsWorldRunning);
 
         if (fSystemArrow && !msbArrowWritten)
         {

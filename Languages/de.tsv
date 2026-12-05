@@ -331,6 +331,7 @@ setup.display.desktop	(Desktop)
 setup.controls.tab.keyboard	Tastatur und Maus
 setup.controls.tab.gamepad	Gamepad
 setup.controls.keyboard.hint	Klicke auf einen Eintrag, um ihn zu ändern, und drücke dann die neue Taste oder Maustaste. Escape behält die alte. Die Zeigerbewegung selbst ist fest, und die Leisten der Oberfläche nutzen immer die echten Maustasten. Das Gamepad hat einen eigenen Reiter.
+setup.controls.clear.hint	Ein Rechtsklick auf einen Eintrag lässt ihn leer.
 setup.controls.press_key	Drücke eine Taste oder Maustaste...
 setup.controls.conflict_key	Diese Taste ist auch für "{0}" belegt.
 setup.controls.back_to_default	Zurück zum Standard
@@ -754,6 +755,7 @@ help.controls.modern.moving.walk	Vor- und zurückgehen, seitwärts treten.
 help.controls.modern.moving.walk_slow	Gehalten: langsam gehen statt laufen. Im Fenster Steuerung lässt es sich auf Umschalten stellen.
 help.controls.modern.moving.easy	Schrittbewegung: ein Schritt vor oder zurück, oder eine Drehung um 45 Grad; gehalten wiederholt sie sich. X tritt vor, ohne von einer Kante zu treten.
 help.controls.modern.moving.mouse	Drehen und nach oben und unten sehen (Zeiger gesperrt).
+help.controls.modern.moving.turn_keys	Gleichmäßig nach links und rechts drehen, mit gesperrtem und mit freiem Zeiger. Anfangs ohne Tasten: im Fenster Steuerung belegen.
 help.controls.modern.moving.jump	Springen.
 help.controls.modern.moving.hover	Beim Fliegen oder Schweben: steigen und sinken.
 help.controls.modern.acting.title	Handeln
@@ -774,6 +776,7 @@ help.controls.modern.combat.bow	Bogen, Schleuder
 help.controls.modern.combat.bow_text	Aufladen wie oben; der rote Zielkreis zeigt, wann die Ladung reicht. Der Schuss fliegt zum freien Zeiger, sonst zum Fadenkreuz.
 help.controls.modern.magic.title	Magie
 help.controls.modern.magic.runes	Die Runenleiste. Ihr Griff am linken Rand öffnet sie auch, und ihre Nadel hält sie draußen.
+help.controls.modern.magic.cast	Die Runen in der Mulde wirken, bei offener oder geschlossener Runenleiste - wie ein Klick auf die Mulde. Jeder Druck wirkt einmal.
 help.controls.modern.magic.runes_tab	Reiter Runen
 help.controls.modern.magic.runes_tab_text	Klicke eine Rune, um sie in die Mulde zu legen (die vierte schiebt die erste hinaus), Rechtsklick sieht sie an, der Streifen unter der Mulde leert sie. Klicke auf die Mulde, um zu wirken, oder ziehe sie auf die Aktionsleiste.
 help.controls.modern.magic.spells_tab	Reiter Zauber

@@ -15,9 +15,12 @@ Two schemes, both complete. **Shift+F2** switches between them at any time - or,
 in force is kept for the next start. The help window's **Controls** tab lists the keys of the
 scheme in force, as you have bound them; keys and mouse buttons can be changed under
 *Controls* in the menu bar at the top edge, which also inverts the modern scheme's mouse look
-up and down. In the main menu and the game menu, **F10** shows the menu bar for the keyboard:
+up and down. A right-click on an entry there leaves it empty. In the main menu and the game menu, **F10** shows the menu bar for the keyboard:
 the arrow keys move, Enter or Space chooses, Escape or F10 leaves; on a selected slider, Left and
 Right change it by its step, held to repeat.
+
+The main menu's bottom left corner shows the other game's title picture where the installation
+holds both games: a click, or the gamepad's A with the pointer stepped onto it, switches to that game.
 
 In the running game the pointer is the game's own, in both schemes: the mouse moves it as under
 DOS, and the system pointer is captured and hidden. **Pointer speed** under *Controls* sets how
@@ -44,7 +47,7 @@ As in 1992: the mouse pointer is visible and steers the walking.
 | Q, E | Sink, rise - while hovering or flying |
 | F1 to F6 | Options, talk, get, look, fight, use - the command icons, as in the original |
 | F7 | Turn the panel between inventory and character |
-| F8 | Cast the runes on the shelf |
+| F8 | Cast the runes on the shelf (the modern scheme has G) |
 | F10 | Make camp |
 | Tab | The help window: spells, mantras, own notes and the game's manual (not with Alt, so Alt+Tab to another program leaves it alone) |
 | Ctrl+S, R, M, F, D, Q | Save, restore, music, sound, detail, quit - the options shortcuts of the original |
@@ -68,6 +71,7 @@ screen's edges. The rules are the original's throughout; only the way to them is
 | W, A, S, D | Walk, step sideways |
 | Left Shift | Held: walk slowly instead of running. Under *Controls* it can switch the slow walk on and off instead |
 | Left Alt with W, A, S, D, X | Easy movement: one step or a turn of 45 degrees, repeated while held; X steps without stepping off a ledge |
+| Turn left, Turn right (modern) | No keys at first: given keys under *Controls*, they turn the view at a steady pace, with the pointer locked or free. A and D stay the side steps |
 | Space | Jump; rise while hovering or flying |
 | Left Ctrl | Sink while hovering or flying |
 | E | The usual thing for what you aim at: pick it up, talk, open, use. Held: use it directly |
@@ -77,6 +81,7 @@ screen's edges. The rules are the original's throughout; only the way to them is
 | 1 ... 0 | The action bar: things and spells dragged onto it |
 | B, C | The bags, the character panel |
 | Z (the key left of X) | The rune panel: the rune shelf and every spell, castable from there or from the action bar |
+| G | Cast the runes in the hollow, with the rune panel open or closed, as a click on the hollow. With the pointer locked a missile flies at the crosshair; a spell that needs a target waits for the click, as from the action bar |
 | M | The big map, as the original's (with a map in the pack) |
 | Tab | The help, in the character panel - with the Controls tab |
 | F9, F10 | Track, make camp - also the boots and the bedroll beside the paperdoll's feet |

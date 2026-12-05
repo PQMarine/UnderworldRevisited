@@ -36,7 +36,19 @@ namespace UnderworldRevisited.Tools
             Check.Int("heading: exactly one step is 1", UWHeadings.DegreesToHeadingByte(lfStep), 1);
             Check.Int("heading: a hair short of one step truncates to 0", UWHeadings.DegreesToHeadingByte(lfStep - 0.01f), 0);
             Check.Int("heading: ... where a rounding would say 1", UWUnits.RoundToInt((lfStep - 0.01f) / lfStep), 1);
-            Check.Int("heading: the transform's 44.99998 for 45 degrees is step 31", UWHeadings.DegreesToHeadingByte(44.99998f), 31);
+            // 2026-12-04: the shift is of the 16-bit facing, so an angle the transform gives back a hair short is on its step.
+            // Until then the degrees were truncated: 44.99998 read 31, and in the game south-west 159.
+            Check.Int("heading: the transform's 44.99998 for 45 degrees is step 32, the facing 8192 shifted", UWHeadings.DegreesToHeadingByte(44.99998f), 32);
+
+            for (int liEighth = 0; liEighth < 8; liEighth++)
+            {
+                Check.Int("heading: the eighth " + liEighth + " a hair short is still on its step",
+                    UWHeadings.DegreesToHeadingByte((liEighth * 45f) - 0.00002f), liEighth * 32);
+                Check.Int("heading: the eighth " + liEighth + " a hair past is on its step",
+                    UWHeadings.DegreesToHeadingByte((liEighth * 45f) + 0.00002f), liEighth * 32);
+            }
+
+            Check.Int("heading: half a unit of the facing before a step is not yet on it", UWHeadings.DegreesToHeadingByte(45f - 0.004f), 31);
             Check.Int("heading: the last step before north", UWHeadings.DegreesToHeadingByte(359.99f), 255);
             Check.Int("heading: a full turn is north again", UWHeadings.DegreesToHeadingByte(360f), 0);
             Check.Int("heading: a negative yaw wraps", UWHeadings.DegreesToHeadingByte(-90f), 192);

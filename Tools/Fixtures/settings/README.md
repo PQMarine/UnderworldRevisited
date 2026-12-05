@@ -50,6 +50,8 @@ format stay tied to what Unity writes.
   and the limit 144.
 - `pass-peaceful-2026-12-01.json`: the first game's switch of the aid walk through peaceful people (the Gameplay
   window), added since; every other property at its default. Every older fixture reads it off.
+- `found-install-2026-12-05.json`: the installation the common folders' search found last (issue 49 follow-up), the
+  one text added since, with backslashes; every other property at its default. Every older fixture reads it empty.
 
 Record the expected and written files once with `UW_RECORD=1` in the environment after a
 deliberate change to how a value is read or written (a new field changes every `.written`

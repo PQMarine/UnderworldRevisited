@@ -420,6 +420,9 @@ public sealed class UWKitRows : IUWRows
 
     private bool mbHeld;
 
+    /// <summary>The right button went down this frame (the Controls window's key left empty, Rebind).</summary>
+    private bool mbRightDown;
+
     private float mfWheel;
 
     /// <summary>The pieces that take the pointer count themselves in drawing order.</summary>
@@ -438,6 +441,7 @@ public sealed class UWKitRows : IUWRows
         mbDown = false;
         mbUp = false;
         mbHeld = false;
+        mbRightDown = false;
         mfWheel = 0f;
         mbPointer = UWModernUi.WindowTakesPointer(out Vector2 lOScreen);
 
@@ -449,6 +453,7 @@ public sealed class UWKitRows : IUWRows
         mbDown = UWPointer.LeftPressed;
         mbUp = UWPointer.LeftReleased;
         mbHeld = UWPointer.LeftHeld;
+        mbRightDown = UWPointer.RightPressed;
         mfWheel = UWPointer.Scroll.y;
     }
 
@@ -484,6 +489,16 @@ public sealed class UWKitRows : IUWRows
         pbHolding = miActive == liId && (mbHeld || mbUp);
 
         return liId;
+    }
+
+    /// <summary>A right press on a piece this frame, with nothing holding the left button (the
+    /// Controls window's key left empty). Greyed pieces take nothing.</summary>
+    private bool fRightPressedOn(Rect pORect)
+    {
+        Layer lOLayer = mOLayers[miLayer];
+
+        return mbEnabled && mbRightDown && miActive == 0 && PointerOn && lOLayer.Clip.Contains(mOPointer)
+            && new Rect(pORect.position + lOLayer.ToRoot, pORect.size).Contains(mOPointer);
     }
 
     /// <summary>The pointer is over the piece and nothing else holds the button.</summary>
@@ -1575,9 +1590,6 @@ public sealed class UWKitRows : IUWRows
         return liStep;
     }
 
-    /// <summary>A rebinding row as UWGuiRows.Rebind; the key's button as wide as its text needs
-    /// (cleanup 8b.2, 2026-10-24: "Press a key or button..." in the pseudo-language), growing to the
-    /// left with its right edge kept, the glyph and the label's room moving along.</summary>
     /// <summary>The label's room in a Rebind row.</summary>
     private float fRebindLabelWidth(float pfWidth, string psKey, bool pbPad)
     {
@@ -1591,7 +1603,11 @@ public sealed class UWKitRows : IUWRows
         return fLabelHeight(psLabel, fRebindLabelWidth(pfWidth, psKey, pbPad), 26f) + lfGaps;
     }
 
-    public bool Rebind(Rect pORow, string psLabel, string psKey, Texture2D pOGlyph, bool pbPad)
+    /// <summary>A rebinding row as UWGuiRows.Rebind; the key's button as wide as its text needs
+    /// (cleanup 8b.2, 2026-10-24: "Press a key or button..." in the pseudo-language), growing to the
+    /// left with its right edge kept, the glyph and the label's room moving along. A right press on
+    /// the button sets pbClear (per user, 2026-12-05: a binding can be left empty).</summary>
+    public bool Rebind(Rect pORow, string psLabel, string psKey, Texture2D pOGlyph, bool pbPad, out bool pbClear)
     {
         float lfExtra = FitWidth(psKey, 160f) - 160f;
         float lfLabelWidth = fRebindLabelWidth(pORow.width, psKey, pbPad);
@@ -1602,7 +1618,11 @@ public sealed class UWKitRows : IUWRows
 
             fText(new Rect(pORow.x + 6f, pORow.y, lfLabelWidth, lfLines), psLabel, fLabelLook(psLabel, lfLabelWidth, lfLines));
 
-            return Action(new Rect(pORow.x + pORow.width - 170f - lfExtra, pORow.y, 160f + lfExtra, 26f), psKey);
+            Rect lOKey = new Rect(pORow.x + pORow.width - 170f - lfExtra, pORow.y, 160f + lfExtra, 26f);
+
+            pbClear = fRightPressedOn(lOKey);
+
+            return Action(lOKey, psKey);
         }
 
         float lfPadLines = pORow.height - 6f;
@@ -1612,7 +1632,11 @@ public sealed class UWKitRows : IUWRows
         if (pOGlyph != null)
             Picture(new Rect(pORow.x + pORow.width - 206f - lfExtra, pORow.y, 32f, 32f), pOGlyph);
 
-        return Action(new Rect(pORow.x + pORow.width - 170f - lfExtra, pORow.y + 3f, 160f + lfExtra, 26f), psKey);
+        Rect lOButton = new Rect(pORow.x + pORow.width - 170f - lfExtra, pORow.y + 3f, 160f + lfExtra, 26f);
+
+        pbClear = fRightPressedOn(lOButton);
+
+        return Action(lOButton, psKey);
     }
 
     // ------------------------------------------------- IUWRows: the layout editor's rows (cleanup 8b.4)

@@ -168,7 +168,9 @@ public interface IUWRows
 
     int Stepper(Rect pORow, float pfLabelWidth, float pfButtonWidth, string psLabel, string psValue, bool pbCanDown, bool pbCanUp);
 
-    bool Rebind(Rect pORow, string psLabel, string psKey, Texture2D pOGlyph, bool pbPad);
+    /// <summary>A rebinding row: true when the key's button was clicked; pbClear when it was
+    /// right-clicked (the binding left empty, UWKeyBindings.Clear).</summary>
+    bool Rebind(Rect pORow, string psLabel, string psKey, Texture2D pOGlyph, bool pbPad, out bool pbClear);
 
     /// <summary>The height a Rebind row of pfWidth needs: pfRow, or its label's lines where it does not fit one.</summary>
     float RebindHeight(float pfWidth, string psLabel, string psKey, bool pbPad, float pfRow);

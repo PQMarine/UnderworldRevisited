@@ -75,9 +75,10 @@ public class UWCritterDriver : MonoBehaviour
         }
 
         // THE WORLD'S SCHEDULER after the creatures and the flying objects (cleanup step 3.4,
-        // 2026-10-17): the same frame ticks, before Speed halves them and Freeze Time drops them
-        // and without the easy move's fixed step, as the Time.time it replaces ran on. A held
-        // clock or an open conversation is no running frame: it stands still.
+        // 2026-10-17): the same frame ticks, before Speed halves them and Freeze Time drops them,
+        // capped as the creatures' (UWWorldScheduler.MaxTicksPerAdvance); the easy move's step
+        // reaches it from the player's movement (AddEasyStep). A held clock or an open
+        // conversation is no running frame: it stands still.
         bool lbWorldRuns = !lbTalking && !UWGameClock.IsHeld;
 
         UWGameSession.Current.Schedule.Advance(liTicks, lbWorldRuns);

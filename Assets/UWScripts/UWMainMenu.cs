@@ -225,6 +225,71 @@ public class UWMainMenu : MonoBehaviour
     /// <summary>Its distance from the screen's right and bottom edge, in screen pixels.</summary>
     private const int VersionMargin = 2;
 
+    /// <summary>
+    /// THE OTHER GAME IN THE BOTTOM LEFT CORNER (per user, 2026-12-04 and 2026-12-05: "Es gab schon zwei Anfragen wie man
+    /// von UW1 nach UW2 wechselt"; the bar's Game window, the one way until then, shows only with the mouse at the top):
+    /// "> Ultima Underworld II" over the first game's buttons, "> Ultima Underworld" over the second's, in the version
+    /// line's font and outline, lit under the pointer. A click or the pad's A is UWGameSwitch.Switch, as the Game window's
+    /// choice; the pad steps onto it after the buttons. Shown only when the installation holds the other game
+    /// (UWGameSwitch.Offered) and only with the buttons, not over the save list.
+    ///
+    /// THE OTHER GAME'S TITLE PICTURE (per user, 2026-12-05: "> Ultima Underworld" ran into the second game's red
+    /// "Beta (i)" and read as "Ultima Underworld Beta"; two lines did not suit the arrow; "Kannst du diese Bilder der
+    /// Cutscene extrahieren und auf einen button packen?", then "mit Rahmen ... und eventuell Schlagschatten damit er zum
+    /// Stil der Hauptmenü-Schrift passt"): the other game's animated title (CS011, page 1), its last frame before the
+    /// loop back, 320x200 shrunk to 48x30 of the frame's units, in a one-pixel dark frame that turns gold under the
+    /// pointer. The captions' black shadow beside it was tried and taken off again the same day (per user: "Sieht nicht
+    /// so gut aus wie gedacht"). Read straight
+    /// from the other game's image (UWGogInstall.ReadGameFile), whose extraction may not exist yet; nothing of it is
+    /// shipped. Where it cannot be read, the name as a line of text ("> Ultima Underworld II") stands in its place.
+    /// </summary>
+    private Image mOSwitchFrame;
+
+    /// <summary>The title picture inside mOSwitchFrame.</summary>
+    private RawImage mOSwitchPicture;
+
+    /// <summary>The name as text, where the picture cannot be read.</summary>
+    private Text mOSwitch;
+
+    /// <summary>What is shown now: mOSwitchFrame or mOSwitch (the pad stepper's and the hit test's rectangle).</summary>
+    private Graphic mOSwitchShown;
+
+    private IUWGameProfile mOSwitchTo;
+
+    /// <summary>The picture's size in the frame's units (the original's pixels): 320x200 over 6.67.</summary>
+    private const float SwitchPictureWidth = 48f;
+
+    private const float SwitchPictureHeight = 30f;
+
+    /// <summary>The frame around it, in the frame's units.</summary>
+    private const float SwitchFrameWidth = 1f;
+
+    /// <summary>The frame's lower left corner from the screen's, in the frame's units.</summary>
+    private const float SwitchLeft = 2f;
+
+    private const float SwitchBottom = 2f;
+
+    private static readonly Color SwitchFrameColour = new Color32(0x14, 0x14, 0x14, 0xFF);
+
+    /// <summary>The text's size in the frame's units, a step above the version's so it is seen.</summary>
+    private const int SwitchFontSize = 8;
+
+    private static readonly Color SwitchColour = new Color(0.92f, 0.92f, 0.92f);
+
+    /// <summary>Lit under the pointer, in the newer release line's gold.</summary>
+    private static readonly Color SwitchLitColour = new Color32(0xE8, 0xC2, 0x5A, 0xFF);
+
+    /// <summary>The titles' pictures by game, read once per run (null: tried, not readable). Kept over the scene's
+    /// restart at a switch.</summary>
+    private static readonly Dictionary<IUWGameProfile, Texture2D> msTitlePictures = new Dictionary<IUWGameProfile, Texture2D>();
+
+    /// <summary>The animated title, CS011 (octal), as UWSplashSequence plays it; page 1 is its picture.</summary>
+    private const int TitleCutscene = 9;
+
+    /// <summary>What the corner shows now - "title picture of Ultima Underworld II", or the text "> Ultima Underworld II"
+    /// where the picture cannot be read - or null while hidden; for the smoke run.</summary>
+    public static string SwitchLine { get; private set; }
+
     /// <summary>Its size in screen pixels: the modern font, readable over UW2's busy foot where the
     /// small pixel font was not (per user, 2026-11-04).</summary>
     private const int VersionFontSize = 7;
@@ -414,6 +479,9 @@ public class UWMainMenu : MonoBehaviour
                 if (fUpdateVersionLine())
                     return;
 
+                if (fUpdateSwitchLine())
+                    return;
+
                 if (IsUw2Menu && fUpdateAlphaInfo())
                     return;
 
@@ -506,6 +574,12 @@ public class UWMainMenu : MonoBehaviour
         // menu. Now the menu stands.
         UWScreenUi.HideLoadingCover();
 
+        float lfSwitch = UWGameSwitch.TakeSwitchTime();
+
+        if (lfSwitch >= 0f)
+            Debug.Log("[Game] Switched to " + UnderworldRevisited.UWSettings.Game.Title + ": the main menu stands " + Mathf.RoundToInt(lfSwitch * 1000f)
+                + " ms after the switch was asked for.");
+
         // The menu plays "Introduction" (the reference: main.cs, LoadXMI(IntroTheme)); the second game's menu its theme
         // 1, followed by 10 while the menu waits (MAINMENU.C:147, :297; UW2 plan phase 5 part A) - the game's director.
         UWAudioService.Music.MainMenuShown();
@@ -564,6 +638,168 @@ public class UWMainMenu : MonoBehaviour
             return false;
 
         UWUpdateChecker.OpenReleasePage();
+
+        return true;
+    }
+
+    /// <summary>A text of the switch line: the version line's font and outline, at the bottom left of its parent.</summary>
+    private static Text fSwitchText(Transform pOParent, string psName, TextAnchor peAnchor)
+    {
+        Text lOText = UWUiKit.CreateText(pOParent, psName, new Vector2(0f, 0f), new Vector2(0f, 0f), peAnchor,
+            SwitchColour, null, new UWUiKit.TextStyle { KeepsItsFont = true, Effect = UWUiKit.TextEffectEnum.None });
+
+        lOText.fontSize = SwitchFontSize;
+
+        Outline lOOutline = lOText.gameObject.AddComponent<Outline>();
+
+        lOOutline.effectColor = UWModernPalette.Outline;
+        lOOutline.effectDistance = new Vector2(VersionOutline, -VersionOutline);
+
+        return lOText;
+    }
+
+    /// <summary>The switch line shown (with the buttons, when the installation holds the other game) or hidden.</summary>
+    private void fShowSwitch(bool pbShow)
+    {
+        if (mOSwitch == null)
+            return;
+
+        mOSwitchTo = null;
+
+        if (pbShow)
+        {
+            foreach (IUWGameProfile lOGame in UWGameSwitch.Offered())
+            {
+                if (lOGame != UnderworldRevisited.UWSettings.Game)
+                {
+                    mOSwitchTo = lOGame;
+                    break;
+                }
+            }
+        }
+
+        if (mOSwitchTo == null)
+        {
+            mOSwitch.gameObject.SetActive(false);
+            mOSwitchFrame.gameObject.SetActive(false);
+            mOSwitchShown = null;
+            SwitchLine = null;
+            return;
+        }
+
+        // The name before the subtitle: "Ultima Underworld II", not "... : Labyrinth of Worlds".
+        string lsTitle = mOSwitchTo.Title;
+        int liColon = lsTitle.IndexOf(':');
+        string lsName = liColon > 0 ? lsTitle.Substring(0, liColon) : lsTitle;
+        Texture2D lOPicture = fTitlePicture(mOSwitchTo);
+
+        if (lOPicture != null)
+        {
+            SwitchLine = "title picture of " + lsName;
+            mOSwitchPicture.texture = lOPicture;
+            mOSwitchPicture.enabled = true;
+            mOSwitchShown = mOSwitchFrame;
+            mOSwitch.gameObject.SetActive(false);
+            mOSwitchFrame.gameObject.SetActive(true);
+        }
+        else
+        {
+            float lfFactor = UWClassicScreen.HorizontalPixelFactor;
+
+            SwitchLine = "> " + lsName;
+            mOSwitch.text = SwitchLine;
+            mOSwitch.rectTransform.localScale = new Vector3(lfFactor > 0f ? 1f / lfFactor : 1f, 1f, 1f);
+            mOSwitch.rectTransform.sizeDelta = new Vector2(mOSwitch.preferredWidth, mOSwitch.preferredHeight);
+            mOSwitchShown = mOSwitch;
+            mOSwitchFrame.gameObject.SetActive(false);
+            mOSwitch.gameObject.SetActive(true);
+        }
+
+        fLightSwitch(false);
+    }
+
+    /// <summary>The frame, or the text, lit under the pointer.</summary>
+    private void fLightSwitch(bool pbLit)
+    {
+        if (mOSwitchShown == mOSwitchFrame)
+            mOSwitchFrame.color = pbLit ? SwitchLitColour : SwitchFrameColour;
+        else
+            mOSwitch.color = pbLit ? SwitchLitColour : SwitchColour;
+    }
+
+    /// <summary>The game's title picture (CS011 page 1, its last frame before the loop back, by its own palette), read
+    /// straight from its image once per run; null where it cannot be read.</summary>
+    private static Texture2D fTitlePicture(IUWGameProfile pOGame)
+    {
+        Texture2D lOPicture;
+
+        if (msTitlePictures.TryGetValue(pOGame, out lOPicture))
+            return lOPicture;
+
+        UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
+        string lsImage = lOSettings != null ? lOSettings.FindGogImage(pOGame) : null;
+        string lsFile = UWCutscene.FileName(TitleCutscene, 1);
+        byte[] lyFile = lsImage != null ? UWDataImport.Install.UWGogInstall.ReadGameFile(lsImage, pOGame, "CUTS", lsFile) : null;
+        UWCutscene lOTitle = lyFile != null ? new UWCutscene(lyFile) : null;
+        byte[] lyPixels = lOTitle != null && lOTitle.FrameCount > 0
+            ? lOTitle.GetFrame(lOTitle.FrameCount - (lOTitle.HasLastDelta && lOTitle.FrameCount > 1 ? 2 : 1))
+            : null;
+
+        lOPicture = null;
+
+        if (lyPixels != null && lyPixels.Length == lOTitle.Width * lOTitle.Height)
+        {
+            int liWidth = lOTitle.Width, liHeight = lOTitle.Height;
+            byte[] lyPalette = lOTitle.PaletteRgb;
+            Color32[] lOColours = new Color32[liWidth * liHeight];
+
+            // The file's rows run top down, the texture's bottom up.
+            for (int liY = 0; liY < liHeight; liY++)
+            {
+                for (int liX = 0; liX < liWidth; liX++)
+                {
+                    int liIndex = lyPixels[(liY * liWidth) + liX] * 3;
+
+                    lOColours[((liHeight - 1 - liY) * liWidth) + liX] = new Color32(lyPalette[liIndex], lyPalette[liIndex + 1],
+                        lyPalette[liIndex + 2], 0xFF);
+                }
+            }
+
+            // Mip maps and a smooth filter: shrunk to a sixth or so, single pixels would flicker in and out.
+            lOPicture = new Texture2D(liWidth, liHeight, TextureFormat.RGBA32, true);
+            lOPicture.name = "Title picture " + pOGame.Title;
+            lOPicture.filterMode = FilterMode.Trilinear;
+            lOPicture.wrapMode = TextureWrapMode.Clamp;
+            lOPicture.SetPixels32(lOColours);
+            lOPicture.Apply(true, true);
+            lOPicture.hideFlags = HideFlags.DontUnloadUnusedAsset;
+        }
+
+        Debug.Log("[Game] Main menu: the title picture of " + pOGame.Title + (lOPicture != null
+            ? " read from " + lsFile + " in its image."
+            : " not readable (" + (lsImage == null ? "no image" : lyFile == null ? lsFile + " not in the image" : "no frame") + "), its name stands instead."));
+
+        msTitlePictures[pOGame] = lOPicture;
+
+        return lOPicture;
+    }
+
+    /// <summary>The switch line while the buttons show: lit under the pointer, a click switches the game (true: the
+    /// click is taken; the scene starts again).</summary>
+    private bool fUpdateSwitchLine()
+    {
+        if (mOSwitchShown == null || mOSwitchTo == null || !mOSwitchShown.gameObject.activeInHierarchy)
+            return false;
+
+        bool lbOver = UWPointer.HasMouse
+            && RectTransformUtility.RectangleContainsScreenPoint(mOSwitchShown.rectTransform, UWPointer.Position, null);
+
+        fLightSwitch(lbOver);
+
+        if (!lbOver || !UWPointer.LeftPressed)
+            return false;
+
+        UWGameSwitch.Switch(mOSwitchTo);
 
         return true;
     }
@@ -660,6 +896,7 @@ public class UWMainMenu : MonoBehaviour
         UWGameClock.Hold(UWGameClock.MainMenuHold);
 
         fShowVersion();
+        fShowSwitch(true);
 
         // The second game's menu lights a button from the start (real_start's sel).
         if (IsUw2Menu)
@@ -693,6 +930,12 @@ public class UWMainMenu : MonoBehaviour
             if (lORect.width > 0f)
                 mOPadRects.Add(lORect);
         }
+
+        // The switch line after the buttons (shown with them only).
+        Rect lOSwitch = meMode == Mode.Buttons && mOSwitchShown != null ? UWScreenUi.ScreenRectOf(mOSwitchShown) : Rect.zero;
+
+        if (lOSwitch.width > 0f)
+            mOPadRects.Add(lOSwitch);
 
         if (meSteppedMode != meMode)
         {
@@ -1066,6 +1309,7 @@ public class UWMainMenu : MonoBehaviour
     private void fShowUw2SaveList()
     {
         meMode = Mode.SaveList;
+        fShowSwitch(false);
         mbButtonPress = false;
         miUw2Lit = 0;
         miUw2DrawnLit = -1;
@@ -1186,6 +1430,7 @@ public class UWMainMenu : MonoBehaviour
     private void fShowSaveList()
     {
         meMode = Mode.SaveList;
+        fShowSwitch(false);
         miHover = -1;
 
         for (int liAt = 0; liAt < ButtonCount; liAt++)
@@ -1341,6 +1586,21 @@ public class UWMainMenu : MonoBehaviour
         lOOutline.effectDistance = new Vector2(VersionOutline, -VersionOutline);
         mOVersion.rectTransform.anchoredPosition = new Vector2(-VersionMargin, VersionMargin);
         mOVersion.gameObject.SetActive(false);
+
+        mOSwitch = fSwitchText(mOFrame, "Switch game", TextAnchor.LowerLeft);
+        mOSwitch.rectTransform.anchoredPosition = new Vector2(VersionMargin, VersionMargin);
+        mOSwitch.gameObject.SetActive(false);
+
+        // The picture in its frame, at the bottom left.
+        mOSwitchFrame = UWUiKit.CreateImage(mOFrame, "Switch game picture", SwitchFrameColour);
+        mOSwitchFrame.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth + (2f * SwitchFrameWidth),
+            SwitchPictureHeight + (2f * SwitchFrameWidth));
+        mOSwitchFrame.rectTransform.anchoredPosition = new Vector2(SwitchLeft, SwitchBottom);
+
+        mOSwitchPicture = UWUiKit.CreateRawImage(mOSwitchFrame.transform, "Picture");
+        mOSwitchPicture.rectTransform.sizeDelta = new Vector2(SwitchPictureWidth, SwitchPictureHeight);
+        mOSwitchPicture.rectTransform.anchoredPosition = new Vector2(SwitchFrameWidth, SwitchFrameWidth);
+        mOSwitchFrame.gameObject.SetActive(false);
 
         mOCanvas.gameObject.SetActive(false);
     }

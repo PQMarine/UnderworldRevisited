@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UWDataImport;
 using UWDataImport.UWData;
@@ -125,6 +126,69 @@ namespace UnderworldRevisited.Tools
             fCheckCombining(pOData, lOModel);
             fCheckDropOnEquippedBag(lOModel);
             fCheckNestedBags(pOData, lOModel);
+            fCheckCarriedLightPlace(pOData, lOModel);
+        }
+
+        /// <summary>
+        /// WHERE THE CARRIED LIGHT BURNS (per user 2026-12-05, the Remastered light shines from that side): the carried
+        /// light's announcement names the hand place of the light the search picks - the brightest, of equally bright
+        /// ones the first in the original's order (right shoulder, left shoulder, right hand, left hand) -, none for a
+        /// light on the pointer, which counts first, and the character's handedness.
+        /// </summary>
+        private static void fCheckCarriedLightPlace(DataImport pOData, UWInventoryModel pOModel)
+        {
+            UWInventoryModel.CarriedLight lOSeen = default;
+            Action<UWInventoryModel.CarriedLight> lFSeen = pOLight => lOSeen = pOLight;
+            int liTorch = UWObjectIds.Torch + UWObjectIds.LitLightOffset;
+            int liLantern = UWObjectIds.Lantern + UWObjectIds.LitLightOffset;
+            int liLeftHand = (int)UWArmorItemMap.BodySlot.LeftHandSlot;
+            int liRightShoulder = (int)UWArmorItemMap.BodySlot.RightOffHandSlot;
+            int liRightHand = (int)UWArmorItemMap.BodySlot.RightHandSlot;
+
+            UWModelReset(pOModel);
+            pOModel.CarriedLightChanged += lFSeen;
+
+            pOModel.EquipSlots[liLeftHand] = new UWObject((ushort)liTorch);
+            pOModel.ApplyCarriedLight();
+            Check.Str("light place: a torch in the left hand", lOSeen.ObjectId + " " + lOSeen.Slot + " left " + lOSeen.IsInLeftPlace,
+                liTorch + " LeftHandSlot left True");
+
+            pOModel.EquipSlots[liRightShoulder] = new UWObject((ushort)liTorch);
+            pOModel.ApplyCarriedLight();
+            Check.Str("light place: two torches, the right shoulder first in the original's order", lOSeen.Slot + " left " + lOSeen.IsInLeftPlace,
+                "RightOffHandSlot left False");
+
+            UWObjectProperties lOProperties = pOData.ObjectProperties;
+            int liTorchLight = lOProperties != null ? lOProperties.GetLightBrightness(liTorch) : 0;
+            int liLanternLight = lOProperties != null ? lOProperties.GetLightBrightness(liLantern) : 0;
+
+            if (liLanternLight != liTorchLight)
+            {
+                pOModel.EquipSlots[liRightShoulder] = null;
+                pOModel.EquipSlots[liRightHand] = new UWObject((ushort)liLantern);
+                pOModel.ApplyCarriedLight();
+                Check.Str("light place: the brighter of a lantern and a torch, wherever it lies",
+                    lOSeen.Slot.ToString(), liLanternLight > liTorchLight ? "RightHandSlot" : "LeftHandSlot");
+            }
+
+            // The brighter of the two on the pointer: as bright as the brightest in a hand, it counts first.
+            int liBrighter = liLanternLight > liTorchLight ? liLantern : liTorch;
+
+            pOModel.IsLeftHanded = true;
+            pOModel.BeginDragFromExternal(new UWObject((ushort)liBrighter));
+            pOModel.ApplyCarriedLight();
+            Check.Str("light place: a burning light on the pointer counts first, no hand place, the handedness told",
+                lOSeen.ObjectId + " " + (lOSeen.Slot.HasValue ? lOSeen.Slot.ToString() : "none") + " pointer " + lOSeen.IsOnPointer + " left-handed " + lOSeen.IsLeftHanded,
+                liBrighter + " none pointer True left-handed True");
+
+            pOModel.CarriedLightChanged -= lFSeen;
+            pOModel.IsLeftHanded = false;
+
+            for (int liSlot = 0; liSlot < pOModel.EquipSlots.Length; liSlot++)
+                pOModel.EquipSlots[liSlot] = null;
+
+            UWModelReset(pOModel);
+            pOModel.ApplyCarriedLight();
         }
 
         /// <summary>ItemFitsSlot's loop over the open bags (A43, 2026-10-15): a box inside a full

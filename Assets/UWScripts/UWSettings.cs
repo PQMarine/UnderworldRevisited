@@ -274,13 +274,13 @@ namespace UnderworldRevisited
         [Range(0f, 2f)]
         public float RemasterCarriedLightFactor = 0.6f;
 
-        [Tooltip("Where a torch or candle shines, relative to the player centre (x right, y up, z forward; the eye sits at y 20, the body has radius 12). To the side rather than at the eye, so the light casts shadows you can see. Keep horizontal values below 12, otherwise at a wall the light pokes into the wall.")]
+        [Tooltip("Where a torch or candle shines, relative to the player centre (y up, z forward; the eye sits at y 20, the body has radius 12). x is the distance to the side: it shines on the side of the hand place it burns in (right hand or right shoulder right, left ones left), on the pointer from the main hand. To the side rather than at the eye, so the light casts shadows you can see. Keep horizontal values below 12, otherwise at a wall the light pokes into the wall.")]
         public Vector3 RemasterHandLightOffset = new Vector3(9f, 8f, 7f);
 
-        [Tooltip("Where a lantern shines: at the belt, in front of the belly.")]
+        [Tooltip("Where a lantern shines: at the belt, in front of the belly. x is the distance to the side: the side of the hand place it burns in, on the pointer the main hand's.")]
         public Vector3 RemasterBeltLightOffset = new Vector3(3f, -4f, 9f);
 
-        [Tooltip("Where a light spell shines (In Lor and similar, without a carried item): in the left hand.")]
+        [Tooltip("Where a light spell shines (In Lor and similar, when it is brighter than a carried light): in the hand that is not the weapon hand, the left one for a right-handed character. x is the distance to the side.")]
         public Vector3 RemasterMagicLightOffset = new Vector3(-8f, 10f, 6f);
 
         [Tooltip("How strongly the bright spots of glowing sprites glow themselves (flames, light stones, mushrooms, orbs). 0 switches it off.")]
@@ -612,6 +612,8 @@ namespace UnderworldRevisited
         {
             get
             {
+                SavegameRootAsks++;
+
                 // An explicit folder wins; the data folder and the save games may live in
                 // different places (e.g. extracted data elsewhere, saves in the GOG installation).
                 if (fIsFirstGame() && !string.IsNullOrEmpty(SavegameFolder))
@@ -624,8 +626,10 @@ namespace UnderworldRevisited
                 // in automatic the folder of the newest save, which a save of either side can change.
                 if (!(fIsFirstGame() && IsValidDataPath(mDataPath)) && fResolveGogDataPath() != null && fResolved().ImagePath != null)
                 {
+                    // The other installations only when the image's own and the game's folder have no save folder
+                    // (issue 49: the list was made at every ask, Steam's libraries on every drive with it).
                     string lsFolder = UWDataImport.Install.UWGogInstall.GetSavegameFolder(fResolved().ImagePath, Game,
-                        UWDataImport.Install.UWGogInstall.ParseSaveFolderMode(UWUserSettings.SaveFolder), fOwnFolder(Game), GetCandidateGogPaths());
+                        UWDataImport.Install.UWGogInstall.ParseSaveFolderMode(UWUserSettings.SaveFolder), fOwnFolder(Game), fCandidateGogPathsWhenWalked());
 
                     if (lsFolder != null)
                         return lsFolder;
@@ -665,6 +669,16 @@ namespace UnderworldRevisited
             return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
                 Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor);
         }
+
+        /// <summary>The common folders, made only when the first of them is asked for (SavegameRoot's last resort).</summary>
+        private static IEnumerable<string> fCandidateGogPathsWhenWalked()
+        {
+            foreach (string lsFolder in GetCandidateGogPaths())
+                yield return lsFolder;
+        }
+
+        /// <summary>How often SavegameRoot was worked out in this run - the smoke run counts it on the save page (issue 49).</summary>
+        public static int SavegameRootAsks { get; private set; }
 
         /// <summary>The data folder the game would use (see DataPath), or null if there is
         /// none - kept for the callers that search when the configured path is invalid.</summary>
@@ -749,19 +763,53 @@ namespace UnderworldRevisited
             return pOGame.Game == UWGame.Uw1 ? string.Empty : UWUserSettings.GogInstallPathUw2;
         }
 
-        /// <summary>The first game.gog of the common folders (GetCandidateGogPaths), or null.</summary>
+        /// <summary>The first game.gog of the common folders (GetCandidateGogPaths), or null. ONCE PER RUN (issue 49): the
+        /// Game window asked at every build, and every ask looked in every folder of the list, on every drive; the image
+        /// an installation holds does not move while the program runs. A folder chosen in the Game window is looked at
+        /// before this (FindGogImage).</summary>
         private static string fFindImageInCandidates()
         {
+            if (mbCandidatesSearched)
+                return msCandidateImage;
+
+            mbCandidatesSearched = true;
+
+            // THE LAST FIND FIRST (issue 49 follow-up, 2026-12-05): an installation found here is kept in the
+            // settings, so a later start looks in that one folder and searches the drives only when it is gone.
+            msCandidateImage = UWDataImport.Install.UWGogInstall.FindImage(UWUserSettings.FoundInstallPath);
+
+            if (msCandidateImage != null)
+                return msCandidateImage;
+
+            CandidateSearches++;
+
             foreach (string lsCandidate in GetCandidateGogPaths())
             {
                 string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsCandidate);
 
                 if (lsImage != null)
-                    return lsImage;
+                {
+                    msCandidateImage = lsImage;
+
+                    if (UWUserSettings.FoundInstallPath != lsCandidate)
+                        UWUserSettings.FoundInstallPath = lsCandidate;
+
+                    break;
+                }
             }
 
-            return null;
+            Debug.Log("[Settings] Searched the common folders for the game: " + (msCandidateImage ?? "none"));
+
+            return msCandidateImage;
         }
+
+        /// <summary>How often the common folders were searched for the game in this run (0 or 1): none when the
+        /// folder chosen or found before still holds it - the smoke run checks it at the start (issue 49).</summary>
+        public static int CandidateSearches { get; private set; }
+
+        private static bool mbCandidatesSearched;
+
+        private static string msCandidateImage;
 
         /// <summary>Why the running game's GOG image could not be used, or null - for the setup screen.</summary>
         public static string LastGogError => fResolved().Error;

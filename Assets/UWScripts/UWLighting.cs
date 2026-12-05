@@ -123,8 +123,15 @@ public class UWLighting : MonoBehaviour
     /// camera flash - every shadow falls exactly behind what casts it and stays
     /// invisible. With the placed lights it looked right, but no longer once the player turned on
     /// their own light (per user, 2026-09-12). Therefore: a torch or
-    /// candle shines from the right hand, a lantern from the belt (per user), a
-    /// light spell from the left hand. In addition it becomes weaker so that it does not outshine the mood of the
+    /// candle shines from the hand, a lantern from the belt (per user), a
+    /// light spell from the other hand.
+    ///
+    /// ON THE SIDE IT IS CARRIED ON (per user, 2026-12-05; until then a torch was always right, the lantern in the
+    /// middle, the spell left): the burning light's hand place decides - the right hand or the right shoulder right,
+    /// the left ones left -, the lantern's belt place too. A burning light on the pointer shines from the main hand,
+    /// a light spell that gives the light from the hand that is not the weapon hand (the character's handedness).
+    /// Which light counts stays the inventory's search (UWInventoryModel.CarriedLight: the brightest, of equally
+    /// bright ones the first in the original's order). The settings' offsets are mirrored by their x. In addition it becomes weaker so that it does not outshine the mood of the
     /// placed lights, and it gets the colour of its item like
     /// they do (UWLightColour).
     ///
@@ -165,9 +172,13 @@ public class UWLighting : MonoBehaviour
             ? miCarriedLightObjectId - UWDataImport.UWData.UWObjectMechanics.LitLightOffset
             : miCarriedLightObjectId;
 
-        Vector3 lOOffset = !lbFromItem ? lOSettings.RemasterMagicLightOffset
+        bool lbLeft = !lbFromItem ? !mOCarriedLight.IsLeftHanded
+            : mOCarriedLight.IsOnPointer ? mOCarriedLight.IsLeftHanded
+            : mOCarriedLight.IsInLeftPlace;
+
+        Vector3 lOOffset = fOnSide(!lbFromItem ? lOSettings.RemasterMagicLightOffset
             : liBaseId == LanternObjectId ? lOSettings.RemasterBeltLightOffset
-            : lOSettings.RemasterHandLightOffset;
+            : lOSettings.RemasterHandLightOffset, lbLeft);
 
         mOPlayerLight.transform.localPosition = lOOffset;
 
@@ -524,11 +535,23 @@ public class UWLighting : MonoBehaviour
         fApplyPlayerLight();
     }
 
-    /// <summary>Changes the carried light source, e.g. when lighting a torch.</summary>
-    public void SetCarriedLight(int piObjectId)
+    /// <summary>Changes the carried light source, e.g. when lighting a torch, or its place (the inventory's
+    /// CarriedLightChanged, both games).</summary>
+    public void SetCarriedLight(UWInventoryModel.CarriedLight pOLight)
     {
-        miCarriedLightObjectId = piObjectId;
+        miCarriedLightObjectId = pOLight.ObjectId;
+        mOCarriedLight = pOLight;
         fApplyPlayerLight();
+    }
+
+    /// <summary>Where the carried light burns and the handedness, as the inventory last told it (SetCarriedLight).</summary>
+    private UWInventoryModel.CarriedLight mOCarriedLight;
+
+    /// <summary>An offset on one side of the body: its x to the right, or mirrored to the left. The settings' offsets are
+    /// taken by their size across, whichever side they were given on.</summary>
+    private static Vector3 fOnSide(Vector3 pOOffset, bool pbLeft)
+    {
+        return new Vector3(pbLeft ? -Mathf.Abs(pOOffset.x) : Mathf.Abs(pOOffset.x), pOOffset.y, pOOffset.z);
     }
 
     /// <summary>

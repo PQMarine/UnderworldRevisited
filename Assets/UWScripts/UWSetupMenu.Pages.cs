@@ -40,6 +40,10 @@ public partial class UWSetupMenu
 
     private UWSetupPage mOGamePage;
 
+    /// <summary>The Game window's page, built when the window first opens (issue 49 follow-up, 2026-12-05): its
+    /// installation list searches the common folders on every drive, which a start without the window needs not.</summary>
+    private UWSetupPage fGamePage => mOGamePage ?? (mOGamePage = fBuildGamePage());
+
     private UWSetupPage mOGameplayPage;
 
     private UWSetupPage mOInterfacePage;
@@ -63,7 +67,7 @@ public partial class UWSetupMenu
         mOPaletteEffectsPage = fBuildPaletteEffectsPage();
         mOFolderPage = fBuildFolderPage();
         mOGraphicsPage = fBuildGraphicsPage();
-        mOGamePage = fBuildGamePage();
+        mOGamePage = null;
         mOGameplayPage = fBuildGameplayPage();
         mOInterfacePage = fBuildInterfacePage();
     }
@@ -211,7 +215,7 @@ public partial class UWSetupMenu
     private UWSetupPage fBuildKeyboardPage()
     {
         return new UWSetupPage("controls.keyboard")
-            .Add(fHint("controls.keyboard.hint", UWText.T("setup.controls.keyboard.hint"), 12f))
+            .Add(fHint("controls.keyboard.hint", UWText.T("setup.controls.keyboard.hint") + " " + UWText.T("setup.controls.clear.hint"), 12f))
             // The easy movement repeats while a key or one of the three arrows under the compass
             // is held. The original's pace is too fast to aim with (per user, 2026-09-21: "one
             // overshoots the target very easily"), and whether that is the game or the DOSBox
@@ -248,7 +252,7 @@ public partial class UWSetupMenu
     private UWSetupPage fBuildGamepadPage()
     {
         return new UWSetupPage("controls.gamepad")
-            .Add(fHint("controls.gamepad.hint", UWText.T("setup.controls.gamepad.hint"), 12f))
+            .Add(fHint("controls.gamepad.hint", UWText.T("setup.controls.gamepad.hint") + " " + UWText.T("setup.controls.clear.hint"), 12f))
             // THE BUTTON NAMES: chosen here, never detected (per user: a PlayStation controller often
             // reports as an Xbox one through Steam or DS4Windows).
             .Add(new UWSetupRow

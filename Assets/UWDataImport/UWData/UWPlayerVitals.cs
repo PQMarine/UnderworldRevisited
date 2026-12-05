@@ -2005,7 +2005,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The noise rule, driven with the PIT ticks of game time since the last call (the
-		/// host's share of UWWorldScheduler.Now): one call per QuietnessCallTicks.</summary>
+		/// host's share of UWWorldScheduler.RunTicks): one call per QuietnessCallTicks.</summary>
 		public void TickQuietness(int piPitTicks)
 		{
 			UWRulesCritter lORules = UWRules.Current.Critter;

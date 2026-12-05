@@ -175,8 +175,44 @@ namespace UWDataImport.Install
         /// places - on Windows Program Files (x86) and Program Files and, as Steam may live on any drive, a
         /// Steam and a SteamLibrary folder at each fixed drive's root; on Linux ~/.steam/steam,
         /// ~/.local/share/Steam and the Flatpak's.
+        ///
+        /// ONCE PER RUN (issue 49, 2026-12-05: the game froze for 15 seconds whenever the save menu or the Game window
+        /// opened): the search touches a path on every fixed drive, and a sleeping hard disk wakes for it - so it runs
+        /// the first time it is asked and the list is kept for the program's run. A library added while the program
+        /// runs shows after a restart; a folder of one's own is always taken from the Game window.
         /// </summary>
         public static List<string> GetSteamLibraries(bool pbLinux)
+        {
+            lock (moSteamLock)
+            {
+                List<string> lOKept = pbLinux ? mOSteamLinux : mOSteamWindows;
+
+                if (lOKept == null)
+                {
+                    lOKept = fSearchSteamLibraries(pbLinux);
+                    SteamLibrarySearches++;
+
+                    if (pbLinux)
+                        mOSteamLinux = lOKept;
+                    else
+                        mOSteamWindows = lOKept;
+                }
+
+                return new List<string>(lOKept);
+            }
+        }
+
+        private static readonly object moSteamLock = new object();
+
+        private static List<string> mOSteamWindows;
+
+        private static List<string> mOSteamLinux;
+
+        /// <summary>How often the drives were searched for Steam libraries in this run - once at most (the smoke run and
+        /// the self-check count it).</summary>
+        public static int SteamLibrarySearches { get; private set; }
+
+        private static List<string> fSearchSteamLibraries(bool pbLinux)
         {
             List<string> lORoots = new List<string>();
 
@@ -690,13 +726,20 @@ namespace UWDataImport.Install
         /// </summary>
         public static byte[] ReadDataFile(string psImagePath, IUWGameProfile pOGame, string psFileName)
         {
+            return ReadGameFile(psImagePath, pOGame, "DATA", psFileName);
+        }
+
+        /// <summary>One file of one of the game's folders in the image (DATA, CUTS, ...), as ReadDataFile - the main menu
+        /// reads the other game's title (CUTS) by it, whose own extraction may not exist yet.</summary>
+        public static byte[] ReadGameFile(string psImagePath, IUWGameProfile pOGame, string psFolder, string psFileName)
+        {
             try
             {
                 using (FileStream lOStream = new FileStream(psImagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     IsoReader lOReader = new IsoReader(lOStream);
                     IsoEntry lOUw = lOReader.Find(lOReader.Root, pOGame.ImageFolder);
-                    IsoEntry lOData = lOUw != null && lOUw.IsDirectory ? lOReader.Find(lOUw, "DATA") : null;
+                    IsoEntry lOData = lOUw != null && lOUw.IsDirectory ? lOReader.Find(lOUw, psFolder) : null;
                     IsoEntry lOFile = lOData != null && lOData.IsDirectory ? lOReader.Find(lOData, psFileName) : null;
 
                     return lOFile != null && !lOFile.IsDirectory ? lOReader.Read(lOFile) : null;

@@ -86,12 +86,19 @@ namespace UnderworldRevisited.Tools
                 UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2);
                 UWGameSession.MakeCurrent(lOSession);
 
-                lOSession.Schedule.Advance(1000, true);
+                // Frame by frame: one advance counts 0x40 ticks at most (the game clock's cap, decision D20).
+                void fRun(int piTicks)
+                {
+                    for (int liLeft = piTicks; liLeft > 0; liLeft -= UWWorldScheduler.MaxTicksPerAdvance)
+                        lOSession.Schedule.Advance(System.Math.Min(liLeft, UWWorldScheduler.MaxTicksPerAdvance), true);
+                }
+
+                fRun(1000);
                 UWThingSpellWait.Start();
 
                 bool lbAtOnce = UWThingSpellWait.IsWaiting;
 
-                lOSession.Schedule.Advance(UWThingSpellWait.Wait - 1, true);
+                fRun(UWThingSpellWait.Wait - 1);
 
                 bool lbJustBefore = UWThingSpellWait.IsWaiting;
 
@@ -102,11 +109,11 @@ namespace UnderworldRevisited.Tools
                 UWThingSpellWait.Start();
 
                 for (int liStep = 0; liStep < 11; liStep++)
-                    UWThingSpellWait.AddEasyStep();
+                    lOSession.Schedule.AddEasyStep();
 
                 bool lbElevenSteps = UWThingSpellWait.IsWaiting;
 
-                UWThingSpellWait.AddEasyStep();
+                lOSession.Schedule.AddEasyStep();
 
                 bool lbTwelveSteps = UWThingSpellWait.IsWaiting;
 

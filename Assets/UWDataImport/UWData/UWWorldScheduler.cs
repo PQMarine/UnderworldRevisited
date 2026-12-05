@@ -23,10 +23,20 @@ namespace UWDataImport.UWData
 	/// (UWCritterDriver), out of the same scaled frame time the creatures' clock is fed from. One
 	/// UNIT is the creatures' slot, 16 ticks (UWCritterRules.SlotPitTicks), 1/16 s. Unlike the
 	/// creatures' units the scheduler's are NOT halved under the player's Speed and NOT dropped
-	/// under Freeze Time, and the easy move's fixed step adds nothing: the coroutines and the
-	/// Time.time spacing it replaces ran through all three, and what the player sees stays as it
-	/// was. It stands still wherever the game clock holds (menus, death, the conversation) because
-	/// the driver then hands in no running frame.
+	/// under Freeze Time. It stands still wherever the game clock holds (menus, death, the
+	/// conversation) because the driver then hands in no running frame.
+	///
+	/// NOW IS THE ORIGINAL'S GAME CLOCK (2026-12-04, cleanup plan 2 decision D20; check_physics):
+	/// a frame gives it at most 0x40 ticks (MaxTicksPerAdvance - a quarter of a second, the same
+	/// cap the creatures' clock has always had, so a long frame no longer lets the waits run ahead
+	/// of the world), and an easy step or turn adds 0x40 (AddEasyStep; PLAYMOVE.C:304, uw2 :297).
+	/// Until then neither: the Time.time it replaced had run through both, and the one wait that
+	/// needed the steps carried them beside the clock (UWThingSpellWait).
+	///
+	/// RUNTICKS IS THE FRAMES' TIME ALONE, without the easy steps: for the rules the original runs
+	/// once a pass and the port at a fixed rate instead (the noise, the lava, the Void: one call
+	/// per 8 ticks). A step is ONE pass, and the noise has its own call for it - the step's 0x40
+	/// would be eight.
 	///
 	/// ORDER within one advance: the timed actions by due tick, equal ticks in the order they were
 	/// asked for; then the conversation waits; then the per-frame steps. Whatever an action asks
@@ -75,8 +85,25 @@ namespace UWDataImport.UWData
 		/// <summary>The stamp at the start of the running advance.</summary>
 		private long mlAdvanceStamp;
 
-		/// <summary>The game time so far, in PIT ticks: only running frames count.</summary>
+		/// <summary>The most one frame gives the clock: 0x40 PIT ticks (check_physics caps its delta there; the creatures'
+		/// clock has the same cap, UWCritterClock.Advance).</summary>
+		public const int MaxTicksPerAdvance = UWCritterRules.SlotPitTicks * UWCritterRules.MaxSlotsPerFrame;
+
+		/// <summary>What an easy step or turn adds to the game clock: 0x40 (player_simple_move: game_clock += 0x40).</summary>
+		public const int EasyStepTicks = 0x40;
+
+		/// <summary>The game clock, in PIT ticks: the running frames, each capped, and the easy steps.</summary>
 		public long Now { get; private set; }
+
+		/// <summary>The running frames' ticks alone, each capped - Now without the easy steps (see the class's text).</summary>
+		public long RunTicks { get; private set; }
+
+		/// <summary>An easy step or turn was made: the game clock goes on by 0x40. What falls due by it runs on the next
+		/// advance.</summary>
+		public void AddEasyStep()
+		{
+			Now += EasyStepTicks;
+		}
 
 		/// <summary>The game time in whole units (Now / TicksPerUnit).</summary>
 		public long NowUnits => Now / TicksPerUnit;
@@ -130,9 +157,10 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// One frame of the world: piPitTicks of game time passed. pbWorldRuns is false while the
-		/// game clock holds or a conversation is open - then nothing runs and no time passes; only
-		/// the conversation waits count the frame (AfterConversation).
+		/// One frame of the world: piPitTicks of game time passed, of which at most MaxTicksPerAdvance
+		/// count. pbWorldRuns is false while the game clock holds or a conversation is open - then
+		/// nothing runs and no time passes; only the conversation waits count the frame
+		/// (AfterConversation).
 		/// </summary>
 		public void Advance(int piPitTicks, bool pbWorldRuns)
 		{
@@ -149,7 +177,10 @@ namespace UWDataImport.UWData
 				return;
 			}
 
-			Now += Math.Max(0, piPitTicks);
+			int liTicks = Math.Clamp(piPitTicks, 0, MaxTicksPerAdvance);
+
+			Now += liTicks;
+			RunTicks += liTicks;
 
 			fRunTimed();
 			fRunAfterConversation();

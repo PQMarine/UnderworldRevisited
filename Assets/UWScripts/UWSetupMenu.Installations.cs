@@ -37,7 +37,7 @@ public partial class UWSetupMenu
         IUWGameProfile lOGame = UnderworldRevisited.UWSettings.Game;
         bool lbSecondGame = lOGame.Game == UWGame.Uw2;
 
-        mOInstallations = UWInstallations.Find(lOGame, fInstallationFolders(lbSecondGame));
+        mOInstallations = fFoundInstallations(lOGame, lbSecondGame);
         mfInstallationAskedAt = float.NegativeInfinity;
 
         List<string> lsFound = mOInstallations.ConvertAll(pOAt => pOAt.Store + " " + pOAt.Folder);
@@ -78,6 +78,29 @@ public partial class UWSetupMenu
 
         pOPage.Add(new UWSetupRow { Kind = Kind.Hint, Id = "game.saves", TextOf = fSavesLine, Advance = 10f });
     }
+
+    /// <summary>
+    /// The installations of the game, LOOKED FOR ONCE PER RUN and per folders chosen (issue 49, 2026-12-05: the Game window
+    /// froze the game for seconds at every opening - the search looks in some fifty folders, Steam's on every fixed drive,
+    /// and a sleeping hard disk wakes for it). A folder chosen here or in the dialog is part of the key, so it is looked for
+    /// anew; an installation added elsewhere while the program runs shows after a restart.
+    /// </summary>
+    private static List<UWInstallations.Installation> fFoundInstallations(IUWGameProfile pOGame, bool pbSecondGame)
+    {
+        string lsKey = pOGame.Game + "|" + UWUserSettings.GogInstallPath + "|" + UWUserSettings.GogInstallPathUw2;
+
+        if (msInstallationsFoundFor != lsKey || mOInstallationsFound == null)
+        {
+            mOInstallationsFound = UWInstallations.Find(pOGame, fInstallationFolders(pbSecondGame));
+            msInstallationsFoundFor = lsKey;
+        }
+
+        return new List<UWInstallations.Installation>(mOInstallationsFound);
+    }
+
+    private static string msInstallationsFoundFor;
+
+    private static List<UWInstallations.Installation> mOInstallationsFound;
 
     /// <summary>Where to look: the search's folders, and the folders the player chose, the running game's first.</summary>
     private static List<string> fInstallationFolders(bool pbSecondGame)

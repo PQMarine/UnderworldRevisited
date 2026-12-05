@@ -284,8 +284,22 @@ public class UWLevelLoader : MonoBehaviour
     /// Collected before loading, because it decides where the world comes from.</summary>
     private byte[] myNewCharacter;
 
+    /// <summary>THE MENU'S START IN THE LOG (per user, 2026-12-05: a switch to the first game took longer than one to
+    /// the second): from Start to the main menu's pieces, with the game data's share - "[Game] ... main menu prepared".</summary>
+    private readonly System.Diagnostics.Stopwatch mOStartWatch = new System.Diagnostics.Stopwatch();
+
+    private long mlDataMs;
+
+    private void fLogMenuStart(string psParts)
+    {
+        Debug.Log("[Game] " + UWSettings.Game.Title + ": main menu prepared in " + mOStartWatch.ElapsedMilliseconds + " ms (game data "
+            + mlDataMs + " ms" + psParts + ").");
+    }
+
     private void Start()
     {
+        mOStartWatch.Restart();
+
         // BLACK FROM THE FIRST FRAME when the main menu is going to come: otherwise the game UI
         // showed until the menu or the opening took over (per user, 2026-09-22). The first logo
         // or UWMainMenu.Show takes it down; the branch without game data below as well.
@@ -325,7 +339,11 @@ public class UWLevelLoader : MonoBehaviour
         if (!UWSettings.Game.IsPlayable && fShowScreenOnly())
             return;
 
-        if (!fLoadData())
+        bool lbLoaded = fLoadData();
+
+        mlDataMs = mOStartWatch.ElapsedMilliseconds;
+
+        if (!lbLoaded)
         {
             // Otherwise the screen would stay black forever. No game data: the setup screen asks
             // for the GOG folder and starts the scene again (per user, 2026-09-17).
@@ -358,15 +376,21 @@ public class UWLevelLoader : MonoBehaviour
         if (myNewCharacter != null || UWGameStart.StartedFrom == UWGameStart.KindEnum.Save)
             UWScreenUi.HideLoadingCover();
 
-        fPrepareShared();
+        // LAUNCH: no world, only the main menu (per user, 2026-09-14: the last save game is
+        // no longer loaded at start, loading happens from the menu only). The UI is still
+        // initialised - the main menu lives there. THE WORLD'S TEXTURES WAIT FOR A WORLD (per user,
+        // 2026-12-05: a switch from the second game to the first took two seconds, the other way
+        // none): the object atlas, the walls' texture array with its material and Remastered's
+        // normals (1.4 s on the first game's 518 textures) were built here for a menu that draws
+        // none of them; now they are built with the first world, behind the loading cover, as the
+        // second game's menu always did.
+        bool lbLaunch = myNewCharacter == null && UWGameStart.StartedFrom != UWGameStart.KindEnum.Save;
+
+        fPrepareShared(!lbLaunch);
         fInitialiseLighting();
         fInitialiseDebugOverlay();
 
-        // LAUNCH: no world, only the main menu (per user, 2026-09-14: the last save game is
-        // no longer loaded at start, loading happens from the menu only). The static data,
-        // atlas and texture array are ready by now and survive the scene reload that starts
-        // the chosen game. The UI is still initialised - the main menu lives there.
-        if (myNewCharacter == null && UWGameStart.StartedFrom != UWGameStart.KindEnum.Save)
+        if (lbLaunch)
         {
             HasWorld = false;
 
@@ -374,9 +398,14 @@ public class UWLevelLoader : MonoBehaviour
             // The logos, the intro and the menu run on the unscaled clock.
             UWGameClock.Hold(UWGameClock.NoWorldHold);
 
+            long llBeforeUi = mOStartWatch.ElapsedMilliseconds;
+
             fInitialiseUi();
 
+            long llUi = mOStartWatch.ElapsedMilliseconds - llBeforeUi;
+
             UWAudioService.Init(UWDataImporter);
+            fLogMenuStart(", the game's interface " + llUi + " ms");
 
             return;
         }
@@ -1200,7 +1229,11 @@ public class UWLevelLoader : MonoBehaviour
 
         try
         {
-            if (!fLoadData())
+            bool lbLoaded = fLoadData();
+
+            mlDataMs = mOStartWatch.ElapsedMilliseconds;
+
+            if (!lbLoaded)
                 return false;
 
             // A save chosen in the main menu's Journey Onward (step 6): its world and its PLAYER.DAT.
@@ -1261,6 +1294,7 @@ public class UWLevelLoader : MonoBehaviour
             UWAudioService.Init(UWDataImporter);
             lOMenu.InitUw2Menu(UWDataImporter);
             Debug.Log("[Game] " + UWSettings.Game.Title + ": its main menu (Create Character starts a game).");
+            fLogMenuStart(string.Empty);
 
             return true;
         }
@@ -1404,7 +1438,9 @@ public class UWLevelLoader : MonoBehaviour
     /// Texture atlas, texture array and materials apply to all levels and are only
     /// built once - otherwise every level change would cost unnecessary time.
     /// </summary>
-    private void fPrepareShared()
+    /// <summary>The level loader's shared pieces and components; pbWorldTextures: the object atlas, the walls' texture array
+    /// and material, the object materials and the 3D models too - left out at launch, where only the main menu shows.</summary>
+    private void fPrepareShared(bool pbWorldTextures = true)
     {
         if (meSharedFilterMode != fGetFilterMode())
         {
@@ -1425,7 +1461,7 @@ public class UWLevelLoader : MonoBehaviour
             UWCritterAnimator.ClearCaches();
         }
 
-        if (mOObjectAtlas == null)
+        if (pbWorldTextures && mOObjectAtlas == null)
         {
             if (msOSharedAtlas == null)
                 msOSharedAtlas = UWObjectAtlasBuilder.Build(UWDataImporter, fGetFilterMode(), SpriteScalePasses);
@@ -1433,7 +1469,7 @@ public class UWLevelLoader : MonoBehaviour
             mOObjectAtlas = msOSharedAtlas;
         }
 
-        if (mODungeonMaterial == null)
+        if (pbWorldTextures && mODungeonMaterial == null)
         {
             if (msOSharedTextureArray == null)
             {
@@ -1497,7 +1533,7 @@ public class UWLevelLoader : MonoBehaviour
         if (GetComponent<UWResourceWatch>() == null)
             gameObject.AddComponent<UWResourceWatch>();
 
-        if (mO3DModels == null)
+        if (pbWorldTextures && mO3DModels == null)
         {
             UWSettings lOSettings = UWSettings.Instance;
 

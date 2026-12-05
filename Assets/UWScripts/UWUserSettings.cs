@@ -92,6 +92,18 @@ public static class UWUserSettings
         }
     }
 
+    /// <summary>The installation folder the common folders' search found last (UWSettings, issue 49 follow-up):
+    /// not the player's choice, only where the next start looks first.</summary>
+    public static string FoundInstallPath
+    {
+        get { return UWUserFolder.ResolvePath(Defs.FoundInstallPath.Read(fGet())); }
+        set
+        {
+            Defs.FoundInstallPath.Write(fGet(), UWUserFolder.StorePath(value));
+            Save();
+        }
+    }
+
     public static List<string> KeyBindings => Defs.KeyBindings.Read(fGet());
 
     public static int ColourMode { get => Defs.ColourMode.Read(fGet()); set => Defs.ColourMode.Write(fGet(), value); }

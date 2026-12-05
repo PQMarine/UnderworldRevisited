@@ -21,6 +21,14 @@
     <!-- The rules on their own (cleanup plan 2, phase C step 7): built with the self-check, not referenced - if a rule
          reaches for sound, art, installation or a UI model, this build fails. -->
     <ProjectReference Include="..\..\Core\Rules\UWRules.csproj" ReferenceOutputAssembly="false" />
+    <!-- The other tools (2026-12-03): built with the self-check, not referenced and not copied here (Private) - if a
+         change of the core breaks a tool, this build fails. uwdump is the translation kit's tool and nothing else built it until a release was
+         packed. The self-check group ToolsBuild holds that no project under Tools and Core is left out here. -->
+    <ProjectReference Include="..\UWDump\UWDump.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\UWSoundDump\UWSoundDump.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\UWRuleIndex\UWRuleIndex.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\UWOriginalCoverage\UWOriginalCoverage.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\UWSoundFontTrim\UWSoundFontTrim.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
 </Project>

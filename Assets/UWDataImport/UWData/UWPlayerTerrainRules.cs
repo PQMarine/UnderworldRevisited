@@ -5,7 +5,7 @@ namespace UWDataImport.UWData
 	/// (cleanup step 4.4, 2026-10-17). Engine-free out of UWPlayerTerrain, which drove both on clocks
 	/// of its own - the drowning on a 21-second UWTickClock out of phase with the player tick, the
 	/// lava on Time.time. Now the drowning runs ON the player tick, where the original has it, and
-	/// the lava counts the game's PIT ticks (UWWorldScheduler.Now), so no rule hangs on the frame
+	/// the lava counts the game's PIT ticks (UWWorldScheduler.RunTicks), so no rule hangs on the frame
 	/// rate or the motion mode (Docs/DEVIATIONS.md, Rules; the user's decision of 2026-10-17).
 	///
 	/// ONE SWIM COUNTER: the motion core kept a write-only copy (UWPlayerMotion.SwimCounter) beside

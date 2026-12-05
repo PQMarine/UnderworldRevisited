@@ -141,6 +141,15 @@ public class UWControls : System.IDisposable
         /// place, not its letter, per user 2026-10-04): the modern rune panel (UWModernRunePanel).</summary>
         public readonly InputAction ModernRunes;
 
+        /// <summary>The modern scheme's turn keys (per user 2026-12-05, forum feedback): unbound by default. Bound, they
+        /// turn the view smoothly at a fixed rate, the pointer locked or free (UWPlayerLook, the mouse's and the stick's
+        /// way). A and D stay the side steps, Alt with them the eighth turns.</summary>
+        public readonly InputAction ModernTurn;
+
+        /// <summary>G: casts the runes on the shelf in the modern scheme (UWModernRunePanel through IUWModernMagic.CastShelf,
+        /// as a click on the hollow), the rune panel open or closed (per user 2026-12-05). F8 is the classic scheme's.</summary>
+        public readonly InputAction ModernCast;
+
         /// <summary>H: hides the modern interface and the weapon, and shows it again (UWInterfaceHide, per user
         /// 2026-11-07). Bound by its letter, as B and Q are.</summary>
         public readonly InputAction ModernHideUi;
@@ -226,6 +235,8 @@ public class UWControls : System.IDisposable
             ModernBags = pMap["ModernBags"];
             ModernLook = pMap["ModernLook"];
             ModernRunes = pMap["ModernRunes"];
+            ModernTurn = pMap["ModernTurn"];
+            ModernCast = pMap["ModernCast"];
             ModernHideUi = pMap["ModernHideUi"];
             ModernAttack = pMap["ModernAttack"];
             PadBack = pMap["PadBack"];
@@ -707,6 +718,15 @@ public class UWControls : System.IDisposable
         lModernLook.AddBinding("<Gamepad>/buttonWest");
 
         lMap.AddAction("ModernRunes", InputActionType.Button).AddBinding("<Keyboard>/z");
+
+        // The modern turn keys, no key of their own (ModernTurn): the player gives them one in the Controls window.
+        InputAction lModernTurn = lMap.AddAction("ModernTurn", InputActionType.Value, expectedControlLayout: "Axis");
+        lModernTurn.AddCompositeBinding("1DAxis")
+            .With("Negative", "")
+            .With("Positive", "");
+
+        // G casts the shelf (ModernCast); bound by its letter, as B and Q are.
+        lMap.AddAction("ModernCast", InputActionType.Button).AddBinding("<Keyboard>/#(g)");
 
         // H hides the modern interface (UWInterfaceHide, per user 2026-11-07); on the pad the menu button held.
         InputAction lModernHideUi = lMap.AddAction("ModernHideUi", InputActionType.Button);

@@ -116,13 +116,13 @@ of what is built was also read out of the original's executable.
 - Melee attacks, doors and putting things down on the original's own calculation, the night's ambush
   over a bridge, and the fourth part of the second code cleanup: the world's creatures, flights,
   doors and the pointer's pick in the engine-free core, without the engine's physics (0.30.2)
+- The other game's title picture on the main menu to switch to it, turn keys and a cast key for the modern scheme,
+  and a carried light shining from its own side in Remastered (0.31.0)
 
 ## Next
 
 - **Ultima Underworld II in beta**: what players report, fixed as it comes in. [Docs/UW2-PLAN.md](Docs/UW2-PLAN.md) has
   the plan.
-- Walking through peaceful people, as an aid with a switch per game, on every level (in Ultima Underworld II at first
-  only on Britannia's first level).
 
 ## Open: gameplay parity
 
@@ -215,3 +215,8 @@ of what is built was also read out of the original's executable.
 - **Cut content brought back as an option**, should more of it turn up. Found so far: Thorlson,
   an old warrior with a complete conversation who asks for an honourable death in battle and can
   join the player as an ally, but stands in no level.
+- **3D models for creatures and objects**, as an option beside the original sprites, which stay
+  the default. If they come, they are the fan-made models of
+  [Underworld Models](https://abedegno.github.io/underworld-models/), made true to the first
+  game's sprites: 26 creatures with their animations and the objects lying in the dungeon
+  (CC BY-SA 4.0). Asked in an issue.

@@ -7,6 +7,17 @@ namespace UnderworldRevisited.Tools
 {
     public static partial class SelfChecks
     {
+        /// <summary>The folders, counting each one handed out.</summary>
+        private static System.Collections.Generic.IEnumerable<string> fCountWalked(string[] psFolders, System.Action pCounted)
+        {
+            foreach (string lsFolder in psFolders)
+            {
+                pCounted();
+
+                yield return lsFolder;
+            }
+        }
+
         /// <summary>
         /// THE EA APP AND THE STORES' REGISTRY (2026-11-12, per user: the EA release in D:\EA Games, GOG Galaxy in a library
         /// of its own): the EA layout on a made-up folder - the image as DATA\game.bin with the saves in DATA\UNDEROM1, found
@@ -63,6 +74,24 @@ namespace UnderworldRevisited.Tools
                     + fRelative(lsRoot, UWInstallations.InstallationOfSaves(Path.Combine(lsData, lOUw1.SaveFolder))) + " "
                     + fRelative(lsRoot, UWInstallations.InstallationOfSaves(null)),
                     "0 Ultima Underworld Ultima Underworld 1/DATA none");
+
+                // ISSUE 49 (2026-12-05): the other installations are walked only when the image's own has no save folder.
+                int liWalked = 0;
+                string lsOwnSaves = UWGogInstall.GetSavegameFolder(Path.Combine(lsGog, UWGogInstall.ImageFileName), lOUw1,
+                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, fCountWalked(new[] { lsSteam }, () => liWalked++));
+                int liWalkedOwn = liWalked;
+                // An image with no game folder beside it either (the search's last resort).
+                string lsLonely = Path.Combine(lsRoot, "Deep", "Lonely");
+
+                Directory.CreateDirectory(lsLonely);
+                File.WriteAllBytes(Path.Combine(lsLonely, UWGogInstall.ImageFileName), new byte[0]);
+
+                string lsElsewhere = UWGogInstall.GetSavegameFolder(Path.Combine(lsLonely, UWGogInstall.ImageFileName), lOUw1,
+                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, fCountWalked(new[] { lsSteam }, () => liWalked++));
+
+                Check.Str("save folder: the other installations not walked when the image's own has the saves, walked when not",
+                    fRelative(lsRoot, lsOwnSaves) + " " + liWalkedOwn + " " + fRelative(lsRoot, lsElsewhere) + " " + liWalked,
+                    "Ultima Underworld/UNDEROM1 0 steamapps/common/Ultima Underworld I/UNDEROM1 1");
             }
             finally
             {
@@ -92,6 +121,17 @@ namespace UnderworldRevisited.Tools
             }
 
             Check.Bool("registry: GOG's and the EA app's folders before the usual ones, each game's in its group", lbOrder, true);
+
+            // ISSUE 49: the drives are searched for Steam's libraries once in a run, however often the list is asked for.
+            UWGogInstall.GetSteamLibraries(false);
+
+            int liSearches = UWGogInstall.SteamLibrarySearches;
+            System.Collections.Generic.List<string> lOAgain = UWGogInstall.GetSteamLibraries(false);
+
+            UWGogInstall.GetCandidateFolders(false);
+            lOAgain.Add("changed by the caller");
+            Check.Str("steam: the libraries searched once in a run, a caller's change not kept",
+                (UWGogInstall.SteamLibrarySearches - liSearches) + " " + UWGogInstall.GetSteamLibraries(false).Contains("changed by the caller"), "0 False");
 
             // What the Game window would list on this machine, with no folder chosen (the search's folders alone).
             foreach (IUWGameProfile lOGame in new[] { lOUw1, UWGameProfiles.Uw2 })

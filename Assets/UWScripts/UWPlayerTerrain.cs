@@ -707,7 +707,8 @@ public class UWPlayerTerrain : MonoBehaviour
     /// point of plain fire), through the world's damage to the player; a hit bakes the oily mud on at the djinn's step 3.</summary>
     private void fUpdateLavaUw2(UWPlayerFile pOFile)
     {
-        long llNow = UWGameSession.Current.Schedule.Now;
+        // The frames' time alone (UWWorldScheduler.RunTicks): the rolls come at a rate, an easy step's 0x40 is no eight of them.
+        long llNow = UWGameSession.Current.Schedule.RunTicks;
         int liTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;
 
         mlLastWorldTicks = llNow;
@@ -897,7 +898,7 @@ public class UWPlayerTerrain : MonoBehaviour
 
     /// <summary>
     /// THE LAVA on the game's own clock (cleanup step 4.4, 2026-10-17; Time.time until then):
-    /// the PIT ticks the world ran since the last frame (UWWorldScheduler.Now - it stands still
+    /// the PIT ticks the world ran since the last frame (UWWorldScheduler.RunTicks - it stands still
     /// wherever the game clock holds), handed to UWPlayerTerrainRules.TickLava, which rolls every
     /// vitals.lava.rollTicks with one chance in vitals.lava.chanceInN; each hit is vitals.lava.damage
     /// of plain fire (UWDamageRequest.Lava) - Flameproof wards it off, the dragon skin boots keep
@@ -907,7 +908,7 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     private void fUpdateDamage()
     {
-        long llNow = UWGameSession.Current.Schedule.Now;
+        long llNow = UWGameSession.Current.Schedule.RunTicks;
 
         // A new game or a loaded one starts its clock again: no time has passed.
         int liTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;
@@ -930,7 +931,7 @@ public class UWPlayerTerrain : MonoBehaviour
             mOPlayer.Damage(UWDamageRequest.Lava(lORules.Damage));
     }
 
-    /// <summary>The world's game time at the last frame, in PIT ticks (UWWorldScheduler.Now).</summary>
+    /// <summary>The world's running time at the last frame, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
     private long mlLastWorldTicks;
 
     /// <summary>

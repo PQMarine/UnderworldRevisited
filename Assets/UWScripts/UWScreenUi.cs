@@ -226,7 +226,7 @@ public static class UWScreenUi
     /// <summary>Is the pointer over the field?</summary>
     /// <summary>A shown image's rectangle on the screen (pixels, bottom-left origin) - these
     /// screens are overlay canvases, so the world corners are screen pixels - or an empty rect.</summary>
-    public static Rect ScreenRectOf(RawImage pOImage)
+    public static Rect ScreenRectOf(Graphic pOImage)
     {
         if (pOImage == null || !pOImage.gameObject.activeInHierarchy)
             return Rect.zero;

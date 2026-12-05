@@ -575,12 +575,43 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public void ApplyCarriedLight()
 		{
-			CarriedLightChanged?.Invoke(GetCarriedLightObjectId());
+			int liObjectId = fFindCarriedLight(out UWArmorItemMap.BodySlot? leSlot);
+
+			CarriedLightChanged?.Invoke(new CarriedLight(liObjectId, leSlot, IsLeftHanded));
 		}
 
-		/// <summary>Raised whenever the carried light may have changed, with the object id of the
-		/// burning light source that should shine (0 for none). The host turns the light on or off.</summary>
-		public event Action<int> CarriedLightChanged;
+		/// <summary>Raised whenever the carried light may have changed, with the burning light source that should shine
+		/// (ObjectId 0 for none) and where it lies. The host turns the light on or off and places it.</summary>
+		public event Action<CarriedLight> CarriedLightChanged;
+
+		/// <summary>
+		/// THE CARRIED LIGHT AND WHERE IT BURNS (per user 2026-12-05: in Remastered the light shines from the side it is
+		/// carried on): the burning light source that gives the carried light (GetCarriedLightObjectId, 0 for none), the
+		/// hand place it burns in - null on the pointer and with none - and the character's handedness, for the side of a
+		/// light on the pointer (the main hand) and of a light spell (the other hand). Which source counts is the search's
+		/// below, not the host's.
+		/// </summary>
+		public readonly struct CarriedLight
+		{
+			public readonly int ObjectId;
+
+			public readonly UWArmorItemMap.BodySlot? Slot;
+
+			public readonly bool IsLeftHanded;
+
+			public CarriedLight(int piObjectId, UWArmorItemMap.BodySlot? peSlot, bool pbLeftHanded)
+			{
+				ObjectId = piObjectId;
+				Slot = peSlot;
+				IsLeftHanded = pbLeftHanded;
+			}
+
+			/// <summary>On the pointer: a burning light there counts before the hand places.</summary>
+			public bool IsOnPointer => ObjectId > 0 && Slot == null;
+
+			/// <summary>In a hand place on the left: the left hand or the left shoulder.</summary>
+			public bool IsInLeftPlace => Slot == UWArmorItemMap.BodySlot.LeftHandSlot || Slot == UWArmorItemMap.BodySlot.LeftOffHandSlot;
+		}
 
 		/// <summary>
 		/// A BURNING LIGHT SOURCE ONLY BURNS IN A HAND PLACE. Put anywhere else in the inventory -
@@ -611,6 +642,16 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public int GetCarriedLightObjectId()
 		{
+			return fFindCarriedLight(out _);
+		}
+
+		/// <summary>The search of GetCarriedLightObjectId, with the hand place the light burns in (null on the pointer and
+		/// with none). Of equally bright ones the first found counts: the pointer, then the hand places in the original's
+		/// order (right shoulder, left shoulder, right hand, left hand).</summary>
+		private int fFindCarriedLight(out UWArmorItemMap.BodySlot? peSlot)
+		{
+			peSlot = null;
+
 			// THE BRIGHTEST ONE COUNTS, not the first one found: the original walks the four
 			// places and keeps the maximum brightness (UW1_asm.asm ovr133_9C9, which then puts it
 			// into the upper nibble of player byte 0x63). Taking the first meant that lighting a
@@ -641,6 +682,7 @@ namespace UWDataImport.UWData
 				{
 					liBrightest = lOItem.ID;
 					liBrightness = liOwn;
+					peSlot = leSlot;
 				}
 			}
 

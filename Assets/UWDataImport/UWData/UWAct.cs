@@ -59,6 +59,8 @@ namespace UWDataImport.UWData
 		ModernBags,
 		ModernLook,
 		ModernRunes,
+		ModernTurn,
+		ModernCast,
 		ModernHideUi,
 		ModernAttack,
 		PadBack,

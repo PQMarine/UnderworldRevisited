@@ -34,6 +34,13 @@ public class UWPlayerLook : MonoBehaviour
     [SerializeField]
     private float mfStickSensitivityY = 180f;
 
+    /// <summary>
+    /// THE MODERN TURN KEYS' RATE (per user 2026-12-05, forum feedback): degrees per second while one is held, a fixed
+    /// rate as the stick's at full deflection - so the same turn at any frame rate. Not scaled by the mouse's or the
+    /// stick's speed setting.
+    /// </summary>
+    private const float KeyTurnDegreesPerSecond = 120f;
+
     [SerializeField]
     private float mfMinPitch = -60f;
 
@@ -140,9 +147,9 @@ public class UWPlayerLook : MonoBehaviour
         {
             mbWasFree = true;
 
-            // Not while it moves the gamepad's pointer instead (UWGamepadPointer).
-            if (!UWGamepadPointer.IsDriving)
-                fApplyLook(Vector2.zero, fReadLookStick());
+            // Not while it moves the gamepad's pointer instead (UWGamepadPointer). The turn keys turn as with the pointer
+            // locked (fApplyLook).
+            fApplyLook(Vector2.zero, UWGamepadPointer.IsDriving ? Vector2.zero : fReadLookStick());
 
             return;
         }
@@ -199,7 +206,12 @@ public class UWPlayerLook : MonoBehaviour
         // The stick's own factor (UWUserSettings.StickLookSpeed, the Controls dialog's gamepad tab).
         float lfStickSpeed = UWUserSettings.StickLookSpeed * Time.deltaTime;
 
-        float lfYaw = (pOMouseDelta.x * mfSensitivityX * lfSpeed) + (pOStickDelta.x * mfStickSensitivityX * lfStickSpeed);
+        // The modern turn keys (ModernTurn, unbound unless the player gives them keys): a held key turns at a fixed rate,
+        // the same way as the mouse and the stick, into the view's yaw the motion takes.
+        float lfKeys = Mathf.Clamp(mInput.ModernTurn.ReadValue<float>(), -1f, 1f);
+
+        float lfYaw = (pOMouseDelta.x * mfSensitivityX * lfSpeed) + (pOStickDelta.x * mfStickSensitivityX * lfStickSpeed)
+            + (lfKeys * KeyTurnDegreesPerSecond * Time.deltaTime);
         float lfPitchDelta = (pOMouseDelta.y * mfSensitivityY * lfSpeed) + (pOStickDelta.y * mfStickSensitivityY * lfStickSpeed);
 
         transform.Rotate(0f, lfYaw, 0f);

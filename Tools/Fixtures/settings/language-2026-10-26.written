@@ -129,5 +129,6 @@
     "Language": "de",
     "Game": "",
     "SaveFolder": "",
-    "GogInstallPathUw2": ""
+    "GogInstallPathUw2": "",
+    "FoundInstallPath": ""
 }

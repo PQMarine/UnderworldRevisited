@@ -414,7 +414,12 @@ public class UWControlScheme : MonoBehaviour
         if (mbHandingOver)
             return;
 
-        bool lbLook = Current == SchemeEnum.Modern && !IsUIModalOpen && !mbIsConversationOpen && !IsPointerFree;
+        // NOT IN A MENU'S SCENE (per user, 2026-12-05: after a switch to the first game the pointer stood in the middle,
+        // after one to the second it stayed where it was): the first game's launch makes the game's interface for its main
+        // menu, and before the menu's hold came the look took the pointer for a frame - the capture's end put it in the
+        // middle. A scene that is to show the main menu has no world to look at.
+        bool lbLook = Current == SchemeEnum.Modern && !IsUIModalOpen && !mbIsConversationOpen && !IsPointerFree
+            && !UWMainMenu.WillAutoShow;
 
         // With Original the pointer always stays visible and free anyway, as in the original
         // from 1992 - UWPointerZones only clamps it to the small view window during a held cursor

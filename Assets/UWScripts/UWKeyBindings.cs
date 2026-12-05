@@ -87,6 +87,8 @@ public static class UWKeyBindings
         fEntry("Player", "Move", 4, "keys.right"),
         fEntry("Player", "Turn", 1, "keys.turn_left", SchemeEnum.Classic),
         fEntry("Player", "Turn", 2, "keys.turn_right", SchemeEnum.Classic),
+        fEntry("Player", "ModernTurn", 1, "keys.turn_left", SchemeEnum.Modern),
+        fEntry("Player", "ModernTurn", 2, "keys.turn_right", SchemeEnum.Modern),
         fEntry("Player", "Strafe", 1, "keys.strafe_left", SchemeEnum.Classic),
         fEntry("Player", "Strafe", 2, "keys.strafe_right", SchemeEnum.Classic),
         fEntry("Player", "Jump", 0, "keys.jump"),
@@ -104,6 +106,7 @@ public static class UWKeyBindings
         fEntry("Player", "ModernBags", 0, "keys.bags", SchemeEnum.Modern),
         fEntry("Player", "ModernLook", 0, "keys.look", SchemeEnum.Modern),
         fEntry("Player", "ModernRunes", 0, "keys.runes", SchemeEnum.Modern),
+        fEntry("Player", "ModernCast", 0, "keys.cast", SchemeEnum.Modern),
         fEntry("Player", "ModernHideUi", 0, "keys.hide_ui", SchemeEnum.Modern),
         fEntry("Player", "ModernUse", 0, "keys.use", SchemeEnum.Modern),
         fEntry("Player", "ModernReady", 0, "keys.ready", SchemeEnum.Modern),
@@ -130,7 +133,7 @@ public static class UWKeyBindings
         fEntry("Player", "KeyFight", 0, "keys.fight"),
         fEntry("Player", "KeyUse", 0, "keys.use_mode"),
         fEntry("Player", "KeyPanel", 0, "keys.panel"),
-        fEntry("Player", "KeyCast", 0, "keys.cast"),
+        fEntry("Player", "KeyCast", 0, "keys.cast", SchemeEnum.Classic),
         fEntry("Player", "KeyTrack", 0, "keys.track"),
         fEntry("Player", "KeyCamp", 0, "keys.camp")
     };
@@ -336,6 +339,28 @@ public static class UWKeyBindings
 
         lsLines.RemoveAll(lsLine => lsLine != null && lsLine.StartsWith(lsPrefix));
         lsLines.Add(lsPrefix + psPath);
+
+        UWUserSettings.Save();
+
+        UWControls.ApplyKeyBindings();
+        UWMouseButtons.Forget();
+    }
+
+    /// <summary>
+    /// AN ENTRY LEFT EMPTY (per user, 2026-12-05: a right-click on the key's button in the Controls
+    /// window): its line holds no path, so it has no binding and shows "-", as the debug keys left
+    /// empty (ClearClashingDebugKeys). An entry whose built-in key is none already (the modern turn
+    /// keys) loses its line instead, so it does not count as changed.
+    /// </summary>
+    public static void Clear(Entry pOEntry)
+    {
+        List<string> lsLines = UWUserSettings.KeyBindings;
+        string lsPrefix = pOEntry.Key + "|";
+
+        lsLines.RemoveAll(lsLine => lsLine != null && lsLine.StartsWith(lsPrefix));
+
+        if (!string.IsNullOrEmpty(UWBindingInfo.Path(pOEntry)))
+            lsLines.Add(lsPrefix);
 
         UWUserSettings.Save();
 

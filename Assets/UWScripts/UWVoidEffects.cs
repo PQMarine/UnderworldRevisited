@@ -11,7 +11,7 @@ using UWDataImport.UWData;
 /// only outside level 9). It stays where it was on entering and only jumps
 /// on an effect.
 ///
-/// THE TICKS come from the game's own clock (UWWorldScheduler.Now, PIT ticks; Time.deltaTime until
+/// THE TICKS come from the game's own clock (UWWorldScheduler.RunTicks, PIT ticks; Time.deltaTime until
 /// cleanup step 4.5) at the rule set's vitals.void.ticksPerSecond (UWSettings.VoidEffectTicksPerSecond
 /// until cleanup phase 10, 2026-10-26), so no frame rate changes them.
 /// </summary>
@@ -28,12 +28,12 @@ public class UWVoidEffects : MonoBehaviour
 
     private readonly UWVoidRules mORules = new UWVoidRules();
 
-    /// <summary>The world's game time at the last frame, in PIT ticks (UWWorldScheduler.Now).</summary>
+    /// <summary>The world's running time at the last frame, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
     private long mlLastWorldTicks;
 
     private void Update()
     {
-        long llNow = UWGameSession.Current.Schedule.Now;
+        long llNow = UWGameSession.Current.Schedule.RunTicks;
 
         // A new game or a loaded one starts its clock again: no time has passed.
         int liPitTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;

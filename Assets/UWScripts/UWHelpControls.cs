@@ -185,6 +185,8 @@ public static class UWHelpControls
         string lsBags = fKey("ModernBags", 0, "B");
         string lsPanel = fKey("ToggleInventory", 0, "C");
         string lsRunes = fKey("ModernRunes", 0, "Z");
+        string lsCast = fKey("ModernCast", 0, "G");
+        string lsTurnKeys = fKey("ModernTurn", 1, "-") + " / " + fKey("ModernTurn", 2, "-");
         string lsMap = fKey("ToggleMap", 0, "M");
         string lsHelp = fKey("ToggleHelp", 0, "Tab");
         string lsTrack = fKey("KeyTrack", 0, "F9");
@@ -211,6 +213,7 @@ public static class UWHelpControls
             .Add(fKey("EasyModifier", 0, UWText.T("help.controls.key.left_alt")) + " + " + UWBindingInfo.EasyStepKeyNames(true) + " / X",
                 UWText.T("help.controls.modern.moving.easy"))
             .Add(UWText.T("help.controls.key.mouse"), UWText.T("help.controls.modern.moving.mouse"))
+            .Add(lsTurnKeys, UWText.T("help.controls.modern.moving.turn_keys"))
             .Add(fKey("Jump", 0, UWText.T("help.controls.key.space")), UWText.T("help.controls.modern.moving.jump"))
             .Add(fKey("ModernHover", 2, UWText.T("help.controls.key.space")) + " / " + fKey("ModernHover", 1, UWText.T("help.controls.key.left_ctrl")),
                 UWText.T("help.controls.modern.moving.hover")));
@@ -229,6 +232,7 @@ public static class UWHelpControls
 
         lOSections.Add(new Section { Title = UWText.T("help.controls.modern.magic.title") }
             .Add(lsRunes, UWText.T("help.controls.modern.magic.runes"))
+            .Add(lsCast, UWText.T("help.controls.modern.magic.cast"))
             .Add(UWText.T("help.controls.modern.magic.runes_tab"), UWText.T("help.controls.modern.magic.runes_tab_text"))
             .Add(UWText.T("help.controls.modern.magic.spells_tab"), UWText.T("help.controls.modern.magic.spells_tab_text"))
             .Add(UWText.T("help.controls.modern.magic.targets"), UWText.T("help.controls.modern.magic.targets_text"))

@@ -616,6 +616,17 @@ public partial class UWSetupMenu : MonoBehaviour
         });
     }
 
+    /// <summary>A right-click on a key's button leaves it empty (per user, 2026-12-05), not while a
+    /// key is awaited - then the right button is the key being bound.</summary>
+    private void fClearBinding(UWKeyBindings.Entry pOEntry)
+    {
+        if (mOListeningFor != null || UWKeyBindings.HoldsKeys)
+            return;
+
+        UWKeyBindings.Clear(pOEntry);
+        msBindingNotice = string.Empty;
+    }
+
     /// <summary>The Controls dialog's slider rows (the easy movement, the mouse's and the stick's look
     /// speed): the label 220 wide, the slider from 230 over the row less 400, the arrows 160 and the
     /// value 95 from the right edge.</summary>
@@ -725,9 +736,11 @@ public partial class UWSetupMenu : MonoBehaviour
             string lsKey = fKeyName(lOEntry);
             float lfHeight = mOPassRows.RebindHeight(lfWidth, lOEntry.Label, lsKey, false, 28f);
 
-            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false)
+            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false, out bool lbClear)
                 && mOListeningFor == null)
                 fListenFor(lOEntry);
+            else if (lbClear)
+                fClearBinding(lOEntry);
 
             lfRowTop += lfHeight;
         }
@@ -745,9 +758,11 @@ public partial class UWSetupMenu : MonoBehaviour
             string lsKey = fKeyName(lOEntry);
             float lfHeight = mOPassRows.RebindHeight(lfWidth, lOEntry.Label, lsKey, false, 28f);
 
-            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false)
+            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsKey, null, false, out bool lbClear)
                 && lbDebugKeys && mOListeningFor == null)
                 fListenFor(lOEntry);
+            else if (lbClear && lbDebugKeys)
+                fClearBinding(lOEntry);
 
             lfRowTop += lfHeight;
         }
@@ -1555,10 +1570,10 @@ public partial class UWSetupMenu : MonoBehaviour
     /// </summary>
     private void fDrawGameDialog(float pfWidth)
     {
-        Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(mOGamePage) + ScrollBarRoom), 150f, 280f, 54f);
+        Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(fGamePage) + ScrollBarRoom), 150f, 280f, 54f);
         float lfLeft = lODialog.x + 20f;
 
-        fDrawPageScrolled(lODialog, mOGamePage, 54f);
+        fDrawPageScrolled(lODialog, fGamePage, 54f);
 
         string lsQuit = UWText.T("setup.game.quit");
 

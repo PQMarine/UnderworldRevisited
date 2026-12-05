@@ -22,7 +22,8 @@ public sealed class UWSplashSequence
     /// <summary>Has the second game's opening been shown in this run?</summary>
     private static bool msUw2OpeningShown;
 
-    /// <summary>The next start leaves the opening out (UWGameStart.LeaveToMainMenu: a game left for the menu).</summary>
+    /// <summary>The next start leaves the opening out (UWGameStart.LeaveToMainMenu: a game left for the menu;
+    /// UWGameSwitch.Switch: the other game chosen).</summary>
     private static bool msSkipOpeningOnce;
 
     /// <summary>See msSkipOpeningOnce.</summary>
@@ -98,7 +99,8 @@ public sealed class UWSplashSequence
         if (UWGameStart.StartedFrom == UWGameStart.KindEnum.NewCharacter)
             return;
 
-        // NOT AFTER LEAVING A GAME for the main menu (UWGameStart.LeaveToMainMenu, 2026-11-28): straight to the menu.
+        // NOT AFTER LEAVING A GAME for the main menu (UWGameStart.LeaveToMainMenu, 2026-11-28), NOR AFTER A SWITCH of
+        // game (UWGameSwitch.Switch, 2026-12-05): straight to the menu.
         if (msSkipOpeningOnce)
         {
             msSkipOpeningOnce = false;

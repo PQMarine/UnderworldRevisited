@@ -412,8 +412,32 @@ public class UWModernRunePanel : UWModernDockedPanel
         }
     }
 
+    /// <summary>
+    /// THE CAST KEY (G, per user 2026-12-05, forum feedback): casts what lies in the hollow, the panel open, closed or not
+    /// shown at all (Classic Wide without its tablet page) and the pointer locked or free - the hollow's own cast
+    /// (IUWModernMagic.CastShelf), so a projectile with the pointer locked flies at the crosshair and a target spell waits
+    /// for its click, as from the action bar. Each press casts once, as each click on the hollow does; the rules refuse
+    /// what the original refuses. Not under a menu, a window, typing, the help, the map or a conversation. Both games.
+    /// </summary>
+    private void fUpdateCastKey()
+    {
+        UWControls lOControls = mOScheme != null ? mOScheme.Controls : null;
+
+        if (lOControls == null || !lOControls.Player.ModernCast.WasPressedThisFrame() || !UWModernUi.IsActive || mOScheme.IsWorldInputBlocked
+            || UWModernUi.IsMenuOpen || UWControls.IsTextEntryActive || UWHelpWindow.BlocksGameKeys || UWModernUi.IsMapOpen
+            || UWModernUi.IsConversationOpen)
+            return;
+
+        IUWModernMagic lOMagic = fMagic();
+
+        if (lOMagic != null && lOMagic.IsReady)
+            lOMagic.CastShelf();
+    }
+
     private void Update()
     {
+        fUpdateCastKey();
+
         if (!fIsShown())
         {
             if (mbOpen && !UWModernUi.IsActive)

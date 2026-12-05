@@ -151,8 +151,10 @@ How a language file is installed is described on each translator's page and in [
    `UnderworldRevisited-<version>-win64.zip` for Windows or `UnderworldRevisited-<version>-linux64.tar.gz` for
    Linux, and unpack it into a folder of its own.
 3. Start `UR.exe` (Windows) or `UR.x86_64` (Linux; should it refuse to run, `chmod +x UR.x86_64` once).
-4. The game finds the installations of GOG, Steam and the EA app by itself; if not, it asks for the folder. *Game*
-   in the menu bar of the main menu lists every installation found and switches between the two games.
+4. The game finds the installations of GOG, Steam and the EA app by itself; if not, it asks for the folder. Where the
+   installation holds both games, the bottom left corner of the main menu shows the other one's title picture: a click
+   switches to it. *Game* in the menu bar of the main
+   menu lists every installation found and switches between the two games too.
 
 Nothing else needs to be installed, and nothing is written to the installations except the save games. Where the
 settings are kept, a portable copy, starting it from Steam or GOG Galaxy with their cloud saves, the update check

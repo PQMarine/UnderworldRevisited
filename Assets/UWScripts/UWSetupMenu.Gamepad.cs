@@ -51,9 +51,11 @@ public partial class UWSetupMenu
             string lsButton = fPadButtonName(lOEntry);
             float lfHeight = mOPassRows.RebindHeight(lfWidth, lOEntry.Label, lsButton, true, RowHeight);
 
-            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsButton, lOGlyph, true)
+            if (mOPassRows.Rebind(new Rect(0f, lfRowTop, lfWidth, lfHeight), lOEntry.Label, lsButton, lOGlyph, true, out bool lbClear)
                 && mOListeningFor == null)
                 fListenForPad(lOEntry);
+            else if (lbClear)
+                fClearBinding(lOEntry);
 
             lfRowTop += lfHeight;
         }

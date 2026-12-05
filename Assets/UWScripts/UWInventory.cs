@@ -58,13 +58,13 @@ public class UWInventory : MonoBehaviour
         mOModel.CarriedLightChanged += fSetCarriedLight;
     }
 
-    /// <summary>Turns the player light on for a burning light source, or off (0).</summary>
-    private void fSetCarriedLight(int piObjectId)
+    /// <summary>Turns the player light on for a burning light source, or off (ObjectId 0), and places it.</summary>
+    private void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
     {
         UWLighting lOLighting = UWScene.Lighting;
 
         if (lOLighting != null)
-            lOLighting.SetCarriedLight(piObjectId);
+            lOLighting.SetCarriedLight(pOLight);
     }
 
     // ------------------------------------------------- State

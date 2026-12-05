@@ -253,6 +253,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         }
 
         fOk("game", UnderworldRevisited.UWSettings.Game.Title);
+        fStartSearch();
 
         // 2. THE SAVE, copied into a scratch root: SAVE1 is the start, SAVE2 the run's own save.
         if (string.IsNullOrEmpty(msSource) || !File.Exists(Path.Combine(msSource, "LEV.ARK")))
@@ -283,6 +284,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         yield return fWalk();
         yield return fCast();
         fPick();
+        fThrowAim();
         yield return fFight();
         fActors("actors after the fight");
         yield return fWear();
@@ -422,6 +424,14 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         Vector3 lOBefore = Camera.main.transform.position;
         int liSteps = 0;
+
+        // THE GAME CLOCK over the walk (cleanup plan 2 decision D20, 2026-12-04): the scheduler's clock and the creatures'
+        // are fed in two places and must move by the same ticks, the easy steps' 0x40 included.
+        UWGameSession lOSession = UWGameSession.Current;
+        long llNow = lOSession.Schedule.Now;
+        long llRun = lOSession.Schedule.RunTicks;
+        long llCreatures = lOSession.CritterClock.Clock;
+
         int[] liCommands = { UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnRight,
             UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnRight, UWEasyMovement.CommandTurnRight,
             UWEasyMovement.CommandStepForward, UWEasyMovement.CommandStepForward, UWEasyMovement.CommandTurnLeft,
@@ -446,6 +456,19 @@ public sealed class UWSmokeRun : MonoBehaviour
             fOk("walk", liSteps + " of " + liCommands.Length + " easy steps and turns taken, " + lfMoved.ToString("F2") + " units moved");
         else
             fFail("walk", "no easy step or turn was taken");
+
+        long llGame = lOSession.Schedule.Now - llNow;
+        long llFrames = lOSession.Schedule.RunTicks - llRun;
+        long llBeside = lOSession.CritterClock.Clock - llCreatures;
+        long llStepTicks = llGame - llFrames;
+        string lsClock = llGame + " ticks of game clock over the walk, " + llFrames + " from the frames and " + llStepTicks + " from "
+            + (llStepTicks / UWWorldScheduler.EasyStepTicks) + " easy steps; the creatures' clock moved " + llBeside;
+
+        if (UWGameSession.Current == lOSession && llGame == llBeside && llStepTicks % UWWorldScheduler.EasyStepTicks == 0
+            && (liSteps == 0 || llStepTicks > 0))
+            fOk("game clock", lsClock);
+        else
+            fFail("game clock", lsClock);
     }
 
     private IEnumerator fCast()
@@ -463,6 +486,99 @@ public sealed class UWSmokeRun : MonoBehaviour
             fOk("cast", "the spell list's first spell");
         else
             fFail("cast", "the spell list's first spell was refused");
+    }
+
+    /// <summary>
+    /// THE THROW'S AIM READS THE VIEW'S PITCH TO THE UNIT (2026-12-04): the look is swung through every step of the
+    /// classic look, three up, four down and back (UWPlayerLook.Swing, the original's steps of 0x400), and at each the
+    /// aim of a missile from the middle of the view (UWPlayerThrow.GetMissileAim) has the pitch part the original's
+    /// division gives: the look's pitch in its units / 0x300. Until this day the camera's angle was truncated, and
+    /// three steps down gave part -3 where the original has -4. All within one frame, the view ends where it began.
+    /// THE AIM'S HEADING with the body turned to each of the eight eighths is on the eighth (a check since the same
+    /// day: UWHeadings.DegreesToHeadingByte shifts the 16-bit facing; it truncated the camera's degrees, and south-west
+    /// read 159 for 160).
+    /// </summary>
+    private void fThrowAim()
+    {
+        UWPlayerLook lOLook = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerLook>() : null;
+        Camera lOCamera = Camera.main;
+
+        if (lOLook == null || lOCamera == null)
+        {
+            fFail("throw aim", "no look or no camera");
+            return;
+        }
+
+        float lfStart = lOLook.Pitch;
+        int[] liSwings = { 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1 };
+        int liOff = 0;
+        int liLowest = 0;
+        int liHighest = 0;
+        string lsSeen = "";
+        string lsOff = "";
+
+        foreach (int liSwing in liSwings)
+        {
+            lOLook.Swing(liSwing);
+
+            int liLook = -Mathf.RoundToInt(lOLook.Pitch * UWWorldScale.FullCircleUnits / 360f);
+            int liPart = fAimFromTheMiddle(lOCamera.transform, out _);
+
+            liLowest = Mathf.Min(liLowest, liLook);
+            liHighest = Mathf.Max(liHighest, liLook);
+            lsSeen += (lsSeen.Length > 0 ? " " : "") + liLook + ":" + liPart;
+
+            if (liPart != Mathf.Clamp(liLook / 0x300, -16, 15))
+            {
+                liOff++;
+                lsOff += (lsOff.Length > 0 ? ", " : "") + "at " + liLook + " part " + liPart + " for " + (liLook / 0x300);
+            }
+        }
+
+        // The aim's heading at the eight eighths, the body turned and turned back within the frame.
+        Transform lOBody = lOLook.transform;
+        Quaternion lOFacing = lOBody.rotation;
+        int liShort = 0;
+        string lsHeadings = "";
+
+        for (int liEighth = 0; liEighth < 8; liEighth++)
+        {
+            lOBody.rotation = Quaternion.Euler(0f, liEighth * 45f, 0f);
+            fAimFromTheMiddle(lOCamera.transform, out int liHeading);
+
+            // The middle of the view aims one 256th to the right (1 + (X - 86) * 5 / 13).
+            int liFacing = (liHeading - 1) & 0xFF;
+
+            lsHeadings += (lsHeadings.Length > 0 ? " " : "") + liFacing;
+
+            if (liFacing != liEighth * 32)
+                liShort++;
+        }
+
+        lOBody.rotation = lOFacing;
+
+        string lsText = "the look's pitch and the aim's part at every step: " + lsSeen + "; the aim's heading at the eight eighths " + lsHeadings
+            + ", " + liShort + " not on the eighth";
+        bool lbBack = Mathf.Approximately(lOLook.Pitch, lfStart);
+
+        if (liOff == 0 && liShort == 0 && lbBack && liLowest < 0 && liHighest > 0)
+            fOk("throw aim", lsText);
+        else
+            fFail("throw aim", lsText + (liOff > 0 ? "; WRONG: " + lsOff : "") + (lbBack ? "" : "; the view did not come back to where it began")
+                + (liLowest < 0 && liHighest > 0 ? "" : "; the view did not swing both ways"));
+    }
+
+    /// <summary>The aim of a missile from the middle of the game's view: its pitch part, and its heading.</summary>
+    private int fAimFromTheMiddle(Transform pOCamera, out int piHeading)
+    {
+        int liPitch;
+
+        if (mbUw2)
+            UWPlayerThrow.GetMissileAimUw2(UWClassicLayoutUw2.MissileAim.CentreX, UWClassicLayoutUw2.MissileAim.CentreY, pOCamera, out piHeading, out liPitch);
+        else
+            UWPlayerThrow.GetMissileAim(0x56, 0x38, pOCamera, out piHeading, out liPitch);
+
+        return liPitch;
     }
 
     private IEnumerator fFight()
@@ -2000,6 +2116,8 @@ public sealed class UWSmokeRun : MonoBehaviour
         else if (!lbStepped)
             fFail("modern", "no easy turn was taken");
 
+        yield return fSavePage();
+
         int liPresetBefore = UWUserSettings.InterfacePreset;
 
         UWModernLayout.ChoosePreset(UWModernLayout.PresetEnum.Classic);
@@ -2030,6 +2148,67 @@ public sealed class UWSmokeRun : MonoBehaviour
         UWModernLayout.ChoosePreset(liPresetBefore >= 0 && liPresetBefore <= (int)UWModernLayout.PresetEnum.Classic
             ? (UWModernLayout.PresetEnum)liPresetBefore : UWModernLayout.PresetEnum.Modern);
         yield return new WaitForSecondsRealtime(0.5f);
+    }
+
+    /// <summary>
+    /// A START SEARCHES NO DRIVE (issue 49 follow-up, 2026-12-05): with a folder chosen in the Game window the game is
+    /// found there, the Game window's installation list waits for the window, and Steam's libraries are not looked for.
+    /// Skipped without a chosen folder: a first start searches once and keeps the find (UWUserSettings.FoundInstallPath).
+    /// </summary>
+    private void fStartSearch()
+    {
+        int liCandidates = UnderworldRevisited.UWSettings.CandidateSearches;
+        int liSteam = UWDataImport.Install.UWGogInstall.SteamLibrarySearches;
+        string lsText = "the common folders searched " + liCandidates + " times, the drives for Steam " + liSteam + " times";
+
+        if (string.IsNullOrEmpty(UWUserSettings.GogInstallPath))
+            fSkip("start search", "no folder chosen in the Game window (" + lsText + ")");
+        else if (liCandidates != 0 || liSteam != 0)
+            fFail("start search", lsText);
+        else
+            fOk("start search", lsText);
+    }
+
+    /// <summary>
+    /// THE SAVE PAGE ASKS ONCE (issue 49, 2026-12-05: the game froze for seconds whenever the modern save or load page
+    /// opened): the page stays open for sixty frames; the save folder is worked out once per slot as it opens, not every
+    /// frame, and the drives are not searched for Steam's libraries again.
+    /// </summary>
+    private IEnumerator fSavePage()
+    {
+        UWModernHud lOHud = UWModernHud.Instance;
+
+        if (lOHud == null || lOHud.Menu == null)
+        {
+            fSkip("save page", "no modern menu in this game");
+            yield break;
+        }
+
+        int liAsksBefore = UnderworldRevisited.UWSettings.SavegameRootAsks;
+        int liSearchesBefore = UWDataImport.Install.UWGogInstall.SteamLibrarySearches;
+
+        lOHud.Menu.OpenMenu(UWModernGameMenu.PageEnum.Save);
+
+        int liFrames = 0;
+
+        for (; liFrames < 60 && lOHud.Menu.Page == UWModernGameMenu.PageEnum.Save; liFrames++)
+            yield return null;
+
+        UWModernGameMenu.PageEnum lePage = lOHud.Menu.Page;
+
+        lOHud.Menu.CloseMenu();
+        yield return null;
+
+        int liAsks = UnderworldRevisited.UWSettings.SavegameRootAsks - liAsksBefore;
+        int liSearches = UWDataImport.Install.UWGogInstall.SteamLibrarySearches - liSearchesBefore;
+        string lsText = liFrames + " frames open, the save folder worked out " + liAsks + " times, the drives searched " + liSearches + " times";
+
+        if (liFrames < 60)
+            fFail("save page", "the page did not stay open (" + lePage + "): " + lsText);
+        else if (liAsks > UWSavegameSlots.SlotCount || liSearches != 0)
+            fFail("save page", lsText);
+        else
+            fOk("save page", lsText);
     }
 
     private IEnumerator fLevelChange(int piStartLevel, UWTilePos pOStart)
@@ -2379,6 +2558,118 @@ public sealed class UWSmokeRun : MonoBehaviour
             fOk("leave", "the main menu with no world behind it");
         else
             fFail("leave", "menu open " + UWMainMenu.IsOpen + ", world gone " + lbWorldGone + ", creatures still active " + liCreatures);
+
+        yield return fShot("menu");
+        fSwitchLine();
+
+        yield return fSwitchBothWays();
+    }
+
+    /// <summary>
+    /// THE SWITCH BOTH WAYS (per user, 2026-12-05: to the first game took longer than to the second, the second showed the
+    /// system arrow over the black, the first put the pointer in the middle): UWGameSwitch.Switch as the corner's click
+    /// does, to the other game and back, each timed until its menu stands. Fails when a menu does not come, when the
+    /// system pointer shows over the loading cover, when the pointer is captured on the way, or when it moves.
+    /// The opening is switched on for the step (and back after it): a switch must not play it (per user, 2026-12-05,
+    /// "Beim Wechsel Intros überspringen"), which the step fails on as well.
+    /// </summary>
+    private IEnumerator fSwitchBothWays()
+    {
+        IUWGameProfile lOHere = UnderworldRevisited.UWSettings.Game;
+        IUWGameProfile lOOther = null;
+
+        foreach (IUWGameProfile lOGame in UWGameSwitch.Offered())
+        {
+            if (lOGame != lOHere)
+                lOOther = lOGame;
+        }
+
+        if (lOOther == null)
+        {
+            fSkip("switch both ways", "the installation holds one game only");
+            yield break;
+        }
+
+        StringBuilder lOText = new StringBuilder();
+        string lsProblem = null;
+        bool lbOpeningWas = UWUserSettings.ShowOpeningSequence;
+
+        UWUserSettings.ShowOpeningSequence = true;
+
+        foreach (IUWGameProfile lOTarget in new[] { lOOther, lOHere })
+        {
+            Vector2 lOBefore = UWPointer.Position;
+            float lfStart = Time.realtimeSinceStartup;
+            int liArrowFrames = 0;
+            int liLockedFrames = 0;
+            int liOpeningFrames = 0;
+
+            UWGameSwitch.Switch(lOTarget);
+            yield return null;
+
+            while ((UnderworldRevisited.UWSettings.Game != lOTarget || !UWMainMenu.IsOpen || UWScreenUi.IsLoadingCoverShown)
+                && Time.realtimeSinceStartup - lfStart < 15f)
+            {
+                if (Cursor.visible && UWScreenUi.IsLoadingCoverShown)
+                    liArrowFrames++;
+
+                if (Cursor.lockState == CursorLockMode.Locked)
+                    liLockedFrames++;
+
+                if (UWScene.IntroPlayer != null && UWScene.IntroPlayer.IsPlaying)
+                    liOpeningFrames++;
+
+                yield return null;
+            }
+
+            int liMs = Mathf.RoundToInt((Time.realtimeSinceStartup - lfStart) * 1000f);
+            float lfMoved = (UWPointer.Position - lOBefore).magnitude;
+            string lsName = lOTarget == UWGameProfiles.Uw1 ? "to UW1" : "to UW2";
+
+            lOText.Append((lOText.Length > 0 ? "; " : string.Empty) + lsName + " " + liMs + " ms, the arrow over the black in "
+                + liArrowFrames + " frames, captured in " + liLockedFrames + ", the pointer moved " + lfMoved.ToString("0") + " px, the opening in "
+                + liOpeningFrames + " frames");
+
+            if (UnderworldRevisited.UWSettings.Game != lOTarget || UWScreenUi.IsLoadingCoverShown)
+                lsProblem = lsProblem ?? lsName + ": no menu after 15 s";
+            else if (liOpeningFrames > 0)
+                lsProblem = lsProblem ?? lsName + ": the opening played";
+            else if (liArrowFrames > 0 || liLockedFrames > 0 || lfMoved > 1f)
+                lsProblem = lsProblem ?? lsName + ": the pointer";
+        }
+
+        UWUserSettings.ShowOpeningSequence = lbOpeningWas;
+        UWUserSettings.Save();
+
+        if (lsProblem == null)
+            fOk("switch both ways", lOText.ToString());
+        else
+            fFail("switch both ways", lsProblem + " - " + lOText);
+    }
+
+    /// <summary>
+    /// THE OTHER GAME ON THE MAIN MENU (per user, 2026-12-05): the bottom left corner names the other game where the
+    /// installation holds it, as the other game's title picture read from its image (the text "> Ultima Underworld II"
+    /// stands in only where it cannot be read, a failure here); skipped where it holds one game only.
+    /// </summary>
+    private void fSwitchLine()
+    {
+        IUWGameProfile lOOther = null;
+
+        foreach (IUWGameProfile lOGame in UWGameSwitch.Offered())
+        {
+            if (lOGame != UnderworldRevisited.UWSettings.Game)
+                lOOther = lOGame;
+        }
+
+        string lsWanted = lOOther == null ? null : mbUw2 ? "title picture of Ultima Underworld" : "title picture of Ultima Underworld II";
+
+        if (lOOther == null)
+            fSkip("switch line", "the installation holds one game only");
+        else if (UWMainMenu.SwitchLine == lsWanted)
+            fOk("switch line", "the main menu offers \"" + UWMainMenu.SwitchLine + "\"");
+        else
+            fFail("switch line", "wanted \"" + lsWanted + "\", shown \"" + (UWMainMenu.SwitchLine ?? "nothing") + "\"");
     }
 
     private static void fCopyFolder(string psFrom, string psTo)

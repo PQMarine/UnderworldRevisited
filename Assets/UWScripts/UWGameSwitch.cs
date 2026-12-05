@@ -84,12 +84,32 @@ public static class UWGameSwitch
 
         Debug.Log("[Game] Switching to " + pOGame.Title + ".");
 
+        SwitchedAt = Time.realtimeSinceStartup;
+
         // What this run was started from stays behind: the new start is the game's first.
         UWGameStart.ForgetStart();
+
+        // NO OPENING AFTER A SWITCH (per user 2026-12-05: "Beim Wechsel Intros überspringen"): with the opening on, every
+        // switch to the first game played its logos and title again, about 13 s; the second game's plays once a run.
+        UWSplashSequence.SkipOpeningOnce();
 
         // Time must run again before the restart - otherwise the scene starts frozen (as for a load).
         UWGameClock.ReleaseAll();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    /// <summary>When the last switch was asked for (Time.realtimeSinceStartup), or below 0 before any: the main menu tells the
+    /// log how long the way to it took (UWMainMenu.Show, per user 2026-12-05).</summary>
+    public static float SwitchedAt { get; private set; } = -1f;
+
+    /// <summary>The switch's time taken by the menu that ended it, so the next show is not counted again.</summary>
+    public static float TakeSwitchTime()
+    {
+        float lfAt = SwitchedAt;
+
+        SwitchedAt = -1f;
+
+        return lfAt < 0f ? -1f : Time.realtimeSinceStartup - lfAt;
     }
 
     /// <summary>The profile a stored id names ("Uw2"), or null for an empty or unknown one.</summary>

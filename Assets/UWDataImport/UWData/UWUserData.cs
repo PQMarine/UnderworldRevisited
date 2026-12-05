@@ -522,5 +522,10 @@ namespace UWDataImport.UWData
 		/// <summary>The second game's own installation when it lies elsewhere (UWSettings); empty: found
 		/// from the first's.</summary>
 		public string GogInstallPathUw2 = string.Empty;
+
+		/// <summary>The installation folder the common folders' search found last (issue 49 follow-up,
+		/// 2026-12-05), empty when none was found yet: looked at first at the next start, so the search
+		/// over every drive runs only when it is gone. Not a choice - GogInstallPath is the player's.</summary>
+		public string FoundInstallPath = string.Empty;
 	}
 }

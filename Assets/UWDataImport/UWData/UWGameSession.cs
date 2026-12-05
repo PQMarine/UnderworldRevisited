@@ -302,10 +302,6 @@ namespace UWDataImport.UWData
 		/// a thing; 0 at the start, as reset_times sets it on entering the game (uw1 game/UWEDIT.C:375, uw2 :359).</summary>
 		public long NextThingSpellTicks;
 
-		/// <summary>What the original's game_clock gains beyond the running time: 0x40 for every easy step (PLAYMOVE.C:304,
-		/// uw2 :297), which the scheduler's clock leaves out on purpose (UWWorldScheduler).</summary>
-		public long ClockExtraTicks;
-
 		/// <summary>npp_func = set_me_inarena: the next arrival puts the player in the pits (UWArenaRulesUw2.InArenaOnArrival;
 		/// a static there until cleanup plan 2, phase C step 6, reset by the level loader at every game).</summary>
 		public bool ArenaOnArrival;
@@ -336,29 +332,20 @@ namespace UWDataImport.UWData
 	/// Zeitgeber sollten wir sowieso ausbauen") - until then the first game's on Unity's Time.time and the second game's
 	/// on Time.time in ticks, which also survived a load.
 	///
-	/// THE CLOCK is the original's game_clock: the scheduler's running time in PIT ticks (it stands in menus, the
-	/// conversation, the options, as the original's does), plus 0x40 for every easy step (AddEasyStep). The session owns
-	/// the state, so a new or loaded game starts without a wait, as reset_times has it. Not saved, as the original
-	/// keeps it in memory only.
+	/// THE CLOCK is the original's game_clock: the scheduler's (UWWorldScheduler.Now - it stands in menus, the
+	/// conversation, the options, as the original's does, and counts 0x40 for every easy step; until 2026-12-04 the
+	/// steps were carried here beside it, decision D20). The session owns the state, so a new or loaded game starts
+	/// without a wait, as reset_times has it. Not saved, as the original keeps it in memory only.
 	/// </summary>
 	public static class UWThingSpellWait
 	{
 		/// <summary>nextSpellTime's step: 0x2FD game clock ticks.</summary>
 		public const int Wait = 0x2FD;
 
-		/// <summary>check_physics' step for an easy move: game_clock += 0x40.</summary>
-		public const int EasyStepTicks = 0x40;
-
 		private static UWSessionQuirks fQuirks => UWGameSession.Current.Quirks;
 
 		/// <summary>The original's game_clock as far as this wait reads it, in PIT ticks.</summary>
-		public static long Clock => UWGameSession.Current.Schedule.Now + fQuirks.ClockExtraTicks;
-
-		/// <summary>An easy step or turn was made: the clock goes on by 0x40.</summary>
-		public static void AddEasyStep()
-		{
-			fQuirks.ClockExtraTicks += EasyStepTicks;
-		}
+		public static long Clock => UWGameSession.Current.Schedule.Now;
 
 		/// <summary>The last spell from a thing was too recent (player->game_clock &lt; nextSpellTime).</summary>
 		public static bool IsWaiting => IsWaitingAt(Clock);

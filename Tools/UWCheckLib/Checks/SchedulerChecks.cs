@@ -111,6 +111,48 @@ namespace UnderworldRevisited.Tools
             lOSchedule.Advance(100, true);
             Check.Bool("scheduler: Clear drops everything", lOSchedule.Pending == 0 && !lsRan.Contains("dropped"), true);
 
+            // THE GAME CLOCK'S PATTERN (cleanup plan 2 decision D20, 2026-12-04; the original's check_physics): a frame
+            // gives at most 0x40 ticks, an easy step adds 0x40, and the running ticks leave the steps out.
+            UWWorldScheduler lOGame = new UWWorldScheduler();
+            List<string> lsDue = new List<string>();
+
+            lOGame.Advance(200, true);
+            Check.Int("game clock: a long frame counts 0x40 ticks", (int)lOGame.Now, 0x40);
+            lOGame.Advance(0x40, true);
+            lOGame.Advance(0x41, true);
+            Check.Int("game clock: 0x40 whole, 0x41 capped", (int)lOGame.Now, 0xC0);
+            Check.Int("game clock: the running ticks the same so far", (int)lOGame.RunTicks, 0xC0);
+
+            lOGame.AfterTicks(0x40, () => lsDue.Add("due"));
+            lOGame.AddEasyStep();
+            Check.Int("game clock: an easy step adds 0x40", (int)lOGame.Now, 0x100);
+            Check.Int("game clock: but not to the running ticks", (int)lOGame.RunTicks, 0xC0);
+            Check.Bool("game clock: what the step makes due waits for the next advance", lsDue.Count == 0, true);
+            lOGame.Advance(0, true);
+            Check.Str("game clock: and runs there", string.Concat(lsDue), "due");
+            lOGame.Advance(500, false);
+            Check.Bool("game clock: a held frame moves neither", lOGame.Now == 0x100 && lOGame.RunTicks == 0xC0, true);
+
+            // The creatures' clock has the same cap and the same step: over the same frames and steps the two move alike.
+            UWWorldScheduler lOBeside = new UWWorldScheduler();
+            UWCritterClock lOCreatures = new UWCritterClock();
+            long llCreaturesStart = lOCreatures.Clock;
+
+            foreach (int liFrameTicks in new[] { 5, 300, 64, 17, 0, 65, 1 })
+            {
+                lOCreatures.Advance(liFrameTicks, false);
+                lOBeside.Advance(liFrameTicks, true);
+            }
+
+            for (int liStep = 0; liStep < 3; liStep++)
+            {
+                lOCreatures.AdvanceFixedStep(false);
+                lOBeside.AddEasyStep();
+            }
+
+            Check.Int("game clock: the creatures' clock moved by the same ticks", (int)(lOCreatures.Clock - llCreaturesStart), (int)lOBeside.Now);
+            Check.Int("game clock: 5 + 64 + 64 + 17 + 64 + 1 and three steps", (int)lOBeside.Now, 215 + (3 * 0x40));
+
             // One per session.
             UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
             UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw1, 1);

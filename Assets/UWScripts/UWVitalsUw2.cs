@@ -270,13 +270,13 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
         fTickQuietness();
     }
 
-    /// <summary>The world's game time at the last frame, in PIT ticks.</summary>
+    /// <summary>The world's running time at the last frame, in PIT ticks.</summary>
     private long mlLastNoiseTicks;
 
-    /// <summary>The noise on the game's clock, as UWCharacter's.</summary>
+    /// <summary>The noise on the game's clock, as UWCharacter's: the frames' time alone (UWWorldScheduler.RunTicks).</summary>
     private void fTickQuietness()
     {
-        long llNow = UWGameSession.Current.Schedule.Now;
+        long llNow = UWGameSession.Current.Schedule.RunTicks;
         int liTicks = llNow >= mlLastNoiseTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastNoiseTicks) : 0;
 
         mlLastNoiseTicks = llNow;

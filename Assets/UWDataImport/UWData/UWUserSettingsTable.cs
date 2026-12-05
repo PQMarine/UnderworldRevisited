@@ -86,6 +86,9 @@ namespace UWDataImport.UWData
 
 		public static readonly UWTextSettingDef GogInstallPathUw2 = fText(nameof(UWUserData.GogInstallPathUw2), d => d.GogInstallPathUw2, (d, v) => d.GogInstallPathUw2 = v, UWSettingNormalize.NullIsEmpty);
 
+		/// <summary>The installation the common folders' search found last (UWSettings, issue 49 follow-up).</summary>
+		public static readonly UWTextSettingDef FoundInstallPath = fText(nameof(UWUserData.FoundInstallPath), d => d.FoundInstallPath, (d, v) => d.FoundInstallPath = v, UWSettingNormalize.NullIsEmpty);
+
 		public static readonly UWListSettingDef KeyBindings = new UWListSettingDef(nameof(UWUserData.KeyBindings), d => d.KeyBindings, (d, v) => d.KeyBindings = v)
 		{
 			Normalize = UWSettingNormalize.NullIsNewList
@@ -535,7 +538,7 @@ namespace UWDataImport.UWData
 			PaletteCavity, PaletteDepth, PaletteDitherCell, DisplayMode, ResolutionWidth, ResolutionHeight, VSync, FrameRateLimit, HeadBobMode, HeadBobStrength,
 			WeaponJitterMode, WeaponJitterStrength, SwimViewMode, SwimViewStrength, MotionSmoothing, MotionViewStepped,
 			OriginalFrameTicks, SmoothRampTicks, ModernRampTicks, MusicEnabled, MusicVolume, SoundEnabled, SoundVolume, MusicDevice, Mt32RomPath, MusicRecordings,
-			DebugFolded, PointerSpeed, WindowTheme, WindowBackground, Language, Game, SaveFolder, GogInstallPathUw2
+			DebugFolded, PointerSpeed, WindowTheme, WindowBackground, Language, Game, SaveFolder, GogInstallPathUw2, FoundInstallPath
 		};
 
 		/// <summary>The settings of one store, in the file's order (the layout editor's snapshot

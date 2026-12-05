@@ -2721,8 +2721,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// (check_physics, uw2 motion/PLAYMOVE.C:318, at most 0x40 a frame), 256 units a second, while ours steps a whole
     /// player tick, 21 seconds, at a time (UWGameClock), so the wait of 0x2FD units - about three seconds - lasted
     /// until the next step (per user, 2026-11-16: far more than three seconds). Since cleanup plan 2, K11 (2026-11-28)
-    /// the session's cast clock of both games (UWThingSpellWait.Clock: the scheduler's running time plus 0x40 per easy
-    /// step), Unity's Time.time until then; it stands while the game is paused, as the original's clock does.
+    /// the session's cast clock of both games (UWThingSpellWait.Clock: the scheduler's game clock, 0x40 per easy step
+    /// in it), Unity's Time.time until then; it stands while the game is paused, as the original's clock does.
     /// </summary>
     private static int fCastClock => (int)UWThingSpellWait.Clock;
 
@@ -2775,10 +2775,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     }
 
     /// <summary>The inventory's burning light reaches the view (as UWInventory's on the first game).</summary>
-    private static void fSetCarriedLight(int piObjectId)
+    private static void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
     {
         if (UWScene.Lighting != null)
-            UWScene.Lighting.SetCarriedLight(piObjectId);
+            UWScene.Lighting.SetCarriedLight(pOLight);
     }
 
     /// <summary>The head's slot among the eleven of the paperdoll.</summary>
@@ -2956,10 +2956,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
             else if (!lbHolding)
                 fBeginOptions();
         }
-
-        // The cast key casts the shelf, as a click on the hollow does (magic stage 2 part A).
-        if (lOControls != null && lbFree && !UWConversationScreenUw2.IsOpen && UWControlScheme.SharedControls[UWAct.KeyCast].WasPressedThisFrame())
-            fCastShelf();
 
         // THE WEAPON ON R (per user, 2026-11-06; found 2026-11-05 against CONTROLS.md): as on the first game's
         // modern screen (UWModernWorldInput), R draws and puts away the weapon - the fight command, so
@@ -4994,7 +4990,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         // The keys alone, as the first game's hotkey rows want them (G0 of the 2026-11-06 sweep: Shift+F1, the
         // debug overlay, opened the options too, Alt+F4 chose Look). F7 pulls the chain and F8 casts, as UW2.EXE
-        // binds them (game/PLAYER.C: pull_chain, try_cast); the modern scheme's F8 is fModernKeys'.
+        // binds them (game/PLAYER.C: pull_chain, try_cast); the modern scheme casts with its own key (UWModernRunePanel, G).
         if (lOControls != null && !UWSetupMenu.IsCapturingInput && UWHotkeyHost.HeldMods == UWHotkeyMods.None)
         {
             if (lOControls[UWAct.KeyPanel].WasPressedThisFrame())

@@ -333,6 +333,8 @@ setup.display.desktop	(επιφάνεια εργασίας)
 setup.controls.tab.keyboard	Πληκτρολόγιο και ποντίκι
 setup.controls.tab.gamepad	Χειριστήριο
 setup.controls.keyboard.hint	Κάνε κλικ σε μια εγγραφή για να την αλλάξεις, μετά πάτα το νέο πλήκτρο ή κουμπί ποντικιού. Escape κρατά το παλιό. Η ίδια η κίνηση του δείκτη είναι σταθερή, και οι πίνακες της διεπαφής χρησιμοποιούν πάντα τα φυσικά κουμπιά του ποντικιού. Το χειριστήριο έχει δική του καρτέλα.
+# Added 2026-12-05 in English (a binding left empty by a right-click): waiting for a Greek translation from the community.
+setup.controls.clear.hint	Right-click an entry to leave it empty.
 setup.controls.press_key	Πάτα ένα πλήκτρο ή κουμπί...
 setup.controls.conflict_key	Αυτό το πλήκτρο χρησιμοποιείται και για «{0}».
 setup.controls.back_to_default	Επαναφορά προεπιλογών
@@ -756,6 +758,8 @@ help.controls.modern.moving.walk	Περπάτημα μπροστά και πίσ
 help.controls.modern.moving.walk_slow	Κρατημένο: αργό περπάτημα αντί για τρέξιμο. Ο διάλογος Χειριστήρια μπορεί να το κάνει διακόπτη.
 help.controls.modern.moving.easy	Εύκολη κίνηση: ένα βήμα μπροστά ή πίσω, ή στροφή 45 μοιρών· κρατημένο, επαναλαμβάνεται. Το X βηματίζει μπροστά χωρίς να πέσεις από περβάζι.
 help.controls.modern.moving.mouse	Στροφή και κοίταγμα πάνω-κάτω (δείκτης κλειδωμένος).
+# Added 2026-12-05 in English (the modern turn keys and cast key): waiting for a Greek translation from the community.
+help.controls.modern.moving.turn_keys	Turn left and right at a steady pace, the pointer locked or free. They have no keys at first: give them keys in the Controls dialog.
 help.controls.modern.moving.jump	Άλμα.
 help.controls.modern.moving.hover	Στο πέταγμα ή στη μετεώριση: ανύψωση και βύθιση.
 help.controls.modern.acting.title	Δράση
@@ -776,6 +780,8 @@ help.controls.modern.combat.bow	Τόξο, σφεντόνα
 help.controls.modern.combat.bow_text	Φόρτισε όπως από πάνω· ο κόκκινος κύκλος στόχου δείχνει πότε η φόρτιση φτάνει. Η βολή πετάει στον ελεύθερο δείκτη, αλλιώς στο στόχαστρο.
 help.controls.modern.magic.title	Μαγεία
 help.controls.modern.magic.runes	Ο πίνακας ρούνων. Η λαβή του στην αριστερή άκρη τον ανοίγει επίσης, και η καρφίτσα τον κρατά έξω.
+# Added 2026-12-05 in English (the modern turn keys and cast key): waiting for a Greek translation from the community.
+help.controls.modern.magic.cast	Cast the runes in the hollow, with the rune panel open or closed - as a click on the hollow. Each press casts once.
 help.controls.modern.magic.runes_tab	Καρτέλα ρούνων
 help.controls.modern.magic.runes_tab_text	Κλικ σε ρούνο τον βάζει στο κοίλωμα (ο τέταρτος διώχνει τον πρώτο), δεξί κλικ για να τον κοιτάξεις, η λωρίδα κάτω από το κοίλωμα το καθαρίζει. Κλικ στο κοίλωμα για ρίξιμο, ή σύρσιμό του στη μπάρα ενεργειών.
 help.controls.modern.magic.spells_tab	Καρτέλα ξορκιών

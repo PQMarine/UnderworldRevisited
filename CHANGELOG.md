@@ -10,6 +10,59 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-05
+
+### Added
+- The modern scheme has turn keys: *Turn left* and *Turn right (modern)* under *Controls* have no keys at first. Given
+  keys, they turn the view at a steady pace, with the pointer locked or free. A and D stay the side steps. Both games.
+- G casts the runes in the hollow in the modern scheme, with the rune panel open or closed, as a click on the hollow
+  does. F8 stays the classic scheme's cast key, and is listed as such under *Controls*. In Ultima Underworld II F8
+  cast in the modern scheme too; there it is G now as well. Both games.
+- Remastered: a carried light shines from the side it is carried on. A torch or a candle in the left hand or on the
+  left shoulder lights from the left, a lantern hangs at the belt on that side, a light on the pointer shines from
+  the main hand and a light spell from the other hand. Until now a torch was always on the right, the lantern in the
+  middle and the spell on the left. Both games.
+- A right-click on an entry under *Controls* leaves it empty, for keys and gamepad buttons alike. Until now an entry
+  could only get another key, or every entry went back to its default.
+- The main menu shows the other game's title picture in its bottom left corner, where the installation holds both
+  games, read from that game's own files. A click or the gamepad's A switches to it.
+  Until now the switch was only in the *Game* window of the menu bar, which shows with the mouse at the top edge.
+
+### Closer to the original
+- The game's clock counts as the original's does: a frame gives it at most a quarter of a second, and every step or
+  turn with the step keys adds a quarter of a second. The pause between two spells, the wait after a spell from a
+  wand, a potion or a scroll and the second game's timers read this one clock. Until now a long frame (a hitch) let
+  these waits run ahead of the creatures, and the step keys counted for the spells from things only. Both games.
+- A thrown thing or a missile spell aimed with the view tilted three steps down flies as steep as in the original.
+  It flew one step of the aim flatter, the view's angle was read a hair short. Both games.
+- Facing exactly south-west, the game read the heading one 256th of a turn short. A thrown thing or a missile spell
+  flew that much to the left, and the second game's rules that ask which way the player faces got south. Both games.
+
+### Fixed
+
+- After a switch of game the pointer stays where it was. Switching to the first game put it in the middle of the
+  screen in the modern scheme, and switching to the second showed the system arrow over the black for a moment.
+- The save and load pages of the modern interface and the Game window of the start menu could freeze or stutter
+  on some computers. They looked for the save folder and the installations again and again, every frame, and on a
+  computer with a slow or sleeping drive each look waited for it. Now the drives are searched once per run and a
+  page reads its slots once when it opens
+  ([issue 49](https://github.com/PQMarine/UnderworldRevisited/issues/49)). Both games.
+- A start searches no drive when the game's folder is known. The Game window's list of installations is made when the
+  window first opens, not at every start, and an installation the game found by itself is remembered, so the next
+  start looks there first. Only when that folder is gone are the common folders searched again
+  ([issue 49](https://github.com/PQMarine/UnderworldRevisited/issues/49)). Both games.
+
+### Changed
+
+- A switch to the other game goes straight to its main menu. With the opening switched on, every switch to the first
+  game played its logos and title again.
+- The first game's main menu comes up as quickly as the second's, at the start and after a switch from the second
+  game. Until now it built the world's textures before the menu showed, about two seconds on a fast computer. They are
+  built with the first game started or loaded now, behind the loading screen, as the second game always did.
+- The engine's physics simulation is switched off, for 3D and 2D. The game has asked it nothing since 0.30.2, but it
+  still ran an empty step. Its modules stay in the build, the interface's packages need them. Nothing plays
+  differently.
+
 ## [0.30.2] - 2026-12-03
 
 Melee attacks, doors and putting things down follow the original's own calculation, the night's ambush reaches the

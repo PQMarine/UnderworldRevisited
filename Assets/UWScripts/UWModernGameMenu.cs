@@ -67,6 +67,9 @@ public class UWModernGameMenu
 
     private bool mbFocusName;
 
+    /// <summary>The slots' names as the save or load page read them when it opened, null while neither is open.</summary>
+    private string[] msSlotNames;
+
     public UWModernGameMenu(UWModernHud pOHud)
     {
         mOHud = pOHud;
@@ -368,6 +371,10 @@ public class UWModernGameMenu
         mfKitY = 0f;
         mOEntryRectsDrawing.Clear();
 
+        // The slots are read again when the save or load page is opened anew (a save closes the menu).
+        if (mePage != PageEnum.Save && mePage != PageEnum.Load && mePage != PageEnum.SaveName)
+            msSlotNames = null;
+
         switch (mePage)
         {
             case PageEnum.Main: fKitMain(); break;
@@ -551,9 +558,20 @@ public class UWModernGameMenu
     {
         fKitTitle(pbSave ? UWText.T("menu.save_game") : UWText.T("menu.restore_game"));
 
+        // THE SLOTS READ ONCE AS THE PAGE OPENS (issue 49, 2026-12-05): this page is made anew every frame, as the IMGUI
+        // form it was, and asked every slot's name every frame - each ask working out the save folder from the
+        // installation, Steam's libraries on every drive included. A sleeping hard disk froze the game for seconds.
+        if (msSlotNames == null)
+        {
+            msSlotNames = new string[UWSavegameSlots.SlotCount + 1];
+
+            for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
+                msSlotNames[liSlot] = UWModernUi.Session.World.SaveSlotName(liSlot);
+        }
+
         for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
         {
-            string lsName = UWModernUi.Session.World.SaveSlotName(liSlot);
+            string lsName = msSlotNames[liSlot];
 
             if (!fKitButton(liSlot + ": " + lsName))
                 continue;

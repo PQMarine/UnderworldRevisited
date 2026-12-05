@@ -744,14 +744,15 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
     private UWPlayerMovement mOMovementForNoise;
 
     /// <summary>The noise on the game's clock (cleanup phase 10, 2026-10-26; the frame's elapsed
-    /// seconds until then): the PIT ticks the world ran since the last frame (UWWorldScheduler.Now,
+    /// seconds until then): the PIT ticks the world ran since the last frame (UWWorldScheduler.RunTicks,
     /// which stands wherever the game clock holds), handed to UWPlayerVitals.TickQuietness.</summary>
     private void fTickQuietness()
     {
         if (mOMovementForNoise == null)
             mOMovementForNoise = GetComponentInParent<UWPlayerMovement>();
 
-        long llNow = UWGameSession.Current.Schedule.Now;
+        // The frames' time alone: an easy step is one call of its own (ReportEasyMovementStep), not its 0x40 ticks.
+        long llNow = UWGameSession.Current.Schedule.RunTicks;
 
         // A new game or a loaded one starts its clock again: no time has passed.
         int liTicks = llNow >= mlLastNoiseTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastNoiseTicks) : 0;
@@ -761,7 +762,7 @@ public class UWCharacter : MonoBehaviour, IUWVitalsHost
         fVitals.TickQuietness(liTicks);
     }
 
-    /// <summary>The world's game time at the last frame, in PIT ticks (UWWorldScheduler.Now).</summary>
+    /// <summary>The world's running time at the last frame, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
     private long mlLastNoiseTicks;
 
     /// <summary>IUWVitalsHost: the player walks.</summary>

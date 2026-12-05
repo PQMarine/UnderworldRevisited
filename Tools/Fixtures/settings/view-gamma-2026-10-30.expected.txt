@@ -18,6 +18,7 @@ DisplayAs4By3 = True
 DisplayMode = -1
 EasyMovementInterval = 0.25
 FixOriginalBugs = True
+FoundInstallPath = ""
 FrameRateLimit = 144
 FreeOpensBags = False
 FreeOpensCharacter = False

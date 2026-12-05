@@ -12,7 +12,7 @@ namespace UWDataImport.UWData
 	/// original, a ROUNDING, halves to even as everywhere (UWUnits.RoundToInt) - except the
 	/// 256-step heading of the player, which the original takes by a shift and
 	/// DegreesToHeadingByte therefore TRUNCATES (decision 23 of the cleanup plan,
-	/// 2026-10-12). Each function replaced copies that were numerically identical; the
+	/// 2026-10-12) - the 16-bit facing, to which the degrees are rounded first (2026-12-04). Each function replaced copies that were numerically identical; the
 	/// truncating UWUnits.DegreesToAngle stays for its own callers.
 	///
 	/// UWViewpoint builds Unity vectors from HeadingByteToDirection; the other functions are
@@ -72,10 +72,16 @@ namespace UWDataImport.UWData
 		/// read the camera this way - one conversion since 2026-10-12, decision 23 of
 		/// the cleanup plan; until then the compass rounded (halves to even) and could sit
 		/// one step ahead of the throw. UWMissiles.AimFromDirection still ROUNDS: the
-		/// original takes those headings from its arctangent table, not from the player's yaw.</summary>
+		/// original takes those headings from its arctangent table, not from the player's yaw.
+		///
+		/// THE SHIFT IS OF THE 16-BIT FACING (since 2026-12-04): the degrees first become the facing, a whole number
+		/// (DegreesToAngleUnits, rounded), and that is shifted down as the original does. Until then the degrees
+		/// themselves were truncated to a 256th, and a facing exactly on a step that the transform gave back a hair
+		/// short - 225 degrees as 224.99998 - read one step low: 159 for south-west's 160, and of that the eighth 4
+		/// for 5. Found by the smoke run's measure ('throw aim'); the yaw's own trap of 2026-10-10 again.</summary>
 		public static int DegreesToHeadingByte(float pfDegrees)
 		{
-			return UWRounding.Truncate(UWUnits.Repeat(pfDegrees, 360f) * HeadingBytesPerTurn / 360f) & 0xFF;
+			return (DegreesToAngleUnits(pfDegrees) >> 8) & 0xFF;
 		}
 
 		/// <summary>The compass needle's step, 0 to 15, from a 256-step heading: the original's

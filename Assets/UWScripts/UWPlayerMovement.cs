@@ -287,9 +287,10 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// objects four units, halved under Speed; UWCritterDriver.StepWorld, since 2026-10-05).</summary>
     private void fReportEasyMovementStep()
     {
-        // check_physics' easy step: game_clock += 0x40 (PLAYMOVE.C:304, uw2 :297), which the spells from things wait on
-        // (UWThingSpellWait; cleanup plan 2, K11).
-        UWThingSpellWait.AddEasyStep();
+        // check_physics' easy step: game_clock += 0x40 (PLAYMOVE.C:304, uw2 :297) - the session's clock, which the waits
+        // read (the cast pause, the spells from things, the second game's timers; decision D20, 2026-12-04).
+        if (UWGameSession.Current != null)
+            UWGameSession.Current.Schedule.AddEasyStep();
 
         // The second game's step to its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter took it).
         if (UWGameRun.IsSecondGameWorld)

@@ -73,10 +73,16 @@ namespace UWDataImport.UWData
 				System.Convert.ToString(piPage, 8).PadLeft(2, '0'));
 		}
 
-		public UWCutscene(string psFileName)
+		public UWCutscene(string psFileName) : this(File.ReadAllBytes(psFileName))
+		{
+		}
+
+		/// <summary>A cutscene from its file's bytes - read straight from the game's image, for the main menu's picture of
+		/// the other game's title.</summary>
+		public UWCutscene(byte[] pyData)
 		{
 			PaletteRgb = new byte[768];
-			myData = File.ReadAllBytes(psFileName);
+			myData = pyData ?? new byte[0];
 
 			if (myData.Length < HeaderSize || fReadTag(0) != "LPF " || fReadTag(0x10) != "ANIM")
 				return;
