@@ -123,7 +123,12 @@ public class UWMainMenu : MonoBehaviour
     /// without a saved game.</summary>
     private const int Uw2ButtonCount = 3;
 
-    private int ShownButtons => IsUw2Menu && !fAnyUw2Save() ? Uw2ButtonCount : ButtonCount;
+    /// <summary>ASKED ONCE WHEN THE BUTTONS SHOW (2026-12-05, file accesses reviewed per user): ShownButtons is asked
+    /// several times a frame, and each ask looked for the saves on disk - the save folder worked out anew and up to four
+    /// slots' LEV.ARK checked, every frame while the second game's menu showed.</summary>
+    private int ShownButtons => IsUw2Menu && !mbUw2SaveWhenShown ? Uw2ButtonCount : ButtonCount;
+
+    private bool mbUw2SaveWhenShown;
 
     /// <summary>Whether the save folder holds a save of the running game (the main menu offers Journey
     /// Onward then, as the original with a saved game; UW2 plan phase 2 step 6).</summary>
@@ -877,6 +882,7 @@ public class UWMainMenu : MonoBehaviour
         // flasks through UWFlasksUw2 (it got none until then, the first game's composer does not fit them).
         UWSetupMenu.EnsureForMainMenu(mOData);
 
+        mbUw2SaveWhenShown = IsUw2Menu && fAnyUw2Save();
         meMode = Mode.Buttons;
         IsOpen = true;
         miHover = -1;

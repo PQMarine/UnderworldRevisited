@@ -42,8 +42,6 @@ public static class UWMods
 
     private static UWModCatalog msCatalog;
 
-    private static float msfScanned = -100f;
-
     /// <summary>The catalog as last scanned (scanned now if never).</summary>
     public static UWModCatalog Catalog => msCatalog ?? Rescan();
 
@@ -51,15 +49,8 @@ public static class UWMods
     public static UWModCatalog Rescan()
     {
         msCatalog = UWModCatalog.Scan(Folder);
-        msfScanned = Time.unscaledTime;
 
         return msCatalog;
-    }
-
-    /// <summary>The catalog, scanned anew at most every two seconds (the Game window asks each frame).</summary>
-    public static UWModCatalog Fresh()
-    {
-        return msCatalog == null || Time.unscaledTime - msfScanned > 2f ? Rescan() : msCatalog;
     }
 
     /// <summary>Scans and writes the catalog to the log: a line per mod, a warning per mod left out.</summary>

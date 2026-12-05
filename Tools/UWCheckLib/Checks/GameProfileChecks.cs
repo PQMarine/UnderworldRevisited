@@ -543,6 +543,23 @@ namespace UnderworldRevisited.Tools
 
                 Check.Bool("steam: the libraries' folders searched, GOG's first game, Steam's, GOG's second, Steam's",
                     liGogFirst >= 0 && liSteamFirst > liGogFirst && liGogSecond > liSteamFirst && liSteamSecond > liGogSecond, true);
+
+                // ONE GAME'S FOLDERS (issue 49, second follow-up, 2026-12-05): the Game window's search and the save folder's
+                // last resort look in the running game's folders only, in the full list's order.
+                string[] lsFirstOnly = UWGogInstall.GetCandidateFolders(false, lOUw1);
+                string[] lsSecondOnly = UWGogInstall.GetCandidateFolders(false, lOUw2);
+
+                Check.Str("install: each game's own folders only, the other's names left out",
+                    fNamed(lsFirstOnly, @"D:\Ultima Underworld") + " " + fNamed(lsFirstOnly, @"D:\Ultima Underworld 2") + " "
+                    + fNamed(lsFirstOnly, @"D:\Ultima Underworld II") + " " + fEnding(lsFirstOnly, @"common\Ultima Underworld I") + " "
+                    + fEnding(lsFirstOnly, @"common\Ultima Underworld II") + " | "
+                    + fNamed(lsSecondOnly, @"D:\Ultima Underworld") + " " + fNamed(lsSecondOnly, @"D:\Ultima Underworld 2") + " "
+                    + fNamed(lsSecondOnly, @"D:\Ultima Underworld II") + " " + fEnding(lsSecondOnly, @"common\Ultima Underworld I") + " "
+                    + fEnding(lsSecondOnly, @"common\Ultima Underworld II"),
+                    "True False False True False | False True True False True");
+                Check.Bool("install: one game's list is the full list without the other's, in its order; every folder in one of them",
+                    fIsInOrder(lsCandidates, lsFirstOnly) && fIsInOrder(lsCandidates, lsSecondOnly)
+                    && System.Array.TrueForAll(lsCandidates, lsAt => fNamed(lsFirstOnly, lsAt) || fNamed(lsSecondOnly, lsAt)), true);
             }
             finally
             {
@@ -757,6 +774,29 @@ namespace UnderworldRevisited.Tools
                 {
                 }
             }
+        }
+
+        private static bool fNamed(string[] psList, string psFolder) => System.Array.IndexOf(psList, psFolder) >= 0;
+
+        private static bool fEnding(string[] psList, string psEnd) => System.Array.FindIndex(psList, lsAt => lsAt.EndsWith(psEnd)) >= 0;
+
+        /// <summary>psPart's folders all in psWhole, in its order.</summary>
+        private static bool fIsInOrder(string[] psWhole, string[] psPart)
+        {
+            int liAt = 0;
+
+            foreach (string lsFolder in psPart)
+            {
+                while (liAt < psWhole.Length && psWhole[liAt] != lsFolder)
+                    liAt++;
+
+                if (liAt >= psWhole.Length)
+                    return false;
+
+                liAt++;
+            }
+
+            return true;
         }
 
         /// <summary>A path below psRoot with forward slashes, "none" for null.</summary>

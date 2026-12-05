@@ -414,7 +414,7 @@ public partial class UWSetupMenu
             .Add(new UWSetupRow
             {
                 Kind = Kind.Choices, Id = Defs.MusicDevice.LabelId + ".choices", Def = Defs.MusicDevice, X = 230f, WidthLess = 230f, Gap = 4f, Advance = 36f,
-                EnabledChoices = () => 1 | (UWAudioMixer.IsGeneralMidiAvailable ? 2 : 0) | (UWAudioMixer.Mt32Roms != null ? 4 : 0)
+                EnabledChoices = () => 1 | (mbGeneralMidiShown ? 2 : 0) | (mOMt32RomsShown != null ? 4 : 0)
             })
             .Add(fHint(Defs.MusicDevice, 6f))
             .Add(new UWSetupRow { Kind = Kind.Custom, Id = "sound.mt32roms", Draw = fDrawRomLine })
@@ -450,8 +450,8 @@ public partial class UWSetupMenu
     /// through the drawer the Sound window is drawn with (the pass's, cleanup 8b.2).</summary>
     private float fDrawRomLine(float pfLeft, float pfTop, float pfInner)
     {
-        UWDataImport.Audio.UWMt32MusicDriver.RomSet lORoms = UWAudioMixer.Mt32Roms;
-        string lsRomState = lORoms != null ? UWText.F("setup.sound.mt32_roms", lORoms.Description) : UWText.F("setup.sound.mt32_problem", UWAudioMixer.Mt32Problem);
+        UWDataImport.Audio.UWMt32MusicDriver.RomSet lORoms = mOMt32RomsShown;
+        string lsRomState = lORoms != null ? UWText.F("setup.sound.mt32_roms", lORoms.Description) : UWText.F("setup.sound.mt32_problem", msMt32ProblemShown);
 
         return fDrawFolderLine(pfLeft, pfTop, pfInner, lsRomState, UWAudioMixer.Mt32RomFolder);
     }
@@ -460,10 +460,31 @@ public partial class UWSetupMenu
     /// out as the ROM line.</summary>
     private float fDrawRecordingLine(float pfLeft, float pfTop, float pfInner)
     {
-        int liCount = UWAudioMixer.RecordingCount;
+        int liCount = miRecordingsShown;
         string lsState = liCount > 0 ? UWText.F("setup.sound.recordings", liCount) : UWText.T("setup.sound.recordings_none");
 
         return fDrawFolderLine(pfLeft, pfTop, pfInner, lsState, UWAudioMixer.RecordingFolder);
+    }
+
+    // THE SOUND WINDOW'S FILES, LOOKED AT WHEN IT OPENS (2026-12-05, file accesses reviewed per user): the soundfont, the
+    // MT-32 ROMs' folder and the recordings' folder were asked every frame while the window showed. Looked at again when
+    // the program gets the focus back (OnApplicationFocus), so ROMs or recordings put in through "Open folder" show on the
+    // way back from the file manager.
+
+    private bool mbGeneralMidiShown;
+
+    private UWDataImport.Audio.UWMt32MusicDriver.RomSet mOMt32RomsShown;
+
+    private string msMt32ProblemShown;
+
+    private int miRecordingsShown;
+
+    private void fLookAtSoundFiles()
+    {
+        mbGeneralMidiShown = UWAudioMixer.IsGeneralMidiAvailable;
+        mOMt32RomsShown = UWAudioMixer.Mt32Roms;
+        msMt32ProblemShown = mOMt32RomsShown == null ? UWAudioMixer.Mt32Problem : null;
+        miRecordingsShown = UWAudioMixer.RecordingCount;
     }
 
     /// <summary>What "Make portable" answered, shown in the line until the window is closed.</summary>
@@ -875,6 +896,8 @@ public partial class UWSetupMenu
 
                 UWUserSettings.SaveFolder = lsNames[piChoice];
                 UWUserSettings.Save();
+                // The save line follows the new folder (worked out once per opening otherwise).
+                mbInstallationAsked = false;
             }
         };
     }

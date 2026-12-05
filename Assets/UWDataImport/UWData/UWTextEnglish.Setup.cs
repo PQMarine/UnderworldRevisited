@@ -39,6 +39,7 @@ namespace UWDataImport.UWData
 			fAdd("setup.gameplay.aids", "Aids");
 			fAdd("setup.game.installation", "Installation");
 			fAdd("setup.game.other_folder", "Other folder...");
+			fAdd("setup.game.search_installations", "Search for other installations");
 			fAdd("setup.game.store.gog", "GOG");
 			fAdd("setup.game.store.steam", "Steam");
 			fAdd("setup.game.store.ea", "EA app");

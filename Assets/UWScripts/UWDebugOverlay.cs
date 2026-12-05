@@ -152,7 +152,10 @@ public class UWDebugOverlay : MonoBehaviour
         if (mOMarks == null)
             mOMarks = new UWTestMarkView(transform);
 
-        mOMarks.Poll();
+        // Looked for only with the debug keys on, when they can show (2026-12-05, file accesses reviewed per user: every
+        // player's game asked for the file once a second).
+        if (UWUserSettings.DebugKeys)
+            mOMarks.Poll();
         mOMarks.Draw(lbReady && UWUserSettings.DebugKeys, lbReady ? fGetActiveCamera() : null, mOLoader);
 
         if (mOPanel == null)

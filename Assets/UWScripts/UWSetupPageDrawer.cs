@@ -364,15 +364,19 @@ public sealed class UWSetupPageDrawer
         if (!IsChanged(leFormat, lfBefore, lfAfter))
             return;
 
-        if (pORow.Set != null)
-            pORow.Set(lfAfter);
-        else
+        // Written once the drag ends (UWUserSettings.SaveWhenSettled), the row's own setter's saves with it.
+        UWUserSettings.SaveWhenSettled(() =>
         {
-            lODef.Write(pOData, lfAfter);
-            UWUserSettings.Save();
-        }
+            if (pORow.Set != null)
+                pORow.Set(lfAfter);
+            else
+            {
+                lODef.Write(pOData, lfAfter);
+                UWUserSettings.Save();
+            }
 
-        fChanged(pORow, pOData);
+            fChanged(pORow, pOData);
+        });
     }
 
     private static void fChanged(UWSetupRow pORow, UWUserData pOData)

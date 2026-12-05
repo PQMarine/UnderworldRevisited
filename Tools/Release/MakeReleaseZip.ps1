@@ -199,13 +199,18 @@ if (-not $KitOnly) {
 
     Copy-Item (Join-Path $PSScriptRoot "README.txt") -Destination $Stage
 
-    # The full controls README.md and README.txt point to, under the same path as in the project.
-    $Controls = Join-Path $ProjectRoot "Docs\CONTROLS.md"
-
-    if (-not (Test-Path $Controls)) { throw "Missing Docs\CONTROLS.md in the project root." }
-
+    # The full controls README.md and README.txt point to, and the deliberate differences from the originals
+    # (DEVIATIONS.md, which README.md links; missing from the packages up to 0.31.0, a forum player looked for it),
+    # under the same path as in the project.
     New-Item -ItemType Directory -Force -Path (Join-Path $Stage "Docs") | Out-Null
-    Copy-Item $Controls -Destination (Join-Path $Stage "Docs")
+
+    foreach ($DocName in @("CONTROLS.md", "DEVIATIONS.md")) {
+        $Doc = Join-Path $ProjectRoot ("Docs\" + $DocName)
+
+        if (-not (Test-Path $Doc)) { throw "Missing Docs\$DocName in the project root." }
+
+        Copy-Item $Doc -Destination (Join-Path $Stage "Docs")
+    }
 
     # The rule set's keys with their defaults and meanings (since 0.9.2), generated from the code by
     # uwdump rules-template (no game data needed), so it cannot drift from the build.

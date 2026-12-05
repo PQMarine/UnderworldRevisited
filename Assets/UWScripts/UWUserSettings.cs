@@ -669,10 +669,52 @@ public static class UWUserSettings
         return true;
     }
 
+    /// <summary>
+    /// A SLIDER'S DRAG WRITES ONCE (2026-12-05, file accesses reviewed per user): settings.json was written in every frame
+    /// whose drag changed the value. Inside SaveWhenSettled a Save only marks the file as pending; FlushPending writes it
+    /// once the pointer's button is up (the menu bar asks every frame, UWSetupMenu.LateUpdate) and when the program loses
+    /// the focus or ends.
+    /// </summary>
+    public static void SaveWhenSettled(Action pOChange)
+    {
+        miDeferring++;
+
+        try
+        {
+            pOChange();
+        }
+        finally
+        {
+            miDeferring--;
+        }
+    }
+
+    /// <summary>Writes the settings a SaveWhenSettled left pending.</summary>
+    public static void FlushPending()
+    {
+        if (mbSavePending && miDeferring == 0)
+            Save();
+    }
+
+    public static bool HasPendingSave => mbSavePending;
+
+    private static int miDeferring;
+
+    private static bool mbSavePending;
+
     public static void Save()
     {
         if (SaveSuspended)
             return;
+
+        if (miDeferring > 0)
+        {
+            mbSavePending = true;
+
+            return;
+        }
+
+        mbSavePending = false;
 
         try
         {

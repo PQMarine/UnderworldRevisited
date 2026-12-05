@@ -2117,6 +2117,7 @@ public sealed class UWSmokeRun : MonoBehaviour
             fFail("modern", "no easy turn was taken");
 
         yield return fSavePage();
+        yield return fGameWindow();
 
         int liPresetBefore = UWUserSettings.InterfacePreset;
 
@@ -2159,11 +2160,17 @@ public sealed class UWSmokeRun : MonoBehaviour
     {
         int liCandidates = UnderworldRevisited.UWSettings.CandidateSearches;
         int liSteam = UWDataImport.Install.UWGogInstall.SteamLibrarySearches;
+        int liSaveWalks = UnderworldRevisited.UWSettings.OtherSaveSearches;
         string lsText = "the common folders searched " + liCandidates + " times, the drives for Steam " + liSteam + " times";
+
+        // The second game started from the first game's installation, without a folder of its own (issue 49, second
+        // follow-up): its saves are looked for once per run, Steam's libraries with them - named, not failed.
+        if (liSaveWalks > 0)
+            lsText += ", " + liSaveWalks + " of them for the saves of a game without a folder of its own";
 
         if (string.IsNullOrEmpty(UWUserSettings.GogInstallPath))
             fSkip("start search", "no folder chosen in the Game window (" + lsText + ")");
-        else if (liCandidates != 0 || liSteam != 0)
+        else if (liCandidates != 0 || liSteam > liSaveWalks || liSaveWalks > 1)
             fFail("start search", lsText);
         else
             fOk("start search", lsText);
@@ -2209,6 +2216,64 @@ public sealed class UWSmokeRun : MonoBehaviour
             fFail("save page", lsText);
         else
             fOk("save page", lsText);
+    }
+
+    /// <summary>
+    /// THE GAME WINDOW SEARCHES NO DRIVE (issue 49, second follow-up, 2026-12-05: in the first game, after the second had
+    /// run once, every opening of the Game window over the game menu froze the game): the window stays open for three
+    /// seconds over the modern menu; its installation list is made without a search, the save line's folder without the
+    /// walk over the common folders beyond the one a run may make, and Steam's libraries are not looked for again.
+    /// </summary>
+    private IEnumerator fGameWindow()
+    {
+        UWModernHud lOHud = UWModernHud.Instance;
+
+        if (lOHud == null || lOHud.Menu == null)
+        {
+            fSkip("game window", "no modern menu in this game");
+            yield break;
+        }
+
+        int liInstallationsBefore = UWSetupMenu.InstallationSearches;
+        int liSteamBefore = UWDataImport.Install.UWGogInstall.SteamLibrarySearches;
+        int liWalksBefore = UnderworldRevisited.UWSettings.OtherSaveSearches;
+        int liAsksBefore = UnderworldRevisited.UWSettings.SavegameRootAsks;
+
+        lOHud.Menu.OpenMenu(UWModernGameMenu.PageEnum.Main);
+        yield return null;
+        UWSetupMenu.OpenGameWindow();
+
+        int liFrames = 0;
+        bool lbShown = false;
+        // Three seconds, so an ask once a second would show (2026-12-05).
+        float lfUntil = Time.realtimeSinceStartup + 3f;
+
+        for (; Time.realtimeSinceStartup < lfUntil; liFrames++)
+        {
+            yield return null;
+            lbShown |= UWSetupMenu.IsGameWindowShown;
+        }
+
+        UWSetupMenu.CloseWindow();
+        lOHud.Menu.CloseMenu();
+        yield return null;
+
+        int liInstallations = UWSetupMenu.InstallationSearches - liInstallationsBefore;
+        int liSteam = UWDataImport.Install.UWGogInstall.SteamLibrarySearches - liSteamBefore;
+        int liWalks = UnderworldRevisited.UWSettings.OtherSaveSearches - liWalksBefore;
+        int liAsks = UnderworldRevisited.UWSettings.SavegameRootAsks - liAsksBefore;
+        string lsText = liFrames + " frames (three seconds) open, installations searched " + liInstallations + " times, the common folders walked for the saves "
+            + liWalks + " times (" + UnderworldRevisited.UWSettings.OtherSaveSearches + " in the run), the drives searched for Steam " + liSteam + " times, "
+            + "the save folder worked out " + liAsks + " times";
+
+        if (!lbShown)
+            fFail("game window", "the window did not show: " + lsText);
+        // The save folder at most twice: the list's installation of the saves, the save line - once per opening, not once a
+        // second (2026-12-05).
+        else if (liInstallations != 0 || UnderworldRevisited.UWSettings.OtherSaveSearches > 1 || (liSteam != 0 && liWalks == 0) || liAsks > 2)
+            fFail("game window", lsText);
+        else
+            fOk("game window", lsText);
     }
 
     private IEnumerator fLevelChange(int piStartLevel, UWTilePos pOStart)
@@ -2561,6 +2626,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         yield return fShot("menu");
         fSwitchLine();
+        yield return fMenuAsks();
 
         yield return fSwitchBothWays();
     }
@@ -2645,6 +2711,36 @@ public sealed class UWSmokeRun : MonoBehaviour
             fOk("switch both ways", lOText.ToString());
         else
             fFail("switch both ways", lsProblem + " - " + lOText);
+    }
+
+    /// <summary>
+    /// THE MAIN MENU LOOKS FOR NO SAVE WHILE IT STANDS (2026-12-05, file accesses reviewed per user: the second game's menu
+    /// worked out the save folder and checked the slots several times a frame): sixty frames of the menu, no ask of the save
+    /// folder.
+    /// </summary>
+    private IEnumerator fMenuAsks()
+    {
+        int liBefore = UnderworldRevisited.UWSettings.SavegameRootAsks;
+        int liLookupsBefore = UWGameSwitch.Lookups;
+        int liFrames = 0;
+
+        for (; liFrames < 60 && UWMainMenu.IsOpen; liFrames++)
+            yield return null;
+
+        // The games offered are asked again as a menu shown or a scene started asks: from the settings, not the disk.
+        UWGameSwitch.Offered();
+
+        int liAsks = UnderworldRevisited.UWSettings.SavegameRootAsks - liBefore;
+        int liLookups = UWGameSwitch.Lookups - liLookupsBefore;
+        string lsText = liFrames + " frames of the menu, the save folder worked out " + liAsks + " times, the games offered looked up "
+            + liLookups + " times (" + UWGameSwitch.Lookups + " in the run)";
+
+        if (liFrames < 60)
+            fFail("menu asks", "the menu did not stay: " + lsText);
+        else if (liAsks != 0 || liLookups != 0)
+            fFail("menu asks", lsText);
+        else
+            fOk("menu asks", lsText);
     }
 
     /// <summary>

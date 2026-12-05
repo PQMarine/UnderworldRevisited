@@ -627,9 +627,10 @@ namespace UnderworldRevisited
                 if (!(fIsFirstGame() && IsValidDataPath(mDataPath)) && fResolveGogDataPath() != null && fResolved().ImagePath != null)
                 {
                     // The other installations only when the image's own and the game's folder have no save folder
-                    // (issue 49: the list was made at every ask, Steam's libraries on every drive with it).
+                    // (issue 49: the list was made at every ask, Steam's libraries on every drive with it), and the walk
+                    // over them once per run (fOtherSaveInstallation).
                     string lsFolder = UWDataImport.Install.UWGogInstall.GetSavegameFolder(fResolved().ImagePath, Game,
-                        UWDataImport.Install.UWGogInstall.ParseSaveFolderMode(UWUserSettings.SaveFolder), fOwnFolder(Game), fCandidateGogPathsWhenWalked());
+                        UWDataImport.Install.UWGogInstall.ParseSaveFolderMode(UWUserSettings.SaveFolder), fOwnFolder(Game), fOtherSaveInstallation());
 
                     if (lsFolder != null)
                         return lsFolder;
@@ -670,12 +671,54 @@ namespace UnderworldRevisited
                 Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor);
         }
 
-        /// <summary>The common folders, made only when the first of them is asked for (SavegameRoot's last resort).</summary>
-        private static IEnumerable<string> fCandidateGogPathsWhenWalked()
+        /// <summary>The common folders of one game only (UWGogInstall.GetCandidateFolders with the game): the Game window's
+        /// search for the running game's installations.</summary>
+        public static string[] GetCandidateGogPaths(IUWGameProfile pOGame)
         {
-            foreach (string lsFolder in GetCandidateGogPaths())
-                yield return lsFolder;
+            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
+                Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor, pOGame);
         }
+
+        /// <summary>
+        /// SavegameRoot's last resort: the installation among the common folders that holds the running game's save folder,
+        /// LOOKED FOR ONCE PER RUN, game and folders chosen (issue 49, second follow-up, 2026-12-05: the second game started
+        /// from the first game's installation has no UNDEROM2 there, and every ask of the save folder - the Game window's
+        /// once a second, the save and load pages' - walked every common folder again, on every drive). The find, or that
+        /// there is none, is kept; the save folder inside it is still worked out at every ask (the mode, the newest save).
+        /// Made only when the first of it is asked for, as before.
+        /// </summary>
+        private static IEnumerable<string> fOtherSaveInstallation()
+        {
+            string lsKey = Game.Game + "|" + UWUserSettings.GogInstallPath + "|" + UWUserSettings.GogInstallPathUw2;
+            string lsFound;
+
+            if (!msOtherSaveInstallations.TryGetValue(lsKey, out lsFound))
+            {
+                lsFound = null;
+                OtherSaveSearches++;
+
+                foreach (string lsFolder in GetCandidateGogPaths(Game))
+                {
+                    if (UWDataImport.Install.UWGogInstall.HoldsSaveFolder(lsFolder, Game))
+                    {
+                        lsFound = lsFolder;
+                        break;
+                    }
+                }
+
+                msOtherSaveInstallations[lsKey] = lsFound;
+                Debug.Log("[Settings] Searched the common folders for the saves of " + Game.Game + ": " + (lsFound ?? "none"));
+            }
+
+            if (lsFound != null)
+                yield return lsFound;
+        }
+
+        private static readonly Dictionary<string, string> msOtherSaveInstallations = new Dictionary<string, string>();
+
+        /// <summary>How often the common folders were walked for a save folder in this run (once per game and folders
+        /// chosen at most) - the smoke run checks the Game window does not walk them again (issue 49).</summary>
+        public static int OtherSaveSearches { get; private set; }
 
         /// <summary>How often SavegameRoot was worked out in this run - the smoke run counts it on the save page (issue 49).</summary>
         public static int SavegameRootAsks { get; private set; }
@@ -747,6 +790,15 @@ namespace UnderworldRevisited
             string lsImage = UWDataImport.Install.UWGogInstall.FindImage(lsInstall);
 
             return lsImage != null || !string.IsNullOrEmpty(lsInstall) ? lsImage : fFindImageInCandidates();
+        }
+
+        /// <summary>What FindGogImage and FindGogImage(game) are worked out from, as text: the asset's and the player's
+        /// installation folder, the second game's own folder and the first-run setup. The common folders' find is once per
+        /// run (fFindImageInCandidates), so it needs no part here. UWGameSwitch.Offered keys on it.</summary>
+        public string GogImageChoiceKey()
+        {
+            return GogInstallPath + "|" + UWUserSettings.GogInstallPath + "|" + UWUserSettings.GogInstallPathUw2
+                + (ForceFirstRunSetup && string.IsNullOrEmpty(UWUserSettings.GogInstallPath) ? "|setup" : string.Empty);
         }
 
         /// <summary>The game.gog pOGame comes from: the folder chosen for it, else FindGogImage's. Every

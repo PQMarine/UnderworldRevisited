@@ -27,18 +27,21 @@ public static class UWGameSwitch
     /// The games the installation holds, the first first: those of its game.gog whose folder and
     /// program are there, each asked of its own image (the second game may have a folder of its own).
     /// Without an image (a developer's DATA folder, UW_DATA naming one) the first only. Asked once per
-    /// image path.
+    /// choice of folders: KEYED ON THE SETTINGS (Procmon after issue 49, per user 2026-12-05), not on the images found,
+    /// so a menu shown or a scene started again does not look at the installation folders and their game.gog; a folder
+    /// chosen in the Game window or the setup changes the key and asks again.
     /// </summary>
     public static IReadOnlyList<IUWGameProfile> Offered()
     {
         UWSettings lOSettings = UWSettings.Instance;
-        string lsKey = lOSettings != null ? lOSettings.FindGogImage() + "|" + lOSettings.FindGogImage(UWGameProfiles.Uw2) : string.Empty;
+        string lsKey = lOSettings != null ? lOSettings.GogImageChoiceKey() : string.Empty;
 
         if (mOOffered != null && msOfferedFor == lsKey)
             return mOOffered;
 
         msOfferedFor = lsKey;
         mOOffered = new List<IUWGameProfile>();
+        Lookups++;
 
         foreach (IUWGameProfile lOGame in UWGameProfiles.All)
         {
@@ -50,6 +53,9 @@ public static class UWGameSwitch
 
         return mOOffered;
     }
+
+    /// <summary>How often Offered looked at the installation for the games it holds (the smoke run's "menu asks").</summary>
+    public static int Lookups { get; private set; }
 
     /// <summary>The game this start builds: the one chosen last (settings.json's Game) when the
     /// installation holds it, else the first.</summary>

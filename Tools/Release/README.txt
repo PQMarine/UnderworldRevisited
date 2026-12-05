@@ -84,12 +84,16 @@ saves after it ends. Select the original's entry as the default again to go back
 EA APP: its launch options take no path, so it cannot start Underworld Revisited. Start UR.exe
 directly.
 
+Where Underworld Revisited differs from the originals on purpose - the bugs of the original it
+fixes (option "Fix bugs of the original"), the exploit it can remove and the bugs it keeps - is
+listed in Docs/DEVIATIONS.md.
+
 
 ULTIMA UNDERWORLD II (BETA)
 ---------------------------
 
-With Ultima Underworld II installed as well, the Game window in the menu bar on the main menu
-switches to it, and back. Every rule of the game, its music, sound and cutscenes are built; it has
+With Ultima Underworld II installed as well, the other game's title picture in the bottom left
+corner of the main menu switches to it, and back, as does the Game window in the menu bar. Every rule of the game, its music, sound and cutscenes are built; it has
 been played through and compared with the original, and its classic interface has been checked
 against the original area by area. It has its own classic screen, inventory, map and options, and
 the first game's modern interface drawn from its art, with the presets and the layout editor. Its

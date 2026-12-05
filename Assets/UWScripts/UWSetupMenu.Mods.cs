@@ -36,7 +36,8 @@ public partial class UWSetupMenu
     private void fDrawModsDialog(float pfWidth)
     {
         IUWRows lORows = mOPassRows;
-        UWModCatalog lOCatalog = UWMods.Fresh();
+        // Scanned when the window opens and when the program gets the focus back (fOnOpening, OnApplicationFocus).
+        UWModCatalog lOCatalog = UWMods.Catalog;
         float lfTop = mfBarBottom + ScreenMargin + 10f;
         // THE WHOLE SCREEN below the bar (per user, 2026-11-09: a folder used a lot fills the list).
         float lfHeight = UWGuiTheme.ReferenceHeight - ScreenMargin - lfTop;

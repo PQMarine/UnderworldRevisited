@@ -70,7 +70,7 @@ public static class UWManual
         mbTried = false;
         miSelected = 0;
         mOFoundFor = lOGame;
-        mODocuments = UWGameDocuments.Find(fFolders(), lOGame);
+        mODocuments = UWGameDocuments.Find(fFolders(lOGame), lOGame);
     }
 
     /// <summary>How many rendered pages are kept - a spread in the reading mode and the side
@@ -269,9 +269,11 @@ public static class UWManual
 
     /// <summary>
     /// Where the documents are looked for: the image of this session first, then the installation folder
-    /// from the settings, then the usual GOG and Steam folders (UWGameDocuments adds each one's Extras).
+    /// from the settings, then the usual GOG and Steam folders (UWGameDocuments adds each one's Extras) - THE RUNNING
+    /// GAME'S ONLY (2026-12-05, file accesses reviewed per user: the tab looked in both games' folders, their subfolders
+    /// listed, the first time it showed in a run), and the second game's chosen folder only for the second game.
     /// </summary>
-    private static List<string> fFolders()
+    private static List<string> fFolders(IUWGameProfile pOGame)
     {
         List<string> lOFolders = new List<string>();
 
@@ -285,10 +287,10 @@ public static class UWManual
         if (!string.IsNullOrEmpty(lsInstall))
             lOFolders.Add(File.Exists(lsInstall) ? Path.GetDirectoryName(lsInstall) : lsInstall);
 
-        if (!string.IsNullOrEmpty(UWUserSettings.GogInstallPathUw2))
+        if (pOGame.Game == UWGame.Uw2 && !string.IsNullOrEmpty(UWUserSettings.GogInstallPathUw2))
             lOFolders.Add(File.Exists(UWUserSettings.GogInstallPathUw2) ? Path.GetDirectoryName(UWUserSettings.GogInstallPathUw2) : UWUserSettings.GogInstallPathUw2);
 
-        lOFolders.AddRange(UnderworldRevisited.UWSettings.GetCandidateGogPaths());
+        lOFolders.AddRange(UnderworldRevisited.UWSettings.GetCandidateGogPaths(pOGame));
 
         return lOFolders;
     }

@@ -162,6 +162,81 @@ namespace UWDataImport.Install
             return lOAll.ToArray();
         }
 
+        /// <summary>
+        /// THE RUNNING GAME'S FOLDERS ONLY (issue 49, second follow-up, 2026-12-05: the Game window of the first game
+        /// looked in the second game's folders too, which can never hold the first game's saves). GetCandidateFolders
+        /// without the folders named for the other game alone: its GOG and Steam folder names, and what the registry
+        /// names for it and not for pOGame. Folders of both (UW_DATA, "Ultima Underworld 1+2" on Linux) stay.
+        /// </summary>
+        public static string[] GetCandidateFolders(bool pbLinux, IUWGameProfile pOGame)
+        {
+            if (pOGame == null)
+                throw new ArgumentNullException(nameof(pOGame), "name the game");
+
+            List<string> lOOtherNames = new List<string>();
+            List<string> lOOtherRegistry = new List<string>();
+            List<string> lOOwnRegistry = pbLinux ? new List<string>() : UWInstallRegistry.FoldersOf(pOGame);
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                if (lOGame.Game == pOGame.Game)
+                    continue;
+
+                foreach (string lsName in lOGame.GogFolderNames)
+                {
+                    if (!fIsFolderNameOf(pOGame, lsName))
+                        lOOtherNames.Add(lsName);
+                }
+
+                if (!fIsFolderNameOf(pOGame, lOGame.SteamFolderName))
+                    lOOtherNames.Add(lOGame.SteamFolderName);
+
+                if (!pbLinux)
+                    lOOtherRegistry.AddRange(UWInstallRegistry.FoldersOf(lOGame));
+            }
+
+            List<string> lOAll = new List<string>();
+
+            foreach (string lsFolder in GetCandidateFolders(pbLinux))
+            {
+                string lsName = Path.GetFileName(lsFolder.TrimEnd('\\', '/'));
+
+                // Where the registry names the folder for this game, it is this game's, whatever its name.
+                if (!fContainsIgnoringCase(lOOwnRegistry, lsFolder)
+                    && (fContainsIgnoringCase(lOOtherNames, lsName) || fContainsIgnoringCase(lOOtherRegistry, lsFolder)))
+                    continue;
+
+                lOAll.Add(lsFolder);
+            }
+
+            return lOAll.ToArray();
+        }
+
+        private static bool fIsFolderNameOf(IUWGameProfile pOGame, string psName)
+        {
+            if (string.Equals(pOGame.SteamFolderName, psName, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            foreach (string lsName in pOGame.GogFolderNames)
+            {
+                if (string.Equals(lsName, psName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool fContainsIgnoringCase(List<string> pOList, string psValue)
+        {
+            foreach (string lsAt in pOList)
+            {
+                if (string.Equals(lsAt.TrimEnd('\\', '/'), psValue.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>A game's folder in a Steam library, steamapps/common/&lt;the profile's SteamFolderName&gt; (until phase B
         /// step 4, 2026-11-28, an array here indexed by the game's number).</summary>
         public static string SteamGameFolder(string psLibrary, IUWGameProfile pOGame)
@@ -576,6 +651,20 @@ namespace UWDataImport.Install
             }
 
             return null;
+        }
+
+        /// <summary>Whether a folder is an installation of the game's: it holds the game's save folder (UNDEROM1,
+        /// UNDEROM2), as fSavegameFolderIn asks before anything else.</summary>
+        public static bool HoldsSaveFolder(string psInstall, IUWGameProfile pOGame)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(psInstall) && pOGame != null && Directory.Exists(Path.Combine(psInstall, pOGame.SaveFolder));
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         /// <summary>The game's save folder in one installation, or null when the installation is not

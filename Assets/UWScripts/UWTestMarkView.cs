@@ -5,7 +5,7 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE TEST MARKS IN THE WORLD (UWTestMarks, per user 2026-11-15): test-focus.json beside settings.json is read when it
-/// changes (once a second the file's time is compared), and every mark of the level the player is on stands as a
+/// changes (once a second the file's time is compared, only with the debug keys on), and every mark of the level the player is on stands as a
 /// numbered badge on a pin over its square's floor - drawn on a canvas of its own, so it shows through walls, inside the
 /// 3D view (the camera's rectangle; the classic scheme's view is a window in the HUD). A mark behind the player or out of
 /// the view is held at the view's edge, so its direction stays readable. Only with the

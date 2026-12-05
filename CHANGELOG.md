@@ -10,6 +10,26 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-05
+
+### Fixed
+- The *Game* window could still freeze, after the second game had been started from the first game's installation
+  ([issue 49](https://github.com/PQMarine/UnderworldRevisited/issues/49)). With no save folder of the second game
+  there, every ask for the save folder searched the common folders on every drive, and the *Game* window asked once
+  a second. Now the second game's saves are looked for once per run. The *Game* window searches no drive when it
+  opens: it shows the installation in use and the one found before, and *Search for other installations* searches
+  the common folders of the running game when you want it.
+
+### Changed
+- Fewer disk accesses while menus are open. The second game's main menu looks for saves once when it shows, not
+  several times a frame. The *Game* window works out the save folder when it opens, not once a second. The *Sound*
+  and *Mods* windows look at their files when they open and when the program gets the focus back, not every frame or
+  every two seconds. A slider writes the settings once it is let go, not in every frame of the drag. The manual tab
+  of the help looks only in the running game's folders. The list of games the installation holds is read once per
+  run and again when a folder is chosen, not at every main menu.
+- The packages carry Docs/DEVIATIONS.md, the deliberate differences from the originals that README.md and
+  README.txt point to. Up to 0.31.0 it was only on GitHub.
+
 ## [0.31.0] - 2026-12-05
 
 ### Added
