@@ -202,6 +202,88 @@ namespace UWDataImport.UWData
 			return pbClosedAtRest;
 		}
 
+		/// <summary>The moving door: a door or portcullis while its leaf moves in the original (moveDoor).</summary>
+		public const int MovingDoorId = 0x1CF;
+
+		/// <summary>A moving portcullis rises or sinks this much a frame (do_animobj, animation kind 4).</summary>
+		public const int PortcullisFrameRise = 6;
+
+		/// <summary>
+		/// THE MOVING DOORS A LEVEL COMES WITH (2026-12-08, a player's report from the second game's Academy: the first
+		/// level's gate at 18/31 stood open from the start and no plate or lever worked it): the original's data can hold a
+		/// door in the middle of its motion - the moving door 0x1CF with an entry in the level's animation list. The second
+		/// game ships one, level 41 (the Academy's first) object 1020 at 18/31: closing, frame 0, 0 frames left. The original's
+		/// update_animobj ends such an entry at its first step after the level loaded (EFFECT.C toast_animobj, both games):
+		/// the moving door becomes the door it heads for, so the player finds a closed portcullis there. Ours had no moving
+		/// door: it built the object as an animation's picture without height or collision, and the door traps found no door
+		/// in the tile. Since then every listed moving door ends here when a level is entered (UWLevelLoader before the
+		/// build), with the frames it had left played at once - only a save made while a door moved has any. Left out: the
+		/// end's sound and its doorway test (a closing door turns round when something stands in the doorway; nothing but a
+		/// creature could stand there at the load). The door takes the pictures of its new id (UWLevel.ApplyAppearance): the
+		/// load gave the moving door none, and the spawner leaves out an object without one - the first build had the gate
+		/// blocking but undrawn (per user 2026-12-08, test 350). Returns how many it ended.
+		/// </summary>
+		public static int FinishMovingDoors(UWLevel pOLevel)
+		{
+			if (pOLevel == null || pOLevel.Animations == null)
+				return 0;
+
+			int liEnded = 0;
+
+			foreach (UWAnimationOverlay.Entry lOEntry in pOLevel.Animations.Entries.ToArray())
+			{
+				UWObject lODoor = lOEntry.Object;
+
+				if (lODoor == null || lODoor.ID != MovingDoorId)
+					continue;
+
+				FinishMovingDoor(lODoor, lOEntry.Length);
+				pOLevel.ApplyAppearance(lODoor);
+				pOLevel.Animations.Remove(lODoor);
+				liEnded++;
+			}
+
+			return liEnded;
+		}
+
+		/// <summary>
+		/// toast_animobj on a moving door after piFramesLeft more frames (do_animobj: a portcullis moves 6 a frame): its
+		/// owner field holds the door's minor class (bits 4-5) and the door it was (bits 0-3), its flag bit 3 says closing.
+		/// Closing it becomes the closed door, a door (not a portcullis, low bits 6) 0x18 lower; opening it becomes the open
+		/// door. Owner 0, the state flags as the levels' doors carry them (UWWorldCapture's).
+		/// </summary>
+		public static void FinishMovingDoor(UWObject pODoor, int piFramesLeft)
+		{
+			if (pODoor == null || pODoor.ID != MovingDoorId)
+				return;
+
+			int liMinor = (pODoor.Owner >> 4) & 3;
+			int liState = pODoor.Owner & 0xF;
+			bool lbClosing = (pODoor.Flags & 8) != 0;
+			bool lbPortcullis = (liState & 7) == 6;
+			int liZ = pODoor.ZPos;
+
+			if (lbPortcullis && piFramesLeft > 0)
+				liZ += (lbClosing ? -PortcullisFrameRise : PortcullisFrameRise) * piFramesLeft;
+
+			if (lbClosing)
+			{
+				liState &= 7;
+
+				if (!lbPortcullis)
+					liZ -= OpenRaise;
+			}
+			else
+				liState |= 8;
+
+			pODoor.ID = (ushort)(UWObjectIds.FirstClosedDoor + liMinor * 16 + liState);
+			pODoor.ZPos = System.Math.Clamp(liZ, 0, 127);
+			pODoor.Owner = 0;
+			pODoor.Flags = (ushort)(lbClosing
+				? UWWorldCapture.ClosedDoorFlags
+				: (lbPortcullis ? UWWorldCapture.OpenPortcullisFlags : UWWorldCapture.OpenDoorFlags));
+		}
+
 		/// <summary>OpenDoor takes the spike bit off a door it opens from rest (owner &amp; 0xFFFE;
 		/// the strength bits above it are left as they are, a fresh spike overwrites them anyway).</summary>
 		public static void ClearSpike(UWObject pODoor)

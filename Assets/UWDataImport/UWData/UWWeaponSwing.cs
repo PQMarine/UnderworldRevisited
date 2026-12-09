@@ -53,8 +53,19 @@ namespace UWDataImport.UWData
 		/// <summary>How many frames before the end the blow connects. See fGetConnectFrame.</summary>
 		public const int DefaultFramesFromEnd = 2;
 
-		/// <summary>Seconds per frame of the wind-up, the blow and the retraction.</summary>
-		private const float FrameSeconds = .125f;
+		/// <summary>PIT ticks per frame of the wind-up, the blow and the retraction: an eighth of a second.</summary>
+		public const int FramePitTicks = 32;
+
+		private const int FrameFineTicks = FramePitTicks * UWSessionClock.FineTicksPerTick;
+
+		/// <summary>PIT ticks the draw and the sheathing take: half a second.</summary>
+		public const int DrawPitTicks = 128;
+
+		/// <summary>What a fine tick adds to CurrentReadyWeaponTime (2 to the -15, exact in a float).</summary>
+		private const float ReadyPerFineTick = 1f / (DrawPitTicks * UWSessionClock.FineTicksPerTick);
+
+		/// <summary>The full gem's pulse: five pictures a second.</summary>
+		private const float PulsePerFineTick = 5f / UWSessionClock.FineTicksPerSecond;
 
 		/// <summary>The weapon whose pictures are shown (UWCharacter.CurrentWeaponType until 4.6).</summary>
 		public WeaponTypes WeaponType { get; private set; }
@@ -149,7 +160,8 @@ namespace UWDataImport.UWData
 		public float CurrentReadyWeaponTime = 0f;
 
 		private int mCurrentWeaponFrameIndex;
-		private float mCurrentAttackAnimationDuration;
+		/// <summary>The fine ticks the frame shown has stood.</summary>
+		private int mCurrentAttackAnimationFineTicks;
 		private UWTexture mCurrentWeaponFrame;
 		private UWWeaponAnimation mCurrentWeaponAnimation;
 		private WeaponCoordinate mCurrentWeaponCoodinate;
@@ -272,9 +284,18 @@ namespace UWDataImport.UWData
 		/// One frame of the weapon hand: entering and leaving combat mode, drawing, sheathing and
 		/// the weapon switch, the wind-up, the gem while charging, the blow and the retraction.
 		/// Moved from UWCharacter.Update in cleanup step 4.6 (2026-10-18), in the same order.
+		///
+		/// THE TIME COMES IN FINE TICKS of the session clock (UWSessionClock.FrameFineTicks; cleanup plan 2 phase E step
+		/// E1e, 2026-12-04 - the engine's scaled seconds until then). A frame of the swing still ends with the first
+		/// rendered frame PAST its 32 ticks and drops the rest, so it lasts a little longer than an eighth of a second
+		/// and by the frame rate (8 frames at 60 a second); the original steps on the timer's 32-tick grid
+		/// (adjust_weapon). Left for the attack's own step (E5).
 		/// </summary>
-		public void Tick(float pfDeltaSeconds, IUWWeaponHand pOHand)
+		public void Tick(int piFineTicks, IUWWeaponHand pOHand)
 		{
+			if (piFineTicks < 0)
+				piFineTicks = 0;
+
 			if (!mIsCombatModeActive && pOHand.IsCombatModeActive) //Enter combat mode
 			{
 				mIsCombatModeActive = true;
@@ -306,7 +327,7 @@ namespace UWDataImport.UWData
 			}
 			else if (mIsCombatModeActive && meAttackStatus == AttackStatusEnum.Readying) //Readying weapon
 			{
-				CurrentReadyWeaponTime += pfDeltaSeconds * 2f;
+				CurrentReadyWeaponTime += piFineTicks * ReadyPerFineTick;
 				if (CurrentReadyWeaponTime >= 1f)
 				{
 					CurrentReadyWeaponTime = 1f;
@@ -315,7 +336,7 @@ namespace UWDataImport.UWData
 			}
 			else if (meAttackStatus == AttackStatusEnum.Seathing) //Seathing weapon
 			{
-				CurrentReadyWeaponTime -= pfDeltaSeconds * 2f;
+				CurrentReadyWeaponTime -= piFineTicks * ReadyPerFineTick;
 				if (CurrentReadyWeaponTime <= 0f)
 				{
 					CurrentReadyWeaponTime = 0f;
@@ -348,7 +369,7 @@ namespace UWDataImport.UWData
 				{
 					meAttackStatus = AttackStatusEnum.PowerUp;
 					mCurrentWeaponFrameIndex = 0;
-					mCurrentAttackAnimationDuration = 0f;
+					mCurrentAttackAnimationFineTicks = 0;
 					fUpdateWeapon();
 					fUpdatePowerGemTeture(mPowerGem.Unpowered);
 				}
@@ -365,23 +386,23 @@ namespace UWDataImport.UWData
 					mbReleaseRequested = false;
 
 					meAttackStatus = AttackStatusEnum.PowerDown;
-					mCurrentAttackAnimationDuration = 0f;
+					mCurrentAttackAnimationFineTicks = 0;
 				}
 				else if (mCurrentWeaponFrameIndex < numPowerUpFrames)
 				{
-					mCurrentAttackAnimationDuration += pfDeltaSeconds;
+					mCurrentAttackAnimationFineTicks += piFineTicks;
 
-					if (mCurrentAttackAnimationDuration > FrameSeconds)
+					if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
 					{
 						mCurrentWeaponFrameIndex++;
-						mCurrentAttackAnimationDuration = 0f;
+						mCurrentAttackAnimationFineTicks = 0;
 						fUpdateWeapon();
 					}
 				}
 				else
 				{
 					meAttackStatus = AttackStatusEnum.PoweUpComplete;
-					mCurrentAttackAnimationDuration = 0f;
+					mCurrentAttackAnimationFineTicks = 0;
 					mCurrentWeaponFrameIndex = 0;
 				}
 			}
@@ -440,7 +461,7 @@ namespace UWDataImport.UWData
 				}
 				else
 				{
-					mMaxAttackPowerAnimationTime += pfDeltaSeconds * 5f;
+					mMaxAttackPowerAnimationTime += piFineTicks * PulsePerFineTick;
 					if (mMaxAttackPowerAnimationTime >= 5f)
 						mMaxAttackPowerAnimationTime = 0f;
 
@@ -463,7 +484,7 @@ namespace UWDataImport.UWData
 					// Ours ran the hidden release frames first, 0.75 s more per shot.
 					meAttackStatus = HasRangedWeapon ? AttackStatusEnum.Ready : AttackStatusEnum.Release;
 					mCurrentWeaponFrameIndex = 0;
-					mCurrentAttackAnimationDuration = 0f;
+					mCurrentAttackAnimationFineTicks = 0;
 
 					// The blow is loud (reference: combat_input.AttackTarget).
 					Struck?.Invoke();
@@ -480,11 +501,11 @@ namespace UWDataImport.UWData
 				// Backwards through the wind-up frames, then ready again. No blow, no
 				// hit (per user, 2026-08-30: an attack released too early is not
 				// carried out).
-				mCurrentAttackAnimationDuration += pfDeltaSeconds;
+				mCurrentAttackAnimationFineTicks += piFineTicks;
 
-				if (mCurrentAttackAnimationDuration > FrameSeconds)
+				if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
 				{
-					mCurrentAttackAnimationDuration = 0f;
+					mCurrentAttackAnimationFineTicks = 0;
 
 					if (mCurrentWeaponFrameIndex > 0)
 					{
@@ -504,12 +525,12 @@ namespace UWDataImport.UWData
 			{
 				if (mCurrentWeaponFrameIndex < numReleaseFrames)
 				{
-					mCurrentAttackAnimationDuration += pfDeltaSeconds;
+					mCurrentAttackAnimationFineTicks += piFineTicks;
 
-					if (mCurrentAttackAnimationDuration > FrameSeconds)
+					if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
 					{
 						mCurrentWeaponFrameIndex++;
-						mCurrentAttackAnimationDuration = 0f;
+						mCurrentAttackAnimationFineTicks = 0;
 						fUpdateWeapon();
 
 						// The blow connects: the hit check hangs on THIS frame, not on

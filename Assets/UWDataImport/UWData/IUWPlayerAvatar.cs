@@ -1,9 +1,9 @@
 namespace UWDataImport.UWData
 {
 	/// <summary>
-	/// The player's body as the rules see it: whether there is one, where it stands, where the eye
-	/// is and which way it looks. Engine-free; the Unity side is UWPlayerAvatar, reached through
-	/// IUWWorld.Player.
+	/// The player's body as the rules see it: whether there is one, where it stands and which way it
+	/// faces. Engine-free and since phase E step E2 (2026-12-04) answered without an engine too: the
+	/// session's UWSessionAvatar, reached through IUWWorld.Player (the Unity side's UWPlayerAvatar until then).
 	///
 	/// WHY (cleanup step 3.1, 2026-10-17): the trap, spell, sleep, conversation and shrine hosts
 	/// each worked out "where is the player" for themselves - from Camera.main, from the
@@ -25,7 +25,8 @@ namespace UWDataImport.UWData
 		/// scene. Without one the spots are UWSpot.Nowhere.</summary>
 		bool HasBody { get; }
 
-		/// <summary>The eighth cell under the eye, at the height of the FLOOR there (zpos, clamped
+		/// <summary>The player's eighth cell - the player object's place, the motion core's, not the view's
+		/// beside it (phase E step E2) - at the height of the FLOOR there (zpos, clamped
 		/// to 0..127) - what the trespass trap hands the search as the player's spot, and whose tile
 		/// the trap, spell, sleep and shrine hosts call the player's tile.</summary>
 		UWSpot FloorSpot { get; }
@@ -34,14 +35,12 @@ namespace UWDataImport.UWData
 		/// sleeper's height (UWSleepRules hands its FloorLevel to the ambush).</summary>
 		UWSpot FeetSpot { get; }
 
-		/// <summary>Where the eye is, east and north in world units; 0/0 without a body.</summary>
+		/// <summary>Where the player is, east and north in world units - the player object's place as the spots
+		/// have it, which the summons measure from; 0/0 without a body.</summary>
 		void GetEyePosition(out float pfX, out float pfZ);
 
-		/// <summary>The view direction, flat and normalised, east and north; straight north when
-		/// there is no view or it looks straight up or down.</summary>
-		void GetViewDirection(out float pfX, out float pfZ);
-
-		/// <summary>The view yaw in degrees, 0 north, clockwise; 0 without a body.</summary>
+		/// <summary>The player's heading in degrees, 0 north, clockwise - the motion core's camera yaw; 0 without
+		/// a body.</summary>
 		float ViewYawDegrees { get; }
 
 		// ------------------------------------------------- The motion state (cleanup step 3.6)

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UWDataImport.UWData;
 
 /// <summary>
 /// Free mouse look for the modern control scheme.
@@ -81,9 +82,34 @@ public class UWPlayerLook : MonoBehaviour
         get { return mfPitch; }
     }
 
+    /// <summary>A run that drives the game itself (the smoke run, the session trace) keeps the real mouse and stick away from the
+    /// look: a hand on the mouse, or the cursor's jump as the window takes it, turned the body between a load and its check
+    /// (phase E step E4b-1). The run's own turns and swings (TurnBy, Swing) still go through.</summary>
+    public static bool IgnoreDevices;
+
+    /// <summary>
+    /// A pitch of the look (degrees, down positive as the camera's x angle) in the original's units, positive up:
+    /// 0x10000 a circle, a step of the classic look 0x400 (chg_plyp). Rounded - the modern scheme's pitch is free.
+    /// </summary>
+    public static int PitchToOriginal(float pfDegreesDown)
+    {
+        return -Mathf.RoundToInt(pfDegreesDown * UWWorldScale.FullCircleUnits / 360f);
+    }
+
+    /// <summary>THE VIEW'S PITCH GOES TO THE SESSION'S PLAYER with every change (UWSessionPlayer.ViewPitch, phase E
+    /// step E2c): the look's own, without the shake and the swimmer's view that move the camera around it.</summary>
+    private void fPublishPitch()
+    {
+        UWGameSession.Current.PlayerState.TakeViewPitch(PitchToOriginal(mfPitch));
+    }
+
+    /// <summary>The body the view turns with (the same object): its motion core holds the heading.</summary>
+    private UWPlayerMovement mOBody;
+
     private void Awake()
     {
         mScheme = GetComponent<UWControlScheme>();
+        mOBody = GetComponent<UWPlayerMovement>();
     }
 
     private void Start()
@@ -167,6 +193,11 @@ public class UWPlayerLook : MonoBehaviour
             return;
         }
 
+        // A script owns the input (the session trace, phase E step E4b-0) or a run drives the game itself (the smoke run):
+        // the real mouse and stick do not turn the body.
+        if (IgnoreDevices || UWPlayerMovement.ScriptedInput != null)
+            return;
+
         // The mouse delivers an already elapsed pixel delta (scaled down in the action to the
         // magnitude of the old Input Manager), whereas the stick delivers
         // a held deflection - that is why the latter additionally needs Time.deltaTime.
@@ -214,9 +245,14 @@ public class UWPlayerLook : MonoBehaviour
             + (lfKeys * KeyTurnDegreesPerSecond * Time.deltaTime);
         float lfPitchDelta = (pOMouseDelta.y * mfSensitivityY * lfSpeed) + (pOStickDelta.y * mfStickSensitivityY * lfStickSpeed);
 
-        transform.Rotate(0f, lfYaw, 0f);
+        // The turn is the motion core's (phase E step E2c): the body is turned from the core's heading.
+        if (mOBody != null)
+            mOBody.TurnBy(lfYaw);
+        else
+            transform.Rotate(0f, lfYaw, 0f);
 
         mfPitch = Mathf.Clamp(mfPitch - lfPitchDelta, mfMinPitch, mfMaxPitch);
+        fPublishPitch();
 
         if (mCameraTransform != null)
             mCameraTransform.localEulerAngles = new Vector3(mfPitch, 0f, 0f);
@@ -299,6 +335,7 @@ public class UWPlayerLook : MonoBehaviour
         miClassicSteps = liSteps;
         mfPitch = liSteps * lfStep;
 
+        fPublishPitch();
         fApplyPitchKeepingRoll();
     }
 
@@ -339,6 +376,7 @@ public class UWPlayerLook : MonoBehaviour
         else
             mfPitch = Mathf.Clamp(mfPitch - (piSteps * lfStep), mfMinPitch, mfMaxPitch);
 
+        fPublishPitch();
         fApplyPitchKeepingRoll();
     }
 
@@ -347,6 +385,7 @@ public class UWPlayerLook : MonoBehaviour
         mfPitch = 0f;
         miClassicSteps = 0;
 
+        fPublishPitch();
         fApplyPitchKeepingRoll();
     }
 }

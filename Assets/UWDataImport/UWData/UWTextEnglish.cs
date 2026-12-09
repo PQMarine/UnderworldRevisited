@@ -52,6 +52,7 @@ namespace UWDataImport.UWData
 			fMessages();
 			fPictures();
 			fLizard();
+			fCombat();
 		}
 
 		private static void fAdd(string psId, string psText)

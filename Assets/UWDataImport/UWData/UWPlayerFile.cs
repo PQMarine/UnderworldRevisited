@@ -65,6 +65,20 @@ namespace UWDataImport.UWData
 
 		public static int RecordSize(UWGame peGame) => peGame == UWGame.Uw1 ? Uw1RecordSize : Uw2RecordSize;
 
+		/// <summary>The bytes of pOFile, written: this record holds them from now on, the same object for those that read it
+		/// (phase E step E11a-5: the first game's record after its save, as the original's memory is what it wrote).</summary>
+		public void TakeFrom(UWPlayerFile pOFile)
+		{
+			if (pOFile == null || pOFile.Game != Game)
+				return;
+
+			Key = pOFile.Key;
+			Record = (byte[])pOFile.Record.Clone();
+			CountWord = pOFile.CountWord;
+			Workspace = (byte[])pOFile.Workspace.Clone();
+			Trailing = (byte[])pOFile.Trailing.Clone();
+		}
+
 		/// <summary>A new inventory workspace and its count word (UWInventoryWorkspace.WriteInto, UW2 plan
 		/// phase 3 step 3).</summary>
 		public void SetWorkspace(int piCountWord, byte[] pyWorkspace)

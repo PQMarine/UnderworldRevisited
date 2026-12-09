@@ -47,6 +47,7 @@ namespace UnderworldRevisited.Tools
 
                         liSaves++;
                         fCheckCodecSlot(lOData, lsSave, Path.Combine(lsScratchRoot, Path.GetFileName(lsSave)));
+                        fCheckCodecFullState(pOContext.Data, lsSave, Path.Combine(lsScratchRoot, Path.GetFileName(lsSave) + "-full"));
                     }
                 }
 
@@ -118,15 +119,14 @@ namespace UnderworldRevisited.Tools
 
             // The position as the file holds it: the snapshot's z is the raw word at 0x58 (the
             // host writes the motion core's z there), while UWPlayerData.ZPosition is that word
-            // shifted down by three. No state: everything else stays as loaded.
+            // shifted down by three. No save's moment: everything else stays as the record holds it, as loaded.
             string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSavegameStore.Snapshot
             {
                 LevelIndex = lOPlayer.DungeonLevel - 1,
                 PositionX = lOPlayer.PositionX,
                 PositionY = lOPlayer.PositionY,
                 PositionZ = UWBinary.Read16OrZero(lOPlayer.PlainBytes, 0x58),
-                Heading = lOPlayer.Heading,
-                State = null
+                Heading = lOPlayer.Heading
             }, lsDescription);
 
             Check.Bool("save codec: " + lsName + " saves into a scratch slot" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
@@ -153,6 +153,214 @@ namespace UnderworldRevisited.Tools
                 fExpectSameFile("save codec: " + lsName + " DESC", File.ReadAllBytes(Path.Combine(psScratch, "DESC")), lyDesc);
         }
 
+        /// <summary>
+        /// THE FIRST GAME'S SAVE WITH THE WHOLE STATE (cleanup plan 2 phase E step E11a-0, 2026-12-05): a save game loaded,
+        /// the session's objects seeded from it as the game seeds them (the vitals, the inventory, the quests, variables
+        /// and story flags, the shelf, the swim counter, the sound options, the kin alarm), the very gather the game saves
+        /// with (the save's moment into the session's record, UWSavedStateUw1.WriteMoment, since E11a-5; the gathered
+        /// SavedState until then) and the slot write - and the decrypted PLAYER.DAT is the loaded one byte for byte.
+        /// The net under E11a: until this step only a save without the state (the place alone) was pinned. Bytes the
+        /// writer cannot give back as they were are listed by offset.
+        /// </summary>
+        private static void fCheckCodecFullState(DataImport pOData, string psSave, string psScratch)
+        {
+            string lsName = Path.GetFileName(psSave);
+            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession lOSession = UWSaveCodec.Load(pOData.GameData, psSave);
+            UWPlayerData lOPlayer = lOSession.Player;
+
+            if (lOPlayer == null || !lOPlayer.IsLoaded)
+                return;
+
+            try
+            {
+                UWGameSession.MakeCurrent(lOSession);
+
+                // THE FIRST GAME'S RECORD IN THE STORE (step E11a-1): the bytes the save was read from, the character the
+                // session's, and nothing the second game's rules would read.
+                UWPlayerStore lOStore = lOSession.PlayerState.Record;
+                byte[] lyFile = File.ReadAllBytes(Path.Combine(psSave, "PLAYER.DAT"));
+                UWPlayerFile lORead = UWPlayerFile.Read(lyFile, UWGame.Uw1);
+
+                Check.Bool("player store: " + lsName + " holds the first game's record as the file has it, its workspace too",
+                    lOStore.File != null && lOStore.File.Game == UWGame.Uw1 && lORead != null
+                    && fSameBytes(lOStore.File.Record, lORead.Record, out _) && fSameBytes(lOStore.File.Workspace, lORead.Workspace, out _)
+                    && lOStore.File.CountWord == lORead.CountWord, true);
+                Check.Bool("player store: " + lsName + " - the character is the session's, no second-game record",
+                    ReferenceEquals(lOStore.Character, lOPlayer) && lOStore.FileUw2 == null && UWPlayerStore.CurrentFileUw2 == null, true);
+
+                lOSession.SeedFrom(lOPlayer);
+
+                UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost());
+
+                lOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, lOPlayer);
+
+                int liLevel = lOPlayer.DungeonLevel - 1;
+                UWLevel lOLevel = liLevel >= 0 && liLevel < lOSession.World.Levels.Count ? lOSession.World.Levels[liLevel] : null;
+                UWInventoryModel lOInventory = new UWInventoryModel(() => pOData, () => lOLevel);
+
+                lOInventory.LoadFromPlayerData(lOPlayer);
+
+                UWRuneShelfModel lOShelf = new UWRuneShelfModel();
+
+                lOShelf.Load(lOPlayer);
+
+                // The alarm on a critter clock at 0: its age against the game clock comes back as the save's time.
+                lOSession.CritterAlarm.RestoreFrom(lOPlayer, 0, 0);
+
+                UWSavedStateUw1.Moment lOMoment = new UWSavedStateUw1.Moment
+                {
+                    Vitals = lOVitals,
+                    Inventory = lOInventory,
+                    Properties = pOData.CommonObjectProperties,
+                    Scene = new UWSavedStateUw1.SceneParts
+                    {
+                        Shelf = lOShelf.Selected,
+                        SwimCounter = lOPlayer.SwimCounter,
+                        SoundEnabled = lOPlayer.SoundEnabled,
+                        MusicEnabled = lOPlayer.MusicEnabled,
+                        CritterClock = 0
+                    }
+                };
+
+                string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSavegameStore.Snapshot
+                {
+                    LevelIndex = liLevel,
+                    PositionX = lOPlayer.PositionX,
+                    PositionY = lOPlayer.PositionY,
+                    PositionZ = UWBinary.Read16OrZero(lOPlayer.PlainBytes, 0x58),
+                    Heading = lOPlayer.Heading,
+                    Moment = lOMoment
+                }, "full state");
+
+                Check.Bool("save codec: " + lsName + " saves with the whole state" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
+
+                if (lsError != null)
+                    return;
+
+                byte[] lyWritten = UWPlayerData.Decrypt(File.ReadAllBytes(Path.Combine(psScratch, "PLAYER.DAT")));
+                byte[] lyLoaded = UWPlayerData.Decrypt(File.ReadAllBytes(Path.Combine(psSave, "PLAYER.DAT")));
+                string lsOff = fListDifferences(lyWritten, lyLoaded);
+
+                if (lsOff == null)
+                    Check.Pass("save codec: " + lsName + " PLAYER.DAT with the whole state", lyLoaded.Length + " bytes identical");
+                else
+                    Check.Fail("save codec: " + lsName + " PLAYER.DAT with the whole state", lsOff);
+
+                // ONE VITALS WRITER, ONE TAKE (step E11a-4, D25): the vitals the save gave, written into its record, leave every
+                // byte as the file has it (the same places as the save's gather); the take finds nothing to take; a change
+                // either way goes across.
+                byte[] lyRecordFile = new byte[lOStore.File.Record.Length];
+
+                Array.Copy(lyLoaded, lyRecordFile, lyRecordFile.Length);
+                UWPlayerRecordVitals.Write(lOStore.File, lOVitals);
+
+                string lsVitalsOff = fListDifferences(lOStore.File.Record, lyRecordFile);
+                bool lbHitPoints = lOStore.File.Workspace[UWPlayerRecordUw1.WorkspaceHitPointsOffset] == lyLoaded[0xDC];
+
+                if (lsVitalsOff == null && lbHitPoints)
+                    Check.Pass("player store: " + lsName + " - the vitals written into the record leave it as the file has it", "0x" + lyRecordFile.Length.ToString("X") + " bytes and the player object's hit points");
+                else
+                    Check.Fail("player store: " + lsName + " - the vitals written into the record leave it as the file has it", (lsVitalsOff ?? "") + (lbHitPoints ? "" : " hit points 0xDC"));
+
+                bool lbNothing = !UWPlayerRecordVitals.Take(lOStore.File, lOVitals, out _);
+                int liHungerBefore = lOVitals.Hunger;
+
+                lOVitals.ApplyConversationValues((liHungerBefore + 7) & 0xFF, lOVitals.CurrentHP, lOVitals.CurrentMana, lOVitals.Poison);
+                UWPlayerRecordVitals.Write(lOStore.File, lOVitals);
+
+                bool lbWritten = lOStore.File.Record[UWPlayerRecordUw1.HungerOffset] == lOVitals.Hunger;
+                int liPoisonTo = (lOVitals.Poison + 3) & 0xF;
+
+                UWPlayerRecordUw1.WritePoison(lOStore.File.Record, liPoisonTo);
+
+                bool lbTaken = UWPlayerRecordVitals.Take(lOStore.File, lOVitals, out _) && lOVitals.Poison == liPoisonTo;
+
+                Check.Bool("player store: " + lsName + " - the take finds nothing at first, a hunger written goes in, a poison written comes back",
+                    lbNothing && lbWritten && lbTaken, true);
+
+                // WHAT PLAY CHANGES ON THE CHARACTER IS THE LIVE RECORD'S (step E11a-2): the rune bag, the incense counter, and
+                // the load's limit read there.
+                UWPlayerData lOLive = lOStore.CharacterUw1;
+                int liMissing = -1;
+
+                for (int liRune = 0; liRune < UWPlayerRecord.RuneCount && liMissing < 0; liRune++)
+                {
+                    if (!lOLive.HasRune((UWPlayerData.Rune)liRune))
+                        liMissing = liRune;
+                }
+
+                bool lbLearnt = liMissing < 0 || (lOLive.TryLearnRuneStone(UWPlayerData.FirstRuneObjectId + liMissing)
+                    && UWPlayerRecord.HasRune(lOStore.File, liMissing) && lOLive.HasRune((UWPlayerData.Rune)liMissing));
+                int liIncense = lOLive.IncenseCounter;
+
+                lOLive.IncenseCounter = (liIncense + 1) & 3;
+
+                Check.Bool("player store: " + lsName + " - a rune learnt and the incense counted go into the record, the limit read there",
+                    lbLearnt && (lOStore.File.Record[0x61] & 3) == ((liIncense + 1) & 3)
+                    && lOLive.MaxWeight == UWPlayerRecord.MaxWeight(lOStore.File) && lOLive.MaxWeight == UWBinary.Read16OrZero(lyLoaded, 0x4C), true);
+
+                lOLive.ClearRunes();
+                Check.Bool("player store: " + lsName + " - Armageddon empties the record's bag",
+                    lOStore.File.Record[UWPlayerRecord.RuneBagOffset] == 0 && lOStore.File.Record[UWPlayerRecord.RuneBagOffset + 1] == 0
+                    && lOStore.File.Record[UWPlayerRecord.RuneBagOffset + 2] == 0 && !lOLive.HasRune(UWPlayerData.Rune.An), true);
+
+                // THE WORLD STATE IS THE LIVE RECORD'S (step E11a-3, D24 a): the quest flags, the variables and the story's
+                // flags read the save's bytes and write into the record, the swim counter's place is 0xB9.
+                byte[] lyRecord = lOStore.File.Record;
+                bool lbReads = UWGameFlags.MoonstoneLevel == (lyLoaded[0x5E] & 0xF) && UWGameFlags.SilverTreeLevel == lyLoaded[0x5E] >> 4
+                    && UWGameFlags.OrbDestroyed == ((lyLoaded[0x60] & 0x20) != 0) && UWGameFlags.OrbManaBackup == lyLoaded[0xB0]
+                    && UWGameFlags.GaramonBuried == ((lyLoaded[0x62] & 8) != 0);
+
+                for (int liAt = 0; liAt < UWPlayerData.QuestFlagCount; liAt++)
+                    lbReads &= UWQuestFlags.Get(liAt) == lOPlayer.GetQuestFlag(liAt);
+
+                for (int liAt = 0; liAt < UWPlayerData.GameVariableCount; liAt++)
+                    lbReads &= UWGameVariables.Get(liAt) == (lyLoaded[0x70 + liAt] & UWGameVariables.ValueMask);
+
+                Check.Bool("player store: " + lsName + " - the quest flags, variables and story flags read the record", lbReads, true);
+
+                UWQuestFlags.Set(5, 2);
+                UWQuestFlags.Set(33, 7);
+                UWQuestFlags.Set(UWPlayerData.DreamQuestFlag, 0x123);
+                UWGameVariables.Set(10, 0x47);
+                UWGameFlags.OrbDestroyed = !UWGameFlags.OrbDestroyed;
+                UWGameFlags.MoonstoneLevel = 4;
+
+                Check.Bool("player store: " + lsName + " - a quest flag, a variable and a story flag set go into the record",
+                    (lyRecord[0x65] & 0x20) != 0 && UWQuestFlags.Get(5) == 1 && lyRecord[0x6A] == 7 && UWBinary.ReadU16(lyRecord, 0x6E) == 0x123
+                    && lyRecord[0x7A] == 7 && UWGameVariables.Get(10) == 7
+                    && ((lyRecord[0x60] & 0x20) != 0) != ((lyLoaded[0x60] & 0x20) != 0) && (lyRecord[0x5E] & 0xF) == 4
+                    && UWQuestFlags.All.ContainsKey(5) && UWGameVariables.All[10] == 7, true);
+
+                UWQuestFlags.Set(5, 0);
+                Check.Bool("player store: " + lsName + " - a quest flag cleared clears its bit; the swim counter's place is 0xB9",
+                    (lyRecord[0x65] & 0x20) == 0 && UWQuestFlags.Get(5) == 0 && UWPlayerRecord.SwimCountOffset(lOStore.File) == 0xB9, true);
+            }
+            finally
+            {
+                UWGameSession.MakeCurrent(lOBefore);
+            }
+        }
+
+        /// <summary>Every offset where two files differ, as "0xOFF written/loaded" (null when equal), the lengths first if
+        /// they differ.</summary>
+        private static string fListDifferences(byte[] pyWritten, byte[] pyLoaded)
+        {
+            List<string> lsOff = new List<string>();
+
+            if (pyWritten.Length != pyLoaded.Length)
+                lsOff.Add("length " + pyWritten.Length + "/" + pyLoaded.Length);
+
+            for (int liAt = 0; liAt < Math.Min(pyWritten.Length, pyLoaded.Length); liAt++)
+            {
+                if (pyWritten[liAt] != pyLoaded[liAt])
+                    lsOff.Add(string.Format("0x{0:X3} {1:X2}/{2:X2}", liAt, pyWritten[liAt], pyLoaded[liAt]));
+            }
+
+            return lsOff.Count == 0 ? null : string.Join(", ", lsOff);
+        }
+
         /// <summary>A new character: saved (the slot becomes its save game), loaded back, saved again.</summary>
         private static void fCheckCodecNewCharacter(UWGameData pOData, string psScratchRoot)
         {
@@ -162,6 +370,10 @@ namespace UnderworldRevisited.Tools
             string lsSecond = Path.Combine(psScratchRoot, "NEW2");
 
             lOSession.ReplacePlayer(lONew);
+            Check.Bool("player store: a new character's record and character are the store's",
+                lOSession.PlayerState.Record.File != null && lOSession.PlayerState.Record.File.Name == "Codec"
+                && ReferenceEquals(lOSession.PlayerState.Record.Character, lONew)
+                && lOSession.PlayerState.Record.ReadCharacter().Name == "Codec", true);
 
             UWSavegameStore.Snapshot lOSnapshot = new UWSavegameStore.Snapshot
             {

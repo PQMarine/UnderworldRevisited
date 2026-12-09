@@ -67,12 +67,12 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
     {
         get
         {
-            UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+            UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
             if (lOFile != null && !string.IsNullOrEmpty(UWPlayerRecordUw2.Name(lOFile)))
                 return UWPlayerRecordUw2.Name(lOFile);
 
-            UWPlayerData lOPlayer = Data != null ? Data.InitialPlayer : null;
+            UWPlayerData lOPlayer = Data != null ? Data.Session.PlayerState.Record.CharacterUw1 : null;
 
             return lOPlayer != null && !string.IsNullOrEmpty(lOPlayer.Name) ? lOPlayer.Name : "Avatar";
         }
@@ -80,9 +80,9 @@ public sealed class UWModernConversationHostUw2 : IUWModernConversationHost
 
     /// <summary>The player's head in HEADS.GR as this game's conversation screen takes it (UWPlayerRecordUw2.BodyPortrait), the
     /// first game's rule without a player file.</summary>
-    public int PreviewPlayerPortrait => UWGameSession.Current != null && UWGameSession.Current.PlayerFileUw2 != null
-        ? UWPlayerRecordUw2.BodyPortrait(UWGameSession.Current.PlayerFileUw2)
-        : UWConversationLayout.PlayerPortrait(Data != null ? Data.InitialPlayer : null);
+    public int PreviewPlayerPortrait => UWPlayerStore.CurrentFileUw2 != null
+        ? UWPlayerRecordUw2.BodyPortrait(UWPlayerStore.CurrentFileUw2)
+        : UWConversationLayout.PlayerPortrait(Data != null ? Data.Session.PlayerState.Record.CharacterUw1 : null);
 
     /// <summary>The preview's partner: Lord British (whoami 142, block 7's 159 by GetPartnerNameIndex), his name in the game's
     /// own text and his head CHARHEAD 141 (whoami less one, as strt_converse) - per user 2026-11-24, the first game's preview

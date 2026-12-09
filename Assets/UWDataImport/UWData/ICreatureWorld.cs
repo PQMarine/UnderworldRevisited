@@ -58,7 +58,7 @@ namespace UWDataImport.UWData
 		UWTilePos ViewTile { get; }
 
 		/// <summary>The player as a blow's defender, his status refreshed first: the defender
-		/// (UWPlayerCombatant), his feet and his body's height in zpos. False without a player.</summary>
+		/// (UWPlayerDefender), his feet and his body's height in zpos. False without a player.</summary>
 		bool TryGetPlayerAsDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ);
 
 		// ------------------------------------------------- Melee (CheckForAttackHit)

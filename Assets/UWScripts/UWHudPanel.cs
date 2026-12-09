@@ -579,7 +579,7 @@ public sealed class UWHudPanel
         if (mRuneSlotImages == null || mOUi.mOUWData == null)
             return;
 
-        UWPlayerData lOPlayer = mOUi.mOUWData.InitialPlayer;
+        UWPlayerData lOPlayer = mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1;
 
         for (int liRune = 0; liRune < mRuneSlotImages.Length; liRune++)
         {
@@ -730,7 +730,7 @@ public sealed class UWHudPanel
     {
         DataImport lOData = mOUi.mOUWData;
 
-        return mOSheet.Bind(lOData != null ? lOData.Strings : null, lOData != null ? lOData.InitialPlayer : null,
+        return mOSheet.Bind(lOData != null ? lOData.Strings : null, lOData != null ? lOData.Session.PlayerState.Record.CharacterUw1 : null,
             mOUi.mCharacter != null ? mOUi.mCharacter.Vitals : null, UWGameSession.Current.Game.Game);
     }
 

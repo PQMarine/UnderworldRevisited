@@ -161,7 +161,7 @@ public sealed class UWSpellHostUw2 : IUWSpellHost, IUWSpellHostUw2
 
     // ------------------------------------------------- IUWSpellHostUw2
 
-    public UWPlayerFile Record => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+    public UWPlayerFile Record => UWPlayerStore.CurrentFileUw2;
 
     public UWPlayerVitals Vitals => mOPlayer.Vitals;
 
@@ -194,7 +194,7 @@ public sealed class UWSpellHostUw2 : IUWSpellHost, IUWSpellHostUw2
         if (mOLoader != null)
             mOLoader.ApplyArmageddon();
 
-        mOPlayer.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
     }
 
     public void SwingView(int piSteps)

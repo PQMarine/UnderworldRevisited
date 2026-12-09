@@ -164,9 +164,50 @@ namespace UnderworldRevisited.Tools
             UWPlayerRecordUw2.SetXClock(lOFile, 0, 8);
             Check.Int("x_clock: clock 0 moves the game clock two steps", UWPlayerRecordUw2.GameClock(lOFile), 2 * UWPlayerRecordUw2.DayStepClock);
 
+            fCheckXClockReachesVitals();
+
             lOFile.Record[UWPlayerRecordUw2.BodyByteOffset] = (3 << 2) | 2;
             Check.Int("head: female body 3", UWPlayerRecordUw2.BodyPortrait(lOFile), 8);
             Check.Str("name", UWPlayerRecordUw2.Name(lOFile), UWPlayerRecordUw2.NoSaveName);
+        }
+
+        /// <summary>
+        /// x_clock 0 IN A CONVERSATION HANDS THE VITALS THE MOVED CLOCK AT ONCE (cleanup plan 2, phase E step E3d): the
+        /// session's player's vitals keep the clock and write it back, so the built-in gives them the record's; another
+        /// x clock leaves the vitals' clock alone, and a session without vitals is no trouble.
+        /// </summary>
+        private static void fCheckXClockReachesVitals()
+        {
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2);
+            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
+            UWConversationFunctionTable.Entry lOEntry;
+
+            UWSaveCodec.StartNewCharacterUw2(lOSession, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
+
+            if (!UWGameProfiles.Uw2.ConversationFunctions.TryGet("x_clock", out lOEntry))
+            {
+                Check.Bool("x_clock: bound in the second game", false, true);
+
+                return;
+            }
+
+            UWConversationSession lOTalk = new UWConversationSession(null, null, 1, null, lOSession);
+            int liStart = UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2);
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 0, UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 0) + 1 }, null, null));
+            Check.Str("x_clock: without vitals the record's clock moves a step, nothing else",
+                (UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2) - liStart) + "", UWPlayerRecordUw2.DayStepClock + "");
+
+            lOSession.PlayerState.TakeVitals(lOVitals, new UWArmourProtection.Status());
+            lOVitals.TakeClock(UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2));
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 0, UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 0) + 2 }, null, null));
+            Check.Str("x_clock: clock 0 - the vitals have the record's moved clock at once",
+                (lOVitals.ClockValue - liStart) + " " + (UWPlayerRecordUw2.GameClock(lOSession.PlayerState.Record.FileUw2) - liStart), (3 * UWPlayerRecordUw2.DayStepClock) + " " + (3 * UWPlayerRecordUw2.DayStepClock));
+
+            lOEntry.Function(lOTalk, new UWConversationFunctionTable.Call("x_clock", 0, new List<int> { 5, 7 }, null, null));
+            Check.Str("x_clock: another clock - the vitals' clock stays",
+                (lOVitals.ClockValue - liStart) + " " + UWPlayerRecordUw2.XClock(lOSession.PlayerState.Record.FileUw2, 5), (3 * UWPlayerRecordUw2.DayStepClock) + " 7");
         }
 
         private static UWNpc fTalker(int piWho, int piAttitude, int piGoal, int piTarget, bool pbAlly)
@@ -654,7 +695,7 @@ namespace UnderworldRevisited.Tools
 
             for (int liRune = 0; liRune < UWPlayerRecordUw2.RuneCount; liRune++)
             {
-                if (UWPlayerRecordUw2.HasRune(pOFile, liRune))
+                if (UWPlayerRecord.HasRune(pOFile, liRune))
                     lsRunes.Add(liRune.ToString());
             }
 
@@ -743,7 +784,7 @@ namespace UnderworldRevisited.Tools
             try
             {
                 UWGameSession lOSession = UWSaveCodec.Load(pOData, psSave);
-                UWPlayerFile lOPlayer = lOSession.PlayerFileUw2;
+                UWPlayerFile lOPlayer = lOSession.PlayerState.Record.FileUw2;
                 byte[] lyPlayerBefore = lOPlayer != null ? lOPlayer.ToBytes() : null;
                 int liX = lOPlayer != null ? UWPlayerRecordUw2.PositionX(lOPlayer) : (UWGameProfileUw2.NewGameTileX << 8) + 0x80;
                 int liY = lOPlayer != null ? UWPlayerRecordUw2.PositionY(lOPlayer) : (UWGameProfileUw2.NewGameTileY << 8) + 0x80;

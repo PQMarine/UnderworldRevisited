@@ -33,15 +33,23 @@ namespace UWDataImport.UWData
 		/// word, as the original's InitRNG does.</summary>
 		public int Seed { get; private set; }
 
+		/// <summary>The generator's rolls since the last seed (the session trace, phase E step E4b-0): a roll the scripted
+		/// source answers is not one.</summary>
+		public long Draws { get; private set; }
+
 		public UWSessionRandom(int piSeed)
 		{
 			Reseed(piSeed);
 		}
 
+		/// <summary>A seed every new session takes in place of the clock's (the session trace, phase E step E4b-0: the
+		/// same run twice); null for the clock.</summary>
+		public static int? FixedSeed;
+
 		/// <summary>A seed from the clock, for a game that should not repeat the previous one.</summary>
 		public static int ClockSeed()
 		{
-			return Environment.TickCount;
+			return FixedSeed ?? Environment.TickCount;
 		}
 
 		/// <summary>Starts the generator anew from piSeed and drops a scripted source.</summary>
@@ -50,6 +58,7 @@ namespace UWDataImport.UWData
 			Seed = piSeed;
 			mOGenerator = new UWOriginalRandom(piSeed);
 			mIScript = null;
+			Draws = 0;
 		}
 
 		/// <summary>Draws from pIScript until it is taken away again (null, or this generator
@@ -78,10 +87,14 @@ namespace UWDataImport.UWData
 
 			int liRoll = mOGenerator.Next();
 
+			Draws++;
+
 			if (piMaxExclusive <= UWOriginalRandom.Range)
 				return piMaxExclusive == 0 ? 0 : liRoll % piMaxExclusive;
 
 			long llWide = ((long)liRoll << 15) | (long)mOGenerator.Next();
+
+			Draws++;
 
 			return (int)(llWide % piMaxExclusive);
 		}

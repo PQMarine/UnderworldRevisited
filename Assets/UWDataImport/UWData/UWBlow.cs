@@ -328,6 +328,30 @@ namespace UWDataImport.UWData
 			if (pIBodies == null)
 				return;
 
+			// The combat log hears which blow the intake and the pipeline report while it lands (Todo 11.11).
+			UWCombatLog lOLog = UWCombatLog.Recording;
+
+			if (lOLog == null)
+			{
+				fLand(pIBodies, pOTarget, pOBlow);
+
+				return;
+			}
+
+			bool lbWas = lOLog.BeginLanding(pOTarget, pOBlow, out UWDamageTarget lOPreviousTarget, out UWBlow lOPreviousBlow);
+
+			try
+			{
+				fLand(pIBodies, pOTarget, pOBlow);
+			}
+			finally
+			{
+				lOLog.EndLanding(lbWas, lOPreviousTarget, lOPreviousBlow);
+			}
+		}
+
+		private static void fLand(IUWBlowBodies pIBodies, UWDamageTarget pOTarget, UWBlow pOBlow)
+		{
 			switch (pOTarget.Kind)
 			{
 				case UWDamageTargetKind.Player:

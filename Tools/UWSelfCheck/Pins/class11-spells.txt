@@ -1,6 +1,6 @@
 gate uw1 moonstone level 00 = True |  | general 274
 gate uw1 moonstone level 01 = True |  | general 274
-gate uw1 moonstone level 02 = True | travel 1 9/35 | 
+gate uw1 moonstone level 02 = True | travel next frame 1 9/35 | 
 gate uw1 moonstone level 03 = True |  | general 274
 gate uw1 moonstone level 04 = True |  | general 274
 gate uw1 moonstone level 05 = True |  | general 274

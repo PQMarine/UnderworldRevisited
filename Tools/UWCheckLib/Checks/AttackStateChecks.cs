@@ -20,22 +20,46 @@ namespace UnderworldRevisited.Tools
             Check.Bool("attack: no kind before the first blow", lOState.Kind == AttackTypes.Ready, true);
             Check.Int("attack: the middle ninth before the first blow", lOState.Ninth, UWPlayerAttackState.MiddleNinth);
 
-            // The charge: a dagger's speed 30, steps of 0.072 s.
+            // The charge: a dagger's speed 30, steps of 72 ms, the time in the session clock's fine ticks.
             lOState.SetKind(AttackTypes.Slash);
             lOState.Begin(30);
             Check.Bool("charge: attacking", lOState.IsAttacking, true);
             Check.Int("charge: nothing at the start", lOState.PlayPow, 0);
-            lOState.StepCharge(0.5f, 0.072f);
+            lOState.StepCharge(fFine(0.5), 72);
             Check.Int("charge: the first frame after the wind-up only starts the clock", lOState.PlayPow, 0);
-            lOState.StepCharge(0.07f, 0.072f);
+            lOState.StepCharge(fFine(0.07), 72);
             Check.Int("charge: below a step nothing yet", lOState.PlayPow, 0);
-            lOState.StepCharge(0.01f, 0.072f);
+            lOState.StepCharge(fFine(0.01), 72);
             Check.Int("charge: one step adds the speed", lOState.PlayPow, 30);
-            lOState.StepCharge(0.3f, 0.072f);
+            lOState.StepCharge(fFine(0.3), 72);
             Check.Int("charge: several steps in one frame, capped at 100", lOState.PlayPow, 100);
             Check.Bool("charge: as a fraction", System.Math.Abs(lOState.Charge - 1f) < 0.0001f, true);
-            lOState.StepCharge(1f, 0f);
+            lOState.StepCharge(fFine(1.0), 0);
             Check.Int("charge: a step of 0 takes the default and stays capped", lOState.PlayPow, 100);
+
+            // THE SAME CHARGE AT ANY FRAME RATE (phase E step E1e): a second of frames after the clock's start, a speed
+            // of 1 - 65536 fine ticks hold thirteen whole steps of 72 ms (13.89), counted exactly.
+            foreach (int liFps in new[] { 30, 60, 144 })
+            {
+                UWPlayerAttackState lOAtRate = new UWPlayerAttackState();
+
+                lOAtRate.Begin(1);
+                lOAtRate.StepCharge(0, 72);
+
+                for (int liFrame = 0; liFrame < liFps; liFrame++)
+                    lOAtRate.StepCharge((int)(((liFrame + 1L) * 65536 / liFps) - ((long)liFrame * 65536 / liFps)), 72);
+
+                Check.Int("charge: a second at " + liFps + " frames a second is thirteen steps", lOAtRate.PlayPow, 13);
+            }
+
+            UWPlayerAttackState lOExact = new UWPlayerAttackState();
+
+            lOExact.Begin(1);
+            lOExact.StepCharge(0, 125);
+            lOExact.StepCharge(8192, 125);
+            Check.Int("charge: a step's exact length is not yet past it (an eighth of a second, 8192 fine ticks)", lOExact.PlayPow, 0);
+            lOExact.StepCharge(1, 125);
+            Check.Int("charge: one fine tick more is", lOExact.PlayPow, 1);
 
             // The release keeps the blow for the hit frame.
             lOState.Release(true);

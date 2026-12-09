@@ -490,13 +490,13 @@ public class UWDebugOverlay : MonoBehaviour
     /// </summary>
     private void fFillCharacterUw2(UWDebugSnapshot pOSnapshot)
     {
-        UWVitalsUw2 lOHost = UWVitalsUw2.Current;
-        UWPlayerVitals lOVitals = lOHost != null ? lOHost.Vitals : null;
+        UWSessionPlayer lOSession = UWSessionPlayer.Current;
+        UWPlayerVitals lOVitals = lOSession != null ? lOSession.Vitals : null;
 
         if (lOVitals == null)
             return;
 
-        UWArmourProtection.Status lOStatus = lOHost.WornStatus;
+        UWArmourProtection.Status lOStatus = lOSession.Status;
         UWDebugPlayer lOPlayer = new UWDebugPlayer
         {
             HitPoints = lOVitals.CurrentHP,
@@ -516,7 +516,7 @@ public class UWDebugOverlay : MonoBehaviour
             lOPlayer.Protection[liPart] = liAt < lOStatus.Protection.Length ? lOStatus.Protection[liAt] : 0;
         }
 
-        lOPlayer.DefenceCheck = lOHost.DefenceCheck;
+        lOPlayer.DefenceCheck = lOSession.Defender.Defence;
         lOPlayer.Defence = lOVitals.Defence;
         lOPlayer.DefenceSkill = lOStatus.WeaponSkill.ToString();
         lOPlayer.Resistance = lOStatus.DamageResistance;
@@ -559,7 +559,7 @@ public class UWDebugOverlay : MonoBehaviour
     /// </summary>
     private void fFillArmour(UWDebugPlayer pOPlayer)
     {
-        mOCharacter.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
 
         for (int liPart = 0; liPart < msArmourParts.Length; liPart++)
         {

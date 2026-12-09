@@ -118,6 +118,8 @@ of what is built was also read out of the original's executable.
   doors and the pointer's pick in the engine-free core, without the engine's physics (0.30.2)
 - The other game's title picture on the main menu to switch to it, turn keys and a cast key for the modern scheme,
   and a carried light shining from its own side in Remastered (0.31.0)
+- A combat log, a frame of the game run in the original's order, and the fifth part of the second code cleanup:
+  the player and the game's loop in the engine-free core (0.31.2)
 
 ## Next
 

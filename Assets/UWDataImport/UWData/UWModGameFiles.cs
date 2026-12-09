@@ -283,8 +283,12 @@ namespace UWDataImport.UWData
 
 			File.WriteAllText(Path.Combine(lsPartial, MarkerName), lsKey);
 
+			// A save in the old copy survives it (UWSavegameStore.MoveSaveFolders, 2026-12-06).
 			if (Directory.Exists(psCopy))
+			{
+				UWSavegameStore.MoveSaveFolders(psCopy, lsPartial);
 				Directory.Delete(psCopy, true);
+			}
 
 			Directory.Move(lsPartial, psCopy);
 			Root = psCopy;
@@ -423,8 +427,12 @@ namespace UWDataImport.UWData
 			foreach (string lsFile in Directory.GetFiles(psFrom))
 				File.Copy(lsFile, Path.Combine(psTo, Path.GetFileName(lsFile)));
 
+			// Saves are no game files: one left in the extraction stays there, not copied (2026-12-06).
 			foreach (string lsFolder in Directory.GetDirectories(psFrom))
-				fCopyFolder(lsFolder, Path.Combine(psTo, Path.GetFileName(lsFolder)));
+			{
+				if (!UWSavegameStore.IsSaveFolderName(Path.GetFileName(lsFolder)))
+					fCopyFolder(lsFolder, Path.Combine(psTo, Path.GetFileName(lsFolder)));
+			}
 		}
 
 		/// <summary>Lower-case hex of the bytes' SHA-256.</summary>

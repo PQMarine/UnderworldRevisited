@@ -62,6 +62,9 @@ public static class UWUiSorting
     /// <summary>The modern bags (UWModernBags).</summary>
     public const int ModernBags = 42;
 
+    /// <summary>The combat log's window (UWModernCombatLog, Todo 11.11 step L2): among the modern windows, with the bags.</summary>
+    public const int ModernCombatLog = 42;
+
     /// <summary>The frame right of the second game's panel while it slides (UWModernClassicFrame): over the pages, which
     /// it cuts at the panel's edge as the original's slide does.</summary>
     public const int ClassicWideSlideCover = ModernParts + 1;

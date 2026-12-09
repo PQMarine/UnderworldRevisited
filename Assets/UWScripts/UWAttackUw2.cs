@@ -13,7 +13,7 @@ using UWDataImport.UWData;
 /// a release in the view shoots (player_attack's fire_mode, UWPlayerMissiles). The special weapons' powers fire after a
 /// hit (WeaponPowerOnHit).
 /// </summary>
-public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
+public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
 {
     public static UWAttackUw2 Current { get; private set; }
 
@@ -60,7 +60,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
         return new Ray(MeleeFacing.position, MeleeFacing.forward);
     }
 
-    public UWPlayerVitals MeleeVitals => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+    public UWPlayerVitals MeleeVitals => UWSessionPlayer.CurrentVitals;
 
     public int MeleeFeetZPos => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.FeetZPos : 0;
 
@@ -77,8 +77,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
     public void EquipmentWorn()
     {
-        if (UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
     }
 
     public bool ShowsFoeCondition => UWGameScreenUw2.Current != null;
@@ -98,14 +97,23 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
         if (lOTarget == null || lOWorld == null)
             return;
 
-        bool lbCreature = pOTarget.GetComponentInParent<UWCritter>() != null;
+        UWCritter lOCritter = pOTarget.GetComponentInParent<UWCritter>();
+        bool lbCreature = lOCritter != null;
         int liTileX = lOTarget.TileX;
+        UWCombatLog lOLog = UWCombatLog.Recording;
+        UWCombatParty lOParty = lOLog == null ? UWCombatParty.None
+            : lbCreature ? UWCombatLog.PartyOf(((IUWCombatLogged)lOCritter).LoggedActor) : UWCombatLog.ThingParty(lOTarget.ID);
 
         switch (piPower)
         {
             case UWCombatVariantUw2.HealPower:
                 if (lbCreature && liTileX > 0 && MeleeVitals != null)
+                {
+                    int liBefore = MeleeVitals.CurrentHP;
+
                     MeleeVitals.Heal(piDamageDone);
+                    lOLog?.WeaponPower(piPower, lOParty, MeleeVitals.CurrentHP - liBefore);
+                }
 
                 break;
 
@@ -113,15 +121,19 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
             case UWCombatVariantUw2.HoldPower:
                 IUWSpellHost lIHost = lbCreature ? fPowerSpellHost(lOWorld) : null;
 
-                if (lIHost != null)
-                    UWTargetSpellRulesUw2.Cast(piPower == UWCombatVariantUw2.HoldPower ? UWTargetSpellRulesUw2.Paralyze : UWTargetSpellRulesUw2.SmiteUndead,
-                        lOTarget, lIHost);
+                if (lIHost != null
+                    && UWTargetSpellRulesUw2.Cast(piPower == UWCombatVariantUw2.HoldPower ? UWTargetSpellRulesUw2.Paralyze : UWTargetSpellRulesUw2.SmiteUndead,
+                        lOTarget, lIHost))
+                    lOLog?.WeaponPower(piPower, lOParty);
 
                 break;
 
             case UWCombatVariantUw2.FireballPower:
                 if (lbCreature && liTileX > 0 && lOLoader.CurrentLevel != null)
+                {
+                    lOLog?.WeaponPower(piPower, lOParty);
                     UWAreaSpellRulesUw2.WeaponFireball(lOWorld, lOLoader.CurrentLevel.GetTile(liTileX, lOTarget.TileY));
+                }
 
                 break;
 
@@ -134,6 +146,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
 
                 UWObjectSpellUw2.OpenByWeapon(lOTarget, pOTarget, lOLoader.CurrentLevel, this);
                 lODoor.Open(UWTrapRules.Setter.Player);
+                lOLog?.WeaponPower(piPower, lOParty);
 
                 break;
         }
@@ -769,9 +782,27 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
         || UWGameScreenUw2.IsAskingYesNo || UWGameScreenUw2.IsWaitingForPage
         || UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid;
 
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
+    {
+        UWTickStages.Join(this, UWTickStage.AttackUw2);
+    }
+
     /// <summary>player_attack, over the step flags of the weapon's animation: the lead-in gives way when the button
     /// comes up, the hold charges while it stays down, and the strike's step lands the blow.</summary>
-    private void Update()
+    /// <summary>The loop's stage of the game tick (phase E step E4-11): all of it the engine's until it moves.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        fRunLoop();
+
+        return false;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
+
+    private void fRunLoop()
     {
         UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
         UWVitalsUw2 lOVitals = UWVitalsUw2.Current;
@@ -839,7 +870,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
                 if (lbHeld)
                 {
                     lOVitals.Vitals.MakeNoise(UWPlayerVitals.ChargingNoise);
-                    mOState.StepCharge(Time.deltaTime, UWRules.Current.Combat.Player.ChargeStepMilliseconds / 1000f);
+                    mOState.StepCharge(UWGameSession.Current.Clock.FrameFineTicks, UWRules.Current.Combat.Player.ChargeStepMilliseconds);
                     lOScreen.ShowPower((mOState.PlayPow / UWClassicLayoutUw2.PowerGem.ChargeDivisor) + 1);
 
                     return;
@@ -863,7 +894,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
             lOVitals.Vitals.MakeNoise(UWPlayerVitals.StrikeNoise);
 
             if (mOState.TakePendingBlow())
-                fStrike(lOVitals);
+                fStrike();
         }
     }
 
@@ -1033,9 +1064,9 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost
         return lOWeapon == null || lOWeapon.ID > UWPlayerCritterRow.MeleeLastId ? UWCombat.FistObjectId : lOWeapon.ID;
     }
 
-    private void fStrike(UWVitalsUw2 pOPlayer)
+    private void fStrike()
     {
-        pOPlayer.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
         mOMelee.Strike();
     }
 }

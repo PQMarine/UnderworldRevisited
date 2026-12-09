@@ -140,8 +140,16 @@ namespace UWDataImport.UWData
 		/// SkillCheckRoll is its default).</summary>
 		public static UWSkillCheck.ResultEnum ResolveHit(int piAttackScore, int piFlank, int piProtection, int piDefence)
 		{
-			return UWSkillCheck.GetResult(GetHitScore(piAttackScore, piFlank, piProtection, piDefence,
-				UWRandom.Next(UWRules.Current.Combat.SkillCheck.RollRange)));
+			return ResolveHit(piAttackScore, piFlank, piProtection, piDefence, out _);
+		}
+
+		/// <summary>ResolveHit with the roll it drew, for the combat log (Todo 11.11): the same one draw.</summary>
+		public static UWSkillCheck.ResultEnum ResolveHit(int piAttackScore, int piFlank, int piProtection, int piDefence,
+			out int piRoll)
+		{
+			piRoll = UWRandom.Next(UWRules.Current.Combat.SkillCheck.RollRange);
+
+			return UWSkillCheck.GetResult(GetHitScore(piAttackScore, piFlank, piProtection, piDefence, piRoll));
 		}
 
 		/// <summary>A critical hit multiplies the base damage BEFORE the dice by

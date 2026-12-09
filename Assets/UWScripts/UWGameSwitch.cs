@@ -33,25 +33,33 @@ public static class UWGameSwitch
     /// </summary>
     public static IReadOnlyList<IUWGameProfile> Offered()
     {
-        UWSettings lOSettings = UWSettings.Instance;
-        string lsKey = lOSettings != null ? lOSettings.GogImageChoiceKey() : string.Empty;
-
-        if (mOOffered != null && msOfferedFor == lsKey)
-            return mOOffered;
-
-        msOfferedFor = lsKey;
-        mOOffered = new List<IUWGameProfile>();
-        Lookups++;
-
-        foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+        // Under the start's lock and the asset compared by reference: the start asks it on a worker (UWBusy, 2026-12-06).
+        lock (UWSettings.PrepareLock)
         {
-            string lsImage = lOSettings != null ? lOSettings.FindGogImage(lOGame) : null;
+            UWSettings lOSettings = UWSettings.Instance;
+            bool lbSettings = (object)lOSettings != null;
+            string lsKey = lbSettings ? lOSettings.GogImageChoiceKey() : string.Empty;
 
-            if (lOGame == UWGameProfiles.Uw1 || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame)))
-                mOOffered.Add(lOGame);
+            if (mOOffered != null && msOfferedFor == lsKey)
+                return mOOffered;
+
+            List<IUWGameProfile> lOOffered = new List<IUWGameProfile>();
+
+            Lookups++;
+
+            foreach (IUWGameProfile lOGame in UWGameProfiles.All)
+            {
+                string lsImage = lbSettings ? lOSettings.FindGogImage(lOGame) : null;
+
+                if (lOGame == UWGameProfiles.Uw1 || (lsImage != null && UWGogInstall.HasGame(lsImage, lOGame)))
+                    lOOffered.Add(lOGame);
+            }
+
+            mOOffered = lOOffered;
+            msOfferedFor = lsKey;
+
+            return mOOffered;
         }
-
-        return mOOffered;
     }
 
     /// <summary>How often Offered looked at the installation for the games it holds (the smoke run's "menu asks").</summary>
@@ -91,6 +99,9 @@ public static class UWGameSwitch
         Debug.Log("[Game] Switching to " + pOGame.Title + ".");
 
         SwitchedAt = Time.realtimeSinceStartup;
+
+        // The line under the black before the new start stops to load (UWBusy, 2026-12-06).
+        UWScreenUi.ShowLoadingCover(true);
 
         // What this run was started from stays behind: the new start is the game's first.
         UWGameStart.ForgetStart();

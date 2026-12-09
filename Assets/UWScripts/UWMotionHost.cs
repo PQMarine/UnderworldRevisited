@@ -33,7 +33,7 @@ using UWDataImport.UWData;
 /// THE MISSILES ARE THE CORE'S (phase D step W7, 2026-12-02): a flight's hit, a meeting with a mover, its own wear and the
 /// detonation go to UWMissileWorld (Missiles.Core); UWMissiles is its engine side - the pictures, sounds and bodies.
 /// </summary>
-public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, IUWMobileWorldHost
+public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, IUWMobileWorldHost, IUWTickLoop
 {
     /// <summary>The modern motor (IUWModernMotor, phase C step 8): ours.</summary>
     public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
@@ -263,13 +263,16 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, 
     /// creatures; UWMobileWorld.RunDue): the picture of each one stepped glides on.</summary>
     public void RunDue(UWCritterClock pOClock)
     {
-        Mobile.RunDue(fMotion(), pOClock, pOFlight =>
-        {
-            UWProjectileFlight lOView = fViewOf(pOFlight);
+        Mobile.RunDue(fMotion(), pOClock, OnFlightStepped);
+    }
 
-            if (lOView != null)
-                lOView.OnStepped(UWCritterDriver.PlayerHasSpeed);
-        });
+    /// <summary>A flight took a step (its phase changed): its picture's step time (the session's creatures' step, E4-4).</summary>
+    public void OnFlightStepped(UWFlight pOFlight)
+    {
+        UWProjectileFlight lOView = fViewOf(pOFlight);
+
+        if (lOView != null)
+            lOView.OnStepped(UWCritterDriver.PlayerHasSpeed);
     }
 
     // ------------------------------------------------- The flights' list (UWMobileWorld)
@@ -430,113 +433,31 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, 
         return Mobile.TriggerMove(piMoverIndex, piOtherIndex);
     }
 
-    /// <summary>The queued runes' UseRune (UWMobileWorld.FireRunes), through the second game's spell host (its world,
-    /// vitals and record); without it the queue is only emptied.</summary>
-    private void fFireRunes()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        if (Mobile.PendingRunes == 0 || mOLoader == null)
-            return;
-
-        UWWorld lOWorld = UWWorld.Of(mOLoader);
-
-        if (lOWorld == null || UWVitalsUw2.Current == null)
-        {
-            Mobile.FireRunes(null);
-
-            return;
-        }
-
-        UWSpellHostUw2 lOHost = new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader, UWSleepUw2.ScrollOf(lOWorld));
-
-        Mobile.FireRunes((pORune, pOActor, pbCreature) =>
-        {
-            UWCritter lOCritter = pOActor != null ? pOActor.View as UWCritter : null;
-            UWEntityInfo lOEntity = lOCritter != null ? lOCritter.GetComponentInParent<UWEntityInfo>() : null;
-            UWObject lOCreature = lOEntity != null ? lOEntity.ObjectData : null;
-
-            if (pbCreature && lOCreature == null)
-                return;
-
-            UWRuneRulesUw2.Touch(pORune, lOCreature, lOHost);
-        });
+        UWTickStages.Join(this, UWTickStage.LateTriggers);
     }
 
-    /// <summary>At the frame's end, after every step: the runes, the second game's plates and timers, then the move triggers
-    /// creatures and things met (UWMobileWorld.FireOtherTriggers), with the mover as the one struck.</summary>
-    private void LateUpdate()
+    /// <summary>At the frame's end, after every step: the late triggers - the runes, the second game's plates and timers,
+    /// then the move triggers creatures and things met - are the session's step (UWGameSession.StepLateTriggers, phase E
+    /// step E4-8, 2026-12-07), through the scene's hosts (UWTriggerSystem.LateTriggersOf).</summary>
+    /// <summary>The late triggers' stage of the game tick (phase E step E4-11): the session's step (E4-8).</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
-        fFireRunes();
+        return true;
+    }
 
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            fFollowPlatesUw2();
-            fTickTimersUw2();
-        }
-
-        if (Mobile.PendingOtherTriggers == 0 || mOLoader == null)
-            return;
-
-        Interaction lOInteraction = UWScene.Interaction;
-
-        Mobile.FireOtherTriggers((pOTrigger, pOActor, piThing) =>
-        {
-            UWCritter lOCritter = pOActor != null ? pOActor.View as UWCritter : null;
-
-            // The second game's chain on its own rules (G3 part H1).
-            if (UWGameRun.IsSecondGameWorld)
-                UWTriggerSystem.TryFireMoveTriggerUw2(pOTrigger, mOLoader, lOCritter, piThing);
-            else
-                UWTriggerSystem.TryFireMoveTriggerBy(pOTrigger, mOLoader, lOInteraction, lOCritter, piThing);
-        });
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
     }
 
     // ------------------------------------------------- The second game's plates and timers (G3 part H4)
-
-    /// <summary>
-    /// change_GrSq, set_phys_data and hgt_change for the second game (UWMobileWorld.FollowPlates): a mover's change of square
-    /// or height runs the exit and enter plates (UWTrapRulesUw2.MoverMoved), the player's square after a set-up only the exit
-    /// plates of the one he left.
-    /// </summary>
-    private void fFollowPlatesUw2()
-    {
-        UWWorld lOWorld = UWWorld.Of(mOLoader);
-
-        if (mOLoader == null || mOLoader.CurrentLevel == null || lOWorld == null)
-            return;
-
-        Mobile.FollowPlates(lOWorld.Player.FeetSpot,
-            (pOWas, pONow, pOActor) => UWTriggerSystem.MoverMovedUw2(pOWas.Tile, pOWas.ZPos, pONow.Tile, pONow.ZPos, mOLoader,
-                pOActor != null ? pOActor.View as UWCritter : null),
-            pOWas => UWTriggerSystem.PlayerSetUpUw2(pOWas.Tile, pOWas.ZPos, mOLoader));
-    }
 
     /// <summary>player_setup (uw2 PHYSICS.C:497, after every teleport): UWMobileWorld.PlayerSetUp.</summary>
     public void PlayerSetUp()
     {
         Mobile.PlayerSetUp();
-    }
-
-    /// <summary>update_animobj's timers on the game clock; none while time is frozen. The eye of Roaming Sight counts as a
-    /// second place to be near (lastXeye, lastYeye).</summary>
-    private void fTickTimersUw2()
-    {
-        if (UWGameSession.Current == null || mOLoader == null || mOLoader.CurrentLevel == null)
-            return;
-
-        int liFrames = Mobile.TimerStepsDue(UWGameSession.Current.Schedule.Now);
-
-        if (liFrames <= 0)
-            return;
-
-        if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.TimeIsFrozen)
-            return;
-
-        UWWorld lOWorld = UWWorld.Of(mOLoader);
-        UWTilePos lOPlayer = lOWorld != null ? lOWorld.Player.FloorSpot.Tile : UWSpot.Nowhere.Tile;
-        Camera lOEye = UWRoamingSight.IsAnyRunning ? UWViewpoint.Current : null;
-        UWTilePos lOEyeTile = lOEye != null ? UWTileQueries.WorldToTile(lOEye.transform.position.x, lOEye.transform.position.z) : UWSpot.Nowhere.Tile;
-
-        Mobile.TimerTick = UWTriggerSystem.TickTimersUw2(Mobile.TimerTick, System.Math.Min(liFrames, 8), lOPlayer, lOEyeTile, mOLoader);
     }
 
     /// <summary>Whether the player's steps queued a move trigger that FirePendingPlayerTriggers has not fired yet.</summary>

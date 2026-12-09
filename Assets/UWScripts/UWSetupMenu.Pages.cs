@@ -42,7 +42,21 @@ public partial class UWSetupMenu
 
     /// <summary>The Game window's page, built when the window first opens (issue 49 follow-up, 2026-12-05): its
     /// installation list searches the common folders on every drive, which a start without the window needs not.</summary>
-    private UWSetupPage fGamePage => mOGamePage ?? (mOGamePage = fBuildGamePage());
+    private UWSetupPage fGamePage
+    {
+        get
+        {
+            if (mOGamePage == null)
+            {
+                System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+
+                mOGamePage = fBuildGamePage();
+                mdGamePageMs = lOWatch.Elapsed.TotalMilliseconds;
+            }
+
+            return mOGamePage;
+        }
+    }
 
     private UWSetupPage mOGameplayPage;
 
@@ -171,7 +185,11 @@ public partial class UWSetupMenu
             // choice is saved at once and shows at once, this window included (the entries' OnChange, UWGuiTheme.Changed).
             .Add(new UWSetupRow { Kind = Kind.ChoiceRow, Id = Defs.WindowTheme.LabelId, Def = Defs.WindowTheme, ChoiceColumns = ThemeChoiceColumns, Advance = 30f })
             .Add(new UWSetupRow { Kind = Kind.ChoiceRow, Id = Defs.WindowBackground.LabelId, Def = Defs.WindowBackground, ChoiceColumns = ThemeChoiceColumns, Advance = 30f })
-            .Add(fHint(Defs.WindowTheme, 0f));
+            .Add(fHint(Defs.WindowTheme, 14f))
+            // THE COMBAT LOG (Todo 11.11, step L2): off at first; on, it records, the modern scheme has its window and the
+            // help its Combat tab in both schemes.
+            .Add(fToggle(Defs.CombatLog, 30f))
+            .Add(fHint(Defs.CombatLog, 0f));
     }
 
     /// <summary>The theme rows: the label in the sliders' column (140 wide), the choices from 150.</summary>

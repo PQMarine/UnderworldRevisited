@@ -26,37 +26,39 @@ using UnderworldRevisited.Build;
 ///
 /// Creatures are deliberately not affected here. They do not avoid lava and take no
 /// damage there either, see UWCritter.
+///
+/// THE RULES ARE THE SESSION'S since cleanup plan 2 phase E step E4-9 (2026-12-07, UWSessionTerrain: swimming and lava
+/// from the motion core's contact, the swim counter, the lava, the second game's noise, the automap and the band); this
+/// class draws the view - the swimmer's dip, sway and roll, the head and levitation bob - and plays the water's rushing.
 /// </summary>
 // After the movement: the view of where the frame ended (UWUpdateOrder, cleanup 4.7).
 [DefaultExecutionOrder(UWUpdateOrder.Terrain)]
-public class UWPlayerTerrain : MonoBehaviour
+public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
 {
     private UWLevelLoader mOLevelLoader;
     private UWPlayerMovement mOMovement;
-    private UWCharacter mOPlayer;
     private Transform mOCamera;
 
     private float mfBaseCameraLocalY;
     private float mfAppliedCameraOffset;
     private float mfAppliedCameraRoll;
 
-    /// <summary>The swim counter and the lava's rolls (cleanup step 4.4, 2026-10-17).</summary>
-    private readonly UWPlayerTerrainRules mORules = new UWPlayerTerrainRules();
+    /// <summary>The ground's rules are the session's (phase E step E4-9, UWSessionTerrain); this class draws the view.</summary>
+    private static UWSessionTerrain fTerrain => UWGameSession.Current != null ? UWGameSession.Current.Terrain : null;
 
-    private UWPlayerData mOSwimCounterSource;
-    private UWInventory mOInventory;
-
-    /// <summary>PLAYER.DAT 0xB9, see UWPlayerTerrainRules. Public for the save game.</summary>
-    public int SwimCounter => mORules.SwimCounter;
+    /// <summary>PLAYER.DAT 0xB9, the session's (UWSessionTerrain.SwimCounter). Public for the save game.</summary>
+    public int SwimCounter => fTerrain != null ? fTerrain.SwimCounter : 0;
 
     public const int SwimCounterOnEntering = UWPlayerTerrainRules.SwimCounterOnEntering;
 
     /// <summary>A counter unit is an eighth of a zpos step, a zpos step two world units.</summary>
     private const float SwimCounterWorldUnit = 0.25f;
 
-    public bool IsSwimming { get; private set; }
+    /// <summary>The session's: the core's contact is water and no Water Walk holds the player on top.</summary>
+    public bool IsSwimming => fTerrain != null && fTerrain.IsSwimming;
 
-    public bool IsOnLava { get; private set; }
+    /// <summary>The session's: the core's contact is lava.</summary>
+    public bool IsOnLava => fTerrain != null && fTerrain.IsOnLava;
 
     public void Init(UWLevelLoader pOLevelLoader, Transform pOCamera)
     {
@@ -67,8 +69,6 @@ public class UWPlayerTerrain : MonoBehaviour
         // transform's origin sits FootOffset above them.
         if (mOCamera != null)
             mfBaseCameraLocalY = mOMovement != null ? UWWorldScale.EyeHeight - mOMovement.FootOffset : mOCamera.localPosition.y;
-
-        mOPlayer = mOCamera != null ? mOCamera.GetComponent<UWCharacter>() : null;
     }
 
     private void Awake()
@@ -76,49 +76,26 @@ public class UWPlayerTerrain : MonoBehaviour
         mOMovement = GetComponent<UWPlayerMovement>();
     }
 
-    private void Update()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        // The second game's session has the automap of this class only: water, lava, the swim counter and the view's
-        // sinking are its motion's and its rules' (phase 4).
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            fUpdateTerrainUw2();
-            fUpdateAutomap();
-            fUpdateViewBobUw2();
+        UWTickStages.Join(this, UWTickStage.Terrain);
+    }
 
-            return;
-        }
+    /// <summary>
+    /// THE RULES ARE THE SESSION'S STEP (phase E step E4-9, 2026-12-07): swimming and lava from the core's contact, the swim
+    /// counter, the lava, the second game's noise, the automap and the band (UWSessionTerrain), which the game tick runs at
+    /// the terrain's stage (E4-11). What follows it is the view.
+    /// </summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        fListen(UWGameSession.Current);
 
-        UWSettings lOSettings = UWSettings.Instance;
+        return true;
+    }
 
-        UWTile lOTile;
-        float lfTileFloor = 0f;
-
-        bool lbInLiquid = fTryGetLiquidTile(out lOTile, out lfTileFloor);
-
-        // Water walking keeps you on top: the reference then does not let swimming
-        // start at all. Lava is not affected by this.
-        bool lbWaterWalk = mOMovement != null
-            && (mOMovement.MagicalMotionAbilities & UWPlayerVitals.WaterWalkBit) != 0;
-
-        IsSwimming = lbInLiquid && !lbWaterWalk && mOLevelLoader.IsWaterTile(lOTile);
-        IsOnLava = lbInLiquid && mOLevelLoader.IsLavaTile(lOTile);
-
-        // ON THE MOTION CORE THE CORE DECIDES (2026-10-06, per user: on a water slope one could
-        // stand on its upper edge and did not swim). The test above wants the feet near the
-        // TILE'S floor, but a slope's floor is only its low edge, and the core already knows the
-        // contact state of the original - water (2) swims, lava (4) burns, whatever the height
-        // on the slope; the water-edge state 0x20 does not, as the original keeps its counter at
-        // 0 there. The view's water line then sits over the feet, not over the tile's low edge.
-        // The movement reads the contact itself (UWPlayerMovement.IsInWater, IsOnLava; cleanup
-        // step 4.7, 2026-10-18 - until then it was copied there from here).
-        if (mOMovement != null && mOMovement.UsesMotionCore)
-        {
-            IsSwimming = mOMovement.IsInWater;
-            IsOnLava = mOMovement.IsOnLava;
-            lfTileFloor = mOMovement.CoreFeetHeight;
-        }
-
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
         // NO SOUND ON ENTERING. Until 2026-09-21 the water sound was played here; the user
         // listened for it in the original and there is none - walking into water is silent.
         // The sound belongs to what falls IN: the player's own jump (UWPlayerMovement.fLandingSound)
@@ -127,159 +104,83 @@ public class UWPlayerTerrain : MonoBehaviour
         // in it (UWAudioService.UpdateWaterLoop, built 2026-09-21 after the user described it).
         UWAudioService.UpdateWaterLoop(IsSwimming);
 
-        fUpdateSwimCounter();
-        fUpdateCamera(lOSettings, lfTileFloor);
-        fUpdateDamage();
-        fUpdateAutomap();
-    }
-
-    /// <summary>The tile entered last. As long as you stay on it, there is nothing to
-    /// do.</summary>
-    private UWTilePos mOLastAutomapTile = new UWTilePos(-1, -1);
-
-    /// <summary>Object number of the bridge - it has its own symbol on the map.</summary>
-    private const int BridgeObjectId = UWObjectMechanics.BridgeObjectId;
-
-    /// <summary>
-    /// Enters the tile stepped on into the automap.
-    ///
-    /// Lives here because this class already computes every frame which tile the
-    /// player stands on - a separate component for it would be a second path to the same number.
-    /// </summary>
-    private void fUpdateAutomap()
-    {
-        if (mOLevelLoader == null || mOLevelLoader.CurrentLevel == null)
-            return;
-
-        // In the Void the map stays empty (per user in the original, 2026-09-14). UW.EXE counts
-        // no exploration experience there either (seg017_1FDD_C5 checks DungeonLevel 9). The first
-        // game's: the second game's ninth level is no void.
-        if (UWSettings.Game.Game == UWGame.Uw1 && mOLevelLoader.CurrentLevelIndex == UWEndgame.VoidLevelIndex)
-            return;
-
-        UWTilePos lOTileIndex = mOLevelLoader.WorldPositionToTile(transform.position);
-
-        if (lOTileIndex.X < 0 || lOTileIndex.Y < 0
-            || lOTileIndex.X >= UWWorldScale.TilesPerAxis
-            || lOTileIndex.Y >= UWWorldScale.TilesPerAxis)
-            return;
-
-        // player_newsq comes before the tile is written, and with the automap off nothing is written
-        // (grdb_elem): a tile only known already starts it again.
-        fEnterTileUw2();
-
-        if (lOTileIndex != mOLastAutomapTile)
+        if (UWGameRun.IsSecondGameWorld)
         {
-            mOLastAutomapTile = lOTileIndex;
+            fUpdateViewBobUw2();
 
-            // THE TILE ONE STANDS ON, and nothing more. Until 2026-09-23 its eight neighbours
-            // were discovered here as well, light or not; the original does not do that - in
-            // the dark it reveals only the tiles walked on, and what a light adds comes out of
-            // the render band (UWExplorationRules.EvaluateSweep, per user with four runs
-            // against the original). The band holds the own tile too; this stays for the
-            // moment a level is entered, before the band has run.
-            if (UWAutomapStateUw2.IsOn(mOLevelLoader.UWDataImporter.Session.PlayerFileUw2))
-                fMarkVisited(lOTileIndex.X, lOTileIndex.Y);
+            return;
         }
 
-        fUpdateRenderBand();
+        // The view's water line sits over the core's feet, not over the tile's low edge (2026-10-06, a water slope).
+        fUpdateCamera(UWSettings.Instance, mOMovement != null ? mOMovement.CoreFeetHeight : 0f);
     }
 
-    /// <summary>The level's tiles changed (a lever, a change terrain trap): the band runs again
-    /// on the next frame even where the player stands still, as the original's does every frame,
-    /// so the map takes the new state of what is in view.</summary>
-    public void InvalidateRenderBand()
+    /// <summary>The session whose events this listens to.</summary>
+    private UWGameSession mOListening;
+
+    /// <summary>The session's terrain events: the second game's fight mode put away on entering water (water_set's
+    /// punt_fightmode), the noise's sound, the scroll's line when the djinn's mud bakes.</summary>
+    private void fListen(UWGameSession pOSession)
     {
-        miLastBandX = -1;
+        if (pOSession == mOListening)
+            return;
+
+        if (mOListening != null)
+        {
+            mOListening.Terrain.SwimmingStarted -= fOnSwimmingStarted;
+            mOListening.Terrain.NoiseDue -= fOnNoise;
+            mOListening.Terrain.MudBakedUw2 -= fOnMudBaked;
+        }
+
+        mOListening = pOSession;
+
+        if (pOSession != null)
+        {
+            pOSession.Terrain.SwimmingStarted += fOnSwimmingStarted;
+            pOSession.Terrain.NoiseDue += fOnNoise;
+            pOSession.Terrain.MudBakedUw2 += fOnMudBaked;
+        }
     }
 
-    /// <summary>The original's sweep, kept between frames for its buffers.</summary>
-    private readonly UWRenderSweep mOSweep = new UWRenderSweep();
-
-    private int miLastBandX = -1;
-
-    private int miLastBandY = -1;
-
-    private int miLastBandHeading = -1;
-
-    private int miLastBandLight = -1;
-
-    private UWLighting mOLighting;
-
-    /// <summary>
-    /// The tile band the original renderer passes over every frame, and the exploration
-    /// experience from it - the rules live in UWExplorationRules and UWRenderSweep. Here: the
-    /// player's position in the original's units, the view's heading in its 16 bits, the light
-    /// level, and the memo that skips a sweep for the same position, heading and light - the
-    /// original sweeps every frame, but a repeated sweep changes nothing.
-    /// </summary>
-    private void fUpdateRenderBand()
+    private void OnDestroy()
     {
-        if (mOLevelLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
-            return;
-
-        // The position is the player's (PositionCameraAtObject_seg034_2F89_B99 takes the player
-        // object), the heading the view's.
-        Transform lOView = mOCamera != null ? mOCamera : transform;
-        int liX = UWUnits.WorldAxisToOriginal(transform.position.x);
-        int liY = UWUnits.WorldAxisToOriginal(transform.position.z);
-        int liHeading = UWUnits.DegreesToAngle(lOView.eulerAngles.y) & 0xFFFF;
-        int liLight = fGetLightLevel();
-
-        // The light is part of the memo: lighting a torch on the spot discovers the ring
-        // around, as in the original.
-        if (liX == miLastBandX && liY == miLastBandY && liHeading == miLastBandHeading && liLight == miLastBandLight)
-            return;
-
-        miLastBandX = liX;
-        miLastBandY = liY;
-        miLastBandHeading = liHeading;
-        miLastBandLight = liLight;
-
-        UWShades lOShades = mOLevelLoader.UWDataImporter.Shades;
-
-        // The table WITH the doubled distance - the one seg031_4AB writes into the renderer's
-        // grid, see UWExplorationRules.EvaluateSweep.
-        byte[] lyShadeTable = lOShades != null && liLight >= 0 ? lOShades.GetShadeTable(liLight, true) : null;
-
-        UWLevel lOLevel = mOLevelLoader.CurrentLevel;
-
-        mOSweep.Run(lOLevel, liX, liY, liHeading, lyShadeTable);
-
-        int liCounter = UWExplorationRules.EvaluateSweep(lOLevel, mOSweep, fGetMapDisplayTypeAt,
-            UWAutomapStateUw2.IsOn(mOLevelLoader.UWDataImporter.Session.PlayerFileUw2));
-
-        fAwardExplorationExperience(liCounter);
+        fListen(null);
     }
 
-    private UWLevel mOLastTileLevel;
-
-    private int miLastTile = -1;
-
-    /// <summary>player_newsq: the second game's automap looks at each new tile (UWAutomapStateUw2.EnterTile).</summary>
-    private void fEnterTileUw2()
+    private static void fOnSwimmingStarted()
     {
-        UWPlayerFile lOFile = mOLevelLoader.UWDataImporter.Session.PlayerFileUw2;
-        UWLevel lOLevel = mOLevelLoader.CurrentLevel;
+        UWGameScreenUw2.PuntFightMode();
+    }
 
-        if (lOFile == null || lOLevel == null || lOLevel.AutomapTiles == null)
+    private static void fOnNoise(int piSound, int piVolume)
+    {
+        UWAudioService.PlayEffect(piSound, piVolume);
+    }
+
+    /// <summary>To the second game's scroll (per user 2026-11-14, test 38.7: the world's own presentation is the first
+    /// game's message channel, which the second game's session does not have, so the line went nowhere).</summary>
+    private static void fOnMudBaked()
+    {
+        UWWorld lOWorld = UWScene.World;
+
+        if (lOWorld == null)
             return;
 
-        UWTilePos lOAt = UWTileQueries.WorldToTile(transform.position.x, transform.position.z);
+        IUWPresentation lOScroll = UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld) : lOWorld.Presentation;
 
-        if (!lOAt.IsOnMap || (lOLevel == mOLastTileLevel && lOAt.Index == miLastTile))
+        lOScroll.AddGeneralMessage(UWPlayerRecordUw2.MudBakesString);
+    }
+
+    /// <summary>An easy-movement step's footstep at once (make_noise with easy, from UWPlayerMovement).</summary>
+    public void EasyStepNoiseUw2()
+    {
+        UWGameSession lOSession = UWGameSession.Current;
+
+        if (lOSession == null)
             return;
 
-        bool lbNewLevel = lOLevel != mOLastTileLevel;
-        bool lbWasOn = UWAutomapStateUw2.IsOn(lOFile);
-
-        mOLastTileLevel = lOLevel;
-        miLastTile = lOAt.Index;
-        UWAutomapStateUw2.EnterTile(lOFile, lOLevel.AutomapTiles[lOAt.Index]);
-
-        if (lbNewLevel || lbWasOn != UWAutomapStateUw2.IsOn(lOFile))
-            Debug.Log(string.Format("[Session] Automap {0} on level {1}, tile {2}/{3}, its byte 0x{4:X2}.", UWAutomapStateUw2.IsOn(lOFile) ? "on" : "off",
-                lOLevel.LevelNumber, lOAt.X, lOAt.Y, lOLevel.AutomapTiles[lOAt.Index]));
+        fListen(lOSession);
+        lOSession.EasyStepNoise(UWProgramRun.Current.TickHost);
     }
 
     /// <summary>The viewing distance of the current light level in tile rows: how deep the
@@ -294,155 +195,15 @@ public class UWPlayerTerrain : MonoBehaviour
     /// the band reaches; without a lighting component the full depth.</summary>
     private int fGetViewingDistance()
     {
-        if (mOLighting == null)
-            mOLighting = UWScene.Lighting;
-
+        // The light level of the rules is the session's player's (phase E step E2a; UWLighting.GameLightLevel before).
+        UWPlayerLight lOLight = UWGameSession.Current.PlayerState.Light;
         UWShades.Entry lOShade;
 
-        if (mOLighting != null && mOLevelLoader.UWDataImporter.Shades != null
-            && mOLevelLoader.UWDataImporter.Shades.TryGet(mOLighting.GameLightLevel, out lOShade))
+        if (lOLight != null && mOLevelLoader.UWDataImporter.Shades != null
+            && mOLevelLoader.UWDataImporter.Shades.TryGet(lOLight.RuleLevel, out lOShade))
             return lOShade.ViewingDistance;
 
         return UWExplorationRules.RenderBandMaxDepth;
-    }
-
-    /// <summary>The light level the band's shade table is built for; -1 without a lighting
-    /// component, and then every visible cell counts as bright.</summary>
-    private int fGetLightLevel()
-    {
-        if (mOLighting == null)
-            mOLighting = UWScene.Lighting;
-
-        return mOLighting != null ? mOLighting.GameLightLevel : -1;
-    }
-
-    /// <summary>Awards the exploration experience of one evaluation - see UWExplorationRules.</summary>
-    private void fAwardExplorationExperience(int piCounter)
-    {
-        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
-
-        if (lOVitals == null)
-            return;
-
-        int liDungeonLevel = mOLevelLoader.CurrentLevelIndex + 1;
-        int liWeight = UWGameSession.Current.Game.Player.ExplorationWeight(liDungeonLevel);
-        int liExperience = UWExplorationRules.GetExperience(piCounter, liWeight, lOVitals.Level);
-
-        if (liExperience > 0)
-            lOVitals.ChangeExperience(liExperience, liDungeonLevel);
-    }
-
-    private bool fIsOpenTile(int piTileX, int piTileY)
-    {
-        UWTile lOTile = mOLevelLoader.CurrentLevel.GetTile(piTileX, piTileY);
-        return lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid;
-    }
-
-    /// <summary>Marks a tile as discovered; true if it was not discovered before.</summary>
-    private bool fMarkVisited(int piTileX, int piTileY)
-    {
-        if (!fIsOpenTile(piTileX, piTileY))
-            return false;
-
-        UWTile lOTile = mOLevelLoader.CurrentLevel.GetTile(piTileX, piTileY);
-
-        return mOLevelLoader.CurrentLevel.MarkTileVisited(piTileX, piTileY, fGetMapDisplayType(lOTile));
-    }
-
-    /// <summary>The same by tile position - what the band hands to
-    /// UWExplorationRules.EvaluateSweep for the tiles it discovers.</summary>
-    private int fGetMapDisplayTypeAt(int piTileX, int piTileY)
-    {
-        UWLevel lOLevel = mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null;
-
-        return fGetMapDisplayType(lOLevel != null ? lOLevel.GetTile(piTileX, piTileY) : null);
-    }
-
-    /// <summary>How the tile is drawn on the map: the terrain of its floor (water, lava) and the
-    /// marker of what lies on it (bridge, door, stair) together, as the automap byte holds them -
-    /// seg017_1FDD_DBC takes the terrain from the floor texture and ORs in the marker the object
-    /// renderer set. Until 2026-10-01 one of them won (water before a door), and a bridge was
-    /// always written over water.</summary>
-    private int fGetMapDisplayType(UWTile pOTile)
-    {
-        if (pOTile == null)
-            return UWLevel.MapDisplayClear;
-
-        int liTerrain = mOLevelLoader.IsWaterTile(pOTile) ? UWLevel.MapDisplayWater
-            : mOLevelLoader.IsLavaTile(pOTile) ? UWLevel.MapDisplayLava
-            : UWLevel.MapDisplayClear;
-
-        // The second game: the floor texture's terrain class itself, ice (3) among them
-        // (TxmTerr & 0xC0, uw2 3d/GRIDDB.C:542; UW2 plan phase 2 step 4).
-        UWTerrainUw2 lOUw2 = mOLevelLoader.UWDataImporter != null && mOLevelLoader.UWDataImporter.Terrain != null
-            ? mOLevelLoader.UWDataImporter.Terrain.Uw2 : null;
-
-        if (lOUw2 != null)
-            liTerrain = lOUw2.Class(pOTile.TextureFloor);
-
-        int liMarker = fHasBridge(pOTile) ? UWLevel.MapDisplayBridgeMarker
-            : pOTile.HasDoor ? UWLevel.MapDisplayDoor
-            : mOLevelLoader.TileQueries.HasStairMarker(pOTile) ? UWLevel.MapDisplayStair
-            : UWLevel.MapDisplayClear;
-
-        return liMarker | liTerrain;
-    }
-
-    private static bool fHasBridge(UWTile pOTile)
-    {
-        if (pOTile.ObjectsInTile == null)
-            return false;
-
-        // ONLY A VISIBLE BRIDGE WITH A BRIDGE TEXTURE (per user, 2026-09-29: the plate over the Wine
-        // of Compassion - a bridge with flags 2, textured like the floor - is plain floor on the
-        // map). A texture value of 2 and more takes a floor texture (UWLevel.load_object_list), so
-        // the plate looks like floor and the map draws it so. The reference (visionlos.cs, the
-        // renderer's automap marks) asks for an invisible bit clear and a value up to 2; 2 is taken
-        // as floor here, after the user's account of the original.
-        foreach (UWObject lOObject in pOTile.ObjectsInTile)
-        {
-            if (lOObject != null && lOObject.ID == BridgeObjectId && !lOObject.IsHidden
-                && lOObject.Flags < BridgeFloorTextureFlags)
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>From this texture value on a bridge carries a floor texture (see fHasBridge).</summary>
-    private const int BridgeFloorTextureFlags = 2;
-
-    /// <summary>
-    /// Is the player really IN the liquid, or only above it?
-    ///
-    /// A bridge can lie over a water tile - then you walk across it
-    /// dry. This is decided at the feet: only someone down at tile floor height
-    /// stands in the water.
-    /// </summary>
-    private bool fTryGetLiquidTile(out UWTile pOTile, out float pfTileFloor)
-    {
-        pOTile = null;
-        pfTileFloor = 0f;
-
-        if (mOLevelLoader == null || mOLevelLoader.CurrentLevel == null)
-            return false;
-
-        UWTilePos lOTileIndex = mOLevelLoader.WorldPositionToTile(transform.position);
-
-        pOTile = mOLevelLoader.CurrentLevel.GetTile(lOTileIndex.X, lOTileIndex.Y);
-
-        if (pOTile == null)
-            return false;
-
-        pfTileFloor = pOTile.FloorHeight;
-
-        if (!mOLevelLoader.IsDestructiveTile(pOTile))
-            return false;
-
-        UWSettings lOSettings = UWSettings.Instance;
-        float lfTolerance = lOSettings != null ? lOSettings.LiquidEntryTolerance : 8f;
-
-        return transform.position.y - UWPlayerMovement.OriginAboveBottom <= pfTileFloor + lfTolerance;
     }
 
     /// <summary>
@@ -522,7 +283,15 @@ public class UWPlayerTerrain : MonoBehaviour
     /// <summary>What fUpdateCamera put on the camera's height last frame above its base (G25).</summary>
     private float mfAppliedExtraUw1;
 
-    private float mfSwimViewRollTimer;
+    /// <summary>The roll's pace on the session clock (cleanup plan 2 phase E step E1e; a float of the engine's scaled
+    /// seconds until then).</summary>
+    private readonly UWRatePacer mOSwimViewRoll = new UWRatePacer(UWSwimViewRules.OriginalRollsPerSecond);
+
+    /// <summary>The frame's game time in the session clock's fine ticks; none without a session.</summary>
+    private static int fFrameFineTicks()
+    {
+        return UWGameSession.Current != null ? UWGameSession.Current.Clock.FrameFineTicks : 0;
+    }
 
     /// <summary>
     /// THE ORIGINAL'S SWIMMING VIEW (UWSwimViewRules, parse_effect): new offsets
@@ -535,20 +304,13 @@ public class UWPlayerTerrain : MonoBehaviour
         if (!IsSwimming || mOMovement == null || UWUserSettings.SwimViewMode != UWHeadBobRules.ModeEnum.Original)
         {
             mOSwimView = default;
-            mfSwimViewRollTimer = 0f;
+            mOSwimViewRoll.Reset();
 
             return;
         }
 
-        mfSwimViewRollTimer -= Time.deltaTime;
-
-        if (mfSwimViewRollTimer > 0f)
+        if (!mOSwimViewRoll.Due(fFrameFineTicks()))
             return;
-
-        mfSwimViewRollTimer += 1f / UWSwimViewRules.OriginalRollsPerSecond;
-
-        if (mfSwimViewRollTimer < 0f)
-            mfSwimViewRollTimer = 0f;
 
         bool lbStanding = mOMovement.SmoothedHorizontalSpeed
             < mOMovement.NormalForwardSpeed * UWHeadBobRules.StandingFraction;
@@ -609,128 +371,6 @@ public class UWPlayerTerrain : MonoBehaviour
         lOLocal.z = UWWorldScale.ViewOffsetUp * Mathf.Sin(lfPitch);
         mOCamera.localPosition = lOLocal;
         mfAppliedBobUw2 = lfBob;
-    }
-
-    // ------------------------------------------------- The second game's water and lava (UW2 plan G2, 2026-11-13)
-
-    /// <summary>
-    /// G2: THE SECOND GAME'S WATER AND LAVA are the first game's rules (uw2 motion/PHYSICS.C water_set, PLAYMOVE.C
-    /// parse_effect, game/PLAYTIME.C sink_sink_sink are the same code): the core decides swimming and lava by the contact
-    /// state, the swim counter takes 0x60 on entering and 0 out of it and lives in the record (struct Player's 0x307), the
-    /// water's sound loops, the lava rolls on the game's clock. The second game's own: entering water puts the weapon away
-    /// (water_set's punt_fightmode), it has no dragon skin boots, and lava bakes the djinn quest's oily mud on (xclock
-    /// step 3 to 4, 0x14E). The swimming check is UWVitalsUw2's SwimCheckDue (RunSwimCheck).
-    /// </summary>
-    private void fUpdateTerrainUw2()
-    {
-        UWPlayerFile lOFile = mOLevelLoader != null && mOLevelLoader.UWDataImporter != null ? mOLevelLoader.UWDataImporter.Session.PlayerFileUw2 : null;
-        bool lbWasSwimming = IsSwimming;
-
-        IsSwimming = mOMovement != null && mOMovement.UsesMotionCore && mOMovement.IsInWater;
-        IsOnLava = mOMovement != null && mOMovement.UsesMotionCore && mOMovement.IsOnLava;
-
-        UWAudioService.UpdateWaterLoop(IsSwimming);
-
-        if (lOFile != null)
-        {
-            if (lOFile != mOSwimCountFileUw2)
-            {
-                mOSwimCountFileUw2 = lOFile;
-                mORules.LoadSwimCounter(UWPlayerRecordUw2.SwimCount(lOFile));
-            }
-
-            mORules.UpdateSwimming(IsSwimming);
-            UWPlayerRecordUw2.SetSwimCount(lOFile, SwimCounter);
-        }
-
-        if (IsSwimming && !lbWasSwimming)
-            UWGameScreenUw2.PuntFightMode();
-
-        fUpdateLavaUw2(lOFile);
-        fUpdateNoiseUw2();
-    }
-
-    /// <summary>The second game's footsteps and swim strokes (make_noise, UWPlayerNoiseRulesUw2).</summary>
-    private readonly UWPlayerNoiseRulesUw2 mONoise = new UWPlayerNoiseRulesUw2();
-
-    private float mfNoiseTimer;
-
-    /// <summary>make_noise at the original's 20 calls a second (its frames count the strokes), not at ours; a long
-    /// frame makes at most a few calls.</summary>
-    private void fUpdateNoiseUw2()
-    {
-        const float Step = 1f / UWPlayerNoiseRulesUw2.CallsPerSecond;
-        int liCalls = 0;
-
-        mfNoiseTimer += Time.deltaTime;
-
-        while (mfNoiseTimer >= Step && liCalls < 4)
-        {
-            mfNoiseTimer -= Step;
-            fNoiseCall(false);
-            liCalls++;
-        }
-
-        if (mfNoiseTimer >= Step)
-            mfNoiseTimer = 0f;
-    }
-
-    /// <summary>An easy-movement step's footstep at once (make_noise with easy, from UWPlayerMovement).</summary>
-    public void EasyStepNoiseUw2()
-    {
-        fNoiseCall(true);
-    }
-
-    private void fNoiseCall(bool pbEasy)
-    {
-        UWPlayerMotion lOMotion = mOMovement != null && mOMovement.UsesMotionCore ? mOMovement.Motion : null;
-
-        if (lOMotion == null || UWGameSession.Current == null)
-            return;
-
-        int liSurface = lOMotion.SurfaceBits;
-        int liIce = (liSurface & 4) != 0 ? (lOMotion.Frictionless ? 2 : 1) : 0;
-        // The speed as the first game's footsteps measure it (UWPlayerFootsteps, per user 2026-09-11: from the distance
-        // really travelled, so turning on the spot or walking into a wall makes none), on the original's scale.
-        int liSpeed = Mathf.RoundToInt(mOMovement.MomentumFraction * UWFootstepRules.FullMomentum);
-        int liSound = mONoise.Call(IsSwimming, (liSurface & 8) != 0, lOMotion.IsAirborne, liIce, liSpeed,
-            UWGameSession.Current.Schedule.Now, pbEasy, out int liVolume);
-
-        if (liSound >= 0)
-            UWAudioService.PlayEffect(liSound, liVolume);
-    }
-
-    /// <summary>The record the swim counter was last taken from (a load starts it again from its save).</summary>
-    private UWPlayerFile mOSwimCountFileUw2;
-
-    /// <summary>parse_effect's lava on the game's clock (the first game's rule set: one chance in five a roll, one
-    /// point of plain fire), through the world's damage to the player; a hit bakes the oily mud on at the djinn's step 3.</summary>
-    private void fUpdateLavaUw2(UWPlayerFile pOFile)
-    {
-        // The frames' time alone (UWWorldScheduler.RunTicks): the rolls come at a rate, an easy step's 0x40 is no eight of them.
-        long llNow = UWGameSession.Current.Schedule.RunTicks;
-        int liTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;
-
-        mlLastWorldTicks = llNow;
-
-        UWRulesVitals.LavaRules lORules = UWRules.Current.Vitals.Lava;
-        int liHits = mORules.TickLava(liTicks, IsOnLava, false, lORules.RollTicks, 1f / lORules.ChanceInN);
-        UWWorld lOWorld = liHits > 0 ? UWWorld.Of(mOLevelLoader) : null;
-
-        for (int liHit = 0; liHit < liHits && lOWorld != null; liHit++)
-        {
-            lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Lava(lORules.Damage)));
-
-            if (pOFile != null && UWPlayerRecordUw2.XClock(pOFile, UWPlayerRecordUw2.DjinnClock) == UWPlayerRecordUw2.DjinnMudOnStage)
-            {
-                UWPlayerRecordUw2.SetXClock(pOFile, UWPlayerRecordUw2.DjinnClock, UWPlayerRecordUw2.DjinnMudBakedStage);
-                // To the second game's scroll (per user 2026-11-14, test 38.7: the world's own presentation is the first
-                // game's message channel, which the second game's session does not have, so the line went nowhere).
-                IUWPresentation lOScroll = UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld) : lOWorld.Presentation;
-
-                lOScroll.AddGeneralMessage(UWPlayerRecordUw2.MudBakesString);
-            }
-        }
     }
 
     /// <summary>
@@ -799,6 +439,8 @@ public class UWPlayerTerrain : MonoBehaviour
     /// </summary>
     private void LateUpdate()
     {
+        UWFrameOrder.Mark("UWPlayerTerrain.LateUpdate");
+
         if (mOCamera == null)
             return;
 
@@ -896,141 +538,10 @@ public class UWPlayerTerrain : MonoBehaviour
     // stays in place in case real per-tile currents turn up after all; we do NOT
     // replicate the original's bug.
 
-    /// <summary>
-    /// THE LAVA on the game's own clock (cleanup step 4.4, 2026-10-17; Time.time until then):
-    /// the PIT ticks the world ran since the last frame (UWWorldScheduler.RunTicks - it stands still
-    /// wherever the game clock holds), handed to UWPlayerTerrainRules.TickLava, which rolls every
-    /// vitals.lava.rollTicks with one chance in vitals.lava.chanceInN; each hit is vitals.lava.damage
-    /// of plain fire (UWDamageRequest.Lava) - Flameproof wards it off, the dragon skin boots keep
-    /// the roll from coming at all. Original and Smooth, 60 or 144 frames: the same rate. The three
-    /// numbers were UWSettings' (LavaDamageInterval, LavaDamageChance, LavaDamage) until cleanup
-    /// phase 10 moved them into the rule set (2026-10-26).
-    /// </summary>
-    private void fUpdateDamage()
-    {
-        long llNow = UWGameSession.Current.Schedule.RunTicks;
-
-        // A new game or a loaded one starts its clock again: no time has passed.
-        int liTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;
-
-        mlLastWorldTicks = llNow;
-
-        if (mOPlayer == null)
-            return;
-
-        UWRulesVitals.LavaRules lORules = UWRules.Current.Vitals.Lava;
-
-        // The chance as a float first: 1f / 5 is the 0.2f the settings asset held, to the bit.
-        float lfChance = 1f / lORules.ChanceInN;
-
-        int liHits = mORules.TickLava(liTicks, IsOnLava, mOPlayer.HasDragonSkinBoots, lORules.RollTicks, lfChance);
-
-        // Lava burns without being magical - the reference gives damage type 0x08 here
-        // (motion_player). Whoever has Flameproof active stands in it unharmed.
-        for (int liHit = 0; liHit < liHits; liHit++)
-            mOPlayer.Damage(UWDamageRequest.Lava(lORules.Damage));
-    }
-
-    /// <summary>The world's running time at the last frame, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
-    private long mlLastWorldTicks;
-
-    /// <summary>
-    /// THE SWIM COUNTER, PLAYER.DAT 0xB9 - its rules are UWPlayerTerrainRules' (cleanup step 4.4,
-    /// 2026-10-17): here the counter is loaded from a save game and follows the swimming state
-    /// every frame; the check that raises it and drowns runs on the player tick (RunSwimCheck).
-    /// </summary>
-    private void fUpdateSwimCounter()
-    {
-        fLoadSwimCounter();
-
-        mORules.UpdateSwimming(IsSwimming);
-    }
-
-    /// <summary>
-    /// The vitals' SwimCheckDue, on the player tick where the original has it (PLAYTIME.C
-    /// duration_check: after the regeneration, before the minute block). Until cleanup step 4.4
-    /// (2026-10-17) it ran on a 21-second clock of its own (UWSettings.SwimCheckInterval), out of
-    /// phase with the tick. The drowning is UWDamageRequest.Drowning: the blue flash, untyped.
-    /// </summary>
-    public void RunSwimCheck()
-    {
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            fRunSwimCheckUw2();
-
-            return;
-        }
-
-        if (mOPlayer == null)
-            return;
-
-        int liDamage = mORules.SwimCheck(fGetSwimSkill(), fGetLoadForSwimming());
-
-        if (liDamage > 0)
-            mOPlayer.Damage(UWDamageRequest.Drowning(liDamage));
-    }
-
-    /// <summary>sink_sink_sink on the second game: its Swimming, its load from the record's running weight (weight * 32 /
-    /// max_weight, as the original reads it), the drowning through the world's damage to the player.</summary>
-    private void fRunSwimCheckUw2()
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWPlayerFile lOFile = mOLevelLoader != null && mOLevelLoader.UWDataImporter != null ? mOLevelLoader.UWDataImporter.Session.PlayerFileUw2 : null;
-
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOFile == null)
-            return;
-
-        int liMax = UWPlayerRecordUw2.MaxWeight(lOFile);
-        int liLoad = liMax > 0 ? (UWPlayerRecordUw2.Weight(lOFile) << 5) / liMax : 0;
-        int liDamage = mORules.SwimCheck(lOPlayer.Vitals.GetSkill(UWPlayerData.Skill.Swimming), liLoad);
-
-        UWPlayerRecordUw2.SetSwimCount(lOFile, SwimCounter);
-
-        if (liDamage > 0)
-        {
-            UWWorld lOWorld = UWWorld.Of(mOLevelLoader);
-
-            if (lOWorld != null)
-                lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Drowning(liDamage)));
-        }
-    }
-
-    /// <summary>(carried weight * 32) / carrying capacity, both in tenth-stones as the display
-    /// computes them (UWGameUI.fRefreshWeight).</summary>
-    private int fGetLoadForSwimming()
-    {
-        DataImport lOData = mOLevelLoader != null ? mOLevelLoader.UWDataImporter : null;
-        UWPlayerData lOPlayer = lOData != null ? lOData.InitialPlayer : null;
-
-        if (lOPlayer == null || lOPlayer.MaxWeight == 0)
-            return 0;
-
-        if (mOInventory == null)
-            mOInventory = UWScene.Inventory;
-
-        int liCarried = mOInventory != null ? mOInventory.GetCarriedTenthStones(lOData.CommonObjectProperties) : 0;
-
-        return (Mathf.Max(0, liCarried) << 5) / lOPlayer.MaxWeight;
-    }
-
-    /// <summary>Takes the counter from a loaded save game once, so a character saved while
-    /// swimming keeps its sunken view and does not start over at 0x60.</summary>
-    private void fLoadSwimCounter()
-    {
-        DataImport lOData = mOLevelLoader != null ? mOLevelLoader.UWDataImporter : null;
-        UWPlayerData lOPlayer = lOData != null ? lOData.InitialPlayer : null;
-
-        if (lOPlayer == mOSwimCounterSource)
-            return;
-
-        mOSwimCounterSource = lOPlayer;
-        mORules.LoadSwimCounter(lOPlayer != null && lOPlayer.IsLoaded ? lOPlayer.SwimCounter : 0);
-    }
-
     /// <summary>N plus N rolls from zero to the range minus one, as DiceRoll in UW.EXE.</summary>
     private int fGetSwimSkill()
     {
-        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
+        UWPlayerVitals lOVitals = UWGameSession.Current.PlayerState.Vitals;
 
         return lOVitals != null ? lOVitals.GetSkill(UWPlayerData.Skill.Swimming) : 0;
     }

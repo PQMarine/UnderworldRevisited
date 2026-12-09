@@ -91,13 +91,13 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         mOUi.Actions.ReportStatus();
     }
 
-    public bool IsLoaded => mOUi.mOUWData != null && mOUi.mOUWData.InitialPlayer != null;
+    public bool IsLoaded => mOUi.mOUWData != null && mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1 != null;
 
-    public int MaxLoad => IsLoaded ? mOUi.mOUWData.InitialPlayer.MaxWeight : 0;
+    public int MaxLoad => IsLoaded ? mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1.MaxWeight : 0;
 
     public UWCharacterSheet BindSheet(UWCharacterSheet pOSheet)
     {
-        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.InitialPlayer, mOCharacter.Vitals, UWGame.Uw1);
+        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1, mOCharacter.Vitals, UWGame.Uw1);
     }
 
     // ------------------------------------------------- IUWModernInventory
@@ -235,7 +235,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
     /// <summary>The bag of the game's character (the player data's runes), null without the game's data.</summary>
     private UWPlayerData fBag()
     {
-        return mOUi.mOUWData != null ? mOUi.mOUWData.InitialPlayer : null;
+        return mOUi.mOUWData != null ? mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1 : null;
     }
 
     public bool HasRune(int piRune)

@@ -7,7 +7,7 @@ namespace UWDataImport.UWData
 
 		public int CarryLimit(DataImport pOData)
 		{
-			return pOData != null && pOData.InitialPlayer != null ? pOData.InitialPlayer.MaxWeight : -1;
+			return pOData != null && pOData.Session.PlayerState.Record.CharacterUw1 != null ? pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight : -1;
 		}
 
 		public bool FitsBodySlot(UWObject pOItem, UWArmorItemMap.BodySlot peSlot, UWArmorItemMap.BodySlot peMainHand,

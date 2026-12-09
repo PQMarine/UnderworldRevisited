@@ -362,7 +362,7 @@ public sealed class UWRenderPathHost : MonoBehaviour
         // The hallucination's globals are set only when its effect changes - once at the start as
         // well, or a scene loaded after one with an effect would keep showing it.
         // The second game's from its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter's is always 0).
-        UWPlayerVitals lOVitals = UWPlayerAvatar.CurrentVitals;
+        UWPlayerVitals lOVitals = UWGameSession.Current.PlayerState.Vitals;
         int liHallucination = lOVitals != null ? lOVitals.Hallucination : 0;
 
         mOCommon.FollowHallucination(liHallucination, lOData, UWGameRun.IsSecondGameWorld);

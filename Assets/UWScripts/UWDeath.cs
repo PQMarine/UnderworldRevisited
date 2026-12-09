@@ -25,12 +25,13 @@ using UnderworldRevisited.Build;
 /// AN EVENT, NOT A POLL (cleanup step 4.3, 2026-10-17): the vitals raise Died when the hit points
 /// cross to zero; this marks the death pending and handles it on its next frame, once the world
 /// is there and no victory runs - as the poll waited for them. The decision and the numbers are
-/// UWDeathRules' (engine-free).
+/// UWDeathRules' (engine-free). SINCE PHASE E STEP E4-3 (2026-12-06) the detection is the session's
+/// (UWGameSession.StepDeathDetection, UWDeathWatch); this loop runs the flow when it says a death is due.
 /// </summary>
 // After the frame's damage and the victory check: a death is handled in its frame (UWUpdateOrder,
 // cleanup 4.7).
 [DefaultExecutionOrder(UWUpdateOrder.Death)]
-public class UWDeath : MonoBehaviour
+public class UWDeath : MonoBehaviour, IUWTickLoop
 {
     private const int DeathCutscene = 0x102;
 
@@ -48,27 +49,20 @@ public class UWDeath : MonoBehaviour
 
     private UWCharacter mOCharacter;
 
-    /// <summary>The vitals listened to (the character's), so OnDestroy can let go of them.</summary>
-    private UWPlayerVitals mOVitals;
-
-    /// <summary>The vitals said Died and it is not handled yet.</summary>
-    private bool mbDeathPending;
-
     private void OnDestroy()
     {
         IsDying = false;
-
-        if (mOVitals != null)
-            mOVitals.Died -= fOnDied;
     }
 
-    /// <summary>The vitals' Died: the hit points crossed to zero.</summary>
-    private void fOnDied()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        mbDeathPending = true;
+        UWTickStages.Join(this, UWTickStage.Death);
     }
 
-    private void Update()
+    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) - a pending death
+    /// where the world is there and no victory runs, due if the hit points are still at zero; the flow is this one's.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
         if (mOLoader == null)
             mOLoader = GetComponent<UWLevelLoader>();
@@ -76,18 +70,12 @@ public class UWDeath : MonoBehaviour
         if (mOCharacter == null)
             mOCharacter = UWScene.Character;
 
-        fListen();
+        return true;
+    }
 
-        if (IsDying || !mbDeathPending)
-            return;
-
-        if (mOLoader == null || mOCharacter == null || !mOLoader.HasWorld || UWEndgame.IsVictoryRunning)
-            return;
-
-        mbDeathPending = false;
-
-        // Healed in the meantime (the world or a victory held it): no death, as the poll had none.
-        if (mOCharacter.Vitals.CurrentHP > 0)
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbDue)
+    {
+        if (!pbDue)
             return;
 
         UWDeathRules.Outcome leOutcome = UWDeathRules.Decide(UWQuestFlags.Get(TalismanQuestFlag), UWSilverTree.TreeLevel,
@@ -101,20 +89,6 @@ public class UWDeath : MonoBehaviour
         }
 
         StartCoroutine(fDie(leOutcome == UWDeathRules.Outcome.Resurrect));
-    }
-
-    /// <summary>Listens to the character's vitals once they are there. Zero hit points already
-    /// at that moment (a save game with none) count as a death, as the poll found it.</summary>
-    private void fListen()
-    {
-        if (mOVitals != null || mOCharacter == null)
-            return;
-
-        mOVitals = mOCharacter.Vitals;
-        mOVitals.Died += fOnDied;
-
-        if (mOVitals.CurrentHP <= 0)
-            mbDeathPending = true;
     }
 
     private IEnumerator fDie(bool pbResurrect)

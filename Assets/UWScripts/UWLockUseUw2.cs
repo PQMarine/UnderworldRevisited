@@ -84,7 +84,7 @@ public static class UWLockUseUw2
     private static void fPick(UWObject pOPick, UWObject pOTarget, UWEntityInfo pOEntity, bool pbCarried, UWInventoryModel pOInventory)
     {
         UWAttackUw2 lOAttack = UWAttackUw2.Current;
-        UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+        UWPlayerVitals lOVitals = UWSessionPlayer.CurrentVitals;
 
         if (lOAttack == null || pOTarget == null || lOVitals == null)
             return;

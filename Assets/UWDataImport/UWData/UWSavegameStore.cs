@@ -10,9 +10,9 @@ namespace UWDataImport.UWData
 	/// WHAT GOES IN
 	///
 	///   DESC           the typed-in name, raw ASCII text
-	///   PLAYER.DAT     position, heading, level, the SavedState (hunger, fatigue, clock, vitality,
-	///                  mana, spells, quest flags, game variables, runes, attributes, skills,
-	///                  experience, inventory including contents)
+	///   PLAYER.DAT     the session's record (quest flags, game variables, story flags, runes, vitals,
+	///                  clock, spells) with the save's moment (attributes, skills, shelf, sound,
+	///                  the kin alarm), position, heading, level and the inventory including contents
 	///   LEV.ARK        the levels (tiles and objects), map notes and automap
 	///   BGLOBALS.DAT   the memory of the conversations
 	///
@@ -32,6 +32,54 @@ namespace UWDataImport.UWData
 	{
 		public const int MaxDescriptionLength = 30;
 
+		/// <summary>A folder name of a save: SAVE and what follows (SAVE1 to SAVE4, SAVE0, the names
+		/// MoveSaveFolders gives a slot it could not put in its place). No folder of the image starts so.</summary>
+		public static bool IsSaveFolderName(string psName)
+		{
+			return !string.IsNullOrEmpty(psName) && psName.StartsWith("SAVE", System.StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// THE SAVES OUT OF A FOLDER THAT IS MADE AGAIN (2026-12-06, a forum report of the second game started
+		/// without an installation of its own): until then such a game's saves went into the extraction cache
+		/// (GameData/UW2, or GameData/UW2-mods with packages), and the next extraction or package copy deleted the
+		/// whole folder. Moves every save folder (IsSaveFolderName) of psFrom into psTo, nothing overwritten: a slot
+		/// already there keeps its place and the moved one gets the name SAVEn-moved, SAVEn-moved2 and so on. Both
+		/// folders lie on one drive (the user folder's, or the cache's own). Returns the names moved, as
+		/// "SAVE1" or "SAVE1 -> SAVE1-moved".
+		/// </summary>
+		public static List<string> MoveSaveFolders(string psFrom, string psTo)
+		{
+			List<string> lOMoved = new List<string>();
+
+			if (string.IsNullOrEmpty(psFrom) || string.IsNullOrEmpty(psTo) || !System.IO.Directory.Exists(psFrom))
+				return lOMoved;
+
+			foreach (string lsFolder in System.IO.Directory.GetDirectories(psFrom))
+			{
+				string lsName = System.IO.Path.GetFileName(lsFolder);
+
+				if (!IsSaveFolderName(lsName))
+					continue;
+
+				System.IO.Directory.CreateDirectory(psTo);
+
+				string lsTarget = System.IO.Path.Combine(psTo, lsName);
+				string lsShown = lsName;
+
+				for (int liTry = 1; System.IO.Directory.Exists(lsTarget) || System.IO.File.Exists(lsTarget); liTry++)
+				{
+					lsShown = lsName + "-moved" + (liTry > 1 ? liTry.ToString() : string.Empty);
+					lsTarget = System.IO.Path.Combine(psTo, lsShown);
+				}
+
+				System.IO.Directory.Move(lsFolder, lsTarget);
+				lOMoved.Add(lsShown == lsName ? lsName : lsName + " -> " + lsShown);
+			}
+
+			return lOMoved;
+		}
+
 		/// <summary>Everything the host collects before writing.</summary>
 		public sealed class Snapshot
 		{
@@ -49,7 +97,9 @@ namespace UWDataImport.UWData
 			/// <summary>Full circle in 16 bits, 0 north, clockwise.</summary>
 			public int Heading;
 
-			public UWPlayerData.SavedState State;
+			/// <summary>The save's moment for the first game's record (phase E step E11a-5): the save writes the session's
+			/// record with it (UWSavedStateUw1.WriteMoment, UWPlayerData.BuildSavedFile).</summary>
+			public UWSavedStateUw1.Moment Moment;
 		}
 
 		/// <summary>Returns null on success, otherwise an error message. Since 2026-10-14 (cleanup

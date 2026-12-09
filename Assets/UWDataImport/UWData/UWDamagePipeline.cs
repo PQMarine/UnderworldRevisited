@@ -508,6 +508,9 @@ namespace UWDataImport.UWData
 
 			pOVitals.TellDamaged(pORequest, lOOutcome);
 
+			// The combat log takes what the player took, with its source (Todo 11.11).
+			UWCombatLog.Recording?.PlayerDamaged(pORequest, lOOutcome, pOVitals.CurrentHP);
+
 			return lOOutcome;
 		}
 

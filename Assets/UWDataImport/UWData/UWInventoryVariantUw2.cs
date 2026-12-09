@@ -19,9 +19,9 @@ namespace UWDataImport.UWData
 
 		public int CarryLimit(DataImport pOData)
 		{
-			UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+			UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
-			return lOFile != null ? UWPlayerRecordUw2.MaxWeight(lOFile) : -1;
+			return lOFile != null ? UWPlayerRecord.MaxWeight(lOFile) : -1;
 		}
 
 		public const int FirstArmourId = 0x20;

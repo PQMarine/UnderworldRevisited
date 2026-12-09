@@ -7,6 +7,9 @@
 /// class names its slot with [DefaultExecutionOrder(UWUpdateOrder.X)]; LateUpdate follows the
 /// same order.
 ///
+/// First of all the session's clock, Clock -1000 (UWSessionClockFeed, cleanup plan 2 phase E step E1a,
+/// 2026-12-04): the frame's real time becomes the frame's ticks before any rule runs.
+///
 /// The player's frame, in this order:
 ///   Character -50   the status pass (armour, light, the motion abilities pushed into the
 ///                   movement), the game clock's tick with the vitals and the swim check, the
@@ -33,6 +36,10 @@
 /// check) and Interaction stay at 0, unordered against the movement as before; the easy
 /// movement's repeat tolerates that (UWPlayerInput.HoldEasyMovement).
 ///
+/// THE GAME TICK, Tick -5 (UWGameTickDriver, cleanup plan 2 phase E step E4-11, 2026-12-07): after the look, the
+/// session's tick runs the rule loops' stages in the recorded order (UWTickOrder) - their own slots below then order only
+/// what is left of them in their LateUpdates (the terrain's roll, the shake).
+///
 /// The pointer first of all, Pointer -300 (UWPointerDriver, cleanup step 7.7B, 2026-10-25): the
 /// frame's position, capture and clamp are there before anyone reads them; since cleanup step 7.8
 /// also the pad pointer's decision (the PadPointer context) and the places that wait for a pad press
@@ -44,6 +51,8 @@
 /// </summary>
 public static class UWUpdateOrder
 {
+    public const int Clock = -1000;
+
     public const int Pointer = -300;
 
     public const int FitCanvas = -200;
@@ -51,6 +60,8 @@ public static class UWUpdateOrder
     public const int Character = -50;
 
     public const int Look = -10;
+
+    public const int Tick = -5;
 
     public const int Movement = 0;
 

@@ -248,9 +248,11 @@ public static class UWTileBlast
     private static void fStrikePlayer(UWWorld pOWorld, UWLevelLoader pOLoader, UWTilePos pOTile, int piDiceCount,
         int piDiceRange, int piDamageType, int piAttacker)
     {
-        UWCharacter lOPlayer = UWScene.Character;
-
-        if (lOPlayer == null || pOLoader.WorldPositionToTile(lOPlayer.transform.position) != pOTile)
+        // THE PLAYER'S TILE IS THE MOTION CORE'S (the world's player; decision D21 of cleanup plan 2, a candidate of phase
+        // E step E2d, 2026-12-04): until then the tile under the eye's object, up to 8 fine units beside the core, so
+        // at a tile's very edge the blast of the neighbouring tile struck and the own tile's did not. Without a body
+        // nobody is struck.
+        if (pOWorld.Player.FeetSpot.Tile != pOTile)
             return;
 
         // Plain damage of the blast's type, no armour, no halving (UWDamageRequest.Blast, cleanup

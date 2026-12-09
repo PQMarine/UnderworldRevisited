@@ -222,7 +222,7 @@ public sealed class UWPlayerAttackInput
         }
         else if (lOAttackButton.IsPressed())
         {
-            fUpdateCharge(Time.deltaTime);
+            fUpdateCharge(UWGameSession.Current.Clock.FrameFineTicks);
         }
         else if (!lOAttackButton.IsPressed())
         {
@@ -240,7 +240,7 @@ public sealed class UWPlayerAttackInput
     /// (combat.player.chargeStepMilliseconds) the weapon's speed is added, capped at 100. A launcher never
     /// charges (fire mode returns before this). The steps are UWPlayerAttackState.StepCharge.
     /// </summary>
-    private void fUpdateCharge(float pfDeltaSeconds)
+    private void fUpdateCharge(int piFineTicks)
     {
         UWCharacter lOCharacter = fCharacter();
 
@@ -248,10 +248,8 @@ public sealed class UWPlayerAttackInput
             return;
 
         // The step is the rule set's (combat.player.chargeStepMilliseconds; UWSettings'
-        // AttackChargeStepSeconds until cleanup phase 10): 72 / 1000f is the asset's 0.072f to the bit.
-        float lfStep = UWRules.Current.Combat.Player.ChargeStepMilliseconds / 1000f;
-
-        mOState.StepCharge(pfDeltaSeconds, lfStep);
+        // AttackChargeStepSeconds until cleanup phase 10), the time the session clock's (the frame's fine ticks).
+        mOState.StepCharge(piFineTicks, UWRules.Current.Combat.Player.ChargeStepMilliseconds);
     }
 
     /// <summary>The strike animation has reached its hit frame - now it is checked whether

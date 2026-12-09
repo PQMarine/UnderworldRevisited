@@ -16,7 +16,9 @@ using UnityEngine;
 ///   - Never in the editor: the project is no program folder.
 ///
 /// What stays outside either way: the saves, in the game's installation (UNDEROM1, UNDEROM2), so they stay
-/// those of the DOS game; and Unity's Player.log, which Unity opens before any of our code runs.
+/// those of the DOS game - only a game with no installation of its own anywhere keeps them here, in UNDEROM1 or
+/// UNDEROM2 beside settings.json (UWSettings.OwnSaveFolder, 2026-12-06); and Unity's Player.log, which Unity opens
+/// before any of our code runs.
 /// Paths the player chose (the installations, the MT-32 ROMs) are kept relative to the program while
 /// portable and on the same drive, so a stick with the game on it can change its letter (StorePath,
 /// ResolvePath).
@@ -49,8 +51,25 @@ public static class UWUserFolder
     /// <summary>Why the portable folder could not be used, null where it could or was not asked for.</summary>
     public static string Problem { get; private set; }
 
-    /// <summary>The folder the program lies in; null in the editor.</summary>
-    public static string ProgramFolder => Application.isEditor ? null : System.IO.Path.GetDirectoryName(Application.dataPath);
+    private static string msProgramFolder;
+
+    private static bool mbProgramFolderKnown;
+
+    /// <summary>The folder the program lies in; null in the editor. Asked of Unity once (2026-12-06): Application.dataPath
+    /// is the main thread's, and the start's search reads the settings' paths on a worker (UWBusy).</summary>
+    public static string ProgramFolder
+    {
+        get
+        {
+            if (!mbProgramFolderKnown)
+            {
+                msProgramFolder = Application.isEditor ? null : System.IO.Path.GetDirectoryName(Application.dataPath);
+                mbProgramFolderKnown = true;
+            }
+
+            return msProgramFolder;
+        }
+    }
 
     /// <summary>The portable folder beside the program; null in the editor.</summary>
     public static string PortableFolder => ProgramFolder != null ? System.IO.Path.Combine(ProgramFolder, PortableFolderName) : null;
@@ -129,7 +148,8 @@ public static class UWUserFolder
     }
 
     /// <summary>The port's own files from one folder into another, nothing already there overwritten: the
-    /// settings, the game folders, the ROMs and the mods - not the extracted game data, which is made again.</summary>
+    /// settings, the game folders, the saves of a game without an installation of its own (UNDEROM1, UNDEROM2), the
+    /// ROMs and the mods - not the extracted game data, which is made again.</summary>
     private static void fCopyUserFiles(string psSource, string psTarget)
     {
         if (string.IsNullOrEmpty(psSource) || !Directory.Exists(psSource)
@@ -147,7 +167,10 @@ public static class UWUserFolder
 
         // The games' folders by their profiles (UWGameFolder; phase B step 4, 2026-11-28), then the ROMs and the mods.
         foreach (UWDataImport.UWData.IUWGameProfile lOGame in UWDataImport.UWData.UWGameProfiles.All)
+        {
             fCopyFolder(System.IO.Path.Combine(psSource, lOGame.GameFolder), System.IO.Path.Combine(psTarget, lOGame.GameFolder));
+            fCopyFolder(System.IO.Path.Combine(psSource, lOGame.SaveFolder), System.IO.Path.Combine(psTarget, lOGame.SaveFolder));
+        }
 
         foreach (string lsFolder in new[] { "MT32", UWMods.FolderName })
             fCopyFolder(System.IO.Path.Combine(psSource, lsFolder), System.IO.Path.Combine(psTarget, lsFolder));
@@ -240,7 +263,8 @@ public static class UWUserFolder
                 + "\n"
                 + "    " + Application.persistentDataPath + "\n"
                 + "\n"
-                + "The save games are not in UserData: they stay in the game's installation (UNDEROM1, UNDEROM2).\n");
+                + "The save games are not in UserData: they stay in the game's installation (UNDEROM1, UNDEROM2).\n"
+                + "Only a game with no installation of its own keeps them in UNDEROM1 or UNDEROM2 beside the settings.\n");
 
             fCopyUserFiles(lsSource, lsTarget);
 

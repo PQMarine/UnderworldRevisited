@@ -66,7 +66,8 @@ namespace UWDataImport.Install
             return null;
         }
 
-        private const string MarkerFileName = "extracted.txt";
+        /// <summary>The file in a cache folder that names the image it was extracted from (fMarkerText).</summary>
+        public const string MarkerFileName = "extracted.txt";
         private const int MarkerVersion = 1;
 
         private static readonly string[] msFoldersToExtract = { "CRIT", "CUTS", "DATA", "SOUND" };
@@ -870,7 +871,8 @@ namespace UWDataImport.Install
         /// own cache folder (UW1, UW2), and returns the path of its DATA folder, or null with
         /// psError set. An existing extraction of the same image (size and time stamp) is reused.
         /// </summary>
-        public static string EnsureExtracted(string psImagePath, string psCacheRoot, IUWGameProfile pOGame, out string psError)
+        public static string EnsureExtracted(string psImagePath, string psCacheRoot, IUWGameProfile pOGame, out string psError,
+            Action<long, long> pOProgress = null)
         {
             psError = null;
 
@@ -943,6 +945,8 @@ namespace UWDataImport.Install
 
                     File.WriteAllBytes(Path.Combine(lsTemporary, pOGame.Executable), lyExe);
 
+                    List<IsoEntry> lODirectories = new List<IsoEntry>();
+
                     foreach (string lsFolder in msFoldersToExtract)
                     {
                         IsoEntry lODirectory = lOReader.Find(lOUw, lsFolder);
@@ -953,12 +957,32 @@ namespace UWDataImport.Install
                             return null;
                         }
 
-                        fExtractDirectory(lOReader, lODirectory, Path.Combine(lsTemporary, lsFolder));
+                        lODirectories.Add(lODirectory);
                     }
+
+                    // THE SHARE DONE (2026-12-06, the port's busy line, UWBusy): the bytes of the folders' files, counted
+                    // from their directories first, then reported after every file written.
+                    long[] llProgress = { 0L, 0L };
+
+                    if (pOProgress != null)
+                    {
+                        foreach (IsoEntry lODirectory in lODirectories)
+                            llProgress[1] += fSizeOf(lOReader, lODirectory);
+
+                        pOProgress(0L, llProgress[1]);
+                    }
+
+                    for (int liAt = 0; liAt < lODirectories.Count; liAt++)
+                        fExtractDirectory(lOReader, lODirectories[liAt], Path.Combine(lsTemporary, msFoldersToExtract[liAt]), pOProgress, llProgress);
                 }
 
+                // A save in the old extraction survives it (MoveSaveFolders; the game moves them to the user folder
+                // before it extracts, this keeps those of a tool or an older build).
                 if (Directory.Exists(lsTarget))
+                {
+                    UWSavegameStore.MoveSaveFolders(lsTarget, lsTemporary);
                     Directory.Delete(lsTarget, true);
+                }
 
                 Directory.Move(lsTemporary, lsTarget);
                 File.WriteAllText(lsMarker, lsExpected);
@@ -1077,7 +1101,8 @@ namespace UWDataImport.Install
             return "version " + MarkerVersion + "\nsize " + pOImage.Length + "\ntime " + pOImage.LastWriteTimeUtc.Ticks + "\n";
         }
 
-        private static void fExtractDirectory(IsoReader pOReader, IsoEntry pODirectory, string psTarget)
+        private static void fExtractDirectory(IsoReader pOReader, IsoEntry pODirectory, string psTarget, Action<long, long> pOProgress,
+            long[] plProgress)
         {
             Directory.CreateDirectory(psTarget);
 
@@ -1088,10 +1113,31 @@ namespace UWDataImport.Install
                 string lsPath = Path.Combine(psTarget, lOEntry.Name.ToUpperInvariant());
 
                 if (lOEntry.IsDirectory)
-                    fExtractDirectory(pOReader, lOEntry, lsPath);
+                {
+                    fExtractDirectory(pOReader, lOEntry, lsPath, pOProgress, plProgress);
+                }
                 else
+                {
                     File.WriteAllBytes(lsPath, pOReader.Read(lOEntry));
+
+                    if (pOProgress != null)
+                    {
+                        plProgress[0] += lOEntry.Size;
+                        pOProgress(plProgress[0], plProgress[1]);
+                    }
+                }
             }
+        }
+
+        /// <summary>The bytes of a directory's files, its subdirectories' with them.</summary>
+        private static long fSizeOf(IsoReader pOReader, IsoEntry pODirectory)
+        {
+            long llSize = 0L;
+
+            foreach (IsoEntry lOEntry in pOReader.List(pODirectory))
+                llSize += lOEntry.IsDirectory ? fSizeOf(pOReader, lOEntry) : lOEntry.Size;
+
+            return llSize;
         }
 
         /// <summary>A file or directory of an ISO 9660 image.</summary>

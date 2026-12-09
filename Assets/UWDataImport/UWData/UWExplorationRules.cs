@@ -7,8 +7,8 @@ namespace UWDataImport.UWData
 	/// experience that comes from it - after UW.EXE (per user, 2026-09-14: a new character
 	/// walking from the start to the wall got 2 EXP, turning around on the spot 1 more; the
 	/// panel shows raw / 10). Engine-free since 2026-09-18 (P3 of the engine separation), out
-	/// of UWPlayerTerrain, which keeps the view direction, the light level and the memo of
-	/// the last band.
+	/// of UWPlayerTerrain; the view direction, the light level and the memo of
+	/// the last band are the session's since phase E step E4-9 (UWSessionTerrain).
 	///
 	///   Grid (seg031_121A, StartRendering_seg017_526): 33 columns centred on the player times
 	///   rows 0..D ahead, oriented along the view direction snapped to the nearest of four

@@ -212,10 +212,13 @@ namespace UWDataImport.UWData
 		public int FlightCount => mOFlights.Count;
 
 		/// <summary>
-		/// THE DUE STEPS of every flight at this clock (ProcessMobileObjects, after the creatures); pfStepped for each whose
-		/// phase moved. A flight that ends in its step has already been taken out; a gone one is dropped.
+		/// THE DUE STEPS of every flight at this clock not in pOWalked (ProcessMobileObjects; since phase E step E4b-2 the
+		/// creatures' walk steps the flights that hold a slot on the active list in that list's order, mixed with the
+		/// creatures, and this the rest); pfStepped for each whose phase moved. A flight that ends in its step has already
+		/// been taken out; a gone one is dropped.
 		/// </summary>
-		public void RunDue(UWMobileObjectMotion pOMotion, UWCritterClock pOClock, Action<UWFlight> pfStepped)
+		public void RunDue(UWMobileObjectMotion pOMotion, UWCritterClock pOClock, Action<UWFlight> pfStepped,
+			ICollection<UWFlight> pOWalked = null)
 		{
 			if (pOMotion == null)
 				return;
@@ -225,18 +228,44 @@ namespace UWDataImport.UWData
 
 			foreach (UWFlight lOFlight in mOWalk)
 			{
-				if (!IsShown(lOFlight))
-				{
-					mOFlights.Remove(lOFlight);
-
-					continue;
-				}
-
-				int liPhase = lOFlight.Record.Phase;
-
-				if (pOMotion.RunDueSteps(lOFlight.Record, pOClock) && lOFlight.Record.Phase != liPhase && pfStepped != null)
-					pfStepped(lOFlight);
+				if (pOWalked == null || !pOWalked.Contains(lOFlight))
+					RunDueOne(lOFlight, pOMotion, pOClock, pfStepped);
 			}
+		}
+
+		/// <summary>One flight's due steps at this clock (the mobiles' walk, phase E step E4b-2): a gone one leaves the list,
+		/// pfStepped when its phase moved.</summary>
+		public void RunDueOne(UWFlight pOFlight, UWMobileObjectMotion pOMotion, UWCritterClock pOClock, Action<UWFlight> pfStepped)
+		{
+			if (pOMotion == null || pOFlight == null)
+				return;
+
+			if (!IsShown(pOFlight))
+			{
+				mOFlights.Remove(pOFlight);
+
+				return;
+			}
+
+			int liPhase = pOFlight.Record.Phase;
+
+			if (pOMotion.RunDueSteps(pOFlight.Record, pOClock) && pOFlight.Record.Phase != liPhase && pfStepped != null)
+				pfStepped(pOFlight);
+		}
+
+		/// <summary>The flight on the list that holds this mobile slot, or null (a flight without a slot holds 0).</summary>
+		public UWFlight FlightInSlot(int piSlot)
+		{
+			if (piSlot <= PlayerIndex)
+				return null;
+
+			foreach (UWFlight lOFlight in mOFlights)
+			{
+				if (lOFlight != null && lOFlight.Record != null && lOFlight.Record.Slot == piSlot)
+					return lOFlight;
+			}
+
+			return null;
 		}
 
 		/// <summary>
@@ -509,6 +538,16 @@ namespace UWDataImport.UWData
 		{
 			if (pOFlight != null && pOFlight.TouchingPlayer && !InPlayerReach(pOFlight.Record))
 				pOFlight.TouchingPlayer = false;
+		}
+
+		/// <summary>The touch at the launch of every shown flight, in the list's order (the session's touch step, E4-7a).</summary>
+		public void UpdatePlayerTouches()
+		{
+			foreach (UWFlight lOFlight in mOFlights)
+			{
+				if (IsShown(lOFlight))
+					UpdatePlayerTouch(lOFlight);
+			}
 		}
 
 		/// <summary>The player's motion - his eighth, his feet, his COMOBJ box - within the touch reach of the record.</summary>

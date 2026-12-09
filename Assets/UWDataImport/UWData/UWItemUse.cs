@@ -88,12 +88,12 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static int SpellIndexOf(UWObject pOItem, DataImport pOData)
 		{
-			if (pOItem == null || pOData == null || pOData.InitialPlayer == null)
+			if (pOItem == null || pOData == null || pOData.Session.PlayerState.Record.CharacterUw1 == null)
 				return -1;
 
 			int liCharges;
 
-			return UWObjectMechanics.GetObjectSpellIndex(pOItem, pOData.InitialPlayer.InventoryRecords, out liCharges);
+			return UWObjectMechanics.GetObjectSpellIndex(pOItem, pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords, out liCharges);
 		}
 
 		/// <summary>What an item casts: a rune spell by its number, or a spell only items carry
@@ -113,9 +113,9 @@ namespace UWDataImport.UWData
 		{
 			ItemSpell lOSpell = new ItemSpell { RuneSpell = SpellIndexOf(pOItem, pOData), MajorClass = -1 };
 
-			if (lOSpell.RuneSpell < 0 && pOItem != null && pOData != null && pOData.InitialPlayer != null)
+			if (lOSpell.RuneSpell < 0 && pOItem != null && pOData != null && pOData.Session.PlayerState.Record.CharacterUw1 != null)
 			{
-				UWObjectMechanics.TryGetItemClassSpell(pOItem, pOData.InitialPlayer.InventoryRecords,
+				UWObjectMechanics.TryGetItemClassSpell(pOItem, pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords,
 					out lOSpell.MajorClass, out lOSpell.MinorClass);
 			}
 
@@ -351,11 +351,11 @@ namespace UWDataImport.UWData
 		private static void fApplyPotionTrap(UWObject pOItem, DataImport pOData, UWPlayerVitals pOVitals,
 			int piDamageTypeProof)
 		{
-			if (pOData == null || pOData.InitialPlayer == null || pOVitals == null)
+			if (pOData == null || pOData.Session.PlayerState.Record.CharacterUw1 == null || pOVitals == null)
 				return;
 
 			// The same record list in which a wand's spell also hangs (see SpellIndexOf).
-			UWObject lOTrap = UWObjectMechanics.FindDamageTrapInChain(pOItem, pOData.InitialPlayer.InventoryRecords);
+			UWObject lOTrap = UWObjectMechanics.FindDamageTrapInChain(pOItem, pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords);
 
 			if (lOTrap == null)
 				return;
@@ -407,7 +407,7 @@ namespace UWDataImport.UWData
 			if (!lOSpell.Exists)
 				return false;
 
-			UWObject lOSpellObject = UWObjectMechanics.FindSpellObject(pOItem, pOData.InitialPlayer.InventoryRecords);
+			UWObject lOSpellObject = UWObjectMechanics.FindSpellObject(pOItem, pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords);
 			bool lbEmpty = lOSpellObject != null && lOSpellObject != pOItem && lOSpellObject.Quality <= 0;
 
 			// The first roll: the empty enchantment is not found - the click does nothing at all.
@@ -519,7 +519,7 @@ namespace UWDataImport.UWData
 
 		private static bool fUseIncense(UWObject pOItem, DataImport pOData, UWInventoryModel pOInventory, IUWItemUseHost pIHost)
 		{
-			UWPlayerData lOPlayer = pOData != null ? pOData.InitialPlayer : null;
+			UWPlayerData lOPlayer = pOData != null ? pOData.Session.PlayerState.Record.CharacterUw1 : null;
 
 			int liVision = UWRandom.Next(IncenseVisionCount);
 

@@ -123,7 +123,7 @@ public static class UWSavegameWriter
             PositionY = (lOTile.Y << 8) | liFineY,
             PositionZ = liZ,
             Heading = liHeading,
-            State = fGetSavedState(lOData)
+            Moment = fGetMoment(lOData)
         }, psDescription);
 
         if (lsError != null)
@@ -138,16 +138,11 @@ public static class UWSavegameWriter
         return null;
     }
 
-    /// <summary>Everything besides the position that belongs in PLAYER.DAT.</summary>
-    /// <summary>The swim counter of the character, see UWPlayerTerrain.SwimCounter.</summary>
-    private static int fGetSwimCounter()
-    {
-        UWPlayerTerrain lOTerrain = UWScene.PlayerTerrain;
-
-        return lOTerrain != null ? lOTerrain.SwimCounter : -1;
-    }
-
-    private static UWPlayerData.SavedState fGetSavedState(DataImport pOData)
+    /// <summary>Everything besides the position that belongs in PLAYER.DAT: the core's gather (UWSavedStateUw1, phase E
+    /// step E11a-0, moved there word for word) over the session's objects and what the scene's components hold.</summary>
+    /// <summary>The save's moment for the first game's record (phase E step E11a-5): the session's vitals and inventory and
+    /// what the scene's components hold - the shelf, the swim counter, the sound options, the critter clock.</summary>
+    private static UWSavedStateUw1.Moment fGetMoment(DataImport pOData)
     {
         UWCharacter lOCharacter = UWScene.Character;
 
@@ -156,101 +151,21 @@ public static class UWSavegameWriter
 
         UWGameUI lOUi = UWScene.GameUi;
         UWInventory lOInventory = UWScene.Inventory;
+        UWPlayerTerrain lOTerrain = UWScene.PlayerTerrain;
 
-        List<UWPlayerData.ActiveSpell> lOSpells = new List<UWPlayerData.ActiveSpell>();
-
-        foreach (UWActiveSpellEffect lOSpell in lOCharacter.Vitals.ActiveSpells)
+        return new UWSavedStateUw1.Moment
         {
-            lOSpells.Add(new UWPlayerData.ActiveSpell
+            Vitals = lOCharacter.Vitals,
+            Inventory = lOInventory != null ? lOInventory.Model : null,
+            Properties = pOData.CommonObjectProperties,
+            Scene = new UWSavedStateUw1.SceneParts
             {
-                MajorClass = lOSpell.MajorClass,
-                MinorClass = lOSpell.MinorClass,
-                Stability = lOSpell.Stability
-            });
-        }
-
-        // The whole range, not only what is set - a cleared flag is zero and
-        // belongs in the file as zero.
-        int[] liFlags = new int[UWPlayerData.QuestFlagCount];
-
-        for (int liAt = 0; liAt < liFlags.Length; liAt++)
-            liFlags[liAt] = UWQuestFlags.Get(liAt);
-
-        int[] liVariables = new int[UWPlayerData.GameVariableCount];
-
-        for (int liAt = 0; liAt < liVariables.Length; liAt++)
-            liVariables[liAt] = UWGameVariables.Get(liAt);
-
-        int[] liSkills = new int[UWPlayerData.SkillCount];
-
-        for (int liAt = 0; liAt < liSkills.Length; liAt++)
-            liSkills[liAt] = lOCharacter.Vitals.GetSkillByNumber(UWPlayerVitals.FirstNamedSkillNumber + liAt);
-
-        bool[] lbRunes = new bool[UWPlayerData.RuneCount];
-
-        for (int liAt = 0; liAt < lbRunes.Length && pOData.InitialPlayer != null; liAt++)
-            lbRunes[liAt] = pOData.InitialPlayer.HasRune((UWPlayerData.Rune)liAt);
-
-        UWPlayerData.SavedState lOState = new UWPlayerData.SavedState
-        {
-            MoonstoneLevel = UWGameFlags.MoonstoneLevel,
-            SilverTreeLevel = UWGameFlags.SilverTreeLevel,
-            IncenseCounter = pOData.InitialPlayer != null ? pOData.InitialPlayer.IncenseCounter : (int?)null,
-            TalismansDestroyable = UWGameFlags.TalismansDestroyable,
-            GaramonBuried = UWGameFlags.GaramonBuried,
-            CupOfWonderFound = UWGameFlags.CupOfWonderFound,
-            KeyOfTruthGiven = UWGameFlags.KeyOfTruthGiven,
-            OrbDestroyed = UWGameFlags.OrbDestroyed,
-            OrbManaBackup = UWGameFlags.OrbManaBackup,
-            Hunger = lOCharacter.Vitals.Hunger,
-            Fatigue = lOCharacter.Vitals.Fatigue,
-            MealHealCounter = lOCharacter.Vitals.MealHealCounter,
-            Counter3C = lOCharacter.Vitals.Counter3C,
-            LoreByLevel = lOCharacter.Vitals.LoreByLevel,
-            // The original's running total: our sum plus what the load captured beside it
-            // (UWInventoryModel.WeightOffsetTenthStones). Until 2026-09-25 the field kept the
-            // value of loading, so the next load hid every change made in between.
-            CarriedWeight = lOInventory != null && pOData.CommonObjectProperties != null
-                ? Mathf.Max(0, lOInventory.Model.GetCarriedTenthStones(pOData.CommonObjectProperties)) : -1,
-            ClockValue = lOCharacter.Vitals.ClockValue,
-            CurrentVitality = lOCharacter.Vitals.CurrentHP,
-            MaxVitality = lOCharacter.Vitals.MaxHP,
-            CurrentMana = lOCharacter.Vitals.CurrentMana,
-            MaxMana = lOCharacter.Vitals.MaxMana,
-            Poison = lOCharacter.Vitals.Poison,
-            Intoxication = lOCharacter.Vitals.Intoxication,
-            Hallucination = lOCharacter.Vitals.Hallucination,
-            SwimCounter = fGetSwimCounter(),
-            // Music and sound belong to the SAVE in the original, not to the program - see
-            // UWPlayerData.SettingsOffset and UWSoundOptions.
-            SoundEnabled = UWSoundOptions.SoundEnabled ? 1 : 0,
-            MusicEnabled = UWSoundOptions.MusicEnabled ? 1 : 0,
-            ActiveSpells = lOSpells,
-            QuestFlags = liFlags,
-            GameVariables = liVariables,
-            SelectedRunes = lOUi != null ? lOUi.Runes.SelectedRunes : null,
-
-            HasCharacter = true,
-            Strength = lOCharacter.Vitals.Strength,
-            Dexterity = lOCharacter.Vitals.Dexterity,
-            Intelligence = lOCharacter.Vitals.Intelligence,
-            Attack = lOCharacter.Vitals.Attack,
-            Defense = lOCharacter.Vitals.Defence,
-            Skills = liSkills,
-            Level = lOCharacter.Vitals.Level,
-            Experience = lOCharacter.Vitals.Experience,
-            AvailableSkillPoints = lOCharacter.Vitals.SkillPoints,
-            TotalSkillPoints = lOCharacter.Vitals.SkillPointsTotal,
-            Runes = lbRunes,
-
-            Equipment = lOInventory != null ? lOInventory.GetSavegameEquipment() : null,
-            Backpack = lOInventory != null ? (UWObject[])lOInventory.Backpack.Clone() : null
+                Shelf = lOUi != null ? lOUi.Runes.SelectedRunes : null,
+                SwimCounter = lOTerrain != null ? lOTerrain.SwimCounter : -1,
+                SoundEnabled = UWSoundOptions.SoundEnabled,
+                MusicEnabled = UWSoundOptions.MusicEnabled,
+                CritterClock = UWScene.CritterClock.Clock
+            }
         };
-
-        // The kin alarm goes with the save, as set_creatures_to_saved_game does it (since
-        // 2026-10-17, audit round 2 C7).
-        UWGameSession.Current.CritterAlarm.SaveInto(lOState, UWScene.CritterClock.Clock, lOCharacter.Vitals.ClockValue);
-
-        return lOState;
     }
 }

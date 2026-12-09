@@ -450,7 +450,7 @@ public class UWCritterAnimator : MonoBehaviour
 
     private void fLoopWithoutBrain()
     {
-        if (UWCharacter.TimeIsFrozen || mOCurrentFrames == null || mOCurrentFrames.Length == 0
+        if (UWSessionPlayer.IsTimeFrozen || mOCurrentFrames == null || mOCurrentFrames.Length == 0
             || Time.time < mfNextVoidFrameTime)
             return;
 

@@ -3,86 +3,71 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// The effects of the Ethereal Void on level 9 (per user, 2026-09-13: "Do the effects
-/// on level 9") - the rule, its odds and its order of draws are UWVoidRules' (cleanup step 4.5,
-/// 2026-10-17); this shows them: the flash, the drain through the damage pipeline
-/// (UWDamageRequest.VoidDrain), the quake, the compass.
+/// on level 9"), as the picture shows them: the rule, its ticks, its odds, its order of draws and
+/// the drain are the session's Void step (UWGameSession.StepVoid, phase E step E4-6, 2026-12-06;
+/// UWVoidRules since cleanup step 4.5); this calls it from its old slot and shows each effect it
+/// raises (VoidEffectDue): the flash, the quake, the compass.
 ///
 /// THE COMPASS does not follow the view direction on level 9 (reference playerdatloop: UpdateCompass
 /// only outside level 9). It stays where it was on entering and only jumps
 /// on an effect.
-///
-/// THE TICKS come from the game's own clock (UWWorldScheduler.RunTicks, PIT ticks; Time.deltaTime until
-/// cleanup step 4.5) at the rule set's vitals.void.ticksPerSecond (UWSettings.VoidEffectTicksPerSecond
-/// until cleanup phase 10, 2026-10-26), so no frame rate changes them.
 /// </summary>
-public class UWVoidEffects : MonoBehaviour
+public class UWVoidEffects : MonoBehaviour, IUWTickLoop
 {
-    /// <summary>Level 9, zero-based (the rule set's levels.void).</summary>
-    private static int VoidLevelIndex => UWEndgame.VoidLevelIndex;
-
-    private UWLevelLoader mOLevelLoader;
-
     private UWGameUI mOGameUi;
 
-    private UWCharacter mOCharacter;
+    /// <summary>The session whose VoidEffectDue this listens to.</summary>
+    private UWGameSession mOListening;
 
-    private readonly UWVoidRules mORules = new UWVoidRules();
-
-    /// <summary>The world's running time at the last frame, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
-    private long mlLastWorldTicks;
-
-    private void Update()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        long llNow = UWGameSession.Current.Schedule.RunTicks;
+        UWTickStages.Join(this, UWTickStage.Void);
+    }
 
-        // A new game or a loaded one starts its clock again: no time has passed.
-        int liPitTicks = llNow >= mlLastWorldTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastWorldTicks) : 0;
+    /// <summary>The Void's stage of the game tick (phase E step E4-11): this listens to the session's effects; the session
+    /// runs the Void's step (E4-6).</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        UWGameSession lOSession = UWGameSession.Current;
 
-        mlLastWorldTicks = llNow;
+        if (mOListening != lOSession)
+        {
+            if (mOListening != null)
+                mOListening.VoidEffectDue -= fApplyEffects;
 
-        if (mOLevelLoader == null)
-            mOLevelLoader = GetComponent<UWLevelLoader>();
+            mOListening = lOSession;
+            lOSession.VoidEffectDue += fApplyEffects;
+        }
 
         if (mOGameUi == null)
             mOGameUi = UWScene.GameUi;
 
-        if (mOLevelLoader == null || mOGameUi == null)
-            return;
-
-        bool lbInVoid = mOLevelLoader.CurrentLevelIndex == VoidLevelIndex;
-
-        mOGameUi.Compass.FreezeCompass(lbInVoid);
-
-        // UI and shaking hang off the main camera; if it is off (noclip), the
-        // effects rest as in a pause.
-        if (!lbInVoid || liPitTicks <= 0 || !mOGameUi.isActiveAndEnabled)
-        {
-            if (!lbInVoid || !mOGameUi.isActiveAndEnabled)
-                mORules.Reset();
-
-            return;
-        }
-
-        int liTicks = mORules.Advance(liPitTicks, UWRules.Current.Vitals.Void.TicksPerSecond);
-
-        if (mOCharacter == null)
-            mOCharacter = UWScene.Character;
-
-        for (int liTick = 0; liTick < liTicks; liTick++)
-        {
-            int liHp = mOCharacter != null ? mOCharacter.Vitals.CurrentHP : 0;
-
-            if (UWVoidRules.Tick(liHp, out UWVoidRules.Effect lOEffect))
-                fApplyEffects(lOEffect);
-        }
+        return true;
     }
 
+    /// <summary>In the Void the compass stands still.</summary>
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbInVoid)
+    {
+        if (mOGameUi != null)
+            mOGameUi.Compass.FreezeCompass(pbInVoid);
+    }
+
+    private void OnDestroy()
+    {
+        if (mOListening != null)
+            mOListening.VoidEffectDue -= fApplyEffects;
+
+        mOListening = null;
+    }
+
+    /// <summary>The session's VoidEffectDue: the flash, the quake and the compass (the drain is the step's).</summary>
     private void fApplyEffects(UWVoidRules.Effect pOEffect)
     {
-        mOGameUi.Pictures.FlashWindowColour(UWVoidRules.FlashColour, UWVoidRules.FlashSeconds);
+        if (mOGameUi == null)
+            return;
 
-        if (mOCharacter != null && pOEffect.Drain > 0)
-            mOCharacter.Damage(UWDamageRequest.VoidDrain(pOEffect.Drain));
+        mOGameUi.Pictures.FlashWindowColour(UWVoidRules.FlashColour, UWVoidRules.FlashSeconds);
 
         if (pOEffect.QuakeTicks > 0)
         {

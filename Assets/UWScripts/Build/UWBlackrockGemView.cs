@@ -13,7 +13,7 @@ public static class UWBlackrockGemView
     /// and the facet shown from the second game's player record.</summary>
     public static int ColourNow(int piRegister)
     {
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
         int liUsed = lOFile != null
             ? UWPlayerRecordUw2.GetNumbered(lOFile, UWTrapRulesUw2.FirstQuestByte + UWTrapRulesUw2.GemsUsedQuestByte) : 0;
         int liShown = lOFile != null ? UWPlayerRecordUw2.GetNumbered(lOFile, UWTrapRulesUw2.GemFacetVariable) : 0;

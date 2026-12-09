@@ -137,23 +137,23 @@ namespace UnderworldRevisited.Tools
             lOHost.StatusPasses = 0;
 
             for (int liTick = 0; liTick < 30; liTick++)
-                lOVitals.RunGameTick(0, 0);
+                lOVitals.RunGameTick(0);
 
             fExpectInt("status pass: thirty quiet ticks run none (no curse while standing still)", lOHost.StatusPasses, 0);
 
             lOVitals.TryAddActiveSpell(3, 1, 2);
             fExpectInt("status pass: a spell begins (set_curmagic)", lOHost.StatusPasses, 1);
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("status pass: a tick that only counts down runs none", lOHost.StatusPasses, 1);
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("status pass: the spell ends (duration_check)", lOHost.StatusPasses, 2);
 
             lOVitals.AddHallucination();
             fExpectInt("status pass: the mushroom eaten (UseFood)", lOHost.StatusPasses, 3);
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("status pass: the mushroom wearing off", lOHost.StatusPasses, 4);
         }
 
@@ -162,11 +162,11 @@ namespace UnderworldRevisited.Tools
         {
             UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             lOVitals.ApplyPoison(5);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("poison: poisoned after tick 1, nothing on tick 2", (int)lOVitals.CurrentHP, 10);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("poison: tick 3 is the minute and hurts 5", (int)lOVitals.CurrentHP, 5);
             fExpectInt("poison: and drops to 4", lOVitals.Poison, 4);
         }
@@ -572,19 +572,19 @@ namespace UnderworldRevisited.Tools
 
             lOVitals.TryAddActiveSpell(3, 1, 3);
 
-            lOVitals.RunGameTick(0, 0);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
+            lOVitals.RunGameTick(0);
             fExpectInt("spell duration: stability 3 still runs after two ticks", lOVitals.ActiveSpells.Count, 1);
             fExpectInt("spell duration: and stands at one", lOVitals.ActiveSpells[0].Stability, 1);
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("spell duration: the third tick ends it", lOVitals.ActiveSpells.Count, 0);
 
             // Three spells, the first ends: the last moves into its slot (C, B, not B, C).
             lOVitals.TryAddActiveSpell(3, 1, 1);
             lOVitals.TryAddActiveSpell(3, 2, 20);
             lOVitals.TryAddActiveSpell(3, 3, 20);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectBool("spell slots: the last spell takes the freed first slot",
                 lOVitals.ActiveSpells.Count == 2 && lOVitals.ActiveSpells[0].MinorClass == 3
                 && lOVitals.ActiveSpells[1].MinorClass == 2, true);
@@ -598,11 +598,11 @@ namespace UnderworldRevisited.Tools
 
             // Fly at its end: Slow Fall with stability one, gone on the next tick.
             lOVitals.TryAddActiveSpell(1, 5, 1);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectBool("spell duration: Fly turns into Slow Fall with stability one",
                 lOVitals.ActiveSpells.Count == 1 && lOVitals.ActiveSpells[0].MinorClass == 2
                 && lOVitals.ActiveSpells[0].Stability == 1, true);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("spell duration: the Slow Fall ends on the next tick", lOVitals.ActiveSpells.Count, 0);
 
             // A fresh Fly cancelled by its icon: the same dispel, Slow Fall "nearly done" (B3, per

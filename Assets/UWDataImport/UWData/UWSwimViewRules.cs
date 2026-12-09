@@ -60,7 +60,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>How often the host draws new values in Original: the original at twenty frames
 		/// a second, like the weapon's jitter.</summary>
-		public const float OriginalRollsPerSecond = UWHeadBobRules.WeaponRollsPerSecond;
+		public const int OriginalRollsPerSecond = (int)UWHeadBobRules.WeaponRollsPerSecond;
 
 		/// <summary>The four offsets of the eye: height in eighths of a zpos step, the angles in
 		/// the original's 16-bit units (0x10000 a full turn).</summary>

@@ -205,8 +205,31 @@ namespace UWDataImport.UWData
 		/// <summary>Carrying capacity in tenths of a stone. The docs give the formula
 		/// 300 + 13 * strength, but it does NOT match the stored value. What matches is
 		/// STRENGTH TIMES TWENTY: Yulanthe with strength 15 carries 300, strength 21 carries 420, a
-		/// character freshly created in the original with strength 25 carries 500 (2026-09-11).</summary>
-		public int MaxWeight { get; private set; }
+		/// character freshly created in the original with strength 25 carries 500 (2026-09-11). From the live record when
+		/// this is the session's first-game character (UseRecord, phase E step E11a-2).</summary>
+		public int MaxWeight
+		{
+			get => mORecord != null ? UWPlayerRecord.MaxWeight(mORecord) : miMaxWeight;
+			private set => miMaxWeight = value;
+		}
+
+		private int miMaxWeight;
+
+		/// <summary>
+		/// THE LIVE RECORD (cleanup plan 2 phase E step E11a-2, 2026-12-05): when this is the session's first-game character
+		/// (UWPlayerStore.TakeFirstGame), what the game changes on it during play - the rune bag, the incense counter - is
+		/// read from and written into the session's PLAYER.DAT record, and the load's limit is read there, as the second
+		/// game's rules do on its record; what was parsed stays for the rest (the name, the class, the body, the numbers the
+		/// load seeds the session's objects from). Null for a character that is no session's (the second game's
+		/// FromSecondGame, the checks' own).
+		/// </summary>
+		private UWPlayerFile mORecord;
+
+		/// <summary>The session's record of this character from now on (UWPlayerStore.TakeFirstGame only).</summary>
+		internal void UseRecord(UWPlayerFile pORecord)
+		{
+			mORecord = pORecord != null && pORecord.Game == UWGame.Uw1 ? pORecord : null;
+		}
 
 		/// <summary>Carried load in tenths of a stone, as stored in the save game.</summary>
 		public int CarriedWeight { get; private set; }
@@ -294,8 +317,26 @@ namespace UWDataImport.UWData
 
 		/// <summary>How many incense visions have already been seen (0 to 3) - byte 0x61, bits 0
 		/// and 1 (the reference: playerdatquest.IncenseCounter at its 0x62). The first three uses
-		/// show the three visions in order, after that it is random (see UWItemDrag).</summary>
-		public int IncenseCounter { get; set; }
+		/// show the three visions in order, after that it is random (see UWItemDrag). The live record's when there is one
+		/// (UseRecord).</summary>
+		public int IncenseCounter
+		{
+			get => mORecord != null ? mORecord.Record[IncenseOffset] & IncenseMask : miIncenseCounter;
+			set
+			{
+				if (mORecord != null)
+					mORecord.Record[IncenseOffset] = (byte)((mORecord.Record[IncenseOffset] & ~IncenseMask) | (value & IncenseMask));
+				else
+					miIncenseCounter = value;
+			}
+		}
+
+		private int miIncenseCounter;
+
+		/// <summary>The incense counter's byte and bits.</summary>
+		private const int IncenseOffset = 0x61;
+
+		private const int IncenseMask = 0x3;
 
 		/// <summary>0x62 bit 3: Garamon is buried - no more dreams of him.</summary>
 		public bool GaramonBuried { get; private set; }
@@ -534,6 +575,9 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public void ClearRunes()
 		{
+			if (mORecord != null)
+				UWPlayerRecord.ClearRuneBag(mORecord);
+
 			for (int liAt = 0; liAt < RuneCount; liAt++)
 				mbRunes[liAt] = false;
 
@@ -558,15 +602,21 @@ namespace UWDataImport.UWData
 			if (liRune < 0 || liRune >= RuneCount)
 				return false;
 
-			mbRunes[liRune] = true;
+			if (mORecord != null)
+				UWPlayerRecord.SetRune(mORecord, liRune);
+			else
+				mbRunes[liRune] = true;
 
 			return true;
 		}
 
-		/// <summary>Is this rune in the bag?</summary>
+		/// <summary>Is this rune in the bag? The live record's when there is one (UseRecord).</summary>
 		public bool HasRune(Rune peRune)
 		{
 			int liIndex = (int)peRune;
+
+			if (mORecord != null)
+				return UWPlayerRecord.HasRune(mORecord, liIndex);
 
 			return liIndex >= 0 && liIndex < RuneCount && mbRunes[liIndex];
 		}
@@ -638,7 +688,7 @@ namespace UWDataImport.UWData
 				lOPlayer.miSkills[liAt] = UWPlayerRecordUw2.Skill(pOFile, UWPlayerRecordUw2.NamedSkillsFrom + liAt);
 
 			for (int liAt = 0; liAt < RuneCount; liAt++)
-				lOPlayer.mbRunes[liAt] = UWPlayerRecordUw2.HasRune(pOFile, liAt);
+				lOPlayer.mbRunes[liAt] = UWPlayerRecord.HasRune(pOFile, liAt);
 
 			for (int liAt = 0; liAt < lOPlayer.miSelectedRunes.Length; liAt++)
 				lOPlayer.miSelectedRunes[liAt] = UWPlayerRecordUw2.ShelfRune(pOFile, liAt) != UWPlayerRecordUw2.NoRune ? UWPlayerRecordUw2.ShelfRune(pOFile, liAt) : -1;
@@ -667,7 +717,7 @@ namespace UWDataImport.UWData
 			lOPlayer.Level = UWPlayerRecordUw2.CharacterLevel(pOFile);
 			lOPlayer.CurrentWeight = UWPlayerRecordUw2.Weight(pOFile);
 			lOPlayer.CarriedWeight = UWPlayerRecordUw2.Weight(pOFile);
-			lOPlayer.MaxWeight = UWPlayerRecordUw2.MaxWeight(pOFile);
+			lOPlayer.MaxWeight = UWPlayerRecord.MaxWeight(pOFile);
 			lOPlayer.Experience = UWPlayerRecordUw2.Experience(pOFile);
 			lOPlayer.AvailableSkillPoints = UWPlayerRecordUw2.SkillPoints(pOFile);
 			lOPlayer.TotalSkillPoints = pOFile.Record[UWPlayerRecordUw2.SkillPointsEarnedOffset];
@@ -999,11 +1049,24 @@ namespace UWDataImport.UWData
 			byte[] lyRaw = File.ReadAllBytes(lsFile);
 			byte[] lyPlain = IsPlainTemplate(lyRaw) ? lyRaw : Decrypt(lyRaw);
 
-			if (lyPlain == null || lyPlain.Length < PlayerObjectOffset + PlayerObjectSize || lyPlain[PlayerObjectOffset] == 0)
+			return lyPlain != null ? fLevelPlayerSlot(lyPlain, PlayerObjectOffset) : null;
+		}
+
+		/// <summary>The same from the first game's record (phase E step E11a-5): its workspace's player object, which the save
+		/// just wrote - LEV.ARK's object 1 from memory, as the original keeps the two alike.</summary>
+		public static byte[] GetLevelPlayerSlot(UWPlayerFile pORecord)
+		{
+			return pORecord != null && pORecord.Game == UWGame.Uw1 ? fLevelPlayerSlot(pORecord.Workspace, 0) : null;
+		}
+
+		/// <summary>The player object at piAt as object 1 of a level: number 3F, no link; null when there is none.</summary>
+		private static byte[] fLevelPlayerSlot(byte[] pyFrom, int piAt)
+		{
+			if (pyFrom.Length < piAt + PlayerObjectSize || pyFrom[piAt] == 0)
 				return null;
 
 			byte[] lySlot = new byte[PlayerObjectSize];
-			System.Array.Copy(lyPlain, PlayerObjectOffset, lySlot, 0, PlayerObjectSize);
+			System.Array.Copy(pyFrom, piAt, lySlot, 0, PlayerObjectSize);
 
 			lySlot[0] &= 0x3F;
 			lySlot[6] &= 0x3F;
@@ -1070,27 +1133,46 @@ namespace UWDataImport.UWData
 			if (!File.Exists(lsFile))
 				return "No PLAYER.DAT in " + psSaveFolder;
 
-			byte[] lyRaw = File.ReadAllBytes(lsFile);
+			string lsError = BuildSavedFile(File.ReadAllBytes(lsFile), piLevel, piPositionX, piPositionY, piZPosition, piHeading,
+				pOState, pOWorldObjects, pOLoadedRecords, out byte[] lyFile);
 
-			if (IsPlainTemplate(lyRaw))
+			if (lsError != null)
+				return lsError;
+
+			WriteSavedFile(lsFile, lyFile);
+
+			return null;
+		}
+
+		/// <summary>The file into its place, a .bak of the one there before the first write.</summary>
+		public static void WriteSavedFile(string psFile, byte[] pyFile)
+		{
+			string lsBackup = psFile + ".bak";
+
+			if (File.Exists(psFile) && !File.Exists(lsBackup))
+				File.Copy(psFile, lsBackup);
+
+			File.WriteAllBytes(psFile, pyFile);
+		}
+
+		/// <summary>
+		/// WritePosition's work on a file's bytes (pyRaw, the base) without the disk (phase E step E11a-5): the place, the
+		/// gathered state, the inventory and the player object; the enciphered file in pyFile. Returns an error or null.
+		/// </summary>
+		public static string BuildSavedFile(byte[] pyRaw, int piLevel, int piPositionX, int piPositionY, int piZPosition, int piHeading,
+			SavedState pOState, List<UWObject> pOWorldObjects, List<UWObject> pOLoadedRecords, out byte[] pyFile)
+		{
+			pyFile = null;
+
+			if (IsPlainTemplate(pyRaw))
 				return "This is the unencrypted template, not a save game.";
 
-			byte[] lyPlain = Decrypt(lyRaw);
+			byte[] lyPlain = Decrypt(pyRaw);
 
 			if (lyPlain == null || lyPlain.Length <= 0x5C)
 				return "PLAYER.DAT is too short.";
 
-			string lsBackup = lsFile + ".bak";
-
-			if (!File.Exists(lsBackup))
-				File.Copy(lsFile, lsBackup);
-
-			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionX, piPositionX);
-			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.PositionY, piPositionY);
-			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.ZPosition, piZPosition & 0xFFFF);
-			UWBinary.Write16(lyPlain, UWPlayerRecordLayout.Heading, piHeading & 0xFFFF);
-
-			lyPlain[UWPlayerRecordLayout.Level] = (byte)piLevel;
+			fWritePlace(lyPlain, piLevel, piPositionX, piPositionY, piZPosition, piHeading);
 
 			fWriteState(lyPlain, pOState);
 			fWriteCharacter(lyPlain, pOState);
@@ -1099,7 +1181,7 @@ namespace UWDataImport.UWData
 			// a new block is due.
 			if (pOState != null && pOState.Equipment != null && pOState.Backpack != null)
 			{
-				string lsError = fWriteInventory(ref lyPlain, pOState, pOWorldObjects, pOLoadedRecords);
+				string lsError = fWriteInventory(ref lyPlain, pOState.Equipment, pOState.Backpack, pOWorldObjects, pOLoadedRecords);
 
 				if (lsError != null)
 					return lsError;
@@ -1109,9 +1191,54 @@ namespace UWDataImport.UWData
 			fWritePlayerObject(lyPlain, piPositionX, piPositionY, piZPosition, piHeading,
 				pOState != null ? pOState.CurrentVitality : lyPlain[PlayerObjectOffset + 8]);
 
-			File.WriteAllBytes(lsFile, Encrypt(lyPlain, KeyFor(lyPlain)));
+			pyFile = Encrypt(lyPlain, KeyFor(lyPlain));
 
 			return null;
+		}
+
+		/// <summary>
+		/// THE FIRST GAME'S SAVE FROM ITS RECORD (phase E step E11a-5, 2026-12-05): the session's live record (pORecord, which
+		/// holds the quests, variables, story flags, runes, vitals and what the save's moment wrote into it -
+		/// UWSavedStateUw1.WriteMoment) with the place, the inventory and the player object written in, as the original
+		/// writes its player record from memory. No base file from the disk, no gathered state. The enciphered file in pyFile.
+		/// </summary>
+		public static string BuildSavedFile(UWPlayerFile pORecord, int piLevel, int piPositionX, int piPositionY, int piZPosition, int piHeading,
+			int piHitPoints, UWObject[] pOEquipment, UWObject[] pOBackpack, List<UWObject> pOWorldObjects, List<UWObject> pOLoadedRecords,
+			out byte[] pyFile)
+		{
+			pyFile = null;
+
+			if (pORecord == null || pORecord.Game != UWGame.Uw1)
+				return "No record of the first game to save.";
+
+			byte[] lyPlain = Decrypt(pORecord.ToBytes());
+
+			fWritePlace(lyPlain, piLevel, piPositionX, piPositionY, piZPosition, piHeading);
+
+			if (pOEquipment != null && pOBackpack != null)
+			{
+				string lsError = fWriteInventory(ref lyPlain, pOEquipment, pOBackpack, pOWorldObjects, pOLoadedRecords);
+
+				if (lsError != null)
+					return lsError;
+			}
+
+			fWritePlayerObject(lyPlain, piPositionX, piPositionY, piZPosition, piHeading, piHitPoints);
+
+			pyFile = Encrypt(lyPlain, KeyFor(lyPlain));
+
+			return null;
+		}
+
+		/// <summary>The place, the facing and the level (1-based).</summary>
+		private static void fWritePlace(byte[] pyPlain, int piLevel, int piPositionX, int piPositionY, int piZPosition, int piHeading)
+		{
+			UWBinary.Write16(pyPlain, UWPlayerRecordLayout.PositionX, piPositionX);
+			UWBinary.Write16(pyPlain, UWPlayerRecordLayout.PositionY, piPositionY);
+			UWBinary.Write16(pyPlain, UWPlayerRecordLayout.ZPosition, piZPosition & 0xFFFF);
+			UWBinary.Write16(pyPlain, UWPlayerRecordLayout.Heading, piHeading & 0xFFFF);
+
+			pyPlain[UWPlayerRecordLayout.Level] = (byte)piLevel;
 		}
 
 		/// <summary>
@@ -1131,19 +1258,28 @@ namespace UWDataImport.UWData
 		/// All of this was only read until 2026-09-10. Skills raised at the shrine,
 		/// a new level or collected runes would have been lost on saving.
 		/// </summary>
+		/// <summary>The three attributes, attack and defence, the named skills (phase E step E11a-5: the save's moment writes
+		/// them into the record through here, the gathered save did too).</summary>
+		public static void WriteAttributesAndSkills(byte[] pyPlain, int piStrength, int piDexterity, int piIntelligence, int piAttack, int piDefense,
+			IReadOnlyList<int> pOSkills)
+		{
+			pyPlain[StrengthOffset] = (byte)(piStrength & 0xFF);
+			pyPlain[StrengthOffset + 1] = (byte)(piDexterity & 0xFF);
+			pyPlain[StrengthOffset + 2] = (byte)(piIntelligence & 0xFF);
+			pyPlain[StrengthOffset + 3] = (byte)(piAttack & 0xFF);
+			pyPlain[StrengthOffset + 4] = (byte)(piDefense & 0xFF);
+
+			for (int liAt = 0; pOSkills != null && liAt < pOSkills.Count && liAt < SkillCount; liAt++)
+				pyPlain[SkillsOffset + liAt] = (byte)(pOSkills[liAt] & 0xFF);
+		}
+
 		private static void fWriteCharacter(byte[] pyPlain, SavedState pOState)
 		{
 			if (pOState == null || !pOState.HasCharacter || pyPlain.Length <= 0x53)
 				return;
 
-			pyPlain[StrengthOffset] = (byte)(pOState.Strength & 0xFF);
-			pyPlain[StrengthOffset + 1] = (byte)(pOState.Dexterity & 0xFF);
-			pyPlain[StrengthOffset + 2] = (byte)(pOState.Intelligence & 0xFF);
-			pyPlain[StrengthOffset + 3] = (byte)(pOState.Attack & 0xFF);
-			pyPlain[StrengthOffset + 4] = (byte)(pOState.Defense & 0xFF);
-
-			for (int liAt = 0; pOState.Skills != null && liAt < pOState.Skills.Count && liAt < SkillCount; liAt++)
-				pyPlain[SkillsOffset + liAt] = (byte)(pOState.Skills[liAt] & 0xFF);
+			WriteAttributesAndSkills(pyPlain, pOState.Strength, pOState.Dexterity, pOState.Intelligence, pOState.Attack, pOState.Defense,
+				pOState.Skills);
 
 			pyPlain[LevelOffset] = (byte)(pOState.Level & 0xFF);
 			UWBinary.Write32(pyPlain, 0x4E, pOState.Experience);
@@ -1185,13 +1321,13 @@ namespace UWDataImport.UWData
 		/// spell object. It is resolved in order via already opened contents,
 		/// the list of the loaded save game and finally the level's object list.
 		/// </summary>
-		private static string fWriteInventory(ref byte[] pyPlain, SavedState pOState,
+		private static string fWriteInventory(ref byte[] pyPlain, UWObject[] pOEquipment, UWObject[] pOBackpack,
 			List<UWObject> pOWorldObjects, List<UWObject> pOLoadedRecords)
 		{
 			// The writer is shared with the second game's workspace since UW2 plan phase 3 step 3
 			// (UWInventoryWorkspace.WriteRecords), the same code over this file's offsets.
 			return UWInventoryWorkspace.WriteRecords(ref pyPlain, InventoryCountOffset, SlotTableOffset, InventoryRecordOffset,
-				pOState.Equipment, pOState.Backpack, pOWorldObjects, pOLoadedRecords);
+				pOEquipment, pOBackpack, pOWorldObjects, pOLoadedRecords);
 		}
 
 		/// <summary>
@@ -1342,6 +1478,77 @@ namespace UWDataImport.UWData
 			public UWObject[] Backpack;
 		}
 
+		// THE SAVE'S MOMENT'S PIECES (phase E step E11a-5, 2026-12-05): what the components hold - the lore per level, the
+		// carried load, the kin alarm, the sound switches, the shelf - written into the first game's record when it saves
+		// (UWSavedStateUw1.WriteMoment), and by fWriteState for the gathered save, one encoding.
+
+		/// <summary>The Lore skill noted per level (LoreByLevelOffset); null leaves it.</summary>
+		public static void WriteLore(byte[] pyPlain, byte[] pyLore)
+		{
+			for (int liAt = 0; pyLore != null && liAt < LoreByLevelCount && liAt < pyLore.Length; liAt++)
+				pyPlain[LoreByLevelOffset + liAt] = pyLore[liAt];
+		}
+
+		/// <summary>The carried load in tenth-stones, the original's running total; below zero leaves it.</summary>
+		public static void WriteCarriedWeight(byte[] pyPlain, int piWeight)
+		{
+			if (piWeight >= 0)
+				UWBinary.Write16(pyPlain, CarriedWeightOffset, piWeight);
+		}
+
+		/// <summary>The kin alarm (0xBA-0xC1, UWCritterAlarm.SaveInto's numbers); an index below zero leaves it, a tile
+		/// below zero leaves the time and the tile.</summary>
+		public static void WriteAlarm(byte[] pyPlain, int piIndex, int piKind, uint piTime, int piTileX, int piTileY)
+		{
+			if (piIndex < 0)
+				return;
+
+			pyPlain[AlarmIndexOffset] = (byte)(piIndex & 0xFF);
+			pyPlain[AlarmKindOffset] = (byte)(piKind & 0xFF);
+
+			if (piTileX >= 0 && piTileY >= 0)
+			{
+				UWBinary.Write32(pyPlain, AlarmTimeOffset, unchecked((int)piTime));
+				pyPlain[AlarmTileXOffset] = (byte)(piTileX & 0xFF);
+				pyPlain[AlarmTileYOffset] = (byte)(piTileY & 0xFF);
+			}
+		}
+
+		/// <summary>Sound and music on (1) or off (0) - below zero leaves a switch (SettingsOffset).</summary>
+		public static void WriteSoundSettings(byte[] pyPlain, int piSound, int piMusic)
+		{
+			if (piSound >= 0)
+				pyPlain[SettingsOffset] = (byte)((pyPlain[SettingsOffset] & ~(SoundSettingMask << SoundEnabledShift))
+					| ((piSound != 0 ? 1 : 0) << SoundEnabledShift));
+
+			if (piMusic >= 0)
+				pyPlain[SettingsOffset] = (byte)((pyPlain[SettingsOffset] & ~(SoundSettingMask << MusicEnabledShift))
+					| ((piMusic != 0 ? 1 : 0) << MusicEnabledShift));
+		}
+
+		/// <summary>The runes on the shelf and their count.</summary>
+		public static void WriteShelf(byte[] pyPlain, IReadOnlyList<int> pOShelf)
+		{
+			// The three runes on the shelf. An empty slot holds 24, not zero - zero
+			// would be the rune An.
+			for (int liAt = 0; liAt < miSelectedRuneSlots; liAt++)
+			{
+				pyPlain[SelectedRunesOffset + liAt] =
+					pOShelf != null && liAt < pOShelf.Count
+						? (byte)(pOShelf[liAt] & 0xFF)
+						: (byte)SelectedRuneNone;
+			}
+
+			// THE RUNE COUNT, 0x60 bits 2-3 (nrunes, UnderworldExhumed player.h): the original puts
+			// the next rune at shelf[nrunes] (mous_in_rune, RUNES.C) and draws all three slots
+			// whatever the count. Ours never wrote it, so a save of ours with two runes on the shelf
+			// carried 0, and in the original the next rune overwrote the first slot (2026-10-13).
+			int liRuneCount = pOShelf != null ? System.Math.Min(pOShelf.Count, miSelectedRuneSlots) : 0;
+
+			pyPlain[RuneCountOffset] = (byte)((pyPlain[RuneCountOffset] & ~(RuneCountMask << RuneCountShift))
+				| ((liRuneCount & RuneCountMask) << RuneCountShift));
+		}
+
 		/// <summary>
 		/// Writes hunger, fatigue, vitality, mana, clock, moonstone and silver tree level,
 		/// quest flags, game variables, selected runes, poison, intoxication, hallucination,
@@ -1372,11 +1579,8 @@ namespace UWDataImport.UWData
 			if (pOState.Counter3C >= 0)
 				pyPlain[Counter3COffset] = (byte)(pOState.Counter3C & 0xFF);
 
-			for (int liAt = 0; pOState.LoreByLevel != null && liAt < LoreByLevelCount && liAt < pOState.LoreByLevel.Length; liAt++)
-				pyPlain[LoreByLevelOffset + liAt] = pOState.LoreByLevel[liAt];
-
-			if (pOState.CarriedWeight >= 0)
-				UWBinary.Write16(pyPlain, CarriedWeightOffset, pOState.CarriedWeight);
+			WriteLore(pyPlain, pOState.LoreByLevel);
+			WriteCarriedWeight(pyPlain, pOState.CarriedWeight);
 
 			pyPlain[CurrentVitalityOffset] = (byte)(pOState.CurrentVitality & 0xFF);
 			pyPlain[MaxVitalityOffset] = (byte)(pOState.MaxVitality & 0xFF);
@@ -1388,26 +1592,8 @@ namespace UWDataImport.UWData
 			if (pOState.SwimCounter >= 0)
 				pyPlain[SwimCounterOffset] = (byte)(pOState.SwimCounter & 0xFF);
 
-			if (pOState.AlarmIndex >= 0)
-			{
-				pyPlain[AlarmIndexOffset] = (byte)(pOState.AlarmIndex & 0xFF);
-				pyPlain[AlarmKindOffset] = (byte)(pOState.AlarmKind & 0xFF);
-
-				if (pOState.AlarmTileX >= 0 && pOState.AlarmTileY >= 0)
-				{
-					UWBinary.Write32(pyPlain, AlarmTimeOffset, unchecked((int)pOState.AlarmTime));
-					pyPlain[AlarmTileXOffset] = (byte)(pOState.AlarmTileX & 0xFF);
-					pyPlain[AlarmTileYOffset] = (byte)(pOState.AlarmTileY & 0xFF);
-				}
-			}
-
-			if (pOState.SoundEnabled >= 0)
-				pyPlain[SettingsOffset] = (byte)((pyPlain[SettingsOffset] & ~(SoundSettingMask << SoundEnabledShift))
-					| ((pOState.SoundEnabled != 0 ? 1 : 0) << SoundEnabledShift));
-
-			if (pOState.MusicEnabled >= 0)
-				pyPlain[SettingsOffset] = (byte)((pyPlain[SettingsOffset] & ~(SoundSettingMask << MusicEnabledShift))
-					| ((pOState.MusicEnabled != 0 ? 1 : 0) << MusicEnabledShift));
+			WriteAlarm(pyPlain, pOState.AlarmIndex, pOState.AlarmKind, pOState.AlarmTime, pOState.AlarmTileX, pOState.AlarmTileY);
+			WriteSoundSettings(pyPlain, pOState.SoundEnabled, pOState.MusicEnabled);
 
 			// Lower nibble of 0x5E; the upper one is the silver tree and stays.
 			if (pOState.MoonstoneLevel >= 0)
@@ -1416,38 +1602,22 @@ namespace UWDataImport.UWData
 			fWriteQuestFlags(pyPlain, pOState.QuestFlags);
 			fWriteGameVariables(pyPlain, pOState.GameVariables);
 
-			// The three runes on the shelf. An empty slot holds 24, not zero - zero
-			// would be the rune An.
-			for (int liAt = 0; liAt < miSelectedRuneSlots; liAt++)
-			{
-				pyPlain[SelectedRunesOffset + liAt] =
-					pOState.SelectedRunes != null && liAt < pOState.SelectedRunes.Count
-						? (byte)(pOState.SelectedRunes[liAt] & 0xFF)
-						: (byte)SelectedRuneNone;
-			}
-
-			// THE RUNE COUNT, 0x60 bits 2-3 (nrunes, UnderworldExhumed player.h): the original puts
-			// the next rune at shelf[nrunes] (mous_in_rune, RUNES.C) and draws all three slots
-			// whatever the count. Ours never wrote it, so a save of ours with two runes on the shelf
-			// carried 0, and in the original the next rune overwrote the first slot (2026-10-13).
-			int liRuneCount = pOState.SelectedRunes != null ? System.Math.Min(pOState.SelectedRunes.Count, miSelectedRuneSlots) : 0;
-
-			pyPlain[RuneCountOffset] = (byte)((pyPlain[RuneCountOffset] & ~(RuneCountMask << RuneCountShift))
-				| ((liRuneCount & RuneCountMask) << RuneCountShift));
+			WriteShelf(pyPlain, pOState.SelectedRunes);
 
 			// THE POISON SITS IN THE SAME BYTE as the spell count: bit 0 unknown, bit 1 the drawn
 			// weapon (play_drawn, UnderworldExhumed player.h and CONVVARS.C; "dream stage" here
 			// until 2026-10-12 was wrong), bits 2-5 poison, from bit 6 the count (the reference: playerdatstatus.play_poison with
 			// its mask 0xC3 on byte 0x60, i.e. our 0x5F). So first mask in the poison
 			// and then the count - each touches only its own bits.
-			pyPlain[PoisonOffset] = (byte)((pyPlain[PoisonOffset] & 0xC3)
-				| ((pOState.Poison & 0xF) << 2));
+			UWPlayerRecordUw1.WritePoison(pyPlain, pOState.Poison);
 
 			// The intoxication spans a byte boundary - bits 4 to 9 of a word in which
 			// the mushroom effect sits below and a plot marker above. So it is also
 			// masked in, not written over.
-			UWBinary.Write16(pyPlain, IntoxicationOffset,
-				(UWBinary.Read16OrZero(pyPlain, IntoxicationOffset) & 0xFC0F) | ((pOState.Intoxication & 0x3F) << 4));
+			// The mushroom effect sits directly below, bits 2 and 3 of the same byte (UWPlayerRecordUw1.WriteDrink writes
+			// both; until E11a-4 the mushrooms were written further down, after the incense and story bits of 0x61-0x62,
+			// which touch other bits).
+			UWPlayerRecordUw1.WriteDrink(pyPlain, pOState.Intoxication, pOState.Hallucination);
 
 			// The endgame bits are in the byte above, bits 2 and 3 - the intoxication
 			// only occupies bits 0 and 1 there.
@@ -1475,10 +1645,6 @@ namespace UWDataImport.UWData
 			if (pOState.OrbManaBackup.HasValue)
 				pyPlain[0xB0] = (byte)(pOState.OrbManaBackup.Value & 0xFF);
 
-			// The mushroom effect sits directly below, bits 2 and 3 of the same byte.
-			pyPlain[IntoxicationOffset] = (byte)((pyPlain[IntoxicationOffset] & 0xF3)
-				| ((pOState.Hallucination & 0x3) << 2));
-
 			int liCount = 0;
 
 			for (int liAt = 0; liAt < MaxActiveSpells; liAt++)
@@ -1487,7 +1653,7 @@ namespace UWDataImport.UWData
 
 				if (!lbHasSpell)
 				{
-					UWBinary.Write16(pyPlain, ActiveSpellOffset + (liAt * 2), 0);
+					UWPlayerRecordUw1.ClearActiveSpell(pyPlain, liAt);
 
 					continue;
 				}
@@ -1495,17 +1661,12 @@ namespace UWDataImport.UWData
 				ActiveSpell lOSpell = pOState.ActiveSpells[liAt];
 
 				// Swapped nibbles - see fParseActiveSpells.
-				int liId = ((lOSpell.MinorClass & 0xF) << 4) | (lOSpell.MajorClass & 0xF);
-
-				UWBinary.Write16(pyPlain, ActiveSpellOffset + (liAt * 2),
-					liId | ((lOSpell.Stability & 0xFF) << 8));
+				UWPlayerRecordUw1.WriteActiveSpell(pyPlain, liAt, lOSpell.MajorClass, lOSpell.MinorClass, lOSpell.Stability);
 
 				liCount++;
 			}
 
-			int liFlags = UWBinary.Read16OrZero(pyPlain, ActiveSpellCountOffset);
-
-			UWBinary.Write16(pyPlain, ActiveSpellCountOffset, (liFlags & 0xFC3F) | ((liCount & 0xF) << 6));
+			UWPlayerRecordUw1.WriteActiveSpellCount(pyPlain, liCount);
 		}
 
 		/// <summary>Byte holding the poison - see fWriteState. The same as the lower

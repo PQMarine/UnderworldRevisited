@@ -7,76 +7,29 @@ using UWDataImport.UWData;
 /// and leaves the world. Put on the rock's sprite by UWObjectSpawner; its collider is a trigger,
 /// as the rock is not solid.
 ///
-/// THE TOUCH IS THE ORIGINAL'S COLLISION TEST, done here and not by Unity's contact: the two
-/// boxes overlap per axis - horizontally within the rock's radius plus the player's (COMOBJ.DAT,
-/// 1 + 2 eighths, UWTileQueries.TriggerReach), vertically between the feet and the top of the
-/// body against the rock's height. The original tests it during a motion step, so only while the
-/// player moves: standing on a rock and then picking up another by hand gathers the first on the
-/// next step, not at once.
+/// THE RULE IS THE SESSION'S STEP (UWGameSession.StepRockGather, phase E step E4-7, 2026-12-07; each rock ran the
+/// test itself until then): once a frame it walks the rocks on the player's tile and its neighbours - the original's
+/// collision test (UWGlowingRockRules.Touches) with the motion core's feet, during a motion step, so only while the
+/// player moves: standing on a rock and then picking up another by hand gathers the first on the next step, not at
+/// once; a rock put down at a still player's feet counts as walked over. A rock's Update only lets the first one in the
+/// frame run the step - there is no step without a rock in the world.
 /// </summary>
-public class UWTouchGather : MonoBehaviour
+public class UWTouchGather : MonoBehaviour, IUWTickLoop
 {
-    /// <summary>Below this the feet count as standing still (world units).</summary>
-    private const float MoveThreshold = 0.01f;
-
-    private UWEntityInfo mOEntity;
-
-    private Vector3 mOLastFeet;
-
-    private bool mbHasLastFeet;
-
-    private void Update()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        UWCharacter lOCharacter = UWScene.Character;
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWInventory lOInventory = UWScene.Inventory;
-
-        if (lOCharacter == null || lOLoader == null || lOInventory == null)
-            return;
-
-        if (mOEntity == null)
-            mOEntity = GetComponent<UWEntityInfo>();
-
-        UWObject lOData = mOEntity != null ? mOEntity.ObjectData : null;
-        UWPlayerMovement lOBody = lOCharacter.GetComponentInParent<UWPlayerMovement>();
-
-        if (lOData == null || lOBody == null)
-            return;
-
-        Vector3 lOFeet = lOBody.BodyBottom;
-        bool lbMoved = !mbHasLastFeet || (lOFeet - mOLastFeet).sqrMagnitude > MoveThreshold * MoveThreshold;
-
-        mOLastFeet = lOFeet;
-        mbHasLastFeet = true;
-
-        if (!lbMoved || !fTouches(lOLoader, lOCharacter, lOData, lOFeet))
-            return;
-
-        if (!UWGlowingRockRules.TryGather(lOData, lOInventory.Model, lOLoader.CurrentLevel))
-            return;
-
-        lOLoader.RemoveObjectFromWorld(lOData);
-        lOInventory.Model.NotifyChanged();
+        UWTickStages.Join(this, UWTickStage.RockGather);
     }
 
-    private bool fTouches(UWLevelLoader pOLoader, UWCharacter pOCharacter, UWObject pOData, Vector3 pOFeet)
+    /// <summary>The rocks' stage of the game tick (phase E step E4-11): the session's gather (E4-7b). The first game's rule
+    /// (UWGlowingRockRules): an object of the same number in the second game gathers nothing.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
-        float lfReach = pOLoader.GetTriggerReach(pOData.ID);
+        return !UWGameRun.IsSecondGameWorld;
+    }
 
-        if (Mathf.Abs(pOFeet.x - transform.position.x) > lfReach
-            || Mathf.Abs(pOFeet.z - transform.position.z) > lfReach)
-            return false;
-
-        int liHeight = 0;
-        UWCommonObjectProperties lOCommon = pOLoader.UWDataImporter != null
-            ? pOLoader.UWDataImporter.CommonObjectProperties : null;
-
-        if (lOCommon != null && lOCommon.TryGet(pOData.ID, out UWCommonObjectProperties.Entry lOEntry))
-            liHeight = lOEntry.Height;
-
-        int liBottom = UWUnits.WorldToZPos(transform.position.y);
-        int liFeet = pOCharacter.GetFeetZPos();
-
-        return liFeet <= liBottom + liHeight && liFeet + pOCharacter.GetBodyHeightZ() >= liBottom;
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
     }
 }

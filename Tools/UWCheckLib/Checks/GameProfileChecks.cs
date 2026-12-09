@@ -153,6 +153,46 @@ namespace UnderworldRevisited.Tools
                     && UWGogInstall.IsSupportedExe(lsExe, UWGameProfiles.Uw2) && !UWGogInstall.IsSupportedExe(lsExe, UWGameProfiles.Uw1), true);
 
                 fCheckSecondGameScreens(lsData);
+
+                // A NEW EXTRACTION KEEPS A SAVE (2026-12-06): up to 0.31.1 the second game without an installation of its
+                // own saved into this folder, and the next extraction deleted it with the folder. A slot written in,
+                // the marker changed as another image would, extracted again.
+                string lsMarker = Path.Combine(lsGameFolder, UWGogInstall.MarkerFileName);
+                string lsMarkerText = File.ReadAllText(lsMarker);
+
+                fWriteSlot(lsGameFolder, "SAVE3", new System.DateTime(2026, 12, 6));
+                File.WriteAllText(lsMarker, lsMarkerText + "|another image");
+
+                // THE SHARE DONE (2026-12-06, the busy line): reported from 0 of the whole to the whole, never backwards.
+                long llFirst = -1L, llLast = -1L, llTotal = -1L;
+                int liReports = 0;
+                bool lbForward = true;
+
+                string lsAgain = UWGogInstall.EnsureExtracted(psImage, lsCacheRoot, UWGameProfiles.Uw2, out lsError, (plDone, plTotal) =>
+                {
+                    if (liReports++ == 0)
+                        llFirst = plDone;
+
+                    lbForward &= plDone >= llLast && (llTotal < 0L || plTotal == llTotal);
+                    llLast = plDone;
+                    llTotal = plTotal;
+                });
+                bool lbKept = File.Exists(Path.Combine(lsGameFolder, "SAVE3", UWGogInstall.SlotMarkerFile));
+
+                Check.Str("install: a new extraction keeps a save left in the cache folder, and writes the marker again",
+                    (lsAgain == null ? "failed: " + lsError : "extracted") + " " + (lbKept ? "kept" : "lost") + " "
+                    + (File.ReadAllText(lsMarker) == lsMarkerText ? "marker" : "other marker"), "extracted kept marker");
+                Check.Str("install: ... its share reported from nothing to the whole, forward only, the whole above 1 MB",
+                    llFirst + " " + (llLast == llTotal) + " " + lbForward + " " + (llTotal > 1000000L) + " " + (liReports > 10), "0 True True True True");
+
+                // A cache in place reports nothing.
+                int liAgain = 0;
+
+                UWGogInstall.EnsureExtracted(psImage, lsCacheRoot, UWGameProfiles.Uw2, out lsError, (plDone, plTotal) => liAgain++);
+                Check.Int("install: ... and an extraction already in place reports no share", liAgain, 0);
+
+                if (Directory.Exists(Path.Combine(lsGameFolder, "SAVE3")))
+                    Directory.Delete(Path.Combine(lsGameFolder, "SAVE3"), true);
             }
 
             // Where this machine's saves are found (machine-specific, so reported, not pinned).
@@ -160,6 +200,7 @@ namespace UnderworldRevisited.Tools
                 Check.Pass("install: the " + lOGame.Game + " saves for this image", UWGogInstall.GetSavegameFolder(psImage, lOGame) ?? "none");
 
             fCheckSaveFolderRule();
+            fCheckSavesOutOfCache();
             fCheckSteamInstall();
             fCheckGameDocuments();
             fCheckValuableRoll();
@@ -658,6 +699,51 @@ namespace UnderworldRevisited.Tools
             File.WriteAllBytes(Path.Combine(lsSlot, UWGogInstall.SlotMarkerFile), new byte[1]);
             File.WriteAllBytes(Path.Combine(lsSlot, "PLAYER.DAT"), new byte[1]);
             File.SetLastWriteTimeUtc(Path.Combine(lsSlot, "PLAYER.DAT"), pdWhen);
+        }
+
+        /// <summary>
+        /// THE SAVES OUT OF THE CACHE (2026-12-06): UWSavegameStore.MoveSaveFolders moves only save folders and overwrites
+        /// nothing - a slot already in the target keeps its place, the moved one goes beside it.
+        /// </summary>
+        private static void fCheckSavesOutOfCache()
+        {
+            string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckCacheSaves_" + System.Guid.NewGuid().ToString("N"));
+            string lsCache = Path.Combine(lsRoot, "GameData", "UW2");
+            string lsOwn = Path.Combine(lsRoot, "UNDEROM2");
+
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(lsCache, "DATA"));
+                fWriteSlot(lsCache, "SAVE1", new System.DateTime(2026, 12, 1));
+                fWriteSlot(lsCache, "SAVE2", new System.DateTime(2026, 12, 2));
+                fWriteSlot(lsOwn, "SAVE2", new System.DateTime(2026, 12, 3));
+                fWriteSlot(lsOwn, "SAVE2-moved", new System.DateTime(2026, 12, 4));
+
+                List<string> lOMoved = UWSavegameStore.MoveSaveFolders(lsCache, lsOwn);
+
+                lOMoved.Sort(System.StringComparer.Ordinal);
+                Check.Str("saves out of the cache: SAVE1 moved, SAVE2 beside the one there, DATA stays; names",
+                    string.Join(", ", lOMoved) + " | " + Directory.Exists(Path.Combine(lsCache, "DATA")) + " "
+                    + Directory.GetDirectories(lsCache).Length + " | "
+                    + File.GetLastWriteTimeUtc(Path.Combine(lsOwn, "SAVE2", "PLAYER.DAT")).Day + " "
+                    + File.GetLastWriteTimeUtc(Path.Combine(lsOwn, "SAVE2-moved2", "PLAYER.DAT")).Day + " | "
+                    + UWSavegameStore.IsSaveFolderName("save4") + " " + UWSavegameStore.IsSaveFolderName("SOUND"),
+                    "SAVE1, SAVE2 -> SAVE2-moved2 | True 1 | 3 2 | True False");
+
+                Check.Str("saves out of the cache: nothing to move from a folder without saves or none at all",
+                    UWSavegameStore.MoveSaveFolders(lsCache, lsOwn).Count + " " + UWSavegameStore.MoveSaveFolders(Path.Combine(lsRoot, "none"), lsOwn).Count,
+                    "0 0");
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(lsRoot, true);
+                }
+                catch (System.Exception)
+                {
+                }
+            }
         }
 
         private static void fCheckSaveFolderRule()

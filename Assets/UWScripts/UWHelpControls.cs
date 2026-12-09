@@ -228,7 +228,8 @@ public static class UWHelpControls
             .Add(fKey("ModernReady", 0, "R"), UWText.T("help.controls.modern.combat.ready"))
             .Add(UWText.F("help.controls.modern.combat.held", lsLeft), UWText.T("help.controls.modern.combat.held_text"))
             .Add(UWText.T("help.controls.modern.combat.strike"), UWText.T("help.controls.modern.combat.strike_text"))
-            .Add(UWText.T("help.controls.modern.combat.bow"), UWText.T("help.controls.modern.combat.bow_text")));
+            .Add(UWText.T("help.controls.modern.combat.bow"), UWText.T("help.controls.modern.combat.bow_text"))
+            .Add(UWText.T("help.controls.key.escape"), UWText.T("help.controls.modern.combat.log")));
 
         lOSections.Add(new Section { Title = UWText.T("help.controls.modern.magic.title") }
             .Add(lsRunes, UWText.T("help.controls.modern.magic.runes"))

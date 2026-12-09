@@ -133,7 +133,7 @@ namespace UWDataImport.UWData
 			ShowsScrollUp = lOOpen != null && pOModel.CanIncreaseContainerScrollOffset;
 			ShowsScrollDown = lOOpen != null && pOModel.CanDecreaseContainerScrollOffset;
 
-			int liMax = piMaxLoad >= 0 ? piMaxLoad : pOData != null && pOData.InitialPlayer != null ? pOData.InitialPlayer.MaxWeight : 0;
+			int liMax = piMaxLoad >= 0 ? piMaxLoad : pOData != null && pOData.Session.PlayerState.Record.CharacterUw1 != null ? pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight : 0;
 
 			RemainingStones = pOModel != null && pOData != null
 				? UWInventoryWeight.RemainingStones(liMax, pOModel.GetCarriedTenthStones(pOData.CommonObjectProperties))

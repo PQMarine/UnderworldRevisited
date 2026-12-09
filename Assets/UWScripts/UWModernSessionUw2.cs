@@ -54,7 +54,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>The character's record of the running session, null without one.</summary>
-    private static UWPlayerFile fFile => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+    private static UWPlayerFile fFile => UWPlayerStore.CurrentFileUw2;
 
     // ------------------------------------------------- IUWModernSession
 
@@ -161,27 +161,19 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public bool IsLoaded => fFile != null;
 
     /// <summary>The record's most (player->weight_max, as the classic page's weight left and the walk's load).</summary>
-    public int MaxLoad => fFile != null ? UWPlayerRecordUw2.MaxWeight(fFile) : 0;
-
-    private UWPlayerFile mOSheetFile;
-
-    private UWPlayerData mOSheetPlayer;
+    public int MaxLoad => fFile != null ? UWPlayerRecord.MaxWeight(fFile) : 0;
 
     /// <summary>The name and the class from the record, read once for a save, and the live numbers of the second
     /// game's vitals - as the help window's Stats tab binds them (UWHelpStatsTab); the original's page with this
     /// game's list (the skill points first, stage U5 step 1).</summary>
     public UWCharacterSheet BindSheet(UWCharacterSheet pOSheet)
     {
-        UWPlayerFile lOFile = fFile;
         DataImport lOData = Data;
 
-        if (lOFile != mOSheetFile)
-        {
-            mOSheetFile = lOFile;
-            mOSheetPlayer = lOFile != null ? UWPlayerData.FromSecondGame(lOFile) : null;
-        }
+        // The record's character, read once for a save: the store's (phase E step E3e).
+        UWPlayerData lOPlayer = fFile != null ? UWGameSession.Current.PlayerState.Record.Character : null;
 
-        return pOSheet.Bind(lOData != null ? lOData.Strings : null, mOSheetPlayer, UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null,
+        return pOSheet.Bind(lOData != null ? lOData.Strings : null, lOPlayer, UWSessionPlayer.CurrentVitals,
             UWGame.Uw2);
     }
 
@@ -355,7 +347,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     {
         UWPlayerFile lOFile = fFile;
 
-        return lOFile != null && piRune >= 0 && piRune < UWPlayerRecordUw2.RuneCount && UWPlayerRecordUw2.HasRune(lOFile, piRune);
+        return lOFile != null && piRune >= 0 && piRune < UWPlayerRecordUw2.RuneCount && UWPlayerRecord.HasRune(lOFile, piRune);
     }
 
     public bool HasRunes(int piSequence)
@@ -373,7 +365,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>The character's level halved, rounded up (player_cast, the same rule in both games).</summary>
-    public int Circle => UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null ? UWSpellCasting.CircleOf(UWVitalsUw2.Current.Vitals.Level) : 0;
+    public int Circle => UWSessionPlayer.CurrentVitals != null ? UWSpellCasting.CircleOf(UWSessionPlayer.CurrentVitals.Level) : 0;
 
     /// <summary>The bag first (the first game's order, UWSpellCasting.CanCast), then UWSpellCasting.CanCast with the
     /// level and the whole mana the cast itself asks (UWSpellHostUw2).</summary>

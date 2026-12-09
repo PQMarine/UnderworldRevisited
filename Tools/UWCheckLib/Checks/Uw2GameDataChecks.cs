@@ -437,7 +437,7 @@ namespace UnderworldRevisited.Tools
                 + UWPlayerRecordUw2.CharacterClass(lOBack) + " " + UWPlayerRecordUw2.Body(lOBack) + " " + UWPlayerRecordUw2.IsFemale(lOBack) + " "
                 + UWPlayerRecordUw2.LeftyBit(lOBack) + " " + UWPlayerRecordUw2.Strength(lOBack) + "/" + UWPlayerRecordUw2.Dexterity(lOBack) + "/"
                 + UWPlayerRecordUw2.Intelligence(lOBack) + " " + UWPlayerRecordUw2.Vitality(lOBack) + " " + UWPlayerRecordUw2.MaxVitality(lOBack) + " "
-                + UWPlayerRecordUw2.Mana(lOBack) + " " + UWPlayerRecordUw2.CharacterLevel(lOBack) + " " + UWPlayerRecordUw2.MaxWeight(lOBack) + " "
+                + UWPlayerRecordUw2.Mana(lOBack) + " " + UWPlayerRecordUw2.CharacterLevel(lOBack) + " " + UWPlayerRecord.MaxWeight(lOBack) + " "
                 + UWPlayerRecordUw2.Skill(lOBack, 0) + "," + UWPlayerRecordUw2.Skill(lOBack, 1) + "," + UWPlayerRecordUw2.Skill(lOBack, 2) + ","
                 + UWPlayerRecordUw2.Skill(lOBack, 3) + " " + UWBinary.Read32(lOBack.Record, UWPlayerRecordUw2.GameClockOffset).ToString("X") + " "
                 + lOBack.Record[UWPlayerRecordUw2.EasyOffset] + " " + (UWBinary.ReadU16(lOBack.Workspace, UWInventoryWorkspace.PlayerLinkOffset) >> 6)

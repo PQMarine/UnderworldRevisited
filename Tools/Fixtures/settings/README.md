@@ -52,6 +52,12 @@ format stay tied to what Unity writes.
   window), added since; every other property at its default. Every older fixture reads it off.
 - `found-install-2026-12-05.json`: the installation the common folders' search found last (issue 49 follow-up), the
   one text added since, with backslashes; every other property at its default. Every older fixture reads it empty.
+- `combat-log-2026-12-08.json`: the combat log switched on, two of its four filters and the modern window's place (Todo
+  11.11, step L2), the switch, the number and the text added since; every other property at its default. Every older
+  fixture reads the log off, all four filters and no place.
+- `combat-log-window-2026-12-08.json`: the combat log window's Background at 40 % and its settings unfolded (hand test
+  353), the number and the switch added since; every other property at its default. Every older fixture reads 100 % and
+  the settings folded.
 
 Record the expected and written files once with `UW_RECORD=1` in the environment after a
 deliberate change to how a value is read or written (a new field changes every `.written`

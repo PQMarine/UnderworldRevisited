@@ -161,6 +161,442 @@ namespace UnderworldRevisited.Tools
                 && !ReferenceEquals(lOFirst.Endgame, lOSecond.Endgame), true);
         }
 
+        /// <summary>
+        /// Cleanup plan 2, phase E step E1a (2026-12-04): the session's clock - the one conversion of the frame's seconds
+        /// into whole ticks, the raw timer, the game clock with its cap and the easy step, the running ticks, the frame
+        /// that began held or in a conversation, and the session's scheduler reading it.
+        /// </summary>
+        private static void fCheckSessionClock()
+        {
+            Check.Group("Session clock (UWSessionClock: one conversion a frame, the raw timer, the game clock, the running ticks)");
+
+            // THE CONVERSION: whole fine ticks (256 to a tick), the fraction carried to the next frame.
+            double ldRest = 0.0;
+
+            Check.Int("conversion: a 60th of a second is 1092 fine ticks, 4 ticks and 68", UWSessionClock.FineTicksOf(1.0 / 60.0, ref ldRest), 1092);
+            Check.Near("conversion: ... and four fifteenths of a fine tick carried", ldRest, 4.0 / 15.0, 1e-7);
+            Check.Int("conversion: no time, no ticks", UWSessionClock.FineTicksOf(0.0, ref ldRest), 0);
+            Check.Int("conversion: nor for a time running backwards", UWSessionClock.FineTicksOf(-1.0, ref ldRest), 0);
+            Check.Int("conversion: nor for no number", UWSessionClock.FineTicksOf(double.NaN, ref ldRest), 0);
+            Check.Near("conversion: the carried fraction stays", ldRest, 4.0 / 15.0, 1e-7);
+            Check.Int("conversion: a broken measure counts an hour at most", UWSessionClock.FineTicksOf(1e12, ref ldRest),
+                UWSessionClock.MaxRawFrameTicks * UWSessionClock.FineTicksPerTick);
+
+            // THE FINE TICKS (step E1d): the frame's game time in 256ths, the whole ticks every 256 of them.
+            foreach (double ldFps in new[] { 30.0, 60.0, 144.0 })
+            {
+                UWSessionClock lOFine = new UWSessionClock();
+                int liLeast = int.MaxValue;
+                int liMost = 0;
+                bool lbWholeFollow = true;
+
+                for (int liFrame = 0; liFrame < (int)(ldFps * 10.0); liFrame++)
+                {
+                    lOFine.BeginFrame(1.0 / ldFps, false, false);
+                    liLeast = Math.Min(liLeast, lOFine.FrameFineTicks);
+                    liMost = Math.Max(liMost, lOFine.FrameFineTicks);
+                    lbWholeFollow &= lOFine.RunTicks == lOFine.RunFineTicks / UWSessionClock.FineTicksPerTick;
+                }
+
+                Check.Bool("fine ticks at " + ldFps + " frames a second: every frame within one of the next (" + liLeast + " to " + liMost
+                    + "), the whole ticks are every 256 of them", liMost - liLeast <= 1 && lbWholeFollow && lOFine.RunFineTicks >= 655359, true);
+            }
+
+            UWSessionClock lOFineFrames = new UWSessionClock();
+
+            lOFineFrames.BeginFrame(1.0, false, false);
+            Check.Int("fine ticks: a whole second gives the frame a quarter", lOFineFrames.FrameFineTicks, 0x40 * 256);
+            lOFineFrames.BeginFrame(0.125, true, false);
+            Check.Int("fine ticks: a frame begun held has none", lOFineFrames.FrameFineTicks, 0);
+            lOFineFrames.BeginFrameTicks(5, true);
+            Check.Int("fine ticks: whole ticks handed in are 256 each", lOFineFrames.FrameFineTicks, 5 * 256);
+            lOFineFrames.AddEasyStep();
+            Check.Bool("fine ticks: an easy step is no frame's time", lOFineFrames.RunFineTicks == (0x40 + 5) * 256L, true);
+
+            // WHAT ENDS BY RULE ON THE CLOCK (step E1d): an animation's length in ticks.
+            Check.Int("animation: a length of 2 lasts three steps of 0x40", UWExplosionRules.LengthToPitTicks(2), 192);
+            Check.Near("animation: ... the same as its seconds", UWExplosionRules.LengthToPitTicks(4) / 256.0,
+                UWExplosionRules.LengthToSeconds(4), 1e-9);
+
+            // SO MANY TIMES A SECOND ON THE CLOCK (step E1e, UWRatePacer): the second game's noise calls and the swimming
+            // view's roll, twenty a second at any frame rate.
+            foreach (int liFps in new[] { 30, 60, 144 })
+            {
+                UWRatePacer lOCalls = new UWRatePacer(20);
+                UWRatePacer lORolls = new UWRatePacer(20);
+                int liCalls = 0;
+                int liRolls = 0;
+                int liMostAFrame = 0;
+
+                for (int liFrame = 0; liFrame < liFps; liFrame++)
+                {
+                    int liFine = (int)(((liFrame + 1L) * 65536 / liFps) - ((long)liFrame * 65536 / liFps));
+                    int liNow = lOCalls.Take(liFine, 4);
+
+                    liCalls += liNow;
+                    liMostAFrame = Math.Max(liMostAFrame, liNow);
+
+                    if (lORolls.Due(liFine))
+                        liRolls++;
+                }
+
+                Check.Str("pacer: a second at " + liFps + " frames a second - calls, rolls (the first at once)", liCalls + " " + liRolls,
+                    liFps >= 20 ? "20 21" : "20 20");
+                Check.Bool("pacer: ... no frame with more than one call above twenty frames a second", liFps < 20 || liMostAFrame == 1, true);
+            }
+
+            UWRatePacer lOLong = new UWRatePacer(20);
+
+            Check.Int("pacer: a quarter of a second holds five calls, four are made", lOLong.Take(16384, 4), 4);
+            Check.Int("pacer: ... and the fifth is dropped", lOLong.Take(0, 4), 0);
+            Check.Int("pacer: a held frame makes none", lOLong.Take(0, 4), 0);
+
+            UWRatePacer lOLongRoll = new UWRatePacer(20);
+
+            Check.Str("pacer: a roll is due at once, after a long frame the next frame's too, then not",
+                lOLongRoll.Due(65536) + " " + lOLongRoll.Due(0) + " " + lOLongRoll.Due(0), "True True False");
+            lOLongRoll.Reset();
+            Check.Bool("pacer: from the start again a roll is due", lOLongRoll.Due(0), true);
+
+            Check.Str("the weapon's steps in ticks: the first game's frame and draw, the second game's step",
+                UWWeaponSwing.FramePitTicks + " " + UWWeaponSwing.DrawPitTicks + " " + UWClassicLayoutUw2.Weapon.StepPitTicks, "32 128 32");
+
+            // THE SAME COUNTS AT ANY FRAME RATE: ten seconds of running frames.
+            long llAt30 = fSessionClockAfter(30.0, 10.0).Now;
+            long llAt60 = fSessionClockAfter(60.0, 10.0).Now;
+            long llAt144 = fSessionClockAfter(144.0, 10.0).Now;
+
+            Check.Bool("frame rate: ten seconds are 2560 ticks at 30, 60 and 144 frames a second (" + llAt30 + ", " + llAt60 + ", "
+                + llAt144 + ")", Math.Abs(llAt30 - 2560) <= 1 && Math.Abs(llAt60 - 2560) <= 1 && Math.Abs(llAt144 - 2560) <= 1, true);
+
+            UWSessionClock lOSlow = fSessionClockAfter(2.0, 10.0);
+
+            Check.Int("frame rate: at two frames a second the game clock gets a quarter of a second a frame", (int)lOSlow.Now,
+                20 * UWSessionClock.MaxFrameTicks);
+            Check.Int("frame rate: ... the raw timer all of it", (int)lOSlow.Raw, 2560);
+
+            // ONE FRAME: the raw ticks, the game time, the three counts.
+            UWSessionClock lOClock = new UWSessionClock();
+
+            lOClock.BeginFrame(0.125, false, false);
+            Check.Str("frame: an eighth of a second running - raw, game time, runs; Raw, Now, RunTicks",
+                lOClock.FrameRawTicks + " " + lOClock.FrameTicks + " " + lOClock.FrameRuns + "; " + lOClock.Raw + " " + lOClock.Now + " "
+                + lOClock.RunTicks, "32 32 True; 32 32 32");
+            lOClock.BeginFrame(1.0, false, false);
+            Check.Str("frame: a whole second - the game clock takes 0x40, the raw timer all",
+                lOClock.FrameRawTicks + " " + lOClock.FrameTicks + "; " + lOClock.Raw + " " + lOClock.Now + " " + lOClock.RunTicks,
+                "256 64; 288 96 96");
+            lOClock.BeginFrame(0.125, true, false);
+            Check.Str("frame: begun held - no game time, the raw timer goes on",
+                lOClock.FrameRawTicks + " " + lOClock.FrameTicks + " " + lOClock.FrameRuns + "; " + lOClock.Raw + " " + lOClock.Now + " "
+                + lOClock.RunTicks, "32 0 False; 320 96 96");
+            lOClock.BeginFrame(0.125, false, true);
+            Check.Str("frame: begun in a conversation - the same",
+                lOClock.FrameTicks + " " + lOClock.FrameRuns + "; " + lOClock.Raw + " " + lOClock.Now + " " + lOClock.RunTicks,
+                "0 False; 352 96 96");
+            lOClock.AddEasyStep();
+            Check.Str("easy step: 0x40 on the game clock alone, no frame's time",
+                lOClock.FrameTicks + "; " + lOClock.Raw + " " + lOClock.Now + " " + lOClock.RunTicks, "0; 352 160 96");
+
+            // THE SESSION'S SCHEDULER READS THE SESSION'S CLOCK and only runs what is due.
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
+            List<string> lsRan = new List<string>();
+
+            Check.Bool("session: the scheduler's clock is the session's", ReferenceEquals(lOSession.Schedule.Clock, lOSession.Clock), true);
+            Check.Int("session: a new session's clock stands at 0", (int)(lOSession.Clock.Now + lOSession.Clock.Raw), 0);
+
+            lOSession.Schedule.AfterTicks(16, () => lsRan.Add("timed"));
+            lOSession.Clock.BeginFrameTicks(16, true);
+            Check.Int("session: the frame's start moves the scheduler's time", (int)lOSession.Schedule.Now, 16);
+            Check.Bool("session: ... and runs nothing yet", lsRan.Count == 0, true);
+            lOSession.Schedule.Run(false);
+            Check.Bool("session: nothing runs while a conversation is open now, whatever time the frame has", lsRan.Count == 0, true);
+            Check.Int("session: ... and Run gives no time", (int)lOSession.Schedule.Now, 16);
+            lOSession.Schedule.Run(true);
+            Check.Str("session: the next run brings what was due", string.Concat(lsRan), "timed");
+
+            lsRan.Clear();
+            lOSession.Schedule.AfterConversation(() => lsRan.Add("after"));
+            lOSession.Clock.BeginFrameTicks(4, true);
+            lOSession.Schedule.Run(false);
+            lOSession.Clock.BeginFrameTicks(4, false);
+            lOSession.Schedule.Run(false);
+            Check.Bool("session: a conversation wait holds through the frame the talk opened in", lsRan.Count == 0, true);
+            lOSession.Clock.BeginFrameTicks(4, true);
+            lOSession.Schedule.Run(true);
+            Check.Str("session: ... and runs on the first frame after it", string.Concat(lsRan), "after");
+
+            lOSession.Schedule.AddEasyStep();
+            Check.Int("session: the scheduler's easy step is the clock's", (int)(lOSession.Clock.Now - lOSession.Clock.RunTicks),
+                UWSessionClock.EasyStepTicks);
+
+            // A READER OF THE RUNNING TIME LOSES NO FRAME (UWRunTicksReader, 2026-12-04): the second game's vitals missed
+            // the frame they were made in, and its ticks never reached the saved game time.
+            UWSessionClock lOLate = new UWSessionClock();
+            UWRunTicksReader lOReader = new UWRunTicksReader();
+
+            lOLate.BeginFrameTicks(4, true);
+            lOLate.BeginFrameTicks(5, true);
+            Check.Str("reader: the first take brings the frame it was not there for", lOReader.Take(lOLate) + " " + lOReader.CaughtUp, "9 4");
+            Check.Int("reader: a second take in the same frame brings nothing", lOReader.Take(lOLate), 0);
+            lOLate.BeginFrameTicks(6, true);
+            Check.Str("reader: a frame it runs in is the frame's own time", lOReader.Take(lOLate) + " " + lOReader.CaughtUp, "6 4");
+            lOLate.BeginFrameTicks(7, false);
+            Check.Int("reader: a held frame brings nothing", lOReader.Take(lOLate), 0);
+            lOLate.AddEasyStep();
+            Check.Int("reader: an easy step is not a frame's time", lOReader.Take(lOLate), 0);
+            lOLate.BeginFrameTicks(1000, true);
+            Check.Int("reader: a long frame is the clock's cap", lOReader.Take(lOLate), UWSessionClock.MaxFrameTicks);
+            lOLate.BeginFrameTicks(3, true);
+            lOLate.BeginFrameTicks(7, false);
+            Check.Str("reader: a running frame it missed arrives in a held one", lOReader.Take(lOLate) + " " + lOReader.CaughtUp, "3 7");
+            Check.Bool("reader: all in all it took what the clock's frames ran", lOLate.RunTicks == 9 + 6 + UWSessionClock.MaxFrameTicks + 3, true);
+
+            UWSessionClock lOOther = new UWSessionClock();
+
+            lOOther.BeginFrameTicks(2, true);
+            Check.Int("reader: another clock is read from its start", lOReader.Take(lOOther), 2);
+            Check.Int("reader: no clock, no time", lOReader.Take(null), 0);
+
+            // THE CREATURES' CLOCK FED THE FRAME'S TICKS moves as the game clock does, a held stretch and long frames included.
+            UWSessionClock lOShared = new UWSessionClock();
+            UWCritterClock lOCreatures = new UWCritterClock();
+            double[] ldFrames = { 1.0 / 60.0, 1.0 / 60.0, 0.5, 1.0 / 144.0, 0.25, 0.26, 1.0 / 30.0 };
+
+            for (int liRound = 0; liRound < 40; liRound++)
+            {
+                bool lbHeld = liRound >= 10 && liRound < 14;
+
+                foreach (double ldSeconds in ldFrames)
+                {
+                    lOShared.BeginFrame(ldSeconds, lbHeld, false);
+                    lOCreatures.Advance(lOShared.FrameTicks, false);
+                }
+
+                if (liRound % 8 == 3)
+                {
+                    lOShared.AddEasyStep();
+                    lOCreatures.AdvanceFixedStep(false);
+                }
+            }
+
+            Check.Bool("creatures: their clock fed the frame's ticks moved as the game clock (" + lOShared.Now + " ticks)",
+                lOCreatures.Clock == lOShared.Now && lOShared.Now > 0 && lOShared.Raw > lOShared.Now, true);
+        }
+
+        /// <summary>
+        /// Cleanup plan 2, phase E step E1b (2026-12-04): the player tick's count in PIT ticks of the session clock - the
+        /// two games' lengths, the rest kept, the same ticks at any frame rate, none while held, and the first game's
+        /// start of a scene from the program's timer.
+        /// </summary>
+        private static void fCheckPlayerTick()
+        {
+            Check.Group("Player tick (UWPlayerTickCounter: the session clock's ticks in, whole player ticks out)");
+
+            Check.Int("lengths: the first game's tick is 21 seconds, 5376 ticks", UWPlayerTick.PitTicks, 5376);
+            Check.Int("lengths: the second game's is 20 seconds, 5120 ticks", UWPlayerVariantUw2.TickPitTicks, 5120);
+
+            UWPlayerTickCounter lOCounter = new UWPlayerTickCounter(UWPlayerTick.PitTicks);
+
+            Check.Int("count: one tick short of the length brings none", lOCounter.Advance(5375), 0);
+            Check.Int("count: ... and they are collected", lOCounter.Collected, 5375);
+            Check.Int("count: the last one brings the player tick", lOCounter.Advance(1), 1);
+            Check.Int("count: ... and nothing is left", lOCounter.Collected, 0);
+            Check.Int("count: a frame's 0x40 more are kept", lOCounter.Advance(0x40) + lOCounter.Collected, 0x40);
+            Check.Int("count: two lengths at once are two player ticks", lOCounter.Advance(2 * 5376), 2);
+            Check.Int("count: ... and the rest stays", lOCounter.Collected, 0x40);
+            Check.Int("count: no ticks, no player tick", lOCounter.Advance(0), 0);
+            Check.Int("count: nor for a negative number", lOCounter.Advance(-5), 0);
+            Check.Bool("count: all that was handed in is told (" + lOCounter.Fed + ")", lOCounter.Fed == 5375 + 1 + 0x40 + (2 * 5376), true);
+            Check.Int("count: a length of zero never ticks", new UWPlayerTickCounter(0).Advance(100000), 0);
+
+            // THE START OF A SCENE: at most one length, so the next frame brings one tick at once and no more.
+            lOCounter.Preload(1000);
+            Check.Int("preload: the time since the last tick counts on", lOCounter.Collected, 1000);
+            lOCounter.Preload(1000000);
+            Check.Int("preload: at most one length", lOCounter.Collected, 5376);
+            Check.Int("preload: ... which the next ticks turn into one player tick", lOCounter.Advance(4), 1);
+            Check.Int("preload: ... keeping their own", lOCounter.Collected, 4);
+            lOCounter.Preload(-7);
+            Check.Int("preload: never less than nothing", lOCounter.Collected, 0);
+
+            // THE SAME AT ANY FRAME RATE: 64 seconds of running frames are three ticks of either game.
+            foreach (double ldFps in new[] { 30.0, 60.0, 144.0 })
+            {
+                UWSessionClock lOClock = new UWSessionClock();
+                UWPlayerTickCounter lOFirst = new UWPlayerTickCounter(UWPlayerTick.PitTicks);
+                UWPlayerTickCounter lOSecond = new UWPlayerTickCounter(UWPlayerVariantUw2.TickPitTicks);
+                int liFirst = 0;
+                int liSecond = 0;
+                int liFrames = (int)Math.Round(ldFps * 64.0);
+
+                for (int liFrame = 0; liFrame < liFrames; liFrame++)
+                {
+                    lOClock.BeginFrame(1.0 / ldFps, false, false);
+                    liFirst += lOFirst.Advance(lOClock.FrameTicks);
+                    liSecond += lOSecond.Advance(lOClock.FrameTicks);
+                }
+
+                Check.Bool("frame rate " + ldFps + ": 64 seconds are three ticks of either game, the count is the clock's",
+                    liFirst == 3 && liSecond == 3 && lOFirst.Fed == lOClock.RunTicks && lOSecond.Fed == lOClock.RunTicks, true);
+            }
+
+            // HELD OR TALKING: the frame has no game time, the count stands; an easy step is no frame's time either.
+            UWSessionClock lOHeld = new UWSessionClock();
+            UWPlayerTickCounter lOStands = new UWPlayerTickCounter(UWPlayerVariantUw2.TickPitTicks);
+            int liWhileHeld = 0;
+
+            for (int liFrame = 0; liFrame < 6000; liFrame++)
+            {
+                lOHeld.BeginFrame(1.0 / 60.0, liFrame % 2 == 0, liFrame % 2 == 1);
+                lOHeld.AddEasyStep();
+                liWhileHeld += lOStands.Advance(lOHeld.FrameTicks);
+            }
+
+            Check.Bool("held: 100 seconds held or in a conversation bring no player tick, whatever the easy steps add",
+                liWhileHeld == 0 && lOStands.Collected == 0 && lOHeld.Raw > 25000 && lOHeld.Now == 6000L * UWSessionClock.EasyStepTicks, true);
+
+            // THE FIRST GAME'S FIRST FRAME OF A SCENE (UWCharacter): the program's timer since the last player tick.
+            UWProgramRun lORun = new UWProgramRun();
+
+            lORun.TimerTicks = 60 * UWPlayerTick.PitTicksPerSecond;
+
+            UWPlayerTickCounter lOFromMenu = new UWPlayerTickCounter(UWPlayerTick.PitTicks);
+
+            lOFromMenu.Preload(lORun.TimerTicks - lORun.LastPlayerTickTimer);
+            Check.Int("scene start: a minute in the main menu, and the first frame's ticks bring the tick at once", lOFromMenu.Advance(4), 1);
+
+            lORun.LastPlayerTickTimer = lORun.TimerTicks;
+            lORun.TimerTicks += 5 * UWPlayerTick.PitTicksPerSecond;
+
+            UWPlayerTickCounter lORestored = new UWPlayerTickCounter(UWPlayerTick.PitTicks);
+
+            lORestored.Preload(lORun.TimerTicks - lORun.LastPlayerTickTimer);
+            Check.Int("scene start: restored five seconds after a tick, the count goes on from there", lORestored.Collected, 5 * 256);
+            Check.Int("scene start: ... and sixteen seconds more bring the next", lORestored.Advance(16 * 256), 1);
+        }
+
+        /// <summary>
+        /// Cleanup plan 2, phase E step E1c (2026-12-04): the saved game time (PLAYER.DAT 0xCE) runs with the session
+        /// clock - every frame's ticks and an easy step's 0x40, nothing from the player tick - and a save keeps it to the
+        /// unit.
+        /// </summary>
+        private static void fCheckSavedTime()
+        {
+            Check.Group("Saved game time (runs with the session clock; the player tick adds nothing; a save keeps it to the unit)");
+
+            UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost());
+
+            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            Check.Int("start: without a save the clock stands at 0", lOVitals.ClockValue, 0);
+
+            // THIRTY SECONDS OF PLAY at 60 frames a second with an easy step every 100 frames: the saved time is the game
+            // clock at every moment, and the one player tick in it moves nothing.
+            UWSessionClock lOClock = new UWSessionClock();
+            UWPlayerTickCounter lOCounter = new UWPlayerTickCounter(UWPlayerTick.PitTicks);
+            int liPlayerTicks = 0;
+            int liSteps = 0;
+            bool lbAlways = true;
+
+            for (int liFrame = 0; liFrame < 1800; liFrame++)
+            {
+                // Every tenth second of it held or in a conversation: no game time.
+                bool lbHeld = liFrame / 60 % 10 == 9;
+
+                lOClock.BeginFrame(1.0 / 60.0, lbHeld, false);
+                lOVitals.AdvanceClock(lOClock.FrameTicks);
+
+                for (int liTick = lOCounter.Advance(lOClock.FrameTicks); liTick > 0; liTick--)
+                {
+                    int liBefore = lOVitals.ClockValue;
+
+                    lOVitals.RunGameTick(0);
+                    liPlayerTicks++;
+                    lbAlways &= lOVitals.ClockValue == liBefore;
+                }
+
+                if (liFrame % 100 == 0 && !lbHeld)
+                {
+                    lOClock.AddEasyStep();
+                    lOVitals.ReportEasyMovementStep();
+                    liSteps++;
+                }
+
+                lbAlways &= lOVitals.ClockValue == lOClock.Now;
+            }
+
+            Check.Bool("play: thirty seconds with " + liSteps + " easy steps and " + liPlayerTicks + " player tick - the saved time is the game clock in every frame ("
+                + lOVitals.ClockValue + ")", lbAlways && liPlayerTicks == 1 && liSteps > 10
+                && lOClock.Now == lOClock.RunTicks + ((long)liSteps * UWSessionClock.EasyStepTicks) && lOClock.Raw > lOClock.RunTicks, true);
+
+            int liAt = lOVitals.ClockValue;
+
+            lOVitals.AdvanceClock(0);
+            lOVitals.AdvanceClock(-40);
+            Check.Int("advance: no ticks and a negative number move nothing", lOVitals.ClockValue, liAt);
+            lOVitals.RunGameTick(0);
+            Check.Int("advance: a player tick moves nothing", lOVitals.ClockValue, liAt);
+            lOVitals.ReportEasyMovementStep();
+            Check.Int("advance: an easy step is 0x40", lOVitals.ClockValue - liAt, 0x40);
+
+            // THE LUMPS beside the clock stay: the sleep's hours, the repair's minutes, a conversation's set.
+            liAt = lOVitals.ClockValue;
+            lOVitals.AdvanceClockHours(2);
+            lOVitals.AdvanceClockMinutes(3);
+            Check.Int("lumps: two hours of sleep and three minutes at the anvil", lOVitals.ClockValue - liAt,
+                (2 * UWGameClock.UnitsPerHour) + (3 * UWGameClock.UnitsPerMinute));
+            lOVitals.TakeClock(123456789);
+            Check.Int("lumps: a clock set from outside is taken", lOVitals.ClockValue, 123456789);
+
+            // THE SAVE keeps the clock to the unit - no rounding to a tick's length.
+            string lsFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "UWSelfCheck-savedtime-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                System.IO.Directory.CreateDirectory(lsFolder);
+
+                byte[] lyPlain = UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter
+                {
+                    Name = "Selfcheck", Strength = 20, Dexterity = 20, Intelligence = 20, MaxVitality = 34, MaxMana = 18
+                });
+
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(lsFolder, "PLAYER.DAT"), UWPlayerData.Encrypt(lyPlain, 0x2A));
+
+                int liNew = new UWPlayerData(lsFolder).ClockValue;
+                int liOdd = liNew + (3 * UWPlayerTick.PitTicks) + 1234 + 0x40;
+
+                UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0, new UWPlayerData.SavedState
+                {
+                    Hunger = 100, CurrentVitality = 34, MaxVitality = 34, CurrentMana = 18, MaxMana = 18, ClockValue = liOdd
+                });
+
+                Check.Bool("save: a new character's clock (" + liNew + ") moved on by an odd amount comes back to the unit",
+                    liNew == 0x10B3000 && new UWPlayerData(lsFolder).ClockValue == liOdd, true);
+            }
+            finally
+            {
+                try
+                {
+                    System.IO.Directory.Delete(lsFolder, true);
+                }
+                catch (System.IO.IOException)
+                {
+                }
+            }
+        }
+
+        /// <summary>A clock after pdSeconds of running frames at pdFps.</summary>
+        private static UWSessionClock fSessionClockAfter(double pdFps, double pdSeconds)
+        {
+            UWSessionClock lOClock = new UWSessionClock();
+            int liFrames = (int)Math.Round(pdFps * pdSeconds);
+
+            for (int liFrame = 0; liFrame < liFrames; liFrame++)
+                lOClock.BeginFrame(1.0 / pdFps, false, false);
+
+            return lOClock;
+        }
+
         private static void fCheckTriggerPacer()
         {
             Check.Group("Trigger pacer (UWTriggerPacer: once per clock unit, the same rate at any frame rate)");

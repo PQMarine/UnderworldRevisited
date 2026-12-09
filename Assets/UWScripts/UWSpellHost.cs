@@ -217,8 +217,7 @@ public sealed class UWSpellHost : IUWSpellHost
 
         mOLoader.ApplyArmageddon();
 
-        if (mOCharacter != null)
-            mOCharacter.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
     }
 
     public void FireBullfrog(int piMode)

@@ -259,7 +259,7 @@ public class UWModernGameMenu
 
     private static readonly string[] msButtonIds =
     {
-        "menu.resume", "menu.save_game", "menu.restore_game", "menu.edit_layout", "menu.quit", "menu.back", "menu.save", "menu.cancel"
+        "menu.resume", "menu.save_game", "menu.restore_game", "menu.combat_log", "menu.edit_layout", "menu.quit", "menu.back", "menu.save", "menu.cancel"
     };
 
     private static readonly string[] msPresetIds =
@@ -518,6 +518,16 @@ public class UWModernGameMenu
 
         if (fKitButton(UWText.T("menu.restore_game")))
             mePage = PageEnum.Load;
+
+        // THE COMBAT LOG'S WINDOW (Todo 11.11, step L2) while the log is switched on: the menu closes over it. Its only way
+        // in since 2026-12-08 (per user: the key it had is gone).
+        if (UWModernCombatLog.Instance != null && UWModernCombatLog.IsOffered && fKitButton(UWText.T("menu.combat_log")))
+        {
+            CloseMenu();
+
+            if (!UWModernCombatLog.Instance.IsOpen)
+                UWModernCombatLog.Instance.Toggle();
+        }
 
         // Music, sound and the detail level left this menu on 2026-10-06 (per user): the setup
         // bar at the top offers them in full while the menu is open (UWSetupMenu). The right button's

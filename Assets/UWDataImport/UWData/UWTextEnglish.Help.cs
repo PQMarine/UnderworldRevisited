@@ -16,6 +16,7 @@ namespace UWDataImport.UWData
 			fAdd("help.tab.mantras", "Mantras");
 			fAdd("help.tab.manual", "Manual");
 			fAdd("help.tab.controls", "Controls");
+			fAdd("help.tab.combat", "Combat");
 
 			// The Stats tab.
 			fAdd("help.stats.title", "Stats");
@@ -302,6 +303,8 @@ namespace UWDataImport.UWData
 			fAdd("help.controls.modern.combat.bow", "Bow, sling");
 			fAdd("help.controls.modern.combat.bow_text", "Charge as above; the red target circle shows when the charge is enough. The shot "
 				+ "flies to the free pointer, else to the crosshair.");
+			fAdd("help.controls.modern.combat.log", "The game menu's Combat log opens the combat log, when it is switched on in the "
+				+ "Interface settings. Its X closes it.");
 			fAdd("help.controls.modern.magic.title", "Magic");
 			fAdd("help.controls.modern.magic.runes", "The rune panel. Its handle at the left edge "
 				+ "opens it as well, and its pin keeps it out.");

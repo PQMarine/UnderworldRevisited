@@ -71,7 +71,11 @@ namespace UWDataImport.UWData
 		/// 15 seconds, 8 on average. (Guessed at twelve a second until the user did not see the
 		/// smoke at all, 2026-09-27.)
 		/// </summary>
-		public const float AnimationTicksPerSecond = UWPlayerTick.PitTicksPerSecond / 64f;
+		public const float AnimationTicksPerSecond = UWPlayerTick.PitTicksPerSecond / (float)AnimationPitTicks;
+
+		/// <summary>One step of the animated objects in PIT ticks: update_animobj runs once per 0x40 units of time
+		/// (check_physics).</summary>
+		public const int AnimationPitTicks = 0x40;
 
 		/// <summary>The quality class that takes no damage at all.</summary>
 		public const int ImmuneQualityClass = 3;

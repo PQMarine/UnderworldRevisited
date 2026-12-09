@@ -1,3 +1,5 @@
+using System;
+
 namespace UWDataImport.UWData
 {
 	/// <summary>
@@ -32,6 +34,44 @@ namespace UWDataImport.UWData
 
 		/// <summary>The ten bits of the quantity field.</summary>
 		private const int QuantityMask = 0x3FF;
+
+		/// <summary>Below this the feet count as standing still (world units; UWTouchGather's until E4-7b).</summary>
+		public const float MoveThreshold = 0.01f;
+
+		/// <summary>The adventurer's body height in zpos steps from COMOBJ.DAT (23 without the table).</summary>
+		public static int PlayerBodyHeightZ(UWCommonObjectProperties pOCommon)
+		{
+			return pOCommon != null && pOCommon.TryGet(UWObjectMechanics.AdventurerObjectId, out UWCommonObjectProperties.Entry lOEntry)
+				? lOEntry.Height : 23;
+		}
+
+		/// <summary>
+		/// THE TOUCH IS THE ORIGINAL'S COLLISION TEST (UWTouchGather's until E4-7b): the two boxes overlap per axis -
+		/// horizontally within the rock's radius plus the player's (COMOBJ.DAT, UWTileQueries.TriggerReach) around where the
+		/// rock lies in its tile (UWDrawnPlace.Object), vertically between the feet and the top of the body against the
+		/// rock's height from its stored zpos. pfFeetX and pfFeetZ are the feet's world point east and north.
+		/// </summary>
+		public static bool Touches(UWTileQueries pOTiles, UWCommonObjectProperties pOCommon, UWObject pORock, UWTilePos pOTile,
+			float pfFeetX, float pfFeetZ, int piFeetZPos, int piBodyHeightZ)
+		{
+			if (pOTiles == null || pORock == null)
+				return false;
+
+			float lfReach = pOTiles.TriggerReach(pORock.ID);
+			UWVector3 lOAt = UWDrawnPlace.Object(pOTile.X, pOTile.Y, pORock);
+
+			if (Math.Abs(pfFeetX - lOAt.X) > lfReach || Math.Abs(pfFeetZ - lOAt.Z) > lfReach)
+				return false;
+
+			int liHeight = 0;
+
+			if (pOCommon != null && pOCommon.TryGet(pORock.ID, out UWCommonObjectProperties.Entry lOEntry))
+				liHeight = lOEntry.Height;
+
+			int liBottom = pORock.ZPos;
+
+			return piFeetZPos <= liBottom + liHeight && piFeetZPos + piBodyHeightZ >= liBottom;
+		}
 
 		/// <summary>An object that is gathered by walking over it.</summary>
 		public static bool IsGatheredByTouch(int piObjectId)

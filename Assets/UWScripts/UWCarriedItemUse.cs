@@ -90,7 +90,7 @@ public static class UWCarriedItemUse
             // TAKING UP THE POLE is a status pass (UseUtil, USEITEMS.C: UsingPole, then
             // FixPlayerEquips), where a worn curse strikes (2026-10-13).
             if (pOItem.ID == UWObjectMechanics.PoleObjectId)
-                UWScene.Character?.OnStatusPassDue();
+                UWSessionPlayer.Current?.Host?.RequestStatusPass();
 
             switch (peContext)
             {

@@ -38,6 +38,8 @@ setting.IceGrip.hint	Στο Ultima Underworld II γλιστράς στον πά�
 setting.PassPeaceful	Walk through peaceful people in Ultima Underworld II
 setting.PassPeaceful.hint	You pass through people who are not hostile, on every level, instead of waiting for them to step aside. Someone who turns hostile blocks your way again, and you can still strike anyone. Off, as in the original.
 setting.PassPeacefulUw1	Walk through peaceful people in Ultima Underworld
+setting.CombatLog	Ημερολόγιο μάχης
+setting.CombatLog.hint	Καταγράφει κάθε επίθεση, χτύπημα και αστοχία με τη ζημιά και τους αριθμούς της. Ο σύγχρονος χειρισμός το δείχνει σε δικό του παράθυρο (από το μενού του παιχνιδιού)· η καρτέλα Μάχη της βοήθειας το δείχνει και στους δύο χειρισμούς. Οι αποθηκεύσεις κρατούν το ημερολόγιό τους. Κλειστό: τίποτα δεν καταγράφεται.
 setting.IceGrip.choice.off	Ανενεργό
 setting.IceGrip.choice.half	Μισό
 setting.IceGrip.choice.full	Πλήρες
@@ -304,6 +306,12 @@ setup.gameplay.aids	Βοηθήματα
 setup.game.installation	Εγκατάσταση
 setup.game.other_folder	Άλλος φάκελος...
 setup.game.search_installations	Αναζήτηση άλλων εγκαταστάσεων
+setup.game.searching	Αναζήτηση...
+menu.busy.loading	Φόρτωση
+menu.busy.searching_game	Αναζήτηση του παιχνιδιού στους συνήθεις φακέλους
+menu.busy.extracting	Αποσυμπίεση των αρχείων του παιχνιδιού από το game.gog (μόνο μετά από εγκατάσταση ή ενημέρωση)
+menu.busy.mods	Εφαρμογή των mods στα αρχεία του παιχνιδιού
+menu.busy.searching_saves	Αναζήτηση αποθηκευμένων παιχνιδιών στους συνήθεις φακέλους
 setup.game.store.gog	GOG
 setup.game.store.steam	Steam
 setup.game.store.ea	EA app
@@ -525,6 +533,7 @@ help.tab.spells	Ξόρκια
 help.tab.mantras	Μάντρα
 help.tab.manual	Εγχειρίδιο
 help.tab.controls	Χειριστήρια
+help.tab.combat	Μάχη
 help.stats.title	Στατιστικά
 help.stats.no_character	Δεν έχει φορτωθεί χαρακτήρας.
 help.stats.attributes	Χαρακτηριστικά
@@ -779,6 +788,7 @@ help.controls.modern.combat.strike	Το χτύπημα
 help.controls.modern.combat.strike_text	Δείκτης κλειδωμένος: κοίτα πάνω για χτύπημα από ψηλά, κάτω για ώθηση, ίσια μπροστά για σπαθιά. Δείκτης ελεύθερος: το πάνω τρίτο της οθόνης χτυπά από ψηλά, το κάτω ωθεί, η μέση σπαθίζει.
 help.controls.modern.combat.bow	Τόξο, σφεντόνα
 help.controls.modern.combat.bow_text	Φόρτισε όπως από πάνω· ο κόκκινος κύκλος στόχου δείχνει πότε η φόρτιση φτάνει. Η βολή πετάει στον ελεύθερο δείκτη, αλλιώς στο στόχαστρο.
+help.controls.modern.combat.log	Το Ημερολόγιο μάχης στο μενού του παιχνιδιού ανοίγει το ημερολόγιο μάχης, όταν είναι ενεργό στις ρυθμίσεις Διεπαφής. Το X του το κλείνει.
 help.controls.modern.magic.title	Μαγεία
 help.controls.modern.magic.runes	Ο πίνακας ρούνων. Η λαβή του στην αριστερή άκρη τον ανοίγει επίσης, και η καρφίτσα τον κρατά έξω.
 # Added 2026-12-05 in English (the modern turn keys and cast key): waiting for a Greek translation from the community.
@@ -891,6 +901,7 @@ menu.uw2_alpha_info	Beta\n- Κλασική διεπαφή: ελεγμένη\n- �
 menu.update_available	Νέο: {0}
 menu.resume	Συνέχεια
 menu.save_game	Αποθήκευση
+menu.combat_log	Ημερολόγιο μάχης
 menu.restore_game	Φόρτωση
 menu.edit_layout	Επεξεργασία διάταξης
 menu.preset.classic	Κλασικό
@@ -1203,3 +1214,75 @@ lizard.ossli	αρκετά
 lizard.eppa	επίσκεψη
 lizard.sel_a	δίνει
 lizard.kri_kla	ενεδρευτής
+combat.kind	{0}
+combat.you.hit	Χτυπάς {0}
+combat.you.hit_part	Χτυπάς {0} {1}
+combat.you.miss	Αστοχείς: {0}
+combat.it.hits_you	{0} σε χτυπά
+combat.it.hits_you_part	{0} σε χτυπά {1}
+combat.it.misses_you	{0} αστοχεί πάνω σου
+combat.it.hits	{0} χτυπά {1}
+combat.it.hits_part	{0} χτυπά {1} {2}
+combat.it.misses	{0} αστοχεί: {1}
+combat.source.hurts_you	{0} σε τραυματίζει
+combat.source.hurts	{0} τραυματίζει {1}
+combat.part.body	στο σώμα
+combat.part.hands	στα χέρια
+combat.part.legs	στα πόδια
+combat.part.head	στο κεφάλι
+combat.critical	, κρίσιμο
+combat.fumble	, αδέξια
+combat.damage	: {0} ζημιά
+combat.times	 ({0} φορές)
+combat.time.days	{0}η {1}
+combat.end	.
+combat.dies	 Πεθαίνει.
+combat.you_die	 Πεθαίνεις.
+combat.experience	 +{0} εμπειρία.
+combat.power.heal	Το όπλο σου σε θεραπεύει κατά {0}
+combat.power.ward_undead	Το όπλο σου ρίχνει Συντριβή νεκρών σε {0}
+combat.power.fireball	Το όπλο σου ρίχνει μια πύρινη σφαίρα σε {0}
+combat.power.hold	Το όπλο σου ρίχνει Παράλυση σε {0}
+combat.power.open	Το όπλο σου ανοίγει {0}
+combat.source.unknown	Κάτι
+combat.source.player_blow	Το χτύπημά σου
+combat.source.creature_blow	Ένα χτύπημα
+combat.source.missile	Ένα βλήμα
+combat.source.blast	Μια έκρηξη
+combat.source.target_spell	Ένα ξόρκι
+combat.source.trap	Μια παγίδα
+combat.source.ward	Ένας ρούνος προστασίας
+combat.source.lava	Η λάβα
+combat.source.drowning	Ο πνιγμός
+combat.source.fall	Η πτώση
+combat.source.sleep_surface	Ο ύπνος σε νερό ή λάβα
+combat.source.potion_trap	Ένα δηλητηριασμένο φίλτρο
+combat.source.leeches	Οι βδέλλες
+combat.source.sleep_poison	Δηλητήριο στον ύπνο
+combat.source.starvation	Η πείνα
+combat.source.poison_tick	Το δηλητήριο
+combat.source.curse	Μια κατάρα
+combat.source.backfire	Ένα ξόρκι που γύρισε πίσω
+combat.source.void_drain	Το Κενό
+combat.source.arrival_nowhere	Η άφιξη στο πουθενά
+combat.marker.new_game	Ένα νέο παιχνίδι αρχίζει.
+combat.marker.loaded	Φορτώθηκε: {0}
+combat.marker.switched	Αλλαγή σε {0}
+combat.marker.left_out	Το προηγούμενο ημερολόγιο αυτής της αποθήκευσης παραλείφθηκε: {0}
+combat.left_out.unreadable	το αρχείο του δεν διαβάστηκε
+combat.left_out.saved_over	η αποθήκευση γράφτηκε χωρίς αυτό
+combat.detail.roll	ζαριά {0}
+combat.detail.attack	επίθεση {0}
+combat.detail.defence	άμυνα {0}
+combat.detail.protection	προστασία {0}
+combat.detail.rolled	ζημιά ζαριού {0}
+combat.detail.armour	πανοπλία {0}
+combat.detail.halving	πριν από υποδιπλασιασμό ή αντίσταση {0}
+combat.detail.hp	απομένουν {0} πόντοι ζωής
+combat.window.title	Ημερολόγιο μάχης
+combat.filter.player	Οι επιθέσεις σου
+combat.filter.creatures	Επιθέσεις εναντίον σου
+combat.filter.other	Άλλη ζημιά
+combat.filter.details	Λεπτομέρειες
+combat.window.empty	Καμία μάχη ακόμη.
+combat.window.background	Φόντο

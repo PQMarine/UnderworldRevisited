@@ -24,10 +24,11 @@ namespace UWDataImport.UWData
 	/// five and a quarter real hours and our clock 4.6 times too fast. The reference had left
 	/// the spot commented out ("not sure what the exact rate should be here").
 	///
-	/// We advance it per player tick by the tick's own length in PIT ticks
-	/// (UnitsPerTick), not per frame - the same rate, in steps of twenty-one seconds, which
-	/// nothing that reads the clock can tell apart: the finest thing shown is the minute of
-	/// the pocket watch.
+	/// IT RUNS WITH THE SESSION CLOCK since cleanup plan 2 phase E step E1c (2026-12-04): every frame's game time
+	/// goes onto it (UWPlayerVitals.AdvanceClock with UWSessionClock.FrameTicks), as the original adds its delta.
+	/// Until then it advanced per player tick by the tick's own length - the same rate in steps of twenty-one
+	/// seconds, so a reader between two ticks saw it behind by up to that (the finest reader is a minute: a
+	/// conversation's game_time, the second game's pocket watch) and a save dropped the time since the last tick.
 	/// </summary>
 	public static class UWGameClock
 	{
@@ -39,10 +40,6 @@ namespace UWDataImport.UWData
 		/// else counts 0x3C00 a minute. Both are the original's; a conversation's minute is 0.4 %
 		/// shorter. Checked against the byte-exact decompilation on 2026-10-11.</summary>
 		public const int ConversationUnitsPerMinute = 0x3BC4;
-
-		/// <summary>How far the clock advances per player tick: the tick's length in PIT
-		/// ticks, 21 * 256 - real time, see class comment.</summary>
-		public const int UnitsPerTick = UWPlayerTick.PitTicks;
 
 		/// <summary>Clock units per hour. Sixty minutes, exactly.</summary>
 		public const int UnitsPerHour = 0xE1000;

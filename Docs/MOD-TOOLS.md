@@ -125,7 +125,8 @@ arguments lists every command.
 ## Saved games
 
 Saved games go into the game's own folder (`UNDEROM1/SAVE1` to `SAVE4`, for the second game
-`UNDEROM2`), shared with the DOS game. In each save folder a file `UWR.json` records the packages
+`UNDEROM2`), shared with the DOS game; a game without an installation of its own keeps them in
+`UNDEROM1` or `UNDEROM2` in the user folder, beside `settings.json`. In each save folder a file `UWR.json` records the packages
 that were applied when it was saved (id, version, name). Loading a save made with other packages
 tells the player what differs; it still loads. A tool that keeps saves per mod can read that
 record, and should copy `UWR.json` along with the save.

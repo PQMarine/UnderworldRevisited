@@ -214,18 +214,18 @@ namespace UnderworldRevisited.Tools
             FakeVitalsHost lOHost = new FakeVitalsHost { Regeneration = UWWornRegeneration.HealthBit };
             UWPlayerVitals lOVitals = fWoundedVitals(lOHost);
 
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
 
             fExpectInt("regeneration: one tick gives exactly one hit point", (int)lOVitals.CurrentHP, 11);
 
             for (int liTick = 0; liTick < 5; liTick++)
-                lOVitals.RunGameTick(0, 0);
+                lOVitals.RunGameTick(0);
 
             fExpectInt("regeneration: five more ticks give five more", (int)lOVitals.CurrentHP, 16);
 
             // Up to the cap and no further. Twenty ticks are more than the missing fourteen.
             for (int liTick = 0; liTick < 20; liTick++)
-                lOVitals.RunGameTick(0, 0);
+                lOVitals.RunGameTick(0);
 
             fExpectInt("regeneration: it stops at the maximum", (int)lOVitals.CurrentHP, 30);
 
@@ -235,8 +235,8 @@ namespace UnderworldRevisited.Tools
             FakeVitalsHost lOManaHost = new FakeVitalsHost { Regeneration = UWWornRegeneration.ManaBit };
             UWPlayerVitals lOManaVitals = fWoundedVitals(lOManaHost);
 
-            lOManaVitals.RunGameTick(0, 0);
-            lOManaVitals.RunGameTick(0, 0);
+            lOManaVitals.RunGameTick(0);
+            lOManaVitals.RunGameTick(0);
 
             fExpectInt("regeneration: the mana bit gives one mana per tick", (int)lOManaVitals.CurrentMana, 7);
             fExpectInt("regeneration: and leaves the hit points alone", (int)lOManaVitals.CurrentHP, 10);
@@ -245,8 +245,8 @@ namespace UnderworldRevisited.Tools
             FakeVitalsHost lOBareHost = new FakeVitalsHost();
             UWPlayerVitals lOBareVitals = fWoundedVitals(lOBareHost);
 
-            lOBareVitals.RunGameTick(0, 0);
-            lOBareVitals.RunGameTick(0, 0);
+            lOBareVitals.RunGameTick(0);
+            lOBareVitals.RunGameTick(0);
 
             fExpectInt("regeneration: without a ring the hit points stay", (int)lOBareVitals.CurrentHP, 10);
             fExpectInt("regeneration: and so does the mana", (int)lOBareVitals.CurrentMana, 5);
@@ -256,7 +256,7 @@ namespace UnderworldRevisited.Tools
             UWPlayerVitals lOHealVitals = fWoundedVitals(new FakeVitalsHost());
 
             for (int liTick = 0; liTick < UWPlayerTick.FiveMinuteTicks; liTick++)
-                lOHealVitals.RunGameTick(0, 0);
+                lOHealVitals.RunGameTick(0);
 
             fExpectBool("healing: a five-minute block gives at most one hit point",
                 lOHealVitals.CurrentHP >= 10 && lOHealVitals.CurrentHP <= 11, true);
@@ -265,7 +265,7 @@ namespace UnderworldRevisited.Tools
             // A MEAL HEALS an eighth of the blocks since the last one (ChangeHunger_ovr143_1107):
             // after eight blocks one point, and the count starts again.
             for (int liTick = 0; liTick < 7 * UWPlayerTick.FiveMinuteTicks; liTick++)
-                lOHealVitals.RunGameTick(0, 0);
+                lOHealVitals.RunGameTick(0);
 
             float lfBeforeMeal = lOHealVitals.CurrentHP;
 

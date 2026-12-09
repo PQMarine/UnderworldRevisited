@@ -482,7 +482,7 @@ public sealed class UWPlayerMelee
         }
 
         // The wielded weapon's Accuracy or Damage enchantment (DoPlayerWeapon), and a special weapon's power (specweap).
-        System.Collections.Generic.IList<UWObject> lORecords = fData() != null && fData().InitialPlayer != null ? fData().InitialPlayer.InventoryRecords : null;
+        System.Collections.Generic.IList<UWObject> lORecords = fData() != null && fData().Session.PlayerState.Record.CharacterUw1 != null ? fData().Session.PlayerState.Record.CharacterUw1.InventoryRecords : null;
 
         UWPlayerAttack.GetWeaponEnchantment(lOWeapon, lORecords, out int liEnchantAccuracy, out int liEnchantDamage);
 

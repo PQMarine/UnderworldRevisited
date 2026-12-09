@@ -1,0 +1,5 @@
+{
+    "CombatLog": true,
+    "CombatLogFilter": 5,
+    "CombatLogWindow": "100 200 600 300"
+}

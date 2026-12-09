@@ -41,11 +41,11 @@ namespace UWDataImport.UWData
 		/// the original it snapped open and shut several times without animation when opened and
 		/// afterwards sat in the floor (per user, 2026-09-11).
 		/// </summary>
-		private const int OpenDoorFlags = 13;
+		internal const int OpenDoorFlags = 13;
 
-		private const int OpenPortcullisFlags = 12;
+		internal const int OpenPortcullisFlags = 12;
 
-		private const int ClosedDoorFlags = 0;
+		internal const int ClosedDoorFlags = 0;
 
 		private const int DoorFlagsMask = 0xF;
 

@@ -25,9 +25,6 @@ namespace UWDataImport.UWData
 
 		public const float LowerThirdFraction = 1f / 3f;
 
-		/// <summary>One charge step when the caller hands none - see ChargeStepMilliseconds.</summary>
-		public const float DefaultChargeStepSeconds = 0.072f;
-
 		/// <summary>One charge step after the wind-up, in milliseconds: the default of the rule set's
 		/// combat.player.chargeStepMilliseconds (cleanup phase 10; UWSettings.AttackChargeStepSeconds
 		/// until then). Fitted to the user's stopwatch in 2026-08 - see
@@ -77,9 +74,10 @@ namespace UWDataImport.UWData
 		/// <summary>The charge of the blow, 0 to 100 - player_attack's play_pow (see StepCharge).</summary>
 		public int PlayPow { get; private set; }
 
-		/// <summary>Seconds gathered towards the next charge step; below 0 until the first frame
-		/// after the wind-up (player_attack's elapsed of -1).</summary>
-		public float ChargeElapsed { get; private set; } = -1f;
+		/// <summary>The time gathered towards the next charge step, in fine ticks times 1000 - so a step of whole
+		/// milliseconds is a whole number of them; below 0 until the first frame after the wind-up (player_attack's
+		/// elapsed of -1).</summary>
+		private long mlChargeGathered = -1;
 
 		/// <summary>What one charge step adds - the melee table's speed of the weapon in hand.</summary>
 		public int ChargeSpeed { get; private set; }
@@ -91,7 +89,7 @@ namespace UWDataImport.UWData
 		public void ClearCharge()
 		{
 			PlayPow = 0;
-			ChargeElapsed = -1f;
+			mlChargeGathered = -1;
 		}
 
 		/// <summary>
@@ -108,29 +106,35 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// player_attack's charge while the button is held, once the wind-up is through (the caller
 		/// asks the weapon): on the first frame after it the clock starts (elapsed -1 to 0), then
-		/// every pfStepSeconds (combat.player.chargeStepMilliseconds; 0 or less takes the default) the
+		/// every piStepMilliseconds (combat.player.chargeStepMilliseconds; 0 or less takes the default) the
 		/// weapon's speed is added, capped at 100. A launcher never charges.
+		///
+		/// THE TIME COMES IN FINE TICKS of the session clock (UWSessionClock.FrameFineTicks, 65536 a second; cleanup plan
+		/// 2 phase E step E1e, 2026-12-04 - the engine's scaled seconds in a float until then) and is counted exactly:
+		/// fine ticks times 1000 against milliseconds times 65536.
+		///
+		/// THE ORIGINAL COUNTS OTHERWISE (uw1 combat/COMBAT.C:702-713, the second game's the same): the raw timer's
+		/// ticks since its last call, a step for every 0x10 of them - 62.5 ms where ours has the 72 fitted to the
+		/// stopwatch in 2026-08, and on the timer that never stops. A candidate, left as it was here.
 		/// </summary>
-		public void StepCharge(float pfDeltaSeconds, float pfStepSeconds)
+		public void StepCharge(int piFineTicks, int piStepMilliseconds)
 		{
-			if (ChargeElapsed < 0f)
+			if (mlChargeGathered < 0)
 			{
-				ChargeElapsed = 0f;
+				mlChargeGathered = 0;
 
 				return;
 			}
 
-			float lfStep = pfStepSeconds;
+			long llStep = (piStepMilliseconds > 0 ? piStepMilliseconds : ChargeStepMilliseconds) * (long)UWSessionClock.FineTicksPerSecond;
 
-			if (lfStep <= 0f)
-				lfStep = DefaultChargeStepSeconds;
+			if (piFineTicks > 0)
+				mlChargeGathered += piFineTicks * 1000L;
 
-			ChargeElapsed += pfDeltaSeconds;
-
-			while (ChargeElapsed > lfStep)
+			while (mlChargeGathered > llStep)
 			{
 				PlayPow = Math.Min(UWCombat.FullCharge, PlayPow + ChargeSpeed);
-				ChargeElapsed -= lfStep;
+				mlChargeGathered -= llStep;
 			}
 		}
 

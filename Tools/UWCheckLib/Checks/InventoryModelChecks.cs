@@ -24,7 +24,7 @@ namespace UnderworldRevisited.Tools
 
             UWCommonObjectProperties lOProperties = pOData.CommonObjectProperties;
 
-            if (lOProperties == null || pOData.InitialPlayer == null)
+            if (lOProperties == null || pOData.Session.PlayerState.Record.CharacterUw1 == null)
             {
                 Check.Fail("inventory model", "no COMOBJ.DAT or no player");
 
@@ -33,14 +33,14 @@ namespace UnderworldRevisited.Tools
 
             // The template PLAYER.DAT carries no capacity (0x4C is 0 there); a character with 400
             // tenth-stones stands in for the check. The runner reloads the game state afterwards.
-            byte[] lyPlain = (byte[])pOData.InitialPlayer.PlainBytes.Clone();
+            byte[] lyPlain = (byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone();
 
             UWBinary.Write16(lyPlain, 0x4C, 400);
             pOData.ReplaceInitialPlayer(UWPlayerData.FromPlain(lyPlain));
 
             UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => null);
             int liStone = UWObjectMechanics.SlingStoneObjectId;
-            int liCapacity = pOData.InitialPlayer.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
+            int liCapacity = pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
             UWCommonObjectProperties.Entry lOEntry;
 
             Check.Bool("carry: the template player can carry something", liCapacity > 0, true);

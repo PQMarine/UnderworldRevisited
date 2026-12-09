@@ -61,14 +61,14 @@ public sealed class UWWeaponView
 
     /// <summary>One frame of the swing, with UWSettings.AttackConnectFramesFromEnd as it is now.
     /// </summary>
-    public void Tick(float pfDeltaSeconds, Interaction pOInteraction)
+    public void Tick(int piFineTicks, Interaction pOInteraction)
     {
         mOSwing.ConnectFramesFromEnd = UnderworldRevisited.UWSettings.Instance != null
             ? UnderworldRevisited.UWSettings.Instance.AttackConnectFramesFromEnd
             : UWWeaponSwing.DefaultFramesFromEnd;
 
         mOHand.Interaction = pOInteraction;
-        mOSwing.Tick(pfDeltaSeconds, mOHand);
+        mOSwing.Tick(piFineTicks, mOHand);
         fSync();
     }
 

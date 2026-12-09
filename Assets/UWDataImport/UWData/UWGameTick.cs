@@ -1,0 +1,926 @@
+using System;
+using System.Collections.Generic;
+
+namespace UWDataImport.UWData
+{
+	/// <summary>
+	/// WHAT A FRAME BRINGS TO THE GAME'S RULES (cleanup plan 2, phase E step E4-0, 2026-12-06): the frame's real time and
+	/// the two gates the clock asks at its start - the game clock held (a menu, the map, a death) and a conversation open.
+	/// The engine fills it once a frame (UWSessionClockFeed) and the session's frame begins with it
+	/// (UWGameSession.BeginFrame). Later steps of E4b add the player's actions of the frame.
+	/// </summary>
+	public readonly struct UWFrameInput
+	{
+		/// <summary>The real seconds since the last frame began (not the engine's scaled time).</summary>
+		public readonly double RealSeconds;
+
+		/// <summary>The game clock is held at the frame's start.</summary>
+		public readonly bool IsHeld;
+
+		/// <summary>A conversation is open at the frame's start.</summary>
+		public readonly bool IsTalking;
+
+		public UWFrameInput(double pdRealSeconds, bool pbHeld, bool pbTalking)
+		{
+			RealSeconds = pdRealSeconds;
+			IsHeld = pbHeld;
+			IsTalking = pbTalking;
+		}
+	}
+
+	/// <summary>
+	/// THE ENGINE'S ANSWERS TO THE GAME TICK (phase E step E4-0, 2026-12-06): what the tick asks at each of its stages, as
+	/// the rule loops ask today (decision D28: asked per stage, not one snapshot a frame, so a conversation Interaction
+	/// opens in a frame closes the gate for the stages after it in the same frame). The Unity side's is UWEngineTickHost,
+	/// put into UWProgramRun.Current.TickHost before the first scene; without one both gates read open. The steps of E4
+	/// add the scene's answers they need, each with its first caller.
+	/// </summary>
+	public interface IUWTickHost
+	{
+		/// <summary>The game clock is held now (UWGameClock: a menu, the map, a death).</summary>
+		bool IsClockHeld { get; }
+
+		/// <summary>A conversation is open now, in either game.</summary>
+		bool IsTalking { get; }
+
+		/// <summary>A level is built in the scene (the doors' step, E4-1; the level loader holds its data).</summary>
+		bool IsLevelLoaded { get; }
+
+		/// <summary>The level's world is built (the first game's death and victory wait for it, E4-3, E4-5).</summary>
+		bool HasWorld { get; }
+
+		/// <summary>The first game's character is in the scene (its death waits for it, E4-3).</summary>
+		bool HasCharacter { get; }
+
+		/// <summary>The first game's victory runs (its death waits for it, E4-3).</summary>
+		bool IsVictoryRunning { get; }
+
+		/// <summary>A death's flow runs, in either game (a second death waits for it, E4-3).</summary>
+		bool IsDeathRunning { get; }
+
+		/// <summary>The level's things in flight (the creatures' step walks them after the creatures, E4-4); null before
+		/// the scene's motion host is there.</summary>
+		UWMobileWorld Flights { get; }
+
+		/// <summary>The flights' motion on the level's data; null before the data is there.</summary>
+		UWMobileObjectMotion FlightMotion { get; }
+
+		/// <summary>The current level, zero-based (the Void's step, E4-6); -1 without one.</summary>
+		int LevelIndex { get; }
+
+		/// <summary>The game's view and panel are shown (the Void's effects rest while they are off: noclip, a cutscene, E4-6).</summary>
+		bool IsViewShown { get; }
+
+		/// <summary>The level's world (the glowing rocks' step finds, gathers and removes through it, E4-7b); null before a
+		/// level is there.</summary>
+		IUWWorld World { get; }
+
+		/// <summary>What the late triggers fire through (E4-8); null before a level is there.</summary>
+		IUWLateTriggerHost LateTriggers { get; }
+
+		/// <summary>A world of either game runs (the terrain's band, E4-9): the first game's world, the second game's session.</summary>
+		bool IsWorldRunning { get; }
+
+		/// <summary>The player's momentum as the footsteps measure it, from the distance really travelled (0 to 1 of a full
+		/// walk; the second game's noise, E4-9) - the picture's measure, read where the frame stands.</summary>
+		float PlayerMomentum { get; }
+
+		/// <summary>The second game's teleport blink holds the player where the trigger stopped him (E4-10).</summary>
+		bool IsBlinking { get; }
+
+		/// <summary>How many teleports the level has carried out: a fall that ended on one hurts not (E4-10).</summary>
+		int TeleportCount { get; }
+
+		/// <summary>A flight took a step of its motion (its phase changed): the picture's step time (E4-4).</summary>
+		void FlightStepped(UWFlight pOFlight);
+	}
+
+	/// <summary>
+	/// WHAT THE LATE TRIGGERS FIRE THROUGH (phase E step E4-8, 2026-12-07): the scene's hosts for the trap rules and the
+	/// runes, and the eye of Roaming Sight. Each answers as the motion host's LateUpdate built them before.
+	/// </summary>
+	public interface IUWLateTriggerHost
+	{
+		/// <summary>The second game's spell host a rune's touch casts through; null without the second game's vitals (the
+		/// queued runes then go unfired, as before).</summary>
+		IUWSpellHost RuneSpells { get; }
+
+		/// <summary>The creature object a rune's mover stands for; null when its picture holds none.</summary>
+		UWObject CreatureOf(UWCreatureActor pOActor);
+
+		/// <summary>A firing of the second game as by the player, its lines to the second game's scroll.</summary>
+		IUWTrapHost ByPlayer();
+
+		/// <summary>The host one of the player's own move triggers fires through (the movement's step, E4-10): the first
+		/// game's lines to the message scroll of the interaction, the second game's to its scroll; null without a world.</summary>
+		IUWTrapHost PlayerMoves();
+
+		/// <summary>A firing of the second game by this creature, its lines to the scroll; null when its picture is no
+		/// creature's.</summary>
+		IUWTrapHost ByCreature(UWCreatureActor pOActor);
+
+		/// <summary>A move trigger's firing with its mover as the one struck: the creature (pOActor), a thing in flight
+		/// (piThing), or neither - each game's own host.</summary>
+		IUWTrapHost ByMover(UWCreatureActor pOActor, int piThing);
+
+		/// <summary>The tile of Roaming Sight's eye while it runs (a second place to be near for the timers); Nowhere
+		/// otherwise.</summary>
+		UWTilePos RoamingEyeTile { get; }
+	}
+
+	/// <summary>What the last late-trigger step did (the E4-8 compare and the self-check).</summary>
+	public struct UWLateTriggerReport
+	{
+		/// <summary>The runes on the queue when it ran; Dropped when there was no spell host to fire them.</summary>
+		public int Runes;
+
+		public bool RunesDropped;
+
+		/// <summary>The second game's plates were followed.</summary>
+		public bool Plates;
+
+		/// <summary>The timers' animation steps due, and whether they ran (not while time is frozen).</summary>
+		public int TimerSteps;
+
+		public bool TimersRan;
+
+		/// <summary>The other move triggers on the queue when it ran.</summary>
+		public int Triggers;
+	}
+
+	/// <summary>
+	/// THE LEVEL'S ANIMATIONS WITH FRAMES LEFT (UWAnimationOverlay.Fate; phase E step E4-7c, 2026-12-07 - each picture's
+	/// UWAnimationExpiry held its end until then): only a save made while such an effect ran brings one in, a blow's blood
+	/// (put_effect, length 2) saved within a moment. Each ends when the session clock's running ticks reach its end (the
+	/// frames' time, none while held or in a conversation), in the order they were put in.
+	/// </summary>
+	public sealed class UWAnimationExpiries
+	{
+		private struct Entry
+		{
+			public UWObject Object;
+
+			public long EndAt;
+
+			public bool Goes;
+		}
+
+		private readonly List<Entry> mOPending = new List<Entry>();
+
+		/// <summary>The animations the last step ended.</summary>
+		public List<UWObject> Ended { get; } = new List<UWObject>();
+
+		/// <summary>Of those, the ones that went and were in the world (IUWWorld.Remove answered true).</summary>
+		public HashSet<UWObject> Removed { get; } = new HashSet<UWObject>();
+
+		public int Count => mOPending.Count;
+
+		/// <summary>An animation ends piPitTicks of running time after plNow; pbGoes when it leaves the world then.</summary>
+		public void Add(UWObject pOObject, long plNow, int piPitTicks, bool pbGoes)
+		{
+			if (pOObject != null)
+				mOPending.Add(new Entry { Object = pOObject, EndAt = plNow + piPitTicks, Goes = pbGoes });
+		}
+
+		/// <summary>Whether the animation is still running.</summary>
+		public bool IsPending(UWObject pOObject)
+		{
+			foreach (Entry lOEntry in mOPending)
+			{
+				if (lOEntry.Object == pOObject)
+					return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>The ends due at plNow, in the list's order (UWGameSession.StepAnimationExpiry).</summary>
+		public void RunDue(long plNow, IUWWorld pIWorld)
+		{
+			Ended.Clear();
+			Removed.Clear();
+
+			for (int liAt = 0; liAt < mOPending.Count; liAt++)
+			{
+				Entry lOEntry = mOPending[liAt];
+
+				if (plNow < lOEntry.EndAt)
+					continue;
+
+				mOPending.RemoveAt(liAt--);
+				Ended.Add(lOEntry.Object);
+
+				if (!lOEntry.Goes)
+				{
+					UWLevel lOLevel = pIWorld != null ? pIWorld.Level : null;
+
+					if (lOLevel != null)
+						lOLevel.Animations.Remove(lOEntry.Object);
+				}
+				else if (pIWorld != null && pIWorld.Remove(lOEntry.Object))
+				{
+					Removed.Add(lOEntry.Object);
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// THE GAME TICK'S STEPS (cleanup plan 2, phase E step E4): each rule loop's rule part as a step of the session, called
+	/// from the loop's old slot until E4-11 lets the session's tick call them in each game's recorded order. A step asks
+	/// the tick's host its gates as it runs (D28); without a host every gate is open and a level is loaded.
+	/// </summary>
+	public sealed partial class UWGameSession
+	{
+		/// <summary>
+		/// THE DOORS' STEP (E4-1, 2026-12-06; the loop was UWLevelLoader.LateUpdate, phase D step W9b): the frame's game
+		/// time in fine ticks steps the moving doors on the original's grid (UWDoorActors.Advance); a held clock or an open
+		/// conversation gives the frame none (UWSessionClock.FrameFineTicks), and without a level nothing is fed. Returns
+		/// the fine ticks fed.
+		/// </summary>
+		public int StepDoors(IUWTickHost pIHost)
+		{
+			if (pIHost != null && !pIHost.IsLevelLoaded)
+				return 0;
+
+			int liFine = Clock.FrameFineTicks;
+
+			World.Doors.Advance(liFine);
+
+			return liFine;
+		}
+
+		/// <summary>
+		/// THE PLAYER'S STEP (E4-2, 2026-12-06; the loops were UWCharacter.Update and UWVitalsUw2.Update, phase E step E3c):
+		/// the session's player host runs its frame on the session's clock (UWPlayerHost.RunFrame: the status, the game
+		/// clock, the player ticks, the status pass, the noise). The scene's gates before it - the first game's character
+		/// not yet set up, the second game's record and level not there yet - stay with the loops until the tick (E4-11).
+		/// Returns whether a host ran.
+		/// </summary>
+		public bool StepPlayer()
+		{
+			UWPlayerHost lOHost = PlayerState.Host;
+
+			if (lOHost == null)
+				return false;
+
+			lOHost.RunFrame(Clock);
+
+			return true;
+		}
+
+		/// <summary>The player's Speed among the active spells halved the world's slot advances in the last walk
+		/// (114998-115008); the creatures' and the flights' pictures read it for their step time.</summary>
+		public bool PlayerHasSpeed { get; private set; }
+
+		/// <summary>The walk's copy of the creature list: a creature may leave it in its own update.</summary>
+		private readonly List<UWCreatureActor> mOCreatureWalk = new List<UWCreatureActor>();
+
+		/// <summary>The creatures and flights the active list's walk stepped this pass (E4b-2).</summary>
+		private readonly HashSet<UWCreatureActor> mOWalkedCreatures = new HashSet<UWCreatureActor>();
+
+		private readonly HashSet<UWFlight> mOWalkedFlights = new HashSet<UWFlight>();
+
+		/// <summary>More places than this in one walk is a list that keeps refilling itself: the walk stops (a guard, never
+		/// seen; the list has at most 256 entries).</summary>
+		private const int MobileWalkLimit = 4 * 256;
+
+		/// <summary>
+		/// THE CREATURES' STEP (E4-4, 2026-12-06; the loop was UWCritterDriver.Update): the creatures' clock advances by
+		/// the frame's game time (halved under the player's Speed, none under Freeze Time), and the mobiles run the updates
+		/// they are due. Nothing walks while a conversation is open. Returns the clock's units.
+		///
+		/// THE MOBILES' WALK (E4b-2, 2026-12-07, D7 decided anew per user: the active list): ONE walk over the level's active
+		/// list (UWLevel.ActiveMobiles) as ProcessMobileObjects_seg007_1798_3868 walks it - creatures and things in flight
+		/// mixed in the list's order, the live list: an entry taken out in a step gets the last one in its place, which is
+		/// walked next, and an entry added in the walk (a creature a trap made, a missile fired) is walked in the same pass
+		/// when due. Until then all creatures went first in the order they came into the world (D7's spawn order), then all
+		/// flights. A creature or flight without a place on the list (no free slot) runs after the walk, as before.
+		/// </summary>
+		public int StepCreatures(IUWTickHost pIHost)
+		{
+			mbTalkingAtWalk = pIHost != null && pIHost.IsTalking;
+
+			if (mbTalkingAtWalk)
+				return 0;
+
+			return fWalkCreatures(Clock.FrameTicks, false, pIHost);
+		}
+
+		/// <summary>A conversation was open as the frame's creatures' step began: the scheduler's gate takes it from there
+		/// (the loop asked once for both, D28 keeps it so), the held clock it asks itself after the walk.</summary>
+		private bool mbTalkingAtWalk;
+
+		/// <summary>
+		/// THE SCHEDULER'S STEP (E4-5, 2026-12-06; in UWCritterDriver.Update after the walk since cleanup step 3.4): what is
+		/// due at the session clock's time runs (UWWorldScheduler.Run, on the ticks the clock's frame began with). The
+		/// world runs where no conversation was open as the creatures' step began and the clock is not held now; else
+		/// only the conversation waits count the frame. Returns whether the world ran.
+		/// </summary>
+		public bool StepScheduler(IUWTickHost pIHost)
+		{
+			bool lbWorldRuns = !mbTalkingAtWalk && (pIHost == null || !pIHost.IsClockHeld);
+
+			Schedule.Run(lbWorldRuns);
+
+			return lbWorldRuns;
+		}
+
+		/// <summary>
+		/// THE VICTORY CHECK IS DUE (the original's change bit 0x400 of the 3D view, handler 10: check_victory; phase E step
+		/// E4b-8): set by the last talisman's destruction (mob_to_static's editchng(0x400)), the end trap (EndGameMode,
+		/// TRIGGER.C) and the full refresh a world's build is (editchng(0x7FFE): the start of a loaded or new game, a level
+		/// change) - so a save with the counter at 0 still swirls into the void right after loading. A new session starts
+		/// with it set. Not set (the original's full refresh does it too): the return from a conversation or another screen,
+		/// which cannot bring the counter to 0.
+		/// </summary>
+		public bool VictoryCheckDue { get; private set; } = true;
+
+		/// <summary>The end trap's mode (EndGameMode_dseg_1C8F, the trap's owner + 1): the check plays the victory.</summary>
+		public int EndGameMode { get; private set; }
+
+		/// <summary>What the last victory check found, for the scene's part after the stage.</summary>
+		public UWVictoryOutcome LastVictory { get; private set; }
+
+		/// <summary>editchng(0x400): the victory check runs at the next frame's start.</summary>
+		public void FlagVictoryCheck()
+		{
+			VictoryCheckDue = true;
+		}
+
+		/// <summary>The end trap (TRIGGER.C, trap 0x3F): EndGameMode set and the check flagged; the victory plays there.</summary>
+		public void FlagEndGame(int piMode)
+		{
+			EndGameMode = piMode;
+			VictoryCheckDue = true;
+		}
+
+		/// <summary>
+		/// THE FIRST GAME'S VICTORY CHECK (check_victory, game/SKILLS.C; E4-5, ONLY WHEN FLAGGED and before the doors since
+		/// E4b-8, as the original runs it as the 3D view's handler 10 after new_player_pos and before check_physics, and only
+		/// for its change bit 0x400; until E4b-8 every running frame after the scheduler). On a running frame with the world
+		/// built: the end trap's mode plays the victory (Win, the scene's UWEndgame.PlayVictory), else the talisman counter at
+		/// 0 with no launch under way starts the journey into the void (Launch, UWEndgame.LaunchIntoVoid). The flag waits
+		/// for a running frame and is spent by the check. Never in the second game.
+		/// </summary>
+		public UWVictoryOutcome StepVictory(IUWTickHost pIHost)
+		{
+			LastVictory = UWVictoryOutcome.None;
+
+			if (!VictoryCheckDue)
+				return LastVictory;
+
+			if (Game != null && Game.Game == UWGame.Uw2)
+			{
+				VictoryCheckDue = false;
+
+				return LastVictory;
+			}
+
+			if (!Clock.FrameRuns || (pIHost != null && (pIHost.IsClockHeld || pIHost.IsTalking || !pIHost.HasWorld)))
+				return LastVictory;
+
+			VictoryCheckDue = false;
+
+			if (pIHost != null && pIHost.IsVictoryRunning)
+				return LastVictory;
+
+			if (EndGameMode != 0)
+			{
+				EndGameMode = 0;
+				LastVictory = UWVictoryOutcome.Win;
+			}
+			else if (UWEndgameRules.AllTalismansGone() && !Endgame.IsLaunching)
+				LastVictory = UWVictoryOutcome.Launch;
+
+			return LastVictory;
+		}
+
+		/// <summary>THE EASY MOVE'S STEP (seg034_2F89_334): 64 ticks, four units, halved under Speed. Its gate (the first
+		/// game's conversation) stays with the movement's caller until E4-10.</summary>
+		public int StepCreaturesFixed(IUWTickHost pIHost)
+		{
+			return fWalkCreatures(0, true, pIHost);
+		}
+
+		private int fWalkCreatures(int piTicks, bool pbFixedStep, IUWTickHost pIHost)
+		{
+			UWCritterClock lOClock = CritterClock;
+
+			if (lOClock == null)
+				return 0;
+
+			PlayerHasSpeed = fPlayerHasSpeed();
+
+			bool lbFrozen = UWSessionPlayer.IsTimeFrozen;
+			int liUnits = pbFixedStep ? lOClock.AdvanceFixedStep(PlayerHasSpeed, lbFrozen) : lOClock.Advance(piTicks, PlayerHasSpeed, lbFrozen);
+
+			if (liUnits == 0)
+				return 0;
+
+			UWLevelActors lOActors = World.Actors;
+			UWMobileWorld lOFlights = pIHost != null ? pIHost.Flights : null;
+			UWLevel lOLevel = pIHost != null && pIHost.World != null ? pIHost.World.Level : null;
+			IReadOnlyList<int> lOActive = lOLevel != null ? lOLevel.ActiveMobiles : null;
+
+			mOWalkedCreatures.Clear();
+			mOWalkedFlights.Clear();
+
+			WalkActiveList(lOActive, piIndex => fStepMobile(piIndex, lOActors, lOFlights, lOClock, pIHost));
+
+			mOCreatureWalk.Clear();
+			mOCreatureWalk.AddRange(lOActors.Active);
+
+			for (int liAt = 0; liAt < mOCreatureWalk.Count; liAt++)
+			{
+				UWCreatureActor lOActor = mOCreatureWalk[liAt];
+
+				if (lOActors.IsInWorld(lOActor) && !mOWalkedCreatures.Contains(lOActor))
+					lOActor.RunDueUpdates(lOClock);
+			}
+
+			if (lOFlights != null)
+				lOFlights.RunDue(pIHost.FlightMotion, lOClock, pIHost.FlightStepped, mOWalkedFlights);
+
+			return liUnits;
+		}
+
+		/// <summary>
+		/// ProcessMobileObjects' walk over the live active list (E4b-2): pfStep for each entry in the list's order; an entry
+		/// taken out in a step has the last one in its place (seg027_2861_A83), which is walked next (the original's p--),
+		/// and an entry added in a step stands at the end and is walked in the same walk. Returns the steps made.
+		/// </summary>
+		public static int WalkActiveList(IReadOnlyList<int> pOList, Action<int> pfStep)
+		{
+			int liVisits = 0;
+
+			if (pOList == null || pfStep == null)
+				return 0;
+
+			for (int liAt = 0; liAt < pOList.Count && liVisits < MobileWalkLimit; liVisits++)
+			{
+				int liIndex = pOList[liAt];
+
+				pfStep(liIndex);
+
+				if (liAt < pOList.Count && pOList[liAt] == liIndex)
+					liAt++;
+			}
+
+			return liVisits;
+		}
+
+		/// <summary>The mobile at a place of the active list runs its due updates, once a walk: the creature of that index in
+		/// the world, else the flight holding that slot (E4b-2). The player's own entry runs nothing here.</summary>
+		private void fStepMobile(int piIndex, UWLevelActors pOActors, UWMobileWorld pOFlights, UWCritterClock pOClock, IUWTickHost pIHost)
+		{
+			if (piIndex <= UWLevelActors.PlayerIndex)
+				return;
+
+			UWCreatureActor lOActor = pOActors.AtIndex(piIndex);
+
+			if (lOActor != null && pOActors.IsInWorld(lOActor))
+			{
+				if (mOWalkedCreatures.Add(lOActor))
+					lOActor.RunDueUpdates(pOClock);
+
+				return;
+			}
+
+			UWFlight lOFlight = pOFlights != null ? pOFlights.FlightInSlot(piIndex) : null;
+
+			if (lOFlight != null && mOWalkedFlights.Add(lOFlight))
+				pOFlights.RunDueOne(lOFlight, pIHost.FlightMotion, pOClock, pIHost.FlightStepped);
+		}
+
+		/// <summary>The Speed effect among the player's active spells (class 11; UWMiscSpellRules.SpeedEffectMinor).</summary>
+		private bool fPlayerHasSpeed()
+		{
+			UWPlayerVitals lOVitals = PlayerState.Vitals;
+
+			if (lOVitals == null || lOVitals.ActiveSpells == null)
+				return false;
+
+			foreach (UWActiveSpellEffect lOSpell in lOVitals.ActiveSpells)
+			{
+				if (lOSpell.MajorClass == UWMiscSpellRules.MajorClass && lOSpell.MinorClass == UWMiscSpellRules.SpeedEffectMinor)
+					return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>The player's death detected (E4-3): the session player's vitals listened to, a pending death taken.</summary>
+		public UWDeathWatch DeathWatch { get; } = new UWDeathWatch();
+
+		/// <summary>
+		/// THE DEATH'S DETECTION (E4-3, 2026-12-06; the loops were UWDeath.Update and UWDeathUw2.Update): listens to the
+		/// session player's vitals and takes a pending death where the game's gates are open - in both games no death's
+		/// flow running; the first game also waits for the world and for a victory to end, the second for a conversation
+		/// (as each game's loop waited). Returns whether the death is due (DeathWatch.DeathDue raised); the flow is the
+		/// game's (E10).
+		/// </summary>
+		public bool StepDeathDetection(IUWTickHost pIHost)
+		{
+			DeathWatch.Watch(PlayerState.Vitals);
+
+			bool lbMay = pIHost == null || !pIHost.IsDeathRunning;
+
+			if (Game != null && Game.Game == UWGame.Uw2)
+				lbMay &= pIHost == null || !pIHost.IsTalking;
+			else
+				lbMay &= pIHost == null || (pIHost.HasWorld && pIHost.HasCharacter && !pIHost.IsVictoryRunning);
+
+			return DeathWatch.Take(lbMay);
+		}
+
+		/// <summary>The frame the flights' touch step last ran in.</summary>
+		private int miFlightTouchFrame = -1;
+
+		/// <summary>
+		/// THE FLIGHTS' TOUCH AT THE LAUNCH (E4-7a, 2026-12-07; each flight's picture asked it in its Update): once a frame,
+		/// every shown flight still touching the player since its launch lets go when he is out of its reach
+		/// (UWMobileWorld.UpdatePlayerTouches). Any flight's picture may call it; the first in the frame runs it. Returns
+		/// whether it ran.
+		/// </summary>
+		public bool StepFlightTouch(IUWTickHost pIHost)
+		{
+			if (miFlightTouchFrame == Frame)
+				return false;
+
+			miFlightTouchFrame = Frame;
+
+			UWMobileWorld lOFlights = pIHost != null ? pIHost.Flights : null;
+
+			if (lOFlights != null)
+				lOFlights.UpdatePlayerTouches();
+
+			return true;
+		}
+
+		/// <summary>The frame the glowing rocks' step last ran in.</summary>
+		private int miRockFrame = -1;
+
+		/// <summary>The rocks near the player in the last step and in this one.</summary>
+		private HashSet<UWObject> mORocksNear = new HashSet<UWObject>();
+
+		private HashSet<UWObject> mORocksNearBefore = new HashSet<UWObject>();
+
+		private readonly List<UWObject> mORockWalk = new List<UWObject>();
+
+		private readonly List<UWTilePos> mORockTiles = new List<UWTilePos>();
+
+		/// <summary>The feet's world point at the last step (the world's units: east, up, north).</summary>
+		private float mfRockFeetX;
+
+		private float mfRockFeetY;
+
+		private float mfRockFeetZ;
+
+		private bool mbRockHasFeet;
+
+		/// <summary>The rocks the last step gathered (the E4-7b compare).</summary>
+		public List<UWObject> RocksGathered { get; } = new List<UWObject>();
+
+		/// <summary>
+		/// THE GLOWING ROCKS GATHERED BY TOUCH (E4-7b, 2026-12-07; each rock's UWTouchGather asked it in its Update): once a
+		/// frame, in the first game, every glowing rock lying on the player's tile or a neighbour that the moving player
+		/// touches (UWGlowingRockRules.Touches) joins the rock he carries (TryGather) and leaves the world (IUWWorld.Remove).
+		/// The player moves when his feet moved since the last step - a rock that was not near him then counts as moved over,
+		/// as each rock kept its own last feet before. THE PLACE IS THE MOTION CORE'S (D21): the feet's fine point, not the
+		/// body drawn between two steps; the rock's height its stored zpos. Any rock may call it; the first in the frame runs
+		/// it. Returns whether it ran.
+		/// </summary>
+		public bool StepRockGather(IUWTickHost pIHost)
+		{
+			if (miRockFrame == Frame)
+				return false;
+
+			miRockFrame = Frame;
+			RocksGathered.Clear();
+
+			if (Game != null && Game.Game == UWGame.Uw2)
+				return true;
+
+			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+			UWPlayerMotion lOMotion = PlayerState.Motion;
+			UWInventoryModel lOInventory = PlayerState.Inventory;
+			UWLevel lOLevel = lIWorld != null ? lIWorld.Level : null;
+
+			if (lOLevel == null || lOLevel.TileData == null || !pIHost.HasCharacter || lOMotion == null || lOInventory == null)
+				return true;
+
+			float lfX = (lOMotion.FineX * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize;
+			float lfY = lOMotion.FineZ * UWWorldScale.UnitsPerOriginalUnit;
+			float lfZ = (lOMotion.FineY * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize;
+			float lfDX = lfX - mfRockFeetX;
+			float lfDY = lfY - mfRockFeetY;
+			float lfDZ = lfZ - mfRockFeetZ;
+			bool lbMoved = !mbRockHasFeet || (lfDX * lfDX) + (lfDY * lfDY) + (lfDZ * lfDZ)
+				> UWGlowingRockRules.MoveThreshold * UWGlowingRockRules.MoveThreshold;
+
+			mfRockFeetX = lfX;
+			mfRockFeetY = lfY;
+			mfRockFeetZ = lfZ;
+			mbRockHasFeet = true;
+
+			HashSet<UWObject> lOSwap = mORocksNearBefore;
+
+			mORocksNearBefore = mORocksNear;
+			mORocksNear = lOSwap;
+			mORocksNear.Clear();
+			mORockWalk.Clear();
+			mORockTiles.Clear();
+
+			for (int liY = lOMotion.TileY - 1; liY <= lOMotion.TileY + 1; liY++)
+			{
+				for (int liX = lOMotion.TileX - 1; liX <= lOMotion.TileX + 1; liX++)
+				{
+					UWTile lOTile = liX >= 0 && liY >= 0 && liX < 64 && liY < 64 ? lOLevel.GetTile(liX, liY) : null;
+
+					if (lOTile == null || lOTile.ObjectsInTile == null)
+						continue;
+
+					foreach (UWObject lOObject in lOTile.ObjectsInTile)
+					{
+						if (lOObject == null || !UWGlowingRockRules.IsGatheredByTouch(lOObject.ID))
+							continue;
+
+						mORocksNear.Add(lOObject);
+						mORockWalk.Add(lOObject);
+						mORockTiles.Add(new UWTilePos(liX, liY));
+					}
+				}
+			}
+
+			UWTileQueries lOTiles = lIWorld.Tiles;
+			UWCommonObjectProperties lOCommon = lIWorld.Data != null ? lIWorld.Data.CommonObjectProperties : null;
+			int liBodyHeightZ = UWGlowingRockRules.PlayerBodyHeightZ(lOCommon);
+
+			for (int liAt = 0; liAt < mORockWalk.Count; liAt++)
+			{
+				UWObject lORock = mORockWalk[liAt];
+
+				if (!lbMoved && mORocksNearBefore.Contains(lORock))
+					continue;
+
+				if (!UWGlowingRockRules.Touches(lOTiles, lOCommon, lORock, mORockTiles[liAt], lfX, lfZ, lOMotion.FeetZPos, liBodyHeightZ))
+					continue;
+
+				if (!UWGlowingRockRules.TryGather(lORock, lOInventory, lOLevel))
+					continue;
+
+				lIWorld.Remove(lORock);
+				lOInventory.NotifyChanged();
+				mORocksNear.Remove(lORock);
+				RocksGathered.Add(lORock);
+			}
+
+			return true;
+		}
+
+		/// <summary>The level's animations with frames left, in the order they were put in (E4-7c).</summary>
+		public UWAnimationExpiries Expiries { get; } = new UWAnimationExpiries();
+
+		/// <summary>The frame the animation expiry's step last ran in.</summary>
+		private int miExpiryFrame = -1;
+
+		/// <summary>
+		/// THE ANIMATIONS' EXPIRY (E4-7c, 2026-12-07; each animated object's UWAnimationExpiry asked it in its Update): once
+		/// a frame, every animation on the list whose length the session clock's running ticks have passed ends -
+		/// update_animobj's toast_animobj: one that goes leaves the world (IUWWorld.Remove; Expiries.Removed says whether it
+		/// was there), one of a class without the remove flag stays on its picture and leaves the level's animation list.
+		/// What ended is in Expiries.Ended until the next step, for the pictures. Any expiry may call it; the first in the
+		/// frame runs it. Returns whether it ran.
+		/// </summary>
+		public bool StepAnimationExpiry(IUWTickHost pIHost)
+		{
+			if (miExpiryFrame == Frame)
+				return false;
+
+			miExpiryFrame = Frame;
+			Expiries.RunDue(Clock.RunTicks, pIHost != null ? pIHost.World : null);
+
+			return true;
+		}
+
+		/// <summary>What the last late-trigger step did.</summary>
+		public UWLateTriggerReport LastLateTriggers { get; private set; }
+
+		/// <summary>
+		/// THE LATE TRIGGERS (E4-8, 2026-12-07; the loop was UWMotionHost.LateUpdate): at the frame's end, after every step -
+		/// the runes the movers met (UWRuneRulesUw2.Touch through the second game's spell host; without one the queue is
+		/// emptied), in the second game the plates of the movers' changes of square (UWTrapRulesUw2.MoverMoved, PlayerSetUp)
+		/// and the timers on the game clock (TickTimers: none while time is frozen; the player's floor tile and Roaming
+		/// Sight's eye the places to be near), then the move triggers creatures and things met (each game's move trigger
+		/// with the mover as the one struck). Nothing without the flights' world or before a level's hosts are there.
+		/// </summary>
+		public void StepLateTriggers(IUWTickHost pIHost)
+		{
+			UWLateTriggerReport lOReport = default;
+			UWMobileWorld lOMobile = pIHost != null ? pIHost.Flights : null;
+
+			LastLateTriggers = lOReport;
+
+			if (lOMobile == null)
+				return;
+
+			IUWLateTriggerHost lITriggers = pIHost.LateTriggers;
+			IUWWorld lIWorld = pIHost.World;
+			bool lbUw2 = Game != null && Game.Game == UWGame.Uw2;
+
+			// The runes.
+			if (lOMobile.PendingRunes > 0 && lITriggers != null)
+			{
+				IUWSpellHost lISpells = lIWorld != null ? lITriggers.RuneSpells : null;
+
+				lOReport.Runes = lOMobile.PendingRunes;
+
+				if (lISpells == null)
+				{
+					lOReport.RunesDropped = true;
+					lOMobile.FireRunes(null);
+				}
+				else
+				{
+					lOMobile.FireRunes((pORune, pOActor, pbCreature) =>
+					{
+						UWObject lOCreature = pOActor != null ? lITriggers.CreatureOf(pOActor) : null;
+
+						if (pbCreature && lOCreature == null)
+							return;
+
+						UWRuneRulesUw2.Touch(pORune, lOCreature, lISpells);
+					});
+				}
+			}
+
+			UWLevel lOLevel = lIWorld != null ? lIWorld.Level : null;
+
+			// The second game's plates and timers.
+			if (lbUw2 && lITriggers != null && lOLevel != null)
+			{
+				lOReport.Plates = true;
+				lOMobile.FollowPlates(lIWorld.Player.FeetSpot,
+					(pOWas, pONow, pOActor) =>
+					{
+						UWTile lOFrom = lOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
+						UWTile lOTo = lOLevel.GetTile(pONow.Tile.X, pONow.Tile.Y);
+
+						if (lOFrom == null || lOTo == null)
+							return;
+
+						IUWTrapHost lITrap = pOActor != null ? lITriggers.ByCreature(pOActor) : null;
+
+						UWTrapRulesUw2.MoverMoved(lOFrom, pOWas.ZPos, lOTo, pONow.ZPos, lITrap ?? lITriggers.ByPlayer());
+					},
+					pOWas =>
+					{
+						UWTile lOFrom = lOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
+
+						if (lOFrom != null)
+							UWTrapRulesUw2.PlayerSetUp(lOFrom, pOWas.ZPos, lITriggers.ByPlayer());
+					});
+
+				lOReport.TimerSteps = lOMobile.TimerStepsDue(Schedule.Now);
+
+				if (lOReport.TimerSteps > 0 && !(PlayerState.Vitals != null && PlayerState.Vitals.TimeIsFrozen))
+				{
+					lOReport.TimersRan = true;
+					lOMobile.TimerTick = UWTrapRulesUw2.TickTimers(lOMobile.TimerTick, Math.Min(lOReport.TimerSteps, 8),
+						lIWorld.Player.FloorSpot.Tile, lITriggers.RoamingEyeTile, lITriggers.ByPlayer());
+				}
+			}
+
+			// The move triggers creatures and things met.
+			if (lOMobile.PendingOtherTriggers > 0 && lITriggers != null)
+			{
+				lOReport.Triggers = lOMobile.PendingOtherTriggers;
+				lOMobile.FireOtherTriggers((pOTrigger, pOActor, piThing) =>
+				{
+					if (lbUw2)
+						UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode, lITriggers.ByMover(pOActor, piThing));
+					else
+						UWTrapRules.TryFireMoveTrigger(pOTrigger, lITriggers.ByMover(pOActor, piThing));
+				});
+			}
+
+			LastLateTriggers = lOReport;
+		}
+
+		/// <summary>The player's movement (E4-10): the stepper, the state before the last step, the held fall damage.</summary>
+		public UWSessionMovement Movement { get; } = new UWSessionMovement();
+
+		/// <summary>
+		/// THE MOVEMENT (E4-10, 2026-12-07; the loop was UWPlayerMovement.Update): the motion's switches, the frame's ticks,
+		/// the player's values the motion reads, the command the input builds, the steps and their results
+		/// (UWSessionMovement.Step). False when nothing ran (no motion, or the second game's blink). The picture writes the
+		/// transform after it, and then StepMovementTriggers fires the move triggers the steps met.
+		/// </summary>
+		public bool StepMovement(IUWTickHost pIHost, in UWMovementSwitches pOSwitches, IUWMovementInput pIInput)
+		{
+			return Movement.Step(this, pIHost, pOSwitches, pIInput);
+		}
+
+		/// <summary>The player's move triggers the steps met, then the held fall damage (UWSessionMovement.StepTriggers).</summary>
+		public void StepMovementTriggers(IUWTickHost pIHost)
+		{
+			Movement.StepTriggers(this, pIHost);
+		}
+
+		/// <summary>One command of the easy movement (UWSessionMovement.EasyMove); true when it moved.</summary>
+		public bool EasyMove(IUWTickHost pIHost, int piCommand, bool pbInputBlocked)
+		{
+			return Movement.EasyMove(this, pIHost, piCommand, pbInputBlocked);
+		}
+
+		/// <summary>The ground under the player (E4-9): swimming, lava, the swim counter, the second game's noise, the
+		/// automap and the band.</summary>
+		public UWSessionTerrain Terrain { get; } = new UWSessionTerrain();
+
+		/// <summary>
+		/// THE TERRAIN RULES (E4-9, 2026-12-07; the loop was UWPlayerTerrain.Update): the core's contact decides swimming and
+		/// lava, the swim counter follows it into the record, the lava rolls on the world's running time, the second game's
+		/// make_noise runs at its twenty calls a second, and the automap and the original's render band read the motion
+		/// core's tile, place and heading (D21) - UWSessionTerrain.Step. The view stays the picture's.
+		/// </summary>
+		public void StepTerrain(IUWTickHost pIHost)
+		{
+			Terrain.Step(this, pIHost);
+		}
+
+		/// <summary>An easy-movement step's footstep at once (the second game's make_noise with easy, from the movement).</summary>
+		public void EasyStepNoise(IUWTickHost pIHost)
+		{
+			Terrain.NoiseCall(this, pIHost, true);
+		}
+
+		/// <summary>The vitals' SwimCheckDue on the player tick: the swim check and the drowning (UWSessionTerrain.RunSwimCheck).</summary>
+		public void RunSwimCheck(IUWTickHost pIHost)
+		{
+			Terrain.RunSwimCheck(this, pIHost != null ? pIHost.World : null);
+		}
+
+		/// <summary>The Void's count of its game ticks (fractions carried over).</summary>
+		private readonly UWVoidRules mOVoid = new UWVoidRules();
+
+		/// <summary>The world's running time at the last Void step, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
+		private long mlVoidLastRunTicks;
+
+		/// <summary>An effect of the Void came (E4-6): the flash, the quake and the compass are the picture's; the drain
+		/// follows in the step, through the session player's damage pipeline.</summary>
+		public event Action<UWVoidRules.Effect> VoidEffectDue;
+
+		/// <summary>The Void's game ticks the last step ran (0 when it rested).</summary>
+		public int VoidTicks { get; private set; }
+
+		/// <summary>
+		/// THE ETHEREAL VOID'S EFFECTS (E4-6, 2026-12-06; the loop was UWVoidEffects.Update): the first game's level 9 runs
+		/// the Void's game ticks on the world's running time at the rule set's vitals.void.ticksPerSecond; each tick's roll
+		/// (UWVoidRules.Tick, on the session player's hit points) raises VoidEffectDue and then takes the drain through the
+		/// damage pipeline (UWDamageRequest.VoidDrain). The count starts afresh off level 9 and while the view is off; a
+		/// frame without running time leaves it. Returns whether the player is in the Void (the compass stands still there).
+		/// </summary>
+		public bool StepVoid(IUWTickHost pIHost)
+		{
+			long llNow = Schedule.RunTicks;
+
+			// A new game or a loaded one starts its clock again: no time has passed.
+			int liPitTicks = llNow >= mlVoidLastRunTicks ? (int)Math.Min(int.MaxValue, llNow - mlVoidLastRunTicks) : 0;
+
+			mlVoidLastRunTicks = llNow;
+			VoidTicks = 0;
+
+			if (Game != null && Game.Game == UWGame.Uw2)
+				return false;
+
+			bool lbInVoid = pIHost != null && pIHost.LevelIndex == Rules.Levels.Void;
+			bool lbShown = pIHost == null || pIHost.IsViewShown;
+
+			if (!lbInVoid || liPitTicks <= 0 || !lbShown)
+			{
+				if (!lbInVoid || !lbShown)
+					mOVoid.Reset();
+
+				return lbInVoid;
+			}
+
+			VoidTicks = mOVoid.Advance(liPitTicks, Rules.Vitals.Void.TicksPerSecond);
+
+			for (int liTick = 0; liTick < VoidTicks; liTick++)
+			{
+				UWPlayerVitals lOVitals = PlayerState.Vitals;
+
+				if (!UWVoidRules.Tick(lOVitals != null ? lOVitals.CurrentHP : 0, out UWVoidRules.Effect lOEffect))
+					continue;
+
+				VoidEffectDue?.Invoke(lOEffect);
+
+				if (lOVitals != null && lOEffect.Drain > 0)
+					UWDamagePipeline.Apply(lOVitals, UWDamageRequest.VoidDrain(lOEffect.Drain));
+			}
+
+			return lbInVoid;
+		}
+	}
+}

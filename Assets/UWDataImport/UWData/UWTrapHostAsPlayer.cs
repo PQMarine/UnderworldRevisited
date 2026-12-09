@@ -77,6 +77,6 @@ namespace UWDataImport.UWData
 
 		public bool TalkTo(UWObject pONpcData) => mIInner.TalkTo(pONpcData);
 
-		public bool PlayVictory() => mIInner.PlayVictory();
+		public void FlagEndGame(int piMode) => mIInner.FlagEndGame(piMode);
 	}
 }

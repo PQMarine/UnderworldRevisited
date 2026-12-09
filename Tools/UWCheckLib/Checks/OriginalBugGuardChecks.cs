@@ -382,7 +382,7 @@ namespace UnderworldRevisited.Tools
         {
             string lsArk = pOContext.DataPath != null ? Path.Combine(pOContext.DataPath, "LEV.ARK") : null;
 
-            if (lsArk == null || !File.Exists(lsArk) || pOData.InitialPlayer == null)
+            if (lsArk == null || !File.Exists(lsArk) || pOData.Session.PlayerState.Record.CharacterUw1 == null)
             {
                 Check.Fail("bug guard E1", "no LEV.ARK or no player");
 
@@ -397,14 +397,14 @@ namespace UnderworldRevisited.Tools
             Array.Copy(lyArk, (int)luOffset, lyOriginal, 0, lyOriginal.Length);
 
             // A character with 400 tenth-stones, as in the pickup check; the runner reloads afterwards.
-            byte[] lyPlain = (byte[])pOData.InitialPlayer.PlainBytes.Clone();
+            byte[] lyPlain = (byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone();
 
             UWBinary.Write16(lyPlain, 0x4C, 400);
             pOData.ReplaceInitialPlayer(UWPlayerData.FromPlain(lyPlain));
 
             UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => null);
             int liStone = UWObjectMechanics.SlingStoneObjectId;
-            int liCapacity = pOData.InitialPlayer.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
+            int liCapacity = pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
             UWCommonObjectProperties.Entry lOEntry;
 
             if (!lOProperties.TryGet(liStone, out lOEntry) || lOEntry.MassTenthStones <= 0 || liCapacity <= 0)

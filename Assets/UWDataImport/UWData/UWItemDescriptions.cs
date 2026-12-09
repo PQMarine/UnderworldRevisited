@@ -168,8 +168,8 @@ namespace UWDataImport.UWData
 		/// identify_inv.</summary>
 		public static List<UWObject> ItemObjectList(DataImport pOData, UWLevel pOLevel)
 		{
-			if (pOData != null && pOData.IsSavegame && pOData.InitialPlayer != null)
-				return pOData.InitialPlayer.InventoryRecords;
+			if (pOData != null && pOData.IsSavegame && pOData.Session.PlayerState.Record.CharacterUw1 != null)
+				return pOData.Session.PlayerState.Record.CharacterUw1.InventoryRecords;
 
 			return pOLevel != null ? pOLevel.Masterlist : null;
 		}

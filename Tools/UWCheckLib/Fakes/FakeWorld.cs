@@ -92,11 +92,6 @@ namespace UnderworldRevisited.Tools
                 pfZ = EyeZ;
             }
 
-            public void GetViewDirection(out float pfX, out float pfZ)
-            {
-                (pfX, pfZ) = UWHeadings.HeadingByteToDirection(UWHeadings.DegreesToHeadingByte(Yaw));
-            }
-
             public float ViewYawDegrees => Yaw;
 
             public bool Swimming;
@@ -265,6 +260,11 @@ namespace UnderworldRevisited.Tools
             public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
             {
                 Log.Add("teleport " + piLevelIndex + " " + piTileX + "/" + piTileY);
+            }
+
+            public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
+            {
+                Log.Add("travel next frame " + piLevelIndex + " " + piTileX + "/" + piTileY);
             }
 
             /// <summary>The object the presentation members' index names: the one in that slot of the level's list.</summary>

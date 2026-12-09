@@ -760,7 +760,7 @@ namespace UWDataImport.UWData
 
 		private bool fIsFemale => fFileUw2 != null
 			? UWPlayerRecordUw2.IsFemale(fFileUw2)
-			: mOData != null && mOData.InitialPlayer != null && mOData.InitialPlayer.IsFemale;
+			: mOData != null && mOData.Session.PlayerState.Record.CharacterUw1 != null && mOData.Session.PlayerState.Record.CharacterUw1.IsFemale;
 
 		/// <summary>Health in signed 16-bit arithmetic like UW.EXE: (hp shl 8) as a
 		/// signed word, divided as integers. Hit points from 128 on become
@@ -912,8 +912,8 @@ namespace UWDataImport.UWData
 				return UWPlayerRecordUw2.Name(fFileUw2);
 
 			if (piIndex == PlayerNameString)
-				return mOData != null && mOData.InitialPlayer != null && !string.IsNullOrEmpty(mOData.InitialPlayer.Name)
-					? mOData.InitialPlayer.Name
+				return mOData != null && mOData.Session.PlayerState.Record.CharacterUw1 != null && !string.IsNullOrEmpty(mOData.Session.PlayerState.Record.CharacterUw1.Name)
+					? mOData.Session.PlayerState.Record.CharacterUw1.Name
 					: "Avatar";
 
 			string lsDynamic;

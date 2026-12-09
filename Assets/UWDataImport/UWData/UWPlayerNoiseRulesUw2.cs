@@ -44,7 +44,7 @@ namespace UWDataImport.UWData
 
 		/// <summary>The rate the original calls make_noise at - its frames, as the swimming view counts them
 		/// (UWSwimViewRules.OriginalRollsPerSecond).</summary>
-		public const float CallsPerSecond = 20f;
+		public const int CallsPerSecond = 20;
 
 		private int miFoot;
 

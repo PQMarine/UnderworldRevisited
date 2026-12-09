@@ -59,8 +59,8 @@ public static class UWObjectSpellUw2
                 // follows its quality).
                 if (UWGameScreenUw2.Current != null)
                     UWGameScreenUw2.Current.InventoryChanged();
-                else if (UWVitalsUw2.Current != null)
-                    UWVitalsUw2.Current.RefreshStatus();
+                else
+                    UWSessionPlayer.Current?.Host?.RefreshStatus();
 
                 return true;
 

@@ -229,7 +229,7 @@ namespace UWDataImport.UWData
 			public const int SecondColourMapBody = 1;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:287 update_screen, the fast ones when now >> 5 changes")]
-			public const float StepSeconds = 32f / 256f;
+			public const int StepPitTicks = 32;
 		}
 
 		// ------------------------------------------------- The message scroll

@@ -93,7 +93,9 @@ namespace UWDataImport.UWData
 
 		bool TalkTo(UWObject pONpcData);
 
-		bool PlayVictory();
+		/// <summary>The end trap (TRIGGER.C, trap 0x3F): EndGameMode set and the victory check flagged, which plays the end at
+		/// the next frame's start (UWGameSession.FlagEndGame, phase E step E4b-8; the trap played it itself until then).</summary>
+		void FlagEndGame(int piMode);
 	}
 
 	/// <summary>

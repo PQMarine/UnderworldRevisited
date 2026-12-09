@@ -230,6 +230,18 @@ public static class UWUserSettings
 
     public static bool MouseInvertY { get => Defs.MouseInvertY.Read(fGet()); set => Defs.MouseInvertY.Write(fGet(), value); }
 
+    /// <summary>The combat log (Todo 11.11, step L2): its switch, the views' filters (UWCombatFilter), the modern window's place.</summary>
+    public static bool CombatLog { get => Defs.CombatLog.Read(fGet()); set => Defs.CombatLog.Write(fGet(), value); }
+
+    public static int CombatLogFilter { get => Defs.CombatLogFilter.Read(fGet()); set => Defs.CombatLogFilter.Write(fGet(), value); }
+
+    public static string CombatLogWindow { get => Defs.CombatLogWindow.Read(fGet()); set => Defs.CombatLogWindow.Write(fGet(), value); }
+
+    /// <summary>The modern window's ground in percent (0 to 100) and its settings unfolded (hand test 353).</summary>
+    public static int CombatLogOpacity { get => Defs.CombatLogOpacity.Read(fGet()); set => Defs.CombatLogOpacity.Write(fGet(), value); }
+
+    public static bool CombatLogSettingsOpen { get => Defs.CombatLogSettingsOpen.Read(fGet()); set => Defs.CombatLogSettingsOpen.Write(fGet(), value); }
+
     public static bool PassPeaceful { get => Defs.PassPeaceful.Read(fGet()); set => Defs.PassPeaceful.Write(fGet(), value); }
 
     /// <summary>The first game's switch of the aid (UWCreaturePass); PassPeaceful is the second game's.</summary>

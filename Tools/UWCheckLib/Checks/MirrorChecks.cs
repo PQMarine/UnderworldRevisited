@@ -46,19 +46,19 @@ namespace UnderworldRevisited.Tools
             UWPlayerVitals lOHealing = fMirrorVitals(lOHost, 30, 20, 10, 5, false);
 
             for (int liTick = 0; liTick < 48; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: 48 ticks of healing and mana", fVitalsLine(lOHealing), "10/30 8/20");
 
             lOHost.Regeneration = UWWornRegeneration.HealthBit | UWWornRegeneration.ManaBit;
 
             for (int liTick = 0; liTick < 5; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: five ticks with both regeneration rings", fVitalsLine(lOHealing), "15/30 13/20");
 
             for (int liTick = 0; liTick < 30; liTick++)
-                lOHealing.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOHealing.RunGameTick(0);
 
             Check.Str("situations: the rings stop at the maxima", fVitalsLine(lOHealing), "30/30 20/20");
 
@@ -68,7 +68,7 @@ namespace UnderworldRevisited.Tools
             lOPoisoned.ApplyPoison(4);
 
             for (int liTick = 0; liTick < 15; liTick++)
-                lOPoisoned.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                lOPoisoned.RunGameTick(0);
 
             Check.Str("situations: a poison of 4 over fifteen ticks", fVitalsLine(lOPoisoned) + " poison " + lOPoisoned.Poison,
                 "20/30 20/20 poison 0");
@@ -170,7 +170,7 @@ namespace UnderworldRevisited.Tools
                     lOVitals.SpendMana(4);
 
                     for (int liTick = 0; liTick < 24; liTick++)
-                        lOVitals.RunGameTick(UWGameClock.UnitsPerTick, 0);
+                        lOVitals.RunGameTick(0);
 
                     string lsBefore = fVitalsLine(lOVitals);
 

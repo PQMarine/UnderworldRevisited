@@ -1405,7 +1405,7 @@ namespace UnderworldRevisited.Build
                 case UWAnimationOverlay.Fate.ExpiresAndGoes:
                 case UWAnimationOverlay.Fate.ExpiresAndStops:
                     pOGameObject.AddComponent<UWAnimationExpiry>().Initialise(mOLevelLoader, pOObject,
-                        UWExplosionRules.LengthToSeconds(liLength), lOFate == UWAnimationOverlay.Fate.ExpiresAndGoes);
+                        UWExplosionRules.LengthToPitTicks(liLength), lOFate == UWAnimationOverlay.Fate.ExpiresAndGoes);
                     break;
             }
         }

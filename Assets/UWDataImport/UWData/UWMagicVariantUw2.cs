@@ -345,7 +345,7 @@ namespace UWDataImport.UWData
 		{
 			IUWSpellHostUw2 lIPlayer = (IUWSpellHostUw2)pIHost;
 
-			UWPlayerRecordUw2.ClearRuneBag(lIPlayer.Record);
+			UWPlayerRecord.ClearRuneBag(lIPlayer.Record);
 			UWPlayerRecordUw2.SetArmageddon(lIPlayer.Record);
 		}
 	}

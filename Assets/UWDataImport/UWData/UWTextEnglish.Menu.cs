@@ -14,6 +14,7 @@ namespace UWDataImport.UWData
 			fAdd("menu.update_available", "New: {0}");
 			fAdd("menu.resume", "Resume");
 			fAdd("menu.save_game", "Save game");
+			fAdd("menu.combat_log", "Combat log");
 			fAdd("menu.restore_game", "Restore game");
 			fAdd("menu.edit_layout", "Edit layout");
 			fAdd("menu.preset.classic", "Classic");

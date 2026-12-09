@@ -301,7 +301,7 @@ namespace UWDataImport.UWData
 				return true;
 
 			IUWInventoryVariant lOVariant = fVariant;
-			int liLimit = lOVariant != null ? lOVariant.CarryLimit(fData) : fData.InitialPlayer != null ? fData.InitialPlayer.MaxWeight : -1;
+			int liLimit = lOVariant != null ? lOVariant.CarryLimit(fData) : fData.Session.PlayerState.Record.CharacterUw1 != null ? fData.Session.PlayerState.Record.CharacterUw1.MaxWeight : -1;
 
 			if (liLimit < 0)
 				return true;
@@ -1952,7 +1952,7 @@ namespace UWDataImport.UWData
 
 		private bool fPutIntoRuneBag(UWObject pOBag)
 		{
-			UWPlayerData lOPlayer = fData != null ? fData.InitialPlayer : null;
+			UWPlayerData lOPlayer = fData != null ? fData.Session.PlayerState.Record.CharacterUw1 : null;
 			bool lbLearnt = LearnRuneStone != null
 				? LearnRuneStone(CursorItem.ID)
 				: lOPlayer != null && lOPlayer.TryLearnRuneStone(CursorItem.ID);

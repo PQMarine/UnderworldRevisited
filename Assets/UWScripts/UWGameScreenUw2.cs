@@ -64,7 +64,7 @@ using UWDataImport.UWData;
 /// or the Ctrl shortcuts, over the right panel while the game stands: save and restore through the file
 /// page with the descriptions in the scroll, music and sound, the detail level, quit.
 /// </summary>
-public sealed class UWGameScreenUw2 : MonoBehaviour
+public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 {
     /// <summary>The commands of the bar, by icon (button_to_mode: icon 0 fight, 1 use, 2 get, 3 talk, 4
     /// look; 5 the options, no command).</summary>
@@ -102,7 +102,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         }
     }
 
-    /// <summary>A rule puts the weapon away (UWPlayerAvatar.LeaveCombatMode: the golem's stand-down).</summary>
+    /// <summary>A rule puts the weapon away (IUWPlayerAvatar.LeaveCombatMode: the golem's stand-down).</summary>
     public static void LeaveFight()
     {
         if (Command == CommandEnum.Fight)
@@ -535,7 +535,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// <summary>weap_frame: the step within drawing or sheathing.</summary>
     private int miWeaponFrame;
 
-    private float mfWeaponTime;
+    /// <summary>The fine ticks of the session clock gathered towards the weapon's next step (cleanup plan 2 phase E step
+    /// E1e, 2026-12-04: the engine's unscaled seconds until then, so the weapon went on while the game was held).</summary>
+    private int miWeaponFineTicks;
+
+    private const int WeaponStepFineTicks = UWClassicLayoutUw2.Weapon.StepPitTicks * UWSessionClock.FineTicksPerTick;
 
     /// <summary>The kind and hand the weapon was drawn with (do_weapload's weapid and lefty).</summary>
     private int miWeaponKind = -1;
@@ -599,6 +603,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         // Directly: the session's start picks its own theme (UWWorldViewUw2), no sheathing's.
         meCommand = CommandEnum.None;
         Current = this;
+
+        // This game's host behind the modern windows from the screen's first moment, in either scheme (see
+        // mOModernSession).
+        mOModernSession = new UWModernSessionUw2(this);
+        UWModernUi.Session = mOModernSession;
 
         if (msAfterStart != null)
         {
@@ -1142,6 +1151,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// <summary>The weapon is up and ready for a blow.</summary>
     public bool IsWeaponReady => meWeapon == WeaponStateEnum.Ready;
 
+    /// <summary>The weapon is put away.</summary>
+    public bool IsWeaponHidden => meWeapon == WeaponStateEnum.Hidden;
+
     /// <summary>A swing is on the screen.</summary>
     public bool IsSwinging => meWeapon == WeaponStateEnum.Swinging;
 
@@ -1194,7 +1206,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     {
         miSwingRow = (int)peKind;
         miWeaponFrame = -1;
-        mfWeaponTime = UWClassicLayoutUw2.Weapon.StepSeconds;
+        miWeaponFineTicks = WeaponStepFineTicks;
         mbSwingHeld = false;
         mbSwingBack = false;
         meWeapon = WeaponStateEnum.Swinging;
@@ -1250,12 +1262,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         if (mbSwingHeld || IsModalOpen)
             return;
 
-        mfWeaponTime += Time.unscaledDeltaTime;
+        miWeaponFineTicks += UWGameSession.Current.Clock.FrameFineTicks;
 
-        if (mfWeaponTime < UWClassicLayoutUw2.Weapon.StepSeconds)
+        if (miWeaponFineTicks < WeaponStepFineTicks)
             return;
 
-        mfWeaponTime -= UWClassicLayoutUw2.Weapon.StepSeconds;
+        miWeaponFineTicks -= WeaponStepFineTicks;
 
         if (mbSwingBack && SwingFlag == UWClassicLayoutUw2.Weapon.LeadInFlag)
         {
@@ -1353,21 +1365,21 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                 fTakeWeaponKind();
                 meWeapon = WeaponStateEnum.Drawing;
                 miWeaponFrame = UWClassicLayoutUw2.Weapon.DrawSteps;
-                mfWeaponTime = UWClassicLayoutUw2.Weapon.StepSeconds;
+                miWeaponFineTicks = WeaponStepFineTicks;
             }
         }
         else if (meWeapon == WeaponStateEnum.Ready && (!lbFight || fKindInHand() != miWeaponKind))
         {
             meWeapon = WeaponStateEnum.Sheathing;
             miWeaponFrame = -1;
-            mfWeaponTime = UWClassicLayoutUw2.Weapon.StepSeconds;
+            miWeaponFineTicks = WeaponStepFineTicks;
         }
 
-        mfWeaponTime += Time.unscaledDeltaTime;
+        miWeaponFineTicks += UWGameSession.Current.Clock.FrameFineTicks;
 
-        while (mfWeaponTime >= UWClassicLayoutUw2.Weapon.StepSeconds && (meWeapon == WeaponStateEnum.Drawing || meWeapon == WeaponStateEnum.Sheathing))
+        while (miWeaponFineTicks >= WeaponStepFineTicks && (meWeapon == WeaponStateEnum.Drawing || meWeapon == WeaponStateEnum.Sheathing))
         {
-            mfWeaponTime -= UWClassicLayoutUw2.Weapon.StepSeconds;
+            miWeaponFineTicks -= WeaponStepFineTicks;
 
             if (meWeapon == WeaponStateEnum.Drawing && --miWeaponFrame < 0)
                 meWeapon = WeaponStateEnum.Ready;
@@ -1376,7 +1388,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         }
 
         if (meWeapon == WeaponStateEnum.Ready || meWeapon == WeaponStateEnum.Hidden)
-            mfWeaponTime = 0f;
+            miWeaponFineTicks = 0;
 
         fShowWeapon();
     }
@@ -1701,7 +1713,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         UWPlayerFile lOPlayer = mOShownPlayer;
 
         for (int liRune = 0; liRune < mORuneImages.Length; liRune++)
-            mORuneImages[liRune].enabled = lOPlayer != null && UWPlayerRecordUw2.HasRune(lOPlayer, liRune) && mORuneImages[liRune].sprite != null;
+            mORuneImages[liRune].enabled = lOPlayer != null && UWPlayerRecord.HasRune(lOPlayer, liRune) && mORuneImages[liRune].sprite != null;
 
         for (int liAt = 0; liAt < mOShelfImages.Length; liAt++)
         {
@@ -1739,7 +1751,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         if (mOShownPlayer == null || liRune < 0 || liRune >= UWPlayerRecordUw2.RuneCount)
             return false;
 
-        UWPlayerRecordUw2.SetRune(mOShownPlayer, liRune);
+        UWPlayerRecord.SetRune(mOShownPlayer, liRune);
         fShowRunes();
 
         return true;
@@ -1770,7 +1782,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
             return;
         }
 
-        int liRune = lOTablet.RuneCellAt(liPageX, liPageRow, liCell => UWPlayerRecordUw2.HasRune(mOShownPlayer, liCell));
+        int liRune = lOTablet.RuneCellAt(liPageX, liPageRow, liCell => UWPlayerRecord.HasRune(mOShownPlayer, liCell));
 
         if (liRune < 0)
             return;
@@ -1833,13 +1845,13 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// <summary>The modern rune panel's rune click: the classic page's (mous_in_rune), not over a conversation.</summary>
     public void ModernAddRune(int piRune)
     {
-        if (mOShownPlayer != null && !IsInAnotherInputMode && !UWConversationScreenUw2.IsOpen && UWPlayerRecordUw2.HasRune(mOShownPlayer, piRune))
+        if (mOShownPlayer != null && !IsInAnotherInputMode && !UWConversationScreenUw2.IsOpen && UWPlayerRecord.HasRune(mOShownPlayer, piRune))
             fAddRune(piRune);
     }
 
     public void ModernLookAtRune(int piRune)
     {
-        if (mOShownPlayer != null && !IsInAnotherInputMode && UWPlayerRecordUw2.HasRune(mOShownPlayer, piRune))
+        if (mOShownPlayer != null && !IsInAnotherInputMode && UWPlayerRecord.HasRune(mOShownPlayer, piRune))
             fLookAtRune(piRune);
     }
 
@@ -1900,8 +1912,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     {
         mbInventoryDirty = true;
 
-        if (mOInventory != null && !mOInventory.IsQuietChange && UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.RequestStatusPass();
+        if (mOInventory != null && !mOInventory.IsQuietChange)
+            UWSessionPlayer.Current?.Host?.RequestStatusPass();
     }
 
     /// <summary>The debug panel's spell list (Shift+F10) on the second game: the spell cast without circle, mana
@@ -2144,7 +2156,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     private void fUpdateCharacter()
     {
         UWGameSession lOSession = UWGameSession.Current;
-        UWPlayerFile lOPlayer = lOSession != null ? lOSession.PlayerFileUw2 : null;
+        UWPlayerFile lOPlayer = lOSession != null ? lOSession.PlayerState.Record.FileUw2 : null;
 
         if (lOPlayer == mOShownPlayer && mbCharacterShown == (lOPlayer != null))
         {
@@ -2176,6 +2188,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
             mOInventory.LearnRuneStone = fLearnRune;
             mOInventory.CarriedLightChanged += fSetCarriedLight;
             mOInventory.LightBurnedOut += pOLight => UWObjectMechanics.Extinguish(pOLight, mOData.Textures);
+
+            // The second game's inventory to the session (phase E step E2a): a new model whenever the record is another.
+            lOSession.PlayerState.TakeInventory(mOInventory);
             mOInventory.ApplyCarriedLight();
 
             for (int liAt = 0; liAt < miShelf.Length; liAt++)
@@ -2288,7 +2303,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         int liCarried = mOInventory != null && mOData.CommonObjectProperties != null
             ? mOInventory.GetCarriedTenthStones(mOData.CommonObjectProperties) : 0;
 
-        fSetText(mOWeight, UWFonts.FontType.Normal, lOPlayer != null ? ((UWPlayerRecordUw2.MaxWeight(lOPlayer) - liCarried) / 10).ToString() : null,
+        fSetText(mOWeight, UWFonts.FontType.Normal, lOPlayer != null ? ((UWPlayerRecord.MaxWeight(lOPlayer) - liCarried) / 10).ToString() : null,
             UWClassicLayoutUw2.Inventory.WeightColour, AlignEnum.Centre, UWClassicLayoutUw2.Inventory.WeightCentreX);
     }
 
@@ -2449,9 +2464,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
             return;
 
         // inv_look: checkTrap with mode 5 before the look (G3 part H4).
-        if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
+        if (UWSessionPlayer.CurrentVitals != null)
             UWTriggerSystem.CheckTrapUw2(pOItem, UWTrapRulesUw2.LookMode, pOItem.TileX, pOItem.TileY, UWScene.LevelLoader,
-                UWTrapRules.Setter.Player, UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Search));
+                UWTrapRules.Setter.Player, UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
 
         if (UWAttackUw2.Current != null)
             UWAttackUw2.Current.Look.AddItemLookMessages(pOItem);
@@ -2607,7 +2622,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         {
             if (pOItem.ID == UWReadRulesUw2.Pocketwatch)
                 Say(UWText.Block(mOData, 1, UWReadRulesUw2.WatchString + 1, string.Empty)
-                    + UWReadRulesUw2.WatchTime(UWPlayerRecordUw2.GameClock(UWGameSession.Current.PlayerFileUw2))
+                    + UWReadRulesUw2.WatchTime(UWPlayerRecordUw2.GameClock(UWPlayerStore.CurrentFileUw2))
                     + UWText.Block(mOData, 1, UWReadRulesUw2.FullStopString + 1, string.Empty));
             else if (pOItem.ID == UWReadRulesUw2.StorageCrystal)
                 Say(UWText.Block(mOData, 1, UWReadRulesUw2.CrystalString + 1, string.Empty) + UWReadRulesUw2.CrystalSignature(pOItem.Quality));
@@ -2660,7 +2675,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
                 Say(UWItemMessages.ReadHeader(mOData, pOBook.ID));
 
                 if (pORead.SetsQuest && UWGameSession.Current != null)
-                    UWPlayerRecordUw2.SetQuest(UWGameSession.Current.PlayerFileUw2, UWReadRulesUw2.QuestOfText, 1);
+                    UWPlayerRecordUw2.SetQuest(UWPlayerStore.CurrentFileUw2, UWReadRulesUw2.QuestOfText, 1);
 
                 SayPaged(mOData.GetBookText(pORead.Text + 1));
                 break;
@@ -2729,9 +2744,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// <summary>checkTrap with mode 4 on a thing used from the pack.</summary>
     private void fCheckCarriedTrap(UWObject pOThing)
     {
-        if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
+        if (UWSessionPlayer.CurrentVitals != null)
             UWTriggerSystem.CheckTrapUw2(pOThing, UWTrapRulesUw2.UseMode, pOThing.TileX, pOThing.TileY, UWScene.LevelLoader,
-                UWTrapRules.Setter.Player, UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Search));
+                UWTrapRules.Setter.Player, UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
     }
 
     /// <summary>The same for a thing in the world that casts on the player who used it (checkSpell with how 0).</summary>
@@ -2803,7 +2818,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         {
             // The dream plant outside the Void: the next night dreams the Void (UseFood, uw2 obj/USEITEMS.C:294; G6).
             if (pOFood.ID == UWVoidRulesUw2.DreamPlantId && UWGameSession.Current != null)
-                UWVoidRulesUw2.EatDreamPlant(UWGameSession.Current.PlayerFileUw2, UWRandom.Next(UWOriginalRandom.Range));
+                UWVoidRulesUw2.EatDreamPlant(UWPlayerStore.CurrentFileUw2, UWRandom.Next(UWOriginalRandom.Range));
 
             UWCarriedSpellRulesUw2.ClearWait();
             fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOFood, null, fCastClock, fCastCarriedSpell));
@@ -2984,13 +2999,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         // this screen ticked here (UWModernHudUw2) went in part U4e step 4: every piece of it is the first game's window.
     }
 
-    /// <summary>The modern windows' host and the conversation's, made once (with the stopgap HUD until part U4e step 4).</summary>
+    /// <summary>The modern conversation window's host, given once at the first frame of the modern scheme (with the
+    /// stopgap HUD until part U4e step 4; the modern windows' host was made here too until 2026-12-04, see
+    /// mOModernSession).</summary>
     private void fEnsureModernHud()
     {
-        if (mOModernSession != null)
+        if (mbModernTalkHosted)
             return;
 
-        mOModernSession = new UWModernSessionUw2(this);
+        mbModernTalkHosted = true;
 
         UWModernConversation lOTalk = GetComponent<UWModernConversation>();
 
@@ -3033,10 +3050,19 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
     private static float msfLastSaid = -100f;
 
-    /// <summary>The second game behind the modern windows' entry (IUWModernSession), made with the stopgap HUD and
-    /// set on UWModernUi.Session whenever the modern scheme's frame runs here: the scene's UWGameUI makes the first
-    /// game's host at its Start, which has nothing to answer with on this game.</summary>
+    /// <summary>
+    /// The second game behind the modern windows' entry (IUWModernSession). FROM THE SCREEN'S START SINCE 2026-12-04
+    /// (fInit; a candidate of cleanup plan 2, phase E step E2d): until then it was made and set at the first frame of
+    /// the modern scheme, and in the classic scheme the scene's UWGameUI's host of the FIRST game stayed the session
+    /// for the whole game - answering Has and Supports for the first game, with no data on this one, and since step
+    /// E2d holding a character that is no longer in the scene. The scene's UWGameUI makes no host of its own once
+    /// this screen is there (UWGameUI.Start); where its Start ran first, its host is replaced here. The modern
+    /// scheme's frame still sets it again should anything else have taken the entry.
+    /// </summary>
     private UWModernSessionUw2 mOModernSession;
+
+    /// <summary>The modern conversation window has this game's host (fEnsureModernHud).</summary>
+    private bool mbModernTalkHosted;
 
     /// <summary>TalkTo (phase 3 step 7): the thing pointed at answers, or the scroll says why not.</summary>
     public void TalkTo(UWEntityInfo pOEntity)
@@ -3055,7 +3081,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         // TimeStop: no one answers while time stands (uw2 conv/CONVERSE.C:114; duplication audit K16, 2026-11-26 - it passed
         // false, so Freeze Time never kept a talk off).
-        UWTalkRulesUw2.AnswerEnum leAnswer = UWTalkRulesUw2.Answer(lOThing, mOData.Conversations, UWCharacter.TimeIsFrozen,
+        UWTalkRulesUw2.AnswerEnum leAnswer = UWTalkRulesUw2.Answer(lOThing, mOData.Conversations, UWSessionPlayer.IsTimeFrozen,
             UWGameProfiles.Uw2.Conversation, out int liSlot);
 
         if (leAnswer == UWTalkRulesUw2.AnswerEnum.NotACreature || leAnswer == UWTalkRulesUw2.AnswerEnum.NoResponse)
@@ -3202,7 +3228,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
 
         if (liSections == 0)
         {
-            UWAutomapStateUw2.OpenOnScrap(lOSession.PlayerFileUw2, pOScrap.Owner);
+            UWAutomapStateUw2.OpenOnScrap(lOSession.PlayerState.Record.FileUw2, pOScrap.Owner);
             fOpenMap();
 
             return;
@@ -3232,8 +3258,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         int liExperience = UWAutomapStateUw2.CopyScrap(lyScrapMap, lOWorld.GetMapNotes(liScrapIndex), liSections, pOScrap.Owner,
             lOLevel.AutomapTiles, lOWorld.GetMapNotes(liLevelIndex));
 
-        if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
-            UWVitalsUw2.Current.Vitals.ChangeExperience(liExperience, liLevelIndex + 1);
+        if (UWSessionPlayer.CurrentVitals != null)
+            UWSessionPlayer.CurrentVitals.ChangeExperience(liExperience, liLevelIndex + 1);
     }
 
     /// <summary>True while the map lies open; the session's M key opens it and closes it. PERFORMED, not pressed
@@ -3989,7 +4015,29 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
     /// <summary>The modern scheme is in force.</summary>
     public static bool IsModernScheme => !IsClassicScheme;
 
-    private void Update()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
+    {
+        UWTickStages.Join(this, UWTickStage.GameScreenUw2, UWTickStage.GameScreenLateUw2);
+    }
+
+    /// <summary>The loop's stages of the game tick (phase E step E4-11): the interface's frame and its late part (the
+    /// weapon's swing step with the camera and the canvas), all of it the engine's until it moves (E5).</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        if (peStage == UWTickStage.GameScreenLateUw2)
+            fRunLateLoop();
+        else
+            fRunLoop();
+
+        return false;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
+
+    private void fRunLoop()
     {
         fUpdateColours();
 
@@ -4638,7 +4686,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour
         return mbShown && mOCamera != null && mOCamera.pixelRect.Contains(pOScreen);
     }
 
-    private void LateUpdate()
+    /// <summary>
+    /// A RULE LOOP, MARKED SINCE E4-0 (2026-12-06, the E4 survey): the weapon's swing step (fUpdateWeapon, fUpdateSwing) runs
+    /// here on the session clock's fine ticks, and UWAttackUw2 reads its strike flag a frame later; it goes with E5. The
+    /// game tick's late stage since E4-11.
+    /// </summary>
+    private void fRunLateLoop()
     {
         if (mOCamera == null || mOCanvasRoot == null || Screen.width <= 0 || Screen.height <= 0)
             return;

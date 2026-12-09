@@ -10,6 +10,95 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-09
+
+### Added
+
+- A combat log, off at first (*Interface*, *Combat log*). Switched on it records every attack with its hit or miss,
+  the body part, a critical, the damage that landed, a death and the experience, and the numbers behind them (the
+  roll, attack and defence, armour, the hit points left). The modern scheme shows it in a window of its own, opened
+  from the game menu, and it stays open until you close it with its X; its title bar, buttons and scroll bar show
+  only while the pointer is on it. The help has a *Combat* tab with the same lines in both schemes. Four switches
+  choose what is shown: your attacks, attacks on you, other damage and the detail numbers. In the window they fold
+  away under a button, beside a *Background* setting that makes the window more see-through. A save keeps its log,
+  and a loaded log reads in the language the game shows now. In the second game it also notes when a special
+  weapon's power works (a paralysing or healing sword, for example). Repeated damage of one kind, such as standing
+  in lava, is one line with the damage added up and how many times it struck.
+- A line under the black screen says what the game is doing while it may take a while: *Loading* for a load, a new
+  character or a switch of game, and at the start the search for the game, the unpacking of `game.gog` (with its
+  share done), the mods and the search for save games. The start does these in the background, so the window stays
+  responsive, and the Game window searches for other installations in the background too (the button says *Searching...*).
+
+### Closer to the original
+
+- The game time kept in the save runs with the game's clock, frame by frame. Until now it moved only with the
+  player's tick, every 21 seconds (20 in the second game), so a conversation's sense of time and the second game's
+  pocket watch could be behind by up to that, and a save dropped the time since the last tick. Both games.
+- Ultima Underworld II: a step or turn with the step keys moves the game time on by a quarter of a second. These
+  steps were lost for the game time until now.
+- The rules take the player's place and heading from where the player stands, as the original takes them from the
+  player object, and no longer from the view. The view is drawn a little beside the body and, looking up or down, a
+  little before or behind it, so the search of a trespass, the spot of a summoned creature or thing and the second
+  game's gem facets could be an eighth of a tile off. With the motion Original and its even picture the rules see
+  the step the player is on, not the picture between two steps. At a tile's very edge an explosion on the
+  neighbouring tile could hurt the player and one on the player's own tile could not. The glowing rocks are
+  gathered at the player's feet, and the automap, swimming, lava and the second game's experience for exploring
+  follow the player's step as well. Both games.
+- A frame of the game runs its parts in the original's order. Doors and animated things move first, then the player,
+  then creatures and things in flight take their turns mixed, in the order the original keeps them in. Then come
+  water and lava, the attack, the test for death, the player's timed effects (hunger, poison, spells running out,
+  the second game's paralysis) and last the input: a click, a key or a use acts at the end of a frame, and the world
+  answers in the next. An attack lands after the creatures moved, and in Ultima Underworld II a death from the
+  frame's attack or a creature is noticed in that frame. Both games.
+- A teleport trap takes the player away at the start of the next frame, as in the original; what the frame did around
+  the trap finishes at the old place. Both games. In Ultima Underworld Gate Travel and the game's end (the last
+  talisman's moongate, the victory) begin at the start of the next frame too, and the Void's drain comes at the end
+  of a frame.
+
+### Fixed
+
+- Ultima Underworld II: on the first level of the Academy one of the three gates stood open from the start, so its
+  corridor could be walked through and its pressure plate and lever did nothing. The level data hold that gate in the
+  middle of closing, and the original lets it finish as the level is entered. The game does so now with every door a
+  level holds in motion, in both games, and a save in which the gate still stands open is mended the same way.
+- A game started without an installation of its own (the second game from the first game's `game.gog`) saved into
+  the cache of extracted game files, which is deleted when the files are extracted again (another installation, a
+  reinstall, a change of mods). Its saves now go into `UNDEROM1` or `UNDEROM2` in the user folder, beside
+  `settings.json`, and saves already in the cache move there once, nothing overwritten. A new extraction keeps a
+  save it finds in the cache, and *Make portable* copies these saves along.
+- The Game window no longer lists the user folder as an *Other* installation in use when the saves are there,
+  and the log says how long the window took to show.
+- Ultima Underworld II: guards called out in the castle could stand inside each other and not move. A created
+  creature now looks for room the way the original does (creatures may stand a little closer to each other), so
+  far fewer end up on one spot; this applies to the first game's creature generators as well.
+
+### Changed
+
+- The frame's time is measured once, as the frame begins, and counted in the original's timer ticks (256 a second)
+  by one clock of the session. The creatures, the game's waits, the player's tick of both games (spell durations,
+  burning lights, hunger) and the second game's paralysis read that clock, no longer the engine's time later in
+  the frame. Two small differences follow: the game's waits (the pause between two spells for one) see the frame's
+  own time and not the last frame's, and a frame longer than a quarter of a second counts as a quarter for the
+  player's tick, where it counted as a third.
+- The player's motion steps, the doors, the lockout after a level change and the lifetime of explosions and other
+  one-time animations read the session's clock as well. The frame's time reaches the motion and the doors in 256ths
+  of a timer tick, so nothing is rounded away between frames. A frame longer than a quarter of a second moves the
+  doors by a quarter, where it moved them by a third.
+- The charge of a held attack and the weapon's frames in both games, the second game's footstep calls and the
+  swimming view's roll count the session's clock as well, exactly, at any frame rate. With this no rule of the
+  game reads the engine's time any more, only the one place that feeds the clock. One difference follows:
+  Ultima Underworld II's weapon (drawing, sheathing, the swing) counted real time and now stands while the game
+  is held, as the first game's does.
+- With the debug keys on: in noclip the game sees the character where it was left, no longer at the free camera.
+  Creatures do not follow the camera and no plate fires as it flies over. N again puts the character where the
+  camera is, as before. The sounds are heard from the character too: in noclip every sound of the level played at
+  full volume.
+- Creatures see the character and sounds are measured from the character's own place, not from the view, which
+  stands a small step beside it. As in the original. Both games.
+- The fifth part of the second code cleanup: the player and the game's loop belong to the engine-free core. One
+  session clock, one player for both games with its save record kept up to date, and one game tick that runs every
+  rule of a frame. Apart from the entries above nothing plays differently.
+
 ## [0.31.1] - 2026-12-05
 
 ### Fixed

@@ -1315,7 +1315,11 @@ namespace UWDataImport.UWData
 					{
 						UWTrapLog.Detail = "-> end sequence";
 
-						return pIHost.PlayVictory();
+						// EndGameMode = owner + 1 and editchng(0x400) (TRIGGER.C, trap 0x3F): the victory check plays the end at
+						// the next frame's start (phase E step E4b-8; until then it played here, inside the trap).
+						pIHost.FlagEndGame(pOTrap.Owner + 1);
+
+						return true;
 					});
 
 			lOTable.Seal();

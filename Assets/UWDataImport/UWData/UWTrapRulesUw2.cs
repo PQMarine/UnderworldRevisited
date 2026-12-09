@@ -312,7 +312,7 @@ namespace UWDataImport.UWData
 		/// <summary>The second game's player record the variables live in.</summary>
 		private static UWPlayerFile fRecord(IUWTrapHost pIHost)
 		{
-			return pIHost != null && pIHost.World != null && pIHost.World.Session != null ? pIHost.World.Session.PlayerFileUw2 : null;
+			return pIHost != null && pIHost.World != null && pIHost.World.Session != null ? pIHost.World.Session.PlayerState.Record.FileUw2 : null;
 		}
 
 		/// <summary>do_math_op (TRIGGER.C:151): 0 add, 1 subtract, 2 set, 3 and, 4 or, 5 xor, 6 shift left, 7 count up
@@ -1994,7 +1994,7 @@ namespace UWDataImport.UWData
 
 			if (lOFeet.IsOnMap && lOFeet.Tile.X == pOTile.X && lOFeet.Tile.Y == pOTile.Z && lOFeet.ZPos == piZ)
 			{
-				UWPlayerFile lOFile = lIWorld.Session != null ? lIWorld.Session.PlayerFileUw2 : null;
+				UWPlayerFile lOFile = lIWorld.Session != null ? lIWorld.Session.PlayerState.Record.FileUw2 : null;
 				UWObject lOHeld = lIWorld.Player.Inventory != null ? lIWorld.Player.Inventory.CursorItem : null;
 
 				liWeight += fMass(UWObjectMechanics.AdventurerObjectId, lOCommon) + (lOFile != null ? UWPlayerRecordUw2.Weight(lOFile) : 0)

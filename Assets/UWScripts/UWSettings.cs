@@ -375,9 +375,6 @@ namespace UnderworldRevisited
         public float HitEffectTowardsPlayer = 12f;
 
         [Header("Water and lava")]
-        [Tooltip("How far above the tile floor the feet still count as 'in the liquid'. Above that you walk over it dry, for example on a bridge.")]
-        public float LiquidEntryTolerance = 8f;
-
         [Tooltip("View height while swimming above the tile's floor height. The user's first estimate was 16 to 32; readjusted to 20 in comparison with the original. 17 since 2026-09-17 from UW.EXE: the camera sits 0xA4 above the body (seg034_2F89_BCD, 41 units), swimming subtracts the swim counter, which starts at 0x60 (24 units, per UnderworldGodot); failed swimming checks raise it further and the view sinks towards about 11.")]
         public float SwimViewHeight = 17f;
 
@@ -517,7 +514,9 @@ namespace UnderworldRevisited
         {
             get
             {
-                if (mOInstance == null)
+                // By reference (2026-12-06): the background start asks it too (UWBusy), and the asset loaded from Resources is
+                // never destroyed, so Unity's own comparison has nothing to add.
+                if ((object)mOInstance == null)
                     mOInstance = Resources.Load<UWSettings>(ResourceName);
 
                 return mOInstance;
@@ -634,6 +633,11 @@ namespace UnderworldRevisited
 
                     if (lsFolder != null)
                         return lsFolder;
+
+                    // NO INSTALLATION OF THE GAME'S OWN ANYWHERE (2026-12-06, per user: "Spielstände dann in den UserData
+                    // Ordner neben settings.json"): the user folder's UNDEROM1 or UNDEROM2, beside settings.json. Until then
+                    // the folder above the data, which here is the extraction cache that a new extraction deletes.
+                    return OwnSaveFolder(Game);
                 }
 
                 string lsFrom = DataPath;
@@ -667,16 +671,76 @@ namespace UnderworldRevisited
         /// </summary>
         public static string[] GetCandidateGogPaths()
         {
-            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
-                Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor);
+            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(fIsLinux());
         }
 
         /// <summary>The common folders of one game only (UWGogInstall.GetCandidateFolders with the game): the Game window's
         /// search for the running game's installations.</summary>
         public static string[] GetCandidateGogPaths(IUWGameProfile pOGame)
         {
-            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(
-                Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor, pOGame);
+            return UWDataImport.Install.UWGogInstall.GetCandidateFolders(fIsLinux(), pOGame);
+        }
+
+        private static bool? mbLinux;
+
+        /// <summary>The platform, asked once on the main thread: Application.platform is the main thread's, and the start's
+        /// search runs in the background (UWBusy, WarmUpForBackground).</summary>
+        private static bool fIsLinux()
+        {
+            if (mbLinux == null)
+                mbLinux = Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor;
+
+            return mbLinux.Value;
+        }
+
+        // ------------------------------------------------- The start's slow part in the background (UWBusy)
+
+        /// <summary>
+        /// Held while the game is looked for, extracted, given its mods and its saves looked for (fFindImageInCandidates,
+        /// fResolveGogDataPath, fFindOtherSaveInstallation, UWGameSwitch.Offered): the start does it on a worker thread
+        /// (2026-12-06, UWBusy), and the main thread asking for the same meanwhile waits for that answer.
+        /// </summary>
+        internal static readonly object PrepareLock = new object();
+
+        /// <summary>What the worker reads that only the main thread may ask Unity for: this asset, the user folder and
+        /// the program's, the platform, settings.json.</summary>
+        public static void WarmUpForBackground()
+        {
+            UWSettings lOSettings = Instance;
+            string lsUser = UWUserFolder.Path;
+            string lsProgram = UWUserFolder.ProgramFolder;
+            UWDataImport.UWData.UWUserData lOData = UWUserSettings.Data;
+
+            fIsLinux();
+        }
+
+        /// <summary>The start's slow part, for the worker: the game's data folder (the search, the extraction, the mods)
+        /// and its save folder (the search for another installation's saves). Both are kept, so the start asks again in
+        /// no time.</summary>
+        public void PrepareForStart()
+        {
+            if (DataPath != null)
+            {
+                string lsSaves = SavegameRoot;
+            }
+        }
+
+        /// <summary>The installation folder the worker's search found, written to settings.json on the main thread.</summary>
+        private static string msFoundInstallPathPending;
+
+        /// <summary>After the worker, on the main thread: what it could not do there (UWBusy.End).</summary>
+        public static void ApplyFromBackground()
+        {
+            string lsFound;
+
+            lock (PrepareLock)
+            {
+                lsFound = msFoundInstallPathPending;
+                msFoundInstallPathPending = null;
+            }
+
+            if (lsFound != null && UWUserSettings.FoundInstallPath != lsFound)
+                UWUserSettings.FoundInstallPath = lsFound;
         }
 
         /// <summary>
@@ -689,32 +753,83 @@ namespace UnderworldRevisited
         /// </summary>
         private static IEnumerable<string> fOtherSaveInstallation()
         {
-            string lsKey = Game.Game + "|" + UWUserSettings.GogInstallPath + "|" + UWUserSettings.GogInstallPathUw2;
-            string lsFound;
-
-            if (!msOtherSaveInstallations.TryGetValue(lsKey, out lsFound))
-            {
-                lsFound = null;
-                OtherSaveSearches++;
-
-                foreach (string lsFolder in GetCandidateGogPaths(Game))
-                {
-                    if (UWDataImport.Install.UWGogInstall.HoldsSaveFolder(lsFolder, Game))
-                    {
-                        lsFound = lsFolder;
-                        break;
-                    }
-                }
-
-                msOtherSaveInstallations[lsKey] = lsFound;
-                Debug.Log("[Settings] Searched the common folders for the saves of " + Game.Game + ": " + (lsFound ?? "none"));
-            }
+            string lsFound = fFindOtherSaveInstallation();
 
             if (lsFound != null)
                 yield return lsFound;
         }
 
+        private static string fFindOtherSaveInstallation()
+        {
+            lock (PrepareLock)
+            {
+                string lsKey = Game.Game + "|" + UWUserSettings.GogInstallPath + "|" + UWUserSettings.GogInstallPathUw2;
+                string lsFound;
+
+                if (!msOtherSaveInstallations.TryGetValue(lsKey, out lsFound))
+                {
+                    lsFound = null;
+                    OtherSaveSearches++;
+                    UWBusy.SetPhase(UWBusy.PhaseEnum.SearchingSaves);
+
+                    foreach (string lsFolder in GetCandidateGogPaths(Game))
+                    {
+                        if (UWDataImport.Install.UWGogInstall.HoldsSaveFolder(lsFolder, Game))
+                        {
+                            lsFound = lsFolder;
+                            break;
+                        }
+                    }
+
+                    msOtherSaveInstallations[lsKey] = lsFound;
+                    UWBusy.SetPhase(UWBusy.PhaseEnum.Loading);
+                    Debug.Log("[Settings] Searched the common folders for the saves of " + Game.Game + ": " + (lsFound ?? "none"));
+                }
+
+                return lsFound;
+            }
+        }
+
         private static readonly Dictionary<string, string> msOtherSaveInstallations = new Dictionary<string, string>();
+
+        /// <summary>The save folder of a game that has no installation of its own: UNDEROM1 or UNDEROM2 in the user
+        /// folder, beside settings.json (UWUserFolder; UserData when portable). Made by the first save.</summary>
+        public static string OwnSaveFolder(IUWGameProfile pOGame)
+        {
+            return UWUserFolder.Combine(pOGame.SaveFolder);
+        }
+
+        /// <summary>
+        /// THE SAVES LEFT IN THE EXTRACTION CACHE (2026-12-06): up to 0.31.1 a game without an installation of its
+        /// own saved into GameData/UW2 (GameData/UW2-mods with packages), which the next extraction deletes. Moved
+        /// into OwnSaveFolder before the cache is looked at, once per game and run (UWSavegameStore.MoveSaveFolders:
+        /// nothing overwritten, a slot already there gets the moved one beside it as SAVEn-moved).
+        /// </summary>
+        private static void fMoveSavesOutOfCache(string psCache, IUWGameProfile pOGame)
+        {
+            if (!msSavesMoved.Add(pOGame.Game))
+                return;
+
+            foreach (string lsFolder in new[] { pOGame.CacheFolder, pOGame.CacheFolder + "-mods" })
+            {
+                string lsFrom = Path.Combine(psCache, lsFolder);
+
+                try
+                {
+                    List<string> lOMoved = UWSavegameStore.MoveSaveFolders(lsFrom, OwnSaveFolder(pOGame));
+
+                    if (lOMoved.Count > 0)
+                        Debug.Log("[Settings] Saves moved out of the data cache " + lsFrom + " into " + OwnSaveFolder(pOGame) + ": "
+                            + string.Join(", ", lOMoved));
+                }
+                catch (System.Exception lOError) when (lOError is IOException || lOError is System.UnauthorizedAccessException)
+                {
+                    Debug.LogWarning("[Settings] Moving the saves out of " + lsFrom + " failed (" + lOError.Message + ")");
+                }
+            }
+        }
+
+        private static readonly HashSet<UWGame> msSavesMoved = new HashSet<UWGame>();
 
         /// <summary>How often the common folders were walked for a save folder in this run (once per game and folders
         /// chosen at most) - the smoke run checks the Game window does not walk them again (issue 49).</summary>
@@ -821,6 +936,12 @@ namespace UnderworldRevisited
         /// before this (FindGogImage).</summary>
         private static string fFindImageInCandidates()
         {
+            lock (PrepareLock)
+                return fFindImageInCandidatesLocked();
+        }
+
+        private static string fFindImageInCandidatesLocked()
+        {
             if (mbCandidatesSearched)
                 return msCandidateImage;
 
@@ -834,6 +955,7 @@ namespace UnderworldRevisited
                 return msCandidateImage;
 
             CandidateSearches++;
+            UWBusy.SetPhase(UWBusy.PhaseEnum.SearchingGame);
 
             foreach (string lsCandidate in GetCandidateGogPaths())
             {
@@ -843,12 +965,21 @@ namespace UnderworldRevisited
                 {
                     msCandidateImage = lsImage;
 
+                    // settings.json is written on the main thread (UWUserSettings.Save goes through JsonUtility): from
+                    // the worker the find waits for ApplyFromBackground.
                     if (UWUserSettings.FoundInstallPath != lsCandidate)
-                        UWUserSettings.FoundInstallPath = lsCandidate;
+                    {
+                        if (UWBusy.IsMainThread)
+                            UWUserSettings.FoundInstallPath = lsCandidate;
+                        else
+                            msFoundInstallPathPending = lsCandidate;
+                    }
 
                     break;
                 }
             }
+
+            UWBusy.SetPhase(UWBusy.PhaseEnum.Loading);
 
             Debug.Log("[Settings] Searched the common folders for the game: " + (msCandidateImage ?? "none"));
 
@@ -870,6 +1001,12 @@ namespace UnderworldRevisited
         /// game's data into its own cache (GameData/UW1, GameData/UW2) on first use and returns its
         /// DATA folder, or null.</summary>
         private string fResolveGogDataPath()
+        {
+            lock (PrepareLock)
+                return fResolveGogDataPathLocked();
+        }
+
+        private string fResolveGogDataPathLocked()
         {
             // The asset's path first (set by a developer), then the folder the player chose in the
             // setup screen (UWUserSettings, kept outside the asset), then the common folders.
@@ -917,7 +1054,13 @@ namespace UnderworldRevisited
 
             string lsCache = UWUserFolder.Combine("GameData");
             string lsError;
-            string lsData = UWDataImport.Install.UWGogInstall.EnsureExtracted(lsImage, lsCache, Game, out lsError);
+
+            fMoveSavesOutOfCache(lsCache, Game);
+            // The extraction's share for the busy line (UWBusy; a cache already in place reports nothing).
+            string lsData = UWDataImport.Install.UWGogInstall.EnsureExtracted(lsImage, lsCache, Game, out lsError,
+                (plDone, plTotal) => UWBusy.SetProgress(UWBusy.PhaseEnum.Extracting, plDone, plTotal));
+
+            UWBusy.SetPhase(UWBusy.PhaseEnum.Loading);
 
             if (lsData == null)
             {
@@ -931,7 +1074,9 @@ namespace UnderworldRevisited
             // is pinned or none applies. The supported-program check above was the original's.
             string lsData0 = lsData.TrimEnd('\\', '/');
             string lsExtraction = Path.GetDirectoryName(lsData0);
+            UWBusy.SetPhase(UWBusy.PhaseEnum.BuildingMods);
             string lsRoot = lsExtraction != null ? UWMods.BuildGameFiles(lsExtraction, Game) : null;
+            UWBusy.SetPhase(UWBusy.PhaseEnum.Loading);
 
             if (lsRoot != null && lsRoot != lsExtraction)
             {

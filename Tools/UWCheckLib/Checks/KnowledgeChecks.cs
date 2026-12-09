@@ -18,7 +18,7 @@ namespace UnderworldRevisited.Tools
         {
             Check.Group("Knowledge of mantras and spells (UWKnowledge - GitHub issue 19)");
 
-            if (pOData == null || pOData.Strings == null || pOData.InitialPlayer == null)
+            if (pOData == null || pOData.Strings == null || pOData.Session.PlayerState.Record.CharacterUw1 == null)
             {
                 Check.Fail("knowledge", "no strings or no player");
 
@@ -149,7 +149,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("knowledge: GAR told by a knight", lOGar.Source + " " + lOGar.Who, "Talk Sir Dorna");
 
             // Curse: half known when read, known with An and Sanct in the bag.
-            UWPlayerData lOBag = UWPlayerData.FromPlain((byte[])pOData.InitialPlayer.PlainBytes.Clone());
+            UWPlayerData lOBag = UWPlayerData.FromPlain((byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone());
 
             lOBag.ClearRunes();
             lOKnown.SawString(3, 112, null);

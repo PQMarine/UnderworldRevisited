@@ -243,6 +243,6 @@ public sealed class UWItemUseHost : IUWItemUseHost
     public bool TryFish()
     {
         return UWFishing.TryFish(UWScene.LevelLoader, mOServices.Owner.transform, fInventory, fInteraction,
-            UWScene.Character != null ? UWScene.Character.Vitals.GetSkill(UWPlayerData.Skill.Track) : 0);
+            UWSessionPlayer.CurrentVitals != null ? UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Track) : 0);
     }
 }

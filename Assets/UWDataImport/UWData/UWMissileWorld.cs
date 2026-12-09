@@ -770,10 +770,10 @@ namespace UWDataImport.UWData
 		/// <summary>The missile's hit on a defender as a blow's (missile_thwack -> do_damage): UWAttackResolution.Missile with the
 		/// flight's base, type and launcher - the dice ROLLED HERE, at the hit, after the part was picked, as do_damage rolls
 		/// them (since cleanup step 4.9b, 2026-10-18, by the user's decision to follow the original; at the launch until then).</summary>
-		private UWAttackOutcome fResolveHit(UWFlight pOFlight, IUWAttackDefender pIDefender, int piPart)
+		private UWAttackOutcome fResolveHit(UWFlight pOFlight, IUWAttackDefender pIDefender, int piPart, int piTargetObjectId = -1)
 		{
 			return UWAttackResolution.Missile(fBaseDamage(pOFlight), pOFlight.DamageType, fAttackerIndex(pOFlight), pIDefender, piPart,
-				pOFlight.Record.Owner);
+				pOFlight.Record.Owner, piTargetObjectId);
 		}
 
 		/// <summary>The missile strikes a creature: the target's armour of the part hit, the hit effect, the eyes for the
@@ -928,7 +928,7 @@ namespace UWDataImport.UWData
 			if (!UWMissileHitRules.HurtsWhatItHits(pOFlight.Record.ItemId))
 				return false;
 
-			UWAttackOutcome lOOutcome = fResolveHit(pOFlight, UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart);
+			UWAttackOutcome lOOutcome = fResolveHit(pOFlight, UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart, pOObject.ID);
 
 			if (mIHost.TryGetObjectTarget(pOObject, out UWDamageTarget lOTarget))
 				fApplyMissileDamage(lOTarget, lOOutcome);

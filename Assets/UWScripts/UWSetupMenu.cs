@@ -443,6 +443,10 @@ public partial class UWSetupMenu : MonoBehaviour
     private void fOpenDialog(DialogEnum peDialog)
     {
         fCloseDialogs();
+
+        if (peDialog == DialogEnum.Game)
+            fStartGameWindowWatch();
+
         fOnOpening(peDialog);
         meOpenDialog = peDialog;
     }
@@ -1627,10 +1631,13 @@ public partial class UWSetupMenu : MonoBehaviour
     /// </summary>
     private void fDrawGameDialog(float pfWidth)
     {
+        fTakeInstallationSearch();
+
         Rect lODialog = fDialogOnScreen(pfWidth, fMaxWidth(800f, mOPassPages.InnerNeeded(fGamePage) + ScrollBarRoom), 150f, 280f, 54f);
         float lfLeft = lODialog.x + 20f;
 
         fDrawPageScrolled(lODialog, fGamePage, 54f);
+        fReportGameWindowWatch();
 
         string lsQuit = UWText.T("setup.game.quit");
 

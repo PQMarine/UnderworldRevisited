@@ -30,7 +30,7 @@ namespace UWDataImport.UWData
 	/// the end at frame 3 (OnDeathFinished) with the special death, the remains and the loot - once,
 	/// on the creature's own updates, whether it is near, far or under Freeze Time.
 	/// </summary>
-	public sealed class UWCreatureActor : ICritterHost, IUWAttackDefender
+	public sealed class UWCreatureActor : ICritterHost, IUWAttackDefender, IUWCombatLogged
 	{
 		// ------------------------------------------------- Constants
 
@@ -998,7 +998,8 @@ namespace UWDataImport.UWData
 		private void fStrikeObject(in UWMeleeContact pOContact, int piAttack, int piCharge, int piFlank)
 		{
 			UWAttackOutcome lOOutcome = UWAttackResolution.Resolve(fGetAttacker(piAttack, piCharge, piFlank),
-				UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart);
+				UWAttackResolution.ObjectDefender, UWAttackResolution.NoPart,
+				pOContact.Target.Object != null ? pOContact.Target.Object.ID : -1);
 
 			fEvent("blow {0}: hits {1} for {2}", piAttack, pOContact.Name ?? "an object", lOOutcome.Rolled);
 
@@ -1052,10 +1053,10 @@ namespace UWDataImport.UWData
 			// at the head far less often than the original does.
 			//
 			// THE CHECK, THE CRITICAL AND THE DICE are UWAttackResolution's since cleanup step 4.9
-			// (2026-10-18), the player's defence and protection of the part UWPlayerCombatant's
+			// (2026-10-18), the player's defence and protection of the part UWPlayerDefender's
 			// (UWCharacter.Combatant): the check value is his row byte 0x12, his protection of the
 			// part comes off the score; a critical doubles the base 1 in 2 and wears the piece of the
-			// part (UWPlayerCombatant.OnCriticalHit) before the dice.
+			// part (UWPlayerDefender.OnCriticalHit) before the dice.
 			//
 			// IN THE ORIGINAL'S ORDER since cleanup step 4.9b (2026-10-18, by the user's decision): the
 			// ninth, the strong creature's bonus, the part, the check (UWAttackResolution.CreatureBlow;
@@ -1198,6 +1199,9 @@ namespace UWDataImport.UWData
 		/// <summary>This creature as the defender of a blow (UWAttackResolution, cleanup step 4.9,
 		/// 2026-10-18): a creature.</summary>
 		UWDefenderKind IUWAttackDefender.DefenderKind => UWDefenderKind.Creature;
+
+		/// <summary>The combat log names the defender by this creature (Todo 11.11).</summary>
+		UWCreatureActor IUWCombatLogged.LoggedActor => this;
 
 		/// <summary>Its row byte 0x12 (frp_check's cr->defence) - the body's Defence without table
 		/// data, as the creature's blow read it (the player's blow read the body's, which the spawner
@@ -1530,8 +1534,10 @@ namespace UWDataImport.UWData
 				? World.Player.Vitals
 				: null;
 
-			if (lOVitals != null)
-				lOVitals.AwardKillExperience(mOStats, mORecord.IsStrong, World.LevelIndex + 1);
+			int liExperience = lOVitals != null ? lOVitals.AwardKillExperience(mOStats, mORecord.IsStrong, World.LevelIndex + 1) : -1;
+
+			// The combat log: the death and the experience into the line of the blow (Todo 11.11).
+			UWCombatLog.Recording?.CreatureDied(this, pbByPlayer, liExperience);
 
 			fCommitDeath(null);
 
@@ -1724,6 +1730,10 @@ namespace UWDataImport.UWData
 
 			fTrace("damaged {0} by {1} (hp {2})", liAmount, piAttacker == PlayerIndex ? "the player" : piAttacker.ToString(),
 				Math.Max(0, mORecord.HitPoints - liAmount));
+
+			// The combat log takes what reaches the hit points (Todo 11.11) before the brain, which may start the death
+			// at once (OnDeathStarted fills it into the same line): the hit points left as the trace above counts them.
+			UWCombatLog.Recording?.CreatureDamaged(this, liAmount, piAttacker, Math.Max(0, mORecord.HitPoints - liAmount));
 			mOBrain.OnDamaged(this, piAttacker, liAmount);
 		}
 

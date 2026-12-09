@@ -71,7 +71,7 @@ public static class UWToolUseUw2
                 break;
 
             case UWToolRulesUw2.Horn:
-                if (UWToolRulesUw2.HornSounds(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null))
+                if (UWToolRulesUw2.HornSounds(UWPlayerStore.CurrentFileUw2))
                     UWInstrumentPlayer.BeginSecondGame(pOHost, UWToolRulesUw2.HornInstrument, piLine => fSay(pOData, piLine), UWToolRulesUw2.HornPlayedString);
                 else
                     fSay(pOData, UWToolRulesUw2.HornFailsString);
@@ -282,7 +282,7 @@ public static class UWToolUseUw2
     private static void fRepair(UWObject pOTarget, DataImport pOData, UWInventoryModel pOInventory, int piSkill)
     {
         UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
         if (lOPlayer == null || lOPlayer.Vitals == null)
             return;
@@ -315,7 +315,7 @@ public static class UWToolUseUw2
     private static void fKeyGem(UWObject pOKeyGem, UWObject pOTarget, bool pbCarried, DataImport pOData, UWInventoryModel pOInventory)
     {
         UWToolRulesUw2.KeyGemResult lOResult = UWToolRulesUw2.UseKeyGem(pOKeyGem, pOTarget != null ? pOTarget.ID : 0, pbCarried,
-            UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null);
+            UWPlayerStore.CurrentFileUw2);
 
         // do_sfx(4, ...): the tremor, before the lines (per user, 2026-11-16: the view did not shake).
         if (lOResult.Fused)

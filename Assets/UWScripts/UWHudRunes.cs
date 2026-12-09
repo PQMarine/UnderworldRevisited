@@ -460,7 +460,7 @@ public sealed class UWHudRunes
     /// pictures follow once the interface is built (UWGameUI.Init).</summary>
     internal void fLoadSelectedRunes()
     {
-        mOShelf.Load(mOUi.mOUWData != null ? mOUi.mOUWData.InitialPlayer : null);
+        mOShelf.Load(mOUi.mOUWData != null ? mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1 : null);
     }
 
     /// <summary>

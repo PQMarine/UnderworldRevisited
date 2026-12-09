@@ -111,7 +111,7 @@ namespace UnderworldRevisited.Tools
 
             // The game clock at real time (seg034_2F89_4E adds the PIT ticks per frame): a tick
             // of 21 seconds is 21 * 256 units, 2,394 seconds were 613,021 in the original.
-            fExpectInt("clock: one tick is 21 seconds of 256 units", UWGameClock.UnitsPerTick, 5376);
+            fExpectInt("clock: a player tick is 21 seconds of 256 units", UWPlayerTick.PitTicks, 5376);
             fExpectInt("clock: a game minute is 60 real seconds", UWGameClock.UnitsPerMinute / UWPlayerTick.PitTicksPerSecond, 60);
 
             // Tybal's orb (UWTybalOrbRules): level 7 is index 6, and a broken orb stands nowhere.

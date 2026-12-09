@@ -88,7 +88,9 @@ namespace UWDataImport.UWData
 
 		public void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone)
 		{
-			pIHost.World.TravelTo(piLevel - 1, pOStone.TileX, pOStone.TileY);
+			// Recorded, made at the next frame's start (SPELLS.C case 10: do_teleport and editchng(0x7FFE); new_player_pos with
+			// do_mstone moves): the rest of the frame runs on the old place, as after a teleport trap (E4b-7).
+			pIHost.World.TravelAtNextFrame(piLevel - 1, pOStone.TileX, pOStone.TileY);
 		}
 
 		/// <summary>A level to be on; the rune bag of the player data cleared.</summary>
@@ -97,8 +99,8 @@ namespace UWDataImport.UWData
 			if (UWSpellCasting.LevelOf(pIHost) == null)
 				return false;
 
-			if (pIHost.Data != null && pIHost.Data.InitialPlayer != null)
-				pIHost.Data.InitialPlayer.ClearRunes();
+			if (pIHost.Data != null && pIHost.Data.Session.PlayerState.Record.CharacterUw1 != null)
+				pIHost.Data.Session.PlayerState.Record.CharacterUw1.ClearRunes();
 
 			return true;
 		}

@@ -14,12 +14,13 @@ using UWDataImport.UWData;
 /// smashing of Tybal's orb, the impact picture, the detonation's blast - and the player walking
 /// into a missile went to UWMissiles in cleanup step 3.5 (2026-10-17), the hit maths to
 /// UWMissileHitRules, the rules into the core's UWMissileWorld in phase D step W7 (2026-12-02);
-/// the touch test still runs from Update, after the picture moved.
+/// the touch test is the session's step (UWGameSession.StepFlightTouch, phase E step E4-7, 2026-12-07), which the
+/// first flight's Update in a frame runs.
 ///
 /// THE FLIGHT'S DATA IS THE CORE'S (cleanup plan 2, phase D step W5, 2026-12-02): UWFlight holds the record and what its
 /// hits need; the properties below read it through, so the readers stay as they were.
 /// </summary>
-public class UWProjectileFlight : MonoBehaviour
+public class UWProjectileFlight : MonoBehaviour, IUWTickLoop
 {
     /// <summary>The flight itself, the core's; null before Begin.</summary>
     public UWFlight Flight { get; private set; }
@@ -74,8 +75,6 @@ public class UWProjectileFlight : MonoBehaviour
         set => Flight.LastPlayerHitTick = value;
     }
 
-    private UWMissiles mOMissiles;
-
     private Vector3 mOFrom;
 
     private Vector3 mOTo;
@@ -93,7 +92,6 @@ public class UWProjectileFlight : MonoBehaviour
     /// <summary>The picture of a flight the core made (UWMissileWorld, through UWMissiles.ShowFlight): it becomes its View.</summary>
     public void Begin(UWMissiles pOMissiles, UWFlight pOFlight)
     {
-        mOMissiles = pOMissiles;
         Flight = pOFlight;
         Flight.View = this;
 
@@ -143,6 +141,24 @@ public class UWProjectileFlight : MonoBehaviour
         transform.rotation = Quaternion.LookRotation(UWViewpoint.HeadingByteToDirection(Record.HeadingByte));
     }
 
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
+    {
+        UWTickStages.Join(this, UWTickStage.Flights);
+    }
+
+    /// <summary>The flights' stage of the game tick (phase E step E4-11): the touch at the launch is the session's step,
+    /// once a frame while a flight is shown (E4-7).</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        return !mbEnded;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
+
+    /// <summary>The picture glides between the steps.</summary>
     private void Update()
     {
         if (mbEnded)
@@ -154,8 +170,6 @@ public class UWProjectileFlight : MonoBehaviour
 
         transform.position = Vector3.Lerp(mOFrom, mOTo, lfT);
 
-        if (mOMissiles != null)
-            mOMissiles.UpdatePlayerTouch(this);
     }
 
     /// <summary>The flight is over: the picture goes.</summary>

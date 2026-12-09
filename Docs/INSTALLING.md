@@ -21,8 +21,10 @@ folder...* chooses a folder of your own.
 
 On the first start of a game its files are extracted from `game.gog` (or `game.bin`) once into a local cache;
 nothing is written to the installation except the save games. They are read from and written to the installation's
-`UNDEROM1` (the first game) and `UNDEROM2` (the second), so they can be exchanged with the original games. The
-Steam versions need none of their bundled DOSBox and its settings.
+`UNDEROM1` (the first game) and `UNDEROM2` (the second), so they can be exchanged with the original games. A game
+started without an installation of its own (the second game from the first game's `game.gog`) keeps its saves in
+`UNDEROM2` in the folder of the settings below. The Steam versions need none of their bundled DOSBox and its
+settings.
 
 ## Where the settings are kept
 
@@ -34,7 +36,8 @@ Normally the settings, the extracted game files and the mods are kept in your us
 window or put an empty file `portable.txt` beside `UR.exe`; the next start uses it and copies your settings, game
 folders, MT-32 ROMs and mods over. To start a portable copy fresh instead, make an empty folder `UserData` beside
 `UR.exe` yourself. Paths to the installations on the same drive are kept relative, so a USB stick may change its
-letter. The save games stay in the installations, as above.
+letter. The save games stay in the installations, as above; those of a game without an installation of its own
+are copied along.
 
 Even when portable, the Unity engine itself still writes a few things outside `UserData`:
 

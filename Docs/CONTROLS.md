@@ -81,6 +81,7 @@ screen's edges. The rules are the original's throughout; only the way to them is
 | 1 ... 0 | The action bar: things and spells dragged onto it |
 | B, C | The bags, the character panel |
 | Z (the key left of X) | The rune panel: the rune shelf and every spell, castable from there or from the action bar |
+| Combat log (modern) | No key at first: given a key under *Controls*, it opens and closes the combat log's window (switched on under *Interface*, *Combat log*). The game menu opens it as well, and Escape closes it |
 | G | Cast the runes in the hollow, with the rune panel open or closed, as a click on the hollow. With the pointer locked a missile flies at the crosshair; a spell that needs a target waits for the click, as from the action bar |
 | M | The big map, as the original's (with a map in the pack) |
 | Tab | The help, in the character panel - with the Controls tab |

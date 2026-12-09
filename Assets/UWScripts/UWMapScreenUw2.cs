@@ -503,7 +503,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
 
     private static UWPlayerFile fPlayerFile()
     {
-        return UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        return UWPlayerStore.CurrentFileUw2;
     }
 
     private static UWLevel fLevel(int piLevel)
@@ -521,7 +521,7 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     private static void fShowGem(DataImport pOData, byte[] pyScreen, int piLevel)
     {
         UWGameSession lOSession = UWGameSession.Current;
-        byte[] lyRecord = lOSession != null && lOSession.PlayerFileUw2 != null ? lOSession.PlayerFileUw2.Record : null;
+        byte[] lyRecord = lOSession != null && lOSession.PlayerState.Record.FileUw2 != null ? lOSession.PlayerState.Record.FileUw2.Record : null;
         int liVisited = lyRecord != null ? lyRecord[UWPlayerRecordUw2.WorldsVisitedOffset] : 0;
 
         for (int liFacet = 0; liFacet < UWClassicLayoutUw2.Map.MiddleFacet; liFacet++)

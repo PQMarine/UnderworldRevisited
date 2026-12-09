@@ -233,7 +233,8 @@ public static class UWModernUi
             || (UWModernHud.Instance != null && UWModernHud.Instance.IsOverParts(pOPointer))
             || (UWModernMinimap.Instance != null && UWModernMinimap.Instance.Contains(pOPointer))
             || (UWModernActionBar.Instance != null && UWModernActionBar.Instance.ScreenRect.Contains(pOPointer))
-            || (UWModernClassicFrame.Instance != null && UWModernClassicFrame.Instance.IsOverFrame(pOPointer));
+            || (UWModernClassicFrame.Instance != null && UWModernClassicFrame.Instance.IsOverFrame(pOPointer))
+            || (UWModernCombatLog.Instance != null && UWModernCombatLog.Instance.Contains(pOPointer));
     }
 
     // ------------------------------------------------- The closable chain

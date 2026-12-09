@@ -24,10 +24,12 @@ namespace UWDataImport.UWData
 	/// length. The arithmetic is the host's of 2026-10-06 unchanged, operation for operation in
 	/// float, so the steps fall on the same frames as before.
 	///
-	/// The rendered frame's time becomes PIT ticks (256 a second, UWPlayerTick) and is added to the
-	/// remainder, CAPPED at MaxFrameTicks plus one step: as the original caps its frame at 0x40 ticks
-	/// (UWPlayerMotion.MaxFrameTicks), a long frame does not become a long step and the rest is
-	/// dropped. A held clock (no time) runs nothing.
+	/// The rendered frame's time comes in fine ticks from the session's clock (UWSessionClock.FrameFineTicks,
+	/// 256 to a PIT tick; cleanup plan 2 phase E step E1d, 2026-12-04 - the host handed over the engine's
+	/// scaled seconds until then) and is added to the remainder, CAPPED at MaxFrameTicks plus one step: as
+	/// the original caps its frame at 0x40 ticks (UWPlayerMotion.MaxFrameTicks), a long frame does not
+	/// become a long step and the rest is dropped. A held clock (no time) runs nothing. The remainder stays
+	/// a float of PIT ticks; with fine ticks coming in every value in it is an exact 256th.
 	///
 	/// ORIGINAL runs whole steps of the chosen frame length (UWUserSettings.OriginalFrameTicks: 4, 8,
 	/// 12 or 16 ticks) while the remainder holds one, the view drawn between the last two states
@@ -48,6 +50,9 @@ namespace UWDataImport.UWData
 	{
 		/// <summary>The PIT ticks not yet handed to a frame.</summary>
 		public float Remainder { get; private set; }
+
+		/// <summary>Every fine tick handed in so far (AddFineTicks) - for a check against the clock.</summary>
+		public long Fed { get; private set; }
 
 		/// <summary>A jump pressed but not yet taken by a frame (None without one).</summary>
 		public UWPlayerMotion.Command PendingJump { get; private set; } = UWPlayerMotion.Command.None;
@@ -85,21 +90,25 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// One rendered frame: AddTime, then Run. Returns how many frames ran.
+		/// One rendered frame: AddFineTicks, then Run. Returns how many frames ran.
 		/// </summary>
-		public int Advance(float pfSeconds, bool pbSmooth, int piStepTicks, UWPlayerMotion.Command peHeld, IUWMotionStepTarget pOTarget)
+		public int Advance(int piFineTicks, bool pbSmooth, int piStepTicks, UWPlayerMotion.Command peHeld, IUWMotionStepTarget pOTarget)
 		{
-			AddTime(pfSeconds, piStepTicks);
+			AddFineTicks(piFineTicks, piStepTicks);
 
 			return Run(pbSmooth, piStepTicks, peHeld, pOTarget);
 		}
 
-		/// <summary>The rendered frame's time as PIT ticks onto the remainder, capped (see the
-		/// class). The host adds it before it reads the input, as it did before the split: a
+		/// <summary>The rendered frame's time in fine ticks (256 to a PIT tick) onto the remainder, capped (see
+		/// the class). The host adds it before it reads the input, as it did before the split: a
 		/// placement in between (ResetTime) then drops this frame's time too.</summary>
-		public void AddTime(float pfSeconds, int piStepTicks)
+		public void AddFineTicks(int piFineTicks, int piStepTicks)
 		{
-			Remainder += pfSeconds * UWPlayerTick.PitTicksPerSecond;
+			if (piFineTicks > 0)
+			{
+				Fed += piFineTicks;
+				Remainder += piFineTicks / (float)UWMotionParams.FineTicksPerTick;
+			}
 
 			if (Remainder > UWPlayerMotion.MaxFrameTicks + piStepTicks)
 				Remainder = UWPlayerMotion.MaxFrameTicks + piStepTicks;

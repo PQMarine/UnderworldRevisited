@@ -25,9 +25,9 @@ namespace UWDataImport.UWData
 	/// and not five that could drift apart.
 	///
 	/// UNTIL 2026-09-21 the port ran the tick at twenty seconds, about five per cent fast.
-	/// THE GAME CLOCK advances by the tick's length in PIT ticks (UWGameClock.UnitsPerTick),
-	/// i.e. at real time as in the original - since 2026-09-23; before, by an estimated
-	/// 0x6000 per tick, 4.6 times too fast (see UWGameClock).
+	/// THE GAME CLOCK advanced by the tick's length in PIT ticks with every tick from 2026-09-23 (before, by an
+	/// estimated 0x6000 per tick, 4.6 times too fast) until 2026-12-04; it runs with the session clock now, frame by
+	/// frame, and the tick no longer moves it (see UWGameClock).
 	/// </summary>
 	public static class UWPlayerTick
 	{

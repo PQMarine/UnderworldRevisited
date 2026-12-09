@@ -11,7 +11,7 @@ using UnderworldRevisited.Build;
 /// Movement and view direction live elsewhere (UWPlayerMovement, UWPlayerLook,
 /// UWControlScheme) - this class only handles interaction with the world.
 /// </summary>
-public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
+public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLoop
 {
     public enum AttackEnum //TODO Relocate to weapon stats class
     {
@@ -134,8 +134,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     public void EquipmentWorn()
     {
-        if (mCharacter != null)
-            mCharacter.RefreshStatus();
+        UWSessionPlayer.Current?.Host?.RefreshStatus();
     }
 
     public bool ShowsFoeCondition => mEyes != null;
@@ -382,10 +381,25 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
 
     private void Start()
     {
+        // The game tick runs this loop's stages (phase E step E4-11).
+        UWTickStages.Join(this, UWTickStage.Interaction);
+
         mInput = mControlScheme.Controls.Player;
     }
 
-    private void Update()
+    /// <summary>The loop's stage of the game tick (phase E step E4-11): all of it the engine's until it moves.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        fRunLoop();
+
+        return false;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
+
+    private void fRunLoop()
     {
         // THE SECOND GAME'S SESSION uses nothing through the first game's interaction (UW2 plan phase 2
         // step 4, the door test of 2026-10-29: the modern use key's tap toggled the door a second time
@@ -1039,10 +1053,12 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost
         piX = UWTileQueries.WorldToEighths(lOPosition.x);
         piY = UWTileQueries.WorldToEighths(lOPosition.z);
 
-        UWCharacter lOCharacter = UWScene.Character;
+        // The feet from the motion core (UWCharacter.GetFeetZPos has the same two lines; it was asked here until step
+        // E2d of cleanup plan 2, in the second game too, where that component is no longer in the scene).
+        UWPlayerMovement lOMovement = UWScene.PlayerMovement;
 
-        piZ = lOCharacter != null
-            ? lOCharacter.GetFeetZPos()
+        piZ = lOMovement != null
+            ? lOMovement.FeetZPos
             : UWUnits.WorldToZPos(lOPosition.y);
     }
 

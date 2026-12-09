@@ -75,8 +75,8 @@ namespace UWDataImport
 		/// <summary>Combination rules for items (CMB.DAT) - see UWObjectCombining.</summary>
 		public UWObjectCombining ObjectCombining => GameData.ObjectCombining;
 
-		/// <summary>Starting character from PLAYER.DAT - see UWPlayerData; the session's Player.</summary>
-		public UWPlayerData InitialPlayer => Session.Player;
+		// InitialPlayer, the first game's character, is the session's store's since phase E step E11a-2
+		// (Session.PlayerState.Record.CharacterUw1): its rune bag, incense counter and load's limit live in the record.
 
 		/// <summary>Puts a newly created character in place of the loaded one - see
 		/// UWCharacterCreationScreen and UWLevelLoader.</summary>

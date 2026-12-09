@@ -319,7 +319,7 @@ namespace UWDataImport.UWData
 		/// type.
 		///
 		/// WHO CALLS THIS, and it took until 2026-09-22 to get right: the tile one stands on
-		/// (UWPlayerTerrain.fUpdateAutomap), AND every cell the original's sweep draws bright
+		/// (UWSessionTerrain, the automap step), AND every cell the original's sweep draws bright
 		/// enough (UWExplorationRules.EvaluateSweep). The second one was missing, so the map only
 		/// ever grew by a tile at a time while the original reveals as far as the light lets one
 		/// see. The eight neighbours of the own tile were dropped on 2026-09-23 (measured: the
@@ -802,6 +802,15 @@ namespace UWDataImport.UWData
 		/// <summary>The 1024 records: 256 mobile ones of 27 bytes, then 768 static ones of 8.
 		/// The record itself is UWObjectRecordCodec's, the nineteen creature bytes
 		/// UWNpcRecordCodec's (2026-10-12); what stays here is the per-id texture choice.</summary>
+		/// <summary>Attaches the pictures of its id anew to an object of the level whose id changed in place
+		/// (UWObjectAppearance.Apply with the level's tables, as the load did). Without one the spawner leaves an object
+		/// out: a moving door 0x1CF has none, and the portcullis it became stayed undrawn (2026-12-08). Returns whether it
+		/// has a picture now.</summary>
+		public bool ApplyAppearance(UWObject pOObject)
+		{
+			return UWObjectAppearance.Apply(pOObject, mOTextures, miTextureInfos);
+		}
+
 		private void load_object_list(byte[] pyObjectListData)
 		{
 			mOMasterlist = new List<UWObject>();

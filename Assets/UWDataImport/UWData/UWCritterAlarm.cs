@@ -11,7 +11,7 @@ namespace UWDataImport.UWData
 	/// One instance per level, held by the session (ICritterServices.Alarm since cleanup step 4.13) rather than static, so a
 	/// level change resets it (341140: index 0, kind 0xFF) and the self-check can build its
 	/// own. The original saves it with the game (PLAYER.DAT 0xBA-0xC1, 341052-341140) and
-	/// restores it on loading - see SaveInto and RestoreFrom.
+	/// restores it on loading - see WriteInto and RestoreFrom.
 	/// </summary>
 	public sealed class UWCritterAlarm
 	{
@@ -62,19 +62,15 @@ namespace UWDataImport.UWData
 		/// every level build, so the time is written as the game clock minus the alarm's age.
 		/// Without a victim only victim and kind are written; the original keeps the stale
 		/// time and tile there too (init_level_creature_stuff clears only crithit and typehit).
-		/// The victim's height is not saved (hitpz is not in the player record).
+		/// The victim's height is not saved (hitpz is not in the player record). Written straight into the first game's
+		/// record at the save's moment (phase E step E11a-5, UWSavedStateUw1.WriteMoment; a SavedState until then).
 		/// </summary>
-		public void SaveInto(UWPlayerData.SavedState pOState, long piCritterClock, int piGameClock)
+		public void WriteInto(byte[] pyRecord, long piCritterClock, int piGameClock)
 		{
-			pOState.AlarmIndex = Index & 0xFF;
-			pOState.AlarmKind = Index != 0 ? Kind & 0xFF : NoKind;
-
 			if (Index == 0)
-				return;
-
-			pOState.AlarmTime = (uint)(piGameClock - (piCritterClock - Clock));
-			pOState.AlarmTileX = TileX & 0xFF;
-			pOState.AlarmTileY = TileY & 0xFF;
+				UWPlayerData.WriteAlarm(pyRecord, 0, NoKind, 0, -1, -1);
+			else
+				UWPlayerData.WriteAlarm(pyRecord, Index & 0xFF, Kind & 0xFF, (uint)(piGameClock - (piCritterClock - Clock)), TileX & 0xFF, TileY & 0xFF);
 		}
 
 		/// <summary>

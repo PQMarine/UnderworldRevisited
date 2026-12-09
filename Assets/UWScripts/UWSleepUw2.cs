@@ -11,7 +11,7 @@ using UWDataImport.UWData;
 /// The night's music comes from UWAudioService (phase 5 part A); the dreams are cutscenes of phase 5 part D, until then
 /// the night shows its black.
 /// </summary>
-public sealed class UWSleepUw2 : MonoBehaviour
+public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 {
     public static UWSleepUw2 Current { get; private set; }
 
@@ -121,7 +121,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
         if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || IsNight)
             return;
 
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
         int liLevel = UWWorldLevels.NumberOr(lOWorld, 1);
 
         // player_sleep: asleep in the Void, sleeping there wakes (punt_void) and there is no night (G6, the Void).
@@ -173,9 +173,9 @@ public sealed class UWSleepUw2 : MonoBehaviour
         lOPlayer.WriteToRecord();
 
         // pass_time: the day clock from the clock, and the schedules catch up (WORLDEV.C:163, G6 part 1).
-        if (UWGameSession.Current != null && UWGameSession.Current.PlayerFileUw2 != null)
+        if (UWPlayerStore.CurrentFileUw2 != null)
         {
-            UWPlayerRecordUw2.SetDayClockFromClock(UWGameSession.Current.PlayerFileUw2);
+            UWPlayerRecordUw2.SetDayClockFromClock(UWPlayerStore.CurrentFileUw2);
             UWScheduleHostUw2.RunAll();
         }
 
@@ -239,7 +239,7 @@ public sealed class UWSleepUw2 : MonoBehaviour
     public static void WakeFromVoid()
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
         if (lOLoader == null || lOFile == null)
             return;
@@ -262,7 +262,25 @@ public sealed class UWSleepUw2 : MonoBehaviour
         UWGameScreenUw2.Say(UWText.Block(lOLoader.UWDataImporter, 1, UWVoidRulesUw2.AwakenString + 1, string.Empty));
     }
 
-    private void Update()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
+    {
+        UWTickStages.Join(this, UWTickStage.SleepUw2);
+    }
+
+    /// <summary>The loop's stage of the game tick (phase E step E4-11): all of it the engine's until it moves.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        fRunLoop();
+
+        return false;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
+
+    private void fRunLoop()
     {
         if (mfFlashLeft > 0f)
         {

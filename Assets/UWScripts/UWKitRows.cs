@@ -993,6 +993,20 @@ public sealed class UWKitRows : IUWRows
         return ToggleTextLeft + fTextWidth(psText, TextSize);
     }
 
+    /// <summary>A small switch's width (Toggle with piSize): its box, the gap and its text at piSize.</summary>
+    public float ToggleWidth(string psText, int piSize)
+    {
+        return SmallToggleBox(piSize) + SmallToggleGap + fTextWidth(psText, piSize);
+    }
+
+    /// <summary>A small switch's box at text size piSize: as tall as the text's capitals, never under 8.</summary>
+    public static float SmallToggleBox(int piSize)
+    {
+        return Mathf.Max(8f, Mathf.Round(piSize * 0.85f));
+    }
+
+    private const float SmallToggleGap = 4f;
+
     public float FitWidth(string psText, float pfNominal)
     {
         return UWRowSizing.Fit(fTextWidth(psText, TextSize), pfNominal);
@@ -1035,7 +1049,19 @@ public sealed class UWKitRows : IUWRows
     /// </summary>
     public void Ground(Rect pORect, UWWindowGroundEnum peGround)
     {
+        Ground(pORect, peGround, 1f);
+    }
+
+    /// <summary>The ground at pfAlpha of its own opacity, the carved edges too (the combat log's Background, hand
+    /// test 353); nothing at 0.</summary>
+    public void Ground(Rect pORect, UWWindowGroundEnum peGround, float pfAlpha)
+    {
         Color lOColour = mOPalette.GroundColour(peGround);
+
+        if (pfAlpha <= 0f)
+            return;
+
+        lOColour.a *= Mathf.Clamp01(pfAlpha);
 
         if (!mOPalette.IsCarved)
         {
@@ -1063,7 +1089,7 @@ public sealed class UWKitRows : IUWRows
         fPicture(pORect, lOPictures.Grain, lOTint, new Rect(0f, 0f, pORect.width / lfGrain, pORect.height / lfGrain));
 
         if (peGround != UWWindowGroundEnum.Screen)
-            fEdges(pORect, mOPalette.Theme.EdgeWidth, false);
+            fEdges(pORect, mOPalette.Theme.EdgeWidth, false, Mathf.Clamp01(pfAlpha));
     }
 
     /// <summary>A picture over the rectangle, the part pOUv of it (greyed with the row).</summary>
@@ -1078,10 +1104,13 @@ public sealed class UWKitRows : IUWRows
 
     /// <summary>A carved theme's edges round the rectangle, pfWidth wide: the light edge on the top and
     /// left, the shadow on the bottom and right - the other way round when pbSunk (a held button).</summary>
-    private void fEdges(Rect pORect, float pfWidth, bool pbSunk)
+    private void fEdges(Rect pORect, float pfWidth, bool pbSunk, float pfAlpha = 1f)
     {
         Color lOLight = pbSunk ? mOPalette.EdgeShadow : mOPalette.EdgeLight;
         Color lOShadow = pbSunk ? mOPalette.EdgeLight : mOPalette.EdgeShadow;
+
+        lOLight.a *= pfAlpha;
+        lOShadow.a *= pfAlpha;
         float lfEdge = Mathf.Min(pfWidth, Mathf.Min(pORect.width, pORect.height) / 2f);
 
         fFill(new Rect(pORect.x, pORect.y, pORect.width, lfEdge), lOLight);
@@ -1162,6 +1191,13 @@ public sealed class UWKitRows : IUWRows
     /// </summary>
     public Vector2 BeginScroll(Rect pOView, Vector2 pOScroll, Rect pOContent)
     {
+        return BeginScroll(pOView, pOScroll, pOContent, true);
+    }
+
+    /// <summary>The same; pbBar false draws no bar (the combat log's window without the pointer on it), its room stays
+    /// the caller's.</summary>
+    public Vector2 BeginScroll(Rect pOView, Vector2 pOScroll, Rect pOContent, bool pbBar)
+    {
         float lfRoom = Mathf.Max(0f, pOContent.height - pOView.height);
         Vector2 lOScroll = new Vector2(0f, Mathf.Clamp(pOScroll.y, 0f, lfRoom));
         Layer lOLayer = mOLayers[miLayer];
@@ -1183,7 +1219,7 @@ public sealed class UWKitRows : IUWRows
             lOScroll.y = Mathf.Clamp(lOScroll.y - (Mathf.Sign(mfWheel) * lfSteps * WheelStep), 0f, lfRoom);
         }
 
-        if (lfRoom > 0f)
+        if (lfRoom > 0f && pbBar)
         {
             Rect lOTrack = new Rect(pOView.xMax - ScrollBarWidth, pOView.y, ScrollBarWidth, pOView.height);
             float lfThumbHeight = Mathf.Max(20f, pOView.height * pOView.height / pOContent.height);
@@ -1378,6 +1414,39 @@ public sealed class UWKitRows : IUWRows
 
         fText(new Rect(pORect.x + ToggleTextLeft, pORect.y, Mathf.Max(0f, pORect.width - ToggleTextLeft), pORect.height), psText,
             fLabelLook(psText, pORect.width - ToggleTextLeft, pORect.height));
+
+        if (lbFocused)
+            fFocusFrame(pORect);
+
+        return lbClicked || lbKey ? !pbValue : pbValue;
+    }
+
+    /// <summary>A switch with its text at piSize and its box sized to it (SmallToggleBox): the combat log's
+    /// filters, smaller than the settings' rows (hand test 352). One line, no wrap.</summary>
+    public bool Toggle(Rect pORect, bool pbValue, string psText, int piSize)
+    {
+        int liId = fControl(pORect, out bool lbOver, out bool lbClicked, out bool _);
+        bool lbKey = fEntry(pORect, out bool lbFocused);
+        bool lbHover = fHover(liId, lbOver);
+        float lfBox = SmallToggleBox(piSize);
+        Rect lOBox = new Rect(pORect.x, Mathf.Round(pORect.y + ((pORect.height - lfBox) / 2f)), lfBox, lfBox);
+
+        fFill(lOBox, lbHover ? mOPalette.ButtonHover : mOPalette.Separator);
+        fFill(new Rect(lOBox.x + 1f, lOBox.y + 1f, lfBox - 2f, lfBox - 2f), mOPalette.Background);
+
+        if (pbValue)
+        {
+            Slot lOCheck = fSlot(new Rect(lOBox.x + 1f, lOBox.y + 1f, lfBox - 2f, lfBox - 2f));
+
+            fSetFill(lOCheck, false, Color.clear);
+            fSetPicture(lOCheck, CheckTexture, fTint(mOPalette.Text));
+            fSetLabel(lOCheck, null, default);
+        }
+
+        float lfText = lfBox + SmallToggleGap;
+
+        fText(new Rect(pORect.x + lfText, pORect.y, Mathf.Max(0f, pORect.width - lfText), pORect.height), psText,
+            fLook(piSize, mOPalette.Text, TextAnchor.MiddleLeft));
 
         if (lbFocused)
             fFocusFrame(pORect);

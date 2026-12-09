@@ -3,10 +3,10 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// The player's movement: the facade over the engine-free motion core (UWPlayerMotion, since the
-/// motion rework of 2026-10-05/06). It has the input of both schemes turned into the original's
-/// frame command (UWPlayerInput), runs the frames (UWMotionStepper), writes the position and the
-/// yaw back to the transform and plays the footsteps. The input and the stepper are its own parts
-/// since cleanup step 4.7 (2026-10-18), driven from its one Update.
+/// motion rework of 2026-10-05/06). The frames are the session's step since cleanup plan 2 phase E
+/// step E4-10 (UWSessionMovement: the switches, the ticks, the steps, their results, the move
+/// triggers, the easy movement); here the input of both schemes (UWPlayerInput, asked by the step),
+/// the transform's read-back and its write from the motion, the footsteps and the speed measure.
 ///
 /// Replaces the 2014 combination of CharacterMotorC (a generic, 650-line physics motor
 /// with slope curves, moving platforms and jump physics - none of which occurs in a
@@ -20,7 +20,7 @@ using UWDataImport.UWData;
 /// longer moved, nothing collided with it and nothing but the measures below was read from it.
 /// </summary>
 [DefaultExecutionOrder(UWUpdateOrder.Movement)]
-public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
+public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
 {
     // Original and Modern feel differently fast at the same numeric value -
     // Original moves in fixed steps per cursor zone, Modern glides freely with WASD.
@@ -51,10 +51,18 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     public UWPlayerInput Input => mOInput;
 
     /// <summary>
-    /// The active motion spells as a bit field, set by UWCharacter. See the
-    /// constants there.
+    /// The active motion spells as a bit field (UWPlayerVitals' LevitateBit and the others): the session player's status
+    /// since phase E step E4-10, which the motion's step reads too (UWCharacter and UWVitalsUw2 handed it on until then).
     /// </summary>
-    public int MagicalMotionAbilities { get; set; }
+    public int MagicalMotionAbilities
+    {
+        get
+        {
+            UWSessionPlayer lOPlayer = UWSessionPlayer.Current;
+
+            return lOPlayer != null && lOPlayer.Status != null ? lOPlayer.Status.MotionAbilities : 0;
+        }
+    }
 
     /// <summary>What the movement sees - read-only in the Inspector. Added 2026-09-24 for the slow
     /// walk after Tybal's death cutscene (per user; Todo "SLOW AFTER TYBAL'S DEATH"); the hover and
@@ -165,7 +173,8 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         mScheme != null && UWControlScheme.IsModern ? mfModernForwardSpeed : mfOriginalForwardSpeed;
 
     /// <summary>Measures the speed after the frame's move (UWPlayerFootsteps.MeasureSpeed).</summary>
-    private void LateUpdate()
+    /// <summary>The measured speed, at the movement's late stage of the game tick (phase E step E4-11).</summary>
+    private void fMeasureSpeed()
     {
         mOFootsteps.MeasureSpeed(transform.position, NormalForwardSpeed);
     }
@@ -191,11 +200,55 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 
     private void Start()
     {
+        // The game tick runs this loop's stages (phase E step E4-11).
+        UWTickStages.Join(this, UWTickStage.Movement, UWTickStage.MovementTriggers, UWTickStage.MovementLate);
+
         mOInput.Bind(GetComponentInChildren<UWGameUI>(), mScheme.Controls.Player);
     }
 
-    private void Update()
+    /// <summary>An input in place of the player's (the session trace's script, phase E step E4b-0); null for the player's.</summary>
+    public static IUWMovementInput ScriptedInput;
+
+    /// <summary>Whether the movement's step ran this frame: its move triggers follow (the tick's MovementTriggers).</summary>
+    private bool mbStepRan;
+
+    /// <summary>The motion the step ran on (fBeforeStep).</summary>
+    private UWPlayerMotion mOStepMotion;
+
+    /// <summary>
+    /// THE MOVEMENT'S STAGES OF THE GAME TICK (phase E step E4-11): before the step the transform's read-back and the
+    /// frame's switches and input (fBeforeStep), after it the picture (fAfterStep); the move triggers' stage then the
+    /// debug fields and the footsteps (fAfterTriggers); the late stage the measured speed.
+    /// </summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
+        switch (peStage)
+        {
+            case UWTickStage.Movement:
+                return fBeforeStep();
+
+            case UWTickStage.MovementTriggers:
+                return mbStepRan;
+
+            default:
+                fMeasureSpeed();
+
+                return false;
+        }
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+        if (peStage == UWTickStage.Movement)
+            fAfterStep(pbResult);
+        else
+            fAfterTriggers();
+    }
+
+    private bool fBeforeStep()
+    {
+        mbStepRan = false;
+
         fUpdateDebugFields();
 
         UWPlayerMotion lOMotion = fEnsureMotion();
@@ -208,17 +261,40 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         {
             fStandStill();
 
-            return;
+            return false;
         }
 
-        fUpdateOnCore(lOMotion);
+        // Moved from outside since our last write: the motion takes the transform's spot.
+        if (mbHasLastWrittenPosition && (transform.position - mOLastWrittenPosition).sqrMagnitude > 0.01f)
+            fPlaceMotionFromTransform();
+
+        mOStepMotion = lOMotion;
+
+        UWGameSession lOSession = UWGameSession.Current;
+
+        // THE SWITCHES (UWUserSettings, the Graphics menu's Motion rows): Original's whole steps of its frame length with
+        // the view drawn between them, Smooth's precision mode in one frame per rendered frame, Modern's motor on top.
+        lOSession.Movement.Switches = new UWMovementSwitches
+        {
+            Smooth = UWUserSettings.MotionSmooth,
+            Modern = UWUserSettings.MotionModern,
+            SmoothStepTicks = miCoreStepTicks,
+            OriginalFrameTicks = UWUserSettings.OriginalFrameTicks,
+            ModernRampTicks = UWUserSettings.ModernRampTicks,
+            SmoothRampTicks = UWUserSettings.SmoothRampTicks,
+            InputBlocked = mScheme != null && mScheme.IsWorldInputBlocked
+        };
+        lOSession.Movement.Input = ScriptedInput ?? mOInput;
+
+        fListen(lOSession);
+
+        return true;
     }
 
     /// <summary>Without a world: no cursor walk, no pending jump, no momentum.</summary>
     private void fStandStill()
     {
-        mOInput.EndCursorWalk();
-        mOStepper.DropPendingJump();
+        UWGameSession.Current?.Movement.StandStill(mOInput);
         mOFootsteps.Stand(transform.position);
     }
 
@@ -236,98 +312,20 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// </summary>
     public bool TryEasyMovement(int piCommand)
     {
-        if ((mScheme != null && mScheme.IsWorldInputBlocked) || UWVitalsUw2.PlayerParalysed)
+        UWGameSession lOSession = UWGameSession.Current;
+
+        // The step, its gate and what it gives the world are the session's (phase E step E4-10, UWSessionMovement.EasyMove).
+        if (lOSession == null || !lOSession.EasyMove(UWProgramRun.Current.TickHost, piCommand, mScheme != null && mScheme.IsWorldInputBlocked))
             return false;
 
-        // The original's gate: no turn and no step while gravity acts or the speed has reached
-        // the motion weight (UWPlayerMotion.MayEasyMove). Without a world nothing moves.
-        if (Motion == null || !Motion.MayEasyMove)
-            return false;
-
-        if (UWEasyMovement.IsTurn(piCommand))
-        {
-            int liYaw = UWHeadings.DegreesToAngleUnits(transform.eulerAngles.y);
-
-            liYaw = UWEasyMovement.Turn(liYaw, piCommand);
-
-            Vector3 lOAngles = transform.eulerAngles;
-
-            lOAngles.y = liYaw * 360f / UWEasyMovement.Circle;
-            transform.eulerAngles = lOAngles;
-
-            Motion.CameraYaw = liYaw & 0xFFFF;
-            Motion.MotionYaw = Motion.CameraYaw;
-            fSnapInterpolation(Motion);
-            miLastWrittenYaw = Motion.CameraYaw;
-            Motion.EndEasyTurn();
-
-            fReportEasyMovementStep();
-
-            return true;
-        }
-
-        int liDistance = UWEasyMovement.GetStepDistance(piCommand);
-
-        if (liDistance <= 0)
-            return false;
-
-        // The original's step on the params; the transform follows.
-        if (!Motion.EasyStep(piCommand, fTransformYawToAngle()))
-            return false;
-
-        fSnapInterpolation(Motion);
+        // The transform takes the motion's place and heading.
         fApplyMotionToTransform(Motion);
-        fReportEasyMovementStep();
+
+        // The first game's footstep at once (K21; UWPlayerFootsteps.EasyStep); the second game's is its make_noise.
+        if (!UWGameRun.IsSecondGameWorld)
+            mOFootsteps.EasyStep(fIsOnFootForSteps());
 
         return true;
-    }
-
-    /// <summary>The noise and the clock of one step - both are the character's business -
-    /// and the world's 64 ticks of it (seg034_2F89_334: every step and turn gives the mobile
-    /// objects four units, halved under Speed; UWCritterDriver.StepWorld, since 2026-10-05).</summary>
-    private void fReportEasyMovementStep()
-    {
-        // check_physics' easy step: game_clock += 0x40 (PLAYMOVE.C:304, uw2 :297) - the session's clock, which the waits
-        // read (the cast pause, the spells from things, the second game's timers; decision D20, 2026-12-04).
-        if (UWGameSession.Current != null)
-            UWGameSession.Current.Schedule.AddEasyStep();
-
-        // The second game's step to its own vitals (G0 of the 2026-11-06 sweep: the idle UWCharacter took it).
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
-                UWVitalsUw2.Current.Vitals.ReportEasyMovementStep();
-
-            // make_noise with easy: the step's footstep at once (UWPlayerNoiseRulesUw2).
-            if (UWScene.PlayerTerrain != null)
-                UWScene.PlayerTerrain.EasyStepNoiseUw2();
-        }
-        else
-        {
-            if (UWScene.Character != null)
-                UWScene.Character.Vitals.ReportEasyMovementStep();
-
-            // make_noise with easy: the step's footstep at once (K21; UWPlayerFootsteps.EasyStep).
-            mOFootsteps.EasyStep(fIsOnFootForSteps());
-        }
-
-        if (UWCritterDriver.Instance != null)
-            UWCritterDriver.Instance.StepWorld();
-    }
-
-    /// <summary>
-    /// Landing in water SPLASHES instead of thudding: effect 5, the same splash a thrown
-    /// object makes (UWMotionHost.Splash) - not effect 0, which is the rushing one hears
-    /// while in the water.
-    ///
-    /// THE DECISION SITS HERE, at the landing, and nowhere else: walking into water is silent
-    /// in the original, jumping in splashes (per user, 2026-09-21), and UW.EXE decides it in
-    /// the same place - the landing block of ApplyPlayerMotion_seg008_90D (labels B6C to B95)
-    /// is the only thing that makes a sound after a fall. Lava keeps the ordinary landing.
-    /// </summary>
-    private int fLandingSound()
-    {
-        return IsInLiquid && !IsOnLava ? UWSoundEffectId.Splash : UWSoundEffectId.Landing;
     }
 
     /// <summary>Is the character currently levitating or flying?</summary>
@@ -371,9 +369,9 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// <summary>The world the motion was built on - a new level object gets a new motion.</summary>
     private UWMotionHost mOMotionWorld;
 
-    /// <summary>How many motion frames a rendered frame runs, the tick remainder and the pending
-    /// jump (UWMotionStepper, engine-free since cleanup step 4.7, 2026-10-18).</summary>
-    private readonly UWMotionStepper mOStepper = new UWMotionStepper();
+    /// <summary>The fine ticks handed to the motion so far, for the smoke run's check against the clock (the session's
+    /// stepper since phase E step E4-10).</summary>
+    internal long MotionFed => UWGameSession.Current != null ? UWGameSession.Current.Movement.Stepper.Fed : 0;
 
     /// <summary>
     /// THE SIMULATION STEP (2026-10-06, per user after the first test: "the movements and the
@@ -397,19 +395,9 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     [Range(1, 32)]
     private int miCoreStepTicks = 4;
 
-    /// <summary>The fine positions of the two interpolation states with their carried fraction
-    /// (UWPlayerMotion.FineX), for a view even to a 1/256 fine unit.</summary>
-    private float mfPrevFineX;
-
-    private float mfPrevFineY;
-
-    private float mfPrevFineZ;
-
-    /// <summary>The yaw before the last step, for the interpolation.</summary>
-    private int miPrevYaw;
-
-    /// <summary>The yaw the transform was last written with, so the look's own turning since
-    /// then can be told from ours.</summary>
+    /// <summary>The yaw the transform was last written with: the drawn heading. The core's own except between two
+    /// steps of Original with the even picture, where the view is drawn on its way to it. Nobody turns the transform
+    /// but fWriteYaw since phase E step E2c - the look and the loader turn the core (TurnBy, SetHeading).</summary>
     private int miLastWrittenYaw;
 
     /// <summary>The position the transform was last written with: anyone else moving the
@@ -419,8 +407,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     private Vector3 mOLastWrittenPosition;
 
     private bool mbHasLastWrittenPosition;
-
-    private int miLastCoreAbilities = -1;
 
     [SerializeField]
     private int miDebugCoreSpeed;
@@ -455,6 +441,10 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         {
             mOMotionWorld = lOWorld;
             Motion = new UWPlayerMotion(lOWorld, lOLoader.UWDataImporter.CommonObjectProperties);
+
+            // The motion core to the session's player (phase E step E2a): made here once a world runs, so the session
+            // is this scene's, and made anew with a new motion world.
+            UWGameSession.Current.PlayerState.TakeMotion(Motion);
             // Walking through peaceful people in the second game's castle (UWCreaturePass, per user 2026-11-19).
             Motion.PassesThrough = lOWorld.PassesThrough;
 
@@ -478,162 +468,45 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     }
 
     /// <summary>
-    /// One frame on the core. The frame's ticks are the elapsed PIT ticks, capped at 0x40
-    /// as the original's loop caps them (a long frame does not become a long step); a held
-    /// clock (deltaTime 0) runs nothing, and the easy step gives the world its 64 ticks on its
-    /// own (fReportEasyMovementStep).
+    /// One frame on the core: THE SESSION'S STEP (phase E step E4-10, 2026-12-07; UWSessionMovement.Step) - the motion's
+    /// switches, the frame's ticks, the player's values, the command the input builds (UWPlayerInput), the steps and their
+    /// results. Here, around it: the transform's read-back before (someone else moved it), its write after, then the move
+    /// triggers the steps met and the held fall damage (StepMovementTriggers), the footsteps.
     /// </summary>
-    private void fUpdateOnCore(UWPlayerMotion lOMotion)
+    /// <summary>
+    /// After the step: nothing ran (no motion, the second game's blink) - the feet stand; else THE PICTURE: Smooth draws the
+    /// current state (the step snapped); Original's Stepped sets the view once per step (UWUserSettings.MotionViewStepped -
+    /// with 16 ticks the 15-20 pictures a second of the original on DOSBox), Even draws it between the steps at the
+    /// monitor's rate. The move triggers the steps met fire after it (the tick's next stage), so that a teleport is not
+    /// overwritten by the step; then the held fall damage.
+    /// </summary>
+    private void fAfterStep(bool pbRan)
     {
-        // Moved from outside since our last write: the motion takes the transform's spot.
-        if (mbHasLastWrittenPosition && (transform.position - mOLastWrittenPosition).sqrMagnitude > 0.01f)
-            fPlaceMotionFromTransform();
-
-        // A TELEPORT'S FADE HOLDS THE PLAYER WHERE THE TRIGGER STOPPED HIM (per user 2026-11-22, UW2 level 3, the pit
-        // 50/27: fall damage in both schemes, the original none). The original's fall touches the trigger at its top,
-        // the teleport trap answers 0x10 and stop_me holds him there (uw2 MOTION.C:535-538); new_player_pos then fades
-        // out, moves him and fades in (UWEDIT.C:466) with no physics frame between. Ours ran on during the blink's fade,
-        // the fall reached the floor and hurt. No step, no time gathered, until the blink has reached its black.
-        if (UWGameRun.IsSecondGameWorld && UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking)
+        if (!pbRan)
         {
-            fStandStill();
+            mOFootsteps.Stand(transform.position);
 
             return;
         }
 
-        // THE SWITCH (UWUserSettings.MotionSmooth, the Graphics menu). ORIGINAL runs the
-        // original's frame of 16 ticks, step by step, the view interpolated between the steps -
-        // UW.EXE at the fixed DOSBox cycles the user measures against (13-17 ticks a frame). Not one frame per rendered frame: the core drops the fraction below a fine unit
-        // every call, so at the 1-5 ticks a frame of a fast machine the slow motions stall - the
-        // DOSBox cycles=max water bug, which the user recognised (2026-10-06, the analysis in the
-        // private notes). SMOOTH runs the precision mode (UWPlayerMotion.Precise: the fraction
-        // carried, the per-call rules as rates per original frame) in small steps and
-        // interpolates the view, with the fraction, so the view is even and the speeds exact.
-        bool lbSmooth = UWUserSettings.MotionSmooth;
-        // The Original's frame length is the player's choice (UWUserSettings.OriginalFrameTicks:
-        // 4, 8, 12 or 16 ticks; the user matched 8 = 32 fps against DOSBox at 30000 cycles).
-        int liStep = UWMotionStepper.StepTicks(lbSmooth, miCoreStepTicks, UWUserSettings.OriginalFrameTicks);
+        mbStepRan = true;
 
-        // MODERN (the character motor, Docs/MOTOR-PLAN.md): the precision mode's one frame per
-        // rendered frame, the motion by the motor, its own ramp.
-        bool lbModern = lbSmooth && UWUserSettings.MotionModern;
+        UWGameSession lOSession = UWGameSession.Current;
+        UWPlayerMotion lOMotion = mOStepMotion;
 
-        // LEAVING MODERN (per user 2026-11-11): the round body may stand where the original's square box reaches
-        // into rock - a diagonal, a rock corner, a solid thing - and the core would stick there. The nearest place
-        // the original accepts first (UWPlayerMotion.OriginalSpot, usually an eighth or two away).
-        if (lOMotion.Modern && !lbModern && lOMotion.MoveToOriginalSpot())
+        if (UWUserSettings.MotionSmooth || UWUserSettings.MotionViewStepped)
         {
-            Debug.Log("[Motion] Leaving Modern: moved to the nearest place the original accepts.");
-            fApplyMotionToTransform(lOMotion);
-            fSnapInterpolation(lOMotion);
-        }
-
-        lOMotion.Precise = lbSmooth;
-        lOMotion.FineTicks = lbSmooth;
-        lOMotion.Modern = lbModern;
-        lOMotion.RampFrameTicks = lbModern ? UWUserSettings.ModernRampTicks : UWUserSettings.SmoothRampTicks;
-        lOMotion.ImpactRampFrameTicks = UWUserSettings.OriginalFrameTicks;
-
-        // A long frame does not become a long step: as the original caps its frame at 0x40
-        // ticks, at most that many are simulated here and the rest is dropped (UWMotionStepper).
-        mOStepper.AddTime(Time.deltaTime, liStep);
-
-        // The second game's paralysis stops the input as a window does: do_player_input gives no speed, gravity runs.
-        bool lbBlocked = (mScheme != null && mScheme.IsWorldInputBlocked) || UWVitalsUw2.PlayerParalysed;
-
-        // While a modal window is open - conversation, full-screen map - the character
-        // stands still. Otherwise, in the original scheme, the pointer position keeps
-        // driving the movement although the pointer is needed to operate the window
-        // (per user, 2026-09-03). GRAVITY STILL RUNS: the frames go on without a command, so
-        // the character does not hang in the air while a window holds the controls (per user,
-        // 2026-09-11, then about the CharacterController path).
-        //
-        // A cursor walk ends here too, otherwise the clamp of the pointer to the viewport
-        // (UWPointerZones) outlived a conversation an NPC started while the left
-        // button was down, and the pointer could not reach the parchment (per user,
-        // 2026-09-19, with the goal-10 outcast).
-        if (lbBlocked)
-        {
-            mOInput.EndCursorWalk();
-            mOStepper.DropPendingJump();
-        }
-
-        fSyncMotionFromCharacter(lOMotion);
-
-        // THE LOOK'S TURNING SINCE OUR LAST WRITE (the modern scheme's mouse look rotates the
-        // transform itself, the loader's heading too) goes onto both states at once - the mouse
-        // must not wait for a step - while the simulated turn (the turn input, the deflection
-        // follow) is stepped and interpolated like the position.
-        int liLookDelta = (short)(fTransformYawToAngle() - miLastWrittenYaw);
-
-        if (liLookDelta != 0)
-        {
-            lOMotion.CameraYaw = (lOMotion.CameraYaw + liLookDelta) & 0xFFFF;
-            miPrevYaw = (miPrevYaw + liLookDelta) & 0xFFFF;
-        }
-
-        bool lbEasy = !lbBlocked && mOInput.ReadEasyMovement();
-
-        lOMotion.MotionCommand = UWPlayerMotion.Command.None;
-        lOMotion.Walk = 0;
-        lOMotion.TurnInput = 0;
-        lOMotion.FreeOffset = 0;
-
-        // The jump has the right of way over the easy movement: shift is both the easy
-        // movement's key and the standing jump's (shift J), and with shift down the walk's
-        // keys stay with the easy steps (per user, 2026-10-06: "shift+jump funktioniert nicht").
-        if (!lbBlocked)
-            mOInput.BuildCommand(lOMotion, lbEasy, mOStepper);
-
-        // THE STEPS (UWMotionStepper): Smooth one frame with the time this frame took, Original
-        // whole steps of its frame length, the pending jump in place of the walk for one frame.
-        mOStepper.Run(lbSmooth, liStep, lOMotion.MotionCommand, this);
-
-        if (lbSmooth)
-        {
-            // SMOOTH, THE SECOND STAGE (FineTicks, 2026-10-06): ONE call with the time this frame
-            // took, in 1/256 tick, and the current state drawn - no steps, no interpolation, no
-            // lag. The remainder below a 1/256 tick carries over.
-            fSnapInterpolation(lOMotion);
+            lOSession.Movement.Snap(lOMotion);
             fApplyMotionToTransform(lOMotion);
         }
         else
-        {
-            // THE PICTURE of Original (UWUserSettings.MotionViewStepped, the Motion dialog's row
-            // "Picture"): Even draws the view between the steps at the monitor's rate; Stepped
-            // sets it once per step - with 16 ticks the 15-20 pictures a second of the original
-            // on DOSBox, which the user first called "ruckelt sehr stark" and then wanted as a
-            // choice for everyone.
-            if (UWUserSettings.MotionViewStepped)
-            {
-                fSnapInterpolation(lOMotion);
-                fApplyMotionToTransform(lOMotion);
-            }
-            else
-                fApplyMotionToTransform(lOMotion, mOStepper.Alpha(liStep));
-        }
+            fApplyMotionToTransform(lOMotion, lOSession.Movement.Alpha);
+    }
 
-        // The move triggers the steps met (UWMotionHost.TriggerMove): fired now, after the
-        // frame, so that a teleport is not overwritten by the step.
-        UWMotionHost lOTriggerWorld = UWScene.LevelLoader != null ? UWMotionHost.Ensure(UWScene.LevelLoader) : null;
-
-        int liTeleportsBefore = UWScene.LevelLoader != null ? UWScene.LevelLoader.TeleportCount : 0;
-
-        if (lOTriggerWorld != null)
-            lOTriggerWorld.FirePendingPlayerTriggers();
-
-        // The held fall damage (fApplyCoreResult): dropped when the triggers teleported, dealt otherwise.
-        if (miHeldFallDamage > 0)
-        {
-            int liHeld = miHeldFallDamage;
-
-            miHeldFallDamage = 0;
-
-            if (UWScene.LevelLoader == null || UWScene.LevelLoader.TeleportCount == liTeleportsBefore)
-                fDealFallDamage(liHeld);
-            else
-                Debug.Log("[Motion] A fall onto a teleport: no fall damage (" + liHeld + "), as do_zbounce stops on the trigger.");
-        }
+    /// <summary>After the move triggers: the debug fields and the footsteps.</summary>
+    private void fAfterTriggers()
+    {
+        UWPlayerMotion lOMotion = mOStepMotion;
 
         miDebugCoreSpeed = lOMotion.Params.Speed;
         msDebugCoreState = lOMotion.CurrentState.ToString();
@@ -644,6 +517,33 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         fUpdateFootsteps();
     }
 
+    /// <summary>The session whose landing sound this listens to.</summary>
+    private UWGameSession mOListening;
+
+    private void fListen(UWGameSession pOSession)
+    {
+        if (pOSession == mOListening)
+            return;
+
+        if (mOListening != null)
+            mOListening.Movement.LandingSound -= fOnLandingSound;
+
+        mOListening = pOSession;
+
+        if (pOSession != null)
+            pOSession.Movement.LandingSound += fOnLandingSound;
+    }
+
+    private void OnDestroy()
+    {
+        fListen(null);
+    }
+
+    private static void fOnLandingSound(int piEffect, int piVolume)
+    {
+        UWAudioService.PlayEffect(piEffect, piVolume);
+    }
+
     /// <summary>The frame's footsteps (UWPlayerFootsteps.Step): none without a world, in water,
     /// in the air or hovering.</summary>
     private void fUpdateFootsteps()
@@ -652,7 +552,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     }
 
     /// <summary>The first game's footsteps may sound: a world, on the ground, not in a liquid, not hovering. The second
-    /// game makes its own footsteps (make_noise, UWPlayerTerrain.fUpdateNoiseUw2 - ice sounds, easy steps, strokes); there
+    /// game makes its own footsteps (make_noise, UWSessionTerrain.NoiseCall - ice sounds, easy steps, strokes); there
     /// only the momentum is measured.</summary>
     private bool fIsOnFootForSteps()
     {
@@ -660,132 +560,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
 
         return !(IsInLiquid || fIsHovering() || !fIsOnGround()
             || (!UWGameRun.IsWorldRunning) || UWGameRun.IsSecondGameWorld);
-    }
-
-    /// <summary>The character's values the frame reads: the abilities (a change re-applies the
-    /// state, seg008_1B2A_D85), the Acrobat skill for the fall, the load for the motion weight.</summary>
-    private void fSyncMotionFromCharacter(UWPlayerMotion pOMotion)
-    {
-        pOMotion.Abilities = MagicalMotionAbilities;
-
-        if (MagicalMotionAbilities != miLastCoreAbilities)
-        {
-            if (miLastCoreAbilities >= 0)
-                pOMotion.ReapplyState();
-
-            miLastCoreAbilities = MagicalMotionAbilities;
-        }
-
-        UWCharacter lOCharacter = UWScene.Character;
-
-        if (lOCharacter != null)
-        {
-            pOMotion.AcrobatSkill = lOCharacter.Vitals.GetSkill(UWPlayerData.Skill.Acrobat);
-            pOMotion.SwimmingSkill = lOCharacter.Vitals.GetSkill(UWPlayerData.Skill.Swimming);
-        }
-
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        // The level for the second game's falls (IUWMotionVariant.FallHurts).
-        if (lOLoader != null)
-            pOMotion.LevelNumber = lOLoader.CurrentLevelIndex + 1;
-
-        // The second game's session: the Swimming skill of the save it came from (UW2 plan phase 2 step 6).
-        UWPlayerFile lOPlayer = UWGameRun.IsSecondGameWorld ? UWGameSession.Current.PlayerFileUw2 : null;
-
-        // Acrobat too (G0 of the 2026-11-06 sweep: it came from the idle UWCharacter, whose skills are 0).
-        if (lOPlayer != null)
-        {
-            pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.SwimmingSkill);
-            pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOPlayer, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
-        }
-        UWDataImport.DataImport lOData = lOLoader != null ? lOLoader.UWDataImporter : null;
-        UWInventory lOInventory = UWScene.Inventory;
-
-        // The second game's load comes from its record and its screen's inventory: the first game's stand idle.
-        if (lOPlayer != null && lOData != null && UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null)
-        {
-            pOMotion.MaxWeight = UWPlayerRecordUw2.MaxWeight(lOPlayer);
-            pOMotion.CarriedWeight = Mathf.Max(0, UWGameScreenUw2.Current.Inventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
-        }
-        else if (lOData != null && lOData.InitialPlayer != null && lOInventory != null)
-        {
-            pOMotion.MaxWeight = lOData.InitialPlayer.MaxWeight;
-            pOMotion.CarriedWeight = Mathf.Max(0, lOInventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
-        }
-    }
-
-    /// <summary>Original mode, before each whole step: the state the view is drawn from.</summary>
-    void IUWMotionStepTarget.BeforeStep()
-    {
-        mfPrevFineX = Motion.FineX;
-        mfPrevFineY = Motion.FineY;
-        mfPrevFineZ = Motion.FineZ;
-        miPrevYaw = Motion.CameraYaw;
-    }
-
-    /// <summary>One frame of the motion under the stepper's command (the held walk, or the pending
-    /// jump in its place), its result acted on; the held command stands again afterwards.</summary>
-    void IUWMotionStepTarget.RunFrame(int piDt, UWPlayerMotion.Command peCommand)
-    {
-        UWPlayerMotion.Command leHeld = Motion.MotionCommand;
-
-        Motion.MotionCommand = peCommand;
-
-        if (Motion.Frame(piDt))
-            fApplyCoreResult(Motion);
-
-        Motion.MotionCommand = leHeld;
-    }
-
-    /// <summary>What the frame's result asks of the game: the fall damage (the impact block of
-    /// ApplyPlayerMotion, the value after the Acrobat check above three) and the landing sound
-    /// at value * 4 - 60 - the splash over water, as before (fLandingSound).</summary>
-    private void fApplyCoreResult(UWPlayerMotion pOMotion)
-    {
-        UWPlayerMotion.FrameResult lOResult = pOMotion.Last;
-
-        // A FALL ONTO A TELEPORT HURTS NOT (per user 2026-11-22, UW2 level 3, the pit 50/27, in both schemes; the original
-        // no). The original's fall touches the trigger on its way down and do_zbounce hands it to do_objhit (uw2
-        // MOTION.C:535): the teleport trap answers 0x10 (do_teleport, WORLDEV.C:226), stop_me, and no impact is left for
-        // phys_affect_player's damage (PHYSICS.C:601). Ours fires the player's move triggers after the frame, the fall
-        // having reached the floor - so a step that queued one holds its fall damage until they have fired.
-        // BOTH GAMES (cleanup plan 2, G22, 2026-11-27): the first game's do_zbounce hands the trigger to do_objhit the same
-        // way (uw1 motion/MOTION.C:519-522, motion/OBJPHYS.C:188-189) and its do_teleport answers 0x10 (event/WORLDEV.C:197);
-        // until then the first game hurt on arrival.
-        UWMotionHost lOHost = UWScene.LevelLoader != null ? UWMotionHost.Ensure(UWScene.LevelLoader) : null;
-
-        if (lOResult.FallDamage > 0 && lOHost != null && lOHost.HasPendingPlayerTriggers)
-            miHeldFallDamage += lOResult.FallDamage;
-        else if (lOResult.FallDamage > 0)
-            fDealFallDamage(lOResult.FallDamage);
-
-        if (lOResult.LandingSound)
-            UWAudioService.PlayEffect(fLandingSound(), UWImpactRules.GetVolume(lOResult.ImpactValue));
-    }
-
-    /// <summary>Fall damage held while the step's move triggers wait (fApplyCoreResult).</summary>
-    private int miHeldFallDamage;
-
-    private void fDealFallDamage(int piDamage)
-    {
-        // The second game's fall and wall hit through the world's player body (UWWorld.DamagePlayer to its vitals,
-        // UWVitalsUw2), per user 2026-11-06: a running jump head-on into a wall hurt in the original, ours not -
-        // since 2026-10-29 the value was only written to the log, from before the second game had vitals.
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            UWWorld lOWorld = UWScene.World;
-
-            if (lOWorld != null)
-                lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Fall(piDamage)));
-        }
-        else
-        {
-            UWCharacter lOCharacter = UWScene.Character;
-
-            if (lOCharacter != null)
-                lOCharacter.Damage(UWDamageRequest.Fall(piDamage));
-        }
     }
 
     /// <summary>The transform from the params: the feet at the fine position and height, the
@@ -796,19 +570,75 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     {
         pfAlpha = Mathf.Clamp01(pfAlpha);
 
+        // The state before the last step is the session's (phase E step E4-10).
+        UWSessionMovement lOMovement = UWGameSession.Current.Movement;
+
         // The fine positions with their fraction (0 without the precision mode), as world points.
         Vector3 lOFeet = Vector3.Lerp(
-            fFineToWorld(mfPrevFineX, mfPrevFineY, mfPrevFineZ),
+            fFineToWorld(lOMovement.PrevFineX, lOMovement.PrevFineY, lOMovement.PrevFineZ),
             fFineToWorld(pOMotion.FineX, pOMotion.FineY, pOMotion.FineZ),
             pfAlpha);
 
-        int liYaw = (miPrevYaw + Mathf.RoundToInt((short)(pOMotion.CameraYaw - miPrevYaw) * pfAlpha)) & 0xFFFF;
+        int liYaw = (lOMovement.PrevYaw + Mathf.RoundToInt((short)(pOMotion.CameraYaw - lOMovement.PrevYaw) * pfAlpha)) & 0xFFFF;
 
         transform.position = lOFeet + (Vector3.up * FootOffset);
-        transform.rotation = Quaternion.Euler(0f, UWViewpoint.AngleToDegrees(liYaw), 0f);
-        miLastWrittenYaw = liYaw;
+        fWriteYaw(liYaw);
         mOLastWrittenPosition = transform.position;
         mbHasLastWrittenPosition = true;
+    }
+
+    /// <summary>THE ONE WRITER OF THE BODY'S TURN: the transform's rotation from a heading in the original's units.</summary>
+    private void fWriteYaw(int piYaw)
+    {
+        transform.rotation = Quaternion.Euler(0f, UWViewpoint.AngleToDegrees(piYaw), 0f);
+        miLastWrittenYaw = piYaw;
+    }
+
+    /// <summary>
+    /// THE LOOK TURNS THE PLAYER (phase E step E2c, 2026-12-04): the turn goes onto the core's camera yaw at once, in
+    /// the original's units, and the transform is written from it. Until this step the look rotated the transform and
+    /// the next frame on the core took the difference - the heading had two homes for a part of every frame, and a
+    /// reader in between had to add the two (CoreYaw). Both states of the picture's interpolation take the turn, so
+    /// the mouse does not wait for a step, while the simulated turn (the turn input, the deflection follow) is stepped
+    /// and drawn between the steps as the position is. The same rounding to a unit per call as the difference had.
+    /// Without a core (no world yet) the transform turns.
+    /// </summary>
+    public void TurnBy(float pfDegrees)
+    {
+        if (Motion == null)
+        {
+            transform.Rotate(0f, pfDegrees, 0f);
+            return;
+        }
+
+        int liTurn = Mathf.RoundToInt(pfDegrees * UWWorldScale.FullCircleUnits / 360f);
+
+        if (liTurn == 0)
+            return;
+
+        Motion.CameraYaw = (Motion.CameraYaw + liTurn) & 0xFFFF;
+        UWGameSession.Current.Movement.TurnPrev(liTurn);
+        fWriteYaw((miLastWrittenYaw + liTurn) & 0xFFFF);
+    }
+
+    /// <summary>
+    /// THE LOADER'S HEADING (a loaded save, a teleport with a heading, a new game; phase E step E2c), in the original's
+    /// units: onto the core's two yaws as a placement sets them (UWPlayerMotion.PlaceAt), the picture's interpolation
+    /// onto it, the transform written from it. Without a core - the first placement is still to come - the transform
+    /// holds it and the placement takes it from there (fPlaceMotionFromTransform, the loader's hand-over of a spot).
+    /// </summary>
+    public void SetHeading(int piAngle)
+    {
+        piAngle &= 0xFFFF;
+
+        if (Motion != null)
+        {
+            Motion.CameraYaw = piAngle;
+            Motion.MotionYaw = piAngle;
+            UWGameSession.Current.Movement.SetPrevYaw(piAngle);
+        }
+
+        fWriteYaw(piAngle);
     }
 
     /// <summary>Back from noclip (the player object was inactive and was put at the spectator
@@ -823,10 +653,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// an easy step.</summary>
     private void fSnapInterpolation(UWPlayerMotion pOMotion)
     {
-        mfPrevFineX = pOMotion.FineX;
-        mfPrevFineY = pOMotion.FineY;
-        mfPrevFineZ = pOMotion.FineZ;
-        miPrevYaw = pOMotion.CameraYaw;
+        UWGameSession.Current.Movement.Snap(pOMotion);
     }
 
     /// <summary>A fine position with its fraction as a world point (UWUnits' scale, the half tile
@@ -848,6 +675,17 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// the rules that count on the tile grid measure from (UWCharacter.GetFeetZPos, since cleanup
     /// 4.1, 2026-10-18). Without a world the transform's feet.</summary>
     public int FeetZPos => Motion != null ? Motion.FeetZPos : UWUnits.WorldToZPos(transform.position.y - FootOffset);
+
+    /// <summary>
+    /// A MOTION CORE'S FEET AS A WORLD POINT, the fraction with it: where the player IS for the rules (phase E step
+    /// E2, 2026-12-04) - the motion's current state, not the picture's. Original with the Even picture draws the body
+    /// between two steps (fApplyMotionToTransform with the stepper's alpha), and the camera hangs at the view's offset
+    /// beside the body (UWPlayerTerrain). For what needs a world point of the session's player (UWWorld's drops).
+    /// </summary>
+    public static Vector3 FeetPointOf(UWPlayerMotion pOMotion)
+    {
+        return fFineToWorld(pOMotion.FineX, pOMotion.FineY, pOMotion.FineZ);
+    }
 
     /// <summary>How far the transform's origin sits above the body's bottom, in world units: half the height (40) of
     /// the capsule the player carried until phase D2 W11b (2026-12-02), whose centre was the origin. The bottom is
@@ -886,6 +724,8 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
     /// The loader placed the transform (a level entry, a loaded save, a teleport): the motion
     /// takes the spot - PlaceAt with the feet's fine position and height and the transform's
     /// yaw, the reset of PlacePlayerInTile_seg008_6D1 - and the transform snaps onto the params.
+    /// THE ONE PLACE WHERE THE TRANSFORM IS READ (and the return from noclip, OnEnable): the hand-over of a spot.
+    /// Its yaw is the last one written (fWriteYaw), or the scene's before the first core is made.
     /// </summary>
     public void PlaceFromTransform()
     {
@@ -906,7 +746,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWMotionStepTarget
         int liZ = Mathf.Clamp(UWViewpoint.WorldToOriginalZ(lOFeet.y), 0, 0x3FF);
 
         Motion.PlaceAt(liX, liY, liZ, fTransformYawToAngle());
-        mOStepper.ResetTime();
+        UWGameSession.Current.Movement.Stepper.ResetTime();
         fSnapInterpolation(Motion);
         fApplyMotionToTransform(Motion);
     }

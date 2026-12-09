@@ -80,8 +80,8 @@ public static class UWMiscSpell
                 return true;
 
             case UWMiscSpellRules.RemoveTrapSpell:
-                string lsLine = pOInteraction.GameData != null && pOInteraction.GameData.InitialPlayer != null
-                    ? UWTrapDisarming.RemoveCarriedTrapWithSpell(pOItem, pOInteraction.GameData.InitialPlayer.InventoryRecords,
+                string lsLine = pOInteraction.GameData != null && pOInteraction.GameData.Session.PlayerState.Record.CharacterUw1 != null
+                    ? UWTrapDisarming.RemoveCarriedTrapWithSpell(pOItem, pOInteraction.GameData.Session.PlayerState.Record.CharacterUw1.InventoryRecords,
                         pOInteraction.GameData)
                     : null;
 

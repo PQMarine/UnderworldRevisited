@@ -77,7 +77,7 @@ namespace UWDataImport.UWData
 		/// <summary>"The moonstone is not available." in our block 1.</summary>
 		int NoMoonstoneString { get; }
 
-		/// <summary>Gate Travel's move onto the stone's square of that level (UW1: TravelTo; UW2: the player moved).</summary>
+		/// <summary>Gate Travel's move onto the stone's square of that level (UW1: TravelAtNextFrame; UW2: the player moved).</summary>
 		void GateTravelTo(IUWSpellHost pIHost, int piLevel, UWObject pOStone);
 
 		/// <summary>Armageddon's own step before the world's (UW1: a level to be on, the runes of the player data); false:

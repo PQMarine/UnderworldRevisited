@@ -62,7 +62,7 @@ namespace UnderworldRevisited.Tools
 
             // The weight circle: capacity left in whole stones, as UWInventoryWeight computes it.
             fExpectInt("weight: the circle shows UWInventoryWeight.RemainingStones", lOView.RemainingStones,
-                UWInventoryWeight.RemainingStones(pOData.InitialPlayer, lOModel.GetCarriedTenthStones(pOData.CommonObjectProperties)));
+                UWInventoryWeight.RemainingStones(pOData.Session.PlayerState.Record.CharacterUw1, lOModel.GetCarriedTenthStones(pOData.CommonObjectProperties)));
 
             fCheckInventoryViewPaging(pOData, lOModel, lOView);
             fCheckInventoryViewClicks(pOData, lOModel);

@@ -237,6 +237,8 @@ public sealed class UWRoamingSight : MonoBehaviour
 
     private void Update()
     {
+        UWFrameOrder.Mark("UWRoamingSight.Update");
+
         if (miClaim <= 0)
             return;
 

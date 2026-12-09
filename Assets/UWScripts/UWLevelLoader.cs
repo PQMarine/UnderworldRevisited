@@ -15,7 +15,7 @@ using UnderworldRevisited.Build;
 /// baked prefab or is computed as chunk meshes; only the movable things
 /// are still created individually.
 /// </summary>
-public class UWLevelLoader : MonoBehaviour
+public class UWLevelLoader : MonoBehaviour, IUWTickLoop
 {
     /// <summary>a_teleport trap. Carries the target level in ZPos and the target tile in Quality/Owner.</summary>
     public const int TeleportTrapId = UWTrapRules.TeleportTrapId;
@@ -25,8 +25,10 @@ public class UWLevelLoader : MonoBehaviour
     /// </summary>
     public const int MoveTriggerId = UWObjectMechanics.MoveTriggerId;
 
-    /// <summary>Lockout after a transition, so that a way back does not fire again immediately.</summary>
-    private const float TransitionCooldown = 0.75f;
+    /// <summary>Lockout after a transition, so that a way back does not fire again immediately: three quarters of a
+    /// second of the game's running time, in PIT ticks (the session clock's RunTicks since cleanup plan 2 phase E step
+    /// E1d, 2026-12-04; 0.75 s of the engine's scaled time until then).</summary>
+    private const int TransitionCooldownTicks = 192;
 
     [Header("Level")]
     [SerializeField]
@@ -121,7 +123,21 @@ public class UWLevelLoader : MonoBehaviour
 
     private GameObject mOLevelRoot;
     private GameObject mOObjectRoot;
-    private float mfTransitionBlockedUntil;
+    /// <summary>The clock the lockout counts on and its running ticks at which the lockout ends. A session that
+    /// changed since has no lockout.</summary>
+    private UWSessionClock mOTransitionClock;
+
+    private long mlTransitionBlockedUntil;
+
+    private bool fTransitionBlocked
+    {
+        get
+        {
+            UWSessionClock lOClock = UWGameSession.Current.Clock;
+
+            return lOClock == mOTransitionClock && lOClock.RunTicks < mlTransitionBlockedUntil;
+        }
+    }
 
     /// <summary>The pictures of the objects and the registry from data to picture (TryGetEntity);
     /// one per level build, attached to WorldEdit - see UWWorldView.</summary>
@@ -250,7 +266,7 @@ public class UWLevelLoader : MonoBehaviour
     /// <summary>A level change as the second game's automap sees it (UWAutomapStateUw2.ChangeLevel).</summary>
     private void fChangeAutomapLevel(int piLevelIndex)
     {
-        UWAutomapStateUw2.ChangeLevel(UWDataImporter.Session.PlayerFileUw2, miLevelIndex + 1, piLevelIndex + 1);
+        UWAutomapStateUw2.ChangeLevel(UWDataImporter.Session.PlayerState.Record.FileUw2, miLevelIndex + 1, piLevelIndex + 1);
     }
 
     /// <summary>All world objects of the current level with their data - for UWWorldSync. Also
@@ -296,8 +312,17 @@ public class UWLevelLoader : MonoBehaviour
             + mlDataMs + " ms" + psParts + ").");
     }
 
-    private void Start()
+    /// <summary>
+    /// The scene's start. A COROUTINE SINCE 2026-12-06 (UWBusy, per user: an indicator where it may take long): the
+    /// search for the game, its extraction and mods, the search for its saves run on a worker thread, and where they
+    /// take longer than UWBusy.WaitBeforeCover the black cover shows the busy line and the frames run until they are
+    /// done. A start that finds everything in place goes through in its first frame, as before.
+    /// </summary>
+    private System.Collections.IEnumerator Start()
     {
+        // The game tick runs this loop's stages (phase E step E4-11).
+        UWTickStages.Join(this, UWTickStage.NewPlayerPos, UWTickStage.Victory, UWTickStage.Doors);
+
         mOStartWatch.Restart();
 
         // BLACK FROM THE FIRST FRAME when the main menu is going to come: otherwise the game UI
@@ -317,6 +342,16 @@ public class UWLevelLoader : MonoBehaviour
 
         myNewCharacter = UWGameStart.TakeNewCharacterUw1();
 
+        // The games the installation holds - the first start looks for the game in the common folders here.
+        System.Threading.Tasks.Task lOWork = UWBusy.Begin(() => UWGameSwitch.Offered());
+
+        fCoverWhileBusy(lOWork);
+
+        while (!lOWork.IsCompleted)
+            yield return null;
+
+        UWBusy.End();
+
         // THE GAME THIS START BUILDS (UW2 plan phase 0 step 5, 2026-10-28): the one chosen last when
         // the installation holds it - the first start and every switch (UWGameSwitch) come through
         // here. A game the port cannot play yet shows its main menu screen and nothing more.
@@ -327,6 +362,27 @@ public class UWLevelLoader : MonoBehaviour
         UWMods.ScanAndLog();
         UWMods.PinGameFiles(UWSettings.Game);
 
+        // The game's files (extracted from game.gog on the first start, the mods applied to a copy) and its save folder
+        // (another installation's searched for where the game has none) - read by everything below.
+        UWSettings lOSettings = UWSettings.Instance;
+
+        if ((object)lOSettings != null)
+        {
+            lOWork = UWBusy.Begin(lOSettings.PrepareForStart);
+            fCoverWhileBusy(lOWork);
+
+            while (!lOWork.IsCompleted)
+                yield return null;
+
+            UWBusy.End();
+        }
+
+        if (mlBusyMs >= 0L)
+        {
+            Debug.Log("[Game] The start waited " + (mOStartWatch.ElapsedMilliseconds - mlBusyMs) + " ms for its slow part in the background, the busy line up.");
+            mlBusyMs = -1L;
+        }
+
         // The second game (UW2 plan phase 2 step 3): its main menu with its buttons, or the session its
         // Create Character asked for (UWGameStartUw2) - the screen alone where its data cannot be read.
         bool lbStartGame = UWGameStart.TakeSecondGameSession();
@@ -334,10 +390,10 @@ public class UWLevelLoader : MonoBehaviour
         UWGameStartUw2.IsRunning = false;
 
         if (UWSettings.Game.Game == UWGame.Uw2 && fStartUw2(lbStartGame))
-            return;
+            yield break;
 
         if (!UWSettings.Game.IsPlayable && fShowScreenOnly())
-            return;
+            yield break;
 
         bool lbLoaded = fLoadData();
 
@@ -349,7 +405,7 @@ public class UWLevelLoader : MonoBehaviour
             // for the GOG folder and starts the scene again (per user, 2026-09-17).
             UWScreenUi.HideLoadingCover();
             UWSetupMenu.ShowFirstRun();
-            return;
+            yield break;
         }
 
         // EVERY START IS A NEW SESSION (cleanup step 2.7, 2026-10-14): a new character, a loaded
@@ -407,14 +463,14 @@ public class UWLevelLoader : MonoBehaviour
             UWAudioService.Init(UWDataImporter);
             fLogMenuStart(", the game's interface " + llUi + " ms");
 
-            return;
+            yield break;
         }
 
         HasWorld = true;
 
         // From a save game the character goes where it was saved - otherwise to
         // the fixed starting place. The level is one-based in the save game.
-        UWPlayerData lOPlayer = UWDataImporter.InitialPlayer;
+        UWPlayerData lOPlayer = UWDataImporter.Session.PlayerState.Record.CharacterUw1;
 
         bool lbFromSave = UWDataImporter.IsSavegame && lOPlayer != null && lOPlayer.IsLoaded
             && lOPlayer.DungeonLevel >= 1 && lOPlayer.DungeonLevel <= UWDataImporter.Levels.Count;
@@ -446,7 +502,7 @@ public class UWLevelLoader : MonoBehaviour
             // The new character exactly like a loaded one: via its tile (32/2) and the
             // tile floor, not via the fixed start point in the Inspector.
             fPlacePlayerAtSavedPosition(lOPlayer.PositionX, lOPlayer.PositionY, lOPlayer.ZPosition);
-            fSetPlayerHeading(UWUnits.AngleToDegrees(lOPlayer.Heading));
+            fSetPlayerHeading(lOPlayer.Heading);
 
             // The carried objects take their slots in this level, as in the original, in the
             // order of their chain in PLAYER.DAT (RestoreGame, see UWCarriedSlots) - then room
@@ -486,6 +542,22 @@ public class UWLevelLoader : MonoBehaviour
         // and get a trigger instead of a solid body (see
         // UWObjectSpawner.fHasNoCollision). Creatures and massive scenery have a height and
         // block.
+    }
+
+    /// <summary>When the start put the busy line up (mOStartWatch), -1 where it did not.</summary>
+    private long mlBusyMs = -1L;
+
+    /// <summary>Waits UWBusy.WaitBeforeCover for the worker; where it is not done by then, the cover with the busy line goes
+    /// up and the start waits for it frame by frame.</summary>
+    private void fCoverWhileBusy(System.Threading.Tasks.Task pOWork)
+    {
+        if (pOWork.Wait(UWBusy.WaitBeforeCover))
+            return;
+
+        UWScreenUi.ShowLoadingCover(true);
+
+        if (mlBusyMs < 0L)
+            mlBusyMs = mOStartWatch.ElapsedMilliseconds;
     }
 
     /// <summary>
@@ -550,7 +622,7 @@ public class UWLevelLoader : MonoBehaviour
 
         if (pOTarget.AutomapOff)
         {
-            UWAutomapStateUw2.StopByTrap(UWDataImporter.Session.PlayerFileUw2, miLevelIndex + 1);
+            UWAutomapStateUw2.StopByTrap(UWDataImporter.Session.PlayerState.Record.FileUw2, miLevelIndex + 1);
             Debug.Log("[Session] The teleport trap stops the automap on level " + (miLevelIndex + 1) + ".");
         }
 
@@ -562,7 +634,7 @@ public class UWLevelLoader : MonoBehaviour
         }
 
         bool lbLevelChanged = liLevel != miLevelIndex;
-        UWPlayerFile lOPlayerFile = UWDataImporter.Session != null ? UWDataImporter.Session.PlayerFileUw2 : null;
+        UWPlayerFile lOPlayerFile = UWDataImporter.Session != null ? UWDataImporter.Session.PlayerState.Record.FileUw2 : null;
 
         // do_teleport: asleep in the Void, no teleport leads out of its world (G6, the Void).
         if (lOPlayerFile != null && UWVoidRulesUw2.TeleportRefused(lOPlayerFile, pOTarget.Level))
@@ -640,7 +712,7 @@ public class UWLevelLoader : MonoBehaviour
         liY = liFoundY;
 
         if (pOTarget.HasHeading)
-            fSetPlayerHeading(UWUnits.AngleToDegrees(pOTarget.Heading));
+            fSetPlayerHeading(pOTarget.Heading);
 
         fPlacePlayerAtTile(liX, liY);
 
@@ -802,7 +874,10 @@ public class UWLevelLoader : MonoBehaviour
     /// </summary>
     public void TravelTo(int piLevelIndex, int piTileX, int piTileZ)
     {
-        if (UWDataImporter == null || Time.time < mfTransitionBlockedUntil)
+        // Any move made drops a teleport trap's that still waits (a death's return, a spell, the debug jump).
+        mbTeleportPending = false;
+
+        if (UWDataImporter == null || fTransitionBlocked)
             return;
 
         if (piLevelIndex < 0 || piLevelIndex >= UWDataImporter.Levels.Count)
@@ -811,7 +886,8 @@ public class UWLevelLoader : MonoBehaviour
             return;
         }
 
-        mfTransitionBlockedUntil = Time.time + TransitionCooldown;
+        mOTransitionClock = UWGameSession.Current.Clock;
+        mlTransitionBlockedUntil = mOTransitionClock.RunTicks + TransitionCooldownTicks;
 
         // THE SECOND GAME'S SESSION (UW2 plan phase 2 step 4, for the debug jump to its ice and water):
         // the level built and the player on the tile, nothing of the first game's level change
@@ -852,8 +928,8 @@ public class UWLevelLoader : MonoBehaviour
 
         // Tybal's orb drains the mana in its lair and gives it back on leaving (UWTybalOrbRules) -
         // on a real level change only, like the tidying above; loading a save keeps what it has.
-        if (piLevelIndex != miLevelIndex && UWScene.Character != null)
-            UWTybalOrbRules.OnLevelChange(UWScene.Character.Vitals, miLevelIndex, piLevelIndex);
+        if (piLevelIndex != miLevelIndex)
+            UWTybalOrbRules.OnLevelChange(UWSessionPlayer.CurrentVitals, miLevelIndex, piLevelIndex);
 
         bool lbOtherLevel = piLevelIndex != miLevelIndex;
 
@@ -907,7 +983,8 @@ public class UWLevelLoader : MonoBehaviour
     /// A teleport trap (do_teleport, event/WORLDEV.C:175-200): on the SAME level the target must
     /// have room by the first search before anyone moves - without it nothing happens (no
     /// clearing, no death); the coordinate 0x3F skips that. Then the move goes like every other
-    /// (TravelTo), whose own search finds the tile at once. Another level is not searched here.
+    /// (TravelTo), whose own search finds the tile at once. Another level is not searched here. The
+    /// move is recorded and made at the next frame's start (fNewPlayerPos, phase E step E4b-7).
     /// </summary>
     public void TeleportTo(int piLevelIndex, int piTileX, int piTileZ)
     {
@@ -930,7 +1007,32 @@ public class UWLevelLoader : MonoBehaviour
 
         // do_teleport answers 0x10 now (uw1 event/WORLDEV.C:191-198): a fall that met this trigger leaves no impact.
         TeleportCount++;
-        TravelTo(piLevelIndex, piTileX, piTileZ);
+
+        // RECORDED, NOT MADE (phase E step E4b-7): do_teleport writes NewPlayerX/Y/Level and new_player_pos makes the
+        // move at the start of the next pass, so the rest of this frame (the creatures' walk, the attack, the death test,
+        // the player's tick, the input) runs on the old place. A second teleport before then replaces the first, as the
+        // original's three words do. Until E4b-7 the move was made here, inside the trap.
+        fRecordMove(piLevelIndex, piTileX, piTileZ);
+    }
+
+    /// <summary>
+    /// The first game's Gate Travel (SPELLS.C: do_teleport with the coordinates 0x3F, no room test, and editchng(0x7FFE)):
+    /// recorded as a trap's teleport is and made at the next frame's start by fNewPlayerPos, with TravelTo's arrival search.
+    /// Until after E4b-7 the spell moved at once.
+    /// </summary>
+    public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileZ)
+    {
+        fRecordMove(piLevelIndex, piTileX, piTileZ);
+    }
+
+    /// <summary>NewPlayerX/Y/Level: the move the next frame's start makes; a later one replaces it.</summary>
+    private void fRecordMove(int piLevelIndex, int piTileX, int piTileZ)
+    {
+        mbTeleportPending = true;
+        miPendingLevel = piLevelIndex;
+        miPendingX = piTileX;
+        miPendingY = piTileZ;
+        mOPendingClock = UWGameSession.Current != null ? UWGameSession.Current.Clock : null;
     }
 
     /// <summary>A motion core of its own for the arrival test, so no running step's records are
@@ -1201,14 +1303,14 @@ public class UWLevelLoader : MonoBehaviour
         {
             UWDataImporter.ReplaceInitialPlayer(UWPlayerData.FromPlain(myNewCharacter));
 
-            Debug.Log(string.Format("[Creation] New character {0} on level 1.", UWDataImporter.InitialPlayer.Name));
+            Debug.Log(string.Format("[Creation] New character {0} on level 1.", UWDataImporter.Session.PlayerState.Record.CharacterUw1.Name));
         }
 
         if (UWDataImporter.IsSavegame)
             Debug.Log(string.Format("[Savegame] {0} loaded: {1}, level {2}, tile {3}/{4}.",
-                UWDataImporter.SavegamePath, UWDataImporter.InitialPlayer.Name,
-                UWDataImporter.InitialPlayer.DungeonLevel,
-                UWDataImporter.InitialPlayer.TileX, UWDataImporter.InitialPlayer.TileY));
+                UWDataImporter.SavegamePath, UWDataImporter.Session.PlayerState.Record.CharacterUw1.Name,
+                UWDataImporter.Session.PlayerState.Record.CharacterUw1.DungeonLevel,
+                UWDataImporter.Session.PlayerState.Record.CharacterUw1.TileX, UWDataImporter.Session.PlayerState.Record.CharacterUw1.TileY));
 
         return true;
     }
@@ -1245,7 +1347,7 @@ public class UWLevelLoader : MonoBehaviour
 
                 // The save's sound and music switches, as the first game's (read_player_data turns both, PLAYDATA.C:121;
                 // per user 2026-11-17 ours kept no state in the second game's save).
-                UWPlayerFile lOLoaded = UWDataImporter.Session != null ? UWDataImporter.Session.PlayerFileUw2 : null;
+                UWPlayerFile lOLoaded = UWDataImporter.Session != null ? UWDataImporter.Session.PlayerState.Record.FileUw2 : null;
 
                 if (lOLoaded != null)
                     UWSoundOptions.ApplyFromSave(UWPlayerRecordUw2.MusicOn(lOLoaded), UWPlayerRecordUw2.SoundOn(lOLoaded));
@@ -1301,6 +1403,7 @@ public class UWLevelLoader : MonoBehaviour
 
         UWGameStartUw2.IsRunning = true;
         UWMainMenu.ForgetOpen();
+        fRemoveFirstGameCharacter();
 
         // The arena's runtime flags (npp_func, running_away) belong to the session that set them, not to the next one.
         UWArenaRulesUw2.InArenaOnArrival = false;
@@ -1315,7 +1418,7 @@ public class UWLevelLoader : MonoBehaviour
             fInitialisePlayerTerrain(Camera.main);
 
         // From a save: where it was made (UWPlayerRecordUw2); else where a new game starts.
-        UWPlayerFile lOPlayer = UWDataImporter.Session.PlayerFileUw2;
+        UWPlayerFile lOPlayer = UWDataImporter.Session.PlayerState.Record.FileUw2;
         int liSavedLevel = lOPlayer != null ? UWPlayerRecordUw2.Level(lOPlayer) - 1 : -1;
 
         miLevelIndex = liSavedLevel >= 0 && liSavedLevel < UWDataImporter.Levels.Count && UWDataImporter.Levels[liSavedLevel] != null
@@ -1332,7 +1435,7 @@ public class UWLevelLoader : MonoBehaviour
 
         if (lOPlayer != null && liSavedLevel == miLevelIndex)
         {
-            fSetPlayerHeading(UWUnits.AngleToDegrees(UWPlayerRecordUw2.Heading(lOPlayer)));
+            fSetPlayerHeading(UWPlayerRecordUw2.Heading(lOPlayer));
             // saved_z holds zpos times eight, as the first game's 0x58 (UWPlayerData reads it >> 3): until
             // 2026-11-07 the raw word went in, far above any floor, and the player always stood on the floor (per
             // user: saved on a bridge, loaded under it).
@@ -1367,6 +1470,30 @@ public class UWLevelLoader : MonoBehaviour
     }
 
     /// <summary>
+    /// THE FIRST GAME'S CHARACTER LEAVES THE SECOND GAME'S SCENE (cleanup plan 2, phase E step E2d, 2026-12-04). The
+    /// scene is one for both games, and UWCharacter stood in the second game's world idle - never initialised, its
+    /// Update returning at its first line, with vitals of its own that nothing ran. Whatever reached it there got
+    /// nothing or lost its effect (the blows of 2026-11-02, the easy step and Acrobat of the sweep of 2026-11-06).
+    /// The second game's player is the session's (UWVitalsUw2, UWSessionPlayer).
+    ///
+    /// AT THE FRAME'S END, not at once (Destroy): the scene's UWGameUI may make the first game's modern host from
+    /// this component in its Start, when that runs after this one and before the second game's screen is there. That
+    /// host is replaced as the screen starts (UWGameScreenUw2.fInit, since 2026-12-04; until then it stayed the
+    /// modern windows' session for the whole game in the classic scheme).
+    /// </summary>
+    private void fRemoveFirstGameCharacter()
+    {
+        UWCharacter lOCharacter = FindAnyObjectByType<UWCharacter>(FindObjectsInactive.Include);
+
+        if (lOCharacter == null)
+            return;
+
+        // Off at once: no Update of it in the frame it leaves in.
+        lOCharacter.enabled = false;
+        Destroy(lOCharacter);
+    }
+
+    /// <summary>
     /// The session's start: the player in the tile's centre on its floor, facing piHeading (the original's
     /// 16-bit heading, 0 north), as player_setup puts a new game's (step 4: the player walks with the
     /// second game's motion; step 3 had the noclip camera here). The second game's light of the level
@@ -1374,7 +1501,7 @@ public class UWLevelLoader : MonoBehaviour
     /// </summary>
     private void fEnterGameView(int piTileX, int piTileY, int piHeading)
     {
-        fSetPlayerHeading(UWUnits.AngleToDegrees(piHeading));
+        fSetPlayerHeading(piHeading);
         fPlacePlayerAtTile(piTileX, piTileY);
 
         if (GetComponent<UWWorldViewUw2>() == null)
@@ -1562,7 +1689,7 @@ public class UWLevelLoader : MonoBehaviour
     public bool ArmageddonActive
     {
         // The second game keeps it in the record (player->b60_11), so a save carries it.
-        get { return UWGameRun.IsSecondGameWorld ? UWPlayerRecordUw2.IsArmageddon(UWDataImporter != null ? UWDataImporter.Session.PlayerFileUw2 : null) : mbArmageddon; }
+        get { return UWGameRun.IsSecondGameWorld ? UWPlayerRecordUw2.IsArmageddon(UWDataImporter != null ? UWDataImporter.Session.PlayerState.Record.FileUw2 : null) : mbArmageddon; }
         private set { mbArmageddon = value; }
     }
 
@@ -1723,6 +1850,11 @@ public class UWLevelLoader : MonoBehaviour
     {
         GeometryRevision++;
 
+        // A world's build is the original's full refresh (editchng(0x7FFE): ChangeLevel, the game's start): the victory
+        // check runs at the next frame's start (phase E step E4b-8).
+        if (UWGameSession.Current != null)
+            UWGameSession.Current.FlagVictoryCheck();
+
         UWCritter.ResetAlarm();
 
         // The carried objects take their numbers from this level (UWCarriedSlots).
@@ -1747,6 +1879,10 @@ public class UWLevelLoader : MonoBehaviour
 
         // Entering means: the level has an automap (see UWLevel.EnsureAutomap).
         CurrentLevel.EnsureAutomap();
+
+        // A door the level data holds in the middle of its motion ends as the original's first animation step ends it
+        // (UWDoorRules.FinishMovingDoors; the second game's Academy, level 41, ships a closing portcullis so).
+        UWDoorRules.FinishMovingDoors(CurrentLevel);
 
         // Before the geometry, so that the recoloured tiles are built right away instead of
         // costing a second build.
@@ -1807,16 +1943,94 @@ public class UWLevelLoader : MonoBehaviour
     /// <summary>What each tile's faces were last built from, and which chunks a change touches (the core's).</summary>
     private readonly UWTileGeometrySignatures mOTileSignatures = new UWTileGeometrySignatures();
 
-    /// <summary>A rebuild is asked for and runs once in LateUpdate (RebuildGeometry).</summary>
+    /// <summary>A rebuild is asked for and runs once after the doors' stage or in LateUpdate (RebuildGeometry).</summary>
     private bool mbGeometryDirty;
 
+    /// <summary>
+    /// THE DOOR CLOCK (cleanup plan 2, phase D step W9b): the world's time steps the moving doors on the original's grid
+    /// (UWDoorActors.Advance); a held clock (conversation, options, prompt, menu) passes none. The frame's game time in fine
+    /// ticks from the session's clock (phase E step E1d). The session's doors' step since E4-1, run at the doors' stage of
+    /// the game tick since E4-11, the tick's first since E4b-1 (the original's update_animobj before the player's move);
+    /// the geometry follows it, and what the later stages change follows in LateUpdate.
+    /// </summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        if (peStage == UWTickStage.NewPlayerPos)
+            fNewPlayerPos();
+
+        return true;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+        if (peStage == UWTickStage.Victory)
+        {
+            if (pbResult)
+                fVictoryFound(UWGameSession.Current.LastVictory);
+
+            return;
+        }
+
+        if (peStage == UWTickStage.Doors && mbGeometryDirty)
+            fRebuildChangedGeometry();
+    }
+
+    /// <summary>What the victory check found (phase E step E4b-8; the creatures' stage launched until then): the end trap's
+    /// victory, or the journey into the void.</summary>
+    private void fVictoryFound(UWVictoryOutcome peFound)
+    {
+        if (peFound == UWVictoryOutcome.Win)
+            UWEndgame.PlayVictory();
+        else if (peFound == UWVictoryOutcome.Launch)
+            UWEndgame.LaunchIntoVoid(this);
+    }
+
+    /// <summary>
+    /// THE PENDING TELEPORT CARRIED OUT (new_player_pos, the pass's first handler after the view's draw; cleanup plan 2,
+    /// phase E step E4b-7): a teleport trap only recorded the move (TeleportTo, as do_teleport records NewPlayerX/Y/Level),
+    /// the rest of that frame ran on the old place, and the move is made here, at the next frame's start, before the doors
+    /// and the player's own step. Only in a frame whose world runs (the original's 3D view pass; a conversation, a menu or a
+    /// prompt keep it waiting) and not while the death runs (its return moves the player and clears it, TravelTo).
+    /// </summary>
+    private void fNewPlayerPos()
+    {
+        if (!mbTeleportPending)
+            return;
+
+        UWGameSession lOSession = UWGameSession.Current;
+
+        // A session that changed since keeps no move of the last one.
+        if (lOSession == null || lOSession.Clock != mOPendingClock)
+        {
+            mbTeleportPending = false;
+
+            return;
+        }
+
+        if (!lOSession.Clock.FrameRuns || UWDeath.IsDying)
+            return;
+
+        mbTeleportPending = false;
+        TravelTo(miPendingLevel, miPendingX, miPendingY);
+    }
+
+    /// <summary>A teleport trap's recorded move (TeleportTo), carried out at the next frame's start (fNewPlayerPos).</summary>
+    private bool mbTeleportPending;
+
+    private int miPendingLevel;
+    private int miPendingX;
+    private int miPendingY;
+
+    /// <summary>The session clock the move was recorded on: another session drops it.</summary>
+    private UWSessionClock mOPendingClock;
+
+    /// <summary>Whether a teleport trap's move waits for the next frame's start (the smoke run asks).</summary>
+    public bool IsTeleportPending => mbTeleportPending;
+
+    /// <summary>The tiles the frame's later stages changed (a lever, a plate, a lift's trigger) are rebuilt at the frame's end,
+    /// after the game tick's late part, as they were while the doors' stage was late (phase E step E4b-1).</summary>
     private void LateUpdate()
     {
-        // THE DOOR CLOCK (cleanup plan 2, phase D step W9b): the world's time steps the moving doors on the original's grid
-        // (UWDoorActors.Advance); a held clock (conversation, options, prompt, menu) passes none.
-        if (CurrentLevel != null && UWGameSession.Current != null)
-            UWGameSession.Current.World.Doors.Advance(Time.deltaTime);
-
         if (mbGeometryDirty)
             fRebuildChangedGeometry();
     }
@@ -1896,7 +2110,7 @@ public class UWLevelLoader : MonoBehaviour
         }
 
         UWOwnTile.SetFloorHeights(CurrentLevel);
-        UWScene.PlayerTerrain?.InvalidateRenderBand();
+        UWGameSession.Current?.Terrain.InvalidateBand();
     }
 
     /// <summary>The whole geometry anew (the first rebuild of a level without signatures, or without a "Geometry").</summary>
@@ -1933,7 +2147,7 @@ public class UWLevelLoader : MonoBehaviour
         UWOwnTile.SetFloorHeights(CurrentLevel);
 
         // ... and the map writes what is in view anew (UWLevel.MarkTileVisited).
-        UWScene.PlayerTerrain?.InvalidateRenderBand();
+        UWGameSession.Current?.Terrain.InvalidateBand();
     }
 
     private UWObjectSpawner mORuntimeSpawner;
@@ -2289,13 +2503,45 @@ public class UWLevelLoader : MonoBehaviour
             && SpawnObjectInTile(pOObject, pOFallbackTile.Value.X, pOFallbackTile.Value.Y, UWWorldEdit.Arrival.PutAtPoint);
     }
 
-    /// <summary>The player's tile, the centre of the culling (UWWorldEdit.PlayerTile); far off
-    /// the map without a character.</summary>
+    /// <summary>
+    /// The player's tile, the centre of the culling (UWWorldEdit.PlayerTile). THE MOTION CORE'S SINCE 2026-12-04
+    /// (decision D21 of cleanup plan 2: the rules see the player where the core stands; a candidate of phase E step
+    /// E2d): until then the tile under the eye's object, which hangs up to 8 fine units beside the core (the view's
+    /// offset), so at a tile's very edge the centre was the next tile. Every placement hands the spot to the core at
+    /// once (fPlacePlayer). Before a core is made - a world's first moments - the eye's object as the loader placed it
+    /// (UWScene.PlayerEye), and far off the map without either.
+    /// </summary>
     private UWTilePos fPlayerTile()
     {
-        return UWScene.Character != null
-            ? WorldPositionToTile(UWScene.Character.transform.position)
+        UWPlayerMotion lOMotion = UWGameSession.Current.PlayerState.Motion;
+
+        if (lOMotion != null)
+            return new UWTilePos(lOMotion.TileX, lOMotion.TileY);
+
+        Transform lOEye = UWScene.PlayerEye;
+
+        return lOEye != null
+            ? WorldPositionToTile(lOEye.position)
             : new UWTilePos(-100, -100);
+    }
+
+    /// <summary>
+    /// The player's tile column for the vitals' rules (IUWVitalsHost.PlayerTileX: the second game's Academy gives mana on
+    /// its eighth level only from column 25 on): the culling centre's, the motion core's (decision D21; both games' hosts
+    /// read the eye's object until 2026-12-04, up to 8 fine units beside the core, so at the column's very edge the
+    /// mana came a step early or late). -1 without a level or a place.
+    /// </summary>
+    public int PlayerTileColumn
+    {
+        get
+        {
+            if (CurrentLevel == null)
+                return -1;
+
+            int liX = fPlayerTile().X;
+
+            return liX >= 0 ? liX : -1;
+        }
     }
 
     /// <summary>What the player carries, counted as the original counts it against the level's
@@ -2372,11 +2618,9 @@ public class UWLevelLoader : MonoBehaviour
         int liCulled = UWLevelChangeRules.Arrive(WorldEdit, pOCarriedChain, piCarriedObjects, pOPlayerTile.X, pOPlayerTile.Y);
 
         // RestorePlayerInv ends with FixPlayerEquips - a worn curse strikes on arrival
-        // (UWCharacter.OnStatusPassDue, 2026-10-12).
-        UWCharacter lOCharacter = UWScene.Character;
-
-        if (lOCharacter != null)
-            lOCharacter.OnStatusPassDue();
+        // (the player host's pass, UWPlayerHost.RequestStatusPass; 2026-10-12). The first game's way here alone: the
+        // second game arrives through its own teleport (UWLevelLoader.Uw2Teleport).
+        UWSessionPlayer.Current?.Host?.RequestStatusPass();
 
         if (liCulled > 0)
             Debug.Log(string.Format("Level {0}: {1} carried objects arrived in a full level, culled {2}",
@@ -2493,6 +2737,12 @@ public class UWLevelLoader : MonoBehaviour
     /// it spares goes on the point itself at the head of the list (put_at's Obj_Add). Until then every copy went
     /// onto the template's spot (SpawnObjectInTileAtTemplatePosition), so a second creature stood inside the
     /// first.
+    ///
+    /// UW2's called-out castle guards stood inside each other in a corridor (hand test 353), two differences to put_at:
+    /// the original asks can_place with the copy's own index (Obj_Alloc gave it a mobile slot before), so a creature
+    /// copy is a creature mover and both boxes are one narrower (ObjectCheck's isnpc) - ours asked as an object without
+    /// a slot, found fewer spots and put more copies on the point; and the culling test is Obj_Elem_Fate(10) over the
+    /// object AND what it holds (UWObjectLimitRules.Culls), where ours asked the liquids' test of the id alone.
     /// </summary>
     public bool PutAtTemplatePosition(UWObject pOObject, int piTileX, int piTileZ, int piRange)
     {
@@ -2503,11 +2753,15 @@ public class UWLevelLoader : MonoBehaviour
         int liCentreX = (piTileX << 3) + pOObject.XPos;
         int liCentreY = (piTileZ << 3) + pOObject.YPos;
         UWWorldEdit.Arrival leArrival = UWWorldEdit.Arrival.PutDown;
+        bool lbCreature = pOObject is UWNpc;
 
-        if (!UWScatterRules.TryPickSpot(liCentreX, liCentreY, piRange, (piX, piY) => ObjectFitsAt(pOObject.ID, piX, piY, liZ),
+        if (!UWScatterRules.TryPickSpot(liCentreX, liCentreY, piRange,
+            (piX, piY) => lbCreature ? fNewCreatureFitsAt(pOObject.ID, piX, piY, liZ) : ObjectFitsAt(pOObject.ID, piX, piY, liZ),
             out int liX, out int liY, true))
         {
-            if (TileQueries.Culls(pOObject.ID, UWStackRules.Count(pOObject)))
+            UWCommonObjectProperties lOProperties = UWDataImporter != null ? UWDataImporter.CommonObjectProperties : null;
+
+            if (UWObjectLimitRules.Culls(pOObject, PutAtCullRange, lOProperties, CurrentLevel.Masterlist))
                 return false;
 
             leArrival = UWWorldEdit.Arrival.PutAtPoint;
@@ -2521,6 +2775,34 @@ public class UWLevelLoader : MonoBehaviour
         // The next copy of the same press sees this one: its view joined the core's actors as it was placed (ObjectPlaced),
         // so the motion world's bodies hold it (UWMobileWorld; the bridge NoteJustPlaced went in phase D step W6).
         return true;
+    }
+
+    /// <summary>put_at's culling range when no spot fits (Obj_Elem_Fate(10, obj), motion/COLLIDE.C).</summary>
+    private const int PutAtCullRange = 10;
+
+    /// <summary>The index a created creature asks can_place with before it is in the world: not 0 (so the mover counts
+    /// as a creature, as the original's freshly allocated mobile slot does), below the static slots, and no body's.</summary>
+    private const int NewCreatureIndex = -1;
+
+    /// <summary>can_place for a created creature as drop_around_place asks it (flier, range 0) with the copy's own mobile
+    /// slot: a creature mover, so its box and every creature's are one narrower (ObjectCheck's isnpc).</summary>
+    private bool fNewCreatureFitsAt(int piItemId, int piX8, int piY8, int piZ)
+    {
+        if (!fEnsureArrivalCore())
+            return false;
+
+        mOArrivalCore.Mover = new UWMotionBody
+        {
+            Index = NewCreatureIndex,
+            ItemId = piItemId,
+            XPos = piX8 & 7,
+            YPos = piY8 & 7,
+            ZPos = piZ,
+            IsMobile = true,
+            IsCreature = true
+        };
+
+        return mOArrivalCore.CheckIfItemFitsInTile(piItemId, NewCreatureIndex, piX8, piY8, piZ, true, 0, out int _, out int _);
     }
 
     /// <summary>A thing come to rest on the motion core (UWMotionHost.PlaceAtRest): at the
@@ -3651,14 +3933,32 @@ public class UWLevelLoader : MonoBehaviour
     /// rotated: UWPlayerLook works with Rotate, i.e. relatively, and does not store the
     /// direction separately.
     /// </summary>
-    private void fSetPlayerHeading(float pfDegrees)
+    /// <summary>The player faces piAngle, the original's 16-bit heading (0 north): the motion core's heading, from
+    /// which the body is turned (UWPlayerMovement.SetHeading; phase E step E2c - the loader turned the transform
+    /// until then and the core read it back).</summary>
+    private void fSetPlayerHeading(int piAngle)
     {
         GameObject lOPlayer = UWScene.Player;
 
         if (lOPlayer == null)
             return;
 
-        lOPlayer.transform.rotation = Quaternion.Euler(0f, pfDegrees, 0f);
+        UWPlayerMovement lOMovement = lOPlayer.GetComponent<UWPlayerMovement>();
+
+        if (lOMovement != null)
+            lOMovement.SetHeading(piAngle);
+        else
+            lOPlayer.transform.rotation = Quaternion.Euler(0f, UWUnits.AngleToDegrees(piAngle), 0f);
+    }
+
+    /// <summary>
+    /// THE SCENE GOES, AND ITS PLAYER WITH IT (phase E step E2a, 2026-12-04): the session stays current until the
+    /// next scene's loader has loaded its own (Start), and in between nothing of this scene answers as the player -
+    /// the vitals, the inventory, the motion and the light were this scene's components'.
+    /// </summary>
+    private void OnDestroy()
+    {
+        UWGameSession.Current.PlayerState.Clear();
     }
 
     private void fPlacePlayer(Vector3 pOPosition)
@@ -3752,6 +4052,12 @@ public class UWLevelLoader : MonoBehaviour
         if (lOCharacter != null)
             lOCharacter.Init(UWDataImporter);
 
+        // The first game's inventory to the session's player, as the character's vitals just above (phase E step E2a).
+        UWInventory lOCarried = UWScene.Inventory;
+
+        if (lOCarried != null)
+            lOCarried.HandToSession();
+
         UWGameUI lOGameUi = lOCamera.GetComponent<UWGameUI>();
 
         if (lOGameUi != null)
@@ -3793,13 +4099,13 @@ public class UWLevelLoader : MonoBehaviour
         // Handedness applies to a new character too: it has no save game path, so the
         // branch below is skipped, and a left-hander still fought with the right hand
         // (per user, 2026-09-14).
-        if (lOInventory != null && UWDataImporter.InitialPlayer != null && UWDataImporter.InitialPlayer.IsLoaded)
-            lOInventory.IsLeftHanded = UWDataImporter.InitialPlayer.IsLeftHanded;
+        if (lOInventory != null && UWDataImporter.Session.PlayerState.Record.CharacterUw1 != null && UWDataImporter.Session.PlayerState.Record.CharacterUw1.IsLoaded)
+            lOInventory.IsLeftHanded = UWDataImporter.Session.PlayerState.Record.CharacterUw1.IsLeftHanded;
 
         // Equipment and backpack from the save game. Without a save game the inventory stays
         // empty, as before.
         if (UWDataImporter.IsSavegame && lOInventory != null)
-            lOInventory.LoadFromPlayerData(UWDataImporter.InitialPlayer);
+            lOInventory.LoadFromPlayerData(UWDataImporter.Session.PlayerState.Record.CharacterUw1);
     }
 
     /// <summary>Water and lava under the player's feet. Hangs on the body (the object

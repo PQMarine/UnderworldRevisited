@@ -10,13 +10,25 @@ using UWDataImport.UWData;
 /// creatures meet him (UWCreatureWorld): his body, his armour by the first game's status pass over the
 /// inventory, the defender of a blow, and his noise: creatures hear before they see. Death is UWDeathUw2's.
 /// </summary>
-public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
+public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPolicy, IUWTickLoop
 {
     public static UWVitalsUw2 Current { get; private set; }
 
-    /// <summary>The second game's player tick, 20 seconds (UWPlayerVariantUw2.TickLength; uw2 ui/INTERACT.C:116-118). Until
-    /// 2026-11-26 the first game's 21 (duplication audit G1).</summary>
-    private readonly UWTickClock mOClock = new UWTickClock(UWPlayerVariantUw2.TickLength);
+    /// <summary>The PIT ticks handed to the player tick so far, for the smoke run's check against the clock: the host's
+    /// count (phase E step E3c) of the second game's player tick, 20 seconds (UWPlayerVariantUw2.TickLength; uw2
+    /// ui/INTERACT.C:116-118; until 2026-11-26 the first game's 21, duplication audit G1).</summary>
+    internal long PlayerTickFed => mOHost.TicksFed;
+
+    /// <summary>
+    /// The frames' game time comes through this (2026-12-04), not from the frame's own ticks: this component is added by
+    /// the world view, which the loader adds, and its first Update can fall into the frame after the one the session's
+    /// clock was first fed in. That frame's ticks were lost to the saved time, the paralysis and the player tick
+    /// (UWRunTicksReader has the story).
+    /// </summary>
+    private readonly UWRunTicksReader mOFrameTime = new UWRunTicksReader();
+
+    /// <summary>The game time of frames this was not there for and took afterwards, for the smoke run's report.</summary>
+    internal long FrameTimeCaughtUp => mOFrameTime.CaughtUp;
 
     private UWPlayerVitals mOVitals;
 
@@ -24,111 +36,49 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
 
     private DataImport mOData;
 
-    private readonly UWArmourProtection.Status mOStatus = new UWArmourProtection.Status();
+    /// <summary>The player's host (phase E step E3c): the status and its pass, one for both games. Not stale at the start:
+    /// the first status waits for the screen's inventory (mbFirstStatusDone).</summary>
+    private readonly UWPlayerHost mOHost = new UWPlayerHost(false, UWPlayerVariantUw2.TickPitTicks);
 
-    private Defender mODefender;
+    /// <summary>What he wears and has cast, as the host made it last.</summary>
+    private UWArmourProtection.Status mOStatus => mOHost.Status;
 
-    /// <summary>The player as a blow's defender, his status refreshed first.</summary>
+    /// <summary>IUWPlayerHostPolicy: the screen's inventory, null before the screen has it.</summary>
+    public UWInventoryModel WornInventory => UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+
+    /// <summary>IUWPlayerHostPolicy: the game's data, from the first frame on.</summary>
+    public DataImport Data => mOData;
+
+    /// <summary>The player as a blow's defender, his status refreshed first: the session's player's (UWPlayerDefender,
+    /// both games' since phase E step E3a; a class nested here until then).</summary>
     public IUWAttackDefender Combatant
     {
         get
         {
-            RefreshStatus();
+            fRefreshStatus();
 
-            return mODefender ?? (mODefender = new Defender(this));
+            return UWGameSession.Current.PlayerState.Defender;
         }
     }
 
-    /// <summary>What he wears and has cast, as the first game's status pass reads it.</summary>
-    public void RefreshStatus()
+    /// <summary>What he wears and has cast, as the first game's status pass reads it. The numbers, and the stealth of the
+    /// worn things at once with the pass (duplication audit G4, 2026-11-26: here it came only with the next tick): both
+    /// games' host (UWPlayerHost, phase E step E3c; nothing without vitals), which tells fOnStatusRefreshed.</summary>
+    private void fRefreshStatus()
     {
-        UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
-
-        if (mOVitals != null)
-        {
-            UWArmourProtection.Compute(lOInventory, mOData, mOVitals.ActiveSpells, mOStatus);
-
-            // The stealth of the worn things at once with the pass, as UWCharacter.RefreshStatus sets it (duplication audit
-            // G4, 2026-11-26: here it came only with the next tick).
-            mOVitals.StealthBonus = mOStatus.StealthBonus;
-        }
-
-        // THE MOTION SPELLS IN THE SESSION (per user, 2026-11-06: Bouncing did nothing; magic stage 1 left "the motion
-        // spells' effect on the walk" open): Leap, Slow Fall, Levitate, Water Walk, Fly and Bouncing, as UWCharacter
-        // hands them on in the first game, which stands idle here.
-        if (UWScene.PlayerMovement != null)
-            UWScene.PlayerMovement.MagicalMotionAbilities = mOStatus.MotionAbilities;
-
-        // The light of a spell or a worn thing (FixPlayerEquips), the larger counts in UWLighting.
-        if (UWScene.Lighting != null)
-            UWScene.Lighting.MagicBrightness = mOStatus.Brightness;
+        mOHost.RefreshStatus();
     }
 
-    /// <summary>The eye: the camera, as UWCharacter sits on it in the first game.</summary>
-    public Transform EyeTransform => UWViewpoint.Current != null ? UWViewpoint.Current.transform : null;
+    /// <summary>The host made the status anew. THE MOTION SPELLS (per user, 2026-11-06: Bouncing did nothing): Leap, Slow
+    /// Fall, Levitate, Water Walk, Fly and Bouncing are read from the status by the movement's step since phase E step
+    /// E4-10 (handed to the movement here until then); the light is the session's player's, which hears the host itself
+    /// (step E3g).</summary>
+    private void fOnStatusRefreshed(UWArmourProtection.Status pOStatus)
+    {
+    }
 
     public int FeetZPos => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.FeetZPos : 0;
 
-    /// <summary>COMOBJ.DAT's height of the adventurer.</summary>
-    public int BodyHeightZ => mOData != null && mOData.CommonObjectProperties != null
-        && mOData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out UWCommonObjectProperties.Entry lOEntry) ? lOEntry.Height : 0;
-
-    /// <summary>The weapon's skill's half counts for the defence (UWPlayerCritterRow).</summary>
-    private int fDefence => UWPlayerCritterRow.GetDefence(mOVitals.Defence, mOVitals.GetSkill(mOStatus.WeaponSkill));
-
-    /// <summary>The player as UWAttackResolution asks him (UWPlayerCombatant is the first game's, over UWCharacter).</summary>
-    private sealed class Defender : IUWAttackDefender
-    {
-        private readonly UWVitalsUw2 mOOwner;
-
-        public Defender(UWVitalsUw2 pOOwner)
-        {
-            mOOwner = pOOwner;
-        }
-
-        public UWDefenderKind DefenderKind => UWDefenderKind.Player;
-
-        public int Defence => mOOwner.fDefence;
-
-        public int ProtectionAt(int piPart)
-        {
-            return piPart >= 0 && piPart < mOOwner.mOStatus.Protection.Length ? mOOwner.mOStatus.Protection[piPart] : 0;
-        }
-
-        public int ArmourAt(int piPart)
-        {
-            return mOOwner.GetArmourAt(piPart);
-        }
-
-        public bool IsArmourMetalAt(int piPart)
-        {
-            UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
-
-            if (lOInventory == null)
-                return false;
-
-            UWArmorItemMap.BodySlot leSlot;
-
-            switch (piPart)
-            {
-                case UWArmourProtection.PartBody: leSlot = UWArmorItemMap.BodySlot.Chest; break;
-                case UWArmourProtection.PartHands: leSlot = UWArmorItemMap.BodySlot.Gloves; break;
-                case UWArmourProtection.PartLegs: leSlot = UWArmorItemMap.BodySlot.Legs; break;
-                default: leSlot = UWArmorItemMap.BodySlot.Helmet; break;
-            }
-
-            UWObject lOPiece = lOInventory.GetEquipped(leSlot);
-
-            return lOPiece != null && !UWCritterCombat.IsLeatherArmour(lOPiece.ID);
-        }
-
-        /// <summary>The piece of the part wears by 2d4 (UWPlayerMelee.WearOnCriticalHit).</summary>
-        public void OnCriticalHit(int piPart)
-        {
-            if (UWAttackUw2.Current != null)
-                UWAttackUw2.Current.WearOnCriticalHit(piPart);
-        }
-    }
 
     private bool mbSpellsChanged;
 
@@ -148,36 +98,38 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
     public static bool PlayerParalysed => Current != null && Current.IsParalysed;
 
     /// <summary>sleepbits and in_void (G6, the Void): the panel, the inventory and the fight are shut.</summary>
-    public static bool PlayerAsleepInVoid => UWGameSession.Current != null && UWVoidRulesUw2.IsAsleepInVoid(UWGameSession.Current.PlayerFileUw2);
+    public static bool PlayerAsleepInVoid => UWVoidRulesUw2.IsAsleepInVoid(UWPlayerStore.CurrentFileUw2);
 
     /// <summary>Freeze Time is on (TimeStop): Killorn's countdown holds.</summary>
     private bool mbTimeFrozen;
 
-    /// <summary>The real seconds toward the next step down of the paralysis.</summary>
-    private float mfParalysisSeconds;
+    /// <summary>The PIT ticks toward the next step down of the paralysis, 256 a second.</summary>
+    private int miParalysisTicks;
 
     /// <summary>
     /// The frame loop takes the counter down by one whenever the clock's second changes (INTERACT.C:111-121: the
     /// game_clock >> 8, 256 units a real second) - so 4 to 19 seconds for the tym rune. Not while the options panel
-    /// stands: the original's clock does not run there.
+    /// stands: the original's clock does not run there. piFrameTicks: the frame's game time (UWSessionClock.FrameTicks,
+    /// since phase E step E1b; the engine's scaled seconds until then). The original's own second is the saved game
+    /// clock's, which the easy steps move too - step E1c's.
     /// </summary>
-    private void fTickParalysis()
+    private void fTickParalysis(int piFrameTicks)
     {
         int liLeft = UWPlayerRecordUw2.Paralysis(mOFile);
 
         if (liLeft <= 0 || UWGameScreenUw2.IsOptionsOpen)
         {
             if (liLeft <= 0)
-                mfParalysisSeconds = 0f;
+                miParalysisTicks = 0;
 
             return;
         }
 
-        mfParalysisSeconds += Time.deltaTime;
+        miParalysisTicks += piFrameTicks;
 
-        while (mfParalysisSeconds >= 1f && liLeft > 0)
+        while (miParalysisTicks >= UWPlayerTick.PitTicksPerSecond && liLeft > 0)
         {
-            mfParalysisSeconds -= 1f;
+            miParalysisTicks -= UWPlayerTick.PitTicksPerSecond;
             liLeft--;
         }
 
@@ -187,56 +139,140 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
     /// <summary>The vitals, null before the first frame.</summary>
     public UWPlayerVitals Vitals => mOVitals;
 
+    /// <summary>
+    /// AN EASY STEP OR TURN (player_simple_move, uw2 PLAYMOVE.C:297: game_clock += 0x40): the step's noise and the clock's
+    /// 0x40 in the vitals, and the same 0x40 on the record's clock at once. Until phase E step E1c (2026-12-04) only the
+    /// vitals got it, and the same frame's fTakeFromRecord took the record's older clock back - the second game's easy
+    /// steps never reached the saved time (measured: 0 of 640 over ten steps).
+    /// </summary>
+    public void ReportEasyMovementStep()
+    {
+        if (mOVitals == null || mOFile == null)
+            return;
+
+        mOVitals.ReportEasyMovementStep();
+        UWPlayerRecordUw2.SetGameClock(mOFile, UWPlayerRecordUw2.GameClock(mOFile) + UWEasyMovement.ClockAdvance);
+    }
+
     private void Awake()
     {
         Current = this;
+        mOHost.Use(this);
+        mOHost.StatusRefreshed += fOnStatusRefreshed;
     }
 
     private void OnDestroy()
     {
         if (Current == this)
             Current = null;
+
+        fWatch(null);
     }
 
-    private void Update()
+    /// <summary>The store whose record the vitals were made from, or wait for (step E3e).</summary>
+    private UWPlayerStore mOStore;
+
+    /// <summary>The store announced another record (or a session's store was first seen): the vitals start anew at the
+    /// next frame the loader's data is there.</summary>
+    private bool mbStartDue;
+
+    /// <summary>Listens to a session's store: a new session brings a new store, and with it a new record.</summary>
+    private void fWatch(UWPlayerStore pOStore)
     {
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        if (mOStore != null)
+            mOStore.Replaced -= fOnRecordReplaced;
+
+        mOStore = pOStore;
+        mbStartDue = true;
+
+        if (mOStore != null)
+            mOStore.Replaced += fOnRecordReplaced;
+    }
+
+    private void fOnRecordReplaced()
+    {
+        mbStartDue = true;
+    }
+
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
+    {
+        UWTickStages.Join(this, UWTickStage.VitalsUw2);
+    }
+
+    /// <summary>The vitals' stage of the game tick (phase E step E4-11): the record's watch and the start; the session runs
+    /// the player's step once the record, the loader and the data are there.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
+    {
+        // THE RECORD'S REPLACEMENT IS ANNOUNCED (step E3e): the session's store says when its record is another; until
+        // then the record was compared with the last one every frame.
+        UWPlayerStore lOStore = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Record : null;
+
+        if (lOStore != mOStore)
+            fWatch(lOStore);
+
+        UWPlayerFile lOFile = lOStore != null ? lOStore.FileUw2 : null;
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
         if (lOFile == null || lOLoader == null || lOLoader.UWDataImporter == null)
-            return;
+            return false;
 
-        if (lOFile != mOFile)
+        if (mbStartDue)
             fStart(lOFile, lOLoader.UWDataImporter);
 
-        fTakeFromRecord();
-        fTickParalysis();
+        // The record's guard, the game clock, paralysis, the player ticks with the lights (duration_check, PLAYTIME.C:88),
+        // the status pass and the noise: both games' host (step E3c), this game's parts below - the session's player step
+        // (UWGameSession.StepPlayer, E4-2), which the tick runs now.
+        return true;
+    }
 
-        int liTicks = mOClock.Advance(Time.deltaTime);
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
+    }
 
-        UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+    // ------------------------------------------------- The second game's part of the host's frame (IUWPlayerHostPolicy)
 
-        // THE STATUS AT ONCE AFTER A LOAD (per user, 2026-11-07: the debug overlay showed no armour until a piece was
-        // moved): as soon as the screen has the inventory, not at the first tick - worn light and motion from the
-        // start. RefreshStatus only, without the curse's strike.
-        if (!mbFirstStatusDone && lOInventory != null)
+    /// <summary>The frame's game time, measured once as the frame began: none while the game is held or a conversation is
+    /// open. With it whatever the session's clock ran in frames this did not update in - the frame this was made in.</summary>
+    public int TakeFrameTicks(UWSessionClock pOClock)
+    {
+        return mOFrameTime.Take(pOClock);
+    }
+
+    /// <summary>The record's guard (step E3d) before anything reads the vitals.</summary>
+    public void OnFrameStart()
+    {
+        fGuardRecord();
+    }
+
+    /// <summary>THE SAVED GAME TIME RUNS WITH THE CLOCK (step E1c): the vitals' clock into the record at once - the watch,
+    /// the conversations, the schedules and the save read it there; then the paralysis on the frame's time.</summary>
+    public void OnClockAdvanced(int piFrameTicks)
+    {
+        if (piFrameTicks > 0)
+            UWPlayerRecordUw2.SetGameClock(mOFile, mOVitals.ClockValue);
+
+        fTickParalysis(piFrameTicks);
+    }
+
+    /// <summary>
+    /// THE STATUS AT ONCE AFTER A LOAD (per user, 2026-11-07: the debug overlay showed no armour until a piece was moved):
+    /// as soon as the screen has the inventory, not at the first tick - worn light and motion from the start.
+    /// RefreshStatus only, without the curse's strike.
+    /// </summary>
+    public void OnTicksCounted(int piTicks)
+    {
+        if (!mbFirstStatusDone && WornInventory != null)
         {
             mbFirstStatusDone = true;
-            RefreshStatus();
+            fRefreshStatus();
         }
+    }
 
-        for (int liTick = 0; liTick < liTicks; liTick++)
-        {
-            // The game clock goes on at real time (256 units a second): one tick is twenty seconds of it here.
-            mOVitals.RunGameTick(UWPlayerVariantUw2.TickLength * UWPlayerTick.PitTicksPerSecond, DamageTypeProof);
-
-            // The lights burn on the same tick and its counter (duration_check, PLAYTIME.C:88).
-            if (lOInventory != null)
-                lOInventory.BurnTick(1, mOVitals.TickInCycle);
-        }
-
-        fRunStatusPass();
-
+    /// <summary>The spells that began or ended into the record and the views, and after a tick the status anew and the
+    /// numbers into the record.</summary>
+    public void OnTicksRun(int piTicks)
+    {
         // A spell began or ended, by its time or in the night: the record and the icons follow.
         if (mbSpellsChanged)
         {
@@ -250,45 +286,36 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
             else if (mORoamingSight != null)
                 mORoamingSight.Stop();
 
-            // WizEye lights the view at level 6 (uw2 game/PLAYDATA.C:413, FixPlayerEquips), as UWCharacter's
-            // OnActiveSpellsChanged does on the first game (duplication audit G2, 2026-11-26: the second game's view
-            // stayed at the player's own light).
-            if (UWScene.Lighting != null)
-                UWScene.Lighting.RoamingSightLight = mbRoaming;
+            // WizEye lights the view at level 6 (uw2 game/PLAYDATA.C:413, FixPlayerEquips): the session's player's
+            // light hears the vitals' active spells itself, in both games (phase E step E3g; duplication audit G2,
+            // 2026-11-26, had the line here).
 
             if (UWGameScreenUw2.Current != null)
                 UWGameScreenUw2.Current.ShowRuneState();
         }
 
-        if (liTicks > 0)
+        if (piTicks > 0)
         {
-            RefreshStatus();
+            fRefreshStatus();
             mOVitals.StealthBonus = mOStatus.StealthBonus;
             WriteToRecord();
         }
-
-        fTickQuietness();
-    }
-
-    /// <summary>The world's running time at the last frame, in PIT ticks.</summary>
-    private long mlLastNoiseTicks;
-
-    /// <summary>The noise on the game's clock, as UWCharacter's: the frames' time alone (UWWorldScheduler.RunTicks).</summary>
-    private void fTickQuietness()
-    {
-        long llNow = UWGameSession.Current.Schedule.RunTicks;
-        int liTicks = llNow >= mlLastNoiseTicks ? (int)System.Math.Min(int.MaxValue, llNow - mlLastNoiseTicks) : 0;
-
-        mlLastNoiseTicks = llNow;
-        mOVitals.TickQuietness(liTicks);
     }
 
     private void fStart(UWPlayerFile pOFile, DataImport pOData)
     {
+        mbStartDue = false;
         mOFile = pOFile;
         mOData = pOData;
         mOVitals = new UWPlayerVitals(this);
         mbFirstStatusDone = false;
+
+        // The second game's player to the session (phase E step E2a): new vitals whenever the record is another.
+        UWGameSession.Current.PlayerState.TakeVitals(mOVitals, mOStatus);
+        UWGameSession.Current.PlayerState.TakeHost(mOHost);
+
+        // The piece of a critically struck part wears down the second game's way (its attack host, step E3a).
+        UWGameSession.Current.PlayerState.Defender.WearOnCriticalHit = fWearOnCriticalHit;
         mOVitals.MessageDue += UWGameScreenUw2.Say;
 
         // At once: a blow lands between the ticks, and the record is what the flasks read and what comes back
@@ -298,7 +325,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
         mOVitals.CombatShakeDue += UWScreenShake.ShakeOnDamage;
         mOVitals.UnsteadyShakeDue += fShakeUnsteady;
         mOVitals.DayStepDue += fStepDay;
-        mOVitals.StatusPassDue += RequestStatusPass;
+        mOVitals.StatusPassDue += fRequestStatusPass;
 
         // The view's flash of a landed request (a creature's critical, the curse, the leech, drowning), as UWCharacter
         // shows it in the first game (per user, 2026-11-17: no red flash when hit), and the combat music (phase 5 part B).
@@ -311,11 +338,10 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
         // monsters' one-in-four roll (DoWanderingMonsters(1), out of the player's reach) and yearly_checkup.
         mOVitals.FiveMinuteBlockDue += fOnFiveMinuteBlock;
 
-        // G2: the swimming check on the player tick, the first game's (UWPlayerTerrain.RunSwimCheck).
+        // G2: the swimming check on the player tick, the first game's (the session's since phase E step E4-9).
         mOVitals.SwimCheckDue += () =>
         {
-            if (UWScene.PlayerTerrain != null)
-                UWScene.PlayerTerrain.RunSwimCheck();
+            UWGameSession.Current.RunSwimCheck(UWProgramRun.Current.TickHost);
 
             // duration_check's next two (G6): Killorn's countdown and the Void's sleep.
             fKillornCountdown();
@@ -335,22 +361,22 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
         };
         // The poisonous blow's roll reads the armour through the rules' host (phase C step 6).
         UWEngineGameHost.Instance.Vitals = this;
-        mOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, UWPlayerData.FromSecondGame(pOFile));
+        mOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, mOStore.ReadCharacter());
     }
 
     /// <summary>The second game's block: the wandering monsters' roll, then the creatures' checkup (the first game's
     /// UWCharacter.OnFiveMinuteBlock, in duration_check's order).</summary>
     private void fOnFiveMinuteBlock()
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWPlayerHostRules.FiveMinuteBlock(UWScene.World);
+    }
 
-        if (lOLoader == null || lOLoader.CurrentLevel == null)
-            return;
-
-        if (UWRespawnRules.RollOpportunity())
-            UWTriggerSystem.RespawnCreatures(lOLoader, false);
-
-        UWLevelExit.YearlyCheckup(lOLoader.TileQueries);
+    /// <summary>The defender's critical hit (UWPlayerDefender.WearOnCriticalHit): the piece of the part wears by 2d4
+    /// (UWPlayerMelee.WearOnCriticalHit through the attack host).</summary>
+    private static void fWearOnCriticalHit(int piPart)
+    {
+        if (UWAttackUw2.Current != null)
+            UWAttackUw2.Current.WearOnCriticalHit(piPart);
     }
 
     /// <summary>
@@ -469,37 +495,61 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
     private void fExperienceChanged(bool pbLevel)
     {
         if (pbLevel)
-            UWPlayerRecordUw2.WriteMaxima(mOFile, mOVitals.MaxHP, mOVitals.MaxMana);
+            UWPlayerRecordVitals.WriteMaxima(mOFile, mOVitals.MaxHP, mOVitals.MaxMana);
 
         WriteToRecord();
     }
 
-    /// <summary>A conversation wrote into the record (play_hp and its kin): the vitals take it over.</summary>
-    private void fTakeFromRecord()
+    /// <summary>
+    /// THE RECORD'S VITALS AND GAME CLOCK INTO THE VITALS, AT A NAMED MOMENT (cleanup plan 2, phase E step E3d,
+    /// 2026-12-04): a rule wrote hunger, hit points, mana, poison or the clock into the record, and the vitals take
+    /// them now - the conversation's hand-back (UWConversationHostUw2.ApplyConversationValues). The other writers hand
+    /// the vitals their values themselves (x_clock 0 in the conversation, the jail's night and the repair's hours take
+    /// the clock; the death's spare and the resurrection set the vitals and write them). Until that step this ran in
+    /// every frame, whoever had written. Returns whether the record held anything the vitals did not have.
+    /// </summary>
+    public bool TakeFromRecord()
     {
-        int liHunger = mOFile.Record[UWPlayerRecordUw2.HungerOffset];
-        int liHp = UWPlayerRecordUw2.Vitality(mOFile);
-        int liMana = UWPlayerRecordUw2.Mana(mOFile);
-        int liPoison = UWPlayerRecordUw2.Poison(mOFile);
-
-        if (liHunger != mOVitals.Hunger || liHp != mOVitals.CurrentHP || liMana != mOVitals.CurrentMana || liPoison != mOVitals.Poison)
-            mOVitals.ApplyConversationValues(liHunger, liHp, liMana, liPoison);
-
-        if (UWPlayerRecordUw2.GameClock(mOFile) != mOVitals.ClockValue)
-            mOVitals.TakeClock(UWPlayerRecordUw2.GameClock(mOFile));
+        return fTakeFromRecord(out _);
     }
 
-    /// <summary>The numbers as they stand into the record (before a save too).</summary>
-    public void WriteToRecord()
+    /// <summary>The core's take over the second game's layout (UWPlayerRecordVitals.Take, phase E step E11a-4).</summary>
+    private bool fTakeFromRecord(out string psTaken)
     {
-        if (mOFile == null || mOVitals == null)
+        return UWPlayerRecordVitals.Take(mOFile, mOVitals, out psTaken);
+    }
+
+    /// <summary>
+    /// THE GUARD OF THE NAMED MOMENTS (step E3d): the record is still compared with the vitals at the frame's start, and
+    /// what they had not taken is taken as before - but counted and told, since a writer that hands the vitals nothing
+    /// is one the step missed. The smoke run's step 'record at named moments' wants none. It goes once the count stayed
+    /// at none long enough.
+    /// </summary>
+    private void fGuardRecord()
+    {
+        if (!fTakeFromRecord(out string lsTaken))
             return;
 
-        UWPlayerRecordUw2.WriteVitals(mOFile, mOVitals.Hunger, mOVitals.CurrentHP, mOVitals.CurrentMana, mOVitals.Poison, mOVitals.Fatigue,
-            mOVitals.MealHealCounter, mOVitals.Counter3C, mOVitals.ClockValue);
-        UWPlayerRecordUw2.WriteDrink(mOFile, mOVitals.Intoxication, mOVitals.Hallucination);
-        UWPlayerRecordUw2.WriteActiveSpells(mOFile, mOVitals.ActiveSpells);
-        UWPlayerRecordUw2.WriteExperience(mOFile, mOVitals.Experience, mOVitals.Level, mOVitals.SkillPoints, mOVitals.SkillPointsTotal);
+        RecordTakesUnasked++;
+
+        if (RecordFirstUnasked == null)
+        {
+            RecordFirstUnasked = lsTaken;
+            Debug.Log("[Vitals] The record held what the vitals had not taken at a named moment (cleanup step E3d's guard): " + lsTaken);
+        }
+    }
+
+    /// <summary>The frames in which the guard took something from the record over the run (fGuardRecord).</summary>
+    internal static int RecordTakesUnasked;
+
+    /// <summary>What the guard took the first time, null while it took nothing.</summary>
+    internal static string RecordFirstUnasked;
+
+    /// <summary>The numbers as they stand into the record (before a save too) - the core's one writer over the second
+    /// game's layout (UWPlayerRecordVitals.Write, phase E step E11a-4).</summary>
+    public void WriteToRecord()
+    {
+        UWPlayerRecordVitals.Write(mOFile, mOVitals);
     }
 
     /// <summary>A skill raised in a conversation (x_skills, G5 part 1): the twenty skills, the maxima player_compute gave
@@ -510,7 +560,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
             return;
 
         UWPlayerRecordUw2.WriteSkills(mOFile, mOVitals.GetSkillByNumber);
-        UWPlayerRecordUw2.WriteMaxima(mOFile, mOVitals.MaxHP, mOVitals.MaxMana);
+        UWPlayerRecordVitals.WriteMaxima(mOFile, mOVitals.MaxHP, mOVitals.MaxMana);
         WriteToRecord();
     }
 
@@ -518,9 +568,9 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
 
     public int DungeonLevelIndex => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevelIndex : -1;
 
-    /// <summary>The tile column of the session's eye, -1 without a level.</summary>
-    public int PlayerTileX => UWScene.LevelLoader != null && UWScene.LevelLoader.CurrentLevel != null && UWViewpoint.Current != null
-        ? UWScene.LevelLoader.WorldPositionToTile(UWViewpoint.Current.transform.position).X : -1;
+    /// <summary>The player's tile column for the Academy's mana, the motion core's (UWLevelLoader.PlayerTileColumn; the
+    /// session's eye until 2026-12-04), -1 without a level.</summary>
+    public int PlayerTileX => UWScene.LevelLoader != null ? UWScene.LevelLoader.PlayerTileColumn : -1;
 
     public int WornRegeneration => mOStatus.RegenerationBits;
 
@@ -552,31 +602,16 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
     /// <summary>The status computed once since the save was taken up (Update).</summary>
     private bool mbFirstStatusDone;
 
-    /// <summary>A status pass of the original is due (the vitals' StatusPassDue, an inventory change).</summary>
-    private bool mbStatusPassDue;
-
-    /// <summary>The original runs FixPlayerEquips now: at the frame's end, once however often it was asked.</summary>
-    public void RequestStatusPass()
+    /// <summary>The original runs FixPlayerEquips now (the vitals' StatusPassDue, an inventory change): at the frame's end,
+    /// once however often it was asked - the host's (UWPlayerHost.RequestStatusPass).</summary>
+    private void fRequestStatusPass()
     {
-        mbStatusPassDue = true;
+        mOHost.RequestStatusPass();
     }
 
-    /// <summary>
-    /// THE STATUS PASS AND THE WORN CURSE (G0 of the 2026-11-06 sweep): as UWCharacter.fRunStatusPass, the status
-    /// anew and the worn curses' summed dice through the damage pipeline (player_affected_by class 9 to backfire,
-    /// uw2 PLAYDATA.C); until then the curse dice were worked out and never dealt.
-    /// </summary>
-    private void fRunStatusPass()
-    {
-        if (!mbStatusPassDue)
-            return;
-
-        mbStatusPassDue = false;
-        RefreshStatus();
-
-        if (mOStatus.CurseDice > 0)
-            UWDamagePipeline.Apply(mOVitals, UWDamageRequest.Curse(mOStatus.CurseDice));
-    }
+    // THE STATUS PASS AND THE WORN CURSE (G0 of the 2026-11-06 sweep): the status anew and the worn curses' summed dice
+    // through the damage pipeline (player_affected_by class 9 to backfire, uw2 PLAYDATA.C); until then the curse dice were
+    // worked out and never dealt. Both games' host since phase E step E3c (UWPlayerHost.RunStatusPass, in its frame).
 
     public bool IsChargingAttack => false;
 
@@ -587,12 +622,9 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost
 
     public int DamageTypeProof => mOStatus.DamageTypeProof;
 
-    /// <summary>The status as the last status pass left it, for the debug overlay (UWDebugOverlay): read as it
-    /// is, not computed anew, so the overlay shows whether a pass ran.</summary>
+    /// <summary>The status as the last status pass left it - the session's player's (UWSessionPlayer.Status), which the
+    /// smoke run compares it with in every frame (UWSmokeRun, the session's player).</summary>
     public UWArmourProtection.Status WornStatus => mOStatus;
-
-    /// <summary>What a creature rolls against (UWPlayerCritterRow.GetDefence), as UWCharacter.DefenceCheck.</summary>
-    public int DefenceCheck => fDefence;
 
     /// <summary>The Valor spell's bonus to the attack score, 10 + Casting / 5 (uw2 PLAYDATA.C:222).</summary>
     public int Valor => mOStatus.HasValor && mOVitals != null ? ValorBase + (mOVitals.GetSkill(UWPlayerData.Skill.Casting) / ValorCastingDivisor) : 0;

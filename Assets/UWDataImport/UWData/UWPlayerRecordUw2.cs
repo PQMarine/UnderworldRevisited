@@ -106,10 +106,9 @@ namespace UWDataImport.UWData
 
 		public static int Weight(UWPlayerFile pOFile) => UWBinary.ReadU16(pOFile.Record, WeightOffset);
 
-		public static int MaxWeight(UWPlayerFile pOFile) => UWBinary.ReadU16(pOFile.Record, MaxWeightOffset);
-
-		/// <summary>The weight the character can still carry in tenths of a stone (displayEnc).</summary>
-		public static int WeightLeft(UWPlayerFile pOFile) => MaxWeight(pOFile) - Weight(pOFile);
+		/// <summary>The weight the character can still carry in tenths of a stone (displayEnc). The limit is both games'
+		/// (UWPlayerRecord.MaxWeight).</summary>
+		public static int WeightLeft(UWPlayerFile pOFile) => UWPlayerRecord.MaxWeight(pOFile) - Weight(pOFile);
 
 		/// <summary>The experience in tenths.</summary>
 		public static long Experience(UWPlayerFile pOFile) => (long)UWBinary.ReadU16(pOFile.Record, ExperienceOffset)
@@ -127,18 +126,12 @@ namespace UWDataImport.UWData
 
 		public const int ActiveSpellsOffset = UWPlayerRecordLayout.ActiveSpells;
 
-		public const int RuneCount = 0x18;
+		public const int RuneCount = UWPlayerRecord.RuneCount;
 
 		public const int NoRune = 0x18;
 
-		public static bool HasRune(UWPlayerFile pOFile, int piRune) => piRune >= 0 && piRune < RuneCount
-			&& ((pOFile.Record[RuneBagOffset + (piRune >> 3)] >> (7 - (piRune & 7))) & 1) != 0;
-
-		public static void SetRune(UWPlayerFile pOFile, int piRune)
-		{
-			if (piRune >= 0 && piRune < RuneCount)
-				pOFile.Record[RuneBagOffset + (piRune >> 3)] |= (byte)(1 << (7 - (piRune & 7)));
-		}
+		// The rune bag's reader and writer are both games' since phase E step E11a-2 (UWPlayerRecord.HasRune, SetRune,
+		// ClearRuneBag).
 
 		public static int ShelfRune(UWPlayerFile pOFile, int piPlace) => pOFile.Record[ShelfOffset + piPlace];
 
@@ -161,15 +154,8 @@ namespace UWDataImport.UWData
 		public const int ParalysisOffset = 0x305;
 
 		/// <summary>struct Player's swim_count (0x307): 0x60 on entering water, 0 out of it; above 0x50 the head is under
-		/// and the swimming check runs (UWPlayerTerrainRules, G2).</summary>
+		/// and the swimming check runs (UWPlayerTerrainRules, G2). Read and written through UWPlayerRecord.SwimCount, either game's.</summary>
 		public const int SwimCountOffset = 0x307;
-
-		public static int SwimCount(UWPlayerFile pOFile) => pOFile.Record[SwimCountOffset];
-
-		public static void SetSwimCount(UWPlayerFile pOFile, int piValue)
-		{
-			pOFile.Record[SwimCountOffset] = (byte)(piValue & 0xFF);
-		}
 
 		/// <summary>xclock[XC_DJINN]'s step at which lava bakes the oily mud on (parse_effect: 3 to 4 and 0x14E).</summary>
 		public const int DjinnMudOnStage = 3;
@@ -184,13 +170,6 @@ namespace UWDataImport.UWData
 		public static void SetParalysis(UWPlayerFile pOFile, int piValue)
 		{
 			pOFile.Record[ParalysisOffset] = (byte)piValue;
-		}
-
-		/// <summary>clear_runes: the bag empty (Armageddon, uw2 combat/SPELLS2.C:786).</summary>
-		public static void ClearRuneBag(UWPlayerFile pOFile)
-		{
-			for (int liAt = 0; liAt < 3; liAt++)
-				pOFile.Record[RuneBagOffset + liAt] = 0;
 		}
 
 		/// <summary>player->b60_11 (word 0x61 bit 3, player.h): Armageddon was cast, and every level entered
@@ -461,6 +440,14 @@ namespace UWDataImport.UWData
 
 		public static int GameClock(UWPlayerFile pOFile) => (int)fReadU32(pOFile.Record, GameClockOffset);
 
+		/// <summary>The game clock into the record: it is what the watch, the conversations, the schedules and the save
+		/// read, so the frame's time and an easy step's 0x40 go in at once (phase E step E1c).</summary>
+		public static void SetGameClock(UWPlayerFile pOFile, int piClock)
+		{
+			if (pOFile != null)
+				UWBinary.Write32(pOFile.Record, GameClockOffset, piClock);
+		}
+
 		public static bool IsInVoid(UWPlayerFile pOFile) => pOFile != null && (pOFile.Record[PitsByteOffset] & VoidBit) != 0;
 
 		public static bool IsInPits(UWPlayerFile pOFile) => pOFile != null && (pOFile.Record[PitsByteOffset] & PitsBit) != 0;
@@ -554,15 +541,7 @@ namespace UWDataImport.UWData
 			UWBinary.Write16(pOFile.Record, GameClockOffset + 2, (piClock >> 16) & 0xFFFF);
 		}
 
-		/// <summary>The maxima a new level gives (player_compute).</summary>
-		public static void WriteMaxima(UWPlayerFile pOFile, int piVitality, int piMana)
-		{
-			if (pOFile == null)
-				return;
-
-			pOFile.Record[MaxVitalityOffset] = (byte)piVitality;
-			pOFile.Record[MaxManaOffset] = (byte)piMana;
-		}
+		// The maxima a new level gives: UWPlayerRecordVitals.WriteMaxima, both games' places (phase E step E11a-4).
 
 		/// <summary>The twenty skills, attack and defence first (the save's numbering), into the record.</summary>
 		public static void WriteSkills(UWPlayerFile pOFile, System.Func<int, int> pfSkill)

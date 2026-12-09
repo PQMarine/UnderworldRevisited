@@ -40,6 +40,12 @@ namespace UWDataImport.UWData
 			fAdd("setup.game.installation", "Installation");
 			fAdd("setup.game.other_folder", "Other folder...");
 			fAdd("setup.game.search_installations", "Search for other installations");
+			fAdd("setup.game.searching", "Searching...");
+			fAdd("menu.busy.loading", "Loading");
+			fAdd("menu.busy.searching_game", "Looking for the game in the usual folders");
+			fAdd("menu.busy.extracting", "Unpacking the game files from game.gog (only after an installation or an update)");
+			fAdd("menu.busy.mods", "Applying the mods to the game files");
+			fAdd("menu.busy.searching_saves", "Looking for save games in the usual folders");
 			fAdd("setup.game.store.gog", "GOG");
 			fAdd("setup.game.store.steam", "Steam");
 			fAdd("setup.game.store.ea", "EA app");

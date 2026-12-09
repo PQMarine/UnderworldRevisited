@@ -53,7 +53,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
     private void fDrawLearned(IUWHelpFlow pOFlow, DataImport pOData)
     {
         UWKnowledge lOKnown = UWKnowledge.Current;
-        UWPlayerData lOBag = pOData != null ? pOData.InitialPlayer : null;
+        UWPlayerData lOBag = pOData != null ? pOData.Session.PlayerState.Record.CharacterUw1 : null;
         int liLearned = 0;
 
         pOFlow.Line(UWText.T("help.knowledge.learned"), UWHelpLookEnum.SubHeading);
@@ -105,7 +105,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
         System.Func<UWRunicMagic.Spell, string> pFUnderLine)
     {
         int liCircle = 0;
-        UWPlayerData lOPlayer = pOData != null ? pOData.InitialPlayer : null;
+        UWPlayerData lOPlayer = pOData != null ? pOData.Session.PlayerState.Record.CharacterUw1 : null;
         UWGameUI lOUi = UWScene.GameUi;
         IReadOnlyList<int> lOShelf = lOUi != null ? lOUi.Runes.Shelf.Selected : null;
 
@@ -148,7 +148,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
 
             foreach (int liRune in lORunes)
             {
-                bool lbInBag = lOSecond != null ? UWPlayerRecordUw2.HasRune(lOSecond, liRune)
+                bool lbInBag = lOSecond != null ? UWPlayerRecord.HasRune(lOSecond, liRune)
                     : lOPlayer != null && lOPlayer.HasRune((UWPlayerData.Rune)liRune);
 
                 mOIcons.Add(fRuneIcon(pOData, liRune, !lbInBag));
@@ -185,14 +185,14 @@ public sealed class UWHelpSpellsTab : UWHelpTab
     /// <summary>The second game's record while it is played, else null.</summary>
     private static UWPlayerFile fSecondGame()
     {
-        return UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        return UWPlayerStore.CurrentFileUw2;
     }
 
     private static bool fHasRunesUw2(UWPlayerFile pOFile, List<int> pORunes)
     {
         foreach (int liRune in pORunes)
         {
-            if (!UWPlayerRecordUw2.HasRune(pOFile, liRune))
+            if (!UWPlayerRecord.HasRune(pOFile, liRune))
                 return false;
         }
 

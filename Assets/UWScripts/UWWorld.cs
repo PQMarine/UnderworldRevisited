@@ -6,7 +6,8 @@ using UWDataImport.UWData;
 /// <summary>
 /// THE WORLD (cleanup step 3.1, 2026-10-17): the one Unity implementation of IUWWorld, on the level
 /// object beside UWLevelLoader. Phase A answers the data, the level and its tiles, the travel, and
-/// hands out the presentation (UWPresentation) and the player's body (UWPlayerAvatar). The hosts
+/// hands out the presentation (UWPresentation) and the player as the rules see him (the session's
+/// UWSessionAvatar since phase E step E2, 2026-12-04; the Unity side's UWPlayerAvatar until then). The hosts
 /// that repeated these members - UWTrapHost, UWSpellHost, UWSleep's host, UWConversationHost,
 /// UWShrine's host, UWItemDrag, UWCharacter and the special-death host - delegate here. Since
 /// step 3.2 (2026-10-17) it also searches the creatures (FindCreatures, FindCritters) for every
@@ -21,16 +22,15 @@ using UWDataImport.UWData;
 /// one conversation (the triggering creature, the message channel of a firing, the area targets)
 /// stays on the per-call hosts and never moves in here (section 11 of the cleanup plan).
 ///
-/// The presentation and the avatar are plain objects owned here rather than components of their
-/// own: neither keeps state of its own, both only read scene services (UWScene, Camera.main) on
-/// every call, so they need no lifetime and no place in the scene, and every host reaches all
-/// three through one entry point.
+/// The presentation is a plain object owned here rather than a component of its own: it keeps no
+/// state of its own and only reads scene services (UWScene) on every call, so it needs no lifetime
+/// and no place in the scene. The avatar is the session's and asks no scene at all.
 /// </summary>
 public sealed class UWWorld : MonoBehaviour, IUWWorld
 {
     private UWLevelLoader mOLoader;
 
-    private UWPlayerAvatar mOPlayer;
+    private UWSessionAvatar mOPlayer;
 
     private UWPresentation mOPresentation;
 
@@ -79,11 +79,59 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// that carries a message channel of its own takes UWPresentation.For(world, channel).</summary>
     public IUWPresentation Presentation => mOPresentation ?? (mOPresentation = new UWPresentation(this, null, true));
 
-    public IUWPlayerAvatar Player => Avatar;
+    /// <summary>
+    /// THE PLAYER AS THE RULES SEE HIM: the current session's avatar (UWSessionAvatar; THE SWITCH of phase E step E2,
+    /// 2026-12-04). Every answer is the session's player's - the motion core's place, heading and state, the vitals,
+    /// the worn status, the inventory - and none the scene's. Until this day a Unity object (UWPlayerAvatar) that
+    /// asked the scene's movement on every call and, where there was no core, the camera; the two were compared in
+    /// every frame of the smoke run for a commit (step E2b) and never differed. Made anew for another session: the
+    /// world lives as long as the scene, the session changes under it at a load.
+    ///
+    /// NOCLIP: the player object is off and the spectator camera flies, but the session's player stands where the
+    /// body was left - the rules see him there (the creatures, the plates, the drops) and no longer at the camera.
+    /// Leaving noclip puts the body at the camera's place as before (UWPlayerMovement.OnEnable).
+    /// </summary>
+    public IUWPlayerAvatar Player
+    {
+        get
+        {
+            if (mOPlayer == null || mOPlayer.Session != UWGameSession.Current)
+                mOPlayer = new UWSessionAvatar(UWGameSession.Current, fLeaveCombatMode);
 
-    /// <summary>The body with its Unity-only members (the world points of the eye and the
-    /// feet).</summary>
-    public UWPlayerAvatar Avatar => mOPlayer ?? (mOPlayer = new UWPlayerAvatar(this));
+            return mOPlayer;
+        }
+    }
+
+    /// <summary>The scene's part of the avatar's LeaveCombatMode (the golem's stand-down), handed to it as its
+    /// action: the drawn weapon is the interface's until the attack moves to the core (E5).</summary>
+    private static void fLeaveCombatMode()
+    {
+        // The second game's fight command (G0 of the 2026-11-06 sweep).
+        if (UWGameRun.IsSecondGameWorld)
+        {
+            UWGameScreenUw2.LeaveFight();
+
+            return;
+        }
+
+        Interaction lOInteraction = UWScene.Interaction;
+
+        if (lOInteraction != null)
+            lOInteraction.IsCombatModeActive = false;
+    }
+
+    /// <summary>The player's feet as a world point - for the drops around the player, which scatter from the exact
+    /// point and not from a cell: the core's place at the height of the body's bottom
+    /// (UWPlayerMovement.BottomAboveFeet above the motion's feet). False without a motion core. The Unity avatar's
+    /// until the switch; a world point is the scene's business, so it stays here.</summary>
+    private static bool fTryGetPlayerFeetPoint(out Vector3 pOFeet)
+    {
+        UWPlayerMotion lOMotion = UWGameSession.Current.PlayerState.Motion;
+
+        pOFeet = lOMotion != null ? UWPlayerMovement.FeetPointOf(lOMotion) + (Vector3.up * UWPlayerMovement.BottomAboveFeet) : Vector3.zero;
+
+        return lOMotion != null;
+    }
 
     private UWCreatureWorld mOCreatures;
 
@@ -102,6 +150,12 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     {
         if (Loader != null)
             Loader.TeleportTo(piLevelIndex, piTileX, piTileY);
+    }
+
+    public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
+    {
+        if (Loader != null)
+            Loader.TravelAtNextFrame(piLevelIndex, piTileX, piTileY);
     }
 
     /// <summary>The session's teleport with the black between (UWLevelLoader.Uw2Teleport): the move is made after the
@@ -388,25 +442,17 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         public void PlayerStruckBy(int piAttacker)
         {
             if (UWGameRun.IsSecondGame && UWGameSession.Current != null)
-                UWDeathRulesUw2.SetPlayerLastHit(UWGameSession.Current.PlayerFileUw2, piAttacker);
+                UWDeathRulesUw2.SetPlayerLastHit(UWPlayerStore.CurrentFileUw2, piAttacker);
         }
 
         public void DamagePlayer(UWDamageRequest pORequest)
         {
-            // The first game's component stands in the second game's scene too, with vitals nothing runs: the blows
-            // landed there, the view shook and the flask stood still (per user, 2026-11-02).
-            if (UWGameRun.IsSecondGame)
-            {
-                if (UWVitalsUw2.Current != null)
-                    UWDamagePipeline.Apply(UWVitalsUw2.Current.Vitals, pORequest);
+            // The session's player's vitals in both games (phase E step E3f; until 2026-11-02 the first game's component,
+            // idle in the second game's scene, took the second game's blows too: the view shook, the flask stood still).
+            UWPlayerVitals lOVitals = UWSessionPlayer.CurrentVitals;
 
-                return;
-            }
-
-            UWCharacter lOPlayer = UWScene.Character;
-
-            if (lOPlayer != null)
-                lOPlayer.Damage(pORequest);
+            if (lOVitals != null)
+                UWDamagePipeline.Apply(lOVitals, pORequest);
         }
 
         public void StrikeThingInFlight(int piFlightIndex, int piDamage, int piDamageType)
@@ -518,8 +564,8 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     {
         UWLevelLoader lOLoader = Loader;
 
-        // Nothing without a view to find the feet by (the avatar's TryGetFeetPoint).
-        if (lOLoader == null || pOItem == null || !Avatar.TryGetFeetPoint(out Vector3 lOFeet))
+        // Nothing without a body to find the feet by.
+        if (lOLoader == null || pOItem == null || !fTryGetPlayerFeetPoint(out Vector3 lOFeet))
             return;
 
         UWTilePos lOTile = lOLoader.WorldPositionToTile(lOFeet);
@@ -536,7 +582,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     {
         UWLevelLoader lOLoader = Loader;
 
-        if (lOLoader == null || pOItem == null || !Avatar.TryGetFeetPoint(out Vector3 lOFeet))
+        if (lOLoader == null || pOItem == null || !fTryGetPlayerFeetPoint(out Vector3 lOFeet))
             return;
 
         // No second try when it returns false: then the culling test took it, as in the original.
@@ -945,28 +991,11 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
 
     // ------------------------------------------------- Spots and world points (Unity only)
 
-    /// <summary>
-    /// A world point as a spot: the tile it lies in (UWTileQueries.WorldToTile, clamped to the
-    /// map) and the eighth CELL it lies in (UWTileQueries.WorldToEighthFloor, the original's
-    /// (pos &gt;&gt; 5) &amp; 7 - decision 21 of the cleanup plan), at the given zpos.
-    /// </summary>
-    public static UWSpot SpotAt(Vector3 pOPoint, int piZPos)
-    {
-        return new UWSpot(UWTileQueries.WorldToTile(pOPoint.x, pOPoint.z),
-            UWTileQueries.WorldToEighthFloor(pOPoint.x), UWTileQueries.WorldToEighthFloor(pOPoint.z), piZPos);
-    }
-
     /// <summary>A spot as a world point: its eighth on each axis (UWUnits.SubTileToWorldAxis) at
     /// its zpos.</summary>
     public static Vector3 PointOf(UWSpot pOSpot)
     {
         return new Vector3(UWUnits.SubTileToWorldAxis(pOSpot.Tile.X, pOSpot.FineX), UWUnits.ZPosToWorld(pOSpot.ZPos),
             UWUnits.SubTileToWorldAxis(pOSpot.Tile.Y, pOSpot.FineY));
-    }
-
-    /// <summary>The zpos of the floor under a world point, clamped to 0..127.</summary>
-    public int FloorZPosAt(Vector3 pOPoint)
-    {
-        return Loader != null ? Mathf.Clamp(UWUnits.WorldToZPos(Loader.GetFloorHeightAt(pOPoint)), 0, 127) : 0;
     }
 }

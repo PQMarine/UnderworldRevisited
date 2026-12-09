@@ -34,6 +34,9 @@ public abstract class UWHelpTab
     /// notes while the player types, the manual while it is read large.</summary>
     public virtual bool CapturesKeys => false;
 
+    /// <summary>Whether the tab row offers the tab (the combat log's only while it is switched on).</summary>
+    public virtual bool IsOffered => true;
+
     /// <summary>Whether the window draws the tab inside the tab's scroll list. The notes, the map
     /// and the manual lay their space out themselves.</summary>
     public virtual bool Scrolls => true;

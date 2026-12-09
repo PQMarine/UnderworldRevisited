@@ -26,6 +26,9 @@ namespace UWDataImport.UWData
 		/// <summary>duration_check every 20 seconds: DurCount -= 0x14 once it passes 0x14 (uw2 ui/INTERACT.C:116-118).</summary>
 		public const int TickLength = 20;
 
+		/// <summary>The same in PIT ticks, 256 a second: what the tick's count collects (UWPlayerTickCounter).</summary>
+		public const int TickPitTicks = TickLength * UWPlayerTick.PitTicksPerSecond;
+
 		public int TickSeconds => TickLength;
 
 		public int ExplorationWeight(int piDungeonLevel) => (piDungeonLevel / LevelsPerWorld) + 1;
@@ -66,7 +69,7 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		private static bool fIsInPits => UWGameSession.Current != null && UWPlayerRecordUw2.IsInPits(UWGameSession.Current.PlayerFileUw2);
+		private static bool fIsInPits => UWPlayerRecordUw2.IsInPits(UWPlayerStore.CurrentFileUw2);
 
 		public bool IsHeldAwake => fIsInPits;
 
@@ -96,8 +99,8 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The player's dungeon level counted from 1, from the record.</summary>
-		private static int fDungeonLevel => UWGameSession.Current != null && UWGameSession.Current.PlayerFileUw2 != null
-			? UWPlayerRecordUw2.Level(UWGameSession.Current.PlayerFileUw2) : 1;
+		private static int fDungeonLevel => UWPlayerStore.CurrentFileUw2 != null
+			? UWPlayerRecordUw2.Level(UWPlayerStore.CurrentFileUw2) : 1;
 
 		/// <summary>The world of the Scintillus Academy (levels 41 to 48).</summary>
 		public const int AcademyWorld = 5;

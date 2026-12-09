@@ -288,7 +288,9 @@ namespace UWDataImport.UWData
 	/// THE DOOR CLOCK (W9b, decision D6): the original steps every moving door at once, on one grid of GAME_TIME, once per
 	/// 0x40 units (check_physics, UnderworldExhumed uw1 motion/PLAYMOVE.C:324-357). The engine passes the world's time
 	/// (Advance; a held clock passes none - a conversation, the options, a prompt, a menu); every 0x40 PIT ticks crossed
-	/// is one step of every moving door, in the build's order, and the pictures glide in between.
+	/// is one step of every moving door, in the build's order, and the pictures glide in between. The time comes in
+	/// fine ticks from the session's clock (UWSessionClock.FrameFineTicks; cleanup plan 2 phase E step E1d, 2026-12-04 -
+	/// the engine's scaled seconds until then), so the glide is even at any frame rate.
 	/// </summary>
 	public sealed class UWDoorActors : IUWDoors
 	{
@@ -306,6 +308,9 @@ namespace UWDataImport.UWData
 		/// <summary>The PIT ticks since the last step (for the checks).</summary>
 		public double Phase => mdPhase;
 
+		/// <summary>Every fine tick handed in so far (Advance) - for a check against the clock.</summary>
+		public long Fed { get; private set; }
+
 		public void Add(UWDoorActor pODoor)
 		{
 			if (pODoor == null)
@@ -316,14 +321,16 @@ namespace UWDataImport.UWData
 			pODoor.Registry = this;
 		}
 
-		/// <summary>The world's time passes by pfSeconds: a step of every moving door at every 0x40 PIT ticks crossed, the
-		/// pictures gliding up to each.</summary>
-		public void Advance(float pfSeconds)
+		/// <summary>The world's time passes by piFineTicks (256 to a PIT tick): a step of every moving door at every 0x40
+		/// PIT ticks crossed, the pictures gliding up to each.</summary>
+		public void Advance(int piFineTicks)
 		{
-			if (pfSeconds <= 0f)
+			if (piFineTicks <= 0)
 				return;
 
-			double ldLeft = pfSeconds * (double)UWPlayerTick.PitTicksPerSecond;
+			Fed += piFineTicks;
+
+			double ldLeft = piFineTicks / (double)UWMotionParams.FineTicksPerTick;
 
 			while (ldLeft > 0d)
 			{

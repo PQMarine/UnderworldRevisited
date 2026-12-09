@@ -50,9 +50,15 @@ namespace UWDataImport.UWData
 		void TravelTo(int piLevelIndex, int piTileX, int piTileY);
 
 		/// <summary>A teleport trap's move (do_teleport): on the same level the target must have room
-		/// by the first search before anyone moves, else nothing happens; then TravelTo. The trap
-		/// host has always used this one, the spell host TravelTo - kept apart on purpose.</summary>
+		/// by the first search before anyone moves, else nothing happens; then TravelTo, recorded and
+		/// made at the next frame's start (new_player_pos, phase E step E4b-7). The trap host has always
+		/// used this one, the spell host TravelTo - kept apart on purpose.</summary>
 		void TeleportTo(int piLevelIndex, int piTileX, int piTileY);
+
+		/// <summary>The first game's Gate Travel (SPELLS.C: do_teleport with the coordinates 0x3F, which skip the room test,
+		/// and the full refresh): the move recorded and made at the next frame's start, by the same arrival search as
+		/// TravelTo (new_player_pos; cleanup plan 2, after phase E step E4b-7).</summary>
+		void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY);
 
 		/// <summary>The second game's teleport trap for the player (do_teleport and new_player_pos, UWTeleportUw2): the
 		/// walk carries the move out, with its fall, heading and map scrap (G3 part H1, 2026-11-13).</summary>
@@ -331,6 +337,11 @@ namespace UWDataImport.UWData
 		public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
 		{
 			mOInner.TeleportTo(piLevelIndex, piTileX, piTileY);
+		}
+
+		public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
+		{
+			mOInner.TravelAtNextFrame(piLevelIndex, piTileX, piTileY);
 		}
 
 		public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)

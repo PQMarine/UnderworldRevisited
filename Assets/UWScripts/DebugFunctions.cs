@@ -150,18 +150,28 @@ public class DebugFunctions : MonoBehaviour
                 mOLighting.ToggleDebugBrightness();
         }
         else
-        {
-            mbToggle = !mbToggle;
-            mOPlayer.transform.position = mOSpectatorCam.transform.position;
-            //mOPlayer.transform.localRotation = mOSpectatorCam.transform.localRotation;
-            fSetSpectatorView(false);
-            mOPlayer.SetActive(true);
+            LeaveSpectator();
+    }
 
-            // Back to the normal light with the end of noclip (per user, 2026-10-12);
-            // until then the debug brightness stayed on after leaving.
-            if (mOLighting != null && mOLighting.IsBright)
-                mOLighting.ToggleDebugBrightness();
-        }
+    /// <summary>Whether noclip runs.</summary>
+    public bool IsSpectating => mbToggle;
+
+    /// <summary>Out of noclip: the body is put at the camera's place (UWPlayerMovement.OnEnable takes it). Nothing when
+    /// noclip does not run. N, and the smoke run's step 'noclip'.</summary>
+    public void LeaveSpectator()
+    {
+        if (!mbToggle || mOPlayer == null || mOSpectatorCam == null)
+            return;
+
+        mbToggle = false;
+        mOPlayer.transform.position = mOSpectatorCam.transform.position;
+        fSetSpectatorView(false);
+        mOPlayer.SetActive(true);
+
+        // Back to the normal light with the end of noclip (per user, 2026-10-12);
+        // until then the debug brightness stayed on after leaving.
+        if (mOLighting != null && mOLighting.IsBright)
+            mOLighting.ToggleDebugBrightness();
     }
 
     private void fForceNearestCast()

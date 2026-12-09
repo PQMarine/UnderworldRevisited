@@ -33,6 +33,11 @@ namespace UWDataImport.UWData
 	/// Until then neither: the Time.time it replaced had run through both, and the one wait that
 	/// needed the steps carried them beside the clock (UWThingSpellWait).
 	///
+	/// THE COUNTS ARE THE SESSION CLOCK'S (UWSessionClock, phase E step E1a, the same day): the
+	/// session's scheduler reads the session's clock, which the frame's start has moved on before
+	/// any rule runs; the driver then only RUNS what is due (Run). A scheduler made on its own - a
+	/// check's - has a clock of its own and moves it itself (Advance).
+	///
 	/// RUNTICKS IS THE FRAMES' TIME ALONE, without the easy steps: for the rules the original runs
 	/// once a pass and the port at a fixed rate instead (the noise, the lava, the Void: one call
 	/// per 8 ticks). A step is ONE pass, and the noise has its own call for it - the step's 0x40
@@ -72,6 +77,24 @@ namespace UWDataImport.UWData
 			public Func<bool> Run;
 		}
 
+		private readonly UWSessionClock mOClock;
+
+		/// <summary>A scheduler with a clock of its own, moved by Advance - a check's.</summary>
+		public UWWorldScheduler()
+			: this(null)
+		{
+		}
+
+		/// <summary>A scheduler on pOClock, the session's: whoever begins the frames moves it, the scheduler runs what is
+		/// due (Run).</summary>
+		public UWWorldScheduler(UWSessionClock pOClock)
+		{
+			mOClock = pOClock ?? new UWSessionClock();
+		}
+
+		/// <summary>The clock the counts are read from.</summary>
+		public UWSessionClock Clock => mOClock;
+
 		private readonly List<Timed> mOTimed = new List<Timed>();
 
 		private readonly List<Waiting> mOAfterConversation = new List<Waiting>();
@@ -87,22 +110,22 @@ namespace UWDataImport.UWData
 
 		/// <summary>The most one frame gives the clock: 0x40 PIT ticks (check_physics caps its delta there; the creatures'
 		/// clock has the same cap, UWCritterClock.Advance).</summary>
-		public const int MaxTicksPerAdvance = UWCritterRules.SlotPitTicks * UWCritterRules.MaxSlotsPerFrame;
+		public const int MaxTicksPerAdvance = UWSessionClock.MaxFrameTicks;
 
 		/// <summary>What an easy step or turn adds to the game clock: 0x40 (player_simple_move: game_clock += 0x40).</summary>
-		public const int EasyStepTicks = 0x40;
+		public const int EasyStepTicks = UWSessionClock.EasyStepTicks;
 
-		/// <summary>The game clock, in PIT ticks: the running frames, each capped, and the easy steps.</summary>
-		public long Now { get; private set; }
+		/// <summary>The game clock, in PIT ticks: the running frames, each capped, and the easy steps (UWSessionClock.Now).</summary>
+		public long Now => mOClock.Now;
 
 		/// <summary>The running frames' ticks alone, each capped - Now without the easy steps (see the class's text).</summary>
-		public long RunTicks { get; private set; }
+		public long RunTicks => mOClock.RunTicks;
 
 		/// <summary>An easy step or turn was made: the game clock goes on by 0x40. What falls due by it runs on the next
 		/// advance.</summary>
 		public void AddEasyStep()
 		{
-			Now += EasyStepTicks;
+			mOClock.AddEasyStep();
 		}
 
 		/// <summary>The game time in whole units (Now / TicksPerUnit).</summary>
@@ -157,12 +180,25 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// One frame of the world: piPitTicks of game time passed, of which at most MaxTicksPerAdvance
-		/// count. pbWorldRuns is false while the game clock holds or a conversation is open - then
-		/// nothing runs and no time passes; only the conversation waits count the frame
-		/// (AfterConversation).
+		/// One frame of a scheduler with a clock of its own: piPitTicks of game time passed, of which
+		/// at most MaxTicksPerAdvance count, then what is due runs (Run). pbWorldRuns is false while the
+		/// game clock holds or a conversation is open - then nothing runs and no time passes; only the
+		/// conversation waits count the frame (AfterConversation). The session's scheduler is not
+		/// moved this way: its clock is moved as the frame begins, and the driver calls Run.
 		/// </summary>
 		public void Advance(int piPitTicks, bool pbWorldRuns)
+		{
+			mOClock.BeginFrameTicks(piPitTicks, pbWorldRuns);
+			Run(pbWorldRuns);
+		}
+
+		/// <summary>
+		/// What is due at the clock's time runs: the timed actions, the conversation waits, the per-frame
+		/// steps. pbWorldRuns is false while the game clock holds or a conversation is open NOW - then
+		/// nothing runs, whatever time the frame was given when it began; only the conversation waits
+		/// count the frame.
+		/// </summary>
+		public void Run(bool pbWorldRuns)
 		{
 			mlAdvanceStamp = mlNextOrder;
 
@@ -176,11 +212,6 @@ namespace UWDataImport.UWData
 
 				return;
 			}
-
-			int liTicks = Math.Clamp(piPitTicks, 0, MaxTicksPerAdvance);
-
-			Now += liTicks;
-			RunTicks += liTicks;
 
 			fRunTimed();
 			fRunAfterConversation();

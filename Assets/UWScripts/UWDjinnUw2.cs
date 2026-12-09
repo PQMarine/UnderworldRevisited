@@ -12,7 +12,7 @@ public static class UWDjinnUw2
     public static void OilInWater(UWLevelLoader pOLoader, UWObject pOObject, int piTileX, int piTileY)
     {
         DataImport lOData = pOLoader != null ? pOLoader.UWDataImporter : null;
-        UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerState.Record.FileUw2 : null;
         UWLevel lOLevel = lOFile != null ? pOLoader.WorldEdit.Level : null;
         UWTile lOTile = lOLevel != null ? lOLevel.GetTile(piTileX, piTileY) : null;
 
@@ -43,7 +43,7 @@ public static class UWDjinnUw2
             return UWDjinnRulesUw2.BottleOutcome.NotTheBottle;
 
         DataImport lOData = pOLoader.UWDataImporter;
-        UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerState.Record.FileUw2 : null;
         UWDjinnRulesUw2.BottleOutcome leOutcome = UWDjinnRulesUw2.BottleBroken(piItemId, lOFile, pOLoader.CurrentLevelIndex + 1, piTileX, piTileY);
 
         if (leOutcome == UWDjinnRulesUw2.BottleOutcome.NotTheBottle)

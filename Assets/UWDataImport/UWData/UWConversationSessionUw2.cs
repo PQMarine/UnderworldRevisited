@@ -58,7 +58,7 @@ namespace UWDataImport.UWData
 				UWWorldObjects.Redraw(mIHost.World, mONpc);
 		}
 
-		private UWPlayerFile fFileUw2 => mOGame != null ? mOGame.PlayerFileUw2 : null;
+		private UWPlayerFile fFileUw2 => mOGame != null ? mOGame.PlayerState.Record.FileUw2 : null;
 
 		/// <summary>x_clock reads above this.</summary>
 		private const int ClockReadAbove = 0x100;
@@ -163,6 +163,13 @@ namespace UWDataImport.UWData
 				return UWPlayerRecordUw2.XClock(fFileUw2, piClock);
 
 			UWPlayerRecordUw2.SetXClock(fFileUw2, piClock, piValue);
+
+			// X CLOCK 0 MOVES THE GAME CLOCK (UWPlayerRecordUw2.SetXClock). The player's vitals keep the clock and write it
+			// into the record with every frame's time, so they take the record's at once - a named moment of the record
+			// (cleanup plan 2, phase E step E3d, 2026-12-04; until then the second game's host took it back in its next
+			// frame, and lost it when the same frame's end of the conversation handed back changed vitals first).
+			if (piClock == 0 && mOGame.PlayerState.Vitals != null)
+				mOGame.PlayerState.Vitals.TakeClock(UWPlayerRecordUw2.GameClock(fFileUw2));
 
 			return 0;
 		}

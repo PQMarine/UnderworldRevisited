@@ -37,6 +37,8 @@ setting.IceGrip.hint	In Ultima Underworld II rutscht man auf Eis und kann bei Te
 setting.PassPeaceful	Durch friedliche Leute gehen in Ultima Underworld II
 setting.PassPeaceful.hint	Du gehst auf allen Ebenen durch Leute, die nicht feindlich sind, statt zu warten, bis sie Platz machen. Wer feindlich wird, versperrt dir wieder den Weg, und schlagen kannst du weiterhin jeden. Aus: wie im Original.
 setting.PassPeacefulUw1	Durch friedliche Leute gehen in Ultima Underworld
+setting.CombatLog	Kampfprotokoll
+setting.CombatLog.hint	Zeichnet jeden Angriff, jeden Treffer und jedes Verfehlen mit Schaden und Zahlen auf. Die moderne Steuerung zeigt es in einem eigenen Fenster (aus dem Spielmenü), der Reiter Kampf der Hilfe zeigt es in beiden Steuerungen. Spielstände behalten ihr Protokoll. Aus: nichts wird aufgezeichnet.
 setting.IceGrip.choice.off	Aus
 setting.IceGrip.choice.half	Halb
 setting.IceGrip.choice.full	Voll
@@ -302,6 +304,12 @@ setup.gameplay.aids	Hilfen
 setup.game.installation	Installation
 setup.game.other_folder	Anderer Ordner...
 setup.game.search_installations	Andere Installationen suchen
+setup.game.searching	Suche...
+menu.busy.loading	Lädt
+menu.busy.searching_game	Suche das Spiel in den üblichen Ordnern
+menu.busy.extracting	Packe die Spieldateien aus game.gog aus (nur nach einer Installation oder einem Update)
+menu.busy.mods	Wende die Mods auf die Spieldateien an
+menu.busy.searching_saves	Suche Spielstände in den üblichen Ordnern
 setup.game.store.gog	GOG
 setup.game.store.steam	Steam
 setup.game.store.ea	EA-App
@@ -522,6 +530,7 @@ help.tab.spells	Zauber
 help.tab.mantras	Mantras
 help.tab.manual	Handbuch
 help.tab.controls	Steuerung
+help.tab.combat	Kampf
 help.stats.title	Werte
 help.stats.no_character	Kein Charakter geladen.
 help.stats.attributes	Attribute
@@ -775,6 +784,7 @@ help.controls.modern.combat.strike	Der Schlag
 help.controls.modern.combat.strike_text	Zeiger gesperrt: nach oben sehen für einen Hieb von oben, nach unten für einen Stoß, geradeaus für einen Schnitt. Zeiger frei: das obere Drittel des Bildschirms haut, das untere stößt, die Mitte schneidet.
 help.controls.modern.combat.bow	Bogen, Schleuder
 help.controls.modern.combat.bow_text	Aufladen wie oben; der rote Zielkreis zeigt, wann die Ladung reicht. Der Schuss fliegt zum freien Zeiger, sonst zum Fadenkreuz.
+help.controls.modern.combat.log	Der Eintrag Kampfprotokoll im Spielmenü öffnet das Kampfprotokoll, wenn es in den Einstellungen unter Oberfläche eingeschaltet ist. Sein X schließt es.
 help.controls.modern.magic.title	Magie
 help.controls.modern.magic.runes	Die Runenleiste. Ihr Griff am linken Rand öffnet sie auch, und ihre Nadel hält sie draußen.
 help.controls.modern.magic.cast	Die Runen in der Mulde wirken, bei offener oder geschlossener Runenleiste - wie ein Klick auf die Mulde. Jeder Druck wirkt einmal.
@@ -886,6 +896,7 @@ menu.uw2_alpha_info	Beta\n- Klassische Oberfläche: geprüft\n- Regeln mit dem O
 menu.update_available	Neu: {0}
 menu.resume	Weiterspielen
 menu.save_game	Spiel speichern
+menu.combat_log	Kampfprotokoll
 menu.restore_game	Spiel laden
 menu.edit_layout	Layout bearbeiten
 menu.preset.classic	Klassisch
@@ -1202,6 +1213,78 @@ lizard.ossli	genug
 lizard.eppa	besuchen
 lizard.sel_a	geben
 lizard.kri_kla	Lauerer
+combat.kind	{0}
+combat.you.hit	Du triffst {0}
+combat.you.hit_part	Du triffst {0} {1}
+combat.you.miss	Du verfehlst {0}
+combat.it.hits_you	{0} trifft dich
+combat.it.hits_you_part	{0} trifft dich {1}
+combat.it.misses_you	{0} verfehlt dich
+combat.it.hits	{0} trifft {1}
+combat.it.hits_part	{0} trifft {1} {2}
+combat.it.misses	{0} verfehlt {1}
+combat.source.hurts_you	{0} verletzt dich
+combat.source.hurts	{0} verletzt {1}
+combat.part.body	am Körper
+combat.part.hands	an den Händen
+combat.part.legs	an den Beinen
+combat.part.head	am Kopf
+combat.critical	, kritisch
+combat.fumble	, ein Patzer
+combat.damage	: {0} Schaden
+combat.times	 ({0}-mal)
+combat.time.days	{0}T {1}
+combat.end	.
+combat.dies	 Tödlich.
+combat.you_die	 Du stirbst.
+combat.experience	 +{0} Erfahrung.
+combat.power.heal	Deine Waffe heilt dich um {0}
+combat.power.ward_undead	Deine Waffe wirkt Untote vernichten auf {0}
+combat.power.fireball	Deine Waffe schleudert einen Feuerball auf {0}
+combat.power.hold	Deine Waffe wirkt Lähmung auf {0}
+combat.power.open	Deine Waffe öffnet {0}
+combat.source.unknown	Etwas
+combat.source.player_blow	Dein Schlag
+combat.source.creature_blow	Ein Schlag
+combat.source.missile	Ein Geschoss
+combat.source.blast	Eine Explosion
+combat.source.target_spell	Ein Zauber
+combat.source.trap	Eine Falle
+combat.source.ward	Eine Schutzrune
+combat.source.lava	Lava
+combat.source.drowning	Ertrinken
+combat.source.fall	Der Sturz
+combat.source.sleep_surface	Schlaf in Wasser oder Lava
+combat.source.potion_trap	Ein vergifteter Trank
+combat.source.leeches	Die Blutegel
+combat.source.sleep_poison	Gift im Schlaf
+combat.source.starvation	Hunger
+combat.source.poison_tick	Gift
+combat.source.curse	Ein Fluch
+combat.source.backfire	Ein fehlgeschlagener Zauber
+combat.source.void_drain	Die Leere
+combat.source.arrival_nowhere	Ankunft im Nirgendwo
+combat.marker.new_game	Ein neues Spiel beginnt.
+combat.marker.loaded	Spielstand geladen: {0}
+combat.marker.switched	Gewechselt zu {0}
+combat.marker.left_out	Das frühere Protokoll dieses Spielstands fehlt: {0}
+combat.left_out.unreadable	seine Datei war nicht lesbar
+combat.left_out.saved_over	der Spielstand wurde ohne es gespeichert
+combat.detail.roll	Wurf {0}
+combat.detail.attack	Angriff {0}
+combat.detail.defence	Verteidigung {0}
+combat.detail.protection	Schutz {0}
+combat.detail.rolled	gewürfelt {0}
+combat.detail.armour	Rüstung {0}
+combat.detail.halving	vor Halbierung oder Resistenz {0}
+combat.detail.hp	noch {0} Lebenspunkte
+combat.window.title	Kampfprotokoll
+combat.filter.player	Deine Angriffe
+combat.filter.creatures	Angriffe auf dich
+combat.filter.other	Anderer Schaden
+combat.filter.details	Details
+combat.window.empty	Noch keine Kämpfe.
+combat.window.background	Hintergrund
 # obsolete: setup.game.mods	Mods: {0} geladen
 # obsolete: setup.game.mods_none	Mods: keine im Ordner
 # obsolete: setup.game.mods_refused	({0} nicht geladen, siehe Log)

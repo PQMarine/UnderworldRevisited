@@ -102,16 +102,6 @@ public static class UWTriggerSystem
         return UWTrapRules.TryFireMoveTrigger(pOTrigger, new UWTrapHost(pOLevelLoader, pOInteraction));
     }
 
-    /// <summary>A move trigger set off by a creature (pOCritter) or a thing in flight (piThingIndex,
-    /// 0 for none) - the original's Trigger with that mover as the one that set it off (see
-    /// UWMotionHost.TriggerMove). Damage and teleport go to the creature; a damage trap
-    /// destroys a worn-out thing (UWTrapRules).</summary>
-    public static bool TryFireMoveTriggerBy(UWObject pOTrigger, UWLevelLoader pOLevelLoader, Interaction pOInteraction,
-        UWCritter pOCritter, int piThingIndex)
-    {
-        return UWTrapRules.TryFireMoveTrigger(pOTrigger, new UWTrapHost(pOLevelLoader, pOInteraction, pOCritter, piThingIndex));
-    }
-
     /// <summary>
     /// THE SECOND GAME'S MOVE TRIGGER (G3 part H1, 2026-11-13): UseTrigger with mode 0 on its own rules
     /// (UWTrapRulesUw2), the player as the setter unless a creature (pOCritter) or a thing in flight (piThingIndex) moved
@@ -168,47 +158,6 @@ public static class UWTriggerSystem
 
         return lOWorld != null && lOTile != null
             && UWTrapRulesUw2.CheckPlates(lOTile, piZ, piMode, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter));
-    }
-
-    /// <summary>A mover of the second game changed square or height (UWTrapRulesUw2.MoverMoved): the player (pOCritter
-    /// null) or a creature.</summary>
-    public static void MoverMovedUw2(UWTilePos pOFrom, int piFromZ, UWTilePos pOTo, int piToZ, UWLevelLoader pOLevelLoader, UWCritter pOCritter)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-        UWLevel lOLevel = pOLevelLoader != null ? pOLevelLoader.CurrentLevel : null;
-
-        if (lOWorld == null || lOLevel == null)
-            return;
-
-        UWTile lOFrom = lOLevel.GetTile(pOFrom.X, pOFrom.Y);
-        UWTile lOTo = lOLevel.GetTile(pOTo.X, pOTo.Y);
-
-        if (lOFrom == null || lOTo == null)
-            return;
-
-        UWTrapRulesUw2.MoverMoved(lOFrom, piFromZ, lOTo, piToZ, pOCritter != null
-            ? new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), pOCritter, 0)
-            : new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
-    }
-
-    /// <summary>The second game's player put onto a square (UWTrapRulesUw2.PlayerSetUp): the exit plates of the square he
-    /// left, none of the one he arrives on.</summary>
-    public static void PlayerSetUpUw2(UWTilePos pOFrom, int piFromZ, UWLevelLoader pOLevelLoader)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-        UWTile lOFrom = pOLevelLoader != null && pOLevelLoader.CurrentLevel != null ? pOLevelLoader.CurrentLevel.GetTile(pOFrom.X, pOFrom.Y) : null;
-
-        if (lOWorld != null && lOFrom != null)
-            UWTrapRulesUw2.PlayerSetUp(lOFrom, piFromZ, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
-    }
-
-    /// <summary>The second game's timer triggers for piFrames animation steps (UWTrapRulesUw2.TickTimers); the counter after.</summary>
-    public static int TickTimersUw2(int piTick, int piFrames, UWTilePos pOPlayer, UWTilePos pOEye, UWLevelLoader pOLevelLoader)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-
-        return lOWorld == null ? piTick
-            : UWTrapRulesUw2.TickTimers(piTick, piFrames, pOPlayer, pOEye, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player));
     }
 
     /// <summary>The second game's UseTrigger for one trigger, as by the player (Reveal's look trigger, a destroyed thing's
@@ -287,20 +236,11 @@ public static class UWTriggerSystem
         if (pOLevelLoader == null || pOLevelLoader.CurrentLevel == null || pOLevelLoader.CurrentLevel.TileData == null)
             return 0;
 
-        UWCharacter lOCharacter = UWScene.Character;
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
-        // The second game's player is the session's: his tile from the world (UWCharacter stands idle there).
-        if (UWGameRun.IsSecondGame)
-            return lOWorld == null ? 0 : UWRespawnRules.Run(pOLevelLoader.CurrentLevel, lOWorld.Player.FloorSpot.Tile, pbAnyDistance,
-                (pOTrap, piTileX, piTileY) => FireTrapInTile(pOTrap, piTileX, piTileY, pOLevelLoader));
-
-        if (lOCharacter == null)
-            return 0;
-
-        UWTilePos lOPlayerTile = pOLevelLoader.WorldPositionToTile(lOCharacter.transform.position);
-
-        return UWRespawnRules.Run(pOLevelLoader.CurrentLevel, lOPlayerTile, pbAnyDistance,
+        // The player's tile from the world's player, the motion core's place, in both games (phase E step E3f; the first
+        // game took the tile under its character's eye until then, 8 fine units beside the core - the D21 measure).
+        return lOWorld == null ? 0 : UWRespawnRules.Run(pOLevelLoader.CurrentLevel, lOWorld.Player.FloorSpot.Tile, pbAnyDistance,
             (pOTrap, piTileX, piTileY) => FireTrapInTile(pOTrap, piTileX, piTileY, pOLevelLoader));
     }
 
@@ -496,6 +436,93 @@ public static class UWTriggerSystem
         return pOLevelLoader.UWDataImporter.ObjectClassProperties.TryGetCritter(piObjectId, out lOCritter)
             ? lOCritter.GenericNameIndex
             : -1;
+    }
+
+    // ------------------------------------------------- The late triggers' hosts (phase E step E4-8)
+
+    /// <summary>The late triggers' hosts on this loader (IUWLateTriggerHost, phase E step E4-8): what UWMotionHost's
+    /// LateUpdate built for the runes, the second game's plates and timers and the move triggers; null without a loader.</summary>
+    public static IUWLateTriggerHost LateTriggersOf(UWLevelLoader pOLoader)
+    {
+        return pOLoader != null ? new LateTriggerHost(pOLoader) : null;
+    }
+
+    private sealed class LateTriggerHost : IUWLateTriggerHost
+    {
+        private readonly UWLevelLoader mOLoader;
+
+        public LateTriggerHost(UWLevelLoader pOLoader)
+        {
+            mOLoader = pOLoader;
+        }
+
+        public IUWSpellHost RuneSpells
+        {
+            get
+            {
+                UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+                return lOWorld != null && UWVitalsUw2.Current != null
+                    ? new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader, UWSleepUw2.ScrollOf(lOWorld)) : null;
+            }
+        }
+
+        public UWObject CreatureOf(UWCreatureActor pOActor)
+        {
+            UWCritter lOCritter = pOActor != null ? pOActor.View as UWCritter : null;
+            UWEntityInfo lOEntity = lOCritter != null ? lOCritter.GetComponentInParent<UWEntityInfo>() : null;
+
+            return lOEntity != null ? lOEntity.ObjectData : null;
+        }
+
+        /// <summary>The player's own move triggers, as UWMotionHost fired them until E4-10: the first game's lines to the
+        /// interaction's scroll, the second game's to its scroll, no creature and no thing as the setter.</summary>
+        public IUWTrapHost PlayerMoves()
+        {
+            if (!UWGameRun.IsSecondGameWorld)
+                return new UWTrapHost(mOLoader, UWScene.Interaction);
+
+            UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+            return lOWorld != null ? new UWTrapHost(mOLoader, UWSleepUw2.ScrollOf(lOWorld), null, 0) : null;
+        }
+
+        public IUWTrapHost ByPlayer()
+        {
+            UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+            return lOWorld != null ? new UWTrapHost(mOLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player) : null;
+        }
+
+        public IUWTrapHost ByCreature(UWCreatureActor pOActor)
+        {
+            UWCritter lOCritter = pOActor != null ? pOActor.View as UWCritter : null;
+            UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+            return lOCritter != null && lOWorld != null ? new UWTrapHost(mOLoader, UWSleepUw2.ScrollOf(lOWorld), lOCritter, 0) : null;
+        }
+
+        public IUWTrapHost ByMover(UWCreatureActor pOActor, int piThing)
+        {
+            UWCritter lOCritter = pOActor != null ? pOActor.View as UWCritter : null;
+
+            if (!UWGameRun.IsSecondGameWorld)
+                return new UWTrapHost(mOLoader, UWScene.Interaction, lOCritter, piThing);
+
+            UWWorld lOWorld = UWWorld.Of(mOLoader);
+
+            return lOWorld != null ? new UWTrapHost(mOLoader, UWSleepUw2.ScrollOf(lOWorld), lOCritter, piThing) : null;
+        }
+
+        public UWTilePos RoamingEyeTile
+        {
+            get
+            {
+                Camera lOEye = UWRoamingSight.IsAnyRunning ? UWViewpoint.Current : null;
+
+                return lOEye != null ? UWTileQueries.WorldToTile(lOEye.transform.position.x, lOEye.transform.position.z) : UWSpot.Nowhere.Tile;
+            }
+        }
     }
 
     // ------------------------------------------------- The host of one firing
@@ -715,15 +742,19 @@ public static class UWTriggerSystem
             // not learn who laid the rune (UWBlow.Ward).
             fDamage(UWWorld.TargetOf(mOTriggeringCritter, mOTriggeringCritter.Damageable), UWBlow.Ward(piDamage));
 
-            UWCharacter lOPlayer = UWScene.Character;
+            // FROM WHERE THE PLAYER STANDS, the motion core's place (the world's player; decision D21 of cleanup plan 2, a
+            // candidate of phase E step E2d, 2026-12-04) - from the eye's object until then, up to 8 fine units beside it.
+            // Without a body there is no direction to name.
+            IUWPlayerAvatar lIPlayer = mOWorld != null ? mOWorld.Player : null;
             IUWPresentation lOShown = mOWorld != null ? mOWorld.Presentation : null;
 
-            if (lOShown == null || !lOShown.ShowsMessages || lOPlayer == null)
+            if (lOShown == null || !lOShown.ShowsMessages || lIPlayer == null || !lIPlayer.HasBody)
                 return;
 
-            Vector3 lOAway = mOTriggeringCritter.transform.position - lOPlayer.transform.position;
+            lIPlayer.GetEyePosition(out float lfPlayerX, out float lfPlayerZ);
 
-            lOAway.y = 0f;
+            Vector3 lOCreature = mOTriggeringCritter.transform.position;
+            Vector3 lOAway = new Vector3(lOCreature.x - lfPlayerX, 0f, lOCreature.z - lfPlayerZ);
 
             lOShown.AddMessage(lOShown.GetGeneralMessage(piWardMessage)
                 + lOShown.GetGeneralMessage(piFirstDirectionMessage + UWLevelLoader.HeadingFromDirection(lOAway)));
@@ -890,7 +921,10 @@ public static class UWTriggerSystem
                     if (lOLighting != null)
                         lOLighting.EndCrystalBallLight();
 
-                    UWScene.Character?.OnStatusPassDue();
+                    // The first game's pass alone, as until phase E step E3f (the second game's vision ends
+                    // without one here; whether its original passes after the fade is not read).
+                    if (!UWGameRun.IsSecondGameWorld)
+                        UWSessionPlayer.Current?.Host?.RequestStatusPass();
                 }) > 0;
         }
 
@@ -961,9 +995,9 @@ public static class UWTriggerSystem
             return mOInteraction != null && mOInteraction.TryTalkToNpcData(pONpcData);
         }
 
-        public bool PlayVictory()
+        public void FlagEndGame(int piMode)
         {
-            return UWEndgame.PlayVictory();
+            UWGameSession.Current.FlagEndGame(piMode);
         }
     }
 

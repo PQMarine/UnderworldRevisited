@@ -1,0 +1,15 @@
+00 = 256	player-blow	127	1	player	player	77	201	goblin	goblin	body	hit	2	PlayerBlow			7	20	8	3			5	10		
+01 = 512	player-blow	127	1	player	player	77	201	goblin	goblin	hands	miss		PlayerBlow			1	20	8					10		
+02 = 768	player-blow	127	1	player	player	77	201	goblin	goblin	legs	miss		PlayerBlow			0	20	8					10		
+03 = 1024	player-blow	127	1	player	player	77	201	goblin	goblin	head	miss		PlayerBlow			2	20	8					10		
+04 = 1280	player-blow	127	1	player	player	77	201	goblin	goblin	body	miss		PlayerBlow			3	20	8					10		
+05 = 1536	player-blow	127	1	player	player	77	201	goblin	goblin	hands	miss		PlayerBlow			0	20	8					10		
+06 = 1792	player-blow	127	1	player	player	77	201	goblin	goblin	legs	critical	3	PlayerBlow			19	20	8	2			5	7		
+07 = 2048	player-blow	127	1	player	player	77	201	goblin	goblin	head	miss		PlayerBlow			2	20	8					7		
+08 = 2304	player-blow	127	1	player	player	77	201	goblin	goblin	body	critical	6	PlayerBlow			25	20	8	3			9	1		
+09 = 2560	player-blow	127	1	player	player	77	201	goblin	goblin	hands	hit	4	PlayerBlow	1	136	16	20	8	2			6	0		
+10 = 2816	creature-blow		5			127	1	player	player	head	critical	5	CreatureBlow			23	60	5		1		5	25		
+11 = 3072	creature-blow		5			127	1	player	player	head	fumble		CreatureBlow			3	-60	5		1			25		
+12 = 3328	creature-blow		5			127	1	player	player	body	hit	4	Missile									4	21		
+13 = 3584	other					127	1	player	player	legs	hit	2	Missile									2	19		
+14 = 3840	other					127	1	player	player		hit	2	Lava									2	17		

@@ -22,7 +22,7 @@ namespace UWDataImport.UWData
 	/// Current, so their callers keep working while the rules move to taking the session as a
 	/// parameter, domain by domain (plan section 7.1). Current goes last.
 	/// </summary>
-	public sealed class UWGameSession : ICritterServices
+	public sealed partial class UWGameSession : ICritterServices
 	{
 		private static UWGameSession msCurrent;
 
@@ -87,6 +87,12 @@ namespace UWDataImport.UWData
 			Data = pOData;
 			Game = pOGame;
 			Random = new UWSessionRandom(piSeed);
+			Schedule = new UWWorldScheduler(Clock);
+			Quests = new UWSessionNumbers(UWSessionNumbers.NoMask, fFirstGameRecord, UWPlayerRecordUw1.QuestCount,
+				UWPlayerRecordUw1.GetQuest, UWPlayerRecordUw1.SetQuest);
+			Variables = new UWSessionNumbers(UWGameVariables.ValueMask, fFirstGameRecord, UWPlayerRecordUw1.VariableCount,
+				UWPlayerRecordUw1.GetVariable, UWPlayerRecordUw1.SetVariable);
+			Story = new UWStoryFlags(fFirstGameRecord);
 			PresentationRandom = new UWSessionRandom(piSeed ^ PresentationSeedMask);
 
 			// The second game's rule set since phase 2 step 4 (per user, 2026-10-29): the first game's
@@ -120,6 +126,10 @@ namespace UWDataImport.UWData
 		/// unless the host applied a rules.json at the session's start (ApplyRulesFile). UWRules.Current
 		/// forwards here.</summary>
 		public UWRules Rules { get; private set; }
+
+		/// <summary>THE COMBAT LOG of this game (Todo 11.11): empty in a new session, a load puts the save's history in
+		/// (UWCombatLog.ReplaceWith). It records only with the option on (UWCombatLog.Recording).</summary>
+		public UWCombatLog CombatLog { get; } = new UWCombatLog();
 
 		/// <summary>What the last ApplyRulesFile found; null before one (the original's rules).</summary>
 		public UWRulesReport RulesReport { get; private set; }
@@ -155,15 +165,28 @@ namespace UWDataImport.UWData
 		public UWSessionWorld World { get; } = new UWSessionWorld();
 
 		/// <summary>The character as PLAYER.DAT holds it (a loaded save game's, the data folder's
-		/// template, or a newly created one) - the former DataImport.InitialPlayer. Still mutated as
+		/// template, or a newly created one) - the former DataImport.Session.PlayerState.Record.CharacterUw1. Still mutated as
 		/// live state by a few hosts (the rune bag, the incense counter); the player's running
-		/// numbers live on the Unity side until phase 4 moves them here.</summary>
-		public UWPlayerData Player { get; internal set; }
+		/// numbers are PlayerState's. SETTING IT MAKES THE FIRST GAME'S RECORD (PlayerState.Record.TakeFirstGame,
+		/// phase E step E11a-1): the store holds the bytes the character was read from.</summary>
+		public UWPlayerData Player
+		{
+			get => mOPlayer;
+			internal set
+			{
+				mOPlayer = value;
+				PlayerState.Record.TakeFirstGame(value);
+			}
+		}
 
-		/// <summary>The second game's PLAYER.DAT as a loaded save holds it (UW2 plan phase 2 step 6), null
-		/// without one: its record's position is where the session comes back to, and saving writes it back
-		/// with the new one (UWPlayerRecordUw2).</summary>
-		public UWPlayerFile PlayerFileUw2 { get; internal set; }
+		private UWPlayerData mOPlayer;
+
+		/// <summary>The player as the game runs him: the vitals, the inventory, the motion core and the light
+		/// (cleanup plan 2 phase E step E2a).</summary>
+		public UWSessionPlayer PlayerState { get; } = new UWSessionPlayer();
+
+		// The second game's PLAYER.DAT (UW2 plan phase 2 step 6) was this class's PlayerFileUw2 until phase E step E3e of
+		// cleanup plan 2 (2026-12-04): it is the session's player's store now (PlayerState.Record, UWPlayerStore).
 
 		/// <summary>The memory of the conversations (BGLOBALS.DAT) - the former
 		/// DataImport.ConversationGlobals.</summary>
@@ -182,14 +205,27 @@ namespace UWDataImport.UWData
 				Player.AssignTextures(Data.Textures);
 		}
 
-		/// <summary>The quest flags (UWQuestFlags forwards here).</summary>
-		public UWSessionNumbers Quests { get; } = new UWSessionNumbers(UWSessionNumbers.NoMask);
+		/// <summary>The quest flags (UWQuestFlags forwards here) - the first game's in its record (FirstGameRecord).</summary>
+		public UWSessionNumbers Quests { get; }
 
-		/// <summary>The game variables, six bits each (UWGameVariables forwards here).</summary>
-		public UWSessionNumbers Variables { get; } = new UWSessionNumbers(UWGameVariables.ValueMask);
+		/// <summary>The game variables, six bits each (UWGameVariables forwards here) - the first game's in its record.</summary>
+		public UWSessionNumbers Variables { get; }
 
-		/// <summary>The story flags of PLAYER.DAT's flag bytes (UWGameFlags forwards here).</summary>
-		public UWStoryFlags Story { get; } = new UWStoryFlags();
+		/// <summary>The story flags of PLAYER.DAT's flag bytes (UWGameFlags forwards here) - the first game's in its record.</summary>
+		public UWStoryFlags Story { get; }
+
+		/// <summary>
+		/// THE FIRST GAME'S RECORD (phase E step E11a-3, 2026-12-05, D24 a): the bytes of the session's PLAYER.DAT record while
+		/// it holds the first game's (UWPlayerStore.FileUw1), else null. The quest flags, the variables and the story's flags
+		/// read and write it (UWPlayerRecordUw1), as the second game's rules read and write its record; before a player and
+		/// for the second game they keep their numbers themselves.
+		/// </summary>
+		private byte[] fFirstGameRecord()
+		{
+			UWPlayerFile lOFile = PlayerState.Record.FileUw1;
+
+			return lOFile != null ? lOFile.Record : null;
+		}
 
 		/// <summary>The 16-slot clock of the level's creatures - one per level, see
 		/// ResetCritterServices.</summary>
@@ -206,7 +242,32 @@ namespace UWDataImport.UWData
 		/// of a sequence, per player tick (cleanup step 3.4, 2026-10-17). Per session and not per
 		/// level, so a level change does not drop it (the void launch ends with one) and a new game
 		/// does.</summary>
-		public UWWorldScheduler Schedule { get; } = new UWWorldScheduler();
+		public UWWorldScheduler Schedule { get; }
+
+		/// <summary>The session's clock (phase E step E1a, 2026-12-04): the frame's real time enters here once, as the
+		/// frame begins, in whole PIT ticks; the scheduler's counts are its. A new or loaded game starts at 0.</summary>
+		public UWSessionClock Clock { get; } = new UWSessionClock();
+
+		/// <summary>
+		/// THE FRAME BEGINS (phase E step E4-0, 2026-12-06): the frame's input enters the session once, before any rule;
+		/// the clock makes its ticks of the real time and decides the frame's game time from the two gates
+		/// (UWSessionClock.BeginFrame). The first stage of the game tick E4 builds; the engine's feed calls it.
+		/// </summary>
+		public void BeginFrame(UWFrameInput pOInput)
+		{
+			Frame++;
+			Clock.BeginFrame(pOInput.RealSeconds, pOInput.IsHeld, pOInput.IsTalking);
+		}
+
+		/// <summary>The frames begun in this session (BeginFrame): a step that its callers may ask more than once a frame
+		/// runs once in it (E4-7).</summary>
+		public int Frame { get; private set; }
+
+		/// <summary>A stage of the frame names itself (UWProgramRun.StageMarked).</summary>
+		public static void MarkStage(string psStage)
+		{
+			UWProgramRun.Current.StageMarked?.Invoke(psStage);
+		}
 
 		/// <summary>The launch into the void (step 3.4; its running state was the static
 		/// UWEndgame.mbLaunching).</summary>

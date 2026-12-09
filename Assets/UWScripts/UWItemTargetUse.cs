@@ -74,7 +74,7 @@ public static class UWItemTargetUse
         // THE POLE ON ITS TARGET is a second status pass (UsePoleOn, USEITEMS.C: FixPlayerEquips
         // before it looks at the target), switch or not (2026-10-13).
         if (pOItem.ID == UWObjectMechanics.PoleObjectId)
-            UWScene.Character?.OnStatusPassDue();
+            UWSessionPlayer.Current?.Host?.RequestStatusPass();
 
         int liTargetId = pOTarget.ObjectData != null ? pOTarget.ObjectData.ID : -1;
         UWItemTargetRules.Action leAction = UWItemTargetRules.OnTarget(pOItem,
@@ -118,7 +118,7 @@ public static class UWItemTargetUse
             // THE POLE: UsePoleOn makes its status pass (FixPlayerEquips) and refuses anything but
             // a switch; the pole stays on the pointer.
             case UWItemTargetRules.Action.PoleOnCarried:
-                UWScene.Character?.OnStatusPassDue();
+                UWSessionPlayer.Current?.Host?.RequestStatusPass();
                 pOInteraction.AddGeneralMessage(UWItemTargetRules.PoleCannotBeUsedMessage);
                 break;
 
@@ -297,8 +297,8 @@ public static class UWItemTargetUse
         pOLevelLoader.SpawnEffectAt(UWItemApplications.OrbEffectObjectId, lOWhere,
             UWLevelLoader.SplashEffectSeconds);
 
-        if (UWScene.Character != null)
-            UWTybalOrbRules.OnOrbDestroyed(UWScene.Character.Vitals);
+        if (UWSessionPlayer.CurrentVitals != null)
+            UWTybalOrbRules.OnOrbDestroyed(UWSessionPlayer.CurrentVitals);
 
         // And Tybal, wherever he stands on this level, loses half his strength for good. The
         // creatures come from the world's search (cleanup step 3.2, 2026-10-17).

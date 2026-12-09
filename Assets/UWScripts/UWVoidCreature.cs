@@ -33,7 +33,7 @@ public class UWVoidCreature : MonoBehaviour
 
     private void Update()
     {
-        if (UWCharacter.TimeIsFrozen)
+        if (UWSessionPlayer.IsTimeFrozen)
             return;
 
         UWSettings lOSettings = UWSettings.Instance;

@@ -8,57 +8,42 @@ using UWDataImport.UWData;
 /// WHEN THE SECOND GAME'S PLAYER DIES (UW2 plan phase 4; player_is_dead, the decision and the numbers are
 /// UWDeathRulesUw2's). The vitals raise Died as they cross zero, as for UWDeath. Pending from the first game's
 /// list: jail, the Ethereal Void, and the pits' fighters standing down. The death theme 7 (phase 5 part B); the final
-/// death plays cutscene 0x103 in the view's window (phase 5 part D) and leaves for the main menu.
+/// death plays cutscene 0x103 in the view's window (phase 5 part D) and leaves for the main menu. SINCE PHASE E STEP E4-3
+/// (2026-12-06) the detection is the session's (UWGameSession.StepDeathDetection, UWDeathWatch); this loop runs the flow.
 /// </summary>
-public sealed class UWDeathUw2 : MonoBehaviour
+public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop
 {
     /// <summary>In the final death cutscene's stead without a cutscene player, in seconds.</summary>
     private const float FinalPause = 1.5f;
 
     public static bool IsDying { get; private set; }
 
+    /// <summary>The session player's vitals, the ones the session's detection listens to (the flow's).</summary>
     private UWPlayerVitals mOVitals;
-
-    private bool mbPending;
 
     private void OnDestroy()
     {
         IsDying = false;
-
-        if (mOVitals != null)
-            mOVitals.Died -= fOnDied;
     }
 
-    private void fOnDied()
+    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
+    private void Start()
     {
-        mbPending = true;
+        UWTickStages.Join(this, UWTickStage.DeathUw2);
     }
 
-    private void Update()
+    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) - a pending death
+    /// outside a conversation, due if the hit points are still at zero; the flow is this one's.</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
-        UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+        mOVitals = UWSessionPlayer.CurrentVitals;
 
-        if (lOVitals != mOVitals)
-        {
-            if (mOVitals != null)
-                mOVitals.Died -= fOnDied;
+        return true;
+    }
 
-            mOVitals = lOVitals;
-
-            if (mOVitals != null)
-            {
-                mOVitals.Died += fOnDied;
-                mbPending = mOVitals.CurrentHP <= 0;
-            }
-        }
-
-        if (!mbPending || IsDying || mOVitals == null || UWConversationScreenUw2.IsOpen)
-            return;
-
-        mbPending = false;
-
-        // Healed in the meantime.
-        if (mOVitals.CurrentHP <= 0)
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbDue)
+    {
+        if (pbDue)
             fDie();
     }
 
@@ -75,7 +60,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
         Debug.Log("[Session] The player dies on level " + liLevel + ".");
 
         // KILLED BY THE CASTLE'S PEOPLE ON LEVEL 1: jail instead (G6 part 3). The killer is the player object's last_hit.
-        UWPlayerFile lOFile = lOSession.PlayerFileUw2;
+        UWPlayerFile lOFile = lOSession.PlayerState.Record.FileUw2;
         UWLevel lOLevel = lOLoader.CurrentLevel;
         int liKiller = UWDeathRulesUw2.PlayerLastHit(lOFile);
         UWNpc lOKiller = lOLevel != null && liKiller > 0 && liKiller < lOLevel.Masterlist.Count ? lOLevel.Masterlist[liKiller] as UWNpc : null;
@@ -92,7 +77,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
         if (UWPlayerRecordUw2.IsInVoid(lOFile))
         {
             UWSleepUw2.WakeFromVoid();
-            mbPending = mOVitals.CurrentHP <= 0;
+            lOSession.DeathWatch.Rearm();
 
             return;
         }
@@ -151,7 +136,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
             pOLoader.SpawnObjectById(UWDeathRulesUw2.WakingStain, liX, liY, 0, -1, lOAt, UWWorldEdit.Arrival.PutDown);
         }
 
-        UWAutomapStateUw2.TurnOn(pOSession.PlayerFileUw2);
+        UWAutomapStateUw2.TurnOn(pOSession.PlayerState.Record.FileUw2);
 
         // do_gem's set_new_music(10) (SKILLS.C:696), after the level's walking choice.
         UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
@@ -168,7 +153,7 @@ public sealed class UWDeathUw2 : MonoBehaviour
     /// </summary>
     private void fPutInJail(UWLevelLoader pOLoader, UWGameSession pOSession, int piLevel)
     {
-        UWPlayerFile lOFile = pOSession.PlayerFileUw2;
+        UWPlayerFile lOFile = pOSession.PlayerState.Record.FileUw2;
         UWWorld lOWorld = UWWorld.Of(pOLoader);
 
         Debug.Log("[Session] Killed by the castle's people: the player wakes in jail.");

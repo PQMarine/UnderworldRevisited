@@ -43,6 +43,8 @@ namespace UWDataImport.UWData
 			fAdd("setting.PassPeaceful", "Walk through peaceful people in Ultima Underworld II");
 			fAdd("setting.PassPeaceful.hint", "You pass through people who are not hostile, on every level, instead of waiting for them to step aside. Someone who turns hostile blocks your way again, and you can still strike anyone. Off, as in the original.");
 			fAdd("setting.PassPeacefulUw1", "Walk through peaceful people in Ultima Underworld");
+			fAdd("setting.CombatLog", "Combat log");
+			fAdd("setting.CombatLog.hint", "Records every attack, hit and miss with its damage and numbers. The modern scheme shows it in a window of its own (from the game menu); the help's Combat tab shows it in both schemes. Saves keep their log. Off: nothing is recorded.");
 			fAdd("setting.IceGrip.choice.off", "Off");
 			fAdd("setting.IceGrip.choice.half", "Half");
 			fAdd("setting.IceGrip.choice.full", "Full");

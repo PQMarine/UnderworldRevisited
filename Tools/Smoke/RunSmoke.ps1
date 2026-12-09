@@ -4,7 +4,8 @@ The smoke run of both games (UWSmokeRun, cleanup plan 2 phase A): starts the bui
 -smoke, waits for it to quit and prints its report.
 
 .DESCRIPTION
-Each run copies the given save into a scratch folder of the player's cache, so the save slots are never touched,
+The player starts minimized (-Shown keeps it visible; screenshots always show it), so keys and clicks made at the
+computer meanwhile do not reach it. Each run copies the given save into a scratch folder of the player's cache, so the save slots are never touched,
 and the settings are not written while it runs. Without a save the game's FIXED SMOKE SAVE is taken (since
 2026-11-29, so the run does not change with the test slots): D:\Ultima Underworld\SaveArchive\smoke\UW1 and
 D:\Ultima Underworld 2\SaveArchive\smoke\UW2; -Uw1Save none or -Uw2Save none skips a game. Exit code 0 when every
@@ -25,7 +26,8 @@ param(
     [string]$Uw2Save = "",
     [string]$Player = "",
     [string]$Shots = "",
-    [int]$TimeoutSeconds = 300
+    [int]$TimeoutSeconds = 300,
+    [switch]$Shown
 )
 
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -59,7 +61,13 @@ foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save }, @{ Game = "uw2"; Save = $
     Write-Host "$($Run.Game): running..."
     $Arguments = @("-smoke", $Run.Game, "-smoke-save", "`"$($Run.Save)`"", "-smoke-report", "`"$Report`"")
     if ($Shots -ne "") { $Arguments += @("-smoke-shots", "`"$Shots`"") }
-    $Process = Start-Process -FilePath $Player -ArgumentList $Arguments -PassThru
+    # Minimized (2026-12-07): without the focus no key or click of whoever works meanwhile reaches the run (the smoke
+    # keeps running in the background itself). Shown with -Shown, and always for screenshots.
+    if ($Shown -or $Shots -ne "") {
+        $Process = Start-Process -FilePath $Player -ArgumentList $Arguments -PassThru
+    } else {
+        $Process = Start-Process -FilePath $Player -ArgumentList $Arguments -PassThru -WindowStyle Minimized
+    }
 
     if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
         $Process.Kill()

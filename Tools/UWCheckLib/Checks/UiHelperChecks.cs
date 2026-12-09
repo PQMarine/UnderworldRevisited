@@ -106,9 +106,9 @@ namespace UnderworldRevisited.Tools
             // CanCarry computed it: capacity minus load; the circle in whole stones, never below 0.
             // The template PLAYER.DAT carries no capacity, so a copy with 420 tenth-stones (strength
             // 21) stands in, as in fCheckInventoryModel - the loaded data is not touched.
-            if (pOData.InitialPlayer != null)
+            if (pOData.Session.PlayerState.Record.CharacterUw1 != null)
             {
-                byte[] lyPlain = (byte[])pOData.InitialPlayer.PlainBytes.Clone();
+                byte[] lyPlain = (byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone();
 
                 UWBinary.Write16(lyPlain, 0x4C, 420);
 

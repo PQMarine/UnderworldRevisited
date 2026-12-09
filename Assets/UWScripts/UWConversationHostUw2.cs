@@ -8,7 +8,7 @@ using UWDataImport.UWData;
 /// </summary>
 public sealed class UWConversationHostUw2 : IUWConversationHost
 {
-    private static UWPlayerFile fFile => UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+    private static UWPlayerFile fFile => UWPlayerStore.CurrentFileUw2;
 
     public IUWWorld World => UWWorld.Of(UWScene.LevelLoader);
 
@@ -91,17 +91,23 @@ public sealed class UWConversationHostUw2 : IUWConversationHost
         return lbRose;
     }
 
-    private static UWVitalsUw2 fVitals => UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null ? UWVitalsUw2.Current : null;
+    private static UWVitalsUw2 fVitals => UWSessionPlayer.CurrentVitals != null ? UWVitalsUw2.Current : null;
 
+    /// <summary>update_converse_data: the record takes what the conversation hands back, and the vitals take it from the
+    /// record at once - a named moment of the record (cleanup plan 2, phase E step E3d, 2026-12-04; until then the
+    /// second game's host compared the record with its vitals every frame and took it in its next frame).</summary>
     public void ApplyConversationValues(int piHunger, int piHitPoints, int piMana, int piPoison)
     {
         UWPlayerRecordUw2.SetConversationValues(fFile, piHunger, piHitPoints, piMana, piPoison);
+
+        if (UWVitalsUw2.Current != null)
+            UWVitalsUw2.Current.TakeFromRecord();
     }
 
     public void ChangeExperience(int piAmount, int piDungeonLevel)
     {
-        if (UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
-            UWVitalsUw2.Current.Vitals.ChangeExperience(piAmount, piDungeonLevel);
+        if (UWSessionPlayer.CurrentVitals != null)
+            UWSessionPlayer.CurrentVitals.ChangeExperience(piAmount, piDungeonLevel);
     }
 
     /// <summary>The trade slot's look (UWGameScreenUw2.LookInTrade): said straight into the answer scroll, so nothing is

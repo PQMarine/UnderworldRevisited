@@ -16,7 +16,7 @@ using UWDataImport.UWData;
 /// pointer) points at within DoorReach. A locked door stays shut; its triggers and traps are the second game's
 /// rules (G3, built).
 /// </summary>
-public class UWWorldViewUw2 : MonoBehaviour
+public class UWWorldViewUw2 : MonoBehaviour, IUWTickLoop
 {
     private UWDarknessUw2 mODarkness;
 
@@ -90,6 +90,9 @@ public class UWWorldViewUw2 : MonoBehaviour
 
     private void Start()
     {
+        // The game tick runs this loop's stages (phase E step E4-11).
+        UWTickStages.Join(this, UWTickStage.WorldViewUw2, UWTickStage.WorldViewInputUw2);
+
         Current = this;
         gameObject.AddComponent<UWVitalsUw2>();
         gameObject.AddComponent<UWAttackUw2>();
@@ -131,11 +134,26 @@ public class UWWorldViewUw2 : MonoBehaviour
     public const float DoorReach = 128f;
 
 
-    private void Update()
+    /// <summary>The loop's stages of the game tick (phase E step E4-11), all of it the engine's until it moves: the light of the
+    /// player's tile after the movement (WorldViewUw2), the keys and the door's use with the input at the tick's end
+    /// (WorldViewInputUw2, E4b-6).</summary>
+    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
-        fCampByKey();
-        fUseDoor();
-        fFollowLight();
+        if (peStage == UWTickStage.WorldViewInputUw2)
+        {
+            fCampByKey();
+            fUseDoor();
+        }
+        else
+        {
+            fFollowLight();
+        }
+
+        return false;
+    }
+
+    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
+    {
     }
 
     /// <summary>The panels and the prompts that have the input while they are up.</summary>
@@ -192,7 +210,7 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         // The inventory as it is now into the session's PLAYER.DAT (phase 3 step 3 part D).
         UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
-        string lsInventoryError = lOScreen != null ? lOScreen.WriteInventoryInto(lOSession.PlayerFileUw2) : null;
+        string lsInventoryError = lOScreen != null ? lOScreen.WriteInventoryInto(lOSession.PlayerState.Record.FileUw2) : null;
 
         if (lsInventoryError != null)
             return lsInventoryError;
@@ -847,7 +865,7 @@ public class UWWorldViewUw2 : MonoBehaviour
         UWReachMeasure.TargetGrid(lOItem, out int liItemX, out int liItemY, out int liItemZ);
 
         UWReachMeasure.Result leReach = UWReachMeasure.Measure(mOLoader, lOFeet, liItemX, liItemY, liItemZ,
-            UWReachRules.GetPickupDistanceSquared(UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis),
+            UWReachRules.GetPickupDistanceSquared(UWSessionPlayer.CurrentVitals != null && UWSessionPlayer.CurrentVitals.HasTelekinesis),
             false, UWReachMeasure.SwimLoweringUw2());
 
         if (leReach != UWReachMeasure.Result.Reached)
@@ -886,13 +904,13 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         // player_3dget before release_3d (G4 rest part 3, 2026-11-16): the book 0x138 with its door bit sets quest 106 and
         // counts as a bad deed against race 0x1C; then the theft (player_grabbed): owners nearby who see it say so.
-        if (lOItem.ID == GuardedBookId && lOItem.DoorDirection && UWGameSession.Current != null && UWGameSession.Current.PlayerFileUw2 != null)
+        if (lOItem.ID == GuardedBookId && lOItem.DoorDirection && UWPlayerStore.CurrentFileUw2 != null)
         {
-            UWPlayerRecordUw2.SetQuest(UWGameSession.Current.PlayerFileUw2, GuardedBookQuest, 1);
+            UWPlayerRecordUw2.SetQuest(UWPlayerStore.CurrentFileUw2, GuardedBookQuest, 1);
             UWTriggerSystem.PlayerDidBadUw2(GuardedBookOwner, mOLoader, UWGameScreenUw2.Say);
         }
 
-        UWMoonstoneRulesUw2.OnTakenFromWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, lOItem,
+        UWMoonstoneRulesUw2.OnTakenFromWorld(UWPlayerStore.CurrentFileUw2, lOItem,
             mOLoader.CurrentLevelIndex + 1);
         UWTriggerSystem.PlayerGrabbedUw2(lOItem, mOLoader, UWGameScreenUw2.Say);
 
@@ -1010,7 +1028,7 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// place of player->moonstones (UWMoonstoneRules, G4 rest part 3b).</summary>
     private void fNoteMoonstone(UWObject pOItem)
     {
-        UWMoonstoneRulesUw2.OnPutIntoWorld(UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null, pOItem,
+        UWMoonstoneRulesUw2.OnPutIntoWorld(UWPlayerStore.CurrentFileUw2, pOItem,
             mOLoader.CurrentLevelIndex + 1);
     }
 
@@ -1146,7 +1164,7 @@ public class UWWorldViewUw2 : MonoBehaviour
         if (lOData == null || lOCamera == null || mOLoader == null)
             return true;
 
-        bool lbTelekinesis = UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null && UWVitalsUw2.Current.Vitals.HasTelekinesis;
+        bool lbTelekinesis = UWSessionPlayer.CurrentVitals != null && UWSessionPlayer.CurrentVitals.HasTelekinesis;
         int liX, liY, liZ;
 
         if (pOTarget.Door != null)
@@ -1584,8 +1602,8 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// <summary>The player's Search, 0 without vitals.</summary>
     private static int fSearchSkill()
     {
-        return UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null
-            ? UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Search) : 0;
+        return UWSessionPlayer.CurrentVitals != null
+            ? UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search) : 0;
     }
 
     /// <summary>DetectedTrap(thing, Search) &gt; 0: "You found a trap! Do you wish to try to disarm it?", and on yes
@@ -1593,7 +1611,7 @@ public class UWWorldViewUw2 : MonoBehaviour
     /// answers no), after the disarm.</summary>
     private bool fSearchForTrap(UWObject pOThing, System.Action pAfter)
     {
-        UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+        UWPlayerVitals lOVitals = UWSessionPlayer.CurrentVitals;
         UWLevel lOLevel = mOLoader != null ? mOLoader.CurrentLevel : null;
 
         if (lOVitals == null || lOLevel == null || UWGameScreenUw2.IsAskingYesNo)
@@ -1607,8 +1625,8 @@ public class UWWorldViewUw2 : MonoBehaviour
 
         return mOScreen.AskYesNo(UWText.General(mOLoader.UWDataImporter, UWTrapRulesUw2.TrapFoundString), pbYes =>
         {
-            if (pbYes && UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null)
-                UWTriggerSystem.RemoveTrapUw2(pOThing, UWVitalsUw2.Current.Vitals.GetSkill(UWPlayerData.Skill.Traps), mOLoader);
+            if (pbYes && UWSessionPlayer.CurrentVitals != null)
+                UWTriggerSystem.RemoveTrapUw2(pOThing, UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Traps), mOLoader);
 
             pAfter?.Invoke();
         });
@@ -1618,8 +1636,9 @@ public class UWWorldViewUw2 : MonoBehaviour
     private int fViewingDistance()
     {
         DataImport lOData = mOLoader != null ? mOLoader.UWDataImporter : null;
+        UWPlayerLight lOLight = UWGameSession.Current.PlayerState.Light;
 
-        return mOLighting != null && lOData != null && lOData.Shades != null && lOData.Shades.TryGet(mOLighting.GameLightLevel, out UWShades.Entry lOShade)
+        return lOLight != null && lOData != null && lOData.Shades != null && lOData.Shades.TryGet(lOLight.RuleLevel, out UWShades.Entry lOShade)
             ? lOShade.ViewingDistance : UWExplorationRules.RenderBandMaxDepth;
     }
 

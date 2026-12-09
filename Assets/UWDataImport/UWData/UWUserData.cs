@@ -85,6 +85,20 @@ namespace UWDataImport.UWData
 		/// <summary>The same aid for the first game (per user 2026-12-01), on every level. Off by default.</summary>
 		public bool PassPeacefulUw1;
 
+		/// <summary>THE COMBAT LOG (Todo 11.11, step L2): recorded and shown, off by default (off records nothing and shows
+		/// neither the modern window nor the help's Combat tab); the views' filters (UWCombatFilter, all four at first); the
+		/// modern window's place and size ("x y w h" in UWGuiTheme's layout units, empty: its default place); the window's
+		/// ground in percent of the theme's (0 to 100, hand test 353) and whether its settings (filters, ground) are unfolded.</summary>
+		public bool CombatLog;
+
+		public int CombatLogFilter = 15;
+
+		public string CombatLogWindow = "";
+
+		public int CombatLogOpacity = 100;
+
+		public bool CombatLogSettingsOpen;
+
 		/// <summary>The help window as the player left it (per user, 2026-10-01): open or not,
 		/// the tab (UWHelpTabId as a number, 3 = Spells) and how many tiles the map
 		/// tab shows across.</summary>

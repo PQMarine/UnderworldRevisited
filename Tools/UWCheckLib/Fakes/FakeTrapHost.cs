@@ -201,7 +201,9 @@ namespace UnderworldRevisited.Tools
                 return true;
             }
 
-            public bool PlayVictory() => true;
+            public void FlagEndGame(int piMode) => EndGameMode = piMode;
+
+            public int EndGameMode;
         }
     }
 }

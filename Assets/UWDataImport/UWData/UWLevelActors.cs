@@ -10,7 +10,9 @@ namespace UWDataImport.UWData
 	///
 	/// THE ORDER IS TODAY'S (decision D7): an actor joins at the end when its view comes into the world (enabled with its
 	/// actor made), leaves when the view goes (disabled or destroyed), and joins at the end again when it comes back - the
-	/// spawn order, as the scene's list had it; the record's ActiveMobiles order is not used. The index table keeps the
+	/// spawn order, as the scene's list had it. The creatures' tick walks the level's ActiveMobiles order since phase E step
+	/// E4b-2 (D7 decided anew) and this list only for a creature without a place there; other readers still walk this
+	/// order. The index table keeps the
 	/// newest actor of an index: when a slot is taken again while its former creature is still being destroyed, the new one
 	/// answers, and the former's leaving does not take the new one out (UWCritter.AtIndex's rule, cleanup step 4.8).
 	///
@@ -24,6 +26,9 @@ namespace UWDataImport.UWData
 
 		private readonly List<UWCreatureActor> mOActive = new List<UWCreatureActor>();
 
+		/// <summary>The same actors for the walk's question (IsInWorld), without a search of the list.</summary>
+		private readonly HashSet<UWCreatureActor> mOInWorld = new HashSet<UWCreatureActor>();
+
 		private readonly Dictionary<int, UWCreatureActor> mOByIndex = new Dictionary<int, UWCreatureActor>();
 
 		/// <summary>The creatures in the world, in the tick's order.</summary>
@@ -35,7 +40,14 @@ namespace UWDataImport.UWData
 		/// <summary>Is this actor in the list?</summary>
 		public bool Contains(UWCreatureActor pOActor)
 		{
-			return pOActor != null && mOActive.Contains(pOActor);
+			return pOActor != null && mOInWorld.Contains(pOActor);
+		}
+
+		/// <summary>Still in the world (the creatures' walk asks it of its copy: a creature may leave in an earlier one's
+		/// update; phase E step E4-4).</summary>
+		public bool IsInWorld(UWCreatureActor pOActor)
+		{
+			return pOActor != null && mOInWorld.Contains(pOActor);
 		}
 
 		/// <summary>The actor comes into the world: at the end of the list (once), and the newest of its index.</summary>
@@ -44,7 +56,7 @@ namespace UWDataImport.UWData
 			if (pOActor == null)
 				return;
 
-			if (!mOActive.Contains(pOActor))
+			if (mOInWorld.Add(pOActor))
 				mOActive.Add(pOActor);
 
 			if (pOActor.Index > PlayerIndex)
@@ -57,7 +69,8 @@ namespace UWDataImport.UWData
 			if (pOActor == null)
 				return;
 
-			mOActive.Remove(pOActor);
+			if (mOInWorld.Remove(pOActor))
+				mOActive.Remove(pOActor);
 
 			UWCreatureActor lOAtIndex;
 

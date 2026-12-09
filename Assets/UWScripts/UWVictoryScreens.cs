@@ -110,7 +110,7 @@ public sealed class UWVictoryScreens
         DataImport lOData = mOPlayer.Data;
         UWFont lOFont = lOData.Fonts.Get(UWFonts.FontType.CharacterGeneration);
         UWCharacter lOCharacter = UWScene.Character;
-        UWPlayerData lOPlayer = lOData.InitialPlayer;
+        UWPlayerData lOPlayer = lOData.Session.PlayerState.Record.CharacterUw1;
 
         if (lOFont == null || !lOFont.IsLoaded || lOCharacter == null)
             return;
@@ -213,8 +213,8 @@ public sealed class UWVictoryScreens
     {
         DataImport lOData = mOPlayer.Data;
         UWFont lOFont = lOData.Fonts.Get(UWFonts.FontType.CharacterGeneration);
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
-        UWPlayerVitals lOVitals = UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
+        UWPlayerVitals lOVitals = UWSessionPlayer.CurrentVitals;
 
         if (lOFont == null || !lOFont.IsLoaded || lOFile == null || lOVitals == null)
             return;

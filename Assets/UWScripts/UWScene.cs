@@ -90,7 +90,28 @@ public static class UWScene
 
     public static UWLevelLoader LevelLoader => fGet(ref msLevelLoader);
 
+    /// <summary>
+    /// The first game's character, on the player's camera. NULL IN THE SECOND GAME'S WORLD since cleanup plan 2, phase
+    /// E step E2d (2026-12-04): the loader takes the component out of that scene (UWLevelLoader.fRemoveFirstGameCharacter),
+    /// where it stood idle with vitals nothing ran. Whoever needs the place of the eye in both games asks PlayerEye.
+    /// </summary>
     public static UWCharacter Character => fGet(ref msCharacter);
+
+    /// <summary>
+    /// THE PLAYER'S CAMERA OBJECT, the eye: where Interaction sits in both games, and in the first game UWCharacter on
+    /// the same object - what its readers took from UWScene.Character.transform until step E2d. The drawn eye, not the
+    /// rules' place (the world's Player answers that from the motion core); null without the object. No rule reads it
+    /// since 2026-12-04 but the culling's centre before a motion core is made (UWLevelLoader.fPlayerTile).
+    /// </summary>
+    public static Transform PlayerEye
+    {
+        get
+        {
+            Interaction lOEye = Interaction;
+
+            return lOEye != null ? lOEye.transform : null;
+        }
+    }
 
     public static UWInventory Inventory => fGet(ref msInventory);
 

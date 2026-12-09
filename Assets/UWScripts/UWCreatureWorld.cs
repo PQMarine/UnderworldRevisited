@@ -111,48 +111,75 @@ public sealed class UWCreatureWorld : ICreatureWorld
 
     // ------------------------------------------------- The player
 
-    public bool HasPlayer => fCharacter != null || fPlayerUw2 != null;
+    public bool HasPlayer => fPlayerMotion != null;
 
-    /// <summary>The first game's character. The component stands in the second game's scene too, on the camera,
-    /// with vitals of its own that nothing runs: a creature met those and heard nothing (per user's test, 2026-10-31).</summary>
-    private static UWCharacter fCharacter => UWGameRun.IsSecondGame ? null : UWScene.Character;
+    /// <summary>
+    /// THE PLAYER AS THE CREATURES SEE HIM: the session's player (UWSessionPlayer) - the motion core's place, heading
+    /// and feet, the vitals, the defender - as the rules' avatar has him (IUWWorld.Player, decision D21: the rules see
+    /// the player object's place, the core's, and not the view beside it). Since 2026-12-05 (hand test 337): until
+    /// then the first game's character's camera and the second game's current view (UWViewpoint.Current), so in noclip
+    /// the second game's creatures followed the flying camera and the first game's lost the player altogether (the
+    /// character's object is off there), while every other rule saw the body where it was left. In play the place
+    /// moves from the eye to the core, 8 units beside it (the D21 measure), as the original's creatures take the
+    /// player object's x and y.
+    /// </summary>
+    private static UWSessionPlayer fSessionPlayer => UWSessionPlayer.Current;
 
-    /// <summary>The second game's player, once his vitals run.</summary>
-    private static UWVitalsUw2 fPlayerUw2 => UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null ? UWVitalsUw2.Current : null;
+    /// <summary>The body: the session's player's motion core with his vitals, from the first frame of a world on; null
+    /// before (the main menu, the second game before its vitals run).</summary>
+    private static UWPlayerMotion fPlayerMotion
+    {
+        get
+        {
+            UWSessionPlayer lOPlayer = fSessionPlayer;
 
-    /// <summary>The player's body in either game.</summary>
-    private static Transform fPlayerTransform => fCharacter != null ? fCharacter.transform
-        : fPlayerUw2 != null ? fPlayerUw2.EyeTransform : null;
+            return lOPlayer != null && lOPlayer.Vitals != null ? lOPlayer.Motion : null;
+        }
+    }
 
-    /// <summary>The player as the brain sees him: position in eighths from the camera's
-    /// horizontal position, feet in zpos, the facing eighth from the yaw, loudness and
-    /// visibility nibbles as UWPlayerVitals keeps them (deviation 24), the drawn weapon from
-    /// the interaction's combat mode (PlayerData 0x5F bit 1 in the original).</summary>
+    /// <summary>The adventurer's height in zpos steps, from COMOBJ.DAT (23) - what the original adds to the feet for the
+    /// top of the body; 23 when the table is not at hand. One for both games.</summary>
+    public static int PlayerBodyHeightZ
+    {
+        get
+        {
+            UWLevelLoader lOLoader = UWScene.LevelLoader;
+            UWCommonObjectProperties lOCommon = lOLoader != null && lOLoader.UWDataImporter != null
+                ? lOLoader.UWDataImporter.CommonObjectProperties : null;
+
+            return lOCommon != null && lOCommon.TryGet(UWObjectMechanics.AdventurerObjectId, out UWCommonObjectProperties.Entry lOEntry)
+                ? lOEntry.Height : FallbackBodyHeightZ;
+        }
+    }
+
+    private const int FallbackBodyHeightZ = 23;
+
+    /// <summary>The player as the brain sees him: position in eighths, tile, feet in zpos and the facing eighth from
+    /// the motion core (the heading byte's top three bits, as the core's body has it), loudness and visibility nibbles
+    /// as UWPlayerVitals keeps them (deviation 24), the drawn weapon from the interaction's combat mode (PlayerData
+    /// 0x5F bit 1 in the original).</summary>
     public CritterTarget SnapshotPlayer()
     {
         CritterTarget lOTarget = new CritterTarget();
-        UWCharacter lOPlayer = fCharacter;
-        Transform lOPlayerTransform = fPlayerTransform;
+        UWPlayerMotion lOMotion = fPlayerMotion;
 
-        if (lOPlayerTransform == null)
+        if (lOMotion == null)
             return lOTarget;
 
-        UWPlayerVitals lOVitals = lOPlayer != null ? lOPlayer.Vitals : fPlayerUw2.Vitals;
-        Vector3 lOAt = lOPlayerTransform.position;
-        UWTilePos lOTile = UWTileQueries.WorldToTile(lOAt.x, lOAt.z);
+        UWPlayerVitals lOVitals = fSessionPlayer.Vitals;
 
         lOTarget.Exists = true;
         lOTarget.Index = UWCritterBrain.PlayerIndex;
         lOTarget.IsPlayer = true;
         lOTarget.IsCreature = true;
         lOTarget.ItemId = UWCritterBrain.PlayerItemId;
-        lOTarget.X = UWTileQueries.WorldToEighths(lOAt.x);
-        lOTarget.Y = UWTileQueries.WorldToEighths(lOAt.z);
-        lOTarget.ZPos = Mathf.Clamp(lOPlayer != null ? lOPlayer.GetFeetZPos() : fPlayerUw2.FeetZPos, 0, 0x7F);
-        lOTarget.TileX = lOTile.X;
-        lOTarget.TileY = lOTile.Y;
-        lOTarget.ObjectHeight = lOPlayer != null ? lOPlayer.GetBodyHeightZ() : fPlayerUw2.BodyHeightZ;
-        lOTarget.FacingEighth = UWPlayerThrow.GetPlayerHeading(lOPlayerTransform) >> 5;
+        lOTarget.X = (lOMotion.TileX << 3) | ((lOMotion.Params.X >> 5) & 7);
+        lOTarget.Y = (lOMotion.TileY << 3) | ((lOMotion.Params.Y >> 5) & 7);
+        lOTarget.ZPos = lOMotion.FeetZPos;
+        lOTarget.TileX = lOMotion.TileX;
+        lOTarget.TileY = lOMotion.TileY;
+        lOTarget.ObjectHeight = PlayerBodyHeightZ;
+        lOTarget.FacingEighth = lOMotion.Body.Direction;
         lOTarget.Loudness = lOVitals.Quietness;
         lOTarget.Visibility = lOVitals.Visibility;
         lOTarget.HitPoints = lOVitals.CurrentHP;
@@ -185,14 +212,9 @@ public sealed class UWCreatureWorld : ICreatureWorld
                 return UWTileQueries.WorldToTile(lOEye.x, lOEye.z);
             }
 
-            Transform lOPlayer = fPlayerTransform;
+            UWPlayerMotion lOMotion = fPlayerMotion;
 
-            if (lOPlayer == null)
-                return new UWTilePos(-100, -100);
-
-            Vector3 lOAt = lOPlayer.position;
-
-            return UWTileQueries.WorldToTile(lOAt.x, lOAt.z);
+            return lOMotion != null ? new UWTilePos(lOMotion.TileX, lOMotion.TileY) : new UWTilePos(-100, -100);
         }
     }
 
@@ -201,29 +223,29 @@ public sealed class UWCreatureWorld : ICreatureWorld
     /// height in zpos - what the creature's blow on him reads.</summary>
     public bool TryGetPlayerAsDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ)
     {
-        UWCharacter lOPlayer = fCharacter;
+        return TryGetSessionPlayerAsDefender(out pIDefender, out piFeetZ, out piBodyHeightZ);
+    }
+
+    /// <summary>The same for a missile (UWMissiles): one answer for the creature's blow and the flight's hit. The status
+    /// refreshed by the game's player component where it runs (in noclip the first game's is off: the status of the
+    /// last frame), the defender, the feet and the height the session's player's.</summary>
+    public static bool TryGetSessionPlayerAsDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ)
+    {
+        UWPlayerMotion lOMotion = fPlayerMotion;
 
         pIDefender = null;
         piFeetZ = 0;
         piBodyHeightZ = 0;
 
-        if (lOPlayer == null)
-        {
-            if (fPlayerUw2 == null)
-                return false;
+        if (lOMotion == null)
+            return false;
 
-            pIDefender = fPlayerUw2.Combatant;
-            piFeetZ = fPlayerUw2.FeetZPos;
-            piBodyHeightZ = fPlayerUw2.BodyHeightZ;
+        // The status fresh before a blow, both games' host (phase E step E3f; nothing without vitals).
+        fSessionPlayer.Host?.RefreshStatus();
 
-            return true;
-        }
-
-        lOPlayer.RefreshStatus();
-
-        pIDefender = lOPlayer.Combatant;
-        piFeetZ = lOPlayer.GetFeetZPos();
-        piBodyHeightZ = lOPlayer.GetBodyHeightZ();
+        pIDefender = fSessionPlayer.Defender;
+        piFeetZ = lOMotion.FeetZPos;
+        piBodyHeightZ = PlayerBodyHeightZ;
 
         return true;
     }
@@ -346,10 +368,10 @@ public sealed class UWCreatureWorld : ICreatureWorld
             return;
         }
 
-        Transform lOPlayer = fPlayerTransform;
+        UWPlayerMotion lOMotion = fPlayerMotion;
 
-        if (lOPlayer != null)
-            UWAudioService.PlayEffectAt(pOOutcome.BlockedSound, lOPlayer.position);
+        if (lOMotion != null)
+            UWAudioService.PlayEffectAt(pOOutcome.BlockedSound, UWPlayerMovement.FeetPointOf(lOMotion));
     }
 
     /// <summary>

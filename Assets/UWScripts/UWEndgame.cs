@@ -258,6 +258,9 @@ public static class UWEndgame
                 if (lOWorld != null)
                     lOWorld.Presentation.AddGeneralMessage(UWEndgameSequence.RendingSoundMessage);
 
+                // editchng(0x400): the victory check runs at the next frame's start (phase E step E4b-8).
+                UWGameSession.Current.FlagVictoryCheck();
+
                 return true;
 
             case UWEndgameRules.TalismanOutcome.Flame:
@@ -309,22 +312,12 @@ public static class UWEndgame
         }
     }
 
-    /// <summary>
-    /// THE VICTORY CHECK, once per running frame (UWCritterDriver, after the world's scheduler):
-    /// check_victory (UnderworldExhumed game/SKILLS.C) starts the journey whenever the talisman
-    /// counter is 0, not at the impact of the last talisman - so a save with the counter at 0
-    /// swirls into the void right after loading, as the user saw in the original (2026-10-18).
-    /// The flight sets the counter to 0xFF at its end; while it runs it does not start again.
-    /// </summary>
-    public static void CheckVictory(UWLevelLoader pOLoader)
+    /// <summary>The launch into the void when the victory check found it due (UWGameSession.StepVictory, phase E step E4-5;
+    /// from the loader's victory stage since E4b-8).</summary>
+    public static void LaunchIntoVoid(UWLevelLoader pOLoader)
     {
-        if (pOLoader == null || !pOLoader.HasWorld || IsVictoryRunning)
-            return;
-
-        if (!UWEndgameRules.AllTalismansGone() || UWGameSession.Current.Endgame.IsLaunching)
-            return;
-
-        fLaunchIntoVoid(pOLoader);
+        if (pOLoader != null)
+            fLaunchIntoVoid(pOLoader);
     }
 
     /// <summary>

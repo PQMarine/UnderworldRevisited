@@ -141,10 +141,10 @@ namespace UnderworldRevisited.Tools
             lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
 
             for (int liTick = 0; liTick < UWPlayerTick.FiveMinuteTicks - 1; liTick++)
-                lOVitals.RunGameTick(0, 0);
+                lOVitals.RunGameTick(0);
 
             fExpectInt("checkup: nothing for 23 ticks", lOVitalsHost.FiveMinuteBlocks, 0);
-            lOVitals.RunGameTick(0, 0);
+            lOVitals.RunGameTick(0);
             fExpectInt("checkup: the level's share on the 24th", lOVitalsHost.FiveMinuteBlocks, 1);
 
             UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
@@ -299,18 +299,17 @@ namespace UnderworldRevisited.Tools
                 fExpectInt("fresh character: no victim", UWPlayerData.FromPlain(lyPlain).AlarmIndex, 0);
                 fExpectInt("fresh character: kind 0xFF", UWPlayerData.FromPlain(lyPlain).AlarmKind, UWCritterAlarm.NoKind);
 
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(lsFolder, "PLAYER.DAT"), UWPlayerData.Encrypt(lyPlain, 0x2A));
-
-                // The blow 0x80 ticks before saving, on a critter clock at 5000 and a game clock at 90000.
+                // The blow 0x80 ticks before saving, on a critter clock at 5000 and a game clock at 90000 - written into the
+                // record at the save's moment (UWCritterAlarm.WriteInto, phase E step E11a-5).
                 UWCritterAlarm lOAlarm = new UWCritterAlarm();
 
                 lOAlarm.Record(37, 4, 12, 50, 2, 5000 - 0x80);
+                UWBinary.Write32(lyPlain, UWPlayerRecordUw1.ClockOffset, 90000);
+                lOAlarm.WriteInto(lyPlain, 5000, 90000);
 
-                UWPlayerData.SavedState lOState = new UWPlayerData.SavedState { ClockValue = 90000 };
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(lsFolder, "PLAYER.DAT"), UWPlayerData.Encrypt(lyPlain, 0x2A));
 
-                lOAlarm.SaveInto(lOState, 5000, 90000);
-
-                string lsError = UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0, lOState);
+                string lsError = UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0);
 
                 fExpectBool("the writer accepts the scratch save", lsError == null, true);
 
@@ -334,10 +333,12 @@ namespace UnderworldRevisited.Tools
                 fExpectBool("restored: stale after it", lORestored.IsFresh(0x180), false);
 
                 // A level change before saving: victim and kind cleared, time and tile left.
-                UWPlayerData.SavedState lOCleared = new UWPlayerData.SavedState { ClockValue = 95000 };
+                string lsPlayerFile = System.IO.Path.Combine(lsFolder, "PLAYER.DAT");
+                byte[] lyCleared = UWPlayerData.Decrypt(System.IO.File.ReadAllBytes(lsPlayerFile));
 
-                new UWCritterAlarm().SaveInto(lOCleared, 0, 95000);
-                UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0, lOCleared);
+                UWBinary.Write32(lyCleared, UWPlayerRecordUw1.ClockOffset, 95000);
+                new UWCritterAlarm().WriteInto(lyCleared, 0, 95000);
+                System.IO.File.WriteAllBytes(lsPlayerFile, UWPlayerData.Encrypt(lyCleared, UWPlayerData.KeyFor(lyCleared)));
                 lOLoaded = new UWPlayerData(lsFolder);
 
                 fExpectInt("level change: no victim", lOLoaded.AlarmIndex, 0);

@@ -268,6 +268,7 @@ namespace UWDataImport.UWData
 				if (!lOSeen.Add(lORow.Key))
 					Problems.Add("line " + lORow.Line + ": " + lORow.Key + " again, the later text counts");
 
+				pOStrings.KeepOriginal(lORow.Block, lORow.Index);
 				pOStrings.Blocks[lORow.Block].Strings[lORow.Index] = lORow.Text;
 				Applied++;
 			}

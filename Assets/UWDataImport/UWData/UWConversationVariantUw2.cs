@@ -61,7 +61,7 @@ namespace UWDataImport.UWData
 		/// <summary>x_traps(variable, value): the record's numbered variable, written for 0 to 0x3FF; its value back.</summary>
 		public int XTraps(UWGameSession pOGame, int piVariable, int piValue)
 		{
-			UWPlayerFile lOFile = pOGame != null ? pOGame.PlayerFileUw2 : null;
+			UWPlayerFile lOFile = pOGame != null ? pOGame.PlayerState.Record.FileUw2 : null;
 
 			if (piValue >= 0 && piValue <= MaxVariable)
 				UWPlayerRecordUw2.SetNumbered(lOFile, piVariable, piValue);

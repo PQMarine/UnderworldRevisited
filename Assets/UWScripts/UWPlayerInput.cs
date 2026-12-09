@@ -8,10 +8,10 @@ using UWDataImport.UWData;
 /// walk of the original scheme with its right-click jump, and the easy movement's keys and repeat.
 /// Out of UWPlayerMovement in cleanup step 4.7 (2026-10-18); the movement owns it and asks it once
 /// per frame, in its own Update, so the input and the motion it drives cannot run in either order.
-/// The movement keeps what the input asks for: the easy step itself (TryEasyMovement) and the
-/// motion abilities.
+/// The movement keeps what the input asks for: the easy step itself (TryEasyMovement, the session's since
+/// phase E step E4-10, which asks this input through IUWMovementInput) and the motion abilities.
 /// </summary>
-public sealed class UWPlayerInput
+public sealed class UWPlayerInput : IUWMovementInput
 {
     private readonly UWPlayerMovement mOHost;
     private readonly UWControlScheme mScheme;
@@ -42,6 +42,12 @@ public sealed class UWPlayerInput
 
     /// <summary>Did the current left-button press begin inside the 3D viewport?</summary>
     private bool mbCursorDragStartedInViewport;
+
+    /// <summary>The movement's step ends the walk (IUWMovementInput, phase E step E4-10): the cursor walk.</summary>
+    public void EndWalk()
+    {
+        EndCursorWalk();
+    }
 
     /// <summary>Without a world, or while a modal window holds the controls: no cursor walk.</summary>
     public void EndCursorWalk()

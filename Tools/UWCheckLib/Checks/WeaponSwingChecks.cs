@@ -49,20 +49,20 @@ namespace UnderworldRevisited.Tools
             lOSwing.SetWeaponType(WeaponTypes.RightHandAxe);
 
             lOHand.IsCombatModeActive = true;
-            lOSwing.Tick(0.1f, lOHand);
+            lOSwing.Tick(fFine(0.1), lOHand);
             fExpectBool("swing: combat mode draws, the gem unpowered, the music told",
                 lOSwing.State == UWWeaponSwing.AttackStatusEnum.Readying && lOSwing.CurrentReadyWeaponTime == 0f
                 && lOSwing.GemPicture == lOGem.Unpowered && lOSwing.DrawWWeapon && string.Join(" ", lOTold) == "drawn", true);
 
-            lOSwing.Tick(0.25f, lOHand);
+            lOSwing.Tick(fFine(0.25), lOHand);
             fExpectBool("swing: a quarter second draws half way", lOSwing.CurrentReadyWeaponTime == 0.5f
                 && lOSwing.State == UWWeaponSwing.AttackStatusEnum.Readying, true);
-            lOSwing.Tick(0.25f, lOHand);
+            lOSwing.Tick(fFine(0.25), lOHand);
             fExpectBool("swing: half a second and the weapon is ready", lOSwing.CurrentReadyWeaponTime == 1f
                 && lOSwing.CanAttack, true);
 
             lOHand.IsAttacking = true;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: the press starts the wind-up at frame 0",
                 lOSwing.State == UWWeaponSwing.AttackStatusEnum.PowerUp && lOSwing.IsChargingAttack
                 && lOSwing.Frame == lOAxe.GetPowerupFrame(AttackTypes.Slash, 0), true);
@@ -71,7 +71,7 @@ namespace UnderworldRevisited.Tools
 
             while (lOSwing.State == UWWeaponSwing.AttackStatusEnum.PowerUp && liTicks < 100)
             {
-                lOSwing.Tick(0.13f, lOHand);
+                lOSwing.Tick(fFine(0.13), lOHand);
                 liTicks++;
             }
 
@@ -79,19 +79,19 @@ namespace UnderworldRevisited.Tools
             fExpectBool("swing: the wind-up is complete", lOSwing.IsWindupComplete, true);
 
             lOHand.AttackCharge = 0.5f;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: half a charge is the gem's frame for 50",
                 lOSwing.GemPicture == lOGem.Powering[UWPowerGem.GetFrame(50) - 2], true);
 
             lOHand.AttackCharge = 1f;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: a full charge starts the green cycle", lOSwing.GemPicture == lOGem.FullyPowered[0], true);
-            lOSwing.Tick(0.2f, lOHand);
+            lOSwing.Tick(fFine(0.2), lOHand);
             fExpectBool("swing: five green pictures a second", lOSwing.GemPicture == lOGem.FullyPowered[1], true);
 
             lOTold.Clear();
             lOSwing.ReleaseAttack();
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: the release strikes (the noise)", lOSwing.State == UWWeaponSwing.AttackStatusEnum.Release
                 && string.Join(" ", lOTold) == "struck", true);
 
@@ -101,7 +101,7 @@ namespace UnderworldRevisited.Tools
             lOSwing.AttackConnected += () => liConnectAt = liFrame;
 
             for (liFrame = 1; liFrame <= 6; liFrame++)
-                lOSwing.Tick(0.13f, lOHand);
+                lOSwing.Tick(fFine(0.13), lOHand);
 
             int liLength = lOAxe.GetReleaseFrameCount(AttackTypes.Slash);
 
@@ -109,21 +109,21 @@ namespace UnderworldRevisited.Tools
                 System.Math.Max(1, liLength - UWWeaponSwing.DefaultFramesFromEnd));
             fExpectInt("swing: and only once", fCount(lOTold, "connected"), 1);
 
-            lOSwing.Tick(0.13f, lOHand);
+            lOSwing.Tick(fFine(0.13), lOHand);
             fExpectBool("swing: after the motion ready again, the gem unpowered",
                 lOSwing.CanAttack && lOSwing.GemPicture == lOGem.Unpowered, true);
 
             lOTold.Clear();
-            lOSwing.Tick(0.01f, lOHand);
-            lOSwing.Tick(0.13f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
+            lOSwing.Tick(fFine(0.13), lOHand);
             lOSwing.ReleaseAttack();
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: released during the wind-up it runs back", lOSwing.State == UWWeaponSwing.AttackStatusEnum.PowerDown, true);
 
             lOHand.IsAttacking = false;
 
             for (int liStep = 0; liStep < 3; liStep++)
-                lOSwing.Tick(0.13f, lOHand);
+                lOSwing.Tick(fFine(0.13), lOHand);
 
             fExpectBool("swing: back at ready, nothing struck, nothing connected",
                 lOSwing.CanAttack && lOTold.Count == 0, true);
@@ -132,10 +132,10 @@ namespace UnderworldRevisited.Tools
             fExpectBool("swing: in combat a switch first sheathes the old weapon",
                 lOSwing.State == UWWeaponSwing.AttackStatusEnum.Seathing && lOSwing.WeaponType == WeaponTypes.RightHandAxe
                 && lOSwing.CurrentReadyWeaponTime == 1f, true);
-            lOSwing.Tick(0.5f, lOHand);
+            lOSwing.Tick(fFine(0.5), lOHand);
             fExpectBool("swing: then draws the new one", lOSwing.State == UWWeaponSwing.AttackStatusEnum.Readying
                 && lOSwing.WeaponType == WeaponTypes.RightHandSword, true);
-            lOSwing.Tick(0.5f, lOHand);
+            lOSwing.Tick(fFine(0.5), lOHand);
 
             lOSwing.HasRangedWeapon = true;
             fExpectBool("swing: a launcher is not held up into view", lOSwing.DrawWWeapon, false);
@@ -143,13 +143,13 @@ namespace UnderworldRevisited.Tools
             lOHand.IsAttacking = true;
 
             for (int liStep = 0; liStep < 6; liStep++)
-                lOSwing.Tick(0.13f, lOHand);
+                lOSwing.Tick(fFine(0.13), lOHand);
 
             lOHand.AttackCharge = 0.5f;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: a launcher's gem stays red before the crosshair", lOSwing.GemPicture == lOGem.Unpowered, true);
             lOHand.IsRangedTargeting = true;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: and jumps to green with it (frame 9, the first green picture)",
                 UWPowerGem.RangedFrame - 2 >= lOGem.Powering.Count && lOSwing.GemPicture == lOGem.FullyPowered[0], true);
 
@@ -159,23 +159,23 @@ namespace UnderworldRevisited.Tools
             lOSwing.ReleaseAttack();
             lOHand.IsAttacking = false;
             lOHand.IsRangedTargeting = false;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: a shot is ready again at once, the gem unpowered, nothing connected",
                 lOSwing.CanAttack && lOSwing.State == UWWeaponSwing.AttackStatusEnum.Ready
                 && lOSwing.GemPicture == lOGem.Unpowered && fCount(lOTold, "connected") == 0, true);
             lOHand.IsAttacking = true;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: and the next press draws again", lOSwing.State == UWWeaponSwing.AttackStatusEnum.PowerUp, true);
             lOHand.IsAttacking = false;
             lOSwing.ReleaseAttack();
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
 
             for (int liStep = 0; liStep < 3; liStep++)
-                lOSwing.Tick(0.13f, lOHand);
+                lOSwing.Tick(fFine(0.13), lOHand);
 
             lOTold.Clear();
             lOHand.IsCombatModeActive = false;
-            lOSwing.Tick(0.01f, lOHand);
+            lOSwing.Tick(fFine(0.01), lOHand);
             fExpectBool("swing: leaving combat mode sheathes, the gem inactive, the music told",
                 lOSwing.State == UWWeaponSwing.AttackStatusEnum.Seathing && lOSwing.GemPicture == lOGem.Inactive
                 && string.Join(" ", lOTold) == "left", true);

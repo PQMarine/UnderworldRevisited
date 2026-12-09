@@ -52,6 +52,13 @@ namespace UWDataImport.UWData
 			return (piLengthTicks + 1) / UWObjectDamageRules.AnimationTicksPerSecond;
 		}
 
+		/// <summary>The same in PIT ticks of the game's clock: n + 1 steps of 0x40 - for what ends by rule, an object of
+		/// the level with frames left (UWAnimationExpiry; phase E step E1d).</summary>
+		public static int LengthToPitTicks(int piLengthTicks)
+		{
+			return (piLengthTicks + 1) * UWObjectDamageRules.AnimationPitTicks;
+		}
+
 		/// <summary>The fine offset each way: rand() % 5 - 2.</summary>
 		public const int FineOffsetRange = 5;
 

@@ -256,7 +256,8 @@ namespace UWDataImport.UWData
 		public const int TalismansAfterVictory = 0xFF;
 
 		/// <summary>
-		/// check_victory's test (game/SKILLS.C, run every frame from editor_dispatch): the talisman
+		/// check_victory's test (game/SKILLS.C, the 3D view's change handler 10, run when its bit is set -
+		/// UWGameSession.StepVictory since phase E step E4b-8; every frame until then): the talisman
 		/// counter (quest 36) at 0 starts the journey through the moongate into the void, however
 		/// it got there. Until 2026-10-18 ours launched from the impact of the last talisman alone
 		/// and set 0xFF at once, so a save with the counter at 0 left the player on his level

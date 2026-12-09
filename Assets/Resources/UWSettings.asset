@@ -73,7 +73,6 @@ MonoBehaviour:
   HitEffectDelaySeconds: 0
   HitEffectSeconds: 0.6
   HitEffectTowardsPlayer: 12
-  LiquidEntryTolerance: 8
   SwimViewHeight: 17
   SwimSwayUnskilled: 4
   SwimSwaySkilled: 1

@@ -36,6 +36,61 @@ public partial class UWSetupMenu
 
     private string msInstallationInUse;
 
+    /// <summary>
+    /// HOW LONG THE GAME WINDOW TOOK TO SHOW (2026-12-06, per user: without the second game's installation the window
+    /// took a while to open, and the log said nothing of it): from the click to its first drawing, with the parts that
+    /// touch files - the page built (the installations among it), the save folder worked out. One line per opening;
+    /// a part not done in this opening (the page kept from an earlier one) shows as "kept".
+    /// </summary>
+    private System.Diagnostics.Stopwatch mOGameWindowWatch;
+
+    private double mdGamePageMs = -1d;
+
+    private double mdInstallationsMs = -1d;
+
+    private double mdSavesAskMs = -1d;
+
+    private void fStartGameWindowWatch()
+    {
+        mOGameWindowWatch = System.Diagnostics.Stopwatch.StartNew();
+        mdGamePageMs = -1d;
+        mdInstallationsMs = -1d;
+        mdSavesAskMs = -1d;
+    }
+
+    /// <summary>The line, at the window's first repaint after it opened.</summary>
+    private void fReportGameWindowWatch()
+    {
+        if (mOGameWindowWatch == null || Event.current == null || Event.current.type != EventType.Repaint)
+            return;
+
+        double ldTotal = mOGameWindowWatch.Elapsed.TotalMilliseconds;
+
+        mOGameWindowWatch = null;
+        Debug.Log("[Setup] Game window shown in " + fMs(ldTotal) + " (page " + fMs(mdGamePageMs) + ", installations "
+            + fMs(mdInstallationsMs) + ", save folder " + fMs(mdSavesAskMs) + ")");
+    }
+
+    private static string fMs(double pdMs)
+    {
+        return pdMs < 0d ? "kept" : pdMs.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms";
+    }
+
+    /// <summary>
+    /// The installation the saves in use belong to (UWInstallations.InstallationOfSaves) - NONE FOR THE PORT'S OWN SAVE
+    /// FOLDER (2026-12-06, test 344: a game without an installation of its own saves in UNDEROM1 or UNDEROM2 beside
+    /// settings.json, UWSettings.OwnSaveFolder, and its parent, the user folder, stood in the list as an Other
+    /// installation in use).
+    /// </summary>
+    private static string fInstallationOfSaves(string psSaves)
+    {
+        if (string.IsNullOrEmpty(psSaves)
+            || UWInstallations.SameFolder(psSaves, UnderworldRevisited.UWSettings.OwnSaveFolder(UnderworldRevisited.UWSettings.Game)))
+            return null;
+
+        return UWInstallations.InstallationOfSaves(psSaves);
+    }
+
     /// <summary>The rows: a heading, an item per installation, the folder in use when it is none of them, the button
     /// for another folder, the save line.</summary>
     private void fAddInstallationRows(UWSetupPage pOPage)
@@ -43,7 +98,10 @@ public partial class UWSetupMenu
         IUWGameProfile lOGame = UnderworldRevisited.UWSettings.Game;
         bool lbSecondGame = lOGame.Game == UWGame.Uw2;
 
+        System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+
         mOInstallations = fFoundInstallations(lOGame, lbSecondGame);
+        mdInstallationsMs = lOWatch.Elapsed.TotalMilliseconds;
         mbInstallationAsked = false;
 
         List<string> lsFound = mOInstallations.ConvertAll(pOAt => pOAt.Store + " " + pOAt.Folder);
@@ -85,10 +143,13 @@ public partial class UWSetupMenu
         // THE SEARCH ON REQUEST (issue 49, second follow-up, 2026-12-05): gone once it ran in this run for these folders.
         string lsSearchKey = fInstallationKey(lOGame);
 
+        // In the background since 2026-12-06 (UWBusy, per user): the button says it searches, the window stays usable.
         pOPage.Add(new UWSetupRow
         {
-            Kind = Kind.Action, Id = "game.search_installations", Text = UWText.T("setup.game.search_installations"), Width = 300f, Height = 30f,
-            Advance = 38f, VisibleWhen = () => msInstallationsSearchedFor != lsSearchKey, Press = () => fSearchInstallations(lOGame, lbSecondGame)
+            Kind = Kind.Action, Id = "game.search_installations", Width = 300f, Height = 30f, Advance = 38f,
+            TextOf = () => UWText.T(mOInstallationSearch != null ? "setup.game.searching" : "setup.game.search_installations"),
+            EnabledWhen = () => mOInstallationSearch == null,
+            VisibleWhen = () => msInstallationsSearchedFor != lsSearchKey, Press = () => fSearchInstallations(lOGame, lbSecondGame)
         });
 
         pOPage.Add(new UWSetupRow { Kind = Kind.Hint, Id = "game.saves", TextOf = fSavesLine, Advance = 10f });
@@ -118,11 +179,52 @@ public partial class UWSetupMenu
     /// <summary>The Game window's button: the running game's installations among its common folders, once per run.</summary>
     private void fSearchInstallations(IUWGameProfile pOGame, bool pbSecondGame)
     {
-        InstallationSearches++;
-        mOInstallationsSearched = UWInstallations.Find(pOGame, fInstallationFolders(pOGame, pbSecondGame));
-        msInstallationsSearchedFor = fInstallationKey(pOGame);
+        if (mOInstallationSearch != null)
+            return;
 
-        Debug.Log("[Setup] Searched for installations of " + pOGame.Game + ": " + mOInstallationsSearched.Count + " found");
+        InstallationSearches++;
+        // ON A WORKER THREAD (2026-12-06, UWBusy, per user: the folder search needs an indicator): the common folders on
+        // every drive, a sleeping one with them. The main thread's values first; the find is taken in the window's draw
+        // (fTakeInstallationSearch).
+        UWBusy.WarmUp();
+        msInstallationSearchKey = fInstallationKey(pOGame);
+        meInstallationSearchGame = pOGame.Game;
+        mOInstallationSearch = System.Threading.Tasks.Task.Run(() => UWInstallations.Find(pOGame, fInstallationFolders(pOGame, pbSecondGame)));
+    }
+
+    /// <summary>The search under way on its worker, null where none runs.</summary>
+    private System.Threading.Tasks.Task<List<UWInstallations.Installation>> mOInstallationSearch;
+
+    private string msInstallationSearchKey;
+
+    private UWGame meInstallationSearchGame;
+
+    /// <summary>The worker's find once it is there (the Game window's draw, main thread): kept for the run, the page built
+    /// anew with it.</summary>
+    private void fTakeInstallationSearch()
+    {
+        if (mOInstallationSearch == null || !mOInstallationSearch.IsCompleted)
+            return;
+
+        System.Threading.Tasks.Task<List<UWInstallations.Installation>> lOSearch = mOInstallationSearch;
+
+        mOInstallationSearch = null;
+
+        if (lOSearch.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && lOSearch.Result != null)
+        {
+            mOInstallationsSearched = lOSearch.Result;
+        }
+        else
+        {
+            if (lOSearch.Exception != null)
+                Debug.LogException(lOSearch.Exception);
+
+            mOInstallationsSearched = new List<UWInstallations.Installation>();
+        }
+
+        msInstallationsSearchedFor = msInstallationSearchKey;
+
+        Debug.Log("[Setup] Searched for installations of " + meInstallationSearchGame + ": " + mOInstallationsSearched.Count + " found");
 
         // Built anew when next drawn, with the find; the pass under way draws the page it began with.
         mOGamePage = null;
@@ -151,7 +253,7 @@ public partial class UWSetupMenu
 
         UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
         string lsSaves = lOSettings != null && !mbFirstRun ? lOSettings.SavegameRoot : null;
-        string lsInstallation = UWInstallations.InstallationOfSaves(lsSaves);
+        string lsInstallation = fInstallationOfSaves(lsSaves);
 
         if (!string.IsNullOrEmpty(lsInstallation))
             lOFolders.Add(lsInstallation);
@@ -226,6 +328,7 @@ public partial class UWSetupMenu
 
         mbInstallationAsked = true;
 
+        System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
         UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
 
         // On the first-run screen nothing was loaded; asking would start the search and the extraction here.
@@ -235,7 +338,8 @@ public partial class UWSetupMenu
             Debug.Log("[Setup] Save folder in use: " + (lsSaves ?? "none"));
 
         msSavesInUse = lsSaves;
-        msInstallationInUse = UWInstallations.InstallationOfSaves(msSavesInUse);
+        msInstallationInUse = fInstallationOfSaves(msSavesInUse);
+        mdSavesAskMs = lOWatch.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Takes an installation for the running game, as the folder dialog does: the first game's is the game
@@ -263,6 +367,8 @@ public partial class UWSetupMenu
     {
         UWGameStart.ForgetStart();
         UWGameClock.ReleaseAll();
+        // The busy line: a new installation may mean a new extraction (UWBusy, 2026-12-06).
+        UWScreenUi.ShowLoadingCover(true);
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

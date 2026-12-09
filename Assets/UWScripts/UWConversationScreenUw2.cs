@@ -586,7 +586,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     private void fShowNames()
     {
         UWFont lOFont = fFont;
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
         string lsPlayer = lOFile != null ? UWPlayerRecordUw2.Name(lOFile) : UWPlayerRecordUw2.NoSaveName;
         Color32 lOInk = fPalette(UWClassicLayoutUw2.Conversation.NameInk);
 
@@ -1309,7 +1309,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
         // cs_check (SKILLS.C:626, free_converse's last step; UW2 plan phase 5 part D): the cutscene the conversation left
         // in quest 143, cutscene 2 the end of the game.
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
+        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
         int liCutscene = lOFile != null ? UWStoryRulesUw2.TakePendingCutscene(lOFile) : -1;
 
         if (liCutscene == UWStoryRulesUw2.EndingCutscene)

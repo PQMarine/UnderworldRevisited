@@ -142,7 +142,8 @@ public static class UWGameStart
 
     private static void fRestart()
     {
-        UWScreenUi.ShowLoadingCover();
+        // With the busy line (UWBusy, 2026-12-06): this frame shows it before the new start stops to load.
+        UWScreenUi.ShowLoadingCover(true);
         UWGameClock.ReleaseAll();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }

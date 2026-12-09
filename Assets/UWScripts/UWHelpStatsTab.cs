@@ -56,7 +56,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
         mOFlow.Line(lOSheet.Name, UWHelpLookEnum.Heading);
         mOFlow.Line(lOSheet.LevelWithClass, UWHelpLookEnum.Text);
 
-        string lsCondition = lbSecondGame ? UWStatusReportUw2.ConditionLine(lOData, mOSecondFile)
+        string lsCondition = lbSecondGame ? UWStatusReportUw2.ConditionLine(lOData, UWPlayerStore.CurrentFileUw2)
             : UWStatusReport.GetConditionLine(lOData, lOVitals.Hunger, lOVitals.Fatigue);
 
         if (!string.IsNullOrEmpty(lsCondition))
@@ -156,7 +156,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     /// <summary>The live numbers of the game in force, null before they run.</summary>
     private static UWPlayerVitals fVitals()
     {
-        return UWPlayerAvatar.CurrentVitals;
+        return UWGameSession.Current.PlayerState.Vitals;
     }
 
     private static UWInventoryModel fInventory()
@@ -170,25 +170,14 @@ public sealed class UWHelpStatsTab : UWHelpTab
     }
 
     /// <summary>The save the second game's character below was read from.</summary>
-    private UWPlayerFile mOSecondFile;
-
-    private UWPlayerData mOSecondPlayer;
-
-    /// <summary>The name, the class and the load's limit; the second game's come from its record, once for a save.</summary>
+    /// <summary>The name, the class and the load's limit; the second game's come from its record, once for a save (the
+    /// store's character, phase E step E3e).</summary>
     private UWPlayerData fPlayer(DataImport pOData)
     {
         if (!UWGameRun.IsSecondGameWorld)
-            return pOData.InitialPlayer;
+            return pOData.Session.PlayerState.Record.CharacterUw1;
 
-        UWPlayerFile lOFile = UWGameSession.Current != null ? UWGameSession.Current.PlayerFileUw2 : null;
-
-        if (lOFile != mOSecondFile)
-        {
-            mOSecondFile = lOFile;
-            mOSecondPlayer = UWPlayerData.FromSecondGame(lOFile);
-        }
-
-        return mOSecondPlayer;
+        return UWGameSession.Current.PlayerState.Record.Character;
     }
 
     /// <summary>The worn equipment's own effects, without cast spells - see fDrawWornMagic.</summary>

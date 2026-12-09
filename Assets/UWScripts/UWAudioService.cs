@@ -19,10 +19,12 @@ using UnderworldRevisited.Build;
 /// up to 8, nothing from 48, linear in between. Stereo panning is dropped - the AdLib is
 /// mono, and it was in 1992 too.
 ///
-/// WHERE ONE HEARS FROM: Camera.main, the camera on the player's body (fListenerPosition, the one
-/// place that decides it). Not UWViewpoint.Current: that one follows a detached camera, and
-/// during Roaming Sight the sounds would then be measured from the flying eye instead of from
-/// the figure (2026-10-24, kept as it was - a change would be heard).
+/// WHERE ONE HEARS FROM: the player object's place, the session's motion core (TryGetListenerPosition, the one place that
+/// decides it), as the original measures from the player (seg014_8AE) and the rules see him (decision D21). Since
+/// 2026-12-05 (hand test 337): until then Camera.main, the camera on the body 8 units beside the core, and in noclip,
+/// where that camera is off, every sound played at full volume - all the creatures' steps of the level at once.
+/// Never UWViewpoint.Current: that one follows a detached camera, and during Roaming Sight the sounds would then be
+/// measured from the flying eye instead of from the figure (2026-10-24). Before a world (no core) Camera.main.
 /// </summary>
 public static class UWAudioService
 {
@@ -212,7 +214,7 @@ public static class UWAudioService
 
         Vector3 lOListener;
 
-        if (!fListenerPosition(out lOListener))
+        if (!TryGetListenerPosition(out lOListener))
         {
             PlayEffect(piEffect, piVolumeDelta);
             return;
@@ -285,7 +287,7 @@ public static class UWAudioService
         Vector3 lOListener;
 
         if (lOTable == null || msiFollowEffect >= lOTable.Effects.Count || msiFollowEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count
-            || !fListenerPosition(out lOListener))
+            || !TryGetListenerPosition(out lOListener))
             return;
 
         float lfDx = (msOFollowPoint.x - lOListener.x) / UWWorldScale.TileSize * UnitsPerTile;
@@ -301,10 +303,19 @@ public static class UWAudioService
             msiFollowToken = -1;
     }
 
-    /// <summary>Where the sounds are heard from - see the class comment. False without a main
-    /// camera (the tools' spectator): the sound then plays at full volume.</summary>
-    private static bool fListenerPosition(out Vector3 pOPosition)
+    /// <summary>Where the sounds are heard from - see the class comment: the session's player's feet, else the main
+    /// camera. False with neither: the sound then plays at full volume.</summary>
+    public static bool TryGetListenerPosition(out Vector3 pOPosition)
     {
+        UWPlayerMotion lOMotion = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Motion : null;
+
+        if (lOMotion != null)
+        {
+            pOPosition = UWPlayerMovement.FeetPointOf(lOMotion);
+
+            return true;
+        }
+
         Camera lOCamera = Camera.main;
 
         pOPosition = lOCamera != null ? lOCamera.transform.position : Vector3.zero;

@@ -20,7 +20,7 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// THE STRUCK BODY'S SIDE of one blow (cleanup step 4.9, 2026-10-18): what frp_check, do_damage
 	/// and do_miss (UnderworldExhumed combat/COMBAT.C) ask of the defender. The creature (UWCritter),
-	/// the player (UWPlayerCombatant over UWCharacter) and a thing (UWAttackResolution.ObjectDefender)
+	/// the player (UWPlayerDefender over the session's player) and a thing (UWAttackResolution.ObjectDefender)
 	/// answer it; the self-check uses UWFixedDefender. The part is picked (pickloc,
 	/// UWArmourProtection.PickBodyPart) before the check, as resolve_attack does it (a creature's
 	/// blow in UWAttackResolution.CreatureBlow since cleanup step 4.9b, 2026-10-18), and handed in.
@@ -334,7 +334,12 @@ namespace UWDataImport.UWData
 				return UWSkillCheck.ResultEnum.Success;
 
 			int liProtection = pIDefender.DefenderKind == UWDefenderKind.Player ? pIDefender.ProtectionAt(piPart) : 0;
-			UWSkillCheck.ResultEnum leResult = UWCritterCombat.ResolveHit(pOAttacker.Score, pOAttacker.Flank, liProtection, pIDefender.Defence);
+			int liDefence = pIDefender.Defence;
+			UWSkillCheck.ResultEnum leResult = UWCritterCombat.ResolveHit(pOAttacker.Score, pOAttacker.Flank, liProtection, liDefence,
+				out int liRoll);
+
+			// The combat log keeps the numbers of the check (Todo 11.11, kind 4); it reads nothing the check did not.
+			UWCombatLog.Recording?.NoteCheck(liRoll, pOAttacker.Score + pOAttacker.Flank, liDefence, liProtection);
 
 			LastCritical = leResult == UWSkillCheck.ResultEnum.CriticalSuccess;
 
@@ -369,6 +374,24 @@ namespace UWDataImport.UWData
 		/// then, as the original does (CreatureBlow).
 		/// </summary>
 		public static UWAttackOutcome Land(in UWAttackerStats pOAttacker, IUWAttackDefender pIDefender, int piPart,
+			UWSkillCheck.ResultEnum peResult)
+		{
+			return fLand(pOAttacker, pIDefender, piPart, peResult, -1);
+		}
+
+		/// <summary>Land with the struck thing's object id (the player's blow knows it), for the combat log's line: the
+		/// outcome as Land's, then the log takes it (Todo 11.11; nothing of the log goes back into the outcome).</summary>
+		private static UWAttackOutcome fLand(in UWAttackerStats pOAttacker, IUWAttackDefender pIDefender, int piPart,
+			UWSkillCheck.ResultEnum peResult, int piTargetObjectId)
+		{
+			UWAttackOutcome lOOutcome = fOutcome(pOAttacker, pIDefender, piPart, peResult);
+
+			UWCombatLog.Recording?.Attack(pOAttacker.Index, pIDefender, piTargetObjectId, lOOutcome);
+
+			return lOOutcome;
+		}
+
+		private static UWAttackOutcome fOutcome(in UWAttackerStats pOAttacker, IUWAttackDefender pIDefender, int piPart,
 			UWSkillCheck.ResultEnum peResult)
 		{
 			UWDefenderKind leKind = pIDefender != null ? pIDefender.DefenderKind : UWDefenderKind.Object;
@@ -418,6 +441,14 @@ namespace UWDataImport.UWData
 			return Land(pOAttacker, pIDefender, piPart, Check(pOAttacker, pIDefender, piPart));
 		}
 
+		/// <summary>Resolve on a thing whose object id is known (a creature's blow on a door or a barrel), so the combat
+		/// log names it (Todo 11.11, hand test 351: the line said "Something"); the outcome is Resolve's.</summary>
+		public static UWAttackOutcome Resolve(in UWAttackerStats pOAttacker, IUWAttackDefender pIDefender, int piPart,
+			int piTargetObjectId)
+		{
+			return fLand(pOAttacker, pIDefender, piPart, Check(pOAttacker, pIDefender, piPart), piTargetObjectId);
+		}
+
 		/// <summary>
 		/// THE PLAYER'S BLOW with frp_check's wear of his weapon at its place (cleanup step 4.9b,
 		/// 2026-10-18, by the user's decision to follow the original): the check, then the wear
@@ -437,7 +468,7 @@ namespace UWDataImport.UWData
 				&& WearsPlayersWeapon(leKind, piTargetObjectId, leResult, pbTargetWearsWeapon, out int liDiceCount, out int liDiceRange))
 				pFWearWeapon(liDiceCount, liDiceRange);
 
-			return Land(pOAttacker, pIDefender, piPart, leResult);
+			return fLand(pOAttacker, pIDefender, piPart, leResult, piTargetObjectId);
 		}
 
 		/// <summary>
@@ -543,7 +574,7 @@ namespace UWDataImport.UWData
 		/// is picked before the dice, as pickloc comes before do_damage (COMBAT.C:772-779).
 		/// </summary>
 		public static UWAttackOutcome Missile(int piBaseDamage, int piDamageType, int piAttacker, IUWAttackDefender pIDefender,
-			int piPart, int piOwner)
+			int piPart, int piOwner, int piTargetObjectId = -1)
 		{
 			// missile_thwack clears the critical flag (LastCritical).
 			LastCritical = false;
@@ -554,11 +585,15 @@ namespace UWDataImport.UWData
 				? UWCritterCombat.SubtractArmour(liRolled, pIDefender.ArmourAt(piPart))
 				: liRolled;
 
-			return new UWAttackOutcome(UWSkillCheck.ResultEnum.Success, leKind, piPart, liRolled, liDamage, NoSound, piAttacker,
-				true, piDamageType,
+			UWAttackOutcome lOOutcome = new UWAttackOutcome(UWSkillCheck.ResultEnum.Success, leKind, piPart, liRolled, liDamage,
+				NoSound, piAttacker, true, piDamageType,
 				leKind == UWDefenderKind.Player
 					? UWDamageRequest.Missile(liRolled, piDamageType, piPart, piOwner)
 					: default);
+
+			UWCombatLog.Recording?.Attack(piAttacker, pIDefender, piTargetObjectId, lOOutcome);
+
+			return lOOutcome;
 		}
 
 		/// <summary>

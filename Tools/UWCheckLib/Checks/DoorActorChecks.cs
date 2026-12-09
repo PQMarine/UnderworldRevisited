@@ -185,7 +185,8 @@ namespace UnderworldRevisited.Tools
 
                 for (int liFrame = 1; liFrame <= 120; liFrame++)
                 {
-                    lODoors.Advance(1f / 60f);
+                    // A 60th of a second in fine ticks (65536 a second) without a rounding: frame n ends at n * 65536 / 60.
+                    lODoors.Advance((int)((liFrame * 65536L / 60) - ((liFrame - 1) * 65536L / 60)));
 
                     string lsDoorNow = lODoor.Motion.State + (lODoor.Motion.IsMoving ? "" : "R");
                     string lsGrateNow = lOGrate.Motion.State + (lOGrate.Motion.IsMoving ? "" : "R");
@@ -215,7 +216,7 @@ namespace UnderworldRevisited.Tools
             double ldPhase = lODoors.Phase;
 
             lODoor.Motion.Use();
-            lODoors.Advance(0f);
+            lODoors.Advance(0);
             fExpectBool("door clock: a held clock (no time) steps nothing", lODoors.Phase == ldPhase && lODoor.Motion.State == 0
                 && lODoor.Motion.FramesLeft == UWDoorMotion.DoorFrames, true);
 

@@ -30,6 +30,29 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static UWGameSession Load(UWGameData pOData, string psSavegamePath)
 		{
+			UWGameSession lOPrevious = UWCombatLog.IsOn ? UWGameSession.Current : null;
+			UWGameSession lOSession = fLoad(pOData, psSavegamePath);
+
+			// The combat log's session begins (Todo 11.11): the save's history, the markers, the working file.
+			UWCombatLog.StartSession(lOPrevious, lOSession, lOSession.World.IsSavegame ? lOSession.World.SavegamePath : null,
+				fSavedClock(lOSession));
+
+			return lOSession;
+		}
+
+		/// <summary>The game clock a loaded session starts from (its PLAYER.DAT's), for the combat log's markers.</summary>
+		private static long fSavedClock(UWGameSession pOSession)
+		{
+			UWPlayerFile lOUw2 = pOSession.PlayerState != null ? pOSession.PlayerState.Record.FileUw2 : null;
+
+			if (lOUw2 != null)
+				return UWPlayerRecordUw2.GameClock(lOUw2);
+
+			return pOSession.Player != null ? pOSession.Player.ClockValue : 0;
+		}
+
+		private static UWGameSession fLoad(UWGameData pOData, string psSavegamePath)
+		{
 			UWGameSession lOSession = new UWGameSession(pOData);
 			UWSessionWorld lOWorld = lOSession.World;
 
@@ -55,7 +78,7 @@ namespace UWDataImport.UWData
 				string lsPlayer = Path.Combine(lsFolder, PlayerFileName);
 
 				if (lOWorld.IsSavegame && File.Exists(lsPlayer))
-					lOSession.PlayerFileUw2 = UWPlayerFile.Read(File.ReadAllBytes(lsPlayer), UWGame.Uw2);
+					lOSession.PlayerState.Record.Replace(UWPlayerFile.Read(File.ReadAllBytes(lsPlayer), UWGame.Uw2));
 
 				return lOSession;
 			}
@@ -156,7 +179,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static void StartNewCharacterUw2(UWGameSession pOSession, UWPlayerData.NewCharacter pOCharacter)
 		{
-			pOSession.PlayerFileUw2 = UWPlayerRecordUw2.NewCharacter(pOCharacter);
+			pOSession.PlayerState.Record.Replace(UWPlayerRecordUw2.NewCharacter(pOCharacter));
 		}
 
 		/// <summary>
@@ -218,12 +241,12 @@ namespace UWDataImport.UWData
 
 				File.WriteAllBytes(Path.Combine(psSlotPath, "LEV.ARK"), lyLevArk);
 
-				UWPlayerFile lOPlayer = pOSession.PlayerFileUw2 ?? UWPlayerRecordUw2.NewWithoutSave();
+				UWPlayerFile lOPlayer = pOSession.PlayerState.Record.FileUw2 ?? UWPlayerRecordUw2.NewWithoutSave();
 
 				UWPlayerRecordUw2.WritePosition(lOPlayer, piPositionX, piPositionY, piZPosition, piHeading, piLevelIndex + 1);
 				UWPlayerRecordUw2.WriteSoundAndMusic(lOPlayer, pbSound, pbMusic);
 				File.WriteAllBytes(Path.Combine(psSlotPath, PlayerFileName), lOPlayer.ToBytes());
-				pOSession.PlayerFileUw2 = lOPlayer;
+				pOSession.PlayerState.Record.Replace(lOPlayer);
 
 				if (pOSession.ConversationMemory != null)
 					File.WriteAllBytes(Path.Combine(psSlotPath, "BGLOBALS.DAT"), pOSession.ConversationMemory.Serialize());
@@ -240,6 +263,9 @@ namespace UWDataImport.UWData
 
 				lOWorld.RawLevelData = lyLevArk;
 				lOWorld.SavegamePath = psSlotPath;
+
+				// The combat log beside the new PLAYER.DAT (Todo 11.11).
+				UWCombatLog.WriteForSave(pOSession, psSlotPath, UWPlayerRecordUw2.GameClock(lOPlayer));
 
 				return null;
 			}
@@ -523,19 +549,17 @@ namespace UWDataImport.UWData
 			UWLevel lOLevel = pOSnapshot.LevelIndex >= 0 && lOWorld.Levels != null && pOSnapshot.LevelIndex < lOWorld.Levels.Count
 				? lOWorld.Levels[pOSnapshot.LevelIndex] : null;
 
-			string lsError = UWPlayerData.WritePosition(psSlotPath,
-				pOSnapshot.LevelIndex + 1,
-				pOSnapshot.PositionX, pOSnapshot.PositionY, pOSnapshot.PositionZ, pOSnapshot.Heading,
-				pOSnapshot.State,
-				lOLevel != null ? lOLevel.Masterlist : null,
-				lOPlayer != null ? lOPlayer.InventoryRecords : null);
+			UWPlayerFile lORecord = pOSession.PlayerState.Record.FileUw1;
+			string lsError = lORecord != null
+				? fWriteFromRecord(pOSession, lORecord, psSlotPath, pOSnapshot, lOLevel, lOPlayer)
+				: "No record of the first game to save.";
 
 			if (lsError != null)
 				return lsError;
 
-			// Object 1 of the level is the character itself, a second time - from the PLAYER.DAT just
-			// written, which is how the original keeps the two identical.
-			if (!SaveWorld(pOSession, psSlotPath, UWPlayerData.GetLevelPlayerSlot(psSlotPath), pOSnapshot.LevelIndex))
+			// Object 1 of the level is the character itself, a second time - from the record, which holds the PLAYER.DAT just
+			// written (phase E step E11a-5; read back from the file until then), which is how the original keeps the two identical.
+			if (!SaveWorld(pOSession, psSlotPath, UWPlayerData.GetLevelPlayerSlot(lORecord), pOSnapshot.LevelIndex))
 				return "Character saved, but not the map.";
 
 			if (pOSession.ConversationMemory != null && pOSession.ConversationMemory.IsLoaded)
@@ -563,6 +587,56 @@ namespace UWDataImport.UWData
 			// newly created character that ran from the data folder until then.
 			if (lbNewGame)
 				AdoptSavegame(pOSession, psSlotPath);
+
+			// The combat log beside the new PLAYER.DAT (Todo 11.11).
+			UWPlayerVitals lOVitals = pOSession.PlayerState != null ? pOSession.PlayerState.Vitals : null;
+
+			UWCombatLog.WriteForSave(pOSession, psSlotPath, lOVitals != null ? lOVitals.ClockValue : 0);
+
+			return null;
+		}
+
+		/// <summary>
+		/// THE FIRST GAME'S PLAYER.DAT FROM ITS RECORD (phase E step E11a-5): the save's moment into the session's record, the
+		/// place, the inventory and the player object over it, the file written, and the record holds what was written - as
+		/// the original writes its player record from memory. Until E11a-5b the old gathered path (a SavedState over the
+		/// slot's base file) was built beside it and compared; it gave the same bytes in every save and smoke run.
+		/// </summary>
+		private static string fWriteFromRecord(UWGameSession pOSession, UWPlayerFile pORecord, string psSlotPath, UWSavegameStore.Snapshot pOSnapshot,
+			UWLevel pOLevel, UWPlayerData pOPlayer)
+		{
+			string lsFile = Path.Combine(psSlotPath, "PLAYER.DAT");
+			List<UWObject> lOWorldObjects = pOLevel != null ? pOLevel.Masterlist : null;
+			List<UWObject> lOLoadedRecords = pOPlayer != null ? pOPlayer.InventoryRecords : null;
+
+			// Without a moment (a tool's or a check's save of the place alone) the record goes as it stands, its player object's
+			// hit points and inventory with it.
+			if (pOSnapshot.Moment != null && !UWSavedStateUw1.WriteMoment(pOSession, pOSnapshot.Moment))
+				return "The save's moment found no record of the first game.";
+
+			UWInventoryModel lOInventory = pOSnapshot.Moment != null ? pOSnapshot.Moment.Inventory : null;
+			int liHitPoints = pOSnapshot.Moment != null ? pOSnapshot.Moment.Vitals.CurrentHP
+				: pORecord.Workspace.Length > UWPlayerRecordUw1.WorkspaceHitPointsOffset ? pORecord.Workspace[UWPlayerRecordUw1.WorkspaceHitPointsOffset]
+				: pORecord.Record[UWPlayerRecordLayout.Vitality];
+			string lsError = UWPlayerData.BuildSavedFile(pORecord, pOSnapshot.LevelIndex + 1, pOSnapshot.PositionX, pOSnapshot.PositionY,
+				pOSnapshot.PositionZ, pOSnapshot.Heading, liHitPoints,
+				lOInventory != null ? lOInventory.GetSavegameEquipment() : null,
+				lOInventory != null ? (UWObject[])lOInventory.Backpack.Clone() : null,
+				lOWorldObjects, lOLoadedRecords, out byte[] lyFile);
+
+			if (lsError != null)
+				return lsError;
+
+			try
+			{
+				UWPlayerData.WriteSavedFile(lsFile, lyFile);
+			}
+			catch (Exception lOError)
+			{
+				return "PLAYER.DAT not written: " + lOError.Message;
+			}
+
+			pORecord.TakeFrom(UWPlayerFile.Read(lyFile, UWGame.Uw1));
 
 			return null;
 		}

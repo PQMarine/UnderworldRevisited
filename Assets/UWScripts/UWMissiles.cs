@@ -151,14 +151,6 @@ public sealed class UWMissiles : IUWMissileWorldHost
         mOCore.StrikeThing(piIndex, piDamage, piDamageType);
     }
 
-    /// <summary>From the flight's Update: the contact at the launch ends when the player is out of its reach
-    /// (UWMobileWorld.UpdatePlayerTouch, the core's since phase D step W6) - from then on every meeting strikes. Still every
-    /// frame: in the flight's step a missile held by Freeze Time would keep the contact.</summary>
-    public void UpdatePlayerTouch(UWProjectileFlight pOFlight)
-    {
-        mOHost.Mobile.UpdatePlayerTouch(pOFlight.Flight);
-    }
-
     /// <summary>Who the player is here: his flights report to it (Interaction stands idle in the second game).</summary>
     private static IUWMissileHost fPlayersHost => UWGameRun.IsSecondGame ? UWAttackUw2.Current : (IUWMissileHost)UWScene.Interaction;
 
@@ -192,24 +184,11 @@ public sealed class UWMissiles : IUWMissileWorldHost
         }
     }
 
-    /// <summary>The second game's player is UWVitalsUw2: UWCharacter stands idle there, without armour.</summary>
+    /// <summary>The session's player, as the creature's blow has him (UWCreatureWorld.TryGetSessionPlayerAsDefender,
+    /// one answer since 2026-12-05: a missile hits the body where noclip left it, as a blow does).</summary>
     public bool TryGetPlayerDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ)
     {
-        UWVitalsUw2 lOSecond = UWGameRun.IsSecondGame ? UWVitalsUw2.Current : null;
-        UWCharacter lOPlayer = lOSecond == null ? UWScene.Character : null;
-
-        pIDefender = null;
-        piFeetZ = 0;
-        piBodyHeightZ = 0;
-
-        if ((lOSecond == null || lOSecond.Vitals == null) && lOPlayer == null)
-            return false;
-
-        pIDefender = lOSecond != null ? lOSecond.Combatant : lOPlayer.Combatant;
-        piFeetZ = lOSecond != null ? lOSecond.FeetZPos : lOPlayer.GetFeetZPos();
-        piBodyHeightZ = lOSecond != null ? lOSecond.BodyHeightZ : lOPlayer.GetBodyHeightZ();
-
-        return true;
+        return UWCreatureWorld.TryGetSessionPlayerAsDefender(out pIDefender, out piFeetZ, out piBodyHeightZ);
     }
 
     // ------------------------------------------------- IUWMissileWorldHost: the flight's picture

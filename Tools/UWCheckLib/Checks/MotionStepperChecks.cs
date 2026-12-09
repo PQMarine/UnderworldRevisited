@@ -21,12 +21,18 @@ namespace UnderworldRevisited.Tools
             UWPlayerMotion.Command peHeld, IUWMotionStepTarget pOTarget)
         {
             int liRan = 0;
-            float lfSeconds = 1f / piFps;
 
+            // The frames' lengths in fine ticks (65536 a second) without a rounding: frame n ends at n * 65536 / fps.
             for (int liAt = 0; liAt < piFrames; liAt++)
-                liRan += pOStepper.Advance(lfSeconds, pbSmooth, piStep, peHeld, pOTarget);
+                liRan += pOStepper.Advance((int)(((liAt + 1L) * 65536 / piFps) - ((long)liAt * 65536 / piFps)), pbSmooth, piStep, peHeld, pOTarget);
 
             return liRan;
+        }
+
+        /// <summary>One frame of pdSeconds in fine ticks (65536 a second), as the session clock's first frame gives it.</summary>
+        private static int fFine(double pdSeconds)
+        {
+            return (int)Math.Floor(pdSeconds * 65536.0);
         }
 
         private static void fCheckMotionStepper()
@@ -65,7 +71,7 @@ namespace UnderworldRevisited.Tools
             UWMotionStepper lOOrder = new UWMotionStepper();
             RecordingStepTarget lOOrderTarget = new RecordingStepTarget();
 
-            lOOrder.Advance(1f / 16f, false, 4, UWPlayerMotion.Command.Walk, lOOrderTarget);
+            lOOrder.Advance(fFine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.Walk, lOOrderTarget);
             fExpectBool("original: a 1/16 s frame runs four 4-tick steps, each after the host kept its view state",
                 string.Join(",", lOOrderTarget.Calls) == "before,frame,before,frame,before,frame,before,frame", true);
             fExpectInt("original: ... all with the held walk", lOOrderTarget.Count(UWPlayerMotion.Command.Walk), 4);
@@ -73,27 +79,27 @@ namespace UnderworldRevisited.Tools
             UWMotionStepper lOFew = new UWMotionStepper();
             RecordingStepTarget lOFewTarget = new RecordingStepTarget();
 
-            fExpectInt("original: a 1/60 s frame runs no 16-tick step", lOFew.Advance(1f / 60f, false, 16,
+            fExpectInt("original: a 1/60 s frame runs no 16-tick step", lOFew.Advance(fFine(1.0 / 60.0), false, 16,
                 UWPlayerMotion.Command.Walk, lOFewTarget), 0);
-            fExpectBool("original: ... and keeps the 4.27 ticks", Math.Abs(lOFew.Remainder - (256f / 60f)) < 0.001f, true);
+            fExpectBool("original: ... and keeps the 4.27 ticks", lOFew.Remainder == 1092f / 256f, true);
             fExpectBool("original: ... the view drawn that far towards the next step",
-                Math.Abs(lOFew.Alpha(16) - ((256f / 60f) / 16f)) < 0.0001f, true);
+                lOFew.Alpha(16) == 1092f / 256f / 16f, true);
 
             UWMotionStepper lOLong = new UWMotionStepper();
             RecordingStepTarget lOLongTarget = new RecordingStepTarget();
 
             fExpectInt("original: a one-second hitch runs at most (0x40 + 8) / 8 = 9 steps",
-                lOLong.Advance(1f, false, 8, UWPlayerMotion.Command.Walk, lOLongTarget), 9);
+                lOLong.Advance(fFine(1.0), false, 8, UWPlayerMotion.Command.Walk, lOLongTarget), 9);
             fExpectBool("original: ... and drops the rest", lOLong.Remainder == 0f, true);
 
             UWMotionStepper lOHeld = new UWMotionStepper();
             RecordingStepTarget lOHeldTarget = new RecordingStepTarget();
 
-            lOHeld.Advance(1f / 60f, false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget);
+            lOHeld.Advance(fFine(1.0 / 60.0), false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget);
 
             float lfBefore = lOHeld.Remainder;
 
-            fExpectInt("original: a held clock runs nothing", lOHeld.Advance(0f, false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
+            fExpectInt("original: a held clock runs nothing", lOHeld.Advance(0, false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
             fExpectBool("original: ... and owes nothing new", lOHeld.Remainder == lfBefore, true);
 
             lOHeld.ResetTime();
@@ -110,7 +116,7 @@ namespace UnderworldRevisited.Tools
             UWMotionStepper lOStepper = new UWMotionStepper();
             RecordingStepTarget lOTarget = new RecordingStepTarget();
 
-            fExpectInt("smooth: a rendered frame runs one motion frame", lOStepper.Advance(1f / 60f, true, 4,
+            fExpectInt("smooth: a rendered frame runs one motion frame", lOStepper.Advance(fFine(1.0 / 60.0), true, 4,
                 UWPlayerMotion.Command.Walk, lOTarget), 1);
             fExpectInt("smooth: ... of 1/60 s in 1/256 ticks, floored", lOTarget.Dts[0], (int)Math.Floor((256f / 60f) * 256f));
             fExpectBool("smooth: ... without a step's view state", lOTarget.Calls.Contains("before"), false);
@@ -130,7 +136,7 @@ namespace UnderworldRevisited.Tools
             UWMotionStepper lOLong = new UWMotionStepper();
             RecordingStepTarget lOLongTarget = new RecordingStepTarget();
 
-            lOLong.Advance(1f, true, 4, UWPlayerMotion.Command.Walk, lOLongTarget);
+            lOLong.Advance(fFine(1.0), true, 4, UWPlayerMotion.Command.Walk, lOLongTarget);
             fExpectInt("smooth: a one-second hitch is cut to MaxFrameTicks", lOLongTarget.Dts[0],
                 UWPlayerMotion.MaxFrameTicks * UWMotionParams.FineTicksPerTick);
             fExpectBool("smooth: ... and drops the rest", lOLong.Remainder == 0f, true);
@@ -138,7 +144,7 @@ namespace UnderworldRevisited.Tools
             UWMotionStepper lOHeld = new UWMotionStepper();
             RecordingStepTarget lOHeldTarget = new RecordingStepTarget();
 
-            fExpectInt("smooth: a held clock runs nothing", lOHeld.Advance(0f, true, 4, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
+            fExpectInt("smooth: a held clock runs nothing", lOHeld.Advance(0, true, 4, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
         }
 
         private static void fCheckStepperJump()
@@ -151,7 +157,7 @@ namespace UnderworldRevisited.Tools
             fAdvance(lOStepper, 60, 3, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
             fExpectInt("jump: pressed in frames without a step it waits", (int)lOStepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
 
-            lOStepper.Advance(0f, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
+            lOStepper.Advance(0, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
             fExpectInt("jump: ... a held clock keeps it", (int)lOStepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
 
             fAdvance(lOStepper, 60, 8, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
@@ -164,7 +170,7 @@ namespace UnderworldRevisited.Tools
             RecordingStepTarget lOManyTarget = new RecordingStepTarget();
 
             lOMany.PressJump(UWPlayerMotion.Command.StandingJump);
-            lOMany.Advance(1f / 16f, false, 4, UWPlayerMotion.Command.None, lOManyTarget);
+            lOMany.Advance(fFine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.None, lOManyTarget);
             fExpectInt("jump: of four steps in one frame only the first jumps", lOManyTarget.Count(UWPlayerMotion.Command.StandingJump), 1);
             fExpectInt("jump: ... the first", (int)lOManyTarget.Commands[0], (int)UWPlayerMotion.Command.StandingJump);
 

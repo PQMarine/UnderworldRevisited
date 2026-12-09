@@ -49,6 +49,9 @@ public class UWHelpWindow : MonoBehaviour
 
     private UWHelpTab mOActive;
 
+    /// <summary>The tabs the row shows this frame (UWHelpTab.IsOffered), in their order.</summary>
+    private readonly System.Collections.Generic.List<UWHelpTab> mOOffered = new System.Collections.Generic.List<UWHelpTab>();
+
     /// <summary>The manual's tab, which also draws the reading mode.</summary>
     private UWHelpManualTab mOManual;
 
@@ -100,7 +103,7 @@ public class UWHelpWindow : MonoBehaviour
         mOTabs = new UWHelpTab[]
         {
             new UWHelpStatsTab(), new UWHelpMapTab(), new UWHelpNotesTab(), new UWHelpSpellsTab(),
-            new UWHelpMantrasTab(), mOManual, new UWHelpControlsTab()
+            new UWHelpMantrasTab(), mOManual, new UWHelpControlsTab(), new UWHelpCombatTab()
         };
         mOContext = new UWHelpContext(this);
         mOKit = new UWKitRows(transform, UWUiSorting.HelpWindow);
@@ -571,9 +574,20 @@ public class UWHelpWindow : MonoBehaviour
         UWKitRows.HelpLook lOLook = UWHelpKitFlow.ButtonLook(UWGuiTheme.HelpTabSize);
         float lfY = pOInner.y;
 
-        for (int liRowStart = 0; liRowStart < mOTabs.Length; liRowStart += TabsPerRow)
+        // THE TABS ON OFFER (the combat log's only while it is switched on, Todo 11.11 step L2): a tab no longer offered
+        // gives way to the default one.
+        mOOffered.Clear();
+
+        foreach (UWHelpTab lOOffered in mOTabs)
+            if (lOOffered.IsOffered)
+                mOOffered.Add(lOOffered);
+
+        if (!mOActive.IsOffered)
+            fShow(mOTabs[(int)UWHelpTabIds.Default]);
+
+        for (int liRowStart = 0; liRowStart < mOOffered.Count; liRowStart += TabsPerRow)
         {
-            int liEnd = Mathf.Min(liRowStart + TabsPerRow, mOTabs.Length);
+            int liEnd = Mathf.Min(liRowStart + TabsPerRow, mOOffered.Count);
             int liAt = liRowStart;
 
             while (liAt < liEnd)
@@ -587,7 +601,7 @@ public class UWHelpWindow : MonoBehaviour
                 float[] laWidths = new float[liTake];
 
                 for (int liTab = 0; liTab < liTake; liTab++)
-                    laTexts[liTab] = mOKit.HelpTextWidth(UWText.T(mOTabs[liAt + liTab].TitleId), lOLook);
+                    laTexts[liTab] = mOKit.HelpTextWidth(UWText.T(mOOffered[liAt + liTab].TitleId), lOLook);
 
                 UWRowSizing.SegmentWidths(pOInner.width, laTexts, laWidths);
 
@@ -595,7 +609,7 @@ public class UWHelpWindow : MonoBehaviour
 
                 for (int liTab = 0; liTab < liTake; liTab++)
                 {
-                    UWHelpTab lOTab = mOTabs[liAt + liTab];
+                    UWHelpTab lOTab = mOOffered[liAt + liTab];
                     bool lbCurrent = lOTab == mOActive;
                     UWKitRows.HelpLook lOTabLook = lOLook;
 
@@ -625,7 +639,7 @@ public class UWHelpWindow : MonoBehaviour
         float lfWidth = 0f;
 
         for (int liTab = piFirst; liTab < piFirst + piCount; liTab++)
-            lfWidth += mOKit.HelpTextWidth(UWText.T(mOTabs[liTab].TitleId), pOLook) + (2f * UWRowSizing.Padding);
+            lfWidth += mOKit.HelpTextWidth(UWText.T(mOOffered[liTab].TitleId), pOLook) + (2f * UWRowSizing.Padding);
 
         return lfWidth;
     }

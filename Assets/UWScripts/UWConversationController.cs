@@ -114,7 +114,7 @@ public class UWConversationController : MonoBehaviour
         if (mORenderer == null)
             mORenderer = new UWClassicConversationRenderer(transform, mOGameUi);
 
-        mOView.Begin(lOSession, pONpc, piSlot, pOData.InitialPlayer);
+        mOView.Begin(lOSession, pONpc, piSlot, pOData.Session.PlayerState.Record.CharacterUw1);
         mOInput.Opened();
 
         IsAnyOpen = true;

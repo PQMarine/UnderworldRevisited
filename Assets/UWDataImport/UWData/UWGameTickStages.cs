@@ -1,0 +1,267 @@
+using System;
+
+namespace UWDataImport.UWData
+{
+	/// <summary>
+	/// THE STAGES OF THE GAME TICK (cleanup plan 2, phase E step E4-11, 2026-12-07): each rule loop of the frame order
+	/// recorded in step E0 is a stage. Its rule part is a step of the session (E4-1 to E4-10); what is still the engine's -
+	/// the loops not moved yet (Interaction, the second game's world view, attack, sleep and interface: E4b, E5, E8) and the
+	/// picture around a step - runs through the stages' host (IUWTickStages) at the stage's place. MovementTriggers has no
+	/// loop of its own: the movement's move triggers after the picture took the step.
+	/// </summary>
+	public enum UWTickStage
+	{
+		Character,
+		Interaction,
+		Movement,
+		MovementTriggers,
+		WorldViewUw2,
+		VitalsUw2,
+		AttackUw2,
+		DeathUw2,
+		SleepUw2,
+		Creatures,
+		GameScreenUw2,
+		Void,
+		Flights,
+		RockGather,
+		AnimationExpiry,
+		Terrain,
+		Death,
+		Doors,
+		MovementLate,
+		LateTriggers,
+		GameScreenLateUw2,
+
+		/// <summary>The first game's weapon: the swing's frames and the blow at its strike frame (UWCharacter's part after the
+		/// player's step until E4b-3, its own stage after the physics since).</summary>
+		Weapon,
+
+		/// <summary>The second game's world view's input: camp by key and a door's use (out of WorldViewUw2 in E4b-6, which
+		/// keeps the light of the player's tile after the movement).</summary>
+		WorldViewInputUw2,
+
+		/// <summary>The pending teleport carried out (new_player_pos): a teleport trap's move, recorded in the last frame, made
+		/// before anything else of this one (E4b-7).</summary>
+		NewPlayerPos,
+
+		/// <summary>The first game's victory check (check_victory, the 3D view's handler 10), only when flagged; after the pending
+		/// teleport, before the doors (E4b-8; until then part of the creatures' stage, every frame).</summary>
+		Victory
+	}
+
+	/// <summary>What the first game's victory check found (UWGameSession.StepVictory).</summary>
+	public enum UWVictoryOutcome
+	{
+		None,
+
+		/// <summary>The end trap's mode: the victory's sequence and screens.</summary>
+		Win,
+
+		/// <summary>The talisman counter at 0: the journey through the moongate into the void.</summary>
+		Launch
+	}
+
+	/// <summary>
+	/// THE ENGINE'S PART OF EACH STAGE (E4-11): the loops of a stage that are in the scene, what each does before the
+	/// stage's rule (all of an engine loop's work; the gates and reads of a moved one) and after it (the picture of what it
+	/// did). The Unity side's is UWTickStages, which each loop joins as it starts.
+	/// </summary>
+	public interface IUWTickStages
+	{
+		/// <summary>A loop of the stage is in the scene and runs: the stage is marked and run.</summary>
+		bool Has(UWTickStage peStage);
+
+		/// <summary>Each loop's part before the rule; true when one of them goes on to the rule.</summary>
+		bool Before(UWTickStage peStage);
+
+		/// <summary>The part after the rule, for the loops that went on, with the rule's answer.</summary>
+		void After(UWTickStage peStage, bool pbResult);
+	}
+
+	/// <summary>
+	/// THE ORDER OF THE STAGES (E4-11): the order the smoke run recorded in step E0 (D19: today's order first; E4b moves it
+	/// onto the original's pass, one position a commit), ONE LIST FOR BOTH GAMES - each game's recorded order (UWSmokeRun's
+	/// pinned FrameOrderUw1 and FrameOrderUw2) is a part of it in the same order, and a stage whose loops the game's scene
+	/// does not have does not run, so a scene never depends on which session is current when its loops begin. The clock's
+	/// feed comes before the early stages, the presentation's late loops (UWUpdateOrder Terrain, Shake) after the late
+	/// ones. The glowing rocks were never seen in a recording; they stand after the flights (D27).
+	/// E4b-1 (2026-12-07): the doors and the animations' expiry first, as the original's check_physics runs update_animobj
+	/// (the animated objects, doors among them) before the player's move and the mobiles' walk; they were the first of the
+	/// late stages and after the flights.
+	/// E4b-3 (2026-12-07): the attack after the physics, as display_scr runs player_attack after check_physics - the first
+	/// game's weapon (Weapon, out of the Character stage's part after the player's step) and the second game's attack
+	/// (AttackUw2, after the vitals) stand after the terrain. The charge stays with the first game's input (Interaction)
+	/// until the input moves (E4b-6); the second game's swing frames stay late (GameScreenLateUw2), as the original draws
+	/// the weapon's frames in the panels' redraw (adjust_weapon).
+	/// E4b-4 (2026-12-07): the death test after the attack, as display_scr tests the hit points after player_attack - the
+	/// second game's (DeathUw2) moves from after the vitals to after its attack; the first game's stood last already.
+	/// E4b-5 (2026-12-07): the player's step last, after the death test, as display_scr runs duration_check (and the second
+	/// game's paralysis) after it - the first game's Character and the second game's VitalsUw2 were the first after the
+	/// doors. The host's frame moves whole: its clock and noise (check_physics' delta and make_noise, after the mobiles'
+	/// walk there too, so the creatures hear the last pass's noise as there) and the stale status with it; a death the tick
+	/// itself deals is noticed in the next pass, as in the original.
+	/// E4b-6 (2026-12-07): the input actions last, as input_dispatch handles its event after display_scr and update_screen -
+	/// the first game's Interaction (clicks, use, look, the weapon button and its charge, the compass arrows, the modern
+	/// keys), the second game's world view's input (WorldViewInputUw2: camp by key, a door's use; its light of the player's
+	/// tile stays after the movement, where the sweep of the render band reads it) and interface (commands, panels, keys)
+	/// close the early tick; what a click does is seen by the creatures in the next pass's walk. The held keys of the movement stay
+	/// in the movement (the original polls them in move_physics), the second game's sleep blink where it was.
+	/// E4b-7 (2026-12-07): the pending teleport first (NewPlayerPos, 'UWLevelLoader.NewPlayerPos'), as new_player_pos runs
+	/// before check_physics: the first game's teleport trap only records the move (do_teleport) and the next frame makes
+	/// it, so the rest of the trap's frame runs on the old place. The second game's trap teleports keep their blink, whose
+	/// black comes after the frame too; the stage has nothing to do there.
+	/// E4b-8 (2026-12-07): the victory check after it (Victory, 'UWLevelLoader.Victory'), as the 3D view's handler 10
+	/// (check_victory) runs after new_player_pos and before check_physics, and only when its change bit is set - the last
+	/// talisman, the end trap, a world's build (UWGameSession.VictoryCheckDue); it was part of the creatures' stage, after
+	/// the scheduler, every running frame.
+	/// After E4b (2026-12-07, a candidate of E4b-5): the first game's Void effects (Void) after the player's step, as
+	/// display_scr runs them on level 9 after duration_check; they stood after the creatures. A drain they deal is noticed
+	/// by the next frame's death test, as the tick's own damage.
+	/// </summary>
+	public static class UWTickOrder
+	{
+		public static readonly UWTickStage[] Early =
+		{
+			UWTickStage.NewPlayerPos, UWTickStage.Victory,
+			UWTickStage.Doors, UWTickStage.AnimationExpiry,
+			UWTickStage.Movement, UWTickStage.MovementTriggers, UWTickStage.WorldViewUw2, UWTickStage.SleepUw2,
+			UWTickStage.Creatures, UWTickStage.Flights, UWTickStage.RockGather,
+			UWTickStage.Terrain, UWTickStage.Weapon, UWTickStage.AttackUw2, UWTickStage.DeathUw2, UWTickStage.Death,
+			UWTickStage.Character, UWTickStage.Void, UWTickStage.VitalsUw2,
+			UWTickStage.Interaction, UWTickStage.WorldViewInputUw2, UWTickStage.GameScreenUw2
+		};
+
+		public static readonly UWTickStage[] Late =
+		{
+			UWTickStage.MovementLate, UWTickStage.LateTriggers, UWTickStage.GameScreenLateUw2
+		};
+
+		/// <summary>The loop's name as the frame order records it ("Class.Method"); null for a stage without a loop.</summary>
+		public static string NameOf(UWTickStage peStage)
+		{
+			switch (peStage)
+			{
+				case UWTickStage.Character: return "UWCharacter.Update";
+				case UWTickStage.Interaction: return "Interaction.Update";
+				case UWTickStage.Movement: return "UWPlayerMovement.Update";
+				case UWTickStage.WorldViewUw2: return "UWWorldViewUw2.Update";
+				case UWTickStage.VitalsUw2: return "UWVitalsUw2.Update";
+				case UWTickStage.AttackUw2: return "UWAttackUw2.Update";
+				case UWTickStage.DeathUw2: return "UWDeathUw2.Update";
+				case UWTickStage.SleepUw2: return "UWSleepUw2.Update";
+				case UWTickStage.Creatures: return "UWCritterDriver.Update";
+				case UWTickStage.GameScreenUw2: return "UWGameScreenUw2.Update";
+				case UWTickStage.Void: return "UWVoidEffects.Update";
+				case UWTickStage.Flights: return "UWProjectileFlight.Update";
+				case UWTickStage.RockGather: return "UWTouchGather.Update";
+				case UWTickStage.AnimationExpiry: return "UWAnimationExpiry.Update";
+				case UWTickStage.Terrain: return "UWPlayerTerrain.Update";
+				case UWTickStage.Death: return "UWDeath.Update";
+				case UWTickStage.Doors: return "UWLevelLoader.Doors";
+				case UWTickStage.MovementLate: return "UWPlayerMovement.LateUpdate";
+				case UWTickStage.LateTriggers: return "UWMotionHost.LateUpdate";
+				case UWTickStage.GameScreenLateUw2: return "UWGameScreenUw2.LateUpdate";
+				case UWTickStage.Weapon: return "UWCharacter.Weapon";
+				case UWTickStage.WorldViewInputUw2: return "UWWorldViewUw2.Input";
+				case UWTickStage.NewPlayerPos: return "UWLevelLoader.NewPlayerPos";
+				case UWTickStage.Victory: return "UWLevelLoader.Victory";
+				default: return null;
+			}
+		}
+	}
+
+	public sealed partial class UWGameSession
+	{
+		/// <summary>
+		/// THE GAME TICK, ITS EARLY PART (E4-11, 2026-12-07): the frame's stages of the Updates, in the recorded order,
+		/// from one slot after the look (UWUpdateOrder.Tick) - after the clock's feed began the frame (BeginFrame). A stage
+		/// runs when a loop of it is in the scene, marks its name, lets the engine's part run before, runs its step, and lets
+		/// the picture follow (IUWTickStages).
+		/// </summary>
+		public void Tick(IUWTickHost pIHost, IUWTickStages pIStages)
+		{
+			foreach (UWTickStage leStage in UWTickOrder.Early)
+				fRunStage(leStage, pIHost, pIStages);
+		}
+
+		/// <summary>The game tick's late part (E4-11): the stages of the LateUpdates, before the presentation's late loops.</summary>
+		public void LateTick(IUWTickHost pIHost, IUWTickStages pIStages)
+		{
+			foreach (UWTickStage leStage in UWTickOrder.Late)
+				fRunStage(leStage, pIHost, pIStages);
+		}
+
+		private void fRunStage(UWTickStage peStage, IUWTickHost pIHost, IUWTickStages pIStages)
+		{
+			if (pIStages == null || !pIStages.Has(peStage))
+				return;
+
+			string lsName = UWTickOrder.NameOf(peStage);
+
+			if (lsName != null)
+				MarkStage(lsName);
+
+			if (!pIStages.Before(peStage))
+				return;
+
+			pIStages.After(peStage, fRunRule(peStage, pIHost));
+		}
+
+		/// <summary>The stage's rule: the session's step (true for a stage that is the engine's alone).</summary>
+		private bool fRunRule(UWTickStage peStage, IUWTickHost pIHost)
+		{
+			switch (peStage)
+			{
+				case UWTickStage.Character:
+				case UWTickStage.VitalsUw2:
+					return StepPlayer();
+
+				case UWTickStage.Movement:
+					return StepMovement(pIHost, Movement.Switches, Movement.Input);
+
+				case UWTickStage.MovementTriggers:
+					StepMovementTriggers(pIHost);
+					return true;
+
+				case UWTickStage.Creatures:
+					StepCreatures(pIHost);
+					return StepScheduler(pIHost);
+
+				case UWTickStage.Victory:
+					return StepVictory(pIHost) != UWVictoryOutcome.None;
+
+				case UWTickStage.Void:
+					return StepVoid(pIHost);
+
+				case UWTickStage.Flights:
+					return StepFlightTouch(pIHost);
+
+				case UWTickStage.RockGather:
+					return StepRockGather(pIHost);
+
+				case UWTickStage.AnimationExpiry:
+					return StepAnimationExpiry(pIHost);
+
+				case UWTickStage.Terrain:
+					StepTerrain(pIHost);
+					return true;
+
+				case UWTickStage.Death:
+				case UWTickStage.DeathUw2:
+					return StepDeathDetection(pIHost);
+
+				case UWTickStage.Doors:
+					StepDoors(pIHost);
+					return true;
+
+				case UWTickStage.LateTriggers:
+					StepLateTriggers(pIHost);
+					return true;
+
+				default:
+					return true;
+			}
+		}
+	}
+}
