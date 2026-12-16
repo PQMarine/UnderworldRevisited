@@ -3,7 +3,7 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// WHAT THE SECOND GAME'S OWN SPELLS ASK OF THE CASTER BEYOND IUWSpellHost (UW2 plan phase 4, list item 3,
 	/// stage 2): the record the player lives in, his vitals and the moves only the engine can make. The player's
-	/// host on the second game (UWSpellHostUw2) has it; a creature's host has not, and the rules then do what
+	/// host (UWPlayerSpellHost, both games' since E6c) has it; a creature's host has not, and the rules then do what
 	/// the original does for a caster other than the player (mostly nothing).
 	/// </summary>
 	public interface IUWSpellHostUw2

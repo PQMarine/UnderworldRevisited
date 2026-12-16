@@ -3,39 +3,36 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// KEYS AND LOCKPICKS IN THE SECOND GAME (UW2 plan G4 part A, 2026-11-13): UseKey (uw2 obj/OBJUSE.C) asks "Use &lt;name&gt;
-/// on what?" and waits on the pointer (UseThing, UWAttackUw2.BeginUseOn); the next click hands the thing to UseKeyOn or
+/// on what?" and waits on the pointer (UseThing, UWPlayerUseOn.Begin); the next click hands the thing to UseKeyOn or
 /// UseLockpickOn (obj/USEITEMS.C). The rules are the shared lock rules (UWLockRules.ToggleWithKey, PickLockSecondGame),
 /// the lock found as the first game finds it (UWDoor.ResolveLockTarget in the world, UWLockRules.FindLoadedLock carried).
 /// An unlock sets off the thing's unlock triggers (checkTrap 0xB) before the line, as checkLock does.
 /// </summary>
 public static class UWLockUseUw2
 {
-    /// <summary>The lock itself (ITEM_LOCK): UseKey leaves it alone.</summary>
-    private const int FirstKeysId = 0x100;
-
     /// <summary>play_effect_here(0x13) on a picked lock.</summary>
     private const int PickedSound = 0x13;
 
-    /// <summary>A key or a lockpick, the things UseKey sends to a lock (0x100 to 0x10E).</summary>
-    public static bool IsKeyOrLockpick(UWObject pOItem)
+    /// <summary>UseKey from the inventory: the line and the waiting pointer (UWPlayerUseOn.Begin). False for anything but
+    /// a key or the lockpick.</summary>
+    public static bool Begin(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom)
     {
-        return pOItem != null && pOItem.ID >= FirstKeysId && pOItem.ID < UWObjectMechanics.LockObjectId;
-    }
-
-    /// <summary>UseKey from the inventory: the line and the waiting pointer. False without the attack host.</summary>
-    public static bool Begin(UWObject pOItem, DataImport pOData, UWInventoryModel pOInventory)
-    {
-        UWAttackUw2 lOAttack = UWAttackUw2.Current;
-
-        if (lOAttack == null || !IsKeyOrLockpick(pOItem))
+        if (!UWCarriedUseRulesUw2.IsKeyOrLockpick(pOItem))
             return false;
 
-        if (pOItem.ID == UWObjectMechanics.LockpickObjectId)
-            lOAttack.AskUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fPick(pOItem, pOTarget, pOEntity, pbCarried, pOInventory));
-        else
-            lOAttack.AskUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fKey(pOItem, pOTarget, pOEntity, pbCarried));
+        UWPlayerUseOn.Current.Begin(pOItem, peFrom);
 
         return true;
+    }
+
+    /// <summary>The click's target for a waiting key or lockpick (the use-on mode's row, UWUseSeatUw2): UseLockpickOn
+    /// or UseKeyOn.</summary>
+    public static void ActOn(UWObject pOItem, UWObject pOTarget, UWEntityInfo pOEntity, bool pbCarried, UWInventoryModel pOInventory)
+    {
+        if (pOItem.ID == UWObjectMechanics.LockpickObjectId)
+            fPick(pOItem, pOTarget, pOEntity, pbCarried, pOInventory);
+        else
+            fKey(pOItem, pOTarget, pOEntity, pbCarried);
     }
 
     /// <summary>The lock of the thing: a door's, or the lock object in a thing's chain (world or carried).</summary>
@@ -112,19 +109,6 @@ public static class UWLockUseUw2
         lOAttack.AddGeneralMessage(lOResult.MessageIndex);
     }
 
-    /// <summary>
-    /// THE MODERN SCHEME'S AUTOMATIC KEY ON THIS GAME (UW2 plan part U4e step 2, 2026-11-23; the first game's UWWorldUse.
-    /// KeyAtHand): the key in the pack (in bags too) that fits a closed, locked door, by the first game's search
-    /// (UWObjectMechanics.FindMatchingKey: never the lockpick, no key for a lock 0); null for none.
-    /// </summary>
-    public static UWObject KeyAtHand(UWDoor pODoor, UWInventoryModel pOInventory, UWLevelLoader pOLoader)
-    {
-        if (pODoor == null || !pODoor.IsClosed || !pODoor.IsLocked || pOInventory == null || pOLoader == null || pOLoader.CurrentLevel == null)
-            return null;
-
-        return UWObjectMechanics.FindMatchingKey(pOInventory.Backpack, pODoor.LockId, pOLoader.CurrentLevel.Masterlist);
-    }
-
     /// <summary>The automatic key used: the lock rule as UseKeyOn's (UWLockRules.ToggleWithKey, the unlock triggers), its
     /// line left to the caller, which names the key. True when the door came unlocked.</summary>
     public static bool UnlockDoorWithKey(UWObject pOKey, UWDoor pODoor)
@@ -146,6 +130,6 @@ public static class UWLockUseUw2
     /// <summary>checkLock's checkTrap(who, door, 0xB) on an unlock.</summary>
     private static void fUnlockTriggers(UWObject pOTarget)
     {
-        UWTriggerSystem.CheckTrapUw2(pOTarget, UWTrapRulesUw2.UnlockMode, pOTarget.TileX, pOTarget.TileY, UWScene.LevelLoader);
+        UWTriggerSystem.SetOff(UWTriggerKind.Unlock, pOTarget, UWScene.LevelLoader);
     }
 }

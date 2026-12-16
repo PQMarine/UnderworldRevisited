@@ -139,7 +139,7 @@ public class UWGameUI : MonoBehaviour
     /// button does not drive movement but fires the shot.</summary>
     public bool IsSpellTargeting
     {
-        get { return mOInteraction != null && mOInteraction.IsSpellTargeting; }
+        get { return mOInteraction != null && mOInteraction.PendingSpell?.IsTargeting == true; }
     }
 
     // Canvas hierarchy (built once, see fBuildCanvas()).
@@ -186,6 +186,19 @@ public class UWGameUI : MonoBehaviour
         // pictures only exist once the interface is built. Without this they were
         // there but could not be seen (per user, 2026-09-05).
         Runes.fRefreshSelectedRunes();
+    }
+
+    // Noclip turns the body's object off and with it this UI's coroutines: the view's black driver starts again here.
+    void OnEnable()
+    {
+        if (mOClassic != null)
+            mOClassic.Pictures.OnUiEnabled();
+    }
+
+    void OnDisable()
+    {
+        if (mOClassic != null)
+            mOClassic.Pictures.OnUiDisabled();
     }
 
 	void Start ()

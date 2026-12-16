@@ -47,7 +47,12 @@ namespace UWDataImport.UWData
 
 		/// <summary>The first game's victory check (check_victory, the 3D view's handler 10), only when flagged; after the pending
 		/// teleport, before the doors (E4b-8; until then part of the creatures' stage, every frame).</summary>
-		Victory
+		Victory,
+
+		/// <summary>The first game's weapon hand steps (update_screen's adjust_weapon): after the player's tick and the Void,
+		/// before the input - the attack reads the step at its own stage (Weapon) in the next frame (cleanup plan 2 E5c,
+		/// D31).</summary>
+		WeaponSteps
 	}
 
 	/// <summary>What the first game's victory check found (UWGameSession.StepVictory).</summary>
@@ -118,6 +123,12 @@ namespace UWDataImport.UWData
 	/// After E4b (2026-12-07, a candidate of E4b-5): the first game's Void effects (Void) after the player's step, as
 	/// display_scr runs them on level 9 after duration_check; they stood after the creatures. A drain they deal is noticed
 	/// by the next frame's death test, as the tick's own damage.
+	/// E5e (2026-12-09): the player's noise for the creatures (make_noise) out of the player's step into the terrain's
+	/// stage, after its rule, as move_physics runs it after parse_effect - before the attack, whose noise is the frame's
+	/// last word as in the original.
+	/// E8c (2026-12-11): NewPlayerPos is both games' (D43) - the second game's trap and spell teleports are recorded as
+	/// the first game's and made at this stage (UWLevelTravel.RunPending), a fading move between its fade out and its
+	/// fade in with the clock held (D44; the first game's with the same black, D45).
 	/// </summary>
 	public static class UWTickOrder
 	{
@@ -128,7 +139,7 @@ namespace UWDataImport.UWData
 			UWTickStage.Movement, UWTickStage.MovementTriggers, UWTickStage.WorldViewUw2, UWTickStage.SleepUw2,
 			UWTickStage.Creatures, UWTickStage.Flights, UWTickStage.RockGather,
 			UWTickStage.Terrain, UWTickStage.Weapon, UWTickStage.AttackUw2, UWTickStage.DeathUw2, UWTickStage.Death,
-			UWTickStage.Character, UWTickStage.Void, UWTickStage.VitalsUw2,
+			UWTickStage.Character, UWTickStage.Void, UWTickStage.VitalsUw2, UWTickStage.WeaponSteps,
 			UWTickStage.Interaction, UWTickStage.WorldViewInputUw2, UWTickStage.GameScreenUw2
 		};
 
@@ -166,6 +177,7 @@ namespace UWDataImport.UWData
 				case UWTickStage.WorldViewInputUw2: return "UWWorldViewUw2.Input";
 				case UWTickStage.NewPlayerPos: return "UWLevelLoader.NewPlayerPos";
 				case UWTickStage.Victory: return "UWLevelLoader.Victory";
+				case UWTickStage.WeaponSteps: return "UWCharacter.WeaponSteps";
 				default: return null;
 			}
 		}
@@ -245,6 +257,7 @@ namespace UWDataImport.UWData
 
 				case UWTickStage.Terrain:
 					StepTerrain(pIHost);
+					StepNoise();
 					return true;
 
 				case UWTickStage.Death:

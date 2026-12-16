@@ -37,8 +37,6 @@ namespace UnderworldRevisited.Tools
 
             public bool IsInMotionState => false;
 
-            public bool IsChargingAttack => false;
-
             /// <summary>The armour per body part a check sets (the damage pipeline, cleanup step 4.2).</summary>
             public int[] Armour = new int[4];
 
@@ -121,8 +119,6 @@ namespace UnderworldRevisited.Tools
             public float MovementFraction => 0f;
 
             public bool IsInMotionState { get; set; }
-
-            public bool IsChargingAttack => false;
 
             /// <summary>The armour per body part a check sets (the damage pipeline, cleanup step 4.2).</summary>
             public int[] Armour = new int[4];

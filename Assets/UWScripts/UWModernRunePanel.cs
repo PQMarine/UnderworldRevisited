@@ -85,9 +85,7 @@ public class UWModernRunePanel : UWModernDockedPanel
     /// <summary>The spell list.</summary>
     private const int ListTop = 17;
 
-    private const int HeaderRows = 11;
-
-    private const int RowRows = 12;
+    private const int RowRows = UWSpellList.SpellRows;
 
     private const float ClickMoveThreshold = 6f;
 
@@ -1171,16 +1169,7 @@ public class UWModernRunePanel : UWModernDockedPanel
     /// last build): every spell the manual names, the others once learned or with "Show every".</summary>
     private bool fKnowsSpell(UWRunicMagic.Spell pOSpell)
     {
-        int liAt = System.Array.IndexOf(UWKnowledgeSources.HiddenSpells, pOSpell.Index);
-
-        return liAt < 0 || (fShownHiddenSpells() & (1 << liAt)) != 0;
-    }
-
-    private bool fShowsSpell(UWRunicMagic.Spell pOSpell)
-    {
-        int liAt = System.Array.IndexOf(UWKnowledgeSources.HiddenSpells, pOSpell.Index);
-
-        return liAt < 0 || (miEntriesShown & (1 << liAt)) != 0;
+        return UWSpellList.Shows(pOSpell, fShownHiddenSpells());
     }
 
     /// <summary>The list's entries away, to be built anew.</summary>
@@ -1197,42 +1186,39 @@ public class UWModernRunePanel : UWModernDockedPanel
         mOEntries.Clear();
     }
 
+    /// <summary>The list's entries from the core's (UWSpellList, cleanup plan 2 step F-i): a text and a rule for a
+    /// circle's heading, a name, the runes and an icon for a spell, in the list's order.</summary>
     private void fBuildEntries()
     {
-        int liCircle = 0;
-        int liTop = 0;
-
         // The texts follow at once (fRelabelEntries).
         miEntriesLanguage = -1;
 
-        foreach (UWRunicMagic.Spell lOSpell in UWRunicMagic.AllSpells)
+        List<UWSpellList.Entry> lOModels = UWSpellList.Build(miEntriesShown, out int liListRows);
+
+        foreach (UWSpellList.Entry lOModel in lOModels)
         {
-            if (lOSpell.RuneSequence == UWRunicMagic.EmptySequence || !fShowsSpell(lOSpell))
-                continue;
-
-            if (lOSpell.Level != liCircle)
+            if (lOModel.IsHeading)
             {
-                liCircle = lOSpell.Level;
+                ListEntry lOHeader = new ListEntry { Circle = lOModel.Circle, ManaCost = lOModel.ManaCost, Top = lOModel.Top, Rows = lOModel.Rows };
 
-                ListEntry lOHeader = new ListEntry { Circle = liCircle, ManaCost = lOSpell.ManaCost, Top = liTop, Rows = HeaderRows };
-
-                lOHeader.Name = UWUiKit.CreateText(mOListContent, "Circle", TextAnchor.LowerLeft, UWModernPalette.Dim, UWModernUi.TextUi);
+                lOHeader.Name = UWUiKit.CreateText(mOListContent, "Circle", TextAnchor.LowerLeft, UWModernPalette.Dim);
                 lOHeader.Rule = UWUiKit.CreateImage(mOListContent, "Rule", UWModernPalette.Rule);
                 mOEntries.Add(lOHeader);
-                liTop += HeaderRows;
+                continue;
             }
 
+            UWRunicMagic.Spell lOSpell = lOModel.Spell;
             ListEntry lOEntry = new ListEntry
             {
-                Circle = liCircle,
-                Sequence = lOSpell.RuneSequence,
+                Circle = lOModel.Circle,
+                Sequence = lOModel.Sequence,
                 Spell = lOSpell,
-                Top = liTop,
-                Rows = RowRows
+                Top = lOModel.Top,
+                Rows = lOModel.Rows
             };
 
-            lOEntry.Name = UWUiKit.CreateText(mOListContent, "Spell", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
-            lOEntry.Runes = UWUiKit.CreateText(mOListContent, "Runes", TextAnchor.MiddleLeft, UWModernPalette.RunesText, UWModernUi.TextUi);
+            lOEntry.Name = UWUiKit.CreateText(mOListContent, "Spell", TextAnchor.MiddleLeft, UWModernPalette.Text);
+            lOEntry.Runes = UWUiKit.CreateText(mOListContent, "Runes", TextAnchor.MiddleLeft, UWModernPalette.RunesText);
             lOEntry.Runes.text = UWRunicMagic.DescribeRunes(lOSpell.RuneSequence);
 
             UWTexture lOIcon = SpellIcon(lOSpell.RuneSequence);
@@ -1245,10 +1231,9 @@ public class UWModernRunePanel : UWModernDockedPanel
             }
 
             mOEntries.Add(lOEntry);
-            liTop += RowRows;
         }
 
-        mfListRows = liTop + 2;
+        mfListRows = liListRows;
         mORowHighlight.transform.SetAsFirstSibling();
     }
 
@@ -1369,8 +1354,8 @@ public class UWModernRunePanel : UWModernDockedPanel
         // The tab headers, the pin, the leather and the handle, mirrored (UWModernDockedPanel).
         fBuildChrome(mORoot, new[] { "hud.runes.tab.runes", "hud.runes.tab.spells" }, "hud.runes.handle");
 
-        mOTitle = UWUiKit.CreateText(mORoot, "Title", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
-        mOTitleRight = UWUiKit.CreateText(mORoot, "Title right", TextAnchor.MiddleRight, UWModernPalette.Dim, UWModernUi.TextUi);
+        mOTitle = UWUiKit.CreateText(mORoot, "Title", TextAnchor.MiddleLeft, UWModernPalette.Text);
+        mOTitleRight = UWUiKit.CreateText(mORoot, "Title right", TextAnchor.MiddleRight, UWModernPalette.Dim);
 
         // The Runes tab.
         mORunesContent = UWUiKit.CreateGroup(mORoot, "Runes");
@@ -1399,9 +1384,9 @@ public class UWModernRunePanel : UWModernDockedPanel
             UWIconPalette.ApplySmooth(mOHollowRunes[liAt]);
         }
 
-        mOSpellName = UWUiKit.CreateText(mORunesContent, "Spell", TextAnchor.MiddleCenter, UWModernPalette.Text, UWModernUi.TextUi);
-        mOSpellCircle = UWUiKit.CreateText(mORunesContent, "Circle", TextAnchor.MiddleCenter, UWModernPalette.Dim, UWModernUi.TextUi);
-        mOHint = UWUiKit.CreateText(mORunesContent, "Hint", TextAnchor.MiddleCenter, UWModernPalette.Dim, UWModernUi.TextUi);
+        mOSpellName = UWUiKit.CreateText(mORunesContent, "Spell", TextAnchor.MiddleCenter, UWModernPalette.Text);
+        mOSpellCircle = UWUiKit.CreateText(mORunesContent, "Circle", TextAnchor.MiddleCenter, UWModernPalette.Dim);
+        mOHint = UWUiKit.CreateText(mORunesContent, "Hint", TextAnchor.MiddleCenter, UWModernPalette.Dim);
 
         // The Spells tab: a clipped viewport with the rows inside.
         mOListViewport = UWUiKit.CreateClipArea(mORoot, "Spell list");
@@ -1422,7 +1407,7 @@ public class UWModernRunePanel : UWModernDockedPanel
         UWPixelArtUI.Apply(mOGhostBack);
         mOGhostIcon = UWUiKit.CreateRawImage(lOGhostRect, "Icon");
         UWIconPalette.ApplySmooth(mOGhostIcon);
-        mOGhostText = UWUiKit.CreateText(lOGhostRect, "Runes", TextAnchor.MiddleCenter, UWModernPalette.RunesText, UWModernUi.TextUi);
+        mOGhostText = UWUiKit.CreateText(lOGhostRect, "Runes", TextAnchor.MiddleCenter, UWModernPalette.RunesText);
         mOGhostCanvas.enabled = false;
     }
 }

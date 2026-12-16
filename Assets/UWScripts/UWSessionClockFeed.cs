@@ -28,6 +28,11 @@ public sealed class UWSessionClockFeed : MonoBehaviour
     /// takes the frame's own.</summary>
     public static float FixedFrameSeconds;
 
+    /// <summary>The frame's real time as the blacks and flashes over the view count it: the fixed one in the session trace
+    /// (E10-0: the second game's death blink took one frame more or less from run to run on the frame's own), else the
+    /// frame's unscaled time.</summary>
+    public static float ViewFrameSeconds => FixedFrameSeconds > 0f ? FixedFrameSeconds : Time.unscaledDeltaTime;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void fCreate()
     {

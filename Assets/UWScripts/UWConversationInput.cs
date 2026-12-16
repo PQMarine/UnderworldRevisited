@@ -80,11 +80,30 @@ public sealed class UWConversationInput
     {
         get
         {
-            Keyboard lOKeyboard = Keyboard.current;
+            Keyboard lOKeyboard = UWInput.Keyboard;
 
             return lOKeyboard != null && !IsKeyboardTaken && UWTextEntry.AnyKeyPressed
                 && !lOKeyboard.fKey.wasPressedThisFrame && !lOKeyboard.tabKey.wasPressedThisFrame;
         }
+    }
+
+    /// <summary>
+    /// "ANY INPUT" ([MORE], the holds, the end), BOTH GAMES' SHELL (cleanup plan 2 phase F step F-d1): a key
+    /// (AnyKeyPressed), else the host's mouse release (pFReleased: the first game's not in the opening frame, the second
+    /// game's once both buttons were up since the opening), else a pad button while the host's gate is open (pbPadOpen:
+    /// the first game's fPadAnyInputOpen, the second game's MoreTakesPad or EndTakesPad). In that order, as the second
+    /// game asked them until then; the first game asked the pad before the mouse, both of which only read this frame's
+    /// presses, so its answer is the same.
+    /// </summary>
+    public bool AnyInput(Func<bool> pFReleased, bool pbPadOpen)
+    {
+        if (AnyKeyPressed)
+            return true;
+
+        if (pFReleased != null && pFReleased())
+            return true;
+
+        return pbPadOpen && UWGamepad.AnyPressed(false);
     }
 
     /// <summary>A conversation begins: the typed lines go.</summary>
@@ -136,7 +155,7 @@ public sealed class UWConversationInput
     /// button only.</summary>
     public int ReadChoice(UWConversationSession pOSession, int piKeys, Func<bool> pfReleased, IUWConversationChoiceRows pORows)
     {
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard != null && !IsKeyboardTaken)
         {
@@ -169,7 +188,7 @@ public sealed class UWConversationInput
         mFTypingChanged?.Invoke(true);
         mOView.BeginTyping();
 
-        if (!mbTypingNeedsKeyboard || Keyboard.current != null)
+        if (!mbTypingNeedsKeyboard || UWInput.HasKeyboard)
             fEntry().Begin();
 
         mFDrawTyped?.Invoke();
@@ -200,7 +219,7 @@ public sealed class UWConversationInput
             return lsAnswer;
         }
 
-        if (mbTypingNeedsKeyboard && Keyboard.current == null)
+        if (mbTypingNeedsKeyboard && !UWInput.HasKeyboard)
             return null;
 
         if (UWTextEntry.BackspacePressed && mOView.Backspace())

@@ -91,6 +91,31 @@ namespace UWDataImport.UWData
 			return UWPlayerData.FromSecondGame(File);
 		}
 
+		/// <summary>
+		/// THE DRAWN WEAPON (cleanup plan 2, phase E step E5e): the record's bit, as the original keeps it (player->drawn - the
+		/// first game's bit 1 of byte 0x5F, the second game's bit 0 of 0x60), which pick_fightmode and punt_fightmode set and
+		/// the creatures, the conversations (play_drawn) and the barter read. False without a record.
+		/// </summary>
+		public bool IsWeaponDrawn
+		{
+			get
+			{
+				if (FileUw1 != null)
+					return UWPlayerRecordUw1.IsWeaponDrawn(FileUw1.Record);
+
+				return FileUw2 != null && UWPlayerRecordUw2.IsWeaponDrawn(FileUw2);
+			}
+		}
+
+		/// <summary>The weapon drawn or put away in the record (nothing without one).</summary>
+		public void WriteWeaponDrawn(bool pbDrawn)
+		{
+			if (FileUw1 != null)
+				UWPlayerRecordUw1.WriteWeaponDrawn(FileUw1.Record, pbDrawn);
+			else if (FileUw2 != null)
+				UWPlayerRecordUw2.WriteWeaponDrawn(FileUw2, pbDrawn);
+		}
+
 		/// <summary>The current session's second-game record, null without a session, a record or in the first game - the
 		/// second game's readers' one way to it.</summary>
 		public static UWPlayerFile CurrentFileUw2

@@ -104,6 +104,12 @@ namespace UWDataImport.UWData
 
 		/// <summary>Sched_SetAllClocks: every block's clock for the current level from its X clock (block 0 wrapping at
 		/// 72), the rows due run; then the migration queue into block 0. Returns the first error, else 0.</summary>
+		/// <summary>How often a row's closing doors ran in this process - for the smoke's 'door arrival' (E8f): since the
+		/// schedules catch up before the arrival's search, as the original's ChangeLevel, a due row can shut the door
+		/// do_level_hacks has just opened on the asked square (DoClosingDoors(0) spares no door), and the player then
+		/// stands beside it.</summary>
+		public static int ClosingDoorsRuns { get; private set; }
+
 		public static int SetAllClocks(UWScheduleBookUw2 pOBook, IUWScheduleHost pIHost, bool pbRun = true)
 		{
 			if (pOBook == null || pIHost == null || pIHost.Record == null)
@@ -745,6 +751,8 @@ namespace UWDataImport.UWData
 
 				case HackDoors:
 					// DoClosingDoors(arg): the shipped rows pass 0, the night's form (every door, wherever the player is).
+					ClosingDoorsRuns++;
+
 					if (pIHost.World != null)
 						UWSleepRules.CloseDoorsAtNight(pIHost.World, DoorChanceInTen);
 					break;

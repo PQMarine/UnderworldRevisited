@@ -60,14 +60,28 @@ namespace UnderworldRevisited.Tools
             fExpectInt("pickup: nothing is not pickable either",
                 (int)UWPickupRules.Check(null, 1, true, lOModel).Outcome, (int)UWPickupRules.Outcome.NotPickable);
 
-            lOResult = UWPickupRules.Check(lOOne, 1, false, lOModel);
+            IUWObjectVariant lIUw1 = UWGameProfiles.Uw1.Objects;
+            IUWObjectVariant lIUw2 = UWGameProfiles.Uw2.Objects;
+
+            lOResult = UWPickupRules.Check(lOOne, 1, false, lOModel, -1, lIUw1);
             fExpectInt("pickup: out of reach is too far", (int)lOResult.Outcome, (int)UWPickupRules.Outcome.TooFar);
             fExpectInt("pickup: ... with message 94", lOResult.MessageIndex, UWReachRules.TooFarToTakeMessage);
 
-            lOResult = UWPickupRules.Check(lOHeap, PickupWholeStack, true, lOModel);
+            lOResult = UWPickupRules.Check(lOHeap, PickupWholeStack, true, lOModel, -1, lIUw1);
             fExpectInt("pickup: a heap over the capacity, whole, is too heavy",
                 (int)lOResult.Outcome, (int)UWPickupRules.Outcome.TooHeavy);
             fExpectInt("pickup: ... with message 96", lOResult.MessageIndex, UWStringIds.TooHeavyToPickUpMessage);
+
+            // THE SECOND GAME'S LINES (E7b): the same rule, its block 1 (uw2 player_3dget inrange + 0x6A, EncumCheck 0x6C;
+            // ours one higher); the blocked reach's line is the caller's, as in the first game.
+            fExpectInt("pickup uw2: out of reach says 0x6A (ours 0x6B)",
+                UWPickupRules.Check(lOOne, 1, false, lOModel, -1, lIUw2).MessageIndex, 0x6A + 1);
+            fExpectInt("pickup uw2: past the terrain says 0x6B (ours 0x6C)",
+                UWPickupRules.Check(lOOne, 1, false, lOModel, lIUw2.CannotReachToTakeString, lIUw2).MessageIndex, 0x6B + 1);
+            fExpectInt("pickup uw2: too heavy says 0x6C (ours 0x6D)",
+                UWPickupRules.Check(lOHeap, PickupWholeStack, true, lOModel, -1, lIUw2).MessageIndex, 0x6C + 1);
+            fExpectInt("pickup: the first game's blocked line is 95",
+                lIUw1.CannotReachToTakeString, UWReachRules.CannotReachMessage);
             fExpectInt("pickup: the whole count weighs as much as the whole stack",
                 (int)UWPickupRules.Check(lOHeap, liTooMany, true, lOModel).Outcome, (int)UWPickupRules.Outcome.TooHeavy);
 

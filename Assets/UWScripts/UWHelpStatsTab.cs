@@ -35,7 +35,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     {
         mOFlow = pOFlow;
 
-        bool lbSecondGame = UWGameRun.IsSecondGameWorld;
+        IUWHelpGame lOGame = UWFrontEnd.OfWorld.Help;
         UWPlayerVitals lOVitals = fVitals();
         DataImport lOData = fData();
 
@@ -47,7 +47,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
             return;
         }
 
-        UWPlayerData lOPlayer = fPlayer(lOData);
+        UWPlayerData lOPlayer = lOGame.Character(lOData);
 
         // What the panel shows, readable (UWCharacterSheet: title case, "a / b"; cleanup 5.9,
         // 2026-10-20).
@@ -56,8 +56,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
         mOFlow.Line(lOSheet.Name, UWHelpLookEnum.Heading);
         mOFlow.Line(lOSheet.LevelWithClass, UWHelpLookEnum.Text);
 
-        string lsCondition = lbSecondGame ? UWStatusReportUw2.ConditionLine(lOData, UWPlayerStore.CurrentFileUw2)
-            : UWStatusReport.GetConditionLine(lOData, lOVitals.Hunger, lOVitals.Fatigue);
+        string lsCondition = lOGame.ConditionLine(lOData, lOVitals);
 
         if (!string.IsNullOrEmpty(lsCondition))
             mOFlow.Line(lsCondition.Trim(), UWHelpLookEnum.Dim);
@@ -70,7 +69,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
 
 
         int liCarried = -1;
-        UWInventoryModel lOInventory = fInventory();
+        UWInventoryModel lOInventory = lOGame.Inventory();
 
         if (lOInventory != null)
         {
@@ -85,7 +84,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
 
         // THE SECOND GAME'S PANEL SHOWS THE UNSPENT POINTS as the first row of its skill list (uw2 ui/STATS.C sp_skill:
         // "Skill Pt" at the list's top; per user, 2026-11-07); the first game's keeps them hidden.
-        if (lbSecondGame)
+        if (lOGame.SkillPointsInSkillList)
             fSkillPointRows(lOVitals);
 
         // Attack and Defense first, then the eighteen skills - the order of the panel's list
@@ -117,7 +116,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
             + fHallucinationEffectText());
         mOFlow.Line(UWText.T("help.stats.hallucination_note"),
             UWHelpLookEnum.Dim);
-        if (!lbSecondGame)
+        if (!lOGame.SkillPointsInSkillList)
             fSkillPointRows(lOVitals);
 
         fStatRow(UWText.T("help.stats.experience"), fTenths(lOVitals.Experience));
@@ -128,7 +127,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
         // returns before the level count once exp > 0x17700, UWPlayerVariantUw2.ExperienceGate), while the experience
         // goes on growing - a character past it below level 16 stays where he is (per user, 2026-11-07: level 15 at
         // 12937.8 showed "9600 (0.0 to go)"). The first game stops the experience itself there.
-        if (lbSecondGame && liNext >= 0 && lOVitals.Experience > UWRules.Current.Experience.AwardCap)
+        if (lOGame.LevelsStopAtExperienceCap && liNext >= 0 && lOVitals.Experience > UWRules.Current.Experience.AwardCap)
             fStatRow(UWText.T("help.stats.next_level"), UWText.F("help.stats.next_level_capped",
                 UWRules.Current.Experience.AwardCap / 10));
         else if (liNext < 0)
@@ -140,7 +139,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
         if (liCarried >= 0 && lOPlayer != null)
             fStatRow(UWText.T("help.stats.load"), UWText.F("help.stats.load_value", fTenths(liCarried), fTenths(lOPlayer.MaxWeight)));
 
-        fDrawWornMagic(lOData, lOInventory, lbSecondGame);
+        fDrawWornMagic(lOData, lOInventory, lOGame.HasDragonSkinBoots);
     }
 
     /// <summary>The unspent skill points and where they come from: one every PerSkillPoint of the experience (in
@@ -149,7 +148,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     private void fSkillPointRows(UWPlayerVitals pOVitals)
     {
         fStatRow(UWText.T("help.stats.skill_points"), pOVitals.SkillPoints.ToString());
-        mOFlow.Line(UWText.F(UWGameRun.IsSecondGameWorld ? "help.stats.skill_points_note_uw2" : "help.stats.skill_points_note",
+        mOFlow.Line(UWText.F(UWFrontEnd.OfWorld.Help.SkillPointsNoteId,
             UWRules.Current.Experience.PerSkillPoint / 10), UWHelpLookEnum.Dim);
     }
 
@@ -157,27 +156,6 @@ public sealed class UWHelpStatsTab : UWHelpTab
     private static UWPlayerVitals fVitals()
     {
         return UWGameSession.Current.PlayerState.Vitals;
-    }
-
-    private static UWInventoryModel fInventory()
-    {
-        if (UWGameRun.IsSecondGameWorld)
-            return UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
-
-        UWGameUI lOUi = UWScene.GameUi;
-
-        return lOUi != null && lOUi.mOInventory != null ? lOUi.mOInventory.Model : null;
-    }
-
-    /// <summary>The save the second game's character below was read from.</summary>
-    /// <summary>The name, the class and the load's limit; the second game's come from its record, once for a save (the
-    /// store's character, phase E step E3e).</summary>
-    private UWPlayerData fPlayer(DataImport pOData)
-    {
-        if (!UWGameRun.IsSecondGameWorld)
-            return pOData.Session.PlayerState.Record.CharacterUw1;
-
-        return UWGameSession.Current.PlayerState.Record.Character;
     }
 
     /// <summary>The worn equipment's own effects, without cast spells - see fDrawWornMagic.</summary>
@@ -194,7 +172,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
     /// game's swamp boots, which nothing reads). A wand or other charged thing in a hand is cast on use, not worn,
     /// and stays out of the list (its look names the spell and charges).
     /// </summary>
-    private void fDrawWornMagic(DataImport pOData, UWInventoryModel pOInventory, bool pbSecondGame)
+    private void fDrawWornMagic(DataImport pOData, UWInventoryModel pOInventory, bool pbDragonBoots)
     {
         mOFlow.Space(10f);
         mOFlow.Line(UWText.T("help.stats.worn_magic"), UWHelpLookEnum.SubHeading);
@@ -271,7 +249,7 @@ public sealed class UWHelpStatsTab : UWHelpTab
         if (mOWornStatus.HasMazeNavigation)
             fStatRow(UWText.T("help.stats.maze"), UWText.T("help.stats.maze_value"));
 
-        if (mOWornStatus.HasDragonSkinBoots && !pbSecondGame)
+        if (mOWornStatus.HasDragonSkinBoots && pbDragonBoots)
             fStatRow(UWText.T("help.stats.dragon_boots"), UWText.T("help.stats.dragon_boots_value"));
     }
 

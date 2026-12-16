@@ -188,12 +188,12 @@ public sealed class UWItemUseHost : IUWItemUseHost
     /// exactly as the original does it (per user, 2026-09-05).</summary>
     public bool CastSpellFromObject(int piSpellIndex)
     {
-        return mOServices.GameUi != null && mOServices.GameUi.Runes.CastSpellFromObject(piSpellIndex, false);
+        return UWPlayerCasting.FromObject(piSpellIndex);
     }
 
     public bool CastSpellByClass(int piMajorClass, int piMinorClass)
     {
-        return mOServices.GameUi != null && mOServices.GameUi.Runes.CastSpellByClass(piMajorClass, piMinorClass);
+        return UWPlayerCasting.ByClass(piMajorClass, piMinorClass);
     }
 
     public bool IsWandCoolingDown => mOServices.IsWandCoolingDown;
@@ -244,5 +244,10 @@ public sealed class UWItemUseHost : IUWItemUseHost
     {
         return UWFishing.TryFish(UWScene.LevelLoader, mOServices.Owner.transform, fInventory, fInteraction,
             UWSessionPlayer.CurrentVitals != null ? UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Track) : 0);
+    }
+
+    public bool ToggleLight(UWObject pOItem)
+    {
+        return UWPlayerUse.Current.ToggleLight(pOItem);
     }
 }

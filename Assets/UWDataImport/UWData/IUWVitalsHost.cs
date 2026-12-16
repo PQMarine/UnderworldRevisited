@@ -45,8 +45,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		bool IsInMotionState { get; }
 
-		bool IsChargingAttack { get; }
-
 		/// <summary>How much the armour absorbs at this body part (UWArmourProtection.Status.Armour)
 		/// - for the damage pipeline's blows and missiles (cleanup step 4.2, 2026-10-17; the sites
 		/// asked the character themselves until then).</summary>

@@ -166,6 +166,12 @@ public sealed class UWPlayerMelee
 
     private int miMeleeProbeHeightZ;
 
+    /// <summary>The attacker's heading in 256ths (PlayerFacing &gt;&gt; 8) and his feet in zpos, the core's (cleanup plan
+    /// 2 phase E2, E5f) - written by fGetMeleeProbe for the strike it serves.</summary>
+    private int miMeleeHeading;
+
+    private int miMeleeFeetZPos;
+
     /// <summary>The attacker's eighth cell and the probe's centre after move_along, in eighths -
     /// written by fGetMeleeProbe for the classic target search.</summary>
     private UWTilePos mOMeleeFrom;
@@ -176,13 +182,25 @@ public sealed class UWPlayerMelee
     /// then returns without asking the terrain, so no wall impact either.</summary>
     private bool mbBlowStruckNothing;
 
-    private void fGetMeleeProbe(out Transform pOBody, out Vector3 pOForward, out Vector3 pOCentre,
+    /// <summary>
+    /// THE ATTACKER AS THE CORE HOLDS HIM (cleanup plan 2 phase E2, E5f, 2026-12-09): the session player's motion core
+    /// gives his eighth cell (the params' x &gt;&gt; 5, as the original's player object), his heading (PlayerFacing &gt;&gt; 8)
+    /// and his feet's zpos, his view's pitch is the session player's (UWSessionPlayer.ViewPitch, the original's own,
+    /// without the shake or the swimmer's sway). Until then the probe read the Unity body's transform, the facing's
+    /// transform (the first game's character, the second game's camera) and the camera's angle (IUWMeleeHost.MeleeBody,
+    /// MeleeFacing, MeleeCamera, MeleeFeetZPos). pOBottom is the body's bottom as a world point, for the pictures.
+    /// </summary>
+    private void fGetMeleeProbe(out Vector3 pOBottom, out Vector3 pOForward, out Vector3 pOCentre,
         out Vector3 pOHalfExtents, out Quaternion pORotation, out int piRadius)
     {
-        Transform lOOwnBody = mOHost.MeleeBody;
-        Transform lOBody = lOOwnBody != null ? lOOwnBody : mOHost.MeleeFacing;
+        UWSessionPlayer lOPlayer = UWSessionPlayer.Current;
+        UWPlayerMotion lOMotion = lOPlayer != null ? lOPlayer.Motion : null;
+        Vector3 lOBottom = lOMotion != null
+            ? UWPlayerMovement.FeetPointOf(lOMotion) + (Vector3.up * UWPlayerMovement.BottomAboveFeet) : Vector3.zero;
 
-        pOBody = lOBody;
+        miMeleeHeading = lOMotion != null ? (lOMotion.CameraYaw >> 8) & 0xFF : 0;
+        miMeleeFeetZPos = lOMotion != null ? lOMotion.FeetZPos : 0;
+        pOBottom = lOBottom;
 
         // Weapon radius from COMOBJ.DAT; without a melee weapon the fist's - a torch, a wand or
         // anything else in the hand reaches as far as the fist (GetPlayerWeapon, UnderworldExhumed
@@ -208,34 +226,20 @@ public sealed class UWPlayerMelee
         // 2 for 6 to 8 and 3 for 9 - a bash in the top right corner aims above the head.
         int liSwingHeight = mOState.PendingNinth;
 
-        float lfFeetY = lOOwnBody != null ? lOBody.position.y - UWPlayerMovement.OriginAboveBottom : lOBody.position.y;
+        float lfFeetY = lOBottom.y;
 
-        // View pitch in degrees, positive downwards (Unity) - in the original a positive
-        // value raises the area, hence the inverted sign.
-        float lfPitchDegrees = 0f;
+        // The view's pitch in the original's units, positive up - a positive value raises the area. Over 0x200 truncated
+        // towards zero, as the original's division; the picture keeps the fraction.
+        int liPitch = lOPlayer != null ? lOPlayer.ViewPitch : 0;
 
-        if (mOHost.MeleeCamera != null)
-        {
-            lfPitchDegrees = mOHost.MeleeCamera.transform.localEulerAngles.x;
-
-            if (lfPitchDegrees > 180f)
-                lfPitchDegrees -= 360f;
-        }
-
-        float lfPitchUnits = -lfPitchDegrees * (UWWorldScale.FullCircleUnits / 360f);
-
-        float lfBottomUnits = (liAvatarHeight * (liSwingHeight / 3) / 3) + (lfPitchUnits / 0x200);
+        float lfBottomUnits = (liAvatarHeight * (liSwingHeight / 3) / 3) + (liPitch / (float)0x200);
         float lfHeightUnits = ((liRadius * 2) + 1) * 4;
 
-        miMeleeProbeOffsetZ = (liAvatarHeight * (liSwingHeight / 3) / 3) + (int)(lfPitchUnits / 0x200);
+        miMeleeProbeOffsetZ = (liAvatarHeight * (liSwingHeight / 3) / 3) + (liPitch / 0x200);
         miMeleeProbeHeightZ = (int)lfHeightUnits;
 
-        Vector3 lOForward = new Vector3(lOBody.forward.x, 0f, lOBody.forward.z);
-
-        if (lOForward.sqrMagnitude < 0.0001f)
-            lOForward = Vector3.forward;
-        else
-            lOForward.Normalize();
+        Vector3 lOForward = lOMotion != null
+            ? Quaternion.Euler(0f, UWUnits.AngleToDegrees(lOMotion.CameraYaw), 0f) * Vector3.forward : Vector3.forward;
 
         float lfBottom = lfFeetY + (lfBottomUnits * UWWorldScale.ZPosStep);
         float lfHeight = lfHeightUnits * UWWorldScale.ZPosStep;
@@ -254,15 +258,13 @@ public sealed class UWPlayerMelee
         // attacker's eighth cell moved wsize + 3 along the 256-step heading by move_along, which
         // truncates each axis and adds one away from zero (UWAreaSpellRules.MoveAlong) - one eighth
         // farther ahead than a plain distance (per user 2026-10-14: our reach felt shorter).
-        Vector3 lOCentre = new Vector3(lOBody.position.x, lfBottom + (lfHeight * 0.5f), lOBody.position.z)
+        Vector3 lOCentre = new Vector3(lOBottom.x, lfBottom + (lfHeight * 0.5f), lOBottom.z)
             + (lOForward * ((liRadius + 3) * UWWorldScale.SubTileStep));
 
-        if (fLoader() != null)
+        if (lOMotion != null)
         {
-            UWTilePos lOTile = fLoader().WorldPositionToTile(lOBody.position);
-            UWTilePos lOFrom = new UWTilePos((lOTile.X << 3) + UWTileQueries.WorldToEighthFloor(lOBody.position.x),
-                (lOTile.Y << 3) + UWTileQueries.WorldToEighthFloor(lOBody.position.z));
-            UWTilePos lOAt = UWAreaSpellRules.MoveAlong(lOFrom, UWPlayerThrow.GetPlayerHeading(lOBody), liRadius + 3);
+            UWTilePos lOFrom = new UWTilePos(lOMotion.Params.X >> 5, lOMotion.Params.Y >> 5);
+            UWTilePos lOAt = UWAreaSpellRules.MoveAlong(lOFrom, miMeleeHeading, liRadius + 3);
 
             mOMeleeFrom = lOFrom;
             mOMeleeAt = lOAt;
@@ -320,7 +322,7 @@ public sealed class UWPlayerMelee
     {
         pOAt = Vector3.zero;
 
-        fGetMeleeProbe(out Transform lOBody, out Vector3 lOUnusedForward, out Vector3 lOUnusedCentre,
+        fGetMeleeProbe(out Vector3 lOUnusedBottom, out Vector3 lOUnusedForward, out Vector3 lOUnusedCentre,
             out Vector3 lOUnusedExtents, out Quaternion lOUnusedRotation, out int liRadius);
 
         UWMotionHost lOWorld = fLoader() != null ? UWMotionHost.Ensure(fLoader()) : null;
@@ -328,10 +330,10 @@ public sealed class UWPlayerMelee
         if (lOWorld == null)
             return false;
 
-        int liProbeBottom = mOHost.MeleeFeetZPos + miMeleeProbeOffsetZ;
+        int liProbeBottom = miMeleeFeetZPos + miMeleeProbeOffsetZ;
 
         if (!lOWorld.FindWallImpact(mOMeleeAt.X, mOMeleeAt.Y, liProbeBottom, liRadius, miMeleeProbeHeightZ,
-            mOMeleeFrom.X, mOMeleeFrom.Y, UWPlayerThrow.GetPlayerHeading(lOBody), out int liX8, out int liY8, out int liZ))
+            mOMeleeFrom.X, mOMeleeFrom.Y, miMeleeHeading, out int liX8, out int liY8, out int liZ))
             return false;
 
         pOAt = new Vector3(UWUnits.EighthsToWorldAxis(liX8), UWUnits.ZPosToWorld(liZ), UWUnits.EighthsToWorldAxis(liY8));
@@ -377,7 +379,7 @@ public sealed class UWPlayerMelee
         pOPoint = Vector3.zero;
         pfDistance = 0f;
 
-        fGetMeleeProbe(out Transform lOBody, out Vector3 lOForward, out Vector3 lOCentre, out Vector3 lOHalfExtents,
+        fGetMeleeProbe(out Vector3 lOBottom, out Vector3 lOForward, out Vector3 lOCentre, out Vector3 lOHalfExtents,
             out Quaternion lORotation, out int liRadius);
 
         UWMotionHost lOWorld = UWMotionHost.Ensure(fLoader());
@@ -390,7 +392,7 @@ public sealed class UWPlayerMelee
         // its height struck. Until 2026-10-14 ours asked the drawn colliders, which are narrower
         // than the original's boxes - a door's box is radius 3 around its position - and struck
         // the wall where the original strikes the door's frame (audit B5).
-        int liProbeBottom = mOHost.MeleeFeetZPos + miMeleeProbeOffsetZ;
+        int liProbeBottom = miMeleeFeetZPos + miMeleeProbeOffsetZ;
         int liFound = lOWorld.FindBlowTarget(mOMeleeAt.X, mOMeleeAt.Y, liProbeBottom, liRadius + 1, miMeleeProbeHeightZ,
             mOMeleeFrom.X, mOMeleeFrom.Y, out UWObject lOObject, out UWCritter lOCritter);
 
@@ -417,7 +419,7 @@ public sealed class UWPlayerMelee
 
         // The flash on the body's bounds, nearest the probe's centre.
         Vector3 lOPoint = lOStruck.WorldBounds.ClosestPoint(lOCentre);
-        Vector3 lOFlat = lOPoint - lOBody.position;
+        Vector3 lOFlat = lOPoint - lOBottom;
 
         lOFlat.y = 0f;
 
@@ -452,7 +454,7 @@ public sealed class UWPlayerMelee
 
         // The blow's probe (fGetMeleeProbe; the modern scheme's ray finds its target without it,
         // so it is measured here for both): its height decides the part and the picture's place.
-        fGetMeleeProbe(out Transform lOUnusedBody, out Vector3 lOUnusedForward, out Vector3 lOUnusedCentre,
+        fGetMeleeProbe(out Vector3 lOUnusedBottom, out Vector3 lOUnusedForward, out Vector3 lOUnusedCentre,
             out Vector3 lOUnusedExtents, out Quaternion lOUnusedRotation, out int liUnusedRadius);
 
         int liPart = UWAttackResolution.NoPart;
@@ -464,21 +466,21 @@ public sealed class UWPlayerMelee
             // the ninth's third of the body, the pitch, the weapon's reach in height - not the
             // attacker's body. A stab mostly meets the legs, an overhead bash often the head.
             // Until then ours took the player's whole body, so the kind of blow made no difference.
-            int liProbeBottom = mOHost.MeleeFeetZPos + miMeleeProbeOffsetZ;
+            int liProbeBottom = miMeleeFeetZPos + miMeleeProbeOffsetZ;
 
             liPart = lOCritterTarget.PickPartHitBy(liProbeBottom, liProbeBottom + miMeleeProbeHeightZ);
 
             // CalcFlankingBonus_seg022_230E_D48 from both headings in eighths, as a creature's
             // blow has it (UWCritterBrain): 0 face to face, 4 from behind.
             liFlank = UWCritterRules.GetFlankingBonus(
-                UWPlayerThrow.GetPlayerHeading(mOHost.MeleeFacing) >> 5, lOCritterTarget.FacingEighth);
+                miMeleeHeading >> 5, lOCritterTarget.FacingEighth);
         }
         else if (fVitals() != null && lOTarget != null && lOTarget.ObjectData != null)
         {
             // compute_hitangle takes any target's heading - a door or a bench struck from its
             // back takes more (COMBAT.C, 2026-10-14).
             liFlank = UWCritterRules.GetFlankingBonus(
-                UWPlayerThrow.GetPlayerHeading(mOHost.MeleeFacing) >> 5, lOTarget.ObjectData.Heading);
+                miMeleeHeading >> 5, lOTarget.ObjectData.Heading);
         }
 
         // The wielded weapon's Accuracy or Damage enchantment (DoPlayerWeapon), and a special weapon's power (specweap).
@@ -667,9 +669,12 @@ public sealed class UWPlayerMelee
         {
             fInventory().RemoveItem(lOItem);
 
-            if (fLoader() != null && mOHost.MeleeFacing != null)
+            UWPlayerMotion lOMotion = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Motion : null;
+
+            // At the player's feet, the core's place (E5f; the facing's transform until then - the second game's camera).
+            if (fLoader() != null && lOMotion != null)
             {
-                Vector3 lOAt = mOHost.MeleeFacing.position;
+                Vector3 lOAt = UWPlayerMovement.FeetPointOf(lOMotion);
                 UWTilePos lOTile = UWTileQueries.WorldToTile(lOAt.x, lOAt.z);
 
                 // A NEW pile from CreateObj (INVDATA.C: junk = CreateObj(debris), nothing set on

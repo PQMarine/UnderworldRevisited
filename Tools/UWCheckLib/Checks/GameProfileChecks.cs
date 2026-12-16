@@ -316,6 +316,48 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("uw2 critter: the brain's slots as the record's sequences, and back (spell with a slot, missile without)", lsGot.Trim(),
                 "0:True 1:True 2:True 3:True 6:True 6:True 7:True");
+
+            // player_grabbed's rows (UWTheftRules, phase E2 step E9a): the clearing limit, the contents, the knights.
+            IUWCritterVariant lIFirst = UWGameProfiles.Uw1.Critter;
+
+            Check.Str("uw1/uw2 theft: clearing limit, contents cleared, knights forgive",
+                lIFirst.TheftClearOwnerLimit.ToString("X") + " " + lIFirst.TheftClearsContents + " " + lIFirst.KnightsForgiveTheft + " | "
+                + lICritter.TheftClearOwnerLimit.ToString("X") + " " + lICritter.TheftClearsContents + " " + lICritter.KnightsForgiveTheft,
+                "1B False True | 1D True False");
+
+            // The trap effects' rows (UWTrapEffects, phase E2 step E9b): the arrow's sound, the crystal ball's blind Search, the
+            // spell trap's classes on the player (0..14).
+            IUWTrapVariant lITrapsFirst = UWGameProfiles.Uw1.Traps;
+            IUWTrapVariant lITrapsSecond = UWGameProfiles.Uw2.Traps;
+            System.Text.StringBuilder lOOnPlayer = new System.Text.StringBuilder();
+
+            for (int liClass = 0; liClass < 15; liClass++)
+                lOOnPlayer.Append(lITrapsFirst.SpellTrapCastsOnPlayer(liClass) ? '1' : '.').Append(lITrapsSecond.SpellTrapCastsOnPlayer(liClass) ? '2' : '.');
+
+            Check.Str("uw1/uw2 trap effects: arrow sound, crystal ball's blind Search, spell classes on the player",
+                lITrapsFirst.ArrowSound + " " + lITrapsFirst.CrystalBallBlindSearch + " | " + lITrapsSecond.ArrowSound + " "
+                + lITrapsSecond.CrystalBallBlindSearch + " | " + lOOnPlayer, "-1 -1 | 10 45 | ........1.................12..");
+
+            // The one entry's kinds (D50): the second game's checkTrap modes, the door's modes back to kinds.
+            System.Text.StringBuilder lOModes = new System.Text.StringBuilder();
+
+            foreach (UWTriggerKind leKind in System.Enum.GetValues(typeof(UWTriggerKind)))
+                lOModes.Append(leKind).Append(':').Append(UWTrapVariantUw2.ModeOf(leKind)).Append(' ');
+
+            Check.Str("uw2 trigger kinds: checkTrap's modes, the door's modes back", lOModes.ToString()
+                + UWTrapVariantUw2.KindOfDoorMode(lITrapsSecond.DoorTriggerMode(true)) + " " + UWTrapVariantUw2.KindOfDoorMode(lITrapsSecond.DoorTriggerMode(false)),
+                "Use:4 CarriedUse:4 Look:5 RevealLook:0 PickUp:2 Open:8 Close:9 Unlock:11 Move:0 Open Close");
+
+            // print_path_to(ward, player, creature, 0): the direction only between different squares, the full stop always; mpos
+            // counts a component as none when it is less than half the other, so one square east is north-east (abs(1)/2 = 0).
+            System.Func<int, string> lfLine = piId => "#" + piId + " ";
+
+            Check.Str("trap effects: the ward's line on the same square, four east, four north, one east (mpos: north-east)",
+                UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(10, 10)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(14, 10)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(10, 14)) + "|"
+                + UWTrapEffects.WardLine(lfLine, 246, new UWTilePos(10, 10), new UWTilePos(11, 10)),
+                "#246 .|#246 #39 .|#246 #37 .|#246 #38 .");
         }
 
         /// <summary>uw2 print_info and pass_time's step, their strings as our block counts them.</summary>
@@ -982,6 +1024,14 @@ namespace UnderworldRevisited.Tools
 
             public IUWTrapVariant Traps => mOUw2.Traps;
 
+            public IUWTravelVariant Travel => mOUw2.Travel;
+
+            public IUWTerrainVariant Terrain => mOUw2.Terrain;
+
+            public IUWDeathVariant Death => mOUw2.Death;
+
+            public UWEndRows End => mOUw2.End;
+
             public IUWMotionVariant Motion => mOUw2.Motion;
 
             public IUWInventoryVariant Inventory => mOUw2.Inventory;
@@ -1355,6 +1405,14 @@ namespace UnderworldRevisited.Tools
 
             public IUWTrapVariant Traps { get; } = new SpyTraps();
 
+            public IUWTravelVariant Travel { get; } = new UWTravelVariantUw1();
+
+            public IUWTerrainVariant Terrain { get; } = new UWTerrainVariantUw1();
+
+            public IUWDeathVariant Death { get; } = new UWDeathVariantUw1();
+
+            public UWEndRows End => UWEndRows.Uw1;
+
             public IUWMotionVariant Motion { get; } = new SpyMotion();
 
             public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw1();
@@ -1459,6 +1517,12 @@ namespace UnderworldRevisited.Tools
 
             public int HandsFullString => 0;
 
+            public int TooFarToTakeString => 0;
+
+            public int CannotReachToTakeString => 0;
+
+            public int TooHeavyToPickUpString => 0;
+
             public int RollValuableType(int piDungeonLevel)
             {
                 Asked++;
@@ -1496,12 +1560,27 @@ namespace UnderworldRevisited.Tools
             public int ChainTriggerIdMask => 0x1F0;
 
             public bool IsTimerTrigger(int piObjectId) => false;
+
+            public int ArrowSound => -1;
+
+            public int CrystalBallBlindSearch => -1;
+
+            public bool SpellTrapCastsOnPlayer(int piMajorClass) => false;
+
+            public bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
+                int piSearchSkill, IUWTrapHosts pIHosts) => false;
         }
 
         /// <summary>A creature variant whose death cry gives itself away.</summary>
         private sealed class SpyCritter : IUWCritterVariant
         {
             public bool TimePassKeepsTalkerFacing => false;
+
+            public int TheftClearOwnerLimit => 0x1B;
+
+            public bool TheftClearsContents => false;
+
+            public bool KnightsForgiveTheft => true;
 
             public bool TriesDoor(int piAttitude) => true;
 
@@ -1561,6 +1640,26 @@ namespace UnderworldRevisited.Tools
             public bool PassingOutKills => false;
 
             public bool HasGaramonDreams => true;
+
+            public bool SleepWakesFromVoid(UWPlayerFile pOFile, int piDungeonLevel) => false;
+
+            public bool KeepCrashesInSleep(UWPlayerFile pOFile) => false;
+
+            public bool DreamIsVoid(UWPlayerFile pOFile) => false;
+
+            public bool WakingWalkingThemes => false;
+
+            public bool NightSetsDayClock => false;
+
+            public float PassOutBlackSeconds => 0f;
+
+            public int PickDream(UWPlayerFile pOFile, int piComfort, System.Func<int, int> pFRoll) => -1;
+
+            public int DreamCutscene(int piDream) => -1;
+
+            public void DreamShown(UWPlayerFile pOFile, int piDream)
+            {
+            }
 
             public int LongCycleTicks => 24;
 

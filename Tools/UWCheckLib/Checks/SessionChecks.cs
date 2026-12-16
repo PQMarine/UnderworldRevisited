@@ -31,6 +31,7 @@ namespace UnderworldRevisited.Tools
                 fCheckSessionPlayer(pOContext);
                 fCheckLightAsStatus();
                 fCheckSessionAvatar(pOContext);
+                fCheckPlayerHostAttach(pOContext);
             }
             finally
             {
@@ -225,6 +226,54 @@ namespace UnderworldRevisited.Tools
         /// spots are the core's tile and cell at the floor's and the feet's height, the place and the heading the
         /// core's, and the vitals, the inventory and the immunities the session's player's.
         /// </summary>
+        /// <summary>
+        /// ONE PLAYER HOST, STEP H2 (2026-12-15): UWPlayerHost.Attach hands the vitals and itself to the session with the
+        /// game's wear, and wires the shared events - here the five-minute block, which the session trace's 90 seconds do
+        /// not reach: once in 24 player ticks it asks the game's world (UWPlayerHostRules.FiveMinuteBlock), and the swim
+        /// check runs on every tick with the game's row after it.
+        /// </summary>
+        private static void fCheckPlayerHostAttach(CheckContext pOContext)
+        {
+            UWGameSession lOSession = new UWGameSession(pOContext.Data.GameData);
+            UWGameSession.MakeCurrent(lOSession);
+
+            HostPolicyStub lOPolicy = new HostPolicyStub { Data = pOContext.Data };
+            UWPlayerHost lOHost = new UWPlayerHost(true, UWPlayerTick.PitTicks);
+
+            lOHost.Use(lOPolicy);
+
+            UWPlayerVitals lOVitals = fWoundedVitals(lOHost);
+
+            lOPolicy.Vitals = lOVitals;
+
+            // The world's questions of the host's block counted between a listener before the host's and one after it
+            // (an event calls its listeners in order); the vitals' own questions (the mana's level) fall outside.
+            int liMark = 0;
+            int liByBlock = 0;
+            int liBlocks = 0;
+
+            lOVitals.FiveMinuteBlockDue += () => liMark = lOPolicy.WorldAsked;
+            lOHost.Attach(lOVitals);
+            lOVitals.FiveMinuteBlockDue += () =>
+            {
+                liBlocks++;
+                liByBlock += lOPolicy.WorldAsked - liMark;
+            };
+
+            lOSession.PlayerState.Defender.WearOnCriticalHit(3);
+            Check.Str("one player host: the vitals and the host to the session, the wear the game's",
+                (lOSession.PlayerState.Vitals == lOVitals) + " " + (lOSession.PlayerState.Host == lOHost) + " "
+                + string.Join(",", lOPolicy.Calls), "True True wear 3");
+
+            const int Ticks = 60;
+
+            for (int liTick = 0; liTick < Ticks; liTick++)
+                lOVitals.RunGameTick(0);
+
+            Check.Str("one player host: 60 player ticks - each five-minute block asks the game's world once, the swim check runs every tick",
+                (liBlocks > 0) + " " + (liByBlock == liBlocks) + " " + lOPolicy.SwimChecks, "True True " + Ticks);
+        }
+
         private static void fCheckSessionAvatar(CheckContext pOContext)
         {
             DataImport lOData = pOContext.Data;
@@ -528,6 +577,31 @@ namespace UnderworldRevisited.Tools
             Check.Str("store: another record - another announcement, the character anew",
                 liReplaced + " " + (lOStore.File == lOSecond) + " " + (lOStore.Character != lOCharacter), "2 True True");
 
+            // THE DRAWN WEAPON IS THE RECORD'S BIT (E5e): bit 0 of the state word 0x60, the poison above it untouched.
+            lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] = (byte)(5 << 1);
+
+            int liStateBefore = lOSecond.Record[UWPlayerRecordUw2.StateWordOffset];
+
+            lOSession.PlayerState.DrawWeapon(true);
+
+            bool lbDrawn = lOSession.PlayerState.IsWeaponDrawn && lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] == (liStateBefore | 1)
+                && UWPlayerRecordUw2.Poison(lOSecond) == 5;
+
+            lOSession.PlayerState.DrawWeapon(false);
+            Check.Str("store: the drawn weapon is bit 0 of the record's state word, the poison kept",
+                lbDrawn + " " + lOSession.PlayerState.IsWeaponDrawn + " " + (lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] == (liStateBefore & ~1)),
+                "True False True");
+
+            // A load puts a drawn weapon away and remembers it for the music (punt_fightmode after a restore); not again.
+            lOSession.PlayerState.DrawWeapon(true);
+            lOSession.PlayerState.PutWeaponAwayOnLoad();
+
+            string lsFirst = lOSession.PlayerState.WeaponPutAwayOnLoad + " " + lOSession.PlayerState.IsWeaponDrawn;
+
+            lOSession.PlayerState.PutWeaponAwayOnLoad();
+            Check.Str("store: a load puts a drawn weapon away and says so, a sheathed one not",
+                lsFirst + " " + lOSession.PlayerState.WeaponPutAwayOnLoad, "True False False");
+
             lOSession.PlayerState.Clear();
             Check.Bool("store: the scene's end leaves the record", lOStore.File == lOSecond, true);
 
@@ -545,6 +619,59 @@ namespace UnderworldRevisited.Tools
             public UWInventoryModel WornInventory { get; set; }
 
             public DataImport Data { get; set; }
+
+            public int WorldAsked;
+
+            public IUWWorld World
+            {
+                get
+                {
+                    WorldAsked++;
+                    return null;
+                }
+            }
+
+            public bool IsViewShaking => false;
+
+            public UWPlayerFile Record => null;
+
+            public int SwimChecks;
+
+            public void WearOnCriticalHit(int piPart) => Calls.Add("wear " + piPart);
+
+            public void OnVitalsChanged()
+            {
+            }
+
+            public void OnSwimCheckRun() => SwimChecks++;
+
+            public void OnIdentificationReset()
+            {
+            }
+
+            public void OnDamaged(UWDamageRequest pORequest, UWDamageOutcome pOOutcome)
+            {
+            }
+
+            public void OnCombatShake(int piLevel)
+            {
+            }
+
+            public void OnUnsteadyShake(int piDuration)
+            {
+            }
+
+            public void OnMessage(string psMessage)
+            {
+            }
+
+            public void OnKill(bool pbRewarded)
+            {
+            }
+
+            public void OnActiveSpellsChanged(bool pbHastened, bool pbRoamingSight, bool pbTimeFrozen, bool pbTelekinesis)
+            {
+            }
 
             public int FrameTicks;
 
@@ -683,8 +810,8 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>
-        /// THE NOISE AT THE HOST'S FRAME END (step E3c): the clock's running frames since the last frame go to the vitals'
-        /// noise rule - held frames bring none, a new clock (a new or loaded game) none either. A reference fed by hand
+        /// THE HOST'S NOISE (step E3c; its own call at the terrain's stage since E5e, UWPlayerHost.TickNoise): the clock's
+        /// running frames since the last call go to the vitals' noise rule - held frames bring none, a new clock (a new or loaded game) none either. A reference fed by hand
         /// with the same ticks shows the same noise.
         /// </summary>
         private static void fCheckPlayerHostNoise(DataImport pOData)
@@ -700,7 +827,7 @@ namespace UnderworldRevisited.Tools
             lOReference.Initialise(null, UWPlayerVitals.StartValues.Default);
             lOHost.Use(new HostPolicyStub { Vitals = lOVitals, Data = pOData });
 
-            lOHost.RunFrame(null);
+            lOHost.TickNoise(null);
 
             int liWithoutClock = lOVitals.Quietness;
 
@@ -708,7 +835,7 @@ namespace UnderworldRevisited.Tools
             for (int liFrame = 0; liFrame < 4; liFrame++)
             {
                 lOClock.BeginFrameTicks(FrameTicks, true);
-                lOHost.RunFrame(lOClock);
+                lOHost.TickNoise(lOClock);
             }
 
             lOReference.TickQuietness(4 * FrameTicks);
@@ -721,7 +848,7 @@ namespace UnderworldRevisited.Tools
             for (int liFrame = 0; liFrame < 40; liFrame++)
             {
                 lOClock.BeginFrameTicks(FrameTicks, false);
-                lOHost.RunFrame(lOClock);
+                lOHost.TickNoise(lOClock);
             }
 
             int liHeld = lOVitals.Quietness;
@@ -731,7 +858,7 @@ namespace UnderworldRevisited.Tools
             for (int liFrame = 0; liFrame < 40; liFrame++)
             {
                 lOClock.BeginFrameTicks(FrameTicks, true);
-                lOHost.RunFrame(lOClock);
+                lOHost.TickNoise(lOClock);
             }
 
             lOReference.TickQuietness(40 * FrameTicks);
@@ -742,12 +869,18 @@ namespace UnderworldRevisited.Tools
             UWSessionClock lONewClock = new UWSessionClock();
 
             lONewClock.BeginFrameTicks(FrameTicks * 40, true);
-            lOHost.RunFrame(lONewClock);
+            lOHost.TickNoise(lONewClock);
 
             Check.Str("host noise: no clock, walking, held, standing, a new clock",
                 liWithoutClock + " " + (liWalked > 0) + " " + (liHeld == liWalked) + " " + (liStood < liWalked) + " " + (lOVitals.Quietness == liStood),
                 "0 True True True True");
             Check.Int("host noise: the same as the noise rule fed the clock's running ticks by hand", lOVitals.Quietness, lOReference.Quietness);
+
+            // The player's frame leaves the noise alone (E5e): the attack's noise after the noise call is the frame's last.
+            lOVitals.MakeNoise(UWPlayerVitals.ChargingNoise);
+            lONewClock.BeginFrameTicks(FrameTicks * 40, true);
+            lOHost.RunFrame(lONewClock);
+            Check.Int("host noise: the player's frame does not run the noise", lOVitals.Quietness, UWPlayerVitals.ChargingNoise);
         }
 
         private static void fCheckSessionStartResets(CheckContext pOContext)

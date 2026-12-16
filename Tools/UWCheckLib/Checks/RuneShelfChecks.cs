@@ -80,8 +80,49 @@ namespace UnderworldRevisited.Tools
             fExpectBool("sequence: In Ort is not", UWRuneShelfModel.HasRunes(UWRuneShelfModel.SequenceOf(new[] { 8, 14 }), lOPlayer), false);
             fExpectBool("sequence: no bag, no runes", UWRuneShelfModel.HasRunes(8568, null), false);
 
+            fCheckRuneShelfStore();
             fCheckRuneShelfHits();
             fCheckCanCast(lOPlayer);
+        }
+
+        /// <summary>A store's shelf (the second game's since F-c2): the store's own flag, not the program run's, and every
+        /// change told to it; a load is no change.</summary>
+        private static void fCheckRuneShelfStore()
+        {
+            ShelfStore lOStore = new ShelfStore();
+            UWRuneShelfModel lOShelf = new UWRuneShelfModel(lOStore);
+            bool lbRunFlag = UWProgramRun.Current.CastSinceLastRune;
+
+            lOShelf.LoadRunes(new[] { 3, 4 });
+            fExpectInt("store: a load tells the store nothing", lOStore.Changes, 0);
+            lOShelf.Add(5);
+            lOShelf.Add(6);
+            Check.Str("store: the fourth rune pushes out the first, the store hears each", fRunes(lOStore.Last) + " / " + lOStore.Changes, "4 5 6 / 2");
+
+            UWProgramRun.Current.CastSinceLastRune = false;
+            lOShelf.NoteCast();
+            fExpectBool("store: a cast sets the store's flag ...", lOStore.CastSinceLastRune, true);
+            fExpectBool("store: ... not the first game's", UWProgramRun.Current.CastSinceLastRune, false);
+            lOShelf.Add(14);
+            Check.Str("store: the first rune after the cast starts a new shelf", fRunes(lOStore.Last), "14");
+            lOShelf.Clear();
+            fExpectInt("store: Clear is told too", lOStore.Last.Count, 0);
+            UWProgramRun.Current.CastSinceLastRune = lbRunFlag;
+        }
+
+        private sealed class ShelfStore : IUWRuneShelfStore
+        {
+            public bool CastSinceLastRune { get; set; }
+
+            public int Changes;
+
+            public List<int> Last = new List<int>();
+
+            public void ShelfChanged(IReadOnlyList<int> pORunes)
+            {
+                Changes++;
+                Last = new List<int>(pORunes);
+            }
         }
 
         /// <summary>The page's grid (8/5, pitch 18/15) and the original's cells on it.</summary>

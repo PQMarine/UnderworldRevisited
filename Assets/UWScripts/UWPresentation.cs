@@ -87,7 +87,7 @@ public sealed class UWPresentation : IUWPresentation
 
     /// <summary>The picture stands at the spot's eighths and height; sprites have their pivot at
     /// the bottom edge, so at a floor's height they stand on it instead of in it. Moved from
-    /// UWSpellHost.SpawnEffectInTile, with its guards.</summary>
+    /// the old UWSpellHost.SpawnEffectInTile, with its guards.</summary>
     public void ShowEffect(int piEffectObjectId, UWSpot pOAt, float pfSeconds, int piStartFrame = 0)
     {
         UWLevelLoader lOLoader = mOWorld != null ? mOWorld.Loader : null;
@@ -109,30 +109,14 @@ public sealed class UWPresentation : IUWPresentation
 
     public void FlashWindow(int piPaletteColour, float pfSeconds)
     {
-        // THE SECOND GAME'S VIEW (per user, 2026-11-17: no red flash when hit): its session has no UWGameUI, so every flash
-        // was lost; it is drawn over the second game's view as the night's flashes are (UWSleepUw2.ShowFlash).
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-            if (UWSleepUw2.Current != null && lOLoader != null)
-                UWSleepUw2.Current.ShowFlash(lOLoader.UWDataImporter, piPaletteColour, pfSeconds);
-
-            return;
-        }
-
-        UWGameUI lOUi = UWScene.GameUi;
-
-        if (lOUi != null)
-            lOUi.Pictures.FlashWindowColour(piPaletteColour, pfSeconds);
+        // The running game's view black (UWViewBlack, E10a): the second game's over its view (per user, 2026-11-17: no red
+        // flash when hit, its session has no UWGameUI), the first game's in its window.
+        UWViewBlack.Current?.Flash(piPaletteColour, pfSeconds);
     }
 
     public void ShowNightBlack(float pfSeconds)
     {
-        UWGameUI lOUi = UWScene.GameUi;
-
-        if (lOUi != null)
-            lOUi.Pictures.FlashWindowBlack(pfSeconds);
+        UWViewBlack.Current?.Night(pfSeconds);
     }
 
     public bool PlayCutscene(int piCutscene)

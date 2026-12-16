@@ -1144,14 +1144,10 @@ namespace UWDataImport.UWData
 			return null;
 		}
 
-		/// <summary>The file into its place, a .bak of the one there before the first write.</summary>
+		/// <summary>The file into its place. No .bak here since one save codec C3 (2026-12-15): a slot's backups are
+		/// UWSaveCodec.Save's.</summary>
 		public static void WriteSavedFile(string psFile, byte[] pyFile)
 		{
-			string lsBackup = psFile + ".bak";
-
-			if (File.Exists(psFile) && !File.Exists(lsBackup))
-				File.Copy(psFile, lsBackup);
-
 			File.WriteAllBytes(psFile, pyFile);
 		}
 

@@ -126,6 +126,11 @@ public class UWControlScheme : MonoBehaviour
 
     public bool IsInputHeld => mOInputHolds.Count > 0;
 
+    /// <summary>The holds standing, for a report (the smoke run's 'modern' step, 2026-12-12): the modal ones, the input
+    /// ones, the detached view, the conversation.</summary>
+    internal string HoldsText => "modal [" + string.Join(", ", mOUiModalHolds) + "], input [" + string.Join(", ", mOInputHolds) + "]"
+        + (IsRemoteCameraActive ? ", the view detached" : "") + (mbIsConversationOpen ? ", a conversation" : "");
+
     public void HoldInput(string psReason)
     {
         mOInputHolds.Add(psReason);
@@ -289,7 +294,7 @@ public class UWControlScheme : MonoBehaviour
 
         protected override UWControls Controls => mOScheme.mControls;
 
-        /// <summary>The font group's gates (UWHotkeys group 0), answered alike for both games: the key lock every
+        /// <summary>The font group's gates (UWHotkeys group 0) and the quick group's (16), answered alike for both games: the key lock every
         /// game's interface sets (UWControls.IsTextEntryActive), the screen menu, a cutscene holding the keys.</summary>
         public override bool Gate(UWHotkeyGate peGate, UWHotkeyRow pORow)
         {
@@ -298,6 +303,10 @@ public class UWControlScheme : MonoBehaviour
                 case UWHotkeyGate.Typing: return UWControls.IsTextEntryActive;
                 case UWHotkeyGate.ScreenMenu: return UWScreenUi.IsScreenMenuOpen;
                 case UWHotkeyGate.Cutscene: return UWScene.IntroPlayer != null && UWScene.IntroPlayer.HoldsKeys;
+
+                // The quick group's (UWHotkeys group 16), alike for both games.
+                case UWHotkeyGate.WorldHeld: return mOScheme.IsWorldInputBlocked;
+                case UWHotkeyGate.Roaming: return UWRoamingSight.IsAnyRunning;
                 default: return false;
             }
         }
@@ -313,6 +322,15 @@ public class UWControlScheme : MonoBehaviour
                 case UWHotkeyHandler.ToggleFont:
                     UWTextLabel.UseModernFont = !UWTextLabel.UseModernFont;
                     return true;
+
+                case UWHotkeyHandler.QuickSave:
+                    return UWQuickSlot.Save();
+
+                case UWHotkeyHandler.QuickLoad:
+                    return UWQuickSlot.Load();
+
+                case UWHotkeyHandler.QuickLoadFromMenu:
+                    return UWQuickSlot.LoadFromMainMenu();
 
                 default:
                     return false;

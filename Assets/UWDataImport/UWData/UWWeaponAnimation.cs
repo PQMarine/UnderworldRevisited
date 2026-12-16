@@ -75,32 +75,6 @@ namespace UWDataImport.UWData
 			return mPowerUpCoords[pAttackType][pFrame];
 		}
 
-		/// <summary>
-		/// How many frames the strike animation of this attack type really has. The table
-		/// lists five slots for every type, but not all are filled: for the axe chop
-		/// only zero coordinates remain from the fifth slot on, for the thrust on the other hand
-		/// there are real values up to the end. A zero pair therefore marks the end.
-		///
-		/// This is needed for the moment a strike lands (see
-		/// UWWeaponSwing.AttackConnected) - that counts from the END of the animation, which lies
-		/// somewhere else depending on the attack type.
-		/// </summary>
-		public int GetReleaseFrameCount(AttackTypes pAttackType)
-		{
-			if (!mReleaseCoords.ContainsKey(pAttackType))
-				return 1;
-
-			List<WeaponCoordinate> lOCoords = mReleaseCoords[pAttackType];
-
-			for (int liFrame = 0; liFrame < lOCoords.Count; liFrame++)
-			{
-				if (lOCoords[liFrame].X == 0 && lOCoords[liFrame].Y == 0)
-					return liFrame < 1 ? 1 : liFrame;
-			}
-
-			return lOCoords.Count;
-		}
-
 		public WeaponCoordinate GetReleaseCoord(AttackTypes pAttackType, int pFrame)
 		{
 			if (pFrame > 4)

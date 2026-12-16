@@ -34,6 +34,10 @@ namespace UWDataImport.UWData
 		/// <summary>Garamon's bones carry this owner value.</summary>
 		public const int GaramonBonesOwner = 0x3E;
 
+		/// <summary>The bones a death of the player leaves carry this owner (uw1 SKILLS.C:855, bones->ol.f.owner = 0x3F;
+		/// E10f D59).</summary>
+		public const int BonesOwner = 0x3F;
+
 		/// <summary>The grave number of "The empty grave of Garamon" ...</summary>
 		public const int GaramonGrave = 0x21;
 

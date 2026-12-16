@@ -667,10 +667,19 @@ namespace UWDataImport.UWData
 		/// cleared it always, and asked a different limit (28) before minding at all.</summary>
 		public static bool ClearsOwnerAfterTheft(int piOwner)
 		{
-			return (piOwner & TheftOwnerRaceMask) <= TheftOwnerClearLimit;
+			return ClearsOwnerAfterTheft(piOwner, TheftOwnerClearLimit);
+		}
+
+		/// <summary>The same with the game's limit (IUWCritterVariant.TheftClearOwnerLimit).</summary>
+		public static bool ClearsOwnerAfterTheft(int piOwner, int piLimit)
+		{
+			return (piOwner & TheftOwnerRaceMask) <= piLimit;
 		}
 
 		public const int TheftOwnerClearLimit = 0x1B;
+
+		/// <summary>The second game's limit (uw2 critter/CRITTIME.C player_grabbed).</summary>
+		public const int TheftOwnerClearLimitUw2 = 0x1D;
 
 		// ------------------------------------------------- Headings
 

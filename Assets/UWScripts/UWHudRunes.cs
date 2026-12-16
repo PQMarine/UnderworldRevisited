@@ -130,9 +130,9 @@ public sealed class UWHudRunes
 
         UWInventory lOInventory = UWScene.Inventory;
 
-        return (mOUi.mOInteraction != null && mOUi.mOInteraction.IsSpellTargeting)
-            || (lOInventory != null && (lOInventory.UseModeItem != null || lOInventory.CursorItem != null))
-            || (UWModernBags.Instance != null && UWModernBags.Instance.IsUsing);
+        return (mOUi.mOInteraction != null && mOUi.mOInteraction.PendingSpell?.IsTargeting == true)
+            || (lOInventory != null && lOInventory.CursorItem != null)
+            || UWPlayerUseOn.Current.IsWaiting;
     }
 
     /// <summary>A rune into the hollow, appended on the right - from the fourth on the left one
@@ -167,30 +167,7 @@ public sealed class UWHudRunes
     /// </summary>
     internal void CastSequence(int piSequence)
     {
-        if (mOUi.mOInteraction == null)
-            mOUi.mOInteraction = mOUi.GetComponent<Interaction>();
-
-        if (mOUi.mOInteraction == null || mOUi.mOUWData == null || mOUi.mCharacter == null || fInAnotherInputMode())
-            return;
-
-        UWSpellCasting.CastRunes((piSequence >> 10) & 0x1F, (piSequence >> 5) & 0x1F, piSequence & 0x1F, fMakeSpellHost());
-        fAfterModernCast();
-    }
-
-    /// <summary>
-    /// THE MODERN SCHEME'S AIM (per user, 2026-10-04): the right button switches the pointer
-    /// there, so the LEFT button gives the target (UWPendingSpell.UpdateTargeting). By the
-    /// POINTER'S STATE: locked, a projectile flies at once towards the crosshair - one aims with
-    /// the view already (Interaction.FirePendingSpell); free, it waits for the click and flies
-    /// there, the original's target pointer showing - which also keeps the original's way of
-    /// preparing a spell and loosing it later (the mana is paid on release). A spell that waits
-    /// for a target (Open, Remove Trap, Name Enchantment) always waits: on the world, or on a bag
-    /// slot (UWModernBags). Escape lets either go.
-    /// </summary>
-    private void fAfterModernCast()
-    {
-        if (mOUi.mOInteraction != null)
-            mOUi.mOInteraction.AfterModernCast();
+        UWPlayerCasting.Runes((piSequence >> 10) & 0x1F, (piSequence >> 5) & 0x1F, piSequence & 0x1F);
     }
 
     /// <summary>Clicks on the rune shelf: left selects a rune, right looks at it, and
@@ -389,65 +366,16 @@ public sealed class UWHudRunes
         mOUi.Actions.CastShelf();
     }
 
-    /// <summary>
-    /// The engine-free spell rules (UWSpellCasting and the class rules next to it, P3 of the
-    /// engine separation, 2026-09-18) see the game through mOUi host - built per cast, because
-    /// the level loader and the interaction can change between casts.
-    /// </summary>
-    private UWSpellHost fMakeSpellHost()
-    {
-        if (mOUi.mOInteraction == null)
-            mOUi.mOInteraction = mOUi.GetComponent<Interaction>();
-
-        mOUi.Map.fEnsureLevelLoader();
-
-        return new UWSpellHost(mOUi.mCharacter, mOUi.mOInteraction, mOUi.Map.mOLevelLoader, mOUi.mOUWData, mOUi);
-    }
-
-    /// <summary>F9, the original's track key: the Detect Monsters search with the player's Track
-    /// skill (UWMiscSpellRules.Track).</summary>
-    internal void TrackByKey()
-    {
-        if (mOUi.mCharacter == null || mOUi.mOUWData == null)
-            return;
-
-        UWMiscSpellRules.Track(fMakeSpellHost(), mOUi.mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Track));
-    }
-
-    /// <summary>Casts the selected runes - the rules (lookup, circle, mana, skill check,
-    /// no-magic check, backfire, effect) are in UWSpellCasting.CastRunes.</summary>
+    /// <summary>Casts the selected runes through the player's one way (UWPlayerCasting.Runes, cleanup plan 2 E6d) - the
+    /// rules (lookup, circle, mana, skill check, no-magic check, backfire, effect) are in UWSpellCasting.CastRunes.</summary>
     private void fCastSelectedRunes()
     {
-        if (mOUi.mOInteraction == null)
-            mOUi.mOInteraction = mOUi.GetComponent<Interaction>();
-
-        if (mOUi.mOInteraction == null || mOUi.mOUWData == null || mOUi.mCharacter == null || fInAnotherInputMode())
+        if (!UWPlayerCasting.CanCastRunes)
             return;
 
         mOShelf.NoteCast();
 
-        UWSpellCasting.CastRunes(mOShelf.RuneInSlot(0), mOShelf.RuneInSlot(1), mOShelf.RuneInSlot(2), fMakeSpellHost());
-        fAfterModernCast();
-    }
-
-    /// <summary>
-    /// Casts the spell of an item - a wand, for example. Without the rules of rune casting:
-    /// no circle, no mana, no skill check (UWSpellCasting.CastFromObject).
-    /// </summary>
-    /// <param name="pbFireImmediately">For a projectile spell send it off immediately, instead of
-    /// waiting for another click - the click that applied the wand already gives the
-    /// direction.</param>
-    /// <returns>True if mOUi spell exists and was cast.</returns>
-    public bool CastSpellFromObject(int piSpellIndex, bool pbFireImmediately)
-    {
-        return UWSpellCasting.CastFromObject(piSpellIndex, pbFireImmediately, fMakeSpellHost());
-    }
-
-    /// <summary>Casts a spell via its classes instead of via its place in the spell list -
-    /// for the a_spelltrap (UWSpellCasting.CastByClass).</summary>
-    public bool CastSpellByClass(int piMajorClass, int piMinorClass)
-    {
-        return UWSpellCasting.CastByClass(piMajorClass, piMinorClass, fMakeSpellHost());
+        UWPlayerCasting.Runes(mOShelf.RuneInSlot(0), mOShelf.RuneInSlot(1), mOShelf.RuneInSlot(2));
     }
 
     /// <summary>For the spell host: the three icons show the active effects anew.</summary>

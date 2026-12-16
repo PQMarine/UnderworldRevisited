@@ -64,28 +64,21 @@ public class UWModernPanel : UWModernDockedPanel
 
     protected override bool IsPinned => Pinned;
 
-    /// <summary>The layout in original pixels (the docked panel's measures are UWModernDockedPanel's).</summary>
-    private const int CharacterWidth = 96;
+    /// <summary>The layout in original pixels (the docked panel's measures are UWModernDockedPanel's), the Character
+    /// tab's rows from the core (UWCharacterRows, cleanup plan 2 step F-i).</summary>
+    private const int CharacterWidth = UWCharacterRows.Width;
 
-    private const int BottomMargin = 4;
+    private const int BottomMargin = UWCharacterRows.BottomMargin;
 
-    /// <summary>The minimap in the pinned panel's head: square, as wide as the panel's inside,
-    /// and the name two rows below it.</summary>
-    private const int HeadSize = CharacterWidth - UWModernHudArt.LeatherLeft - UWModernHudArt.LeatherRight;
+    private const int HeadSize = UWCharacterRows.HeadSize;
 
-    private const int HeadRows = UWModernHudArt.LeatherTop + HeadSize + 2 - NameTop;
+    private const int HeadRows = UWCharacterRows.HeadRows;
 
-    /// <summary>The Character tab below the page, as fLayoutCharacter lays it out: a gap and a
-    /// rule, the two rows of attributes, a rule and the skills' heading.</summary>
-    private const int BelowPageRows = 3 + 3 + 26 + 3 + 8;
+    private const int NameTop = UWCharacterRows.NameTop;
 
-    private const int NameTop = 4;
+    private const int PageTop = UWCharacterRows.PageTop;
 
-    private const int PageTop = 15;
-
-    private const int SkillRows = 10;
-
-    private const float SkillRowHeight = 6f;
+    private const float SkillRowHeight = UWCharacterRows.SkillRowHeight;
 
     /// <summary>
     /// THE PAGE'S MEASURES ARE THE RUNNING GAME'S (UWPaperdollGeometry, UW2 plan part U4b step 2, 2026-11-23):
@@ -774,8 +767,7 @@ public class UWModernPanel : UWModernDockedPanel
     /// or without.</summary>
     private static int fCharacterRows(bool pbHead)
     {
-        return (pbHead ? HeadRows : 0) + PageTop + fGeometry().Page.Height
-            + BelowPageRows + Mathf.CeilToInt(SkillRows * SkillRowHeight) + UWModernHudArt.LeatherBottom + 1;
+        return UWCharacterRows.Rows(pbHead, fGeometry().Page.Height);
     }
 
     /// <summary>What the name was last fitted for - see fLayoutCharacter.</summary>
@@ -841,7 +833,7 @@ public class UWModernPanel : UWModernDockedPanel
 
             string lsLevel = lOSheet.LevelText;
 
-            foreach (string lsClass in new[] { lsClassLine, lsClassName + " " + lsLevel, lsLevel })
+            foreach (string lsClass in UWCharacterRows.ClassLines(lsClassLine, lsClassName, lsLevel))
             {
                 mOClass.text = lsClass;
                 mOName.fontSize = liLargest;
@@ -963,12 +955,12 @@ public class UWModernPanel : UWModernDockedPanel
         fSetRule(mORules[0], lfX, lfY, lfInner);
         lfY -= 3 * liScale;
 
-        float lfColumn = lfInner / 3f;
+        float lfColumn = lfInner / UWCharacterRows.ValueColumns;
 
         for (int liStat = 0; liStat < mOStatLabels.Length; liStat++)
         {
-            float lfStatX = lfX + ((liStat % 3) * lfColumn);
-            float lfStatY = lfY - ((liStat / 3) * 12 * liScale);
+            float lfStatX = lfX + (UWCharacterRows.ValueColumn(liStat) * lfColumn);
+            float lfStatY = lfY - (UWCharacterRows.ValueLine(liStat) * UWCharacterRows.ValueLineRows * liScale);
 
             // The label read on every pass as the values are (a language switched in the game shows at
             // once, translation step 3R; Text keeps an unchanged string as it is).
@@ -1005,8 +997,8 @@ public class UWModernPanel : UWModernDockedPanel
 
         for (int liEntry = 0; liEntry < mOSkillNames.Length; liEntry++)
         {
-            float lfSkillX = lfX + ((liEntry / SkillRows) * (lfSkillColumn + (2 * liScale)));
-            float lfSkillY = lfY - (((liEntry % SkillRows) + 1) * SkillRowHeight * liScale);
+            float lfSkillX = lfX + (UWCharacterRows.SkillColumn(liEntry) * (lfSkillColumn + (2 * liScale)));
+            float lfSkillY = lfY - (UWCharacterRows.SkillRow(liEntry) * SkillRowHeight * liScale);
 
             if (lbNewLanguage || string.IsNullOrEmpty(mOSkillNames[liEntry].text))
                 mOSkillNames[liEntry].text = lOSheet.SkillName(liEntry);
@@ -1261,8 +1253,8 @@ public class UWModernPanel : UWModernDockedPanel
         mOScrollBar = UWUiKit.CreateImage(mORoot, "Scroll bar", UWModernPalette.WithAlpha(UWModernPalette.Accent, 0.85f));
         mOScrollBar.enabled = false;
 
-        mOName = UWUiKit.CreateText(mOContent, "Name", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
-        mOClass = UWUiKit.CreateText(mOContent, "Class", TextAnchor.MiddleRight, UWModernPalette.Dim, UWModernUi.TextUi);
+        mOName = UWUiKit.CreateText(mOContent, "Name", TextAnchor.MiddleLeft, UWModernPalette.Text);
+        mOClass = UWUiKit.CreateText(mOContent, "Class", TextAnchor.MiddleRight, UWModernPalette.Dim);
 
         mOPage = UWUiKit.CreateRawImage(mOContent, "Paperdoll page");
         UWPixelArtUI.Apply(mOPage);
@@ -1277,7 +1269,7 @@ public class UWModernPanel : UWModernDockedPanel
             UWIconPalette.ApplySmooth(mOFootIcons[liFoot]);
         }
 
-        mOFootTip = UWUiKit.CreateText(mORoot, "Foot button name", TextAnchor.LowerCenter, UWModernPalette.Text, UWModernUi.TextUi);
+        mOFootTip = UWUiKit.CreateText(mORoot, "Foot button name", TextAnchor.LowerCenter, UWModernPalette.Text);
 
         mOArmour = new RawImage[6];
 
@@ -1303,7 +1295,7 @@ public class UWModernPanel : UWModernDockedPanel
         for (int liSlot = 0; liSlot < mOCounts.Length; liSlot++)
         {
             mOCounts[liSlot] = UWUiKit.CreateText(mOContent, "Count " + UWPaperdollLayout.IconSlots[liSlot].Slot, TextAnchor.LowerRight,
-                UWModernPalette.HudText, UWModernUi.TextUi);
+                UWModernPalette.HudText);
             mOCounts[liSlot].enabled = false;
         }
 
@@ -1319,15 +1311,15 @@ public class UWModernPanel : UWModernDockedPanel
 
         for (int liStat = 0; liStat < lsStats.Length; liStat++)
         {
-            mOStatLabels[liStat] = UWUiKit.CreateText(mOContent, lsStats[liStat], TextAnchor.LowerLeft, UWModernPalette.Dim, UWModernUi.TextUi);
+            mOStatLabels[liStat] = UWUiKit.CreateText(mOContent, lsStats[liStat], TextAnchor.LowerLeft, UWModernPalette.Dim);
             mOStatLabels[liStat].text = UWCharacterSheet.ValueLabel(liStat);
 
-            mOStatValues[liStat] = UWUiKit.CreateText(mOContent, lsStats[liStat] + " value", TextAnchor.UpperLeft, UWModernPalette.Text, UWModernUi.TextUi);
+            mOStatValues[liStat] = UWUiKit.CreateText(mOContent, lsStats[liStat] + " value", TextAnchor.UpperLeft, UWModernPalette.Text);
         }
 
-        mOSkillsHeading = UWUiKit.CreateText(mOContent, "Skills", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
+        mOSkillsHeading = UWUiKit.CreateText(mOContent, "Skills", TextAnchor.MiddleLeft, UWModernPalette.Text);
         mOSkillsHeading.text = UWText.T("hud.panel.skills");
-        mOSkillPoints = UWUiKit.CreateText(mOContent, "Skill points", TextAnchor.MiddleRight, UWModernPalette.Dim, UWModernUi.TextUi);
+        mOSkillPoints = UWUiKit.CreateText(mOContent, "Skill points", TextAnchor.MiddleRight, UWModernPalette.Dim);
 
         int liSkills = UWCharacterSheet.SkillEntries;
 
@@ -1336,8 +1328,8 @@ public class UWModernPanel : UWModernDockedPanel
 
         for (int liEntry = 0; liEntry < liSkills; liEntry++)
         {
-            mOSkillNames[liEntry] = UWUiKit.CreateText(mOContent, "Skill", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
-            mOSkillValues[liEntry] = UWUiKit.CreateText(mOContent, "Skill value", TextAnchor.MiddleRight, UWModernPalette.Text, UWModernUi.TextUi);
+            mOSkillNames[liEntry] = UWUiKit.CreateText(mOContent, "Skill", TextAnchor.MiddleLeft, UWModernPalette.Text);
+            mOSkillValues[liEntry] = UWUiKit.CreateText(mOContent, "Skill value", TextAnchor.MiddleRight, UWModernPalette.Text);
         }
     }
 }

@@ -358,9 +358,6 @@ namespace UnderworldRevisited
         [Tooltip("Fine offset of the hit effect relative to the enemy's body centre (world units, negative downwards). The centre is the starting point, the variation comes on top.")]
         public float HitEffectHeightOffset;
 
-        [Tooltip("How many frames before the end of the swing animation the blow lands. 2 means second-to-last frame, 3 third-to-last. Counted from the end because the animation length differs by attack type - an axe chop has four frames, a thrust six.")]
-        [Range(1, 4)]
-        public int AttackConnectFramesFromEnd = 2;
 
         [Tooltip("Random height variation of the hit effect in world units. The value is afterwards clamped back into the enemy's extent, so the effect stays visible.")]
         public float HitEffectHeightVariation = 8f;
@@ -415,7 +412,7 @@ namespace UnderworldRevisited
         // the Void's VoidEffectTicksPerSecond, the swing's AttackChargeStepSeconds and the
         // ResistBlowsAddsArmour switch were rules, not rendering: since cleanup phase 10 (2026-10-26)
         // they are the rule set's vitals.lava.*, vitals.void.ticksPerSecond,
-        // combat.player.chargeStepMilliseconds and combat.resistBlowsAddsArmour, set by a rules.json
+        // combat.player.chargeStepMilliseconds (chargeStepTicks since 2026-12-09) and combat.resistBlowsAddsArmour, set by a rules.json
         // beside settings.json (UWRules). An old asset that still holds the fields loads as before;
         // Unity skips the unknown values.
 
@@ -611,6 +608,11 @@ namespace UnderworldRevisited
         {
             get
             {
+                // The smoke run's scratch root for one step (cleanup plan 2, phase F step F-0: the second game's classic save
+                // written through the screen's own path, never into the player's slots). Set by nothing else.
+                if (ScriptedSavegameRoot != null)
+                    return ScriptedSavegameRoot;
+
                 SavegameRootAsks++;
 
                 // An explicit folder wins; the data folder and the save games may live in
@@ -834,6 +836,9 @@ namespace UnderworldRevisited
         /// <summary>How often the common folders were walked for a save folder in this run (once per game and folders
         /// chosen at most) - the smoke run checks the Game window does not walk them again (issue 49).</summary>
         public static int OtherSaveSearches { get; private set; }
+
+        /// <summary>The smoke run's scratch root while one of its steps saves through a slot (SavegameRoot); null otherwise.</summary>
+        internal static string ScriptedSavegameRoot;
 
         /// <summary>How often SavegameRoot was worked out in this run - the smoke run counts it on the save page (issue 49).</summary>
         public static int SavegameRootAsks { get; private set; }

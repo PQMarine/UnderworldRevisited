@@ -96,7 +96,7 @@ public sealed class UWModernUiScheme : IUWUiScheme
     /// THE MODERN SCHEME (per user, 2026-10-04): the right button switches the pointer there,
     /// so the LEFT button gives the target - through the crosshair, or under the free pointer;
     /// on a window of the modern UI the window has the click (a bag slot takes an item target,
-    /// UWModernBags). See UWHudRunes.fAfterModernCast.
+    /// UWModernBags). See UWPendingSpell.AfterModernCast.
     /// </summary>
     public bool TryGetSpellTargetPoint(bool pbRightPressed, bool pbLeftPressed, out Vector2 pOAt)
     {
@@ -122,16 +122,4 @@ public sealed class UWModernUiScheme : IUWUiScheme
     public Rect ConversationHistoryRect => UWModernConversation.Instance != null
         ? UWModernConversation.Instance.HistoryScreenRect
         : default;
-
-    /// <summary>The modern scheme has its own use mode in the bags (UWModernBags.BeginUse); without
-    /// the bags the classic use mode takes the thing, as before.</summary>
-    public bool TryBeginUseFromWorld(UWObject pOItem)
-    {
-        if (UWModernBags.Instance == null)
-            return false;
-
-        UWModernBags.Instance.BeginUse(pOItem, true);
-
-        return true;
-    }
 }

@@ -82,7 +82,7 @@ internal sealed class UWDebugLabels
             lOText = mOLabels[miLabel];
         else
         {
-            lOText = UWUiKit.CreateText(mOLabelGroup, "Label", UWUiKit.BottomLeft, UWUiKit.Centre, TextAnchor.MiddleCenter, LabelColour, null,
+            lOText = UWUiKit.CreateText(mOLabelGroup, "Label", UWUiKit.BottomLeft, UWUiKit.Centre, TextAnchor.MiddleCenter, LabelColour,
                 new UWUiKit.TextStyle { Font = UWUiKit.TextFontEnum.Interface, Effect = UWUiKit.TextEffectEnum.Shadow, KeepsItsFont = true });
             lOText.supportRichText = false;
             mOLabels.Add(lOText);

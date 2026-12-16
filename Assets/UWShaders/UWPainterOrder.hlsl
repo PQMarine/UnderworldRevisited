@@ -491,6 +491,57 @@ bool UWPainterModelPaintsAfter(float2 pTile, float3 pSurfaceWS, float pfSpritePl
     return lfModel > 0.5 && UWPainterModelAfter(lfModel, pTile, pfSpritePlace, pfSpriteChain);
 }
 
+// THE MODEL A SURFACE BELONGS TO (per user 2026-12-13, UW2 SAVE1, level 1: from 19/51 looking west-north-west the table at
+// the north edge of 18/51 did not cover the pack and the flute at the south edge of 18/52 in the palette mode, nor did it
+// cover the flute from 19/52 looking west; the original covers both). A model's faces reach over its tile's edge, and the
+// painter paints the whole model at the model's PLACE - its own tile, or for a big model reaching past the near edge or the
+// inner side the nearer row or the inner column (UWPainterObjectPlace), where its key sorts it among that tile's things.
+// The surface goes with the nearest model of its tile or one of the eight neighbours, within half a tile
+// (UWPainterNearestModel), unless it is its tile's own floor, ceiling or wall; the model's tile in pOwner, its code in
+// pfModel. A tile with more models than noted is skipped. A neighbour's model only for a surface in a plain open tile
+// without a door (type 1 in _UWFloorHeights.g): a diagonal, a slope or a door frame there stays its tile's.
+bool UWPainterSurfaceModel(float2 pTile, float3 pSurfaceWS, out float2 pOwner, out float pfModel)
+{
+    pOwner = pTile;
+    pfModel = 0.0;
+
+    if (any(pTile < 0.0) || any(pTile > 63.0) || UWPainterOwnTileFace(pTile, pSurfaceWS))
+        return false;
+
+    float lfBest = UW_PAINTER_TILE_SIZE * 0.5;
+    float4 lPlane = LOAD_TEXTURE2D(_UWDoorPlanes, int2(pTile));
+    bool lbNeighbours = abs(LOAD_TEXTURE2D(_UWFloorHeights, int2(pTile)).g - 1.0) < 0.5
+        && (_UWDoorPlanesReady < 0.5 || lPlane.r < 0.5 || lPlane.g > 1.5);
+
+    for (int liX = -1; liX <= 1; liX++)
+        for (int liY = -1; liY <= 1; liY++)
+        {
+            float2 lTile = pTile + float2(liX, liY);
+
+            if ((!lbNeighbours && (liX != 0 || liY != 0)) || !UWPainterTileHasModel(lTile))
+                continue;
+
+            float4 lModels = LOAD_TEXTURE2D(_UWModelOrder, int2(lTile));
+            float lfModel = 0.0;
+
+            if (lModels.r < 0.0)
+                continue;
+
+            lfModel = UWPainterNearestModel(lModels.r, lTile, pSurfaceWS, lfBest, lfModel);
+            lfModel = UWPainterNearestModel(lModels.g, lTile, pSurfaceWS, lfBest, lfModel);
+            lfModel = UWPainterNearestModel(lModels.b, lTile, pSurfaceWS, lfBest, lfModel);
+            lfModel = UWPainterNearestModel(lModels.a, lTile, pSurfaceWS, lfBest, lfModel);
+
+            if (lfModel > 0.5)
+            {
+                pOwner = lTile;
+                pfModel = lfModel;
+            }
+        }
+
+    return pfModel > 0.5;
+}
+
 // THE REMASTERED PATH'S QUESTION (per user 2026-11-19: an item behind a pillar showed in front of it in Remastered, hidden
 // in the palette mode as in the original): does a 3D model of the sprite's own tile come after it in the painter's order?
 // Remastered puts a sprite on a plane at the near edge of its tile (UWOwnTileSpriteDepth), in front of every model there;
@@ -675,6 +726,24 @@ bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, 
         return dot(lSurface - _WorldSpaceCameraPos, lForward) >= dot(pPivotWS - _WorldSpaceCameraPos, lForward) - 1.0 - pfNearer;
     }
 
+    // A surface of a model goes with the model's place, not with the tile it lies in (UWPainterSurfaceModel): painted after
+    // the sprite, it covers it - in the sprite's own tile only where nearer, as above.
+    float2 lOwner;
+    float lfOwnerModel;
+
+    if (UWPainterSurfaceModel(UWPainterTileOf(lNudged.xz), lSurface, lOwner, lfOwnerModel))
+    {
+        if (!UWPainterModelAfter(lfOwnerModel, lOwner, UWPainterPlace(pSpriteTile, pfSpritePart), pfSpriteChain))
+            return true;
+
+        if (lfSpriteOrder != lfSurfaceOrder)
+            return false;
+
+        float3 lForward = -UNITY_MATRIX_V[2].xyz;
+
+        return dot(lSurface - _WorldSpaceCameraPos, lForward) >= dot(pPivotWS - _WorldSpaceCameraPos, lForward) - 1.0 - pfNearer;
+    }
+
     return lfSpriteOrder >= lfSurfaceOrder;
 }
 
@@ -714,7 +783,13 @@ bool UWPainterSpriteVisibleTrue(float2 pPixel, float2 pSpriteTile, float3 pPivot
             return true;
     }
 
-    if (all(UWPainterTileOf(lNudged.xz) == UWPainterTileOf(pPivotWS.xz)) || all(UWPainterTileOf(lNudged.xz) == pSpriteTile))
+    // The own tile never covers - but a neighbour's model reaching into it is not the own tile's (UWPainterSurfaceModel).
+    float2 lOwner;
+    float lfOwnerModel;
+
+    if ((all(UWPainterTileOf(lNudged.xz) == UWPainterTileOf(pPivotWS.xz)) || all(UWPainterTileOf(lNudged.xz) == pSpriteTile))
+        && !(UWPainterSurfaceModel(UWPainterTileOf(lNudged.xz), lSurface, lOwner, lfOwnerModel)
+            && any(lOwner != UWPainterTileOf(lNudged.xz))))
         return true;
 
     float3 lForward = -UNITY_MATRIX_V[2].xyz;

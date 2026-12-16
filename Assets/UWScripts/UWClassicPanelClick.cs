@@ -114,7 +114,7 @@ public sealed class UWClassicPanelClick
     /// </summary>
     public bool TryResolveTargetSpell(UWControls pOControls)
     {
-        if (!mOInteraction.IsItemTargetSpellPending)
+        if (mOInteraction.PendingSpell?.IsTargetSpellPending != true)
             return false;
 
         if (!UWMouseButtons.LeftPressed
@@ -132,7 +132,7 @@ public sealed class UWClassicPanelClick
 
         // B17's one rule with the classic policy (UWPendingSpellState.InventoryPolicy.Classic,
         // cleanup step 5.14, 2026-10-22): on no item the spell is lost.
-        UWPendingSpellState.InventoryClickOutcome leOutcome = mOInteraction.ResolveTargetSpellInInventory(lOItem,
+        UWPendingSpellState.InventoryClickOutcome leOutcome = mOInteraction.PendingSpell.ResolveInInventory(lOItem,
             UWPendingSpellState.InventoryPolicy.Classic);
 
         // If the spell found a target, the click is consumed by it - otherwise it would

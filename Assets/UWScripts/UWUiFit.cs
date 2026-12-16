@@ -28,6 +28,29 @@ public static class UWUiFit
     /// </summary>
     public static bool IsNarrow => Screen.height > 0 && Screen.width < Screen.height * (FrameWidth / FrameHeight);
 
+    /// <summary>
+    /// A SCREEN POINT IN A FRAME'S OWN PIXELS (cleanup plan 2 phase F step F-d3): the column from the frame's left edge and
+    /// the row from its top, fractions kept, by its rectangle (any pivot) - the first game's conversation (the trade
+    /// slots) and the second game's character creation (its answers) each wrote it. False when the point does not reach
+    /// the frame's plane. The second game's conversation keeps its own (the trade slots from the middle of the original's
+    /// 320 columns, also in the widened frame).
+    /// </summary>
+    public static bool TryGetFramePoint(RectTransform pOFrame, Vector2 pOScreen, out float pfColumn, out float pfRow)
+    {
+        pfColumn = 0f;
+        pfRow = 0f;
+
+        if (pOFrame == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(pOFrame, pOScreen, null, out Vector2 lOLocal))
+            return false;
+
+        Rect lORect = pOFrame.rect;
+
+        pfColumn = lOLocal.x - lORect.xMin;
+        pfRow = lORect.yMax - lOLocal.y;
+
+        return true;
+    }
+
     /// <summary>Screen pixels per canvas unit.</summary>
     public static float Scale
     {

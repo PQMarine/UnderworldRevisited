@@ -55,5 +55,41 @@ namespace UWDataImport.UWData
 		{
 			return false;
 		}
+
+		public int ArrowSound => -1;
+
+		public int CrystalBallBlindSearch => -1;
+
+		public bool SpellTrapCastsOnPlayer(int piMajorClass)
+		{
+			return piMajorClass == UWTrapRules.HealSpellClass || piMajorClass == UWTrapRules.SpecialSpellClass;
+		}
+
+		/// <summary>The first game's own trigger walks through the interaction (D50); no close or unlock triggers.</summary>
+		public bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
+			int piSearchSkill, IUWTrapHosts pIHosts)
+		{
+			IUWTrapHost lIHost = pIHosts.ThroughInteraction();
+
+			switch (peKind)
+			{
+				case UWTriggerKind.Use:
+					return UWTrapRules.TryFireSwitch(pOThing, lIHost);
+				case UWTriggerKind.CarriedUse:
+					return UWTrapRules.TryFireCarriedUseTrigger(pOThing, lIHost);
+				case UWTriggerKind.Look:
+					return UWTrapRules.TryFireLookTrigger(pOThing, lIHost, piSearchSkill);
+				case UWTriggerKind.RevealLook:
+					return UWTrapRules.TryFireLookTriggerInChain(pOThing, lIHost, piSearchSkill);
+				case UWTriggerKind.PickUp:
+					return UWTrapRules.TryFirePickUpTrigger(pOThing, lIHost);
+				case UWTriggerKind.Open:
+					return UWTrapRules.TryFireOpenTrigger(pOThing, lIHost, peSetter);
+				case UWTriggerKind.Move:
+					return UWTrapRules.TryFireMoveTrigger(pOThing, lIHost);
+				default:
+					return false;
+			}
+		}
 	}
 }

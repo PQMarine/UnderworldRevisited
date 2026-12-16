@@ -50,9 +50,26 @@ public static class UWMiscSpell
                 break;
 
             case UWMiscSpellRules.RemoveTrapSpell:
-                pOInteraction.TryRemoveTrapWithSpell(pOTarget);
+                fRemoveTrap(pOTarget.ObjectData, pOLevelLoader);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The spell Remove Trap on a thing in the world (reference: trapdisarming.TrapDisarmSpell; Interaction's
+    /// TryRemoveTrapWithSpell until cleanup plan 2 E7f).
+    ///
+    /// IT DOES NOT ASK AND ROLLS WITH FIXED VALUES: 45 for detecting, 45 for disarming (obj_spells, UnderworldExhumed
+    /// SPELLS.C). Against the target 8, skill_check (SKILLCHK.C) adds 0 to 30 to 37 and always grades it 2: the spell
+    /// never fails and never sets the trap off. (Until 2026-10-12 this said it could.) No trap on the thing: no word.
+    /// </summary>
+    private static void fRemoveTrap(UWObject pOThing, UWLevelLoader pOLevelLoader)
+    {
+        if (pOThing == null || pOLevelLoader == null || pOLevelLoader.CurrentLevel == null)
+            return;
+
+        if (UWTrapDisarming.SpellFinds(pOThing, pOLevelLoader.CurrentLevel.Masterlist))
+            UWPlayerUse.Current.DisarmTrap(pOThing, UWTrapDisarming.SpellTrapSkill);
     }
 
     /// <summary>

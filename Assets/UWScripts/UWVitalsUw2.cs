@@ -10,7 +10,7 @@ using UWDataImport.UWData;
 /// creatures meet him (UWCreatureWorld): his body, his armour by the first game's status pass over the
 /// inventory, the defender of a blow, and his noise: creatures hear before they see. Death is UWDeathUw2's.
 /// </summary>
-public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPolicy, IUWTickLoop
+public sealed class UWVitalsUw2 : MonoBehaviour, IUWPlayerHostPolicy, IUWTickLoop
 {
     public static UWVitalsUw2 Current { get; private set; }
 
@@ -44,7 +44,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
     private UWArmourProtection.Status mOStatus => mOHost.Status;
 
     /// <summary>IUWPlayerHostPolicy: the screen's inventory, null before the screen has it.</summary>
-    public UWInventoryModel WornInventory => UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+    public UWInventoryModel WornInventory => UWSessionControllerUw2.Current.Inventory;
 
     /// <summary>IUWPlayerHostPolicy: the game's data, from the first frame on.</summary>
     public DataImport Data => mOData;
@@ -85,7 +85,6 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
     /// <summary>The active spells hold Roaming Sight (the vitals' ActiveSpellsChanged).</summary>
     private bool mbRoaming;
 
-    private UWRoamingSight mORoamingSight;
 
     /// <summary>Paralysed (the game's counter); a cast waits for it.</summary>
     public bool IsParalysed => mOFile != null && UWPlayerRecordUw2.Paralysis(mOFile) != 0;
@@ -239,10 +238,10 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         return mOFrameTime.Take(pOClock);
     }
 
-    /// <summary>The record's guard (step E3d) before anything reads the vitals.</summary>
+    /// <summary>Nothing at the frame's start: the record's guard of step E3d went with E12a (D65) - the record reaches the
+    /// vitals at named moments only, and the smoke's 'record at named moments' compares the two every frame, read only.</summary>
     public void OnFrameStart()
     {
-        fGuardRecord();
     }
 
     /// <summary>THE SAVED GAME TIME RUNS WITH THE CLOCK (step E1c): the vitals' clock into the record at once - the watch,
@@ -283,8 +282,8 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
             // time, its icon, the night, a load - goes through here.
             if (mbRoaming)
                 BeginRoamingSight(false);
-            else if (mORoamingSight != null)
-                mORoamingSight.Stop();
+            else
+                UWRoamingSight.StopOn(gameObject);
 
             // WizEye lights the view at level 6 (uw2 game/PLAYDATA.C:413, FixPlayerEquips): the session's player's
             // light hears the vitals' active spells itself, in both games (phase E step E3g; duplication audit G2,
@@ -307,69 +306,19 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         mbStartDue = false;
         mOFile = pOFile;
         mOData = pOData;
-        mOVitals = new UWPlayerVitals(this);
+        mOVitals = new UWPlayerVitals(mOHost);
         mbFirstStatusDone = false;
 
-        // The second game's player to the session (phase E step E2a): new vitals whenever the record is another.
-        UWGameSession.Current.PlayerState.TakeVitals(mOVitals, mOStatus);
-        UWGameSession.Current.PlayerState.TakeHost(mOHost);
-
-        // The piece of a critically struck part wears down the second game's way (its attack host, step E3a).
-        UWGameSession.Current.PlayerState.Defender.WearOnCriticalHit = fWearOnCriticalHit;
-        mOVitals.MessageDue += UWGameScreenUw2.Say;
-
-        // At once: a blow lands between the ticks, and the record is what the flasks read and what comes back
-        // before the next tick (fTakeFromRecord).
-        mOVitals.VitalsChanged += WriteToRecord;
-        mOVitals.ExperienceChanged += fExperienceChanged;
-        mOVitals.CombatShakeDue += UWScreenShake.ShakeOnDamage;
-        mOVitals.UnsteadyShakeDue += fShakeUnsteady;
+        // The second game's player to the session and the vitals' events: the host's (one player host H2, UWPlayerHost.Attach;
+        // this game's rows are the policy's members below). The day's step is this game's own event.
+        mOHost.Attach(mOVitals);
         mOVitals.DayStepDue += fStepDay;
-        mOVitals.StatusPassDue += fRequestStatusPass;
 
-        // The view's flash of a landed request (a creature's critical, the curse, the leech, drowning), as UWCharacter
-        // shows it in the first game (per user, 2026-11-17: no red flash when hit), and the combat music (phase 5 part B).
-        mOVitals.Damaged += fOnDamaged;
-
-        // A creature the player killed: the victory theme (player_killed_a, COMBAT.C:940; UW2 plan phase 5 part B).
-        mOVitals.KillRewarded += fOnKill;
-
-        // G3 part H5: the level's share of the 30-tick block (duration_check, uw2 PLAYTIME.C:139) - the wandering
-        // monsters' one-in-four roll (DoWanderingMonsters(1), out of the player's reach) and yearly_checkup.
-        mOVitals.FiveMinuteBlockDue += fOnFiveMinuteBlock;
-
-        // G2: the swimming check on the player tick, the first game's (the session's since phase E step E4-9).
-        mOVitals.SwimCheckDue += () =>
-        {
-            UWGameSession.Current.RunSwimCheck(UWProgramRun.Current.TickHost);
-
-            // duration_check's next two (G6): Killorn's countdown and the Void's sleep.
-            fKillornCountdown();
-
-            if (UWVoidRulesUw2.TickSleep(mOFile))
-                UWSleepUw2.WakeFromVoid();
-        };
-        // Lore rose: the level's lore tries are cleared, as on the first game (uw2 game/SKILLS.C:180-184; duplication
-        // audit G3, 2026-11-26 - it was never subscribed here).
-        mOVitals.IdentificationReset += UWCharacter.ResetWorldIdentification;
-
-        mOVitals.ActiveSpellsChanged += (pbHastened, pbRoamingSight, pbTimeFrozen, pbTelekinesis) =>
-        {
-            mbSpellsChanged = true;
-            mbRoaming = pbRoamingSight;
-            mbTimeFrozen = pbTimeFrozen;
-        };
         // The poisonous blow's roll reads the armour through the rules' host (phase C step 6).
         UWEngineGameHost.Instance.Vitals = this;
         mOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, mOStore.ReadCharacter());
     }
 
-    /// <summary>The second game's block: the wandering monsters' roll, then the creatures' checkup (the first game's
-    /// UWCharacter.OnFiveMinuteBlock, in duration_check's order).</summary>
-    private void fOnFiveMinuteBlock()
-    {
-        UWPlayerHostRules.FiveMinuteBlock(UWScene.World);
-    }
 
     /// <summary>The defender's critical hit (UWPlayerDefender.WearOnCriticalHit): the piece of the part wears by 2d4
     /// (UWPlayerMelee.WearOnCriticalHit through the attack host).</summary>
@@ -386,27 +335,8 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
     /// </summary>
     public void BeginRoamingSight(bool pbWithoutSpell)
     {
-        if (mORoamingSight == null)
-        {
-            mORoamingSight = gameObject.GetComponent<UWRoamingSight>();
-
-            if (mORoamingSight == null)
-                mORoamingSight = gameObject.AddComponent<UWRoamingSight>();
-
-            mORoamingSight.SpellEnder = () =>
-            {
-                if (mOVitals != null)
-                    mOVitals.EndSpellEffect(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor);
-            };
-            mORoamingSight.PointerCell = fRoamingPointerCell;
-        }
-
-        Transform lOBody = UWScene.Player != null ? UWScene.Player.transform : null;
-        Camera lOView = Camera.main;
-        Vector3 lOFrom = lOBody != null ? lOBody.position : lOView != null ? lOView.transform.position : Vector3.zero;
-        float lfYaw = lOView != null ? lOView.transform.eulerAngles.y : 0f;
-
-        mORoamingSight.Begin(lOFrom, lfYaw, pbWithoutSpell);
+        // One start for both games (UWRoamingSight.Start, one player host H3); this game's pointer cell.
+        UWRoamingSight.Start(gameObject, pbWithoutSpell, fRoamingPointerCell);
     }
 
     /// <summary>move_cam(0)'s thirds: the left button held in the classic view window (mous_in_3d's player_mous_move).</summary>
@@ -448,13 +378,11 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.VictoryTheme);
     }
 
-    /// <summary>Killorn's countdown (UWVoidRulesUw2.KillornCountdown): the shake each check, at the end the crash, the
-    /// schedules and 0xFF to the player.</summary>
-    private void fKillornCountdown()
+    /// <summary>Killorn's countdown's step as the scene shows it (the session's StepKillornCountdown): the shake each check,
+    /// at the end the crash, the schedules and 0xFF to the player.</summary>
+    private void fKillornCountdown(UWVoidRulesUw2.CountdownEnum peStep)
     {
-        UWVoidRulesUw2.CountdownEnum leStep = UWVoidRulesUw2.KillornCountdown(mOFile, mbTimeFrozen);
-
-        if (leStep == UWVoidRulesUw2.CountdownEnum.None)
+        if (peStep == UWVoidRulesUw2.CountdownEnum.None)
             return;
 
         UWScreenShake lOShake = UWScreenShake.Ensure();
@@ -462,7 +390,7 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         if (lOShake != null)
             lOShake.Shake(UWScreenShake.LargeChannel, UWVoidRulesUw2.CountdownShake);
 
-        if (leStep != UWVoidRulesUw2.CountdownEnum.Crash)
+        if (peStep != UWVoidRulesUw2.CountdownEnum.Crash)
             return;
 
         Debug.Log("[Session] Killorn Keep crashes.");
@@ -490,15 +418,6 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
             lOShake.Shake(UWScreenShake.LargeChannel, piDuration);
     }
 
-    /// <summary>Written at once as well (per user, 2026-11-01: a kill gave nothing until the next tick, as the
-    /// sum comes after KillRewarded). A level's maxima only then: the record's may have moved in a conversation.</summary>
-    private void fExperienceChanged(bool pbLevel)
-    {
-        if (pbLevel)
-            UWPlayerRecordVitals.WriteMaxima(mOFile, mOVitals.MaxHP, mOVitals.MaxMana);
-
-        WriteToRecord();
-    }
 
     /// <summary>
     /// THE RECORD'S VITALS AND GAME CLOCK INTO THE VITALS, AT A NAMED MOMENT (cleanup plan 2, phase E step E3d,
@@ -519,32 +438,6 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         return UWPlayerRecordVitals.Take(mOFile, mOVitals, out psTaken);
     }
 
-    /// <summary>
-    /// THE GUARD OF THE NAMED MOMENTS (step E3d): the record is still compared with the vitals at the frame's start, and
-    /// what they had not taken is taken as before - but counted and told, since a writer that hands the vitals nothing
-    /// is one the step missed. The smoke run's step 'record at named moments' wants none. It goes once the count stayed
-    /// at none long enough.
-    /// </summary>
-    private void fGuardRecord()
-    {
-        if (!fTakeFromRecord(out string lsTaken))
-            return;
-
-        RecordTakesUnasked++;
-
-        if (RecordFirstUnasked == null)
-        {
-            RecordFirstUnasked = lsTaken;
-            Debug.Log("[Vitals] The record held what the vitals had not taken at a named moment (cleanup step E3d's guard): " + lsTaken);
-        }
-    }
-
-    /// <summary>The frames in which the guard took something from the record over the run (fGuardRecord).</summary>
-    internal static int RecordTakesUnasked;
-
-    /// <summary>What the guard took the first time, null while it took nothing.</summary>
-    internal static string RecordFirstUnasked;
-
     /// <summary>The numbers as they stand into the record (before a save too) - the core's one writer over the second
     /// game's layout (UWPlayerRecordVitals.Write, phase E step E11a-4).</summary>
     public void WriteToRecord()
@@ -564,35 +457,61 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
         WriteToRecord();
     }
 
-    // ------------------------------------------------- IUWVitalsHost
+    // ------------------------------------------------- The second game's rows of the vitals' events (one player host H2)
 
-    public int DungeonLevelIndex => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevelIndex : -1;
+    /// <summary>IUWPlayerHostPolicy: the record taken at the vitals' start, which the host writes the vitals into.</summary>
+    UWPlayerFile IUWPlayerHostPolicy.Record => mOFile;
 
-    /// <summary>The player's tile column for the Academy's mana, the motion core's (UWLevelLoader.PlayerTileColumn; the
-    /// session's eye until 2026-12-04), -1 without a level.</summary>
-    public int PlayerTileX => UWScene.LevelLoader != null ? UWScene.LevelLoader.PlayerTileColumn : -1;
+    void IUWPlayerHostPolicy.WearOnCriticalHit(int piPart) => fWearOnCriticalHit(piPart);
 
-    public int WornRegeneration => mOStatus.RegenerationBits;
+    /// <summary>The flasks read the record, which the host writes.</summary>
+    void IUWPlayerHostPolicy.OnVitalsChanged()
+    {
+    }
 
-    public bool IsMoving => UWScene.PlayerMovement != null && UWScene.PlayerMovement.IsMoving;
+    /// <summary>duration_check's next two after the swim check (G6): Killorn's countdown and the Void's sleep, the session's
+    /// steps since E10d.</summary>
+    void IUWPlayerHostPolicy.OnSwimCheckRun()
+    {
+        fKillornCountdown(UWGameSession.Current.StepKillornCountdown(mbTimeFrozen));
 
-    public float MovementFraction => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.MomentumFraction : 0f;
+        if (UWGameSession.Current.StepSleepBits())
+            UWSleepUw2.WakeFromVoid();
+    }
 
-    /// <summary>
-    /// The original's motion_state is not zero (PLAYMOVE.C set_sound adds four for it): swimming, on lava, floating
-    /// with Levitate or Fly, or the view shaking - as UWCharacter.IsInMotionState, from the movement's own contact
-    /// (G0 of the 2026-11-06 sweep: always false, the player too quiet).
-    /// </summary>
-    public bool IsInMotionState
+    /// <summary>Lore rose: the level's lore tries are cleared, as on the first game (uw2 game/SKILLS.C:180-184).</summary>
+    void IUWPlayerHostPolicy.OnIdentificationReset() => UWCharacter.ResetWorldIdentification();
+
+    void IUWPlayerHostPolicy.OnDamaged(UWDamageRequest pORequest, UWDamageOutcome pOOutcome) => fOnDamaged(pORequest, pOOutcome);
+
+    void IUWPlayerHostPolicy.OnCombatShake(int piLevel) => UWScreenShake.ShakeOnDamage(piLevel);
+
+    void IUWPlayerHostPolicy.OnUnsteadyShake(int piDuration) => fShakeUnsteady(piDuration);
+
+    void IUWPlayerHostPolicy.OnMessage(string psMessage) => UWGameScreenUw2.Say(psMessage);
+
+    void IUWPlayerHostPolicy.OnKill(bool pbRewarded) => fOnKill(pbRewarded);
+
+    /// <summary>A spell began or ended: the record, the view and the rune icons follow at the next ticks (OnTicksRun).</summary>
+    void IUWPlayerHostPolicy.OnActiveSpellsChanged(bool pbHastened, bool pbRoamingSight, bool pbTimeFrozen, bool pbTelekinesis)
+    {
+        mbSpellsChanged = true;
+        mbRoaming = pbRoamingSight;
+        mbTimeFrozen = pbTimeFrozen;
+    }
+
+    // ------------------------------------------------- IUWPlayerHostPolicy: the world and the shake (step H1)
+    //
+    // The vitals' questions are the player host's since one player host step H1 (2026-12-15).
+
+    /// <summary>The world the player is in.</summary>
+    public IUWWorld World => UWScene.World;
+
+    /// <summary>The view shakes.</summary>
+    public bool IsViewShaking
     {
         get
         {
-            UWPlayerMovement lOMovement = UWScene.PlayerMovement;
-
-            if (lOMovement != null && (lOMovement.IsOnLava || lOMovement.IsHovering
-                || (lOMovement.IsInWater && (lOMovement.MagicalMotionAbilities & UWPlayerVitals.WaterWalkBit) == 0)))
-                return true;
-
             UWScreenShake lOShake = UWScreenShake.Ensure();
 
             return lOShake != null && lOShake.IsShaking;
@@ -613,14 +532,10 @@ public sealed class UWVitalsUw2 : MonoBehaviour, IUWVitalsHost, IUWPlayerHostPol
     // through the damage pipeline (player_affected_by class 9 to backfire, uw2 PLAYDATA.C); until then the curse dice were
     // worked out and never dealt. Both games' host since phase E step E3c (UWPlayerHost.RunStatusPass, in its frame).
 
-    public bool IsChargingAttack => false;
-
     public int GetArmourAt(int piPart)
     {
-        return piPart >= 0 && piPart < mOStatus.Armour.Length ? mOStatus.Armour[piPart] : 0;
+        return mOHost.GetArmourAt(piPart);
     }
-
-    public int DamageTypeProof => mOStatus.DamageTypeProof;
 
     /// <summary>The status as the last status pass left it - the session's player's (UWSessionPlayer.Status), which the
     /// smoke run compares it with in every frame (UWSmokeRun, the session's player).</summary>

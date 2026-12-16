@@ -56,6 +56,27 @@ namespace UWDataImport.UWData
 
 		public bool HasGaramonDreams => true;
 
+		public bool SleepWakesFromVoid(UWPlayerFile pOFile, int piDungeonLevel) => false;
+
+		public bool KeepCrashesInSleep(UWPlayerFile pOFile) => false;
+
+		public bool DreamIsVoid(UWPlayerFile pOFile) => false;
+
+		public bool WakingWalkingThemes => false;
+
+		public bool NightSetsDayClock => false;
+
+		public float PassOutBlackSeconds => 2f * UWSleepRules.FadeSeconds;
+
+		public int PickDream(UWPlayerFile pOFile, int piComfort, System.Func<int, int> pFRoll) => -1;
+
+		public int DreamCutscene(int piDream) => -1;
+
+		/// <summary>The first game's dreams are Sleep's (its quest flag), none comes through here.</summary>
+		public void DreamShown(UWPlayerFile pOFile, int piDream)
+		{
+		}
+
 		public int TrapDetectTarget()
 		{
 			return TrapCheckDifficulty;

@@ -3255,7 +3255,7 @@ namespace UnderworldRevisited.Build
 
             // In the original frames have no collision of their own. They belong to the door object, and
             // its collision block sits 24 higher when the door is open - just above the head of the
-            // character (see UWWorldSync.OpenDoorRaise). So you walk through under an open door including its frame,
+            // character (see UWWorldCapture's OpenDoorRaise). So you walk through under an open door including its frame,
             // but cannot get past a closed one (per user, 2026-09-11).
             if (pIDoor != null)
             {

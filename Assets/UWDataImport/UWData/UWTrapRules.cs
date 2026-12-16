@@ -288,7 +288,7 @@ namespace UWDataImport.UWData
 		/// Search skill raised for the call - Obj_InList walks the whole list, so a lock or a spell before the trigger does
 		/// not hide it. A thing with a quantity, without a link or itself a trap has none. Cleanup plan 2, G12, 2026-11-27:
 		/// until then the first link only (TryFireLookTrigger, the plain look's way); the second game walked it already
-		/// (UWSpellHostUw2.FireLookTrigger).
+		/// (UWCastSeatUw2.FireLookTrigger).
 		/// </summary>
 		public static bool TryFireLookTriggerInChain(UWObject pOObject, IUWTrapHost pIHost, int piSearchSkill)
 		{
@@ -607,7 +607,7 @@ namespace UWDataImport.UWData
 			// quality (DamageObject); that is not done here.
 			if (pIHost.Firing.ByCreature)
 			{
-				pIHost.DamageTriggeringCreature(pOTrap.Quality);
+				UWTrapEffects.DamageSetter(pIHost, pOTrap.Quality);
 				UWTrapLog.Detail = string.Format("-> creature, {0} damage", pOTrap.Quality);
 
 				return true;
@@ -719,7 +719,7 @@ namespace UWDataImport.UWData
 					liDamage += UWRandom.Next(liCasting);
 			}
 
-			pIHost.ApplyWardDamage(liDamage, WardMessage, FirstDirectionMessage);
+			UWTrapEffects.StrikeWithWard(pIHost, liDamage, WardMessage);
 
 			UWTrapLog.Detail = string.Format("-> rune of warding, {0} damage", liDamage);
 
@@ -890,7 +890,8 @@ namespace UWDataImport.UWData
 			UWTrapLog.Detail = string.Format("-> level {0}, tile {1}/{2}",
 				liTargetLevel + 1, pOTrap.Quality, pOTrap.Owner);
 
-			pIHost.World.TeleportTo(liTargetLevel, pOTrap.Quality, pOTrap.Owner);
+			// do_teleport with the trap's own level word (0 the level the player is on); the move fades (NewPlyFade 3).
+			pIHost.World.Travel(UWTravelTarget.Faded(pOTrap.ZPos, pOTrap.Quality, pOTrap.Owner));
 
 			return true;
 		}
@@ -1194,7 +1195,7 @@ namespace UWDataImport.UWData
 					(pOTrap, pOTrigger, pOSwitch, pIHost) =>
 					{
 						(int liArrowX, int liArrowY) = UWObjectMechanics.GetTriggerTargetTile(pOTrigger);
-						return pIHost.FireArrowTrap(pOTrap, liArrowX, liArrowY);
+						return UWTrapEffects.FireArrow(pOTrap, liArrowX, liArrowY, pIHost);
 					})
 				.Register(UWObjectMechanics.DoTrapId, "do",
 					(pOTrap, pOTrigger, pOSwitch, pIHost) => pIHost.World.Session.Game.DoActions.Run(pOTrap, pOTrigger, pOSwitch, pIHost))
@@ -1374,7 +1375,7 @@ namespace UWDataImport.UWData
 
 			// Only 0x180-0x182 are disarmable; the arrow trap alone needs a target tile.
 			bool lbFired = pOTrap.ID == UWObjectMechanics.ArrowTrapId
-				? pIHost.FireArrowTrap(pOTrap, piTileX, piTileY)
+				? UWTrapEffects.FireArrow(pOTrap, piTileX, piTileY, pIHost)
 				: fRunTrap(pOTrap, null, pOItem, pIHost);
 
 			// SET OFF, IT IS GONE: after RunTrap the original calls stub153_66 on the item's chain
@@ -1881,7 +1882,7 @@ namespace UWDataImport.UWData
 		///
 		/// SIGHT RANGE AND LINE OF SIGHT are checked as well since 2026-09-16, the same way as for
 		/// theft (UWCritter.CanSeeTheftAt) - in the reference both go through the same routine.
-		/// The search over the creature bodies is the host's (IUWTrapHost.AngerRaceNearPlayer).
+		/// The search over the actors is the core's (UWTheftRules.PlayerSeen; the host's until E9b).
 		/// </summary>
 		private static bool fFireTrespassTrap(UWObject pOTrap, IUWTrapHost pIHost)
 		{
@@ -1895,7 +1896,7 @@ namespace UWDataImport.UWData
 			// Who minds it and what he says as for a theft - one routine in the original
 			// (UWCritterRules.MindsTheft); the message follows the new attitude since 2026-09-23,
 			// it was a fixed "is annoyed" here.
-			int liAngered = pIHost.AngerRaceNearPlayer(liOwner, TrespassBack, TrespassForward);
+			int liAngered = UWTheftRules.PlayerSeen(pIHost.World, liOwner, TrespassBack, TrespassForward);
 
 			UWTrapLog.Detail = string.Format("-> owner {0}, {1} angered", liOwner, liAngered);
 
@@ -1954,7 +1955,7 @@ namespace UWDataImport.UWData
 					liTileX, liTileY, pOTrap.ZPos, pOTrap.Heading);
 			}
 
-			return pIHost.FireCameraTrap(pOTrap, liTileX, liTileY);
+			return UWTrapEffects.CrystalBall(pOTrap, liTileX, liTileY, pIHost);
 		}
 
 		/// <summary>
@@ -2292,7 +2293,7 @@ namespace UWDataImport.UWData
 		/// THE CREATURES go with the floor by the same rule: change_terrain walks the tile's list,
 		/// creatures included, and sets their z (per user on the original 2026-10-15: a troll on a
 		/// lowered bullfrog tile went down at once; ours waited until it moved, because our creatures
-		/// live in their records, not in the tile lists - IUWTrapHost.MoveCreaturesWithFloor). THE
+		/// live in their records, not in the tile lists - UWTrapEffects.MoveCreaturesWithFloor). THE
 		/// PLAYER on the square is told as the original sets his physics (IUWPlayerAvatar.FollowFloor; since
 		/// 2026-11-16 - until then he was left to his own motion, which does not run while he stands still).
 		/// </summary>
@@ -2312,7 +2313,7 @@ namespace UWDataImport.UWData
 			int liOldZ = liOld << 3;
 
 			if (pIHost != null)
-				pIHost.MoveCreaturesWithFloor(pOTile.X, pOTile.Z, liOldZ, liNewZ);
+				UWTrapEffects.MoveCreaturesWithFloor(pIHost.World, pOTile.X, pOTile.Z, liOldZ, liNewZ);
 
 			// THE PLAYER on the square (raise_up's PN.z, put_down's parse_player_terr(0x10, 1)): the motion's frame gate
 			// lets a still player stand, so he is told (per user 2026-11-16 on the second game's oscillators, the same gap).
@@ -2359,6 +2360,12 @@ namespace UWDataImport.UWData
 		/// <summary>Spell class of the projectiles.</summary>
 		public const int ProjectileMajorClass = UWSpellCasting.ProjectileMajorClass;
 
+		/// <summary>do_spell's SPELLC_HEAL and SPELLC_SPECIAL (uw1 include/combat.h): the first game's spell trap casts them on
+		/// the player (IUWTrapVariant.SpellTrapCastsOnPlayer).</summary>
+		public const int HealSpellClass = 4;
+
+		public const int SpecialSpellClass = 13;
+
 		/// <summary>
 		/// a_spelltrap: casts a spell. Quality is the major class, Owner the minor class.
 		///
@@ -2400,7 +2407,7 @@ namespace UWDataImport.UWData
 				return true;
 			}
 
-			return pIHost.FireSpellTrap(pOTrap, piTileX, piTileY, liMajor, liMinor);
+			return UWTrapEffects.CastSpellTrap(pOTrap, piTileX, piTileY, liMajor, liMinor, pIHost);
 		}
 
 		/// <summary>Spell classes of do_spell (combat.h) a trap cannot cast - see fFireSpellTrap.</summary>

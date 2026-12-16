@@ -37,7 +37,7 @@ public sealed class UWClassicWorldGesture
     }
 
     /// <summary>The right button's open gesture ends without acting - the weapon's release takes
-    /// the button (UWPlayerAttackInput).</summary>
+    /// the button (UWPlayerAttackHost).</summary>
     public void CancelPointer()
     {
         mOPointer.Cancel();
@@ -132,10 +132,17 @@ public sealed class UWClassicWorldGesture
                 // gesture as used up, so the release does not use the thing as well.
                 if (pOAim.Pickable != null && UWScene.ItemDrag != null)
                 {
-                    if (!mOInteraction.TryReachForPickup(pOAim.Pickable))
+                    int liRefusal = UWReachMeasure.TakeRefusal(pOAim.Pickable);
+
+                    if (liRefusal >= 0)
+                    {
+                        mOInteraction.AddGeneralMessage(liRefusal);
                         mOPointer.DragConsumed = true;
+                    }
                     else if (UWScene.ItemDrag.TryBeginWorldDrag(pOAim.Pickable))
+                    {
                         mOPointer.DragConsumed = true;
+                    }
                 }
                 break;
 

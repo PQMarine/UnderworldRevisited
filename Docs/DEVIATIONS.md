@@ -115,6 +115,11 @@ original unless the option "Remove exploits of the original" in the Game window 
 default, settings.json RemoveExploits); then such a pile has no spell. The rules.json key is
 deviations.debrisLosesSpell.
 
+**A save moves a creature off a wall.** Our creatures walk by our own motion and may stand closer
+to a wall than the original's creature radius allows. A creature saved that close is stuck
+when the save is loaded in the original, so when a game is saved it is moved into the band the
+original allows, within its square. In the running game it keeps its place.
+
 **Something put down lies on the floor.** The original puts a dropped thing at the height of the
 player's feet, a little ahead of him, and then tests where it lies: a floor higher than the
 thing's radius above it counts as lying inside the floor, and the thing is deleted unless the
@@ -181,13 +186,14 @@ opens the help, and a gamepad drives the pointer instead (per user, 2026-11-25).
 **F9 and F10 are refused during Roaming Sight.** The original still tracks and makes camp there;
 sleeping then leaves the spell gone and the view stuck.
 
-**Ultima Underworld II's footsteps and swim strokes are not panned, and the strokes keep a fixed rate.** The
-original puts the left foot a little to the left and the right foot a little to the right; no sound of ours is
+**The footsteps and Ultima Underworld II's swim strokes are not panned, and the strokes keep a fixed rate.** Both
+originals put the left foot a little to the left and the right foot a little to the right; no sound of ours is
 panned. It counts a swim stroke every 15 drawn frames; ours counts at a fixed 20 a second, whatever the frame rate.
 The original's count goes on from where it stopped, so at its fast frame rate the first stroke is heard almost as soon
 as the player is in the water; ours sets the count when the player enters the water, so the first stroke comes after
-0.15 seconds, even right after a footstep. The
-speed the footsteps go by is measured from the distance really travelled, as the first game's are here.
+0.15 seconds, even right after a footstep. In both games the speed the footsteps go by is measured from the
+distance the player really travelled, not the speed the motion wants, so turning on the spot or walking into a wall
+makes no footsteps.
 
 **A save game with Roaming Sight running starts with the view raised.** The original only notes the
 spell when it loads: the view stays with the body, and the keys and the mouse steer a camera that
@@ -264,11 +270,13 @@ centres it, the same angle. The original's own rounding of a projected point to 
 not copied, as with the dither pattern, so an edge can lie up to a row higher, near the bottom of the
 view up to two. In screenshots side by side it shows only when measured.
 
-**The fades of a night have a fixed length.** The original dims the view in twelve steps as fast
-as the machine can copy the picture, with no timer and no wait for the screen, so the fade takes
-as long as the processor needs: under a fast DOSBox hardly any time. Ours takes 0.3 seconds each
-way, in the second game as a soft fade around the night's black. In the first game passing out
-shows 0.6 seconds of plain black, shorter than a night's 1.5, which is the original's timed wait.
+**The fades have a fixed length.** The original dims the view in twelve steps as fast as the
+machine can copy the picture, with no timer and no wait for the screen, so the fade takes as long
+as the processor needs: under a fast DOSBox hardly any time. Ours takes 0.3 seconds each way, for
+a night, a move by stairs, teleport or Gate Travel and the return after a death, in the second
+game as a soft fade around the black. In the first game passing out shows 0.6 seconds of plain
+black, shorter than a night's 1.5, which is the original's timed wait. The world stands while
+the view is black, as in the original.
 
 **The left half of the view lies one column further left.** The original projects every point
 with whole numbers, and its division rounds towards zero: right of the view's middle that is our

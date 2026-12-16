@@ -70,18 +70,22 @@ namespace UWDataImport.UWData
 		/// whole count for all of it; a container with its contents).
 		/// </summary>
 		/// piReachRefusal: what a failed reach says - out of range "That is too far away to take.",
-		/// blocked by the terrain between "You cannot reach that." (player_3dget, inrange + 0x5D).
+		/// blocked by the terrain between "You cannot reach that." (player_3dget, inrange + 0x5D in the first game, + 0x6A
+		/// in the second); -1 for the first. THE STRINGS ARE THE GAME'S (pIGame, null for the session's; cleanup plan 2 E7b,
+		/// 2026-12-10: the second game's take now comes here too, with its own block 1 lines).
 		public static Result Check(UWObject pOItem, int piCount, bool pbReachOk, UWInventoryModel pOInventory,
-			int piReachRefusal = UWReachRules.TooFarToTakeMessage)
+			int piReachRefusal = -1, IUWObjectVariant pIGame = null)
 		{
+			IUWObjectVariant lIGame = pIGame ?? UWGameSession.Current.Game.Objects;
+
 			if (pOItem == null || UWObjectIds.IsCreature(pOItem.ID))
 				return new Result(Outcome.NotPickable, -1);
 
 			if (!pbReachOk)
-				return new Result(Outcome.TooFar, piReachRefusal);
+				return new Result(Outcome.TooFar, piReachRefusal >= 0 ? piReachRefusal : lIGame.TooFarToTakeString);
 
 			if (pOInventory != null && !pOInventory.CanCarry(pOItem, piCount))
-				return new Result(Outcome.TooHeavy, UWStringIds.TooHeavyToPickUpMessage);
+				return new Result(Outcome.TooHeavy, lIGame.TooHeavyToPickUpString);
 
 			return new Result(Outcome.Take, -1);
 		}

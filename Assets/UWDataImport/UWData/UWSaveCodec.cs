@@ -19,8 +19,6 @@ namespace UWDataImport.UWData
 	public static class UWSaveCodec
 	{
 
-		private static readonly string[] msBaseFiles = { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT" };
-
 		// ------------------------------------------------- Loading
 
 		/// <summary>
@@ -32,6 +30,10 @@ namespace UWDataImport.UWData
 		{
 			UWGameSession lOPrevious = UWCombatLog.IsOn ? UWGameSession.Current : null;
 			UWGameSession lOSession = fLoad(pOData, psSavegamePath);
+
+			// A RESTORED OR NEW GAME STARTS WITH THE WEAPON PUT AWAY (phase E step E5e): the record's drawn bit is saved as it
+			// stood (the original saves player->drawn too), and reset_game's punt_fightmode clears it before play.
+			lOSession.PlayerState.PutWeaponAwayOnLoad();
 
 			// The combat log's session begins (Todo 11.11): the save's history, the markers, the working file.
 			UWCombatLog.StartSession(lOPrevious, lOSession, lOSession.World.IsSavegame ? lOSession.World.SavegamePath : null,
@@ -182,129 +184,6 @@ namespace UWDataImport.UWData
 			pOSession.PlayerState.Record.Replace(UWPlayerRecordUw2.NewCharacter(pOCharacter));
 		}
 
-		/// <summary>
-		/// THE SECOND GAME'S SESSION SAVED (UW2 plan phase 2 step 6, 2026-10-29) into psSlotPath as the
-		/// original's save holds a game (Underworld Exhumed docs/FORMATS.md): LEV.ARK through UWArk - every
-		/// level's block written back from the session by UWLevelWriter (the shared 0x7C08 bytes) with its
-		/// animation overlays and timers inside it (Anim_Save zeroes what follows the count, MAP.C:169),
-		/// each automap and each page's notes, kept or appended by put_arc's rules and compressed where that
-		/// is shorter (decision 4); PLAYER.DAT - the loaded save's, else one without a save (UWPlayerRecordUw2.NewWithoutSave)
-		/// - with the position, facing and level written in and the sound and music switches (pbSound, pbMusic, as
-		/// save_player_data writes them); BGLOBALS.DAT from the conversation memory;
-		/// SCD.ARK copied from where the world came from; DESC. The world then counts as loaded from there.
-		/// Returns null, or what failed.
-		/// </summary>
-		public static string SaveUw2(UWGameSession pOSession, string psSlotPath, string psDescription, int piLevelIndex,
-			int piPositionX, int piPositionY, int piZPosition, int piHeading, bool pbSound, bool pbMusic)
-		{
-			UWSessionWorld lOWorld = pOSession.World;
-			UWLevArkFile lOFile = UWLevArkFile.Uw2;
-
-			if (lOWorld.Ark == null || lOWorld.Levels == null)
-				return "no world to save";
-
-			try
-			{
-				Directory.CreateDirectory(psSlotPath);
-
-				string lsFrom = lOWorld.IsSavegame ? lOWorld.SavegamePath : pOSession.Data.DataPath;
-				int liAutomapFlags = fTemplateFlags(lOWorld.Ark, lOFile.AutomapBlock(0), lOFile.LevelCount);
-				int liNoteFlags = fTemplateFlags(lOWorld.Ark, lOFile.MapNoteBlock(0), lOFile.MapNoteLevelCount);
-
-				for (int liLevel = 0; liLevel < lOFile.LevelCount; liLevel++)
-				{
-					UWLevel lOLevel = lOWorld.Levels[liLevel];
-
-					if (lOLevel == null)
-						continue;
-
-					byte[] lyBlock = UWLevelWriter.BuildBlock(lOLevel, lOWorld.Ark.ReadBlock(lOFile.MapBlock(liLevel)));
-					Dictionary<UWObject, int> lOIndices = UWLevelWriter.LastIndices;
-
-					fWriteOverlaysAndTimers(lyBlock, lOLevel, lOIndices, lOFile);
-					lOWorld.Ark.WriteBlock(lOFile.MapBlock(liLevel), lyBlock);
-
-					if (lOLevel.AutomapTiles != null)
-						lOWorld.Ark.WriteBlock(lOFile.AutomapBlock(liLevel), (byte[])lOLevel.AutomapTiles.Clone(), liAutomapFlags);
-				}
-
-				for (int liPage = 0; liPage < lOFile.MapNoteLevelCount; liPage++)
-				{
-					List<UWLevel.MapNote> lONotes = lOWorld.GetMapNotes(liPage);
-					int liBlock = lOFile.MapNoteBlock(liPage);
-
-					if ((lONotes != null && lONotes.Count > 0) || lOWorld.Ark.StoredLength(liBlock) > 0)
-						lOWorld.Ark.WriteBlock(liBlock, BuildMapNoteBlock(lONotes ?? new List<UWLevel.MapNote>()), liNoteFlags);
-				}
-
-				byte[] lyLevArk = lOWorld.Ark.ToBytes();
-
-				File.WriteAllBytes(Path.Combine(psSlotPath, "LEV.ARK"), lyLevArk);
-
-				UWPlayerFile lOPlayer = pOSession.PlayerState.Record.FileUw2 ?? UWPlayerRecordUw2.NewWithoutSave();
-
-				UWPlayerRecordUw2.WritePosition(lOPlayer, piPositionX, piPositionY, piZPosition, piHeading, piLevelIndex + 1);
-				UWPlayerRecordUw2.WriteSoundAndMusic(lOPlayer, pbSound, pbMusic);
-				File.WriteAllBytes(Path.Combine(psSlotPath, PlayerFileName), lOPlayer.ToBytes());
-				pOSession.PlayerState.Record.Replace(lOPlayer);
-
-				if (pOSession.ConversationMemory != null)
-					File.WriteAllBytes(Path.Combine(psSlotPath, "BGLOBALS.DAT"), pOSession.ConversationMemory.Serialize());
-
-				// The schedules in play (G6 part 1) as they stand; never touched, the file they came from.
-				string lsSchedule = Path.Combine(lsFrom, ScheduleFileName);
-
-				if (lOWorld.Schedules != null)
-					File.WriteAllBytes(Path.Combine(psSlotPath, ScheduleFileName), lOWorld.Schedules.ToBytes());
-				else if (File.Exists(lsSchedule) && !string.Equals(Path.GetFullPath(lsFrom), Path.GetFullPath(psSlotPath), System.StringComparison.OrdinalIgnoreCase))
-					File.Copy(lsSchedule, Path.Combine(psSlotPath, ScheduleFileName), true);
-
-				File.WriteAllBytes(Path.Combine(psSlotPath, "DESC"), UWSavegameStore.EncodeDescription(psDescription));
-
-				lOWorld.RawLevelData = lyLevArk;
-				lOWorld.SavegamePath = psSlotPath;
-
-				// The combat log beside the new PLAYER.DAT (Todo 11.11).
-				UWCombatLog.WriteForSave(pOSession, psSlotPath, UWPlayerRecordUw2.GameClock(lOPlayer));
-
-				return null;
-			}
-			catch (System.Exception lOError)
-			{
-				return lOError.Message;
-			}
-		}
-
-		/// <summary>The flags a block of a kind is written with when it is new: those of the first present
-		/// block of the kind (the shipped file has automaps and notes of three levels), else compressed with
-		/// room (UWArk's flags 1 and 4).</summary>
-		private static int fTemplateFlags(UWArk pOArk, int piFirstBlock, int piCount)
-		{
-			for (int liBlock = piFirstBlock; liBlock < piFirstBlock + piCount && liBlock < pOArk.BlockCount; liBlock++)
-			{
-				if (pOArk.IsPresent(liBlock))
-					return pOArk.FlagsOf(liBlock) & (UWArk.CompressFlag | UWArk.RoomFlag);
-			}
-
-			return UWArk.CompressFlag | UWArk.RoomFlag;
-		}
-
-		/// <summary>The overlays and the timers into the second game's level block (after the shared part):
-		/// the overlays as UWAnimationOverlay serialises them with the writer's object numbers, the timers
-		/// up to the count and zero after it (Anim_Save, Underworld Exhumed uw2 map/MAP.C:169).</summary>
-		private static void fWriteOverlaysAndTimers(byte[] pyBlock, UWLevel pOLevel, Dictionary<UWObject, int> pOIndices, UWLevArkFile pOFile)
-		{
-			if (pOLevel.Animations != null && pOLevel.Animations.IsLoaded)
-			{
-				byte[] lyOverlays = pOLevel.Animations.Serialize(pOObject => pOIndices != null && pOIndices.TryGetValue(pOObject, out int liIndex) ? liIndex : -1);
-
-				System.Array.Copy(lyOverlays, 0, pyBlock, pOFile.OverlayOffset, System.Math.Min(lyOverlays.Length, UWAnimationOverlay.BlockLength));
-			}
-
-			for (int liAt = 0; liAt < pOFile.TimerCount; liAt++)
-				UWBinary.Write16(pyBlock, pOFile.TimerOffset + (2 * liAt), liAt < pOLevel.Timers.Count ? pOLevel.Timers[liAt] : 0);
-		}
-
 		/// <summary>A block of the archive, empty when it is beyond its blocks or absent.</summary>
 		private static byte[] fArkBlock(UWArk pOArk, int piBlock)
 		{
@@ -325,8 +204,8 @@ namespace UWDataImport.UWData
 		/// and the following ones moved - the same blocks, in another order. A save without changes gives the
 		/// file back byte for byte.
 		///
-		/// Before the first write a backup is created as LEV.ARK.bak. A page of notes without lines gets the
-		/// start zero - that is how the file marks a block that does not exist (UWArk.RemoveBlock).
+		/// No backup here since one save codec C3 (2026-12-15; until then LEV.ARK.bak before the first write): a slot's
+		/// .bak copies are UWSaveCodec.Save's. A page of notes without lines gets the start zero - that is how the file marks a block that does not exist (UWArk.RemoveBlock).
 		/// </summary>
 		/// <param name="psTargetFolder">Selects the save game that is written to - empty means the
 		/// loaded one. Saving from the options panel (see UWSavegameWriter) selects the folder
@@ -351,11 +230,6 @@ namespace UWDataImport.UWData
 
 			if (!File.Exists(lsPath))
 				return false;
-
-			string lsBackup = lsPath + ".bak";
-
-			if (!File.Exists(lsBackup))
-				File.Copy(lsPath, lsBackup);
 
 			UWArk lOArk = lOWorld.Ark;
 			List<UWLevel> lOLevels = lOWorld.Levels;
@@ -507,27 +381,35 @@ namespace UWDataImport.UWData
 
 		// ------------------------------------------------- A whole slot
 
+		/// <summary>The files a save replaces in its slot, backed up once before (D97 (b)): both games' PLAYER.DAT, LEV.ARK and
+		/// BGLOBALS.DAT, the second game's SCD.ARK (a first game's slot has none).</summary>
+		private static readonly string[] msReplacedFiles = { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT", "SCD.ARK" };
+
 		/// <summary>
-		/// Writes a savegame slot from the session and a snapshot of what the host holds (position,
-		/// the components' state). Returns null on success, otherwise an error message.
-		///
-		/// INTO AN EMPTY SLOT the loaded savegame is copied first and then overwritten - the same
-		/// base as when saving into its own slot. A NEWLY CREATED CHARACTER has no savegame: then
-		/// LEV.ARK from the data folder and the PLAYER.DAT from character creation are the base, and
-		/// the slot becomes the loaded state. BACKUPS: the first write into a slot creates .bak
-		/// copies. The slots are the original game's savegames.
+		/// ONE SAVE FOR BOTH GAMES (one save codec, step C1, 2026-12-15): a slot written from the session, the game's
+		/// part through its codec variant (UWSaveCodecUw1; the second game's from C2). Returns null on success, otherwise
+		/// an error message. THE FRAME: the session, the variant's refusal, the slot's folder; the slot prepared; the game's
+		/// files (PLAYER.DAT, LEV.ARK and what else the game keeps); BGLOBALS.DAT from the conversation memory; DESC; the
+		/// slot adopted as the loaded save; the combat log beside the new PLAYER.DAT (Todo 11.11).
+		/// C3 (2026-12-15), ONE RULE WHERE EACH GAME HAD ITS OWN:
+		/// - BACKUPS (D97 (b)): every file a save replaces gets a .bak of the one there, once, before the first write into
+		///   the slot - until then the first game's alone, in three places (its base copy, SaveWorld,
+		///   UWPlayerData.WriteSavedFile), never BGLOBALS.DAT when saving into its own slot, and an empty slot got .bak
+		///   copies of the base it had just been filled with (the loaded save's files) - now it gets none.
+		/// - BGLOBALS.DAT (D100 (a)) only from a loaded memory, the first game's rule; the second wrote it whenever there
+		///   was one. Both games ship BABGLOBS.DAT, so the memory is loaded in every intact install: no save changes.
+		/// - ADOPTING (D98 (a)): the saved slot becomes the loaded save in both games, the second game's rule; the first
+		///   adopted only a new character's first save and stayed on the loaded save after a save into another slot.
 		/// </summary>
-		public static string Save(UWGameSession pOSession, string psSlotPath, UWSavegameStore.Snapshot pOSnapshot, string psDescription)
+		public static string Save(UWGameSession pOSession, string psSlotPath, IUWSaveCodecVariant pOVariant, string psDescription)
 		{
 			if (pOSession == null || pOSession.Data == null)
 				return "No level loaded.";
 
-			UWSessionWorld lOWorld = pOSession.World;
-			UWPlayerData lOPlayer = pOSession.Player;
-			bool lbNewGame = !lOWorld.IsSavegame;
+			string lsRefusal = pOVariant.Refusal(pOSession);
 
-			if (lbNewGame && (lOPlayer == null || !lOPlayer.IsNewCharacter))
-				return "Saving only works from a loaded savegame or with a newly created character.";
+			if (lsRefusal != null)
+				return lsRefusal;
 
 			if (string.IsNullOrEmpty(psSlotPath))
 				return "No savegame folder found.";
@@ -536,31 +418,25 @@ namespace UWDataImport.UWData
 			{
 				Directory.CreateDirectory(psSlotPath);
 
-				if (lbNewGame)
-					fPrepareNewGame(pOSession, psSlotPath);
-				else
-					fCopyBase(lOWorld.SavegamePath, psSlotPath);
+				foreach (string lsFile in msReplacedFiles)
+				{
+					string lsPath = Path.Combine(psSlotPath, lsFile);
+
+					if (File.Exists(lsPath) && !File.Exists(lsPath + ".bak"))
+						File.Copy(lsPath, lsPath + ".bak");
+				}
+
+				pOVariant.PrepareSlot(pOSession, psSlotPath);
 			}
 			catch (Exception lOError)
 			{
 				return "Could not prepare the slot: " + lOError.Message;
 			}
 
-			UWLevel lOLevel = pOSnapshot.LevelIndex >= 0 && lOWorld.Levels != null && pOSnapshot.LevelIndex < lOWorld.Levels.Count
-				? lOWorld.Levels[pOSnapshot.LevelIndex] : null;
-
-			UWPlayerFile lORecord = pOSession.PlayerState.Record.FileUw1;
-			string lsError = lORecord != null
-				? fWriteFromRecord(pOSession, lORecord, psSlotPath, pOSnapshot, lOLevel, lOPlayer)
-				: "No record of the first game to save.";
+			string lsError = pOVariant.WriteGameFiles(pOSession, psSlotPath);
 
 			if (lsError != null)
 				return lsError;
-
-			// Object 1 of the level is the character itself, a second time - from the record, which holds the PLAYER.DAT just
-			// written (phase E step E11a-5; read back from the file until then), which is how the original keeps the two identical.
-			if (!SaveWorld(pOSession, psSlotPath, UWPlayerData.GetLevelPlayerSlot(lORecord), pOSnapshot.LevelIndex))
-				return "Character saved, but not the map.";
 
 			if (pOSession.ConversationMemory != null && pOSession.ConversationMemory.IsLoaded)
 			{
@@ -583,60 +459,9 @@ namespace UWDataImport.UWData
 				return "Name not written: " + lOError.Message;
 			}
 
-			// From now on this folder counts as the loaded save game - after the first save of a
-			// newly created character that ran from the data folder until then.
-			if (lbNewGame)
-				AdoptSavegame(pOSession, psSlotPath);
+			AdoptSavegame(pOSession, psSlotPath);
 
-			// The combat log beside the new PLAYER.DAT (Todo 11.11).
-			UWPlayerVitals lOVitals = pOSession.PlayerState != null ? pOSession.PlayerState.Vitals : null;
-
-			UWCombatLog.WriteForSave(pOSession, psSlotPath, lOVitals != null ? lOVitals.ClockValue : 0);
-
-			return null;
-		}
-
-		/// <summary>
-		/// THE FIRST GAME'S PLAYER.DAT FROM ITS RECORD (phase E step E11a-5): the save's moment into the session's record, the
-		/// place, the inventory and the player object over it, the file written, and the record holds what was written - as
-		/// the original writes its player record from memory. Until E11a-5b the old gathered path (a SavedState over the
-		/// slot's base file) was built beside it and compared; it gave the same bytes in every save and smoke run.
-		/// </summary>
-		private static string fWriteFromRecord(UWGameSession pOSession, UWPlayerFile pORecord, string psSlotPath, UWSavegameStore.Snapshot pOSnapshot,
-			UWLevel pOLevel, UWPlayerData pOPlayer)
-		{
-			string lsFile = Path.Combine(psSlotPath, "PLAYER.DAT");
-			List<UWObject> lOWorldObjects = pOLevel != null ? pOLevel.Masterlist : null;
-			List<UWObject> lOLoadedRecords = pOPlayer != null ? pOPlayer.InventoryRecords : null;
-
-			// Without a moment (a tool's or a check's save of the place alone) the record goes as it stands, its player object's
-			// hit points and inventory with it.
-			if (pOSnapshot.Moment != null && !UWSavedStateUw1.WriteMoment(pOSession, pOSnapshot.Moment))
-				return "The save's moment found no record of the first game.";
-
-			UWInventoryModel lOInventory = pOSnapshot.Moment != null ? pOSnapshot.Moment.Inventory : null;
-			int liHitPoints = pOSnapshot.Moment != null ? pOSnapshot.Moment.Vitals.CurrentHP
-				: pORecord.Workspace.Length > UWPlayerRecordUw1.WorkspaceHitPointsOffset ? pORecord.Workspace[UWPlayerRecordUw1.WorkspaceHitPointsOffset]
-				: pORecord.Record[UWPlayerRecordLayout.Vitality];
-			string lsError = UWPlayerData.BuildSavedFile(pORecord, pOSnapshot.LevelIndex + 1, pOSnapshot.PositionX, pOSnapshot.PositionY,
-				pOSnapshot.PositionZ, pOSnapshot.Heading, liHitPoints,
-				lOInventory != null ? lOInventory.GetSavegameEquipment() : null,
-				lOInventory != null ? (UWObject[])lOInventory.Backpack.Clone() : null,
-				lOWorldObjects, lOLoadedRecords, out byte[] lyFile);
-
-			if (lsError != null)
-				return lsError;
-
-			try
-			{
-				UWPlayerData.WriteSavedFile(lsFile, lyFile);
-			}
-			catch (Exception lOError)
-			{
-				return "PLAYER.DAT not written: " + lOError.Message;
-			}
-
-			pORecord.TakeFrom(UWPlayerFile.Read(lyFile, UWGame.Uw1));
+			UWCombatLog.WriteForSave(pOSession, psSlotPath, pOVariant.GameClock(pOSession));
 
 			return null;
 		}
@@ -651,51 +476,24 @@ namespace UWDataImport.UWData
 			if (pOSession != null && !string.IsNullOrEmpty(psSavegamePath) && Directory.Exists(psSavegamePath))
 				pOSession.World.SavegamePath = psSavegamePath;
 		}
+	}
 
-		/// <summary>
-		/// The first state of a new character: LEV.ARK from the data folder (the levels are written
-		/// over it right afterwards) and the PLAYER.DAT from the creation block, encrypted like a
-		/// savegame. Whatever was in the slot is backed up as usual.
-		/// </summary>
-		private static void fPrepareNewGame(UWGameSession pOSession, string psTarget)
-		{
-			foreach (string lsFile in msBaseFiles)
-			{
-				string lsTo = Path.Combine(psTarget, lsFile);
+	/// <summary>
+	/// A GAME'S PART OF A SAVE (one save codec, step C1, 2026-12-15): what UWSaveCodec.Save leaves to the game. Each
+	/// save makes its own (the place and the moment it was asked with).
+	/// </summary>
+	public interface IUWSaveCodecVariant
+	{
+		/// <summary>Why this session cannot be saved, or null.</summary>
+		string Refusal(UWGameSession pOSession);
 
-				if (File.Exists(lsTo) && !File.Exists(lsTo + ".bak"))
-					File.Copy(lsTo, lsTo + ".bak");
-			}
+		/// <summary>The slot's base before the game's files are written (the folder exists); throws on failure.</summary>
+		void PrepareSlot(UWGameSession pOSession, string psSlotPath);
 
-			File.Copy(Path.Combine(pOSession.Data.DataPath, "LEV.ARK"), Path.Combine(psTarget, "LEV.ARK"), true);
+		/// <summary>PLAYER.DAT, LEV.ARK and the game's other files. Returns null, or what failed.</summary>
+		string WriteGameFiles(UWGameSession pOSession, string psSlotPath);
 
-			File.WriteAllBytes(Path.Combine(psTarget, "PLAYER.DAT"),
-				UWPlayerData.Encrypt(pOSession.Player.PlainBytes, UWPlayerData.KeyFor(pOSession.Player.PlainBytes)));
-		}
-
-		/// <summary>Brings the base into the target slot if it is not itself the loaded one. An
-		/// existing state there is replaced - it gets overwritten anyway.</summary>
-		private static void fCopyBase(string psSource, string psTarget)
-		{
-			if (string.Equals(Path.GetFullPath(psSource).TrimEnd('\\', '/'),
-				Path.GetFullPath(psTarget).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-				return;
-
-			foreach (string lsFile in msBaseFiles)
-			{
-				string lsFrom = Path.Combine(psSource, lsFile);
-
-				if (!File.Exists(lsFrom))
-					continue;
-
-				string lsTo = Path.Combine(psTarget, lsFile);
-
-				// Back up before replacing - exactly as when writing itself.
-				if (File.Exists(lsTo) && !File.Exists(lsTo + ".bak"))
-					File.Copy(lsTo, lsTo + ".bak");
-
-				File.Copy(lsFrom, lsTo, true);
-			}
-		}
+		/// <summary>The game clock the combat log is written with.</summary>
+		int GameClock(UWGameSession pOSession);
 	}
 }

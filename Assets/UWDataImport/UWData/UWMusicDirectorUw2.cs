@@ -41,7 +41,7 @@ namespace UWDataImport.UWData
 			mOSelector.MarkCombat(mIHost.Frame.Now);
 		}
 
-		/// <summary>pick_fightmode, punt_fightmode (UWGameScreenUw2.Command).</summary>
+		/// <summary>pick_fightmode, punt_fightmode (UWSessionControllerUw2.Current.Command).</summary>
 		public void WeaponDrawn(bool pbDrawn)
 		{
 			if (pbDrawn)

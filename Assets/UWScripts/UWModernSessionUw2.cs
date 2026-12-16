@@ -27,8 +27,9 @@ using UWDataImport.UWData;
 /// PART B STEP 3 (2026-11-23): the bag windows. The model is the screen's; using, looking, eating from the pointer,
 /// dropping and what opening a container sets off are the classic page's own routines on the screen (ModernUse and
 /// the rest), so nothing about them differs between the schemes. A thing that asks for its target waits in the first
-/// game's bag use mode (UWAttackUw2.AskUseOn hands it over; UseOn and UseOnWorld hand the click back to the rule,
-/// per user 2026-11-23 at test list 182: until then it waited on the attack host and the right button did not end it).
+/// game's bag use mode (per user 2026-11-23 at test list 182: until then it waited on the attack host and the right
+/// button did not end it); since cleanup plan 2's E7d the wait is UWPlayerUseOn's for both games and the windows hand
+/// its click there themselves.
 ///
 /// PART B STEP 4 (2026-11-23): the first game's action bar. Its places point at carried things as before, kept in
 /// UWR.json the same way; a weapon goes into the hand and is drawn or put away there (ToggleFightMode), anything
@@ -61,11 +62,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public DataImport Data => mOScreen.ModernData;
 
     /// <summary>As the screen draws: hard pixels.</summary>
-    public FilterMode Filter => FilterMode.Point;
-
-    /// <summary>None: the first game's interface does not run here; UWUiKit makes the texts without it (the interface's
-    /// own rule, IUWModernSession.TextUi).</summary>
-    public UWGameUI TextUi => null;
+    public UWTextureLook.FilterEnum Filter => UWTextureLook.FilterEnum.None;
 
     public IUWModernCharacter Character => this;
 
@@ -179,46 +176,21 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
     // ------------------------------------------------- IUWModernInventory (part B step 3)
 
-    public UWInventoryModel Model => mOScreen.Inventory;
+    public UWInventoryModel Model => UWSessionControllerUw2.Current.Inventory;
 
-    public bool CanUse => mOScreen.Inventory != null;
+    public bool CanUse => UWSessionControllerUw2.Current.Inventory != null;
 
     /// <summary>The classic page's use (DoSpecialActions, UseObj), wherever the windows ask from.</summary>
     public bool Use(UWObject pOItem, UWCarriedItemUse.Context peContext)
     {
         // THE ACTION BAR'S TOOLS act on the crosshair's target at once, as the first game's (UWCarriedItemUse); one for
-        // a carried thing opens the bags for its click.
-        if (peContext == UWCarriedItemUse.Context.ActionBar && UWAttackUw2.Current != null)
-            return UWAttackUw2.Current.UseFrom(UWToolUseUw2.TargetsWorld(pOItem) ? UWAttackUw2.UseOnFromEnum.Crosshair
-                : UWAttackUw2.UseOnFromEnum.World, () => mOScreen.ModernUse(pOItem));
+        // a carried thing opens the bags for its click (the key gems; the oil flask is not taken by the bar,
+        // UWModernActionBar.CanBind).
+        if (peContext == UWCarriedItemUse.Context.ActionBar)
+            return mOScreen.ModernUse(pOItem, UWToolUseUw2.TargetsWorld(pOItem) ? UWPlayerUseOn.FromEnum.Crosshair
+                : UWPlayerUseOn.FromEnum.World);
 
         return mOScreen.ModernUse(pOItem);
-    }
-
-    // THE FIRST GAME'S USE MODE holds the thing (UWAttackUw2.AskUseOn); its click comes back to the rule here.
-
-    /// <summary>The rule on a carried thing; the mode ends (no thing keeps it on this game).</summary>
-    public bool UseOn(UWObject pOItem, UWObject pOCarriedTarget)
-    {
-        if (UWAttackUw2.Current != null)
-            UWAttackUw2.Current.ApplyHandedOn(pOItem, pOCarriedTarget);
-
-        return false;
-    }
-
-    public void UseOnWorld(UWObject pOItem, Vector2 pOScreenPoint)
-    {
-        if (UWAttackUw2.Current != null)
-            UWAttackUw2.Current.ApplyHandedAt(pOItem, pOScreenPoint);
-    }
-
-    /// <summary>UseThing's "Use &lt;name&gt; on what?".</summary>
-    public void SayUsePrompt(UWObject pOItem)
-    {
-        DataImport lOData = Data;
-
-        if (UWAttackUw2.Current != null && lOData != null && pOItem != null)
-            UWAttackUw2.Current.AddMessage(UWItemMessages.UseOnWhat(lOData, pOItem.ID));
     }
 
     public void ContainerOpened(UWObject pOContainer)
@@ -237,7 +209,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>The workspace's records, as this game's look reads them (UWLookService).</summary>
-    public System.Collections.Generic.List<UWObject> ItemRecords => mOScreen.WorkspaceRecords;
+    public System.Collections.Generic.List<UWObject> ItemRecords => UWSessionControllerUw2.Current.WorkspaceRecords;
 
     /// <summary>Only the first game's conversation shows a look in its own place; this game's look speaks itself.</summary>
     public string Describe(UWObject pOItem)
@@ -368,7 +340,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public int Circle => UWSessionPlayer.CurrentVitals != null ? UWSpellCasting.CircleOf(UWSessionPlayer.CurrentVitals.Level) : 0;
 
     /// <summary>The bag first (the first game's order, UWSpellCasting.CanCast), then UWSpellCasting.CanCast with the
-    /// level and the whole mana the cast itself asks (UWSpellHostUw2).</summary>
+    /// level and the whole mana the cast itself asks (UWPlayerSpellHost).</summary>
     public UWSpellCasting.CastCheckEnum CastCheck(int piSequence)
     {
         UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
@@ -380,7 +352,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>player->shelf, as the screen keeps it; null before the record stands.</summary>
-    public IReadOnlyList<int> Shelf => mOScreen.ModernRunesReady ? mOScreen.ShelfSelected : null;
+    public IReadOnlyList<int> Shelf => mOScreen.ModernRunesReady ? UWSessionControllerUw2.Current.ShelfSelected : null;
 
     /// <summary>mous_in_rune's left button.</summary>
     public void AddToShelf(int piRune)
@@ -391,14 +363,14 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public void PutOnShelf(IReadOnlyList<int> pORunes)
     {
         if (!mOScreen.IsInAnotherInputMode)
-            mOScreen.PutOnShelf(pORunes);
+            UWSessionControllerUw2.Current.PutOnShelf(pORunes);
     }
 
     /// <summary>mous_in_rune's clear strip.</summary>
     public void ClearShelf()
     {
         if (!mOScreen.IsInAnotherInputMode)
-            mOScreen.ClearShelf();
+            UWSessionControllerUw2.Current.ClearShelf();
     }
 
     /// <summary>mous_in_rune's right button.</summary>
@@ -469,77 +441,24 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
     // ------------------------------------------------- IUWModernMessages
 
-    public IReadOnlyList<string> Lines => UWGameScreenUw2.SaidLines;
+    public IReadOnlyList<string> Lines => UWGameScreenUw2.Scroll.Lines;
 
-    private readonly List<float> mOLineTimes = new List<float>();
-
-    private readonly List<string> mOTimedLines = new List<string>();
-
-    private readonly List<float> mONewTimes = new List<float>();
-
-    /// <summary>
-    /// EACH LINE ITS OWN TIME, as the first game's log keeps them (per user 2026-11-23, "the same mechanisms as UW1":
-    /// until then every line carried the last line's time and the box's lines faded together). The screen keeps the lines
-    /// only, the newest last, the oldest dropped at the front, the last one rewritten while a count or a name is typed:
-    /// the lines still there keep their times, the ones after them are new and carry the time the screen said last.
+    /// <summary>EACH LINE ITS OWN TIME (per user 2026-11-23, "the same mechanisms as UW1"): the first game's log keeps them
+    /// (UWMessageLog.LineTimes, F-a) - until then they were found again here from the lines and the time said last.
     /// </summary>
-    public IReadOnlyList<float> LineTimes
-    {
-        get
-        {
-            IReadOnlyList<string> lOLines = UWGameScreenUw2.SaidLines;
-            float lfSaid = UWGameScreenUw2.LastSaidAt;
-            int liKept = 0;
-            int liFrom = mOTimedLines.Count;
-
-            // The fewest lines dropped at the front such that the rest still begins the screen's list.
-            for (int liDrop = 0; liDrop <= mOTimedLines.Count; liDrop++)
-            {
-                int liRest = mOTimedLines.Count - liDrop;
-
-                if (liRest > lOLines.Count)
-                    continue;
-
-                bool lbSame = true;
-
-                for (int liAt = 0; liAt < liRest && lbSame; liAt++)
-                    lbSame = string.Equals(mOTimedLines[liDrop + liAt], lOLines[liAt]);
-
-                if (lbSame)
-                {
-                    liFrom = liDrop;
-                    liKept = liRest;
-
-                    break;
-                }
-            }
-
-            mONewTimes.Clear();
-
-            for (int liAt = 0; liAt < lOLines.Count; liAt++)
-                mONewTimes.Add(liAt < liKept ? mOLineTimes[liFrom + liAt] : lfSaid);
-
-            mOLineTimes.Clear();
-            mOLineTimes.AddRange(mONewTimes);
-            mOTimedLines.Clear();
-
-            for (int liAt = 0; liAt < lOLines.Count; liAt++)
-                mOTimedLines.Add(lOLines[liAt]);
-
-            return mOLineTimes;
-        }
-    }
+    public IReadOnlyList<float> LineTimes => UWGameScreenUw2.Scroll.LineTimes;
 
     /// <summary>[MORE] stands (the scroll's pending lines), not the input held until the buttons are up after the last page
-    /// (UWGameScreenUw2.IsMoreShown).</summary>
-    public long LinesSaid => UWGameScreenUw2.ScrollSaid;
+    /// (UWMessageLog.IsWaitingForPage; held for the buttons, the modern scroll kept [MORE] and a line less after the last
+    /// page and showed the text's end only on the release - which looked like a second page, per user 2026-11-24).</summary>
+    public long LinesSaid => UWGameScreenUw2.Scroll.SaidCount;
 
-    public long LinesCleared => UWGameScreenUw2.ScrollCleared;
+    public long LinesCleared => UWGameScreenUw2.Scroll.ClearedCount;
 
-    public bool IsWaitingForPage => UWGameScreenUw2.IsMoreShown;
+    public bool IsWaitingForPage => UWGameScreenUw2.Scroll.IsWaitingForPage;
 
-    /// <summary>The screen types its lines (a count, a save's name) into the last line of its scroll.</summary>
-    public int PromptLine => mOScreen.IsTypingLine || UWGameScreenUw2.IsAskingYesNo ? UWGameScreenUw2.SaidLines.Count - 1 : -1;
+    /// <summary>The screen types its lines (a count, a save's name, the question) as the log's running line.</summary>
+    public int PromptLine => UWGameScreenUw2.Scroll.PromptLine;
 
     public bool ShowsPromptCursor => mOScreen.IsTypingLine;
 
@@ -635,7 +554,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     /// <summary>The hold of E for the direct use (UWWorldViewUw2, the first game's UWHoldTap).</summary>
     public float UseHoldProgress => UWWorldViewUw2.Current != null ? UWWorldViewUw2.Current.UseHoldProgress : -1f;
 
-    public bool IsFightMode => UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
+    public bool IsFightMode => UWSessionControllerUw2.Current.IsFightMode;
 
     public void ToggleFightMode()
     {
@@ -654,29 +573,37 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         if (lOAttack == null)
             return;
 
-        if (lOAttack.IsSpellWaiting)
-            lOAttack.CancelSpellMissile();
+        if (lOAttack.PendingSpell.IsProjectileWaiting)
+            lOAttack.PendingSpell.CancelProjectile();
         else if (lOAttack.IsTargetSpellWaiting)
             lOAttack.CancelSpellTarget();
     }
 
     // The world menu of the free pointer (UWModernBags.OpenWorldMenu, opened by UWWorldViewUw2 as by the first game's).
 
-    public void UseThing(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind)
+    public bool IsInWorld(UWObject pOThing) => UWWorldThings.IsInWorld(pOThing);
+
+    public void UseThing(UWObject pOTarget, UWObject pOPickableBehind)
     {
-        if (UWWorldViewUw2.Current != null)
-            UWWorldViewUw2.Current.UseFromMenu(pOTarget);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        if (UWWorldViewUw2.Current != null && lOTarget != null)
+            UWWorldViewUw2.Current.UseFromMenu(lOTarget);
     }
 
-    public void LookAt(UWEntityInfo pOTarget)
+    public void LookAt(UWObject pOTarget)
     {
-        if (UWWorldViewUw2.Current != null)
-            UWWorldViewUw2.Current.LookAtThing(pOTarget);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        if (UWWorldViewUw2.Current != null && lOTarget != null)
+            UWWorldViewUw2.Current.LookAtThing(lOTarget);
     }
 
-    public bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack)
+    public bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack)
     {
-        return UWWorldViewUw2.Current != null && UWWorldViewUw2.Current.TakeToPointer(pOTarget, piCount);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        return UWWorldViewUw2.Current != null && lOTarget != null && UWWorldViewUw2.Current.TakeToPointer(lOTarget, piCount);
     }
 
     /// <summary>The map carried and the automap on (UWAutomapStateUw2): with it off the character does not know where
@@ -712,7 +639,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public void Camp()
     {
         if (CanCamp)
-            UWSleepUw2.Current.Camp(mOScreen.Inventory);
+            UWSleepUw2.Current.Camp(UWSessionControllerUw2.Current.Inventory);
     }
 
     /// <summary>do_option_shortcut and the options icon: not with a thing on the pointer nor in the roaming view.</summary>
@@ -753,22 +680,22 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     /// <summary>Reading tracks is not built on the second game.</summary>
     public bool OffersTrack => false;
 
-    // The game menu's saves, the options panel's own pieces (UWSavegameSlots, UWWorldViewUw2.Save, UWGameStartUw2),
+    // The game menu's saves, the options panel's own pieces (UWSavegameSlots, UWSavegameWriter.Save, UWGameStartUw2),
     // part U4d step 4.
 
     public string SaveSlotName(int piSlot)
     {
-        return mOScreen.ModernSaveSlotName(piSlot);
+        return UWSessionControllerUw2.Current.SaveSlotName(piSlot);
     }
 
     public bool HasSave(int piSlot)
     {
-        return mOScreen.ModernHasSave(piSlot);
+        return UWSessionControllerUw2.Current.HasSave(piSlot);
     }
 
     public string WriteSave(int piSlot, string psName)
     {
-        return mOScreen.ModernWriteSave(piSlot, psName);
+        return UWSessionControllerUw2.Current.WriteSave(piSlot, psName);
     }
 
     /// <summary>DoSaveRest's outcome alone in the scroll, as the options panel says it.</summary>
@@ -791,7 +718,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     /// <summary>Quit, yes: the port leaves to the menu, as the options panel's quit.</summary>
     public void QuitToMainMenu()
     {
-        mOScreen.ModernQuit();
+        UWSessionControllerUw2.Current.Quit();
     }
 
     // ------------------------------------------------- IUWModernArt
@@ -858,7 +785,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
         // THE SHARED GAUGE (UWFlaskGauge, the classic screen's, 2026-11-25, UW2 beta gate 220.7): the shown level steps and
         // the bubbles run as on the classic screen and in the first game.
-        UWFlaskGauge lOGauge = mOScreen != null && lOFile != null ? mOScreen.FlaskGauge : null;
+        UWFlaskGauge lOGauge = mOScreen != null && lOFile != null ? UWSessionControllerUw2.Current.FlaskGauge : null;
 
         if (lOGauge != null && (pbVitality ? lOGauge.ShownHealthLevel : lOGauge.ShownManaLevel) >= 0)
         {
@@ -888,7 +815,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     {
         UWTexture lOSource = pOData != null && pOData.Textures != null ? pOData.Textures.Find(peType, piId) : null;
 
-        return lOSource != null && lOSource.PaletteIndices != null && lOSource.Width > 0 && lOSource.Height > 0 ? lOSource : null;
+        return UWTexture.IsUsable(lOSource) ? lOSource : null;
     }
 
     /// <summary>The power gem's picture for the screen's frame (POWER.GR), kept per frame.</summary>
@@ -1007,7 +934,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
         UWAttackUw2 lOAttack = UWAttackUw2.Current;
 
-        if (lOAttack != null && (lOAttack.IsAiming || lOAttack.IsSpellWaiting))
+        if (lOAttack != null && (lOAttack.IsAiming || lOAttack.PendingSpell.IsProjectileWaiting))
             return mOPointerAim ?? (mOPointerAim = fPointer(lOData, UWCursors.CursorEnum.Aim));
 
         if (lOAttack != null && lOAttack.IsTargetSpellWaiting)
@@ -1035,8 +962,8 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
             : null;
 
         return lOPicture != null
-            ? UWTextureFactory.Upload(UWUploadPixels.FromPicture(lOPicture, UWColourVision.Filter), lOPicture.Width, lOPicture.Height, Filter,
-                TextureWrapMode.Clamp, "UW2 modern compass " + piStep)
+            ? UWTextureFactory.Upload(UWUploadPixels.FromPicture(lOPicture, UWColourVision.Filter), lOPicture.Width, lOPicture.Height,
+                UWTextureFilter.ToUnity(Filter), TextureWrapMode.Clamp, "UW2 modern compass " + piStep)
             : null;
     }
 
@@ -1075,7 +1002,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     /// above type 14), -1 for an empty place.</summary>
     private int fArmourPicture(UWArmorItemMap.BodySlot peSlot)
     {
-        UWInventoryModel lOInventory = mOScreen.Inventory;
+        UWInventoryModel lOInventory = UWSessionControllerUw2.Current.Inventory;
         UWObject lOItem = lOInventory != null ? lOInventory.GetEquipped(peSlot) : null;
 
         if (lOItem == null)
@@ -1135,7 +1062,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
             return null;
 
         if (pePiece == UWModernFigurePiece.Body)
-            return UWGrTextures.Get(lOData.Textures, UWTexture.TextureTypes.BODIES, FigureBody, Filter, UWGrTextures.ModeEnum.ZeroClear);
+            return UWGrTextures.Get(lOData.Textures, UWTexture.TextureTypes.BODIES, FigureBody, UWTextureFilter.ToUnity(Filter), UWGrTextures.ModeEnum.ZeroClear);
 
         int liPiece = (int)pePiece - (int)UWModernFigurePiece.Helmet;
 
@@ -1146,7 +1073,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
 
         return liPicture >= 0
             ? UWGrTextures.Get(lOData.Textures, UWPlayerRecordUw2.IsFemale(lOFile) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
-                liPicture, Filter, UWGrTextures.ModeEnum.ZeroClear)
+                liPicture, UWTextureFilter.ToUnity(Filter), UWGrTextures.ModeEnum.ZeroClear)
             : null;
     }
 }

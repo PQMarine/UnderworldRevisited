@@ -4,7 +4,7 @@ namespace UWDataImport.UWData
 {
 	/// <summary>
 	/// THE PLAYER'S BLOW FROM THE PRESS TO THE HIT FRAME (cleanup step 5.14, 2026-10-22: ten fields of
-	/// Interaction until then, now the AttackState of UWPlayerAttackInput): the press (where it went
+	/// Interaction until then, now the attack's state, UWPlayerAttackHost): the press (where it went
 	/// down, from the pad or not), the kind of blow and the clicked ninth, the charge counted after
 	/// the wind-up (player_attack's play_pow), and what the release keeps for the hit frame - the
 	/// charge, the kind and the ninth. The weapon's wind-up, the input and the clock are the Unity
@@ -25,11 +25,12 @@ namespace UWDataImport.UWData
 
 		public const float LowerThirdFraction = 1f / 3f;
 
-		/// <summary>One charge step after the wind-up, in milliseconds: the default of the rule set's
-		/// combat.player.chargeStepMilliseconds (cleanup phase 10; UWSettings.AttackChargeStepSeconds
-		/// until then). Fitted to the user's stopwatch in 2026-08 - see
-		/// UWPlayerAttackInput.fGetChargeSpeed; the original's own step is not settled.</summary>
-		public const int ChargeStepMilliseconds = 72;
+		/// <summary>One charge step after the wind-up, in PIT ticks (256 a second): the default of the rule set's
+		/// combat.player.chargeStepTicks. THE ORIGINAL'S 0x10 (uw1 combat/COMBAT.C player_attack, the second game's the
+		/// same: the weapon's speed added for every 16 ticks of the game clock, the rest carried), 62.5 ms - per user
+		/// 2026-12-09 (D33, 'wie das Original'). Until then 72 ms (combat.player.chargeStepMilliseconds), fitted to the
+		/// user's stopwatch in 2026-08 when the original's step was not read yet.</summary>
+		public const int ChargeStepTicks = 16;
 
 		/// <summary>The fist's speed, for a weapon table that cannot be read.</summary>
 		public const int FallbackChargeSpeed = 15;
@@ -47,7 +48,7 @@ namespace UWDataImport.UWData
 		public bool BlowPending { get; set; }
 
 		/// <summary>The current right-button press began in the viewport - only such a press charges
-		/// the weapon (see UWPlayerAttackInput.UpdatePress).</summary>
+		/// the weapon (see UWPlayerAttackController, IUWAttackHost.PressAimed).</summary>
 		public bool PressInViewport { get; set; }
 
 		/// <summary>The weapon button's press came from the gamepad's trigger (UWGamepad): it strikes
@@ -58,7 +59,7 @@ namespace UWDataImport.UWData
 		public AttackTypes Kind { get; private set; } = AttackTypes.Ready;
 
 		/// <summary>The clicked ninth of the view, 1 to 9 from the bottom left (player_attack's swing,
-		/// resolve_attack's towhere) - chosen with the attack kind (UWPlayerAttackInput.fChooseAttackKind),
+		/// resolve_attack's towhere) - chosen with the attack kind (UWAttackFrameInput.AimBy),
 		/// kept for the hit frame like the kind.</summary>
 		public int Ninth { get; private set; } = MiddleNinth;
 
@@ -106,18 +107,15 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// player_attack's charge while the button is held, once the wind-up is through (the caller
 		/// asks the weapon): on the first frame after it the clock starts (elapsed -1 to 0), then
-		/// every piStepMilliseconds (combat.player.chargeStepMilliseconds; 0 or less takes the default) the
+		/// for every piStepTicks (combat.player.chargeStepTicks; 0 or less takes the default) the
 		/// weapon's speed is added, capped at 100. A launcher never charges.
 		///
 		/// THE TIME COMES IN FINE TICKS of the session clock (UWSessionClock.FrameFineTicks, 65536 a second; cleanup plan
-		/// 2 phase E step E1e, 2026-12-04 - the engine's scaled seconds in a float until then) and is counted exactly:
-		/// fine ticks times 1000 against milliseconds times 65536.
-		///
-		/// THE ORIGINAL COUNTS OTHERWISE (uw1 combat/COMBAT.C:702-713, the second game's the same): the raw timer's
-		/// ticks since its last call, a step for every 0x10 of them - 62.5 ms where ours has the 72 fitted to the
-		/// stopwatch in 2026-08, and on the timer that never stops. A candidate, left as it was here.
+		/// 2 phase E step E1e, 2026-12-04 - the engine's scaled seconds in a float until then). As the original (uw1
+		/// combat/COMBAT.C player_attack: 'while (elapsed > 0x10)'), a step needs MORE than piStepTicks gathered and the
+		/// rest is carried (D33, 2026-12-09; 72 ms of the stopwatch until then).
 		/// </summary>
-		public void StepCharge(int piFineTicks, int piStepMilliseconds)
+		public void StepCharge(int piFineTicks, int piStepTicks)
 		{
 			if (mlChargeGathered < 0)
 			{
@@ -126,10 +124,10 @@ namespace UWDataImport.UWData
 				return;
 			}
 
-			long llStep = (piStepMilliseconds > 0 ? piStepMilliseconds : ChargeStepMilliseconds) * (long)UWSessionClock.FineTicksPerSecond;
+			long llStep = (piStepTicks > 0 ? piStepTicks : ChargeStepTicks) * (long)UWSessionClock.FineTicksPerTick;
 
 			if (piFineTicks > 0)
-				mlChargeGathered += piFineTicks * 1000L;
+				mlChargeGathered += piFineTicks;
 
 			while (mlChargeGathered > llStep)
 			{
@@ -221,6 +219,30 @@ namespace UWDataImport.UWData
 				return AttackTypes.Stab;
 
 			return AttackTypes.Slash;
+		}
+
+		/// <summary>The kind by the view's pitch as the session's player holds it (UWSessionPlayer.ViewPitch, the original's
+		/// units, 0x10000 a circle, positive up; cleanup plan 2 E5d - the camera's angle until then, with the shake and the
+		/// swimmer's view in it).</summary>
+		public static AttackTypes KindOfViewPitch(int piPitch)
+		{
+			return KindOfPitch(piPitch * 360f / UWWorldScale.FullCircleUnits);
+		}
+
+		/// <summary>
+		/// What one charge step adds for the weapon in hand (player_attack's wd->speed, both games): the melee table's speed,
+		/// the fist's for an empty hand or anything that is not a melee weapon (GetPlayerWeapon), FallbackChargeSpeed without
+		/// a table. piWeaponId -1 for an empty hand. Once for both games since cleanup plan 2 E5d (each game's copy until then).
+		/// </summary>
+		public static int ChargeSpeedOf(UWObjectClassProperties pOProperties, int piWeaponId)
+		{
+			int liId = piWeaponId < 0 || piWeaponId > UWPlayerCritterRow.MeleeLastId ? UWCombat.FistObjectId : piWeaponId;
+
+			if (pOProperties == null || !pOProperties.TryGetMeleeWeapon(liId, out UWObjectClassProperties.MeleeWeapon lOMelee)
+				|| lOMelee.AttackSpeed <= 0)
+				return FallbackChargeSpeed;
+
+			return lOMelee.AttackSpeed;
 		}
 
 		/// <summary>The modern scheme's kind by the view's height (per user, 2026-10-03): looking up

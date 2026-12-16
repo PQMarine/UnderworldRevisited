@@ -677,9 +677,9 @@ internal sealed class UWModernBagPages
             UWPixelArtUI.Apply(lOWindow.Back);
             UWUiKit.Stretch(lOWindow.Back.rectTransform);
 
-            lOWindow.Title = UWUiKit.CreateText(lOWindow.Root, "Title", TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi);
+            lOWindow.Title = UWUiKit.CreateText(lOWindow.Root, "Title", TextAnchor.MiddleLeft, UWModernPalette.HudText);
             lOWindow.Title.color = UWModernPalette.Text;
-            lOWindow.Weight = UWUiKit.CreateText(lOWindow.Root, "Weight", TextAnchor.MiddleRight, UWModernPalette.HudText, UWModernUi.TextUi);
+            lOWindow.Weight = UWUiKit.CreateText(lOWindow.Root, "Weight", TextAnchor.MiddleRight, UWModernPalette.HudText);
             lOWindow.Weight.color = new Color(0.90f, 0.84f, 0.69f);
 
             lOWindow.ScrollUp = UWUiKit.CreateRawImage(lOWindow.Root, "Scroll up");
@@ -687,7 +687,7 @@ internal sealed class UWModernBagPages
             lOWindow.ScrollDown.uvRect = new Rect(0f, 1f, 1f, -1f);
 
             lOWindow.Badge = UWUiKit.CreateRawImage(lOWindow.Root, "Badge");
-            lOWindow.BadgeText = UWUiKit.CreateText(lOWindow.Root, "Badge number", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
+            lOWindow.BadgeText = UWUiKit.CreateText(lOWindow.Root, "Badge number", TextAnchor.MiddleCenter, UWModernPalette.HudText);
             // The number in the disc's middle by its ink, whatever the font (UWCentredGlyph).
             lOWindow.BadgeText.gameObject.AddComponent<UWCentredGlyph>();
             lOWindow.BadgeText.color = UWModernPalette.LightText;
@@ -722,12 +722,12 @@ internal sealed class UWModernBagPages
         lOSlot.Icon = UWUiKit.CreateRawImage(lOSlot.Circle.rectTransform, "Icon");
         UWIconPalette.ApplySmooth(lOSlot.Icon);
 
-        lOSlot.Count = UWUiKit.CreateText(lOSlot.Circle.rectTransform, "Count", TextAnchor.LowerRight, UWModernPalette.HudText, UWModernUi.TextUi);
+        lOSlot.Count = UWUiKit.CreateText(lOSlot.Circle.rectTransform, "Count", TextAnchor.LowerRight, UWModernPalette.HudText);
         lOSlot.Count.color = Color.white;
 
         lOSlot.Ring = UWUiKit.CreateRawImage(lOSlot.Circle.rectTransform, "Ring");
         lOSlot.Badge = UWUiKit.CreateRawImage(lOSlot.Circle.rectTransform, "Badge");
-        lOSlot.BadgeText = UWUiKit.CreateText(lOSlot.Circle.rectTransform, "Badge number", TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi);
+        lOSlot.BadgeText = UWUiKit.CreateText(lOSlot.Circle.rectTransform, "Badge number", TextAnchor.MiddleCenter, UWModernPalette.HudText);
         lOSlot.BadgeText.gameObject.AddComponent<UWCentredGlyph>();
         lOSlot.BadgeText.color = UWModernPalette.LightText;
 

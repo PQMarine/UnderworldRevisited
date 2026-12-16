@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 /// UWWalkUw2 until 2026-11-23, from the time the second game was only a walk through its world): its
 /// main menu's Create Character (UWCharacterCreationScreenUw2) and Journey Onward ask here, the scene
 /// starts again and the level loader builds the session from the new character or the save
-/// (UWLevelLoader.fStartUw2). Quit in the options panel leaves it for the main menu the same way.
+/// (UWFrontEndUw2.TryStart). Quit in the options panel leaves it for the main menu the same way.
 /// IsRunning says whether the running scene is such a session, not the second game's main menu.
 /// The first game has no counterpart: its level loader starts a game by itself.
 ///

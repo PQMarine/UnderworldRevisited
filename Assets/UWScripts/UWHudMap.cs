@@ -533,7 +533,7 @@ public sealed class UWHudMap
         if (!mONotes.IsWriting)
             return false;
 
-        if (UnityEngine.InputSystem.Keyboard.current == null)
+        if (!UWInput.HasKeyboard)
             return true;
 
         // Escape takes over the text AND closes the map immediately (per user on the

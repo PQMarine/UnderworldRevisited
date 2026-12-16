@@ -40,6 +40,8 @@ namespace UnderworldRevisited.Tools
 
             public void SetBodyNow() { Log.Add("body now"); }
 
+            public void FollowFloor(int piOldZPos, int piNewZPos) { Log.Add("floor " + piOldZPos + " to " + piNewZPos); }
+
             public void ShowMotion(UWCritterBrain.Motion pOMotion) { Log.Add("motion " + pOMotion.Animation + "/" + pOMotion.Frame); }
 
             public void PlaySound(int piSound) { Log.Add("sound " + piSound); }
@@ -166,7 +168,6 @@ namespace UnderworldRevisited.Tools
 
             public void ShowBlowOnWorld(UWCreatureActor pOAttacker, in UWMeleeContact pOContact) { Log.Add("world blow"); }
 
-            public void ShowDoorBashed(in UWMeleeContact pOContact, int piVolume) { Log.Add("door bashed " + piVolume); }
 
             public bool LaunchRoom = true;
 

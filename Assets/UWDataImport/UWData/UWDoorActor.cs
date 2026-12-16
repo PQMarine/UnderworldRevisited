@@ -14,7 +14,7 @@ namespace UWDataImport.UWData
 
 		bool IsSecondGame { get; }
 
-		/// <summary>The second game's door trap at a use (UWTriggerSystem.CheckTrapUw2, at the door's tile).</summary>
+		/// <summary>The second game's door trap at a use (UWTriggerSystem.SetOff by the mode's kind, at the door's tile).</summary>
 		void CheckDoorTrap(UWObject pODoor, int piMode, UWTrapRules.Setter peSetter);
 
 		/// <summary>The first game's an_open trigger (UWTrapRules.TryFireOpenTrigger).</summary>
@@ -254,7 +254,7 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// THE DATA FOLLOWS THE DOOR: the open state (once the leaf has begun; before, the data's own), the condition from
 		/// the hit points and the lock, all through UWWorldCapture.CaptureDoor. Raised by the leaf on every change of
-		/// IsClosed, by the lock on every change, by every blow, and by UWWorldSync before a save or a level change. The
+		/// IsClosed, by the lock on every change, by every blow, and by the world's capture (UWWorldCapture.CaptureLevel) before a save or a level change. The
 		/// capture itself locks and unlocks the state while it copies a trap's template, hence the guard.
 		/// </summary>
 		public void WriteStateToData()

@@ -174,8 +174,11 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static class Weapon
 		{
+			// The steps' meaning and timing are the rules core's since cleanup plan 2 E5a (UWWeaponStepsUw2); the names stay here
+			// for the screen.
+
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:569 off = ((1 - player->lefty) * 4 + weapid) * 0x61")]
-			public const int KindsPerHand = 4;
+			public const int KindsPerHand = UWWeaponStepsUw2.KindsPerHand;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:581 start = (1 - player->lefty) * 0x7C + weapid * 0x1F")]
 			public const int PicturesPerHand = 0x7C;
@@ -184,32 +187,32 @@ namespace UWDataImport.UWData
 			public const int PicturesPerKind = 0x1F;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:865-868 get_wfr: f + 0x1B drawing and sheathing, 0x1B ready")]
-			public const int ReadyStep = 0x1B;
+			public const int ReadyStep = UWWeaponStepsUw2.ReadyStep;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:624, 639 weap_frame = 3 to draw, sheathed at >= 3")]
-			public const int DrawSteps = 3;
+			public const int DrawSteps = UWWeaponStepsUw2.DrawSteps;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:894 wframe[n] & 0x1F, the picture of a step")]
 			public const int PictureMask = 0x1F;
 
 			[UWClassicLayout.Exe("uw2 combat/COMBAT.C:722 frame & 0xE0, what a step means to the blow")]
-			public const int SwingFlagMask = 0xE0;
+			public const int SwingFlagMask = UWWeaponStepsUw2.SwingFlagMask;
 
 			/// <summary>The steps of a swing when the hand's kind has no pictures, a bow's, in every row.</summary>
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:550 idle[9], load_weapon(-1)")]
-			public static readonly int[] IdleSteps = { 0x20, 0x21, 0x42, 0x63, 0x64, 0x65, 0x86, 0xA7, 0xE8 };
+			public static readonly int[] IdleSteps = UWWeaponStepsUw2.IdleSteps;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:629 a step the weapon may leave a swing on for ready")]
-			public const int LeadInFlag = 0x20;
+			public const int LeadInFlag = UWWeaponStepsUw2.LeadInFlag;
 
 			[UWClassicLayout.Exe("uw2 combat/COMBAT.C:731 the step of the hold, the charge runs")]
-			public const int HoldFlag = 0x40;
+			public const int HoldFlag = UWWeaponStepsUw2.HoldFlag;
 
 			[UWClassicLayout.Exe("uw2 combat/COMBAT.C:779 the step the blow lands")]
-			public const int StrikeFlag = 0x80;
+			public const int StrikeFlag = UWWeaponStepsUw2.StrikeFlag;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:862-870 get_wfr: setting[8] * 9 + f")]
-			public const int StepsPerSwing = 9;
+			public const int StepsPerSwing = UWWeaponStepsUw2.StepsPerSwing;
 
 			/// <summary>The fist's kind, and the melee skills that make kinds 0 to 2.</summary>
 			[UWClassicLayout.Exe("uw2 game/PLAYDATA.C:381-384 load_weapon(3)")]
@@ -229,7 +232,7 @@ namespace UWDataImport.UWData
 			public const int SecondColourMapBody = 1;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:287 update_screen, the fast ones when now >> 5 changes")]
-			public const int StepPitTicks = 32;
+			public const int StepPitTicks = UWWeaponStepsUw2.StepPitTicks;
 		}
 
 		// ------------------------------------------------- The message scroll
@@ -824,6 +827,24 @@ namespace UWDataImport.UWData
 			public static readonly int[] HitBottom =
 				{ 0x0, 0x86, 0xB2, 0xA0, 0x93, 0x7A, 0xAD, 0xAD, 0x95, 0x95, 0x8B, 0x85,
 				  0x68, 0x68, 0x68, 0x68, 0x56, 0x56, 0x56, 0x56, 0x7B, 0x7C, 0x7C };
+
+			/// <summary>
+			/// FINDINVENTORYHIT, the one copy (F-c1): the first display from piFirst to piLast whose hit rectangle holds the
+			/// point of the original screen (y counted up), -1 for none. The classic screen asks from display 0 (the
+			/// original's loop), UWPaperdollGeometry's spot from 1 to the down arrow and its paperdoll place from 1 to 11.
+			/// </summary>
+			public static int FindHit(int piX, int piY, int piFirst = 0, int piLast = int.MaxValue)
+			{
+				int liLast = System.Math.Min(piLast, HitLeft.Length - 1);
+
+				for (int liAt = System.Math.Max(piFirst, 0); liAt <= liLast; liAt++)
+				{
+					if (HitLeft[liAt] <= piX && HitRight[liAt] >= piX && HitBottom[liAt] <= piY && HitTop[liAt] >= piY)
+						return liAt;
+				}
+
+				return -1;
+			}
 
 			[UWClassicLayout.Exe("uw2 inv/INVPANEL.C:78 DISPLAY_TO_SLOT")]
 			public static readonly int[] DisplayToSlot = { 1, 3, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 };

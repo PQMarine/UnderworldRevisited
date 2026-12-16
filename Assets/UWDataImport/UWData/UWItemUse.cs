@@ -290,7 +290,7 @@ namespace UWDataImport.UWData
 				// the light table from OBJECTS.DAT. Burning down is handled by the inventory model.
 				.Add("light source",
 					pOUse => pOUse.Item.GetCategory() == UWObject.ObjectCategoryEnum.LightSources,
-					pOUse => ToggleLight(pOUse.Item, pOUse.Data, pOUse.Inventory, pOUse.Host.AddGeneralMessage));
+					pOUse => pOUse.Host.ToggleLight(pOUse.Item));
 
 			lOTable.Seal();
 

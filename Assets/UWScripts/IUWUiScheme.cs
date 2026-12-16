@@ -61,7 +61,7 @@ public interface IUWUiScheme
     bool PressAimsAtWorld(bool pbFromPad);
 
     /// <summary>What the kind of a blow is read from when the button goes down
-    /// (UWPlayerAttackInput.fChooseAttackKind).</summary>
+    /// (UWAttackFrameInput.AimBy).</summary>
     UWAttackKindSource AttackKindSource { get; }
 
     /// <summary>
@@ -80,9 +80,4 @@ public interface IUWUiScheme
     /// <summary>The conversation history the walk stick scrolls while the pad's pointer is on it
     /// (UWPadEntryStepper); an empty rect where the history does not scroll.</summary>
     Rect ConversationHistoryRect { get; }
-
-    /// <summary>The scheme's own use mode for a thing standing in the world (the anvil): true if
-    /// it took the thing (the modern bags, UWModernBags.BeginUse); false and the classic use mode
-    /// hangs the thing's picture on the pointer (UWClassicUseMode.BeginFromWorld).</summary>
-    bool TryBeginUseFromWorld(UWObject pOItem);
 }

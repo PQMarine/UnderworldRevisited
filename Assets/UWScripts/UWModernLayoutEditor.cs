@@ -50,9 +50,6 @@ public partial class UWModernLayoutEditor : MonoBehaviour
 
     private static readonly Color msGuide = new Color(0.47f, 0.78f, 1f, 0.9f);
 
-    /// <summary>Screen pixels within which an edge snaps.</summary>
-    private const float SnapDistance = 10f;
-
     private Canvas mOCanvas;
 
     private readonly Image[][] mOLines = new Image[UWModernLayout.ElementCount][];
@@ -340,7 +337,7 @@ public partial class UWModernLayoutEditor : MonoBehaviour
             // Shift and the wheel on the original's scroll: its lines, the paper extended in its
             // middle (UWModernScroll, per user 2026-10-09); on the dark box its lines likewise.
             if (liElement >= 0 && leElement == UWModernLayout.ElementEnum.Messages
-                && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.shiftKey.isPressed)
+                && UWControls.IsShiftHeld)
             {
                 fSetMessageLines(fMessageLines() + (lfWheel > 0f ? 1 : -1));
                 UWUserSettings.Save();
@@ -559,8 +556,7 @@ public partial class UWModernLayoutEditor : MonoBehaviour
         if (mbSizing)
         {
             // The handle at the bottom right: wider to the right, in steps of 5 %.
-            float lfFactor = Mathf.Max(0.1f, (mODragRect.width + lODelta.x) / Mathf.Max(1f, mODragRect.width));
-            int liPercent = Mathf.RoundToInt(miDragPercent * lfFactor / 5f) * 5;
+            int liPercent = UWLayoutEditRules.SizePercent(miDragPercent, mODragRect.width, lODelta.x);
 
             if (liPercent != UWModernLayout.Percent(leElement))
                 UWModernLayout.SetPercent(leElement, liPercent, UWModernLayout.TryGetRect(leElement, out Rect lONow) ? lONow : mODragRect, false);
@@ -580,102 +576,43 @@ public partial class UWModernLayoutEditor : MonoBehaviour
     /// The stone shelf's edge dragged like a window's: the other edge stays, the width follows the
     /// pointer in the shelf's own pixels (from StoneShelfMinWidth to the whole screen), and with
     /// Snap the edge snaps to the screen's sides, margins and centre and to the other parts'
-    /// edges and centres.
+    /// edges and centres (UWLayoutEditRules.Widen).
     /// </summary>
     private void fWiden(float pfDeltaX)
     {
-        float lfEdge = (miWidening > 0 ? mODragRect.xMax : mODragRect.xMin) + pfDeltaX;
-
-        mfGuideX = -1f;
         mfGuideY = -1f;
 
-        if (mbSnap)
-        {
-            float lfMargin = 4f * UWModernUi.PixelScale;
-            System.Collections.Generic.List<float> lOLines = new System.Collections.Generic.List<float>
-            {
-                0f, lfMargin, Screen.width * 0.5f, Screen.width - lfMargin, Screen.width
-            };
-
-            for (int liAt = 0; liAt < UWModernLayout.ElementCount; liAt++)
-            {
-                if (liAt == miDragged || !UWModernLayout.TryGetRect((UWModernLayout.ElementEnum)liAt, out Rect lOOther))
-                    continue;
-
-                lOLines.Add(lOOther.xMin);
-                lOLines.Add(lOOther.center.x);
-                lOLines.Add(lOOther.xMax);
-            }
-
-            lfEdge += fNearest(new[] { lfEdge }, lOLines, out mfGuideX);
-        }
-
-        float lfPixels = miWidening > 0 ? lfEdge - mODragRect.xMin : mODragRect.xMax - lfEdge;
-        int liWidth = Mathf.Clamp(Mathf.RoundToInt(lfPixels / Mathf.Max(0.01f, mfShelfPixel)),
-            UWDataImport.Presentation.UWHudArt.StoneShelfMinWidth, UWModernStoneShelf.StoneShelfMaxWidth);
-        float lfWidth = liWidth * mfShelfPixel;
+        UWRect lOShelf = UWLayoutEditRules.Widen(mODragRect.ToUW(), miWidening, pfDeltaX, mbSnap, Screen.width,
+            UWModernUi.PixelScale, fOthers(), mfShelfPixel, UWDataImport.Presentation.UWHudArt.StoneShelfMinWidth,
+            UWModernStoneShelf.StoneShelfMaxWidth, out int liWidth, out mfGuideX);
 
         UWUserSettings.ModernStoneShelfWidth = liWidth;
-        UWModernLayout.Move(UWModernLayout.ElementEnum.StoneShelf,
-            new Rect(miWidening > 0 ? mODragRect.xMin : mODragRect.xMax - lfWidth, mODragRect.y, lfWidth, mODragRect.height), false);
+        UWModernLayout.Move(UWModernLayout.ElementEnum.StoneShelf, lOShelf.ToUnity(), false);
     }
 
     /// <summary>The nearest of the part's edges and centre to the screen's margins and centre and
-    /// to the other parts' edges and centres, within SnapDistance - per axis.</summary>
+    /// to the other parts' edges and centres, within the snap distance - per axis
+    /// (UWLayoutEditRules.Snap).</summary>
     private Rect fSnap(Rect pORect)
     {
-        float lfMargin = 4f * UWModernUi.PixelScale;
-        System.Collections.Generic.List<float> lOLinesX = new System.Collections.Generic.List<float>
-        {
-            lfMargin, Screen.width * 0.5f, Screen.width - lfMargin
-        };
-        System.Collections.Generic.List<float> lOLinesY = new System.Collections.Generic.List<float>
-        {
-            lfMargin, Screen.height * 0.5f, Screen.height - lfMargin
-        };
+        return UWLayoutEditRules.Snap(pORect.ToUW(), Screen.width, Screen.height, UWModernUi.PixelScale, fOthers(),
+            out mfGuideX, out mfGuideY).ToUnity();
+    }
+
+    /// <summary>The other parts shown, in their order, the dragged one left out - the lines to snap to.</summary>
+    private System.Collections.Generic.List<UWRect> fOthers()
+    {
+        System.Collections.Generic.List<UWRect> lOOthers = new System.Collections.Generic.List<UWRect>();
 
         for (int liAt = 0; liAt < UWModernLayout.ElementCount; liAt++)
         {
             if (liAt == miDragged || !UWModernLayout.TryGetRect((UWModernLayout.ElementEnum)liAt, out Rect lOOther))
                 continue;
 
-            lOLinesX.Add(lOOther.xMin);
-            lOLinesX.Add(lOOther.center.x);
-            lOLinesX.Add(lOOther.xMax);
-            lOLinesY.Add(lOOther.yMin);
-            lOLinesY.Add(lOOther.center.y);
-            lOLinesY.Add(lOOther.yMax);
+            lOOthers.Add(lOOther.ToUW());
         }
 
-        float lfShiftX = fNearest(new[] { pORect.xMin, pORect.center.x, pORect.xMax }, lOLinesX, out mfGuideX);
-        float lfShiftY = fNearest(new[] { pORect.yMin, pORect.center.y, pORect.yMax }, lOLinesY, out mfGuideY);
-
-        return new Rect(pORect.x + lfShiftX, pORect.y + lfShiftY, pORect.width, pORect.height);
-    }
-
-    private static float fNearest(float[] pfOwn, System.Collections.Generic.List<float> pOLines, out float pfGuide)
-    {
-        float lfBest = SnapDistance;
-        float lfShift = 0f;
-
-        pfGuide = -1f;
-
-        foreach (float lfOwn in pfOwn)
-        {
-            foreach (float lfLine in pOLines)
-            {
-                float lfDistance = Mathf.Abs(lfLine - lfOwn);
-
-                if (lfDistance < lfBest)
-                {
-                    lfBest = lfDistance;
-                    lfShift = lfLine - lfOwn;
-                    pfGuide = lfLine;
-                }
-            }
-        }
-
-        return lfShift;
+        return lOOthers;
     }
 
     /// <summary>The bags open for the editor; the panels' state is remembered.</summary>
@@ -1335,7 +1272,7 @@ public partial class UWModernLayoutEditor : MonoBehaviour
         // earlier frame (UWModernGameMenu.ToggleMenu, RequestLeave).
         if (mOLeave != null)
         {
-            Keyboard lOKeys = Keyboard.current;
+            Keyboard lOKeys = UWInput.Keyboard;
             bool lbEnter = lOKeys != null && (lOKeys.enterKey.wasPressedThisFrame || lOKeys.numpadEnterKey.wasPressedThisFrame);
             bool lbEscape = lOKeys != null && Time.frameCount != miLeaveAskedFrame && UWBack.Takes(UWBackOwner.LayoutAsk);
             Rect lOAsk = fAskRect(mOKitRows, lfScreenWidth);
@@ -1693,9 +1630,9 @@ public partial class UWModernLayoutEditor : MonoBehaviour
                 mOLines[liAt][liLine] = UWUiKit.CreateImage(lORootRect, "Frame", msGoldDim);
 
             mOTags[liAt] = UWUiKit.CreateImage(lORootRect, "Tag", Color.black);
-            mOTagTexts[liAt] = UWUiKit.CreateText(lORootRect, "Name", TextAnchor.MiddleCenter, UWModernPalette.Text, UWModernUi.TextUi, UWUiKit.EditorText);
+            mOTagTexts[liAt] = UWUiKit.CreateText(lORootRect, "Name", TextAnchor.MiddleCenter, UWModernPalette.Text, UWUiKit.EditorText);
             mOHandles[liAt] = UWUiKit.CreateImage(lORootRect, "Handle", UWModernPalette.Gold);
-            mOPercents[liAt] = UWUiKit.CreateText(lORootRect, "Size", TextAnchor.LowerRight, UWModernPalette.Text, UWModernUi.TextUi, UWUiKit.EditorText);
+            mOPercents[liAt] = UWUiKit.CreateText(lORootRect, "Size", TextAnchor.LowerRight, UWModernPalette.Text, UWUiKit.EditorText);
         }
 
         mOGrips[0] = UWUiKit.CreateImage(lORootRect, "Grip left", UWModernPalette.Gold);

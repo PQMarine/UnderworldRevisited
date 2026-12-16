@@ -212,7 +212,7 @@ namespace UWDataImport.UWData
 		/// In this order: the bag first - a bar slot's spell with a rune not in the bag is refused
 		/// before anything else, as the bar did (ours; pass no bag for the hollow, whose runes came
 		/// from the shelf, and try_cast never asks); then as player_cast (UnderworldExhumed RUNES.C):
-		/// the lookup, the circle, the mana. piMana is the whole mana (UWSpellHost.PlayerMana floors
+		/// the lookup, the circle, the mana. piMana is the whole mana (UWPlayerSpellHost.PlayerMana floors
 		/// it). The pause since the last cast and the skill check are the cast's (CastRunes).
 		/// </summary>
 		public static CastCheckEnum CanCast(int piSequence, int piPlayerLevel, int piMana, UWPlayerData pOBag)

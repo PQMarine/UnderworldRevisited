@@ -62,3 +62,7 @@
 15.00 = [15] DebugTools / debug tools | Both | mods Shift | needs None | not OtherTyping, Rebinding, DebugKeysOff | each
 15.01 = Shift+F7 = RawKey | mods Any | needs None | not None -> ToggleDebugJump
 15.02 = Shift+F10 = RawKey | mods Any | needs None | not None -> ToggleDebugSearch
+16.00 = [16] Scheme / quick | Both | mods Any | needs None | not Typing, Cutscene, Rebinding | first match
+16.01 = (the player's) = Pressed Player|QuickSave | mods Any | needs None | not ScreenMenu, Roaming, WorldHeld | silent while typing -> QuickSave
+16.02 = (the player's) = Pressed Player|QuickLoad | mods Any | needs None | not ScreenMenu, WorldHeld | silent while typing -> QuickLoad
+16.03 = (the player's) = Pressed Player|QuickLoad | mods Any | needs ScreenMenu | not None | silent while typing -> QuickLoadFromMenu

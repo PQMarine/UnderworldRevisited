@@ -47,9 +47,15 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// what the release kept (cleanup step 5.14, 2026-10-22: ten fields here until then).</summary>
     private readonly UWPlayerAttackState mOAttackState = new UWPlayerAttackState();
 
+    /// <summary>The attack's state (press, kind, charge, the pending blow) - read by the smoke run's swing (E5-0).</summary>
+    public UWPlayerAttackState AttackState => mOAttackState;
+
     /// <summary>The weapon button, the blow, the shot and the hit's pictures (cleanup step 5.14,
     /// 2026-10-22); the surface below forwards.</summary>
-    private UWPlayerAttackInput mOAttackInput;
+    /// <summary>The attack, both games' (UWPlayerAttackHost, cleanup plan 2 E5d), over this game's seat.</summary>
+    private UWPlayerAttackHost mOAttack;
+
+    private UWAttackSeatUw1 mOAttackSeat;
 
     private UWPlayerMelee mOMelee;
 
@@ -108,23 +114,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
 
     // ------------------------------------------------- IUWMeleeHost
 
-    public Transform MeleeBody
-    {
-        get
-        {
-            UWPlayerMovement lOBody = GetComponentInParent<UWPlayerMovement>();
-
-            return lOBody != null ? lOBody.transform : null;
-        }
-    }
-
-    public Transform MeleeFacing => mCharacter != null ? mCharacter.transform : transform;
-
-    public Camera MeleeCamera => Camera.main;
-
     public UWPlayerVitals MeleeVitals => mCharacter != null ? mCharacter.Vitals : null;
-
-    public int MeleeFeetZPos => mCharacter != null ? mCharacter.GetFeetZPos() : 0;
 
     public UWInventoryModel MeleeInventory => mInventory != null ? mInventory.Model : null;
 
@@ -168,7 +158,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// <summary>The Inspector's switch that logs every use attempt - for UWWorldUse.UseTarget.</summary>
     internal bool LogUseAttempts => mbLogUseAttempts;
 
-    /// <summary>The control scheme above this component - for UWPlayerAttackInput.</summary>
+    /// <summary>The control scheme above this component - for UWAttackSeatUw1.</summary>
     internal UWControlScheme ControlScheme => mControlScheme;
 
     /// <summary>The player's inventory beside this component - for UWWorldPickup and
@@ -225,9 +215,24 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     }
 
     /// <summary>
-    /// Is combat mode active?
+    /// THE FIGHT MODE, the drawn weapon: the session player's (UWSessionPlayer.IsWeaponDrawn, the record's bit
+    /// player->drawn, since cleanup plan 2 phase E step E5e - this component's own until then). Setting it draws or puts
+    /// the weapon away there; the hand's picture follows it (UWWeaponSwing). False without a session's record.
     /// </summary>
-    public bool IsCombatModeActive { get; set; }
+    public bool IsCombatModeActive
+    {
+        get
+        {
+            UWSessionPlayer lOPlayer = UWSessionPlayer.Current;
+
+            return lOPlayer != null && lOPlayer.IsWeaponDrawn;
+        }
+
+        set
+        {
+            UWSessionPlayer.Current?.DrawWeapon(value);
+        }
+    }
 
     /// <summary>The command icon that is lit - talk, get or look; None is the default in which
     /// the mouse buttons do what was measured (see the right-button gesture). Fight is not
@@ -317,10 +322,23 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     }
 
     /// <summary>The aiming cursor when shooting - the wind-up of a drawn launcher is through
-    /// (UWPlayerAttackInput.IsRangedTargeting).</summary>
+    /// (UWPlayerAttackHost.IsAiming). A LAUNCHER HAS NO CHARGE, BY THE USER'S DECISION OF 2026-10-12 TO FOLLOW THE ORIGINAL
+    /// (combat C2): its swing aims at the hold, and only a release after that shoots.</summary>
     public bool IsRangedTargeting
     {
-        get { return mOAttackInput != null && mOAttackInput.IsRangedTargeting; }
+        get { return mOAttack != null && IsCombatModeActive && mOAttack.IsAiming; }
+    }
+
+    /// <summary>clear_fight_state (UWCharacter.ClearFight).</summary>
+    public void ClearFight(IUWSwingView pIView)
+    {
+        mOAttack?.Clear(pIView);
+    }
+
+    /// <summary>The attack's frame at the weapon's stage (UWCharacter, after the physics; cleanup plan 2 E5c).</summary>
+    public void RunAttack(IUWSwingView pIView)
+    {
+        mOAttack?.Run(pIView);
     }
 
     private void Awake()
@@ -328,20 +346,18 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         mGameUi = GetComponent<UWGameUI>();
         mControlScheme = GetComponentInParent<UWControlScheme>();
         mCharacter = GetComponent<UWCharacter>();
-        mOLog = new UWMessageLog(this);
+        mOLog = new UWMessageLog(new UWMessageLogHostUw1(this));
         mOPrompts = new UWPromptController(this);
         mOLook = new UWLookService(this);
-        mOSpell = new UWPendingSpell(this);
+        mOSpell = new UWPendingSpell(new UWSpellSeatUw1(this));
         mOGesture = new UWClassicWorldGesture(this);
         mOModernInput = new UWModernWorldInput(this);
         mOWorldUse = new UWWorldUse(this);
         mOHitFeedback = new UWHitFeedback(this);
         mOMissiles = new UWPlayerMissiles(this);
         mOMelee = new UWPlayerMelee(this, mOAttackState, mOHitFeedback);
-        mOAttackInput = new UWPlayerAttackInput(this, mOAttackState, mOMelee, mOMissiles);
-
-        if (mCharacter != null)
-            mCharacter.Weapon.AttackConnected += mOAttackInput.OnAttackConnected;
+        mOAttackSeat = new UWAttackSeatUw1(this, mOMissiles);
+        mOAttack = new UWPlayerAttackHost(mOAttackSeat, mOAttackState, mOMelee, mOMissiles);
 
         // No manual wiring in the scene needed - creates itself if
         // not present yet (same pattern as UWDebugOverlay in UWLevelLoader).
@@ -431,9 +447,9 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
                 mOUWDataImporter = mLevelLoader.UWDataImporter;
         }
 
-        // The weapon button's press and the weapon in hand, before the modal gates
-        // (UWPlayerAttackInput.UpdatePress, which keeps why).
-        mOAttackInput.UpdatePress();
+        // The weapon in hand, before the modal gates (UWAttackSeatUw1.UpdateWeaponInHand). The weapon button's press,
+        // release and charge are the attack's at the weapon's stage since cleanup plan 2 E5c (UWCharacter).
+        mOAttackSeat.UpdateWeaponInHand();
 
         // THE MANTRA INPUT COMES BEFORE THE MODAL CHECK: it holds the world itself (modal hold
         // "typed input"), so behind the check it would never see its own Enter - the input
@@ -488,11 +504,11 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
             return;
         }
 
-        // DURING USE MODE (UWInventory.UseModeItem) the right click in the 3D view puts the held item
+        // DURING USE MODE (UWPlayerUseOn, the thing on the classic pointer) the right click in the 3D view puts the held item
         // onto what is there - read by exactly one class, this one, so that no second reading of
         // the same click can follow (2026-08-27: the look text appeared twice when using a key).
         // Clicks on the inventory during use mode stay with UWItemDrag.
-        if (mInventory != null && mInventory.UseModeItem != null)
+        if (UWPlayerUseOn.Current.IsOnPointer)
         {
             mOGesture.UpdateUseModeInWorld();
             return;
@@ -527,23 +543,12 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         // UWPlayerInput.ConsumesRightClick).
         bool lbRightClickFree = !UWPlayerInput.ConsumesRightClick();
 
-        if (lbRightClickFree && UWControlScheme.Ui.Policy.WorldInput == UWWorldInputKind.RightButtonGesture && UWMouseButtons.PressedFree(mInput.Interact))
-        {
-            // IN COMBAT MODE THE RIGHT BUTTON IS THE WEAPON AND NOTHING ELSE (per user, 2026-09-18):
-            // no look, no use - and no striking while sheathing or drawing either, in the original
-            // the draw motion must finish first (per user, 2026-08-30). With something on the
-            // pointer the click places it (UWItemDrag), it does not look.
-            if (IsCombatModeActive)
-                mOAttackInput.BeginFromRightPress();
-            else if (mInventory == null || mInventory.CursorItem == null)
-                mOGesture.Begin();
-        }
-        else
-        {
-            // The release that strikes or shoots, the charge while held
-            // (UWPlayerAttackInput.UpdateReleaseOrCharge).
-            mOAttackInput.UpdateReleaseOrCharge(lbRightClickFree);
-        }
+        // IN COMBAT MODE THE RIGHT BUTTON IS THE WEAPON AND NOTHING ELSE (per user, 2026-09-18): no look, no use - the
+        // attack takes it at the weapon's stage (UWPlayerAttackHost.Run). With something on the pointer the click places
+        // it (UWItemDrag), it does not look.
+        if (lbRightClickFree && UWControlScheme.Ui.Policy.WorldInput == UWWorldInputKind.RightButtonGesture && UWMouseButtons.PressedFree(mInput.Interact)
+            && !IsCombatModeActive && (mInventory == null || mInventory.CursorItem == null))
+            mOGesture.Begin();
 
         mOGesture.UpdatePointer();
 
@@ -753,7 +758,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// </summary>
     private void fResetAttackState()
     {
-        mOAttackState.Reset();
+        mOAttack.Reset();
     }
 
     private UWPlayerTerrain mOPlayerTerrain;
@@ -771,7 +776,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// ANY input is wanted here, not a specific binding.</summary>
     private static bool fAnyInputThisFrame()
     {
-        if (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+        if (UWInput.AnyKeyPressed)
             return true;
 
         if (UWMouseButtons.AnyPressed)
@@ -799,21 +804,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         return UWWorldUse.IsWorldContainer(pOTarget);
     }
 
-    /// <summary>Using a barrel, chest or nightstand in the world puts its contents openly onto its
-    /// tile; smashed or burnt with pbFromDamage (UWWorldUse.SpillWorldContainer).</summary>
-    public void SpillWorldContainer(UWEntityInfo pOTarget, bool pbIgnoreLock = false,
-        bool pbAnnounceEmpty = true, bool pbFromDamage = false)
-    {
-        mOWorldUse.SpillWorldContainer(pOTarget, pbIgnoreLock, pbAnnounceEmpty, pbFromDamage);
-    }
-
-    /// <summary>The use triggers in a destroyed object's chain, in order
-    /// (UWWorldUse.FireDestroyedUseTriggers).</summary>
-    public void FireDestroyedUseTriggers(UWObject pOObject)
-    {
-        mOWorldUse.FireDestroyedUseTriggers(pOObject);
-    }
-
     /// <summary>A general message as text, without adding it to the box right
     /// away - for messages assembled from several pieces (see
     /// UWMiscSpell.fDetectMonsters). Empty if the number does not exist (UWMessageLog).</summary>
@@ -836,7 +826,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
 
     // ------------------------------------------------- Combat
     //
-    // The weapon button, the blow, the shot and the hit's pictures are UWPlayerAttackInput's,
+    // The weapon button, the blow, the shot and the hit's pictures are UWPlayerAttackHost's and UWAttackSeatUw1's,
     // UWPlayerMelee's, UWPlayerMissiles' and UWHitFeedback's since cleanup step 5.14 (2026-10-22);
     // the surface their callers use stays here and forwards.
 
@@ -927,14 +917,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         return mOLook.TryReadBook(pOItem, pbLooking);
     }
 
-    /// <summary>Whether a thing lies within the close look's detail range - player_3dlook gives
-    /// a look with detail within 0x48 only (UWReachRules.LookDetailDistanceSquared); for
-    /// UWLookService, which shows a window's picture only then.</summary>
-    public bool IsWithinLookDetail(UWEntityInfo pOTarget)
-    {
-        return fReach(pOTarget, UWRules.Current.Inventory.Reach.LookDetailDistanceSquared, false, false) == UWReachMeasure.Result.Reached;
-    }
-
     /// <summary>For UWItemDrag (Original: use mode, right click in the view window) -
     /// returns the look target under the given screen position, or null (also for
     /// a wall/floor/ceiling hit without its own UWEntityInfo - confirmed by user,
@@ -942,7 +924,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// right-click look). No category filter (unlike the picker's pickable rule/formerly
     /// TryGetDoorTargetAt) - the caller checks IsDoor itself. The RAY REACHES AS FAR AS LOOKING:
     /// whether the thing can be used from here is decided afterwards on the tile grid
-    /// (TryReachTarget), which is also what lets the refusal be spoken at all.</summary>
+    /// (UWReachMeasure.ForUse), which is also what lets the refusal be spoken at all.</summary>
     public UWEntityInfo TryGetEntityAt(Vector2 pOScreenPos, UWObject pOHeldItem)
     {
         // The same aim as the pointer's own (UWClassicWorldGesture.Begin): by what is drawn - a model's
@@ -952,137 +934,9 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         return UWWorldPicker.Measure(Camera.main.ScreenPointToRay(pOScreenPos)).Frontmost;
     }
 
-    /// <summary>
-    /// Is the target within reach for a use action with the given item on the cursor (null = bare
-    /// hand)? Out of reach it says so, exactly as the original does - see UWReachRules for the
-    /// rule and its measurement. The pole (UWObjectMechanics.PoleObjectId) doubles distance and
-    /// height window, Telekinesis lifts the limit entirely.
-    /// </summary>
-    public bool TryReachTarget(UWEntityInfo pOTarget, UWObject pOHeldItem,
-        int piRefusal = UWReachRules.UnableToUseMessage)
-    {
-        bool lbUsingPole = pOHeldItem != null && pOHeldItem.ID == UWObjectMechanics.PoleObjectId;
-
-        if (CanReach(pOTarget, UWReachRules.GetDistanceSquared(lbUsingPole, HasTelekinesis), lbUsingPole))
-            return true;
-
-        AddGeneralMessage(piRefusal);
-
-        return false;
-    }
-
-    /// <summary>Taking something reaches as far as the bare hand and has its own refusal, "That
-    /// is too far away to take." (per user on the original, 2026-09-18). The pole does not help
-    /// here, Telekinesis does.</summary>
-    public bool TryReachForPickup(UWEntityInfo pOTarget)
-    {
-        int liRefusal = PickupReachRefusal(pOTarget);
-
-        if (liRefusal < 0)
-            return true;
-
-        AddGeneralMessage(liRefusal);
-
-        return false;
-    }
-
-    /// <summary>The same measurement without the message - for UWWorldPickup, whose refusal
-    /// comes from UWPickupRules.</summary>
-    public bool CanReachForPickup(UWEntityInfo pOTarget)
-    {
-        return PickupReachRefusal(pOTarget) < 0;
-    }
-
-    /// <summary>
-    /// Why a thing cannot be taken, or -1: player_3dget's game_sprint(inrange + 0x5D) - out of
-    /// range "That is too far away to take." (94), in range but the terrain between blocks "You
-    /// cannot reach that." (95; per user on the original 2026-10-17, the apple across the water
-    /// channel on level 1).
-    /// </summary>
-    public int PickupReachRefusal(UWEntityInfo pOTarget)
-    {
-        switch (fReach(pOTarget, UWReachRules.GetPickupDistanceSquared(HasTelekinesis), false, true))
-        {
-            case UWReachMeasure.Result.Reached:
-                return -1;
-
-            case UWReachMeasure.Result.Blocked:
-                return UWReachRules.CannotReachMessage;
-
-            default:
-                return UWReachRules.TooFarToTakeMessage;
-        }
-    }
-
-    /// <summary>Telekinesis lifts the reach - for the use reach of UWPendingSpell too.</summary>
-    internal bool HasTelekinesis
-    {
-        get { return mCharacter != null && mCharacter.Vitals.HasTelekinesis; }
-    }
-
-    internal bool CanReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole)
-    {
-        return fReach(pOTarget, piDistanceSquared, pbUsingPole, true) == UWReachMeasure.Result.Reached;
-    }
-
-    /// <summary>InPickRange and, with pbTerrain, BlockingTerrain (UWReachRules): the one
-    /// measurement behind use, take, the target mode and a target spell. The close look of
-    /// player_3dlook asks the range alone. Measured by UWReachMeasure, both games' (cleanup plan 2
-    /// phase B step 11, cluster 13); the first game has no swimmer's lowering.</summary>
-    private UWReachMeasure.Result fReach(UWEntityInfo pOTarget, int piDistanceSquared, bool pbUsingPole, bool pbTerrain)
-    {
-        if (pOTarget == null)
-            return UWReachMeasure.Result.OutOfRange;
-
-        int liPlayerX, liPlayerY, liPlayerZ;
-        int liTargetX, liTargetY, liTargetZ;
-
-        fGetPlayerGridPosition(out liPlayerX, out liPlayerY, out liPlayerZ);
-        fGetTargetGridPosition(pOTarget, out liTargetX, out liTargetY, out liTargetZ);
-
-        return UWReachMeasure.Measure(mLevelLoader, liPlayerX, liPlayerY, liPlayerZ, liTargetX, liTargetY, liTargetZ,
-            piDistanceSquared, pbUsingPole, 0, pbTerrain);
-    }
-
-    /// <summary>The player on the tile grid: position in eighths of a tile, feet in zpos steps.
-    /// This class sits on the camera, whose ground plan is the body's.</summary>
-    private void fGetPlayerGridPosition(out int piX, out int piY, out int piZ)
-    {
-        Vector3 lOPosition = transform.position;
-
-        piX = UWTileQueries.WorldToEighths(lOPosition.x);
-        piY = UWTileQueries.WorldToEighths(lOPosition.z);
-
-        // The feet from the motion core (UWCharacter.GetFeetZPos has the same two lines; it was asked here until step
-        // E2d of cleanup plan 2, in the second game too, where that component is no longer in the scene).
-        UWPlayerMovement lOMovement = UWScene.PlayerMovement;
-
-        piZ = lOMovement != null
-            ? lOMovement.FeetZPos
-            : UWUnits.WorldToZPos(lOPosition.y);
-    }
-
-    /// <summary>The target on the tile grid. Its own data is the measure - a wall decal is placed
-    /// on the wall face in the world, but the original reckons with the sub-tile spot it is
-    /// stored on. Only something without data (there should be none in a use) is read from its
-    /// position.</summary>
-    private static void fGetTargetGridPosition(UWEntityInfo pOTarget, out int piX, out int piY, out int piZ)
-    {
-        UWObject lOData = pOTarget.ObjectData;
-
-        if (lOData != null)
-        {
-            UWReachMeasure.TargetGrid(lOData, out piX, out piY, out piZ);
-
-            return;
-        }
-
-        Vector3 lOPosition = pOTarget.transform.position;
-
-        piX = UWTileQueries.WorldToEighths(lOPosition.x);
-        piY = UWTileQueries.WorldToEighths(lOPosition.z);
-        piZ = UWUnits.WorldToZPos(lOPosition.y);
-    }
+    // The reach is the core's UWPlayerReach, a scene's thing through UWReachMeasure (cleanup plan 2, E7f, 2026-12-11;
+    // until then TryReachTarget, TryReachForPickup, PickupReachRefusal, CanReach and IsWithinLookDetail here, measured
+    // from this component's transform).
 
     // ------------------------------------------------- Shrine and yes/no questions
     //
@@ -1103,8 +957,8 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     }
 
     /// <summary>A yes/no question in the message scroll (UWPromptController.AskYesNo) - the anvil's
-    /// repair and the trap found on a look ask this way, and so may anything that acts for this
-    /// component (UWLookService).</summary>
+    /// repair (UWPlayerUse.Repair through its seat) and the trap found on a look ask this way, and so
+    /// may anything that acts for this component (UWLookService).</summary>
     public void AskYesNo(string psQuestion, System.Action<bool> pOAnswered)
     {
         mOPrompts.AskYesNo(psQuestion, pOAnswered);
@@ -1122,180 +976,10 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         mOPrompts.AnswerYesNo(pbYes);
     }
 
-    // ------------------------------------------------- Repair
+    // The repair is UWPlayerUse.Repair (cleanup plan 2, E7e, 2026-12-11; until then TryRepairItem with its anvil picture here).
 
-    // The estimate, the attempt and their messages are in UWRepairRules (P3, 2026-09-18).
-    // ------------------------------------------------- Item on item
-
-    /// <summary>The message a spiked door answers everything with - look as well as
-    /// use.</summary>
-    public void ReportSpikedDoor()
-    {
-        AddGeneralMessage(UWItemApplications.DoorIsSpikedMessage);
-    }
-
-    /// <summary>
-    /// The first part of repairing: the estimate and the question (reference:
-    /// repair.RepairLogic).
-    ///
-    /// THE ESTIMATE is a pure calculation, not a check: durability minus skill
-    /// plus fifteen, and from that one of five words from "trivial" to "very
-    /// difficult". So it reveals nothing the player could not work out
-    /// themselves - but it does not use anything up either.
-    ///
-    /// WHAT CANNOT BE REPAIRED has a durability from 0x80 - read as a
-    /// signed number it is then negative. The reference checks exactly
-    /// that; 0xFF in our table stands for "indestructible".
-    /// </summary>
-    public void TryRepairItem(UWObject pOItem)
-    {
-        if (pOItem == null || mOUWDataImporter == null || IsAskingYesNo)
-            return;
-
-        string lsQuestion;
-
-        if (!UWRepairRules.TryGetQuestion(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game, out lsQuestion))
-        {
-            AddGeneralMessage(UWRepairRules.CannotRepairMessage);
-
-            return;
-        }
-
-        // The question works like every yes/no question - see UWPromptController.AskYesNo.
-        AskYesNo(lsQuestion, pbYes =>
-        {
-            if (pbYes)
-                fPlayRepairCutscene(pOItem);
-        });
-    }
-
-    /// <summary>
-    /// THE ANVIL SEQUENCE before the attempt: UW.EXE ItemRepair_ovr107_1754 calls
-    /// PlayCutscene(0x104) - CS404, played inside the view window - and only then rolls
-    /// (ovr107_163C) and prints the result. Its control file holds nothing but four
-    /// "chime" commands at frames 4, 13, 22 and 31, the hammer blows, and the end at 36;
-    /// UWIntroPlayer plays that sound for the command already. The player locks input
-    /// while it runs. Without a player or without the files the attempt follows at once.
-    /// </summary>
-    private void fPlayRepairCutscene(UWObject pOItem)
-    {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer == null)
-        {
-            fRepair(pOItem);
-            return;
-        }
-
-        lOPlayer.PlayCutscene(RepairCutscene, () => fRepair(pOItem));
-    }
-
-    /// <summary>CS404, the anvil (UW.EXE PlayCutscene 0x104).</summary>
-    private const int RepairCutscene = 0x104;
-
-    /// <summary>
-    /// The attempt itself (reference: repair.RepairObjectSkillCheck).
-    ///
-    /// The Repair skill is checked against the item's DURABILITY - the more
-    /// durable, the harder to work on.
-    ///
-    ///   critical success    fully repaired at once
-    ///   success             three plus one fifth of the skill added
-    ///   failure             nothing
-    ///   critical failure    damage, now and then total loss
-    ///
-    /// The rolls, the fate of a destroyed item and the line are UWRepairRules.Attempt's
-    /// (do_repair and repair_item, brought to the original on 2026-10-15).
-    /// </summary>
-    private void fRepair(UWObject pOItem)
-    {
-        if (pOItem == null)
-            return;
-
-        // Repairing is loud (reference: repair.cs sets PlayerQuietness 0xF).
-        if (mCharacter != null)
-            mCharacter.Vitals.MakeNoise(UWRepairRules.RepairNoise);
-
-        UWRepairRules.Result lOResult = UWRepairRules.Attempt(pOItem, mOUWDataImporter,
-            mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Repair) : 0, mOUWDataImporter.GameData.Profile.Game);
-
-        // A REPAIR TAKES TIME - see UWRepairRules.Attempt for the minutes.
-        if (mCharacter != null)
-            mCharacter.Vitals.AdvanceClockMinutes(lOResult.Minutes);
-
-        if (!string.IsNullOrEmpty(lOResult.Message))
-            AddMessage(lOResult.Message);
-
-        // A destroyed item leaves the inventory as a whole, via RemoveItem, which also finds
-        // it inside closed containers. TryConsumeOne counted enchanted armour down instead of
-        // removing it: its quantity bit is set and the field holds a special link of 512 or more
-        // (the leather cap in SAVE4: 719), so the item stayed on the paper doll (per user,
-        // 2026-09-17). TryConsumeOne ignores such values now as well.
-        if (lOResult.Destroyed && mInventory != null)
-            mInventory.RemoveItem(pOItem);
-
-        if (mInventory != null)
-            mInventory.NotifyChanged();
-    }
-
-    // ------------------------------------------------- Disarming traps
-
-    // The checks and the messages are in UWTrapDisarming (P3, 2026-09-18).
-    /// <summary>
-    /// The spell Remove Trap (reference: trapdisarming.TrapDisarmSpell).
-    ///
-    /// IT DOES NOT ASK AND ROLLS WITH FIXED VALUES: 45 for detecting, 45 for
-    /// disarming (obj_spells, UnderworldExhumed SPELLS.C). Against the target 8,
-    /// skill_check (SKILLCHK.C) adds 0 to 30 to 37 and always grades it 2: the spell
-    /// never fails and never sets the trap off. (Until 2026-10-12 this said it could.)
-    ///
-    /// Returns false if no trap hangs on the target at all - then the caller reports
-    /// "The spell has no discernable effect.".
-    /// </summary>
-    public bool TryRemoveTrapWithSpell(UWEntityInfo pOTarget)
-    {
-        if (pOTarget == null || pOTarget.ObjectData == null || mLevelLoader == null
-            || mLevelLoader.CurrentLevel == null)
-            return false;
-
-        if (!UWTrapDisarming.SpellFinds(pOTarget.ObjectData, mLevelLoader.CurrentLevel.Masterlist))
-            return false;
-
-        fDisarmTrap(pOTarget, UWTrapDisarming.SpellTrapSkill);
-
-        return true;
-    }
-
-    /// <summary>The disarm attempt with the Traps skill, answered yes to the trap found on a look
-    /// (UWLookService).</summary>
-    public void DisarmTrap(UWEntityInfo pOTarget)
-    {
-        fDisarmTrap(pOTarget);
-    }
-
-    /// <summary>The disarm attempt - the rule is in UWTrapDisarming.Disarm; a critical failure
-    /// sets the trap off on the object's tile.</summary>
-    private void fDisarmTrap(UWEntityInfo pOTarget, int piSkill = -1)
-    {
-        if (pOTarget == null || pOTarget.ObjectData == null || mLevelLoader == null
-            || mLevelLoader.CurrentLevel == null)
-            return;
-
-        int liSkill = piSkill >= 0
-            ? piSkill
-            : (mCharacter != null ? mCharacter.Vitals.GetSkill(UWPlayerData.Skill.Traps) : 0);
-
-        UWTrapDisarming.Result lOResult = UWTrapDisarming.Disarm(pOTarget.ObjectData,
-            mLevelLoader.CurrentLevel, liSkill, mOUWDataImporter);
-
-        if (!string.IsNullOrEmpty(lOResult.Message))
-            AddMessage(lOResult.Message);
-
-        if (lOResult.TrapToFire != null)
-            UWTriggerSystem.SetOffDisarmableTrap(lOResult.TrapToFire, lOResult.TriggerToFire, pOTarget.ObjectData,
-                pOTarget.ObjectData.TileX, pOTarget.ObjectData.TileY, mLevelLoader, this);
-    }
+    // The disarm is UWPlayerUse.DisarmTrap over the game's seat (cleanup plan 2, E7f, 2026-12-11; until then
+    // TryRemoveTrapWithSpell, DisarmTrap and fDisarmTrap here).
 
     // ------------------------------------------------- Messages
     //
@@ -1442,56 +1126,11 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         return UWWorldPicker.Measure(UWWorldPicker.CrosshairRay()).Frontmost;
     }
 
-    // ------------------------------------------------- Spells waiting for their target
-    //
-    // The waiting projectile and target spell are UWPendingSpell's since cleanup step 5.14
-    // (2026-10-22); the surface their callers use stays here and forwards.
+    // ------------------------------------------------- The spell waiting for its target
 
-    /// <summary>Is a spell waiting for its target - a projectile for the DIRECTION, a target
-    /// spell for a clicked OBJECT (UWPendingSpell)?</summary>
-    public bool IsSpellTargeting => mOSpell != null && mOSpell.IsTargeting;
-
-    /// <summary>Is a spell waiting for an object instead of a direction? The cursor is
-    /// a different one then - see SpellTargetingCursor.</summary>
-    public bool IsTargetSpellPending => mOSpell != null && mOSpell.IsTargetSpellPending;
-
-    /// <summary>The pointer while a spell waits - the target pointer or the aiming one
-    /// (UWPendingSpell.Cursor), for UWGameUI and UWModernHud.</summary>
-    public int SpellTargetingCursor => mOSpell != null ? mOSpell.Cursor : UWHudRunes.SpellTargetCursor;
-
-    /// <summary>Sends a waiting projectile spell off immediately (UWPendingSpell.Fire) - for
-    /// wands, whose click already gave the direction.</summary>
-    public void FirePendingSpell()
-    {
-        mOSpell.Fire();
-    }
-
-    /// <summary>Sends the queued projectile off from a spell trap's spot
-    /// (UWPendingSpell.LaunchFromSpot).</summary>
-    public bool LaunchPendingSpellFromSpot(int piTileX, int piTileY, int piXPos, int piYPos, int piZPos, int piHeading)
-    {
-        return mOSpell.LaunchFromSpot(piTileX, piTileY, piXPos, piYPos, piZPos, piHeading);
-    }
-
-    /// <summary>The modern scheme's aim after a cast from runes or an item
-    /// (UWPendingSpell.AfterModernCast).</summary>
-    public void AfterModernCast()
-    {
-        mOSpell.AfterModernCast();
-    }
-
-    /// <summary>Escape in the modern scheme: a waiting spell is let go (UWPendingSpell.Cancel).</summary>
-    public void CancelPendingSpell()
-    {
-        mOSpell.Cancel();
-    }
-
-    /// <summary>Discards a queued projectile without throwing it - for a spell trap whose
-    /// projectile could not take off (UWPendingSpell.CancelProjectile).</summary>
-    public void CancelPendingProjectile()
-    {
-        mOSpell.CancelProjectile();
-    }
+    /// <summary>The first game's waiting spell (UWPendingSpell over UWSpellSeatUw1; cleanup plan 2 phase E2 step E6b,
+    /// 2026-12-10: the eleven forwarders that stood here went to its callers, which ask UWPendingSpell.Current).</summary>
+    public UWPendingSpell PendingSpell => mOSpell;
 
     /// <summary>Starts a conversation with an NPC the player did not click on - a conversation
     /// trap, a critter that comes to talk, Garamon's burial (UWWorldUse.TryTalkToNpcData).</summary>
@@ -1505,33 +1144,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     public bool BeginConversation(int piSlot)
     {
         return mOWorldUse.BeginConversation(piSlot);
-    }
-
-    /// <summary>Remembers a projectile spell until the player clicks the direction
-    /// (UWPendingSpell.BeginProjectile).</summary>
-    public void BeginSpellTargeting(int piProjectileId, int piDamage, int piSpeed, int piManaCost = 0)
-    {
-        mOSpell.BeginProjectile(piProjectileId, piDamage, piSpeed, piManaCost);
-    }
-
-    /// <summary>Remembers a spell of major class 7 or 11 until the player clicks its target
-    /// (UWPendingSpell.BeginTarget).</summary>
-    public void BeginTargetSpell(int piMajorClass, int piMinorClass)
-    {
-        mOSpell.BeginTarget(piMajorClass, piMinorClass);
-    }
-
-    /// <summary>Is a TARGET spell waiting for its target? A projectile spell does not count - it
-    /// flies into the world and has no business in the inventory.</summary>
-    public bool IsItemTargetSpellPending => IsTargetSpellPending;
-
-    /// <summary>A click into an inventory while a target spell waits: B17's one rule with the
-    /// clicked inventory's policy (UWPendingSpell.ResolveInInventory) - the classic one loses the
-    /// spell on no item, the modern bags keep it waiting.</summary>
-    public UWPendingSpellState.InventoryClickOutcome ResolveTargetSpellInInventory(UWObject pOItem,
-        UWPendingSpellState.InventoryPolicy pePolicy)
-    {
-        return mOSpell.ResolveInInventory(pOItem, pePolicy);
     }
 
     /// <summary>

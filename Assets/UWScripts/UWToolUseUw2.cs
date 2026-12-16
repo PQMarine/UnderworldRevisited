@@ -10,15 +10,6 @@ using UWDataImport.UWData;
 /// </summary>
 public static class UWToolUseUw2
 {
-    /// <summary>Whether UseMagic takes this carried thing (the bedroll stays the sleep's).</summary>
-    public static bool Handles(int piId)
-    {
-        return piId == UWToolRulesUw2.Leeches || piId == UWToolRulesUw2.Mandolin || piId == UWToolRulesUw2.Flute
-            || piId == UWToolRulesUw2.FishingPole || piId == UWToolRulesUw2.OilFlask || piId == UWToolRulesUw2.RockHammer
-            || piId == UWToolRulesUw2.StopperedBottle || piId == UWToolRulesUw2.Horn || UWToolRulesUw2.IsKeyGem(piId)
-            || UWToolRulesUw2.IsBones(piId) || piId == UWToolRulesUw2.Anvil || piId == UWToolRulesUw2.Pole;
-    }
-
     /// <summary>
     /// UseUtil in the world (how 0): the anvil and the pole ask for their target there too, the anvil standing where it
     /// is and the clicked thing in the pack repaired (uses part 2, 2026-11-18). False for anything else.
@@ -28,19 +19,16 @@ public static class UWToolUseUw2
         if (pOItem == null || (pOItem.ID != UWToolRulesUw2.Anvil && pOItem.ID != UWToolRulesUw2.Pole))
             return false;
 
-        // From the world: the modern scheme's bag use mode opens the bags and frees the pointer for it (UWAttackUw2.AskUseOn).
-        if (UWAttackUw2.Current != null)
-            UWAttackUw2.Current.UseFrom(UWAttackUw2.UseOnFromEnum.World, () =>
-            {
-                Use(pOItem, pOData, pOInventory, null);
-                return true;
-            });
+        // From the world: the modern scheme's bag use mode opens the bags and frees the pointer for it (UWPlayerUseOn.Begin).
+        Use(pOItem, pOData, pOInventory, null, UWPlayerUseOn.FromEnum.World);
 
         return true;
     }
 
-    /// <summary>UseMagic from the pack. pOHost carries the instrument player.</summary>
-    public static void Use(UWObject pOItem, DataImport pOData, UWInventoryModel pOInventory, GameObject pOHost)
+    /// <summary>UseMagic from the pack. pOHost carries the instrument player; peFrom says where a thing that asks for
+    /// its target is used from (UWPlayerUseOn.FromEnum).</summary>
+    public static void Use(UWObject pOItem, DataImport pOData, UWInventoryModel pOInventory, GameObject pOHost,
+        UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
     {
         switch (pOItem.ID)
         {
@@ -57,12 +45,13 @@ public static class UWToolUseUw2
                 fFish(pOData, pOInventory);
                 break;
 
+            // UseThing: "Use <name> on what?" and the waiting pointer; the click's target comes back to ActOn. The
+            // anvil repairs a carried thing, the pole works a switch out of reach (UseUtil, uses part 2).
             case UWToolRulesUw2.OilFlask:
-                fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fOil(pOItem, pOTarget, pbCarried, pOData, pOInventory));
-                break;
-
             case UWToolRulesUw2.RockHammer:
-                fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fRockHammer(pOTarget, pOEntity, pbCarried, pOData));
+            case UWToolRulesUw2.Anvil:
+            case UWToolRulesUw2.Pole:
+                UWPlayerUseOn.Current.Begin(pOItem, peFrom);
                 break;
 
             // UseUnique (part 3): the stoppered bottle, the horn, the key gems.
@@ -77,20 +66,9 @@ public static class UWToolUseUw2
                     fSay(pOData, UWToolRulesUw2.HornFailsString);
                 break;
 
-            // UseUtil (uses part 2): the anvil repairs a carried thing, the pole works a switch out of reach.
-            case UWToolRulesUw2.Anvil:
-                fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fAnvil(pOTarget, pbCarried, pOData, pOInventory));
-                break;
-
-            case UWToolRulesUw2.Pole:
-                fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fPole(pOTarget, pOEntity, pOData));
-                break;
-
             default:
-                if (UWToolRulesUw2.IsKeyGem(pOItem.ID))
-                    fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fKeyGem(pOItem, pOTarget, pbCarried, pOData, pOInventory));
-                else if (UWToolRulesUw2.IsBones(pOItem.ID))
-                    fBeginUseOn(pOItem, pOData, (pOTarget, pOEntity, pbCarried) => fBones(pOItem, pOTarget, pOData, pOInventory));
+                if (UWToolRulesUw2.IsKeyGem(pOItem.ID) || UWToolRulesUw2.IsBones(pOItem.ID))
+                    UWPlayerUseOn.Current.Begin(pOItem, peFrom);
                 break;
         }
     }
@@ -100,26 +78,52 @@ public static class UWToolUseUw2
         UWGameScreenUw2.Say(UWText.Block(pOData, 1, piLine, string.Empty));
     }
 
-    /// <summary>UseThing: "Use &lt;name&gt; on what?" and the waiting pointer (UWAttackUw2.AskUseOn).</summary>
-    private static void fBeginUseOn(UWObject pOItem, DataImport pOData, System.Action<UWObject, UWEntityInfo, bool> pOActor)
+    /// <summary>
+    /// The click's target for a waiting tool (the use-on mode's row, UWUseSeatUw2; ObjectActor): UseOilOn, the rock
+    /// hammer, UseAnvilOn, UsePoleOn, the key gems and the bones. Until E7d each begin handed its own closure to the wait.
+    /// </summary>
+    public static void ActOn(UWObject pOItem, UWObject pOTarget, UWEntityInfo pOEntity, bool pbCarried, DataImport pOData,
+        UWInventoryModel pOInventory)
     {
-        UWAttackUw2 lOAttack = UWAttackUw2.Current;
+        switch (pOItem.ID)
+        {
+            case UWToolRulesUw2.OilFlask:
+                fOil(pOItem, pOTarget, pbCarried, pOData, pOInventory);
+                break;
 
-        if (lOAttack == null)
-            return;
+            case UWToolRulesUw2.RockHammer:
+                fRockHammer(pOTarget, pOEntity, pbCarried, pOData);
+                break;
 
-        lOAttack.AskUseOn(pOItem, pOData, pOActor);
+            // UseAnvilOn: a carried thing only (repair_item, both games' UWPlayerUse.Repair).
+            case UWToolRulesUw2.Anvil:
+                if (pbCarried)
+                    UWPlayerUse.Current.Repair(pOTarget);
+
+                break;
+
+            case UWToolRulesUw2.Pole:
+                fPole(pOTarget, pOEntity, pOData);
+                break;
+
+            default:
+                if (UWToolRulesUw2.IsKeyGem(pOItem.ID))
+                    fKeyGem(pOItem, pOTarget, pbCarried, pOData, pOInventory);
+                else if (UWToolRulesUw2.IsBones(pOItem.ID))
+                    fBones(pOItem, pOTarget, pOData, pOInventory);
+                break;
+        }
     }
 
     /// <summary>
     /// The carried things whose target stands in the world: a key or a lockpick (a door's or a chest's lock), the rock
     /// hammer (a boulder), the pole (a switch), the bones (a gravestone). The modern action bar applies them to the
-    /// crosshair's target at once (UWAttackUw2.UseFrom). The oil flask and the anvil work on carried things and the key
+    /// crosshair's target at once (UWPlayerUseOn.FromEnum.Crosshair). The oil flask and the anvil work on carried things and the key
     /// gems on the large blackrock gem; they still ask, with the bags opened.
     /// </summary>
     public static bool TargetsWorld(UWObject pOItem)
     {
-        return pOItem != null && (UWLockUseUw2.IsKeyOrLockpick(pOItem) || pOItem.ID == UWToolRulesUw2.RockHammer
+        return pOItem != null && (UWCarriedUseRulesUw2.IsKeyOrLockpick(pOItem) || pOItem.ID == UWToolRulesUw2.RockHammer
             || pOItem.ID == UWToolRulesUw2.Pole || UWToolRulesUw2.IsBones(pOItem.ID));
     }
 
@@ -249,66 +253,6 @@ public static class UWToolUseUw2
 
         fSay(pOData, UWToolRulesUw2.PoleTriggersString);
         UWWorldViewUw2.Current.UseThing(pOEntity);
-    }
-
-    /// <summary>
-    /// UseAnvilOn and repair_item (uw2 event/WORLDEV.C:1047, the first game's rules - UWRepairRules with the second
-    /// game's lines): a carried thing only; the estimate and "Make an attempt?", then the attempt - loud (noise 0xF), the
-    /// time passed (pass_time, the schedules catching up), the line, a destroyed thing gone from the pack.
-    /// </summary>
-    private static void fAnvil(UWObject pOTarget, bool pbCarried, DataImport pOData, UWInventoryModel pOInventory)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-
-        if (pOTarget == null || !pbCarried || lOPlayer == null || lOPlayer.Vitals == null || UWGameScreenUw2.Current == null)
-            return;
-
-        int liSkill = lOPlayer.Vitals.GetSkill(UWPlayerData.Skill.Repair);
-
-        if (!UWRepairRules.TryGetQuestion(pOTarget, pOData, liSkill, UWGame.Uw2, out string lsQuestion))
-        {
-            fSay(pOData, pOData.GameData.Profile.Texts.CannotRepairMessage);
-
-            return;
-        }
-
-        UWGameScreenUw2.Current.AskYesNo(lsQuestion, pbYes =>
-        {
-            if (pbYes)
-                fRepair(pOTarget, pOData, pOInventory, liSkill);
-        });
-    }
-
-    private static void fRepair(UWObject pOTarget, DataImport pOData, UWInventoryModel pOInventory, int piSkill)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
-
-        if (lOPlayer == null || lOPlayer.Vitals == null)
-            return;
-
-        UWRepairRules.Result lOResult = UWRepairRules.Attempt(pOTarget, pOData, piSkill, UWGame.Uw2);
-
-        lOPlayer.Vitals.MakeNoise(UWRepairRules.RepairNoise);
-
-        // pass_time(time * 60): the record first (the day clock is read from it), the vitals take the new clock, the
-        // schedules catch up - as the jail's night (UWDeathUw2).
-        if (lOFile != null && lOResult.Minutes > 0)
-        {
-            lOPlayer.WriteToRecord();
-            UWDeathRulesUw2.PassTime(lOFile, lOResult.Minutes * 60);
-            lOPlayer.Vitals.TakeClock(UWPlayerRecordUw2.GameClock(lOFile));
-            UWScheduleHostUw2.RunAll();
-        }
-
-        if (!string.IsNullOrEmpty(lOResult.Message))
-            UWGameScreenUw2.Say(lOResult.Message);
-
-        if (lOResult.Destroyed && pOInventory != null)
-            pOInventory.RemoveItem(pOTarget);
-
-        if (pOInventory != null)
-            pOInventory.NotifyChanged();
     }
 
     /// <summary>UseKeyGem: a treated key gem on the large blackrock gem fuses with its lines and sounds and is used up.</summary>

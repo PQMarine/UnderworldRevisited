@@ -17,13 +17,19 @@ namespace UWDataImport.UWData
 	///
 	/// THE HATCH while poisoned (UWUserSettings.MarkPoison, the colour help's switch for a red-green deficiency)
 	/// is the first game's: every third diagonal of the liquid in UWFlasks' hatch colour.
+	///
+	/// THE CLASSIC SCREEN'S FLASK TOO (D72, cleanup plan 2 phase F step F-c4): with pbKeepBackdrop the picture is the
+	/// classic screen's layers in one - the empty flask with its black round, each slice whole over it (the slices are
+	/// drawn opaque there), the bubble picture whole at the liquid's top and the glass's rows over it, index 0 of the
+	/// glass clear. Until then the screen stacked those as separate pictures (FlaskComposePin compares the two).
 	/// </summary>
 	public static class UWFlasksUw2
 	{
 		/// <summary>The flask at piLevel twelfths of the liquid whose first slice is piFirst (UWClassicLayoutUw2.Flasks:
 		/// HealthFirst, PoisonFirst, ManaFirst), null without the pictures; piBubbleFrame a bubble picture over the liquid's
 		/// top (UWFlaskGauge, 1 to 11) or -1.</summary>
-		public static UWTexture Compose(UWTextures pOTextures, int piFirst, int piLevel, bool pbHatch, int piBubbleFrame = -1)
+		public static UWTexture Compose(UWTextures pOTextures, int piFirst, int piLevel, bool pbHatch, int piBubbleFrame = -1,
+			bool pbKeepBackdrop = false)
 		{
 			UWTexture lOEmpty = fPicture(pOTextures, UWClassicLayoutUw2.Flasks.Empty);
 
@@ -33,7 +39,7 @@ namespace UWDataImport.UWData
 			int liWidth = lOEmpty.Width;
 			int liHeight = lOEmpty.Height;
 			byte[] lyFlask = (byte[])lOEmpty.PaletteIndices.Clone();
-			bool[] lbCleared = fClearBackdrop(lyFlask, liWidth, liHeight);
+			bool[] lbCleared = fClearBackdrop(pbKeepBackdrop ? (byte[])lOEmpty.PaletteIndices.Clone() : lyFlask, liWidth, liHeight);
 			int liLevel = System.Math.Max(0, System.Math.Min(UWClassicLayoutUw2.Flasks.Levels, piLevel));
 
 			for (int liSlice = 0; liSlice < liLevel; liSlice++)
@@ -57,16 +63,23 @@ namespace UWDataImport.UWData
 						int liFrom = (liRow * lOSlice.Width) + liColumn;
 						int liAt = (liTo * liWidth) + liColumn;
 
-						if (liFrom >= lOSlice.PaletteIndices.Length || lOSlice.PaletteIndices[liFrom] == 0 || lbCleared[liAt])
+						if (liFrom >= lOSlice.PaletteIndices.Length)
 							continue;
 
-						lyFlask[liAt] = pbHatch && IsHatched(liColumn, liTo) ? UWFlasks.HatchColour : lOSlice.PaletteIndices[liFrom];
+						byte lyPixel = lOSlice.PaletteIndices[liFrom];
+						bool lbLiquid = lyPixel != 0 && !lbCleared[liAt];
+
+						// The classic screen's slice covers its whole rectangle; the free flask's draws its liquid only.
+						if (!lbLiquid && !pbKeepBackdrop)
+							continue;
+
+						lyFlask[liAt] = lbLiquid && pbHatch && IsHatched(liColumn, liTo) ? UWFlasks.HatchColour : lyPixel;
 					}
 				}
 			}
 
 			if (piBubbleFrame > 0 && liLevel > 0)
-				fDrawBubbles(pOTextures, lyFlask, lbCleared, liWidth, liHeight, piFirst, liLevel, piBubbleFrame);
+				fDrawBubbles(pOTextures, lyFlask, lbCleared, liWidth, liHeight, piFirst, liLevel, piBubbleFrame, pbKeepBackdrop);
 
 			UWTexture lOFlask = new UWTexture(lOEmpty);
 
@@ -79,11 +92,26 @@ namespace UWDataImport.UWData
 		/// opaque over BubbleRows rows, the glass picture's same rows drawn transparent over it; the black round the flask
 		/// stays clear.</summary>
 		private static void fDrawBubbles(UWTextures pOTextures, byte[] pyFlask, bool[] pbCleared, int piWidth, int piHeight, int piFirst,
-			int piLevel, int piFrame)
+			int piLevel, int piFrame, bool pbKeepBackdrop)
 		{
 			UWTexture lOBubble = fPicture(pOTextures, piFirst + UWClassicLayoutUw2.Flasks.BubbleOffset + piFrame);
 			UWTexture lOGlass = fPicture(pOTextures, UWClassicLayoutUw2.Flasks.BubbleGlass);
 			int liTop = SliceTop(piLevel - 1);
+
+			// The classic screen's bubble picture lies whole at the liquid's top, the glass's rows over it after.
+			if (pbKeepBackdrop && lOBubble != null)
+			{
+				for (int liRow = 0; liRow < lOBubble.Height; liRow++)
+				{
+					for (int liColumn = 0; liColumn < lOBubble.Width && liColumn < piWidth; liColumn++)
+					{
+						if (liTop + liRow >= 0 && liTop + liRow < piHeight)
+							pyFlask[((liTop + liRow) * piWidth) + liColumn] = lOBubble.PaletteIndices[(liRow * lOBubble.Width) + liColumn];
+					}
+				}
+
+				lOBubble = null;
+			}
 
 			for (int liRow = 0; liRow < UWClassicLayoutUw2.Flasks.BubbleRows; liRow++)
 			{
@@ -96,7 +124,7 @@ namespace UWDataImport.UWData
 				{
 					int liAt = (liTo * piWidth) + liColumn;
 
-					if (pbCleared[liAt])
+					if (pbCleared[liAt] && !pbKeepBackdrop)
 						continue;
 
 					if (lOBubble != null && liRow < lOBubble.Height && liColumn < lOBubble.Width)
@@ -123,48 +151,6 @@ namespace UWDataImport.UWData
 		public static bool IsHatched(int piColumn, int piRow)
 		{
 			return (piColumn + piRow) % UWFlasks.HatchSpacing == 0;
-		}
-
-		/// <summary>
-		/// A slice for the classic screen, which draws the slices one by one: the slice as it is, with the hatch on
-		/// its liquid. The liquid is what a slice draws inside the glass - where the empty flask is not the black
-		/// round it.
-		/// </summary>
-		public static UWTexture HatchedSlice(UWTextures pOTextures, int piFirst, int piSlice)
-		{
-			UWTexture lOEmpty = fPicture(pOTextures, UWClassicLayoutUw2.Flasks.Empty);
-			UWTexture lOSlice = fPicture(pOTextures, piFirst + piSlice);
-
-			if (lOEmpty == null || lOSlice == null)
-				return lOSlice;
-
-			int liWidth = lOEmpty.Width;
-			int liHeight = lOEmpty.Height;
-			bool[] lbCleared = fClearBackdrop((byte[])lOEmpty.PaletteIndices.Clone(), liWidth, liHeight);
-			byte[] lySlice = (byte[])lOSlice.PaletteIndices.Clone();
-			int liTop = SliceTop(piSlice);
-
-			for (int liRow = 0; liRow < lOSlice.Height; liRow++)
-			{
-				int liTo = liTop + liRow;
-
-				if (liTo < 0 || liTo >= liHeight)
-					continue;
-
-				for (int liColumn = 0; liColumn < lOSlice.Width && liColumn < liWidth; liColumn++)
-				{
-					int liFrom = (liRow * lOSlice.Width) + liColumn;
-
-					if (liFrom < lySlice.Length && lySlice[liFrom] != 0 && !lbCleared[(liTo * liWidth) + liColumn] && IsHatched(liColumn, liTo))
-						lySlice[liFrom] = UWFlasks.HatchColour;
-				}
-			}
-
-			UWTexture lOHatched = new UWTexture(lOSlice);
-
-			lOHatched.ReplaceIndices(0, lySlice);
-
-			return lOHatched;
 		}
 
 		/// <summary>A composed flask as upload bytes (RGBA, the bottom row first) through the colour help's filter,
@@ -199,8 +185,7 @@ namespace UWDataImport.UWData
 			{
 				UWTexture lOSource = pOTextures.GetTextureByType(UWTexture.TextureTypes.FLASKS, piId);
 
-				return lOSource != null && lOSource.PaletteIndices != null && lOSource.Width > 0 && lOSource.Height > 0
-					&& lOSource.PaletteIndices.Length >= lOSource.Width * lOSource.Height ? lOSource : null;
+				return UWTexture.IsUsable(lOSource) && lOSource.PaletteIndices.Length >= lOSource.Width * lOSource.Height ? lOSource : null;
 			}
 			catch
 			{

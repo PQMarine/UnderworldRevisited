@@ -51,6 +51,8 @@ namespace UWDataImport.UWData
 			fAdd("keys.cast", "Cast the runes on the shelf");
 			fAdd("keys.track", "Track (look for creatures nearby)");
 			fAdd("keys.camp", "Make camp");
+			fAdd("keys.quick_save", "Quick save");
+			fAdd("keys.quick_load", "Quick load");
 
 			// The debug keys (the Controls window's last section, 2026-11-05).
 			fAdd("keys.debug.display", "Debug display (with Shift)");

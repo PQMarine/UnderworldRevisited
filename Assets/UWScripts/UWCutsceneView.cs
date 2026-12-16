@@ -191,7 +191,7 @@ public sealed class UWCutsceneView
         // high" - the second measurement agrees with UW.EXE.
         if (Path.GetFileName(psPath).StartsWith(FinalDeathFilePrefix, System.StringComparison.OrdinalIgnoreCase))
             lOCorner.y += FinalDeathNudgeY;
-        Rect lOScreen = lOUi.ClassicScreen.GetUiPictureScreenRect(lOCorner, new Vector2(lOBlock.width, lOBlock.height));
+        Rect lOScreen = fCropScreenRect(lOUi, lOCorner, new Vector2(lOBlock.width, lOBlock.height));
 
         // Kept for LateUpdate: the frame may move while the picture plays (fFollowFrame).
         mOCropCorner = lOCorner;
@@ -662,6 +662,17 @@ public sealed class UWCutsceneView
 
         fFollowFrame();
 
+        // The hole black around the crop while it plays in the classic view (UWHudPictures.PictureBackdrop), told on a
+        // change only (the second game's window never sets it).
+        bool lbSides = mOPictureImage.enabled && mbInViewport && mbCropPlaced && !mbModernFrame;
+        UWGameUI lOGameUi = lbSides != mbSidesShown ? UWScene.GameUi : null;
+
+        if (lOGameUi != null)
+        {
+            lOGameUi.Pictures.SetCutsceneInView(lbSides);
+            mbSidesShown = lbSides;
+        }
+
         // WITH THE HELP OPEN THE PICTURE SLIDES LEFT with the game frame (per user, 2026-09-30:
         // a dream played while the help was open lay partly under it) - the same shift the
         // conversation's frame follows (UWClassicConversationRenderer.Tick).
@@ -677,6 +688,9 @@ public sealed class UWCutsceneView
     private Vector2 mOCropSize;
 
     private bool mbCropPlaced;
+
+    /// <summary>What UWHudPictures was last told: a crop in the classic view.</summary>
+    private bool mbSidesShown;
 
     /// <summary>
     /// THE VIEWPORT PICTURE FOLLOWS THE FRAME (per user 2026-11-18: dying with the help open, the help closed, the frame
@@ -694,7 +708,7 @@ public sealed class UWCutsceneView
         if (lOUi == null)
             return;
 
-        Rect lOScreen = lOUi.ClassicScreen.GetUiPictureScreenRect(mOCropCorner, mOCropSize);
+        Rect lOScreen = fCropScreenRect(lOUi, mOCropCorner, mOCropSize);
         RectTransform lORect = (RectTransform)mOPictureImage.transform;
         Vector2 lOMin = new Vector2(lOScreen.xMin / Screen.width, lOScreen.yMin / Screen.height);
         Vector2 lOMax = new Vector2(lOScreen.xMax / Screen.width, lOScreen.yMax / Screen.height);
@@ -704,6 +718,15 @@ public sealed class UWCutsceneView
             lORect.anchorMin = lOMin;
             lORect.anchorMax = lOMax;
         }
+    }
+
+    /// <summary>The crop's screen rectangle: moved with the middle of the hole Classic Wide widens (found in hand test 387,
+    /// 2026-12-14: the anvil's sequence stood at the hole's left with the world at its right), as the window pictures
+    /// (UWClassicWide.InHole); the hole around is black meanwhile (UWHudPictures.PictureBackdrop). At the original's 320 as
+    /// it was.</summary>
+    private static Rect fCropScreenRect(UWGameUI pOUi, Vector2 pOCorner, Vector2 pOSize)
+    {
+        return pOUi.ClassicScreen.GetUiPictureScreenRect(pOCorner + new Vector2(UWClassicWide.Left, 0f), pOSize);
     }
 
     /// <summary>The subtitle's bottom SubtitleBottomOffset above the frame's bottom, centred under

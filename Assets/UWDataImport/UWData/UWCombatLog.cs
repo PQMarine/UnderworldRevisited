@@ -720,7 +720,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// A SAVE WAS WRITTEN (UWSaveCodec.Save, SaveUw2): the session's whole log beside its PLAYER.DAT as COMBAT.GZ, with
+		/// A SAVE WAS WRITTEN (UWSaveCodec.Save): the session's whole log beside its PLAYER.DAT as COMBAT.GZ, with
 		/// the save's game clock and the new PLAYER.DAT's hash. Nothing with the option off; a log that cannot be written
 		/// leaves the save as it is (a COMBAT.GZ from before no longer fits it and is left out on loading).
 		/// </summary>

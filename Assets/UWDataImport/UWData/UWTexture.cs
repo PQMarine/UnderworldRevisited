@@ -237,6 +237,14 @@ namespace UWDataImport.UWData
 			}
 		}
 
+		/// <summary>A picture one can draw: there, with its indices and a size (cleanup plan 2 phase F step F-d2; the five
+		/// picture helpers each wrote the test until then). Callers that need more say so beside it (every pixel there, no
+		/// empty entry).</summary>
+		public static bool IsUsable(UWTexture pOPicture)
+		{
+			return pOPicture != null && pOPicture.PaletteIndices != null && pOPicture.Width > 0 && pOPicture.Height > 0;
+		}
+
 		public UWTexture(UWTexture pOther)
 		{
 			TextureType = pOther.TextureType;

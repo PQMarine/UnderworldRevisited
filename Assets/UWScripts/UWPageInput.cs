@@ -19,6 +19,10 @@ public static class UWPageInput
 
     private static bool mbWaitRelease;
 
+    /// <summary>THE SMOKE RUN'S PRESS (cleanup plan 2, phase F step F-0): one press that pages as a key would, taken by the
+    /// next TryConfirm and cleared there. Set by nothing else.</summary>
+    internal static bool ScriptedPress;
+
     /// <summary>The press of this frame was the paging's.</summary>
     public static bool ConsumedThisFrame => miConsumedFrame == Time.frameCount;
 
@@ -40,6 +44,14 @@ public static class UWPageInput
                 return false;
 
             mbWaitRelease = false;
+        }
+
+        if (ScriptedPress)
+        {
+            ScriptedPress = false;
+            miConsumedFrame = Time.frameCount;
+
+            return true;
         }
 
         Keyboard lOKeyboard = Keyboard.current;

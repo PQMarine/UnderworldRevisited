@@ -23,7 +23,7 @@ namespace UWDataImport.UWData
 	/// journey and the last message.
 	///
 	/// THE WORLD (cleanup step 3.6, 2026-10-17): the messages, the gate and the journey go to the
-	/// world (IUWWorld: its presentation, SpawnNewObject, TravelTo); IHost keeps the view the flight
+	/// world (IUWWorld: its presentation, SpawnNewObject, Travel); IHost keeps the view the flight
 	/// takes over, whose claim belongs to this flight. Until then IHost carried all seven.
 	/// </summary>
 	public sealed class UWEndgameSequence
@@ -42,6 +42,11 @@ namespace UWDataImport.UWData
 			void SetCameraPose(UWMoongateFlight.Pose pOPose);
 
 			void EndCamera();
+
+			/// <summary>fadeout3d(5) after the flight: the view's black, pOAtBlack at its full black, then the fade-in (the
+			/// move's new_player_pos keeps its fade-in); false without a black (the action is then the caller's, at once).
+			/// E10f D57.</summary>
+			bool Black(System.Action pOAtBlack);
 		}
 
 		/// <summary>String block 1, our export one higher than UW.EXE's numbers (see UWEndgame:
@@ -164,22 +169,61 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		/// <summary>The flight's end: fadeout3d(5), then the arrival at the full black (E10f D57: uw1 SKILLS.C:707-718; ours
+		/// moved at once without a black and left the gate standing until then). The launch runs until the arrival, so the
+		/// victory check does not start another while the view fades.</summary>
 		private void fFinish()
 		{
+			if (!mIHost.Black(fArrive))
+				fArrive();
+		}
+
+		/// <summary>The gate taken out again (Obj_Rem, Obj_Free), the counter, the journey with the fade-in, the last
+		/// message.</summary>
+		private void fArrive()
+		{
+			if (mIHost == null)
+				return;
+
 			if (mbHasCamera)
 				mIHost.EndCamera();
 
 			IsLaunching = false;
+			fRemoveGate();
 
 			// check_victory: the teleport, then the counter to 0xFF, then the journey - a save
 			// during the flight keeps the 0 and starts it again on loading.
 			UWQuestFlags.Set(UWEndgameRules.TalismanQuestFlag, UWEndgameRules.TalismansAfterVictory);
 			UWRules lORules = mOWorld.Session.Rules;
 
-			mOWorld.TravelTo(lORules.Levels.Void, lORules.Story.VoidLanding.TileX, lORules.Story.VoidLanding.TileY);
+			// do_teleport, then new_player_pos called at once with the fade out cleared (SKILLS.C:713-718).
+			mOWorld.Travel(UWTravelTarget.Now(lORules.Levels.Void + 1, lORules.Story.VoidLanding.TileX, lORules.Story.VoidLanding.TileY));
 			mOWorld.Presentation.AddGeneralMessage(SuckedThroughMessage);
 			mIHost = null;
 			mOWorld = null;
+		}
+
+		/// <summary>The launch's gate: the last moongate with the launch's link on the volcano's centre (Obj_AddEnd put it at
+		/// the tail).</summary>
+		private void fRemoveGate()
+		{
+			int liCentre = mOWorld.Session.Rules.Story.Volcano.Centre;
+			UWTile lOTile = mOWorld.Level != null ? mOWorld.Level.GetTile(liCentre, liCentre) : null;
+
+			if (lOTile == null || lOTile.ObjectsInTile == null)
+				return;
+
+			for (int liAt = lOTile.ObjectsInTile.Count - 1; liAt >= 0; liAt--)
+			{
+				UWObject lOGate = lOTile.ObjectsInTile[liAt];
+
+				if (lOGate != null && lOGate.ID == UWObjectMechanics.MoongateObjectId)
+				{
+					mOWorld.Remove(lOGate);
+
+					return;
+				}
+			}
 		}
 	}
 }

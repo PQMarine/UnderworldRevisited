@@ -126,8 +126,9 @@ namespace UWDataImport.UWData
 		{
 			get
 			{
+				// The second game's page writes no name for none (uw2 STATS.C sp_hdr copies what is there; D71).
 				if (mOPlayer == null || string.IsNullOrEmpty(mOPlayer.Name))
-					return fIsOriginal ? "AVATAR" : "Avatar";
+					return mbSecondGamePage ? string.Empty : fIsOriginal ? "AVATAR" : "Avatar";
 
 				if (!fIsOriginal)
 					return mOPlayer.Name;
@@ -159,8 +160,22 @@ namespace UWDataImport.UWData
 				if (mOVitals == null)
 					return string.Empty;
 
+				if (mbSecondGamePage)
+					return SecondGameLevelWord(mOVitals.Level);
+
 				return fIsOriginal ? UWCharacterText.Ordinal(mOVitals.Level) : mOVitals.Level.ToString();
 			}
+		}
+
+		/// <summary>THE SECOND GAME'S LEVEL WORD (D71, cleanup plan 2 phase F step F-c3): its own translatable ids,
+		/// hud.uw2.level_1 to _3 and _n ("{0}ST", "{0}ND", "{0}RD", "{0}TH" in English: the same as the first game's
+		/// Ordinal for its levels 1 to 16), as the classic screen wrote them before the sheet did.</summary>
+		public static string SecondGameLevelWord(int piLevel)
+		{
+			return piLevel == 1 ? UWText.F("hud.uw2.level_1", piLevel)
+				: piLevel == 2 ? UWText.F("hud.uw2.level_2", piLevel)
+				: piLevel == 3 ? UWText.F("hud.uw2.level_3", piLevel)
+				: UWText.F("hud.uw2.level_n", piLevel);
 		}
 
 		/// <summary>The modern panel's class line: "Fighter, level 3".</summary>

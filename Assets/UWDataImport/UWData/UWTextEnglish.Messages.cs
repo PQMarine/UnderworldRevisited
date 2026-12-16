@@ -86,6 +86,7 @@ namespace UWDataImport.UWData
 			fAdd("msg.flask.out_of", " out of ");
 			fAdd("msg.save.list_heading", "\\6     Save Game Descriptions");
 			fAdd("msg.save.unused_slot", "<not used yet>");
+			fAdd("msg.save.quick_name", "Quick save");
 			fAdd("msg.count.question", "Move how many? ");
 			fAdd("msg.question.yes", "Yes");
 			fAdd("msg.question.no", "No");

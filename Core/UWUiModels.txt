@@ -11,6 +11,7 @@ UWAutomapPainter.cs
 UWAutomapScreenUw2.cs
 UWAutomapView.cs
 UWChargenLayoutUw2.cs
+UWCharacterRows.cs
 UWClassicFit.cs
 UWClassicGeometry.cs
 UWClassicLayout.cs
@@ -19,6 +20,7 @@ UWClassicWideGeometry.cs
 UWClickAreasUw2.cs
 UWCompassGeometry.cs
 UWConversationLayout.cs
+UWConversationHistory.cs
 UWConversationLook.cs
 UWConversationView.cs
 UWCutsceneSubtitles.cs
@@ -31,6 +33,7 @@ UWHudLayout.cs
 UWInventoryView.cs
 UWKeyNavRules.cs
 UWLayoutPresets.cs
+UWLayoutEditRules.cs
 UWLetterGridLayout.cs
 UWLookupTables.cs
 UWMapNotesModel.cs
@@ -44,6 +47,8 @@ UWPointerMotion.cs
 UWRuneTabletGeometry.cs
 UWScrollEdgeRules.cs
 UWSettingDef.cs
+UWSetupPage.cs
+UWSpellList.cs
 UWStatsPageGeometry.cs
 UWSwimViewRules.cs
 UWUiSchemePolicy.cs

@@ -320,7 +320,7 @@ namespace UWDataImport.UWData
 			pOEdit.Move(pORecord.Npc, liHomeX, liHomeY);
 
 			// The word at 0x16 is the current tile and must match the tile list, otherwise
-			// the creature appears twice in the original (see UWWorldSync.fCaptureCritter).
+			// the creature appears twice in the original (see UWWorldCapture.CaptureCritter).
 			pORecord.TileX = liHomeX;
 			pORecord.TileY = liHomeY;
 			pORecord.FineX = liSubX;

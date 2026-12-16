@@ -29,6 +29,8 @@ namespace UWDataImport.UWData
 			fAdd("pad.binding.click_second", "Pointer: click, second button");
 			fAdd("pad.binding.context", "Pointer: right button");
 			fAdd("pad.binding.context_second", "Pointer: right button, second button");
+			fAdd("pad.binding.quick_save", "Quick save");
+			fAdd("pad.binding.quick_load", "Quick load");
 
 			fPadMore();
 		}

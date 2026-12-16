@@ -25,8 +25,26 @@ namespace UWDataImport.UWData
 	/// with no gap between them - x from 3 in the panel's mouse area, rows from its bottom from 0x12
 	/// on, below that the clear strip.
 	/// </summary>
+	///
+	/// BOTH GAMES (cleanup plan 2, phase F step F-c2, 2026-12-13): the second game's shelf ran on its own three places
+	/// and count in UWSessionControllerUw2 until then. A game's IUWRuneShelfStore keeps the cast flag where that game
+	/// keeps it (the first game's in UWProgramRun when there is no store, the second's on its session controller) and is
+	/// told every change (the second game writes the record's shelf, player->shelf and nrunes, at once).
 	public sealed class UWRuneShelfModel
 	{
+		/// <summary>A shelf without a store: the first game's (UWProgramRun's flag, the save writer reads Selected).</summary>
+		public UWRuneShelfModel()
+		{
+		}
+
+		/// <summary>A shelf whose flag and record are the store's.</summary>
+		public UWRuneShelfModel(IUWRuneShelfStore pOStore)
+		{
+			mOStore = pOStore;
+		}
+
+		private readonly IUWRuneShelfStore mOStore;
+
 		/// <summary>No more than three: the fourth pushes out the left one (per user
 		/// on the original, 2026-09-03). Matches the three slots in the save game (0x47-0x49).
 		/// </summary>
@@ -46,10 +64,22 @@ namespace UWDataImport.UWData
 		/// since cleanup 5.10 it is this class's, still static for the same reason; since cleanup plan 2, phase C step 6 the
 		/// program run's (UWProgramRun.CastSinceLastRune), which a restore does not reset either.
 		/// </summary>
-		private static bool msbCastSinceLastRune
+		private bool msbCastSinceLastRune
 		{
-			get => UWProgramRun.Current.CastSinceLastRune;
-			set => UWProgramRun.Current.CastSinceLastRune = value;
+			get => mOStore != null ? mOStore.CastSinceLastRune : UWProgramRun.Current.CastSinceLastRune;
+			set
+			{
+				if (mOStore != null)
+					mOStore.CastSinceLastRune = value;
+				else
+					UWProgramRun.Current.CastSinceLastRune = value;
+			}
+		}
+
+		/// <summary>The store hears of a change.</summary>
+		private void fWritten()
+		{
+			mOStore?.ShelfChanged(mOSelected);
 		}
 
 		private readonly List<int> mOSelected = new List<int>(Capacity);
@@ -89,6 +119,8 @@ namespace UWDataImport.UWData
 
 			while (mOSelected.Count > Capacity)
 				mOSelected.RemoveAt(0);
+
+			fWritten();
 		}
 
 		/// <summary>Puts the given runes into the casting hollow, replacing what lay there - for the
@@ -105,6 +137,8 @@ namespace UWDataImport.UWData
 
 			for (int liAt = 0; pORunes != null && liAt < pORunes.Count && mOSelected.Count < Capacity; liAt++)
 				mOSelected.Add(pORunes[liAt]);
+
+			fWritten();
 		}
 
 		/// <summary>Empties the hollow - the clear strip, and Armageddon (UWMiscSpell). The flag of
@@ -112,6 +146,7 @@ namespace UWDataImport.UWData
 		public void Clear()
 		{
 			mOSelected.Clear();
+			fWritten();
 		}
 
 		/// <summary>A cast from the hollow was tried (try_cast sets the flag before anything else):
@@ -147,6 +182,16 @@ namespace UWDataImport.UWData
 
 				mOSelected.Add(liRune);
 			}
+		}
+
+		/// <summary>Takes over the runes as they are in a record (the second game's: its first nrunes places), the flag and
+		/// the store untouched - a load, not a change. Null or empty leaves the hollow empty.</summary>
+		public void LoadRunes(IReadOnlyList<int> pORunes)
+		{
+			mOSelected.Clear();
+
+			for (int liAt = 0; pORunes != null && liAt < pORunes.Count && mOSelected.Count < Capacity; liAt++)
+				mOSelected.Add(pORunes[liAt]);
 		}
 
 		// ------------------------------------------------- Rune sequences
@@ -191,5 +236,15 @@ namespace UWDataImport.UWData
 
 			return true;
 		}
+	}
+
+	/// <summary>Where a game keeps its shelf's cast flag, and who hears of a change (F-c2).</summary>
+	public interface IUWRuneShelfStore
+	{
+		/// <summary>A cast (or a laid spell) since the last rune: the next rune starts a new shelf.</summary>
+		bool CastSinceLastRune { get; set; }
+
+		/// <summary>The hollow changed (Add, Put, Clear): the runes now, left to right.</summary>
+		void ShelfChanged(IReadOnlyList<int> pORunes);
 	}
 }

@@ -83,6 +83,11 @@ namespace UWDataImport.UWData
 		ModernSlot9,
 		ModernSlot10,
 
+		// The quick save and load keys (D85-D88, 2026-12-15): no key and no button of their own, the player gives them
+		// one in the Controls window (UWQuickSlot).
+		QuickSave,
+		QuickLoad,
+
 		// The Noclip map (the free debug camera).
 		NoclipMove,
 		NoclipLook,

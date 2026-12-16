@@ -44,6 +44,10 @@ public class UWModernMinimap : MonoBehaviour
 
     private const float RefreshSeconds = 0.5f;
 
+    /// <summary>The trace's pictures (fewer hand tests T3, 2026-12-16): the tiles built every frame, so a picture shows the
+    /// map of its frame - the half second above runs on real time, and two runs' maps differed by when it fell.</summary>
+    internal static bool ScriptedRefresh;
+
     private const float ArrowSize = 6f;
 
     private const float ButtonSize = 7f;
@@ -394,7 +398,7 @@ public class UWModernMinimap : MonoBehaviour
     {
         int liZoom = fZoom();
 
-        if (pOPlayer != mOBuiltAt || Time.unscaledTime - mfBuiltTime >= RefreshSeconds || mOTiles.texture == null)
+        if (pOPlayer != mOBuiltAt || Time.unscaledTime - mfBuiltTime >= RefreshSeconds || mOTiles.texture == null || ScriptedRefresh)
         {
             mOTiles.texture = pOMap.BuildTiles(false);
             mOBuiltAt = pOPlayer;
@@ -592,12 +596,12 @@ public class UWModernMinimap : MonoBehaviour
 
         mOArrow = UWUiKit.CreateRawImage(mOViewport, "Character");
 
-        mONorth = UWUiKit.CreateText(mOViewport, "North", TextAnchor.MiddleCenter, UWModernPalette.Text, UWModernUi.TextUi);
+        mONorth = UWUiKit.CreateText(mOViewport, "North", TextAnchor.MiddleCenter, UWModernPalette.Text);
         mONorth.text = "N";
 
-        mOLevel = UWUiKit.CreateText(mOViewport, "Level", TextAnchor.LowerRight, UWModernPalette.Text, UWModernUi.TextUi);
+        mOLevel = UWUiKit.CreateText(mOViewport, "Level", TextAnchor.LowerRight, UWModernPalette.Text);
 
-        mONoMap = UWUiKit.CreateText(mOViewport, "No map", TextAnchor.MiddleCenter, UWModernPalette.Text, UWModernUi.TextUi);
+        mONoMap = UWUiKit.CreateText(mOViewport, "No map", TextAnchor.MiddleCenter, UWModernPalette.Text);
         mONoMap.text = UWText.T("hud.minimap.no_map");
 
         mOButtons = new RawImage[2];
@@ -608,7 +612,7 @@ public class UWModernMinimap : MonoBehaviour
         for (int liButton = 0; liButton < 2; liButton++)
         {
             mOButtons[liButton] = UWUiKit.CreateRawImage(mOViewport, "Zoom " + lsButtons[liButton]);
-            mOButtonTexts[liButton] = UWUiKit.CreateText(mOViewport, "Zoom text", TextAnchor.MiddleCenter, UWModernPalette.Text, UWModernUi.TextUi);
+            mOButtonTexts[liButton] = UWUiKit.CreateText(mOViewport, "Zoom text", TextAnchor.MiddleCenter, UWModernPalette.Text);
             mOButtonTexts[liButton].text = lsButtons[liButton];
             // The sign in the disc's middle by its ink, whatever the font (UWCentredGlyph).
             mOButtonTexts[liButton].gameObject.AddComponent<UWCentredGlyph>();

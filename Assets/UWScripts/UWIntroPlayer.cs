@@ -206,6 +206,9 @@ public class UWIntroPlayer : MonoBehaviour
 
     public bool IsPlaying => mOPlayback != null;
 
+    /// <summary>The sequence last asked for (the smoke's steps 'opening' and 'introduction', T2); read only.</summary>
+    internal int Cutscene => miCutscene;
+
     /// <summary>The frame a sequence last ended in (fFinish).</summary>
     private int miFinishFrame = -1;
 
@@ -257,7 +260,7 @@ public class UWIntroPlayer : MonoBehaviour
         // The second game's logos need only the canvas: its title goes through its own player (fPlayUw2). The first
         // game's preparation reads the intro's script by the first game's table, which the second's does not pass
         // ("CS000.N00 not found" at every start, and no logos - per user 2026-11-17, UW2 plan phase 5 part D).
-        if (fEnsureData() && fIsUw2)
+        if (fEnsureData() && fFrontEnd.OwnCutscenePlayer)
             mOView.EnsureCanvas();
         else if (!fPrepare())
             return;
@@ -282,9 +285,7 @@ public class UWIntroPlayer : MonoBehaviour
     internal static bool WasSkipPressed()
     {
         // Any gamepad button skips as well (UWGamepad).
-        return (UnityEngine.InputSystem.Keyboard.current != null
-            && UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame)
-            || UWGamepad.AnyPressed(false);
+        return UWInput.AnyKeyPressed || UWGamepad.AnyPressed(false);
     }
 
     /// <summary>The click that advances a running playback and Esc that ends it. The debug keys
@@ -333,7 +334,7 @@ public class UWIntroPlayer : MonoBehaviour
         }
 
         // The victory screens take every key themselves (UWVictoryScreens.fWaitForKeyOrClick).
-        if (UnityEngine.InputSystem.Keyboard.current == null || mbShowingVictory)
+        if (!UWInput.HasKeyboard || mbShowingVictory)
             return;
 
         // ESC CANCELS IMMEDIATELY, as in the original (reference: uimanager_mainmenu calls
@@ -347,7 +348,7 @@ public class UWIntroPlayer : MonoBehaviour
         {
             if (UWBack.Takes(UWBackOwner.Cutscene))
                 mORunnerUw2.RequestEscape();
-            else if (UnityEngine.InputSystem.Keyboard.current.anyKey.wasPressedThisFrame && Time.frameCount != miPlayStartFrame)
+            else if (UWInput.Keyboard.anyKey.wasPressedThisFrame && Time.frameCount != miPlayStartFrame)
                 mORunnerUw2.RequestInput();
 
             return;
@@ -373,7 +374,7 @@ public class UWIntroPlayer : MonoBehaviour
         Stop();
 
         // The second game's cutscenes have a player of their own (UW2 plan phase 5 part C).
-        if (fEnsureData() && fIsUw2)
+        if (fEnsureData() && fFrontEnd.OwnCutscenePlayer)
         {
             fPlayUw2();
 
@@ -520,7 +521,8 @@ public class UWIntroPlayer : MonoBehaviour
 
     private readonly byte[] myScreenUw2 = new byte[UWCutsceneScreenUw2.ScreenWidth * UWCutsceneScreenUw2.ScreenHeight];
 
-    private bool fIsUw2 => mOData != null && mOData.GameData != null && mOData.GameData.Profile.Game == UWGame.Uw2;
+    /// <summary>The data's game, its front end (F-f3).</summary>
+    private IUWGameFrontEnd fFrontEnd => UWFrontEnd.OfData(mOData);
 
     /// <summary>A second-game cutscene: its script by the second game's table, the runner over the indexed screen, the
     /// picture full screen (the 3D view's window comes with the cutscenes that use it, phase 5 part D).</summary>

@@ -88,8 +88,6 @@ public sealed class UWConversationHost : IUWConversationHost
 
     public int PlayerPoison => fCharacter != null ? fCharacter.Vitals.Poison : 0;
 
-    public bool PlayerWeaponDrawn => fCharacter != null && fCharacter.Weapon.DrawWWeapon;
-
     public int GetPlayerSkill(UWPlayerData.Skill peSkill)
     {
         return fCharacter != null ? fCharacter.Vitals.GetSkill(peSkill) : 0;

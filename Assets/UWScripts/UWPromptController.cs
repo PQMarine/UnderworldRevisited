@@ -151,7 +151,7 @@ public sealed class UWPromptController
         if (!mbChanting)
             return false;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return true;

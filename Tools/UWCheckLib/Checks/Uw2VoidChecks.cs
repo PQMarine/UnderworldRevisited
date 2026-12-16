@@ -69,6 +69,50 @@ namespace UnderworldRevisited.Tools
                 lsKeep, "None Shake 1 Shake Crash 1 1 255 None");
 
             fCheckUw2KeepCrash(pOContext);
+            fCheckUw2TravelRequest(pOContext);
+        }
+
+        /// <summary>do_teleport's rows of the second game in the one request (UWTravelVariantUw2, cleanup plan 2 E8a):
+        /// asleep in the Void no teleport leads out of its world, and nothing is recorded; out of the jail's cell a
+        /// teleport is an escape, also when the level then has no room.</summary>
+        private static void fCheckUw2TravelRequest(CheckContext pOContext)
+        {
+            string lsData = pOContext.Uw2DataPath;
+
+            if (lsData == null)
+                return;
+
+            DataImport lOImport = new DataImport(lsData, null, null, UWGameProfiles.Uw2);
+
+            UWSaveCodec.StartNewCharacterUw2(lOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
+
+            UWGameSession lOSession = lOImport.Session;
+            UWPlayerFile lOFile = lOSession.PlayerState.Record.FileUw2;
+            FakeTravelSeat lOSeat = new FakeTravelSeat();
+
+            lOSession.World.CurrentLevel = lOImport.Levels[UWVoidRulesUw2.VoidLevel - 1];
+            UWVoidRulesUw2.GoVoid(lOFile, 17, 40, 41, 0x80, 1, 5, 1, 1, out int _, out int _);
+
+            string lsVoid = lOSession.Travel.Request(lOSession, UWTravelTarget.Faded(17, 40, 41), lOSeat) + " " + lOSession.Travel.HasPending + " "
+                + lOSession.Travel.Count + " | " + lOSession.Travel.Request(lOSession, UWTravelTarget.Faded(0, 30, 30), lOSeat) + " "
+                + lOSession.Travel.Pending.Level + " " + lOSession.Travel.Count;
+
+            Check.Str("the request asleep in the Void: to level 17 refused, nothing waits, not counted | on this level taken",
+                lsVoid, "False False 0 | True " + UWVoidRulesUw2.VoidLevel + " 1");
+
+            UWVoidRulesUw2.Wake(lOFile);
+            lOSession.Travel.DropPending();
+            lOSession.World.CurrentLevel = lOImport.Levels[UWDeathRulesUw2.JailLevel - 1];
+            UWPlayerRecordUw2.SetQuest(lOFile, UWDeathRulesUw2.JailedQuest, 1);
+            lOSeat.HasRoom = false;
+
+            string lsJail = lOSession.Travel.Request(lOSession, UWTravelTarget.Faded(0, UWDeathRulesUw2.JailTileX, UWDeathRulesUw2.JailTileY), lOSeat) + " "
+                + UWPlayerRecordUw2.GetQuest(lOFile, UWDeathRulesUw2.JailedQuest) + UWPlayerRecordUw2.GetQuest(lOFile, UWDeathRulesUw2.EscapedQuest) + " | "
+                + lOSession.Travel.Request(lOSession, UWTravelTarget.Faded(0, 10, 10), lOSeat) + " "
+                + UWPlayerRecordUw2.GetQuest(lOFile, UWDeathRulesUw2.JailedQuest) + UWPlayerRecordUw2.GetQuest(lOFile, UWDeathRulesUw2.EscapedQuest);
+
+            Check.Str("the request in jail: into the cell no escape (jailed 1, escaped 0) | elsewhere an escape, though the level has no room",
+                lsJail, "False 10 | False 01");
         }
 
         /// <summary>The keep's crash on its level 1 (17) with the shipped SCD.ARK: quest 54 and XC_CHANGED make block 15's

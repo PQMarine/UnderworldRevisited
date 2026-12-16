@@ -104,7 +104,7 @@ internal sealed class UWModernBagClicks
         if (mOBags.Trade.Pressed(pOPointer))
             return;
 
-        // A spell waiting for an item (Name Enchantment, UWHudRunes.fAfterModernCast) takes the
+        // A spell waiting for an item (Name Enchantment, UWPendingSpell.AfterModernCast) takes the
         // thing clicked - B17's one rule with the modern policy (UWPendingSpellState.
         // InventoryPolicy.Modern, cleanup step 5.14, 2026-10-22): on no item it keeps waiting.
         IUWModernInventory lOGame = UWModernUi.Session != null ? UWModernUi.Session.Inventory : null;

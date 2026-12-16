@@ -470,6 +470,8 @@ keys.panel	Γύρισμα πίνακα
 keys.cast	Ρίξιμο των ρούνων στο ράφι
 keys.track	Ιχνηλασία (αναζήτηση πλασμάτων κοντά)
 keys.camp	Κατάλυμα
+keys.quick_save	Γρήγορη αποθήκευση
+keys.quick_load	Γρήγορη φόρτωση
 keys.debug.display	Οθόνη αποσφαλμάτωσης (με Shift)
 keys.debug.jump	Άλμα σε επίπεδο και πλακίδιο (με Shift)
 keys.debug.spells	Κατάλογος ξορκιών (με Shift)
@@ -501,6 +503,8 @@ pad.binding.click	Δείκτης: κλικ (κρατημένο: σύρσιμο)
 pad.binding.click_second	Δείκτης: κλικ, δεύτερο κουμπί
 pad.binding.context	Δείκτης: δεξί κουμπί
 pad.binding.context_second	Δείκτης: δεξί κουμπί, δεύτερο κουμπί
+pad.binding.quick_save	Γρήγορη αποθήκευση
+pad.binding.quick_load	Γρήγορη φόρτωση
 pad.button.menu	Μενού
 pad.button.view	Θέα
 pad.button.cross	Σταυρός
@@ -1141,6 +1145,7 @@ msg.door.locked	Η πόρτα είναι κλειδωμένη
 msg.flask.out_of	 από 
 msg.save.list_heading	\\6     Περιγραφές αποθηκεύσεων
 msg.save.unused_slot	<ακόμα κενή>
+msg.save.quick_name	Γρήγορη αποθήκευση
 msg.count.question	Πόσα να μετακινηθούν; 
 msg.question.yes	Ναι
 msg.question.no	Όχι

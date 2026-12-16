@@ -22,10 +22,8 @@ public sealed class UWWeaponView
 
     public UWWeaponView()
     {
-        mOSwing.AttackConnected += fOnConnected;
         mOSwing.CombatModeEntered += () => UWAudioService.MusicUw1?.WeaponDrawn(true);
         mOSwing.CombatModeLeft += () => UWAudioService.MusicUw1?.WeaponDrawn(false);
-        mOSwing.Struck += fOnStruck;
     }
 
     /// <summary>
@@ -41,32 +39,10 @@ public sealed class UWWeaponView
         fSync();
     }
 
-    /// <summary>Reports the moment the blow connects - Interaction's hit check.</summary>
-    public event System.Action AttackConnected;
-
-    /// <summary>The blow is struck - UWCharacter makes its noise.</summary>
-    public event System.Action Struck;
-
-    private void fOnConnected()
-    {
-        if (AttackConnected != null)
-            AttackConnected();
-    }
-
-    private void fOnStruck()
-    {
-        if (Struck != null)
-            Struck();
-    }
-
-    /// <summary>One frame of the swing, with UWSettings.AttackConnectFramesFromEnd as it is now.
-    /// </summary>
+    /// <summary>One frame of the swing    /// <summary>One frame of the hand: drawing, sheathing and the swing's steps (the attack reads them,
+    /// UWPlayerAttackController over UWWeaponSwing as its IUWSwingView, cleanup plan 2 E5c).</summary>
     public void Tick(int piFineTicks, Interaction pOInteraction)
     {
-        mOSwing.ConnectFramesFromEnd = UnderworldRevisited.UWSettings.Instance != null
-            ? UnderworldRevisited.UWSettings.Instance.AttackConnectFramesFromEnd
-            : UWWeaponSwing.DefaultFramesFromEnd;
-
         mOHand.Interaction = pOInteraction;
         mOSwing.Tick(piFineTicks, mOHand);
         fSync();
@@ -78,12 +54,6 @@ public sealed class UWWeaponView
         public Interaction Interaction;
 
         public bool IsCombatModeActive => Interaction.IsCombatModeActive;
-
-        public bool IsAttacking => Interaction.IsAttacking;
-
-        public float AttackCharge => Interaction.AttackCharge;
-
-        public bool IsRangedTargeting => Interaction.IsRangedTargeting;
     }
 
     private readonly Hand mOHand = new Hand();
@@ -95,11 +65,6 @@ public sealed class UWWeaponView
         fSync();
     }
 
-    public void ReleaseAttack()
-    {
-        mOSwing.ReleaseAttack();
-    }
-
     /// <summary>See UWWeaponSwing.HasRangedWeapon.</summary>
     public bool HasRangedWeapon
     {
@@ -107,20 +72,14 @@ public sealed class UWWeaponView
         set { mOSwing.HasRangedWeapon = value; }
     }
 
-    /// <summary>The swing of the next blow - set by Interaction every frame.</summary>
-    public AttackTypes AttackType
-    {
-        get { return mOSwing.AttackType; }
-        set { mOSwing.AttackType = value; }
-    }
+    /// <summary>The swing of the blow, chosen at the press (UWWeaponSwing.BeginSwing).</summary>
+    public AttackTypes AttackType => mOSwing.AttackType;
 
     public bool DrawWWeapon => mOSwing.DrawWWeapon;
 
     public bool CanAttack => mOSwing.CanAttack;
 
     public bool IsWindupComplete => mOSwing.IsWindupComplete;
-
-    public bool IsChargingAttack => mOSwing.IsChargingAttack;
 
     /// <summary>How far the weapon is drawn, 0 to 1.</summary>
     public float CurrentReadyWeaponTime => mOSwing.CurrentReadyWeaponTime;

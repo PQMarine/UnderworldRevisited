@@ -556,6 +556,6 @@ internal sealed class UWModernBagView
         mOBags.Drag.BuildPointerItem(mORoot);
 
         mOTooltipBack = UWUiKit.CreateImage(mORoot, "Tooltip", new Color(0.05f, 0.05f, 0.06f, 0.88f));
-        mOTooltip = UWUiKit.CreateText(mORoot, "Tooltip text", TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi);
+        mOTooltip = UWUiKit.CreateText(mORoot, "Tooltip text", TextAnchor.MiddleLeft, UWModernPalette.HudText);
     }
 }

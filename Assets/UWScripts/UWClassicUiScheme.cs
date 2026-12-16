@@ -68,7 +68,7 @@ public sealed class UWClassicUiScheme : IUWUiScheme
         return lOUi != null && !lOUi.ClassicScreen.IsScreenPositionInGameArea(pOAt);
     }
 
-    /// <summary>The press in the view window (UWPlayerAttackInput.UpdatePress; without a UI
+    /// <summary>The press in the view window (IUWAttackHost.PressAimed; without a UI
     /// anywhere).</summary>
     public bool PressAimsAtWorld(bool pbFromPad)
     {
@@ -77,7 +77,7 @@ public sealed class UWClassicUiScheme : IUWUiScheme
         return lOUi == null || lOUi.ClassicScreen.IsScreenPositionInGameArea(UWPointer.Position);
     }
 
-    /// <summary>The pointer's third of the view window, and its column (UWPlayerAttackInput.fChooseAttackKind).</summary>
+    /// <summary>The pointer's third of the view window, and its column (UWAttackFrameInput.AimBy).</summary>
     public UWAttackKindSource AttackKindSource => UWAttackKindSource.PointerThirdsInView;
 
     /// <summary>
@@ -118,10 +118,4 @@ public sealed class UWClassicUiScheme : IUWUiScheme
 
     /// <summary>The parchment pages with [MORE]; nothing scrolls with the stick.</summary>
     public Rect ConversationHistoryRect => default;
-
-    /// <summary>The classic use mode is the caller's (UWClassicUseMode).</summary>
-    public bool TryBeginUseFromWorld(UWObject pOItem)
-    {
-        return false;
-    }
 }

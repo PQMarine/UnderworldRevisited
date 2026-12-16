@@ -7,8 +7,8 @@ using UWDataImport.UWData;
 /// public surface and forwards): bow, crossbow and sling - which ammunition a launcher takes, the
 /// ammunition found in the pack and the bags, the shot on the release with its aim, room test,
 /// twang and spent piece - and the base damage of a missile thrown by hand.
-/// UWPlayerAttackInput asks HoldsLauncher on the release and TryShoot before a blow, UWAttackUw2 likewise
-/// on the second game: all over IUWMissileHost.
+/// UWPlayerAttackHost asks HoldsLauncher at the press and TryShoot on the release, for both games,
+/// all over IUWMissileHost.
 /// </summary>
 public sealed class UWPlayerMissiles
 {
@@ -32,6 +32,17 @@ public sealed class UWPlayerMissiles
     private UWInventoryModel fInventory()
     {
         return mIHost.MeleeInventory;
+    }
+
+    /// <summary>The game's data, as the host has it.</summary>
+    public UWDataImport.DataImport GameData => fData();
+
+    /// <summary>What the main hand holds, null when empty (the launcher test's and the charge speed's weapon).</summary>
+    public UWObject WeaponInHand()
+    {
+        UWInventoryModel lOInventory = fInventory();
+
+        return lOInventory != null ? lOInventory.GetEquipped(lOInventory.MainHandSlot) : null;
     }
 
     private int fMissileSkill()

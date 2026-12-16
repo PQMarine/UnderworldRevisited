@@ -533,22 +533,16 @@ public class UWConversationController : MonoBehaviour
     /// so the pad's pointer had clicked with it already; UWPadOwners keeps it from the pointer now.</summary>
     internal bool EndTakesPad => mbEndHoldWaits && mbClosing && IsAnyOpen && fPadAnyInputOpen;
 
+    /// <summary>Any input (UWConversationInput.AnyInput): a key but F and Tab; the mouse on its release during a
+    /// conversation (per user on the original, 2026-09-18; fReleased); any gamepad button, but not while the letter grid
+    /// types - the press is ours, the pad's pointer does not click with it (UWPadOwners asks MoreTakesPad, EndTakesPad).</summary>
     private bool fAnyInput()
     {
-        // Not F (the font toggle) nor Tab (the help) (UWConversationInput.AnyKeyPressed).
-        if (mOInput.AnyKeyPressed)
-            return true;
-
-        // Any gamepad button as well, but not while the letter grid types (UWGamepad). The press is
-        // ours: the pad's pointer does not click with it (UWPadOwners asks MoreTakesPad, EndTakesPad;
-        // UWGamepad.ConsumePress here until cleanup step 7.8).
-        if (fPadAnyInputOpen && UWGamepad.AnyPressed(false))
-            return true;
-
-        // The mouse acts on the release during a conversation (per user on the original, 2026-09-18).
-        return UWPointer.HasMouse && miOpenedFrame != Time.frameCount
-            && (UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased);
+        return mOInput.AnyInput(mFReleased ?? (mFReleased = fReleased), fPadAnyInputOpen);
     }
+
+    /// <summary>fReleased as the shell takes it, made once.</summary>
+    private System.Func<bool> mFReleased;
 
     // ------------------------------------------------------------------
     // Drawing

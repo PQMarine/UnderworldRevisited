@@ -20,8 +20,10 @@ using Window = UWModernBagPages.Window;
 ///     a thing that is applied to something else (oil flask, key, lockpick, pole ... -
 ///     UWItemTargetRules.Classify) asks "Use ... on what?" and hangs its picture on the pointer;
 ///     the next left click applies it - onto a carried thing in a slot, or onto the world under
-///     the pointer (UWItemTargetUse.Apply). The right button, Escape, locking the pointer or
-///     closing the bags let it go. The anvil in the world comes the same way (BeginUse).
+///     the pointer. The right button, Escape, locking the pointer or
+///     closing the bags let it go. The anvil in the world comes the same way. THE WAITING THING AND THE CLICK'S
+///     SEQUENCE ARE UWPlayerUseOn's since cleanup plan 2's E7d, for both games; here its picture, what a thing from
+///     the world opens and frees (PresentUse, EndUsePresentation) and where the left click lands (ApplyUse).
 ///   - THE PICTURE on the free pointer: the thing's icon and its count. The system pointer is
 ///     hidden behind it by UWPointerCursor (ShowSystemPointerForBags), the one owner of that
 ///     hiding since cleanup 5.17.
@@ -44,21 +46,8 @@ internal sealed class UWModernBagDrag
     /// until then five fields here and in StackSplit).</summary>
     private UWCursorOrigin mOOrigin;
 
-    /// <summary>The thing in the use mode, applied by the next left click; null for none.</summary>
-    private UWObject mOUseItem;
-
-    internal bool IsUsing => mOUseItem != null;
-
-    /// <summary>The frame whose left click the use mode took (ApplyUse); -1 for none.</summary>
-    private int miUseClickFrame = -1;
-
-    /// <summary>
-    /// THE USE MODE'S CLICK IS ITS OWN (per user, 2026-11-29: in UW2 the lockpick's click on a door opened the door's menu
-    /// too, in UW1 not): ApplyUse ends the mode on the press, and a world's pointer input that runs later in the same frame
-    /// (Unity sets no order between it and the bags) found the mode over and took the press for a click on the world, its
-    /// release opening the menu. Both games' world inputs leave this frame's press alone.
-    /// </summary>
-    internal bool TookClickThisFrame => miUseClickFrame == Time.frameCount;
+    /// <summary>A thing waits in these windows for what it is used on (UWPlayerUseOn.IsInBags).</summary>
+    internal bool IsUsing => UWPlayerUseOn.Current.IsInBags;
 
     /// <summary>The anvil's use mode freed the pointer and opened the bags itself: both go back
     /// when it ends.</summary>
@@ -402,7 +391,8 @@ internal sealed class UWModernBagDrag
 
     // ------------------------------------------------- The use mode
 
-    /// <summary>The use mode: the thing waits for the left click that says what it goes onto.
+    /// <summary>The use mode in these windows (UWPlayerUseOn.Begin holds the thing): it waits for the left click that
+    /// says what it goes onto.
     /// From the world (the anvil) the bags open and the pointer frees, as its target is a carried
     /// thing - the one exception to the pointer being the right button's (per user, 2026-10-04:
     /// with the pointer locked the anvil did nothing, and the right button to free it cancelled);
@@ -411,11 +401,8 @@ internal sealed class UWModernBagDrag
     /// shut, their Update ended it the same moment and the pointer showed no thing, only the question stood in the log
     /// (a click worked, as it opens them first, ClickShutBackpack). So they open for the mode as for the anvil and shut
     /// again when it ends.</summary>
-    internal void BeginUse(UWObject pOItem, bool pbFromWorld)
+    internal void PresentUse(bool pbFromWorld)
     {
-        if (pOItem == null)
-            return;
-
         mbUseOpenedBags = false;
         mbUseFreedPointer = false;
 
@@ -430,18 +417,19 @@ internal sealed class UWModernBagDrag
             UWModernPointer.Free();
             mbUseFreedPointer = true;
         }
-
-        mOUseItem = pOItem;
-
-        if (UWModernUi.Session != null)
-            UWModernUi.Session.Inventory.SayUsePrompt(pOItem);
     }
 
+    /// <summary>The right button, Escape, the locked pointer or the shut bags let the waiting thing go.</summary>
     internal void CancelUse()
     {
-        mOUseItem = null;
+        if (IsUsing)
+            UWPlayerUseOn.Current.Cancel();
+    }
 
-        // What the anvil opened and freed goes back (the flags first: locking cancels again).
+    /// <summary>The mode ended (UWPlayerUseOn, after the thing acted): what PresentUse opened and freed goes back.</summary>
+    internal void EndUsePresentation()
+    {
+        // The flags first: locking cancels again.
         bool lbLock = mbUseFreedPointer && !UWModernPointer.HoldToLook;
         bool lbClose = mbUseOpenedBags && mOBags.IsOpen;
 
@@ -461,12 +449,11 @@ internal sealed class UWModernBagDrag
     }
 
     /// <summary>The click of the use mode: onto the thing in a slot, onto nothing on another window
-    /// of the modern UI, else onto the world under the pointer. The mode ends either way, as the
-    /// classic one does.</summary>
+    /// of the modern UI, else onto the world under the pointer (UWPlayerUseOn's sequence; the mode ends either way but
+    /// for the first game's pole on a carried thing).</summary>
     internal void ApplyUse(Vector2 pOPointer, UWInventoryModel pOInventory)
     {
-        UWObject lOUse = mOUseItem;
-        miUseClickFrame = Time.frameCount;
+        UWPlayerUseOn lOUse = UWPlayerUseOn.Current;
         IUWModernInventory lOGame = UWModernUi.Session != null ? UWModernUi.Session.Inventory : null;
         bool lbCanUse = lOGame != null && lOGame.CanUse;
         UWObject lOTarget = null;
@@ -476,30 +463,15 @@ internal sealed class UWModernBagDrag
         else if (mOBags.Pages.FindSlot(pOPointer, out Window lOWindow, out int liSlot))
             lOTarget = mOBags.Pages.GetItem(lOWindow, liSlot);
 
-        bool lbOverUi = UWModernUi.IsOverUi(pOPointer);
-
-        // The mode ends right after the thing acted (what the anvil opened goes back - after it
-        // asked its question, see CancelUse). Its own flag first, so the thing is not used twice.
-        mOUseItem = null;
-
-        // The pole on a carried thing keeps the mode (UWItemTargetRules.KeepsUseMode, 2026-10-15).
-        bool lbKeep = false;
-
         if (lbCanUse && lOTarget != null)
-            lbKeep = lOGame.UseOn(lOUse, lOTarget);
-        else if (lbCanUse && !lbOverUi)
+            lOUse.ApplyOnCarried(lOTarget);
+        else if (lbCanUse && !UWModernUi.IsOverUi(pOPointer))
         {
-            lOGame.UseOnWorld(lOUse, pOPointer);
+            lOUse.ApplyAt(pOPointer);
             pOInventory.ApplyCarriedLight();
         }
-
-        if (lbKeep)
-        {
-            mOUseItem = lOUse;
-            return;
-        }
-
-        CancelUse();
+        else
+            lOUse.EndByClick();
     }
 
     // ------------------------------------------------- The picture on the pointer
@@ -510,7 +482,7 @@ internal sealed class UWModernBagDrag
     {
         mOCursorIcon = UWUiKit.CreateRawImage(pORoot, "Pointer item");
         UWIconPalette.ApplySmooth(mOCursorIcon);
-        mOCursorCount = UWUiKit.CreateText(pORoot, "Pointer count", TextAnchor.LowerRight, UWModernPalette.HudText, UWModernUi.TextUi);
+        mOCursorCount = UWUiKit.CreateText(pORoot, "Pointer count", TextAnchor.LowerRight, UWModernPalette.HudText);
     }
 
     internal void KeepPointerItemOnTop()
@@ -521,7 +493,7 @@ internal sealed class UWModernBagDrag
 
     internal void LayoutPointerItem(UWInventoryModel pOInventory)
     {
-        UWObject lOItem = mOBags.IsActive ? pOInventory.CursorItem ?? mOUseItem : null;
+        UWObject lOItem = mOBags.IsActive ? pOInventory.CursorItem ?? (IsUsing ? UWPlayerUseOn.Current.Item : null) : null;
         UWTexture lOSource = lOItem != null ? lOItem.Icon ?? lOItem.Texture : null;
 
         if (lOSource == null || !UWPointer.HasMouse)

@@ -21,7 +21,7 @@ using UWDataImport.UWData;
 ///   - Its key, or a click on it with the free pointer: a weapon goes into the weapon hand (what
 ///     was there to the weapon's place, UWModernBags.EquipCarried) - and draws or puts away when
 ///     it is there already, marked with a ring while drawn; a tool acts on the crosshair's target
-///     (UWItemTargetUse.OnCrosshair); anything else is used (UWCarriedItemUse).
+///     (UWPlayerUseOn.FromEnum.Crosshair); anything else is used (UWCarriedItemUse).
 ///   - Filled by dropping a thing from the pointer onto a slot (UWModernBags; the thing goes
 ///     back to its place). With the free pointer a slot's link can be dragged to another slot
 ///     (they swap) or off the bar (the slot empties).
@@ -886,14 +886,14 @@ public class UWModernActionBar : MonoBehaviour
             mOIcons[liSlot] = UWUiKit.CreateRawImage(lORootRect, "Icon");
             UWIconPalette.ApplySmooth(mOIcons[liSlot]);
 
-            mOSpellTexts[liSlot] = UWUiKit.CreateText(lORootRect, "Spell runes", TextAnchor.MiddleCenter, Color.white, UWModernUi.TextUi);
+            mOSpellTexts[liSlot] = UWUiKit.CreateText(lORootRect, "Spell runes", TextAnchor.MiddleCenter, Color.white);
 
             mORings[liSlot] = UWUiKit.CreateRawImage(lORootRect, "Drawn");
 
-            mOKeys[liSlot] = UWUiKit.CreateText(lORootRect, "Key", TextAnchor.UpperLeft, msKey, UWModernUi.TextUi);
+            mOKeys[liSlot] = UWUiKit.CreateText(lORootRect, "Key", TextAnchor.UpperLeft, msKey);
             mOKeys[liSlot].text = ((liSlot + 1) % 10).ToString();
 
-            mOCounts[liSlot] = UWUiKit.CreateText(lORootRect, "Count", TextAnchor.LowerRight, Color.white, UWModernUi.TextUi);
+            mOCounts[liSlot] = UWUiKit.CreateText(lORootRect, "Count", TextAnchor.LowerRight, Color.white);
         }
 
         mOPadRing = UWUiKit.CreateRawImage(lORootRect, "Gamepad slot");
@@ -903,6 +903,6 @@ public class UWModernActionBar : MonoBehaviour
 
         mOLinkIcon = UWUiKit.CreateRawImage(lORootRect, "Dragged link");
         UWIconPalette.ApplySmooth(mOLinkIcon);
-        mOLinkText = UWUiKit.CreateText(lORootRect, "Dragged spell", TextAnchor.MiddleCenter, Color.white, UWModernUi.TextUi);
+        mOLinkText = UWUiKit.CreateText(lORootRect, "Dragged spell", TextAnchor.MiddleCenter, Color.white);
     }
 }

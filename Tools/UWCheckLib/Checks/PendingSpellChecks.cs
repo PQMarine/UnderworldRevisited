@@ -92,6 +92,50 @@ namespace UnderworldRevisited.Tools
             Check.Bool("target spell: taken", lOState.TakeTarget(out liMinor, out liMajor), true);
             Check.Int("target spell: its major class", liMajor, 7);
             Check.Bool("target spell: none left to take", lOState.TakeTarget(out liMinor, out liMajor), false);
+
+            // THE SECOND GAME'S HELD MANA AND HOST (cleanup plan 2 phase E2, E6a: UWAttackUw2's own fields until then):
+            // nail_1area holds the cost until the handler took; the host that casts it comes along.
+            IUWSpellHost lIHost = new FakeSpellHost(null, UWCastContext.ThePlayer);
+
+            lOState.BeginTarget(7, 2, 5, lIHost);
+            Check.Int("held target: the mana it holds", lOState.TargetManaCost, 5);
+            Check.Bool("held target: the host it carries", ReferenceEquals(lOState.TargetHost, lIHost), true);
+            Check.Bool("held target: taken", lOState.TakeTarget(out liMinor, out liMajor, out int liHeld, out IUWSpellHost lITaken), true);
+            Check.Int("held target: its minor class", liMinor, 2);
+            Check.Int("held target: the mana to pay when it took", liHeld, 5);
+            Check.Bool("held target: the host to cast it", ReferenceEquals(lITaken, lIHost), true);
+            Check.Int("held target: none held afterwards", lOState.TargetManaCost, 0);
+            Check.Bool("held target: no host afterwards", lOState.TargetHost == null, true);
+
+            // The first game's target spell holds nothing: its cast paid.
+            lOState.BeginTarget(11, 3);
+            Check.Int("first game's target: holds no mana", lOState.TargetManaCost, 0);
+            lOState.Cancel();
+
+            // Escape on one kind leaves the other: the second game lets the missile or the target spell go alone.
+            lOState.BeginProjectile(0x13, 28, 5, 6);
+            lOState.BeginTarget(7, 2, 5, lIHost);
+            lOState.CancelProjectile();
+            Check.Int("cancel the missile: no projectile", lOState.ProjectileId, UWPendingSpellState.None);
+            Check.Int("cancel the missile: its mana unpaid and gone", lOState.ManaCost, 0);
+            Check.Bool("cancel the missile: the target spell still waits", lOState.IsTargetSpellPending, true);
+            Check.Int("cancel the missile: the target's held mana kept", lOState.TargetManaCost, 5);
+            lOState.BeginProjectile(0x13, 28, 5, 6);
+            lOState.CancelTarget();
+            Check.Bool("cancel the target: no target spell", lOState.IsTargetSpellPending, false);
+            Check.Int("cancel the target: its held mana gone", lOState.TargetManaCost, 0);
+            Check.Int("cancel the target: the missile still waits", lOState.ProjectileId, 0x13);
+            Check.Int("cancel the target: the missile's mana kept", lOState.ManaCost, 6);
+
+            // The release forgets the missile alone (FireSpellMissile; Cancel did until E6a and would have dropped a
+            // waiting target spell with it).
+            lOState.BeginTarget(7, 2, 5, lIHost);
+            lOState.TakeManaCost();
+            lOState.ForgetProjectile();
+            Check.Bool("release: the target spell still waits", lOState.IsTargetSpellPending, true);
+            lOState.Cancel();
+            Check.Bool("Escape: both gone", lOState.IsTargeting, false);
+            Check.Int("Escape: no held mana", lOState.TargetManaCost, 0);
         }
     }
 }

@@ -251,20 +251,20 @@ namespace UnderworldRevisited.Tools
 
             public IUWPlayerAvatar Player => Body;
 
-            public void TravelTo(int piLevelIndex, int piTileX, int piTileY)
+            /// <summary>IUWWorld.Travel: a move made at once is written as "travel" with the level's index (and Travelled
+            /// called), a recorded one as "request" with the target's own level word.</summary>
+            public bool Travel(UWTravelTarget pOTarget)
             {
-                Log.Add("travel " + piLevelIndex + " " + piTileX + "/" + piTileY);
-                Travelled?.Invoke();
-            }
+                if (pOTarget.AtOnce)
+                {
+                    Log.Add("travel " + (pOTarget.Level - 1) + " " + pOTarget.TileX + "/" + pOTarget.TileY);
+                    Travelled?.Invoke();
+                }
+                else
+                    Log.Add("request " + pOTarget.Level + " " + pOTarget.TileX + "/" + pOTarget.TileY + (pOTarget.Falls ? " falls" : string.Empty)
+                        + (pOTarget.AutomapOff ? " mapoff" : string.Empty));
 
-            public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
-            {
-                Log.Add("teleport " + piLevelIndex + " " + piTileX + "/" + piTileY);
-            }
-
-            public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
-            {
-                Log.Add("travel next frame " + piLevelIndex + " " + piTileX + "/" + piTileY);
+                return true;
             }
 
             /// <summary>The object the presentation members' index names: the one in that slot of the level's list.</summary>
@@ -294,12 +294,6 @@ namespace UnderworldRevisited.Tools
                 UWObject lOObject = ObjectAt(piObject);
 
                 Log.Add("hidden " + (lOObject != null ? lOObject.ID : -1) + " " + pbHidden);
-            }
-
-            public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
-            {
-                Log.Add("teleport2 " + pOTarget.Level + " " + pOTarget.TileX + "/" + pOTarget.TileY + (pOTarget.Falls ? " falls" : string.Empty)
-                    + (pOTarget.AutomapOff ? " mapoff" : string.Empty));
             }
 
             /// <summary>The level's creatures in the order the check adds them - the fake's

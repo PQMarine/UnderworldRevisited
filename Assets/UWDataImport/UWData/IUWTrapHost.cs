@@ -42,12 +42,6 @@ namespace UWDataImport.UWData
 		/// picture follows, by the difference to piOldZPos.</summary>
 		void OnObjectHeightChanged(UWObject pOObject, int piOldZPos);
 
-		/// <summary>The creatures on a tile whose height changed go with the floor by
-		/// change_terrain's rule (UWTrapRules.SetTileHeight): on a rising tile those below the new
-		/// floor are lifted onto it, on a sinking tile those standing on the old floor go down.
-		/// Ours keeps the creatures in their live records, not in the tile list.</summary>
-		void MoveCreaturesWithFloor(int piTileX, int piTileY, int piOldZPos, int piNewZPos);
-
 		/// <summary>Objects inside a tile that was solid until now are drawn late.</summary>
 		void SpawnPendingObjectsInTile(int piTileX, int piTileY);
 
@@ -57,27 +51,19 @@ namespace UWDataImport.UWData
 		/// out, else untouched (the original's motion step writes its hp back).</summary>
 		void StrikeTriggeringThing(int piDamage);
 
-		/// <summary>A damage trap's quality on the triggering creature, with no attacker (whack_thing
-		/// hands damage_item none: no alarm, no experience).</summary>
-		void DamageTriggeringCreature(int piDamage);
-
-		/// <summary>Hurts the triggering creature with no attacker, as a damage trap does, and
-		/// tells the player in which direction it happened.</summary>
-		void ApplyWardDamage(int piDamage, int piWardMessage, int piFirstDirectionMessage);
-
 		// ------------------------------------------------- Traps that are engine work
 
-		bool FireArrowTrap(UWObject pOTrap, int piTileX, int piTileY);
+		/// <summary>A missile a trap launches from a spot (UWTrapEffects: the arrow trap, the spell trap's missile), and its
+		/// sound when there is one, at the spot; false when it could not be made. The values are the core's (E9b).</summary>
+		bool LaunchMissile(UWObject pOFrom, UWTrapLaunch pOLaunch);
 
-		bool FireSpellTrap(UWObject pOTrap, int piTileX, int piTileY, int piMajorClass, int piMinorClass);
+		/// <summary>A spell trap's class that acts on the player whoever casts (UWTrapEffects.RouteOf): the player's own spell
+		/// by class, the spell icons after it.</summary>
+		bool CastOnPlayer(int piMajorClass, int piMinorClass);
 
-		/// <summary>The view jumps to the trap's spot on that tile until a key is pressed.</summary>
-		bool FireCameraTrap(UWObject pOTrap, int piTileX, int piTileY);
-
-		/// <summary>Trespassing: every creature near the player that minds the owner and sees
-		/// him loses goodwill and says so by its new attitude (UWCritterRules.MindsTheft - the same
-		/// routine as a theft in the original). Returns how many were angered.</summary>
-		int AngerRaceNearPlayer(int piOwner, int piTilesBack, int piTilesForward);
+		/// <summary>crystal_ball's view (UWTrapEffects.CrystalBall): the view at the trap's spot on that square, facing its
+		/// heading, lit at 6, until a key; pOEnded when it ends.</summary>
+		bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded);
 
 		/// <summary>player_sleep(piHow) set off by a trap (the second game's hack 44): 1 a bedroll, 2 a bed, anything else
 		/// camping on the ground; refused as a chosen sleep is (moving, hostile creatures near).</summary>

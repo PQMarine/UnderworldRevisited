@@ -155,7 +155,7 @@ public class UWModernQuestion : MonoBehaviour
 
         // The keys - the world's input is held, so the message scroll's question reads none now.
         // The mantra's typing stays the Interaction's (it reads before the hold).
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard != null && !mbMantra)
         {
@@ -328,12 +328,12 @@ public class UWModernQuestion : MonoBehaviour
         mOBack = UWUiKit.CreateRawImage(lORootRect, "Leather", true);
         UWPixelArtUI.Apply(mOBack);
 
-        mOQuestion = UWUiKit.CreateText(lORootRect, "Question", TextAnchor.UpperCenter, UWModernPalette.Text, UWModernUi.TextUi);
+        mOQuestion = UWUiKit.CreateText(lORootRect, "Question", TextAnchor.UpperCenter, UWModernPalette.Text);
         mOQuestion.horizontalOverflow = HorizontalWrapMode.Wrap;
 
         mOInputBack = UWUiKit.CreateImage(lORootRect, "Mantra field", UWModernPalette.InputFill);
 
-        mOInputText = UWUiKit.CreateText(lORootRect, "Mantra", TextAnchor.MiddleLeft, UWModernPalette.Text, UWModernUi.TextUi);
+        mOInputText = UWUiKit.CreateText(lORootRect, "Mantra", TextAnchor.MiddleLeft, UWModernPalette.Text);
 
         mOButtons = new RawImage[2];
         mOButtonTexts = new Text[2];
@@ -345,7 +345,7 @@ public class UWModernQuestion : MonoBehaviour
         {
             mOButtons[liButton] = UWUiKit.CreateRawImage(lORootRect, lsButtons[liButton], true);
             UWPixelArtUI.Apply(mOButtons[liButton]);
-            mOButtonTexts[liButton] = UWUiKit.CreateText(lORootRect, lsButtons[liButton] + " text", TextAnchor.MiddleCenter, UWModernPalette.Gold, UWModernUi.TextUi);
+            mOButtonTexts[liButton] = UWUiKit.CreateText(lORootRect, lsButtons[liButton] + " text", TextAnchor.MiddleCenter, UWModernPalette.Gold);
             mOButtonTexts[liButton].text = UWText.T(lsButtonTextIds[liButton]);
         }
     }

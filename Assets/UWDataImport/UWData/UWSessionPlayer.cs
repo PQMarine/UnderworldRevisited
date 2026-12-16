@@ -168,6 +168,55 @@ namespace UWDataImport.UWData
 			ViewPitch = piPitch;
 		}
 
+		/// <summary>
+		/// THE DRAWN WEAPON (phase E step E5e): the record's bit (UWPlayerStore.IsWeaponDrawn), one truth for both games - the
+		/// first game's fight mode (Interaction.IsCombatModeActive) and the second game's fight command
+		/// (UWSessionControllerUw2.Current.Command) write it, the creatures' target, the conversations, the barter and the music read it.
+		/// Until this step the first game kept it in its interaction component and the second game in the screen's static
+		/// command, and the second game's conversations read the record's bit that nothing wrote. It is saved with the record,
+		/// as the original's; a restore or a new game puts the weapon away (reset_game's punt_fightmode, UWSaveCodec).
+		/// </summary>
+		public bool IsWeaponDrawn => Record.IsWeaponDrawn;
+
+		/// <summary>The weapon drawn or put away (pick_fightmode, punt_fightmode): the record's bit. What the picture and the
+		/// music do with it stays the game's.</summary>
+		public void DrawWeapon(bool pbDrawn)
+		{
+			Record.WriteWeaponDrawn(pbDrawn);
+		}
+
+		/// <summary>
+		/// THE LOAD PUT A DRAWN WEAPON AWAY (hand test 365, 2026-12-09): the restored record had the weapon drawn, and the load
+		/// cleared it (PutWeaponAwayOnLoad). The original's restore calls punt_fightmode (uw1 ui/OPTIONS.C, MAINMENU.C; uw2
+		/// MAINMENU.C, WRAPPER.C), which does something only for a weapon the save had drawn - then the first game's
+		/// set_random_walking_music starts a walking theme at once, whatever plays (the scene's start asks the music for it,
+		/// UWLevelLoader). False for a new game and a save with the weapon put away.
+		/// </summary>
+		public bool WeaponPutAwayOnLoad { get; private set; }
+
+		/// <summary>A restored or new game begins with the weapon put away (UWSaveCodec.Load); whether it was drawn is kept
+		/// for the music (WeaponPutAwayOnLoad).</summary>
+		public void PutWeaponAwayOnLoad()
+		{
+			WeaponPutAwayOnLoad = IsWeaponDrawn;
+			DrawWeapon(false);
+		}
+
+		/// <summary>
+		/// THE KIND OF THE PLAYER'S LAST WEAPON (phase E step E5e; UWAttackUw2.LastPlayerWeaponKind until then): the second
+		/// game's player_weapon (uw2 combat/COMBAT.C:85), which GetPlayerWeapon sets when the player's swing begins - 0 the
+		/// fist, 1 blunt, 2 edged, 3 a launcher with its ammunition, 4 without (UWCombatVariantUw2) - and do_damage takes for
+		/// the sound of every hit on anything but the player, whoever strikes (IUWCombatVariant.OtherHitSound; sound audit
+		/// point 4, 2026-11-18). The first game has none and never sets it. A global of the original, never in
+		/// the save: the fist at a session's start, kept over the level change's scene (not cleared).
+		/// </summary>
+		public int LastWeaponKind { get; private set; } = UWCombatVariantUw2.FistWeapon;
+
+		public void TakeWeaponKind(int piKind)
+		{
+			LastWeaponKind = piKind;
+		}
+
 		/// <summary>The scene that held the player is gone (UWLevelLoader.OnDestroy): nothing of it answers for the
 		/// next scene's first moments, before its own session is current. The second game's record stays (Record).</summary>
 		public void Clear()

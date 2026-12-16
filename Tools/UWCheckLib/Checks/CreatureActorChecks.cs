@@ -330,9 +330,8 @@ namespace UnderworldRevisited.Tools
             fExpectBool("doors: a lockpick only unlocks - the door stays shut", lODoor.Closed, true);
 
             lIHost.BashDoor(piDoorIndex, 5);
-            fExpectBool("doors: the bash is shown with the damage times four",
-                lOWorld.Log.Contains("door bashed 20"), true);
-            fExpectBool("doors: ... and lands on the door charged to the creature",
+            // No sound and no show: damage_item plays nothing (2026-12-13).
+            fExpectBool("doors: the bash lands on the door charged to the creature",
                 lOWorld.WorldFake.Blows.Exists(psBlow => psBlow.StartsWith("object " + lODoorData.ID + " takes")), true);
 
             lODoorData.Owner = (ushort)liOwner;

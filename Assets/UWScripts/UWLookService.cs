@@ -95,7 +95,7 @@ public sealed class UWLookService
             // player_3dlook gives within 0x48 only (UWReachRules.LookDetailDistanceSquared,
             // 2026-10-15; until then from any distance).
             if (pOTarget.IsWindow && fUi() != null && fLoader() != null
-                && fFirstGame.IsWithinLookDetail(pOTarget))
+                && UWReachMeasure.IsWithinLookDetail(pOTarget))
                 fUi().Pictures.ShowWindowPicture(fLoader().CurrentLevelIndex);
         }
         else if (!string.IsNullOrEmpty(psChunkDescription))
@@ -375,7 +375,7 @@ public sealed class UWLookService
     private System.Collections.Generic.List<UWObject> fGetItemObjectList()
     {
         if (UWGameRun.IsSecondGame && UWGameScreenUw2.Current != null)
-            return UWGameScreenUw2.Current.WorkspaceRecords;
+            return UWSessionControllerUw2.Current.WorkspaceRecords;
 
         return UWItemDescriptions.ItemObjectList(fData(),
             fLoader() != null ? fLoader().CurrentLevel : null);
@@ -548,7 +548,7 @@ public sealed class UWLookService
         lOInteraction.AskYesNo(lOInteraction.GetGeneralMessage(UWTrapDisarming.TrapFoundMessage) + " ", pbYes =>
         {
             if (pbYes)
-                lOInteraction.DisarmTrap(pOTarget);
+                UWPlayerUse.Current.DisarmTrap(pOTarget.ObjectData);
 
             pAfter?.Invoke();
         });
@@ -560,6 +560,6 @@ public sealed class UWLookService
     private void fFireLookTrigger(UWEntityInfo pOTarget)
     {
         if (fFirstGame != null && pOTarget != null)
-            UWTriggerSystem.TryFireLookTrigger(pOTarget.ObjectData, fLoader(), fFirstGame, fSkill(UWPlayerData.Skill.Search));
+            UWTriggerSystem.SetOff(UWTriggerKind.Look, pOTarget.ObjectData, fLoader(), UWTrapRules.Setter.Player, fSkill(UWPlayerData.Skill.Search));
     }
 }

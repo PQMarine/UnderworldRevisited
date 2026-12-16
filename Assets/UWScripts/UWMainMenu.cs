@@ -37,7 +37,8 @@ using UWDataImport.UWData;
 /// Character opens the second game's creation (UWCharacterCreationScreenUw2, phase 3 step 5); the
 /// introduction and the acknowledgements are the second game's cutscenes, which come later, so they do
 /// not answer yet. No music (the second game's themes come with its sound), the menu bar offers the
-/// Game window only.
+/// Game window only. ITS LINES are UWMainMenuUw2's since cleanup plan 2 phase F step F-f2 (D78), handed by its
+/// front end; this class keeps the shared machinery.
 ///
 /// ITS RULES (phase 3 step 5 part C, MAINMENU.C real_start, parse_start_input, parse_start_mouse,
 /// do_journey; UWClassicLayoutUw2.MainMenu): one button is always lit - Create Character without a
@@ -55,19 +56,19 @@ public class UWMainMenu : MonoBehaviour
     private static readonly Vector2Int[] miButtonPositions =
         System.Array.ConvertAll(UWClassicLayout.MainMenu.Buttons, pyButton => new Vector2Int(pyButton.X, pyButton.Y));
 
-    private const int ButtonCount = 4;
+    internal const int ButtonCount = 4;
 
-    private const int IntroductionButton = 0;
+    internal const int IntroductionButton = 0;
 
-    private const int CreateCharacterButton = 1;
+    internal const int CreateCharacterButton = 1;
 
-    private const int AcknowledgementsButton = 2;
+    internal const int AcknowledgementsButton = 2;
 
-    private const int JourneyOnwardButton = 3;
+    internal const int JourneyOnwardButton = 3;
 
-    private const int IntroductionCutscene = 0;
+    internal const int IntroductionCutscene = 0;
 
-    private const int AcknowledgementsCutscene = 0xA;
+    internal const int AcknowledgementsCutscene = 0xA;
 
     /// <summary>The list of savegames, centred below the lettering.</summary>
     private const int SaveListTop = UWClassicLayout.MainMenu.SaveListTop;
@@ -82,7 +83,7 @@ public class UWMainMenu : MonoBehaviour
 
     private const int UnselectedColourIndex = UWClassicLayout.MainMenu.UnselectedColourIndex;
 
-    private enum Mode
+    internal enum Mode
     {
         Hidden,
         Buttons,
@@ -116,38 +117,12 @@ public class UWMainMenu : MonoBehaviour
     /// yet (ShowScreenOnly); the menu bar offers the Game window only then.</summary>
     public static bool IsScreenOnly { get; private set; }
 
-    /// <summary>Whether the menu is the second game's main menu (InitUw2Menu).</summary>
-    public static bool IsUw2Menu { get; private set; }
+    /// <summary>THE GAME'S OWN PART OF THE MENU (cleanup plan 2 phase F step F-f2, D78): UWMainMenuUw2, handed by the
+    /// second game's front end (InitWithPart), or null - the first game's lines are this class's own.</summary>
+    private UWMainMenuUw2 mOPart;
 
-    /// <summary>The buttons the main menu shows: Journey Onward is left out, as the original does
-    /// without a saved game.</summary>
-    private const int Uw2ButtonCount = 3;
-
-    /// <summary>ASKED ONCE WHEN THE BUTTONS SHOW (2026-12-05, file accesses reviewed per user): ShownButtons is asked
-    /// several times a frame, and each ask looked for the saves on disk - the save folder worked out anew and up to four
-    /// slots' LEV.ARK checked, every frame while the second game's menu showed.</summary>
-    private int ShownButtons => IsUw2Menu && !mbUw2SaveWhenShown ? Uw2ButtonCount : ButtonCount;
-
-    private bool mbUw2SaveWhenShown;
-
-    /// <summary>Whether the save folder holds a save of the running game (the main menu offers Journey
-    /// Onward then, as the original with a saved game; UW2 plan phase 2 step 6).</summary>
-    /// <summary>Has the second game a save (MAINMENU.C get_save_descs)? Also the opening's question
-    /// (UWSplashSequence: do_intro_scene).</summary>
-    internal static bool AnyUw2Save => fAnyUw2Save();
-
-    private static bool fAnyUw2Save()
-    {
-        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-
-        for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
-        {
-            if (UWSavegameSlots.Exists(lsRoot, liSlot))
-                return true;
-        }
-
-        return false;
-    }
+    /// <summary>The buttons the menu shows: four, or as many as the game's part shows.</summary>
+    private int ShownButtons => mOPart != null ? mOPart.ShownButtons : ButtonCount;
 
     /// <summary>Does the menu come up by itself on this launch? The same rule as in
     /// fAutoShow - for the music while loading (see UWLevelLoader.Start).</summary>
@@ -174,53 +149,6 @@ public class UWMainMenu : MonoBehaviour
     private int miStartFrame;
     private UWIntroPlayer mOIntro;
     private UWCharacterCreationScreen mOCharacterCreation;
-
-    /// <summary>The second game's creation (UW2 plan phase 3 step 5), made by the main menu when first asked.</summary>
-    private UWCharacterCreationScreenUw2 mOCharacterCreationUw2;
-
-    /// <summary>The second game's lit button or description (parse_start_input's cur), the press it
-    /// follows, the slots its list shows, the description drawn lit, and the save being re-entered.</summary>
-    private int miUw2Lit;
-
-    /// <summary>The buttons shown, counted once when they show (ShownButtons looks for saves on disk).</summary>
-    private int miUw2Shown;
-
-    /// <summary>A press of the pointer's button is held over the second game's buttons: the one under it is lit, and it
-    /// chooses on the release (mousopt; the walk's press until cleanup plan 2 phase B step 10).</summary>
-    private bool mbButtonPress;
-
-    private readonly List<int> mOUw2Slots = new List<int>();
-
-    private int miUw2DrawnLit = -1;
-
-    private RawImage mOReenter;
-
-    /// <summary>The second game's menu says that it is not done (per user, 2026-11-01).</summary>
-    private RawImage mOWorkInProgress;
-
-    /// <summary>Where that line stands, under the buttons at the screen's foot.</summary>
-    private const int WorkInProgressTop = 186;
-
-    /// <summary>
-    /// THE "i" BEHIND THAT LINE (per user 2026-11-19: "playable alpha", the work-in-progress line stays): a click shows
-    /// what the alpha holds and lacks (menu.uw2_alpha_info) in a box over the menu; any click or Escape closes it.
-    /// </summary>
-    private RawImage mOAlphaInfoButton;
-
-    private Image mOAlphaInfoBox;
-
-    private Text mOAlphaInfoText;
-
-    /// <summary>The gap between the line and its "i", in the original's pixels.</summary>
-    private const int AlphaInfoGap = 6;
-
-    /// <summary>The box's width and height in the original's pixels (it is unsqueezed against the 4:3 pixel).</summary>
-    private const int AlphaInfoWidth = 236;
-
-    private const int AlphaInfoHeight = 84;
-
-    /// <summary>The box's text size in the frame's units, as the version line's.</summary>
-    private const int AlphaInfoFontSize = 7;
 
     /// <summary>The port's version in the bottom right corner (Application.version, the player
     /// settings' bundleVersion), so a player can name it in a report (per user, 2026-11-04, after
@@ -313,13 +241,6 @@ public class UWMainMenu : MonoBehaviour
     /// line and the check follow at once.</summary>
     private bool mbVersionShownChecking;
 
-    private float mfReenterTime = -1f;
-
-    private int miReenterSlot;
-
-    /// <summary>How long "You reenter the Underworld . . ." stands before the session loads - the original
-    /// shows it while it restores.</summary>
-    public const float ReenterSeconds = 1.5f;
     private UWControlScheme mOControls;
     private Color32 mOSelectedColour;
     private Color32 mOUnselectedColour;
@@ -330,7 +251,7 @@ public class UWMainMenu : MonoBehaviour
         // still be open, and the game would keep the cross pointer and locked keys.
         IsOpen = false;
         IsScreenOnly = false;
-        IsUw2Menu = false;
+        mOPart = null;
 
         mOData = pOData;
         miStartFrame = Time.frameCount;
@@ -339,15 +260,43 @@ public class UWMainMenu : MonoBehaviour
         fReadColours();
     }
 
-    /// <summary>The second game's main menu over its data (see the class comment): shown at once.</summary>
-    public void InitUw2Menu(DataImport pOData)
+    /// <summary>A game's own main menu over its data, with the part its front end hands (UWMainMenuUw2, F-f2): shown at
+    /// once.</summary>
+    internal void InitWithPart(DataImport pOData, UWMainMenuUw2 pOPart)
     {
         Init(pOData);
 
-        IsUw2Menu = true;
+        mOPart = pOPart;
         mbAutoShowDone = true;
 
         Show();
+    }
+
+    /// <summary>The menu's own pieces for its game's part (UWMainMenuUw2).</summary>
+    internal DataImport Data => mOData;
+
+    internal RawImage[] Buttons => mOButtons;
+
+    internal RawImage[] SaveLabels => mOSaveLabels;
+
+    internal string[] SaveNames => msSaveNames;
+
+    internal RawImage[] Captions => mOButtonCaptions;
+
+    internal RawImage[,] CaptionShadows => mOButtonCaptionShadows;
+
+    internal Mode MenuMode
+    {
+        get { return meMode; }
+        set { meMode = value; }
+    }
+
+    /// <summary>The menu leaves for a session the part starts (its save list's reenter).</summary>
+    internal void CloseForSession()
+    {
+        meMode = Mode.Hidden;
+        IsOpen = false;
+        SetModal(false);
     }
 
     /// <summary>The two text colours of the save list, through the colour help (see
@@ -400,7 +349,7 @@ public class UWMainMenu : MonoBehaviour
             mOButtonOff[liAt] = UWScreenUi.BuildTexture(mOData.Textures, UWTexture.TextureTypes.OPBTN, liAt * 2, leFilter);
             mOButtonOn[liAt] = UWScreenUi.BuildTexture(mOData.Textures, UWTexture.TextureTypes.OPBTN, (liAt * 2) + 1, leFilter);
 
-            fSetButton(liAt, liAt == miHover);
+            SetButton(liAt, liAt == miHover);
         }
 
         if (meMode == Mode.SaveList)
@@ -422,10 +371,9 @@ public class UWMainMenu : MonoBehaviour
     {
         fRefreshColours();
 
-        // The second game's own pointer over its menu, save list and creation (UWMenuPointerUw2, per user 2026-11-19),
-        // in place of the provisional system arrow.
-        if (IsOpen && IsUw2Menu && meMode != Mode.Hidden && meMode != Mode.Cutscene)
-            UWMenuPointerUw2.Apply(mOData);
+        // The game's own pointer over its menu, save list and creation (UWMainMenuUw2.ApplyPointer).
+        if (IsOpen && mOPart != null && meMode != Mode.Hidden && meMode != Mode.Cutscene)
+            mOPart.ApplyPointer();
 
         // THE SECOND GAME'S MENU THEME AFTER ANY SEQUENCE OVER IT (per user 2026-11-26, a first start on the Linux laptop:
         // after the introduction the menu kept its music): without a save the opening plays cutscenes 0 and 1 itself
@@ -434,9 +382,9 @@ public class UWMainMenu : MonoBehaviour
         UWIntroPlayer lOSequence = UWScene.IntroPlayer;
         bool lbSequencePlaying = lOSequence != null && lOSequence.IsPlaying;
 
-        if (mbSequenceWasPlaying && !lbSequencePlaying && IsOpen && IsUw2Menu && meMode != Mode.Cutscene
+        if (mbSequenceWasPlaying && !lbSequencePlaying && IsOpen && mOPart != null && meMode != Mode.Cutscene
             && meMode != Mode.CharacterCreation)
-            UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.MenuTheme);
+            mOPart.RequestTheme();
 
         mbSequenceWasPlaying = lbSequencePlaying;
 
@@ -455,11 +403,10 @@ public class UWMainMenu : MonoBehaviour
             case Mode.Cutscene:
                 if (mOIntro == null || !mOIntro.IsPlaying)
                 {
-                    fShowButtons();
+                    ShowButtons();
 
                     // The second game's menu asks for its theme again after each choice (MAINMENU.C:147).
-                    if (IsUw2Menu)
-                        UWAudioService.MusicUw2?.RequestNow(UWMusicSelectorUw2.MenuTheme);
+                    mOPart?.RequestTheme();
                 }
 
                 return;
@@ -475,9 +422,9 @@ public class UWMainMenu : MonoBehaviour
                     return;
                 }
 
-                if (IsUw2Menu ? mOCharacterCreationUw2 == null || !mOCharacterCreationUw2.IsOpen
+                if (mOPart != null ? !mOPart.IsCreationOpen
                     : mOCharacterCreation == null || !mOCharacterCreation.IsOpen)
-                    fShowButtons();
+                    ShowButtons();
                 return;
 
             case Mode.Buttons:
@@ -487,18 +434,18 @@ public class UWMainMenu : MonoBehaviour
                 if (fUpdateSwitchLine())
                     return;
 
-                if (IsUw2Menu && fUpdateAlphaInfo())
+                if (mOPart != null && mOPart.UpdateAlphaInfo())
                     return;
 
-                if (IsUw2Menu)
-                    fUpdateUw2Buttons();
+                if (mOPart != null)
+                    mOPart.UpdateButtons();
                 else
                     fUpdateButtons();
                 return;
 
             case Mode.SaveList:
-                if (IsUw2Menu)
-                    fUpdateUw2SaveList();
+                if (mOPart != null)
+                    mOPart.UpdateSaveList();
                 else
                     fUpdateSaveList();
                 return;
@@ -526,7 +473,7 @@ public class UWMainMenu : MonoBehaviour
         mOCanvas.gameObject.SetActive(true);
 
         UWSetupMenu.EnsureForMainMenu(null);
-        fSetModal(true);
+        SetModal(true);
         UWScreenUi.HideLoadingCover();
     }
 
@@ -567,7 +514,7 @@ public class UWMainMenu : MonoBehaviour
             return;
 
         fEnsureCanvas();
-        fShowButtons();
+        ShowButtons();
 
         // NO WATER BEHIND THE MENU (per user 2026-11-28): the second game leaves for its menu by loading the scene again,
         // and in the frame before, with every clock hold released, its terrain started the rushing anew; the menu's
@@ -600,7 +547,7 @@ public class UWMainMenu : MonoBehaviour
         if (mOCanvas != null)
             mOCanvas.gameObject.SetActive(false);
 
-        fSetModal(false);
+        SetModal(false);
         UWGameClock.ReleaseAll();
     }
 
@@ -651,7 +598,7 @@ public class UWMainMenu : MonoBehaviour
     private static Text fSwitchText(Transform pOParent, string psName, TextAnchor peAnchor)
     {
         Text lOText = UWUiKit.CreateText(pOParent, psName, new Vector2(0f, 0f), new Vector2(0f, 0f), peAnchor,
-            SwitchColour, null, new UWUiKit.TextStyle { KeepsItsFont = true, Effect = UWUiKit.TextEffectEnum.None });
+            SwitchColour, new UWUiKit.TextStyle { KeepsItsFont = true, Effect = UWUiKit.TextEffectEnum.None });
 
         lOText.fontSize = SwitchFontSize;
 
@@ -664,7 +611,7 @@ public class UWMainMenu : MonoBehaviour
     }
 
     /// <summary>The switch line shown (with the buttons, when the installation holds the other game) or hidden.</summary>
-    private void fShowSwitch(bool pbShow)
+    internal void ShowSwitch(bool pbShow)
     {
         if (mOSwitch == null)
             return;
@@ -720,10 +667,12 @@ public class UWMainMenu : MonoBehaviour
             mOSwitch.gameObject.SetActive(true);
         }
 
+        mbSwitchOver = false;
+        mbSwitchKeyLit = false;
         fLightSwitch(false);
     }
 
-    /// <summary>The frame, or the text, lit under the pointer.</summary>
+    /// <summary>The frame, or the text, lit under the pointer or by the keys.</summary>
     private void fLightSwitch(bool pbLit)
     {
         if (mOSwitchShown == mOSwitchFrame)
@@ -793,13 +742,14 @@ public class UWMainMenu : MonoBehaviour
     /// click is taken; the scene starts again).</summary>
     private bool fUpdateSwitchLine()
     {
-        if (mOSwitchShown == null || mOSwitchTo == null || !mOSwitchShown.gameObject.activeInHierarchy)
+        if (!HasSwitch)
             return false;
 
         bool lbOver = UWPointer.HasMouse
             && RectTransformUtility.RectangleContainsScreenPoint(mOSwitchShown.rectTransform, UWPointer.Position, null);
 
-        fLightSwitch(lbOver);
+        mbSwitchOver = lbOver;
+        fLightSwitch(lbOver || mbSwitchKeyLit);
 
         if (!lbOver || !UWPointer.LeftPressed)
             return false;
@@ -809,72 +759,103 @@ public class UWMainMenu : MonoBehaviour
         return true;
     }
 
-    private void fShowWorkInProgress()
+    /// <summary>The switch line is shown (with the buttons, when another game is offered).</summary>
+    internal bool HasSwitch => mOSwitchShown != null && mOSwitchTo != null && mOSwitchShown.gameObject.activeInHierarchy;
+
+    /// <summary>
+    /// THE SWITCH BY THE KEYS (per user 2026-12-14, test 388.1: the pad reached it, the keys did not): the keys step
+    /// onto it as one entry after the buttons, as the pad's stepper does (StepByPad). The menu's input says whether
+    /// its light is on the switch; the pointer over it lights it too.
+    /// </summary>
+    internal void SetSwitchKeyLit(bool pbLit)
     {
-        UWFont lOFont = mOData.Fonts.Get(UWFonts.FontType.Big);
-        string lsText = UWDataImport.UWData.UWText.T("menu.work_in_progress");
-        const string InfoMark = "(i)";
-        int liWidth = fBigWidth(lOFont, lsText);
-        int liInfoWidth = fBigWidth(lOFont, InfoMark);
-        int liLeft = (UWScreenUi.ScreenWidth - (liWidth + AlphaInfoGap + liInfoWidth)) / 2;
-        Color lOColour = UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, UWClassicLayoutUw2.MainMenu.Palette,
-            UWClassicLayoutUw2.MainMenu.ListLitColour));
-
-        mOWorkInProgress.gameObject.SetActive(true);
-        UWScreenUi.Place(mOWorkInProgress, liLeft, WorkInProgressTop);
-        UWScreenUi.SetText(mOWorkInProgress, lOFont, lsText, lOColour, liWidth + 1, false);
-
-        mOAlphaInfoButton.gameObject.SetActive(true);
-        UWScreenUi.Place(mOAlphaInfoButton, liLeft + liWidth + AlphaInfoGap, WorkInProgressTop);
-        UWScreenUi.SetText(mOAlphaInfoButton, lOFont, InfoMark, lOColour, liInfoWidth + 1, false);
-
-        fShowAlphaInfo(false);
-    }
-
-    /// <summary>The alpha's box shown or hidden; unsqueezed against the frame's 4:3 pixel like the version line.</summary>
-    private void fShowAlphaInfo(bool pbShow)
-    {
-        if (mOAlphaInfoBox == null)
+        if (pbLit == mbSwitchKeyLit)
             return;
 
-        if (pbShow)
-        {
-            float lfFactor = UWClassicScreen.HorizontalPixelFactor;
+        mbSwitchKeyLit = pbLit;
 
-            mOAlphaInfoBox.rectTransform.localScale = new Vector3(lfFactor > 0f ? 1f / lfFactor : 1f, 1f, 1f);
-            mOAlphaInfoBox.rectTransform.sizeDelta = new Vector2(AlphaInfoWidth * (lfFactor > 0f ? lfFactor : 1f), AlphaInfoHeight);
-            mOAlphaInfoText.rectTransform.sizeDelta = mOAlphaInfoBox.rectTransform.sizeDelta - new Vector2(16f, 10f);
-            mOAlphaInfoText.text = UWDataImport.UWData.UWText.T("menu.uw2_alpha_info");
-        }
-
-        mOAlphaInfoBox.gameObject.SetActive(pbShow);
+        if (mOSwitchShown != null)
+            fLightSwitch(mbSwitchKeyLit || mbSwitchOver);
     }
 
-    /// <summary>The "i" and its box while the second game's buttons show (true: the click or key is taken).</summary>
-    private bool fUpdateAlphaInfo()
+    /// <summary>Enter on the switch line: the other game, as its click.</summary>
+    internal void ChooseSwitch()
     {
-        if (mOAlphaInfoBox == null || mOAlphaInfoButton == null || !mOAlphaInfoButton.gameObject.activeSelf)
+        if (HasSwitch)
+            UWGameSwitch.Switch(mOSwitchTo);
+    }
+
+    private bool mbSwitchOver;
+
+    private bool mbSwitchKeyLit;
+
+    /// <summary>
+    /// parse_start_input's keys (MAINMENU.C, the same in both games) over piCount entries: Right, Down, Ctrl+F and
+    /// Ctrl+N step on, Left, Up, Ctrl+B and Ctrl+P back, Home and Page Up to the first, End and Page Down to the last,
+    /// the light kept inside them; true when Enter chose the lit one. pbBack: in a list Escape, the pad's B (UWBack)
+    /// or Alt+X. Nothing lit (-1, the first game's menu lights by the pointer): a step key lights an entry, Enter
+    /// chooses nothing.
+    /// </summary>
+    internal static bool StepByKeys(ref int piLit, int piCount, bool pbList, out bool pbBack)
+    {
+        pbBack = false;
+
+        Keyboard lOKeys = UWInput.Keyboard;
+
+        if (lOKeys == null || piCount <= 0)
             return false;
 
-        if (mOAlphaInfoBox.gameObject.activeSelf)
+        bool lbCtrl = lOKeys.ctrlKey.isPressed;
+        int liLit = piLit;
+
+        if (lOKeys.rightArrowKey.wasPressedThisFrame || lOKeys.downArrowKey.wasPressedThisFrame
+            || (lbCtrl && (lOKeys.fKey.wasPressedThisFrame || lOKeys.nKey.wasPressedThisFrame)))
+            liLit++;
+        else if (lOKeys.leftArrowKey.wasPressedThisFrame || lOKeys.upArrowKey.wasPressedThisFrame
+            || (lbCtrl && (lOKeys.bKey.wasPressedThisFrame || lOKeys.pKey.wasPressedThisFrame)))
+            liLit--;
+        else if (lOKeys.homeKey.wasPressedThisFrame || lOKeys.pageUpKey.wasPressedThisFrame)
+            liLit = 0;
+        else if (lOKeys.endKey.wasPressedThisFrame || lOKeys.pageDownKey.wasPressedThisFrame)
+            liLit = piCount - 1;
+        else if (UWTextEntry.EnterPressed)
         {
-            if (UWPointer.LeftPressed || UWPointer.RightPressed
-                || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame))
-                fShowAlphaInfo(false);
+            if (piLit < 0)
+                return false;
+
+            piLit = Mathf.Clamp(piLit, 0, piCount - 1);
 
             return true;
         }
+        else if (pbList && (UWBack.Takes(UWBackOwner.MainMenuSaves) || (lOKeys.altKey.isPressed && lOKeys.xKey.wasPressedThisFrame)))
+            pbBack = true;
 
-        if (!UWPointer.LeftPressed
-            || !RectTransformUtility.RectangleContainsScreenPoint(mOAlphaInfoButton.rectTransform, UWPointer.Position, null))
-            return false;
+        if (liLit != piLit || piLit >= 0)
+            piLit = Mathf.Clamp(liLit, 0, piCount - 1);
 
-        fShowAlphaInfo(true);
-
-        return true;
+        return false;
     }
 
-    private void fShowButtons()
+    /// <summary>
+    /// The first game's light follows the pointer (piUnder, -1 off the entries) only when it moved (or the menu or
+    /// list just opened), so a light the keys moved stays until the pointer moves again.
+    /// </summary>
+    private int fFollowPointer(int piUnder)
+    {
+        Vector2 lvAt = UWPointer.Position;
+        bool lbFollow = mbPointerFresh || lvAt != mvLastPointer;
+
+        mbPointerFresh = false;
+        mvLastPointer = lvAt;
+
+        return lbFollow ? piUnder : miHover;
+    }
+
+    private bool mbPointerFresh = true;
+
+    private Vector2 mvLastPointer;
+
+    internal void ShowButtons()
     {
         fEnsureCanvas();
 
@@ -882,39 +863,31 @@ public class UWMainMenu : MonoBehaviour
         // flasks through UWFlasksUw2 (it got none until then, the first game's composer does not fit them).
         UWSetupMenu.EnsureForMainMenu(mOData);
 
-        mbUw2SaveWhenShown = IsUw2Menu && fAnyUw2Save();
+        mOPart?.CountSaves();
         meMode = Mode.Buttons;
         IsOpen = true;
         miHover = -1;
+        mbPointerFresh = true;
 
         mOCanvas.gameObject.SetActive(true);
 
         for (int liAt = 0; liAt < ButtonCount; liAt++)
         {
-            fSetButton(liAt, false);
+            SetButton(liAt, false);
             mOButtons[liAt].gameObject.SetActive(liAt < ShownButtons);
         }
 
         foreach (RawImage lOLabel in mOSaveLabels)
             lOLabel.gameObject.SetActive(false);
 
-        fSetModal(true);
+        SetModal(true);
         UWGameClock.Hold(UWGameClock.MainMenuHold);
 
         fShowVersion();
-        fShowSwitch(true);
+        ShowSwitch(true);
 
-        // The second game's menu lights a button from the start (real_start's sel).
-        if (IsUw2Menu)
-        {
-            fShowWorkInProgress();
-            mOReenter.gameObject.SetActive(false);
-            mfReenterTime = -1f;
-            mbButtonPress = false;
-            miUw2Shown = ShownButtons;
-            miUw2Lit = miUw2Shown == ButtonCount ? UWClassicLayoutUw2.MainMenu.LitWithSaves : UWClassicLayoutUw2.MainMenu.LitWithoutSaves;
-            fLightUw2Buttons();
-        }
+        // The game's part: the second game's menu lights a button from the start (real_start's sel).
+        mOPart?.ShowButtons();
     }
 
     /// <summary>The gamepad steps through the buttons and the save games (UWPadEntryStepper, per
@@ -925,7 +898,7 @@ public class UWMainMenu : MonoBehaviour
 
     private Mode meSteppedMode = Mode.Hidden;
 
-    private void fStepByPad(RawImage[] pyEntries, int piCount)
+    internal void StepByPad(RawImage[] pyEntries, int piCount)
     {
         mOPadRects.Clear();
 
@@ -960,7 +933,7 @@ public class UWMainMenu : MonoBehaviour
     /// screen's stone in the save list's style - FONTBIG, its two colours for idle and lit, centred on the
     /// picture's middle. The picture stays as the button's area for the pointer. English keeps the pictures.
     /// </summary>
-    private void fSetButton(int piButton, bool pbLit)
+    internal void SetButton(int piButton, bool pbLit)
     {
         RawImage lOButton = mOButtons[piButton];
 
@@ -990,33 +963,10 @@ public class UWMainMenu : MonoBehaviour
         int liLeft = (lOButton.texture.width - UWScreenUi.ScreenWidth) / 2;
         int liTop = (lOButton.texture.height - CaptionInkRows) / 2 - CaptionInkTop;
 
-        // THE SECOND GAME'S CAPTIONS in its buttons' own colours (UWClassicLayoutUw2.MainMenu.Caption*, per user 2026-11-26:
-        // they came out green in the first game's colours): dark grey idle with a light edge, lavender lit with a dark red
-        // edge, the edge one and two pixels left and one row below, as OPBTN.GR paints them.
-        if (IsUw2Menu)
+        // The game's part draws its captions in its own colours (UWMainMenuUw2.SetCaption).
+        if (mOPart != null)
         {
-            const int liPalette = UWClassicLayoutUw2.MainMenu.Palette;
-            Color32 lOInk = UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, liPalette,
-                pbLit ? UWClassicLayoutUw2.MainMenu.CaptionLitColour : UWClassicLayoutUw2.MainMenu.CaptionColour));
-            Color32 lOEdge = UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, liPalette,
-                pbLit ? UWClassicLayoutUw2.MainMenu.CaptionLitEdge : UWClassicLayoutUw2.MainMenu.CaptionEdge));
-            int[] liEdgeLeft = UWClassicLayoutUw2.MainMenu.CaptionEdgeLeft;
-
-            // BROAD LETTERS (per user 2026-11-26, "sieht trotzdem seltsam aus"): the painted captions are broad with the
-            // edge as a thin rim, FONTBIG's strokes one pixel wide - the lit lavender drowned in its red edge. The first
-            // copy is the edge left and below, the second the ink again one pixel right, under the caption: every stroke
-            // two pixels wide, the edge showing only at its left and lower side.
-            for (int liShadow = 0; liShadow < CaptionShadowOffsets.Length; liShadow++)
-            {
-                RawImage lOShadow = mOButtonCaptionShadows[piButton, liShadow];
-                bool lbEdge = liShadow < liEdgeLeft.Length;
-
-                UWScreenUi.SetText(lOShadow, lOFont, UWText.T(lsId), lbEdge ? lOEdge : lOInk, UWScreenUi.ScreenWidth, true);
-                UWScreenUi.Place(lOShadow, lbEdge ? liLeft - liEdgeLeft[liShadow] : liLeft + 1, lbEdge ? liTop + 1 : liTop);
-            }
-
-            UWScreenUi.SetText(lOCaption, lOFont, UWText.T(lsId), lOInk, UWScreenUi.ScreenWidth, true);
-            UWScreenUi.Place(lOCaption, liLeft, liTop);
+            mOPart.SetCaption(piButton, pbLit, lsId, lOFont, liLeft, liTop);
 
             return;
         }
@@ -1036,7 +986,7 @@ public class UWMainMenu : MonoBehaviour
     }
 
     /// <summary>The shadow's copies of a caption, right and down by these pixels.</summary>
-    private static readonly int[] CaptionShadowOffsets = { 1, 2 };
+    internal static readonly int[] CaptionShadowOffsets = { 1, 2 };
 
     private readonly RawImage[,] mOButtonCaptionShadows = new RawImage[ButtonCount, 2];
 
@@ -1053,33 +1003,50 @@ public class UWMainMenu : MonoBehaviour
 
     private readonly RawImage[] mOButtonCaptions = new RawImage[ButtonCount];
 
+    /// <summary>
+    /// The first game's buttons: lit under the pointer (the pad steps it, StepByPad) and by the keys (StepByKeys, per
+    /// user 2026-12-14, test 388.1: the original's keys were missing here, the second game's menu had them), the
+    /// switch line as one more entry; chosen by a click or by Enter.
+    /// </summary>
     private void fUpdateButtons()
     {
-        fStepByPad(mOButtons, ShownButtons);
+        StepByPad(mOButtons, ShownButtons);
 
-        int liHover = -1;
+        int liUnder = -1;
 
         for (int liAt = 0; liAt < ShownButtons; liAt++)
         {
             if (UWScreenUi.IsMouseOver(mOButtons[liAt]))
             {
-                liHover = liAt;
+                liUnder = liAt;
                 break;
             }
         }
 
-        if (liHover != miHover)
+        bool lbSwitch = HasSwitch;
+        int liLit = fFollowPointer(liUnder);
+        bool lbEnter = StepByKeys(ref liLit, ShownButtons + (lbSwitch ? 1 : 0), false, out bool _);
+
+        if (liLit != miHover)
         {
-            miHover = liHover;
+            miHover = liLit;
 
             for (int liAt = 0; liAt < ButtonCount; liAt++)
-                fSetButton(liAt, liAt == miHover);
+                SetButton(liAt, liAt == miHover);
         }
 
-        if (miHover < 0 || !UWScreenUi.WasLeftClicked())
-            return;
+        SetSwitchKeyLit(lbSwitch && miHover == ShownButtons);
 
-        switch (miHover)
+        int liChosen = lbEnter ? miHover : liUnder >= 0 && UWScreenUi.WasLeftClicked() ? liUnder : -1;
+
+        if (lbSwitch && liChosen == ShownButtons)
+        {
+            ChooseSwitch();
+
+            return;
+        }
+
+        switch (liChosen)
         {
             case IntroductionButton:
                 fPlayCutscene(IntroductionCutscene);
@@ -1113,12 +1080,12 @@ public class UWMainMenu : MonoBehaviour
         // The cutscene locks input itself and runs on the unscaled clock; whatever world
         // there is stays frozen.
         UWGameClock.Hold(UWGameClock.MainMenuHold);
-        fSetModal(false);
+        SetModal(false);
 
         mOIntro.PlayCutscene(piCutscene);
 
         if (!mOIntro.IsPlaying)
-            fShowButtons();
+            ShowButtons();
     }
 
     private void fOpenCharacterCreation()
@@ -1133,57 +1100,11 @@ public class UWMainMenu : MonoBehaviour
         mOCharacterCreation.Show();
 
         if (!mOCharacterCreation.IsOpen)
-            fShowButtons();
+            ShowButtons();
     }
-
-    /// <summary>The second game's Create Character (UW2 plan phase 3 step 5): its own creation screen,
-    /// whose "Yes" starts the session.</summary>
-    private void fOpenCharacterCreationUw2()
-    {
-        if (mOCharacterCreationUw2 == null)
-        {
-            mOCharacterCreationUw2 = GetComponent<UWCharacterCreationScreenUw2>();
-
-            if (mOCharacterCreationUw2 == null)
-                mOCharacterCreationUw2 = gameObject.AddComponent<UWCharacterCreationScreenUw2>();
-
-            mOCharacterCreationUw2.Init(mOData);
-        }
-
-        meMode = Mode.CharacterCreation;
-        mOCharacterCreationUw2.Show();
-
-        if (!mOCharacterCreationUw2.IsOpen)
-            fShowButtons();
-    }
-
-    // ------------------------------------------------------------------
-    // The second game's menu (UW2 plan phase 3 step 5 part C)
-    // ------------------------------------------------------------------
-
-    private void fUpdateUw2Buttons()
-    {
-        fStepByPad(mOButtons, miUw2Shown);
-
-        int liChosen = fUw2Input(miUw2Shown, fUw2ButtonAt, false, out bool _);
-
-        fLightUw2Buttons();
-
-        if (liChosen == CreateCharacterButton)
-            fOpenCharacterCreationUw2();
-        else if (liChosen == JourneyOnwardButton)
-            fShowUw2SaveList();
-        else if (liChosen == IntroductionButton)
-            fPlayCutscenes(IntroductionCutscene, IntroductionSecondCutscene);
-        else if (liChosen == AcknowledgementsButton)
-            fPlayCutscenes(AcknowledgementsCutscene);
-    }
-
-    /// <summary>The second game's introduction is two cutscenes, 0 then 1 (MAINMENU.C:211-212, do_intro_scene).</summary>
-    private const int IntroductionSecondCutscene = 1;
 
     /// <summary>Cutscenes one after another, the menu back after the last (UW2 plan phase 5 part C).</summary>
-    private void fPlayCutscenes(params int[] piCutscenes)
+    internal void PlayCutscenes(params int[] piCutscenes)
     {
         if (piCutscenes == null || piCutscenes.Length == 0)
             return;
@@ -1197,12 +1118,12 @@ public class UWMainMenu : MonoBehaviour
         meMode = Mode.Cutscene;
         mOCanvas.gameObject.SetActive(false);
         UWGameClock.Hold(UWGameClock.MainMenuHold);
-        fSetModal(false);
+        SetModal(false);
 
         fPlayFrom(piCutscenes, 0);
 
         if (!mOIntro.IsPlaying)
-            fShowButtons();
+            ShowButtons();
     }
 
     private void fPlayFrom(int[] piCutscenes, int piAt)
@@ -1213,222 +1134,6 @@ public class UWMainMenu : MonoBehaviour
         mOIntro.PlayCutscene(piCutscenes[piAt], () => fPlayFrom(piCutscenes, piAt + 1));
     }
 
-    private void fLightUw2Buttons()
-    {
-        for (int liAt = 0; liAt < ButtonCount; liAt++)
-            fSetButton(liAt, liAt == miUw2Lit);
-    }
-
-    private int fUw2ButtonAt()
-    {
-        for (int liAt = 0; liAt < miUw2Shown; liAt++)
-        {
-            if (UWScreenUi.IsMouseOver(mOButtons[liAt]))
-                return liAt;
-        }
-
-        return -1;
-    }
-
-    private int fUw2SaveAt()
-    {
-        for (int liAt = 0; liAt < mOUw2Slots.Count; liAt++)
-        {
-            if (UWScreenUi.IsMouseOver(mOSaveLabels[liAt]))
-                return liAt;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// parse_start_input and parse_start_mouse over piCount entries: the light moved by the keys and kept
-    /// inside them, a press followed (the entry under the pointer lit while held), and what was chosen -
-    /// the entry let go on, or the lit one on Enter; -1 for none. pbBack: Escape or Alt+X in the list.
-    /// </summary>
-    private int fUw2Input(int piCount, System.Func<int> pFUnderPointer, bool pbList, out bool pbBack)
-    {
-        pbBack = false;
-
-        // The gamepad steps the pointer over the buttons (fStepByPad): the light follows it, as the keys move it (per user
-        // 2026-11-19: the pointer stood on one button and another stayed lit). The mouse lights only while pressed, as
-        // the original's mousopt.
-        if (UWGamepad.IsActive && !mbButtonPress)
-        {
-            int liUnderPad = pFUnderPointer();
-
-            if (liUnderPad >= 0)
-                miUw2Lit = liUnderPad;
-        }
-
-        // The buttons through UWPointer: the system mouse's and the gamepad's (A clicks; per user 2026-11-19 the pad
-        // stepped through the menu but could not choose - Mouse.current is the system mouse alone).
-        if (UWPointer.HasMouse)
-        {
-            if (!mbButtonPress && UWPointer.AnyPressed)
-                mbButtonPress = true;
-
-            if (mbButtonPress)
-            {
-                int liUnder = pFUnderPointer();
-
-                if (liUnder >= 0)
-                    miUw2Lit = liUnder;
-
-                if (UWPointer.AnyHeld)
-                    return -1;
-
-                mbButtonPress = false;
-
-                return liUnder;
-            }
-        }
-
-        Keyboard lOKeys = Keyboard.current;
-
-        if (lOKeys == null || piCount <= 0)
-            return -1;
-
-        bool lbCtrl = lOKeys.ctrlKey.isPressed;
-
-        if (lOKeys.rightArrowKey.wasPressedThisFrame || lOKeys.downArrowKey.wasPressedThisFrame
-            || (lbCtrl && (lOKeys.fKey.wasPressedThisFrame || lOKeys.nKey.wasPressedThisFrame)))
-            miUw2Lit++;
-        else if (lOKeys.leftArrowKey.wasPressedThisFrame || lOKeys.upArrowKey.wasPressedThisFrame
-            || (lbCtrl && (lOKeys.bKey.wasPressedThisFrame || lOKeys.pKey.wasPressedThisFrame)))
-            miUw2Lit--;
-        else if (lOKeys.homeKey.wasPressedThisFrame || lOKeys.pageUpKey.wasPressedThisFrame)
-            miUw2Lit = 0;
-        else if (lOKeys.endKey.wasPressedThisFrame || lOKeys.pageDownKey.wasPressedThisFrame)
-            miUw2Lit = piCount - 1;
-        else if (UWTextEntry.EnterPressed)
-            return Mathf.Clamp(miUw2Lit, 0, piCount - 1);
-        else if (pbList && (UWBack.Takes(UWBackOwner.MainMenuSaves) || (lOKeys.altKey.isPressed && lOKeys.xKey.wasPressedThisFrame)))
-            pbBack = true;
-
-        miUw2Lit = Mathf.Clamp(miUw2Lit, 0, piCount - 1);
-
-        return -1;
-    }
-
-    /// <summary>do_journey: the saves found, their descriptions in order, the first lit.</summary>
-    private void fShowUw2SaveList()
-    {
-        meMode = Mode.SaveList;
-        fShowSwitch(false);
-        mbButtonPress = false;
-        miUw2Lit = 0;
-        miUw2DrawnLit = -1;
-
-        for (int liAt = 0; liAt < ButtonCount; liAt++)
-            mOButtons[liAt].gameObject.SetActive(false);
-
-        string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-
-        mOUw2Slots.Clear();
-
-        for (int liSlot = 1; liSlot <= UWSavegameSlots.SlotCount; liSlot++)
-        {
-            if (UWSavegameSlots.Exists(lsRoot, liSlot))
-            {
-                msSaveNames[mOUw2Slots.Count] = UWSavegameSlots.GetName(lsRoot, liSlot);
-                mOUw2Slots.Add(liSlot);
-            }
-        }
-
-        for (int liAt = 0; liAt < mOSaveLabels.Length; liAt++)
-            mOSaveLabels[liAt].gameObject.SetActive(liAt < mOUw2Slots.Count);
-
-        fDrawUw2SaveLabels();
-    }
-
-    /// <summary>draw_start_buttons with text: each description cut to 0x13E columns, centred on x 0xA0 at
-    /// y 100 - i * 0x16, the lit one in colour 7, the others in 0xCD.</summary>
-    private void fDrawUw2SaveLabels()
-    {
-        if (miUw2DrawnLit == miUw2Lit)
-            return;
-
-        miUw2DrawnLit = miUw2Lit;
-
-        UWFont lOFont = mOData.Fonts.Get(UWFonts.FontType.Big);
-        Color32 lOLit = UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, UWClassicLayoutUw2.MainMenu.Palette, UWClassicLayoutUw2.MainMenu.ListLitColour));
-        Color32 lOPlain = UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, UWClassicLayoutUw2.MainMenu.Palette, UWClassicLayoutUw2.MainMenu.ListColour));
-
-        for (int liAt = 0; liAt < mOUw2Slots.Count; liAt++)
-        {
-            string lsName = msSaveNames[liAt] ?? string.Empty;
-
-            while (lsName.Length > 0 && fBigWidth(lOFont, lsName) > UWClassicLayoutUw2.MainMenu.ListWidth)
-                lsName = lsName.Substring(0, lsName.Length - 1);
-
-            int liWidth = fBigWidth(lOFont, lsName);
-
-            UWScreenUi.Place(mOSaveLabels[liAt], UWClassicLayoutUw2.MainMenu.ListCentre - (liWidth / 2),
-                UWScreenUi.ScreenHeight - 1 - (UWClassicLayoutUw2.MainMenu.ListTop - (liAt * UWClassicLayoutUw2.MainMenu.ListStep)));
-            UWScreenUi.SetText(mOSaveLabels[liAt], lOFont, lsName, liAt == miUw2Lit ? lOLit : lOPlain, liWidth + 1, false);
-        }
-    }
-
-    private static int fBigWidth(UWFont pOFont, string psText)
-    {
-        return pOFont != null && !string.IsNullOrEmpty(psText) ? pOFont.MeasureText(psText, 0, UWFontRenderer.CharacterSpacing) : 0;
-    }
-
-    private void fUpdateUw2SaveList()
-    {
-        if (mfReenterTime >= 0f)
-        {
-            if (Time.unscaledTime - mfReenterTime < ReenterSeconds)
-                return;
-
-            string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
-
-            mfReenterTime = -1f;
-            meMode = Mode.Hidden;
-            IsOpen = false;
-            fSetModal(false);
-            UWGameStart.LoadSave(UWSavegameSlots.GetSlotPath(lsRoot, miReenterSlot));
-
-            return;
-        }
-
-        fStepByPad(mOSaveLabels, mOUw2Slots.Count);
-
-        int liChosen = fUw2Input(mOUw2Slots.Count, fUw2SaveAt, true, out bool lbBack);
-
-        if (lbBack)
-        {
-            fShowButtons();
-
-            return;
-        }
-
-        fDrawUw2SaveLabels();
-
-        if (liChosen < 0)
-            return;
-
-        // do_journey: the screen alone again and the message, then the restore.
-        miReenterSlot = mOUw2Slots[liChosen];
-
-        foreach (RawImage lOLabel in mOSaveLabels)
-            lOLabel.gameObject.SetActive(false);
-
-        UWFont lOFont = mOData.Fonts.Get(UWFonts.FontType.Big);
-        string lsReenter = UWText.Block(mOData, 1, UWClassicLayoutUw2.MainMenu.ReenterString + 1, string.Empty);
-        int liWidth = fBigWidth(lOFont, lsReenter);
-
-        mOReenter.gameObject.SetActive(true);
-        UWScreenUi.Place(mOReenter, ((UWScreenUi.ScreenWidth - liWidth) / 2) + UWClassicLayoutUw2.MainMenu.ReenterShift,
-            UWScreenUi.ScreenHeight - 1 - UWClassicLayoutUw2.MainMenu.ReenterY);
-        UWScreenUi.SetText(mOReenter, lOFont, lsReenter,
-            UWColourVision.Apply(UWScreenUi.GetColour(mOData.Palettes, UWClassicLayoutUw2.MainMenu.Palette, UWClassicLayoutUw2.MainMenu.ListLitColour)),
-            liWidth + 1, false);
-
-        mfReenterTime = Time.unscaledTime;
-    }
-
     // ------------------------------------------------------------------
     // Journey Onward
     // ------------------------------------------------------------------
@@ -1436,8 +1141,9 @@ public class UWMainMenu : MonoBehaviour
     private void fShowSaveList()
     {
         meMode = Mode.SaveList;
-        fShowSwitch(false);
+        ShowSwitch(false);
         miHover = -1;
+        mbPointerFresh = true;
 
         for (int liAt = 0; liAt < ButtonCount; liAt++)
             mOButtons[liAt].gameObject.SetActive(false);
@@ -1465,27 +1171,37 @@ public class UWMainMenu : MonoBehaviour
         // B as Escape (UWScreenUi.WasPadBackPressed until cleanup step 7.5; the chain, UWBack).
         if (UWBack.Takes(UWBackOwner.MainMenuSaves))
         {
-            fShowButtons();
+            ShowButtons();
             return;
         }
 
-        fStepByPad(mOSaveLabels, UWSavegameSlots.SlotCount);
+        StepByPad(mOSaveLabels, UWSavegameSlots.SlotCount);
 
-        int liHover = -1;
+        int liUnder = -1;
 
         for (int liSlot = 0; liSlot < UWSavegameSlots.SlotCount; liSlot++)
         {
             if (UWScreenUi.IsMouseOver(mOSaveLabels[liSlot]))
             {
-                liHover = liSlot;
+                liUnder = liSlot;
                 break;
             }
         }
 
-        if (liHover != miHover)
+        // The keys as on the buttons (StepByKeys); Escape and B were taken above, Alt+X goes back too.
+        int liLit = fFollowPointer(liUnder);
+        bool lbEnter = StepByKeys(ref liLit, UWSavegameSlots.SlotCount, true, out bool lbBack);
+
+        if (lbBack)
+        {
+            ShowButtons();
+            return;
+        }
+
+        if (liLit != miHover)
         {
             int liOld = miHover;
-            miHover = liHover;
+            miHover = liLit;
 
             if (liOld >= 0)
                 fDrawSaveLabel(liOld, false);
@@ -1494,7 +1210,9 @@ public class UWMainMenu : MonoBehaviour
                 fDrawSaveLabel(miHover, true);
         }
 
-        if (miHover < 0 || !UWScreenUi.WasLeftClicked())
+        int liChosen = lbEnter ? miHover : liUnder >= 0 && UWScreenUi.WasLeftClicked() ? liUnder : -1;
+
+        if (liChosen < 0)
             return;
 
         string lsRoot = UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
@@ -1502,7 +1220,7 @@ public class UWMainMenu : MonoBehaviour
         // Time must run again before the restart - otherwise the scene starts frozen.
         UWGameClock.ReleaseAll();
 
-        if (!UWGameStart.LoadSlot(lsRoot, miHover + 1))
+        if (!UWGameStart.LoadSlot(lsRoot, liChosen + 1))
             UWGameClock.Hold(UWGameClock.MainMenuHold);
     }
 
@@ -1510,7 +1228,7 @@ public class UWMainMenu : MonoBehaviour
     // Setup
     // ------------------------------------------------------------------
 
-    private void fSetModal(bool pbModal)
+    internal void SetModal(bool pbModal)
     {
         if (mOControls == null)
             mOControls = GetComponentInParent<UWControlScheme>();
@@ -1563,25 +1281,11 @@ public class UWMainMenu : MonoBehaviour
             mOSaveLabels[liSlot].gameObject.SetActive(false);
         }
 
-        mOReenter = UWUiKit.CreateRawImageAt(mOFrame, "Reenter", 0, 0);
-        mOReenter.gameObject.SetActive(false);
-
-        mOWorkInProgress = UWUiKit.CreateRawImageAt(mOFrame, "Work in progress", 0, WorkInProgressTop);
-        mOWorkInProgress.gameObject.SetActive(false);
-
-        mOAlphaInfoButton = UWUiKit.CreateRawImageAt(mOFrame, "Alpha info button", 0, WorkInProgressTop);
-        mOAlphaInfoButton.gameObject.SetActive(false);
-
-        mOAlphaInfoBox = UWUiKit.CreateImage(mOFrame, "Alpha info", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Color(0.08f, 0.07f, 0.06f, 0.92f));
-        mOAlphaInfoText = UWUiKit.CreateText(mOAlphaInfoBox.transform, "Alpha info text", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            TextAnchor.MiddleLeft, new Color(0.9f, 0.88f, 0.82f), null,
-            new UWUiKit.TextStyle { KeepsItsFont = true, Wraps = true, Effect = UWUiKit.TextEffectEnum.None });
-        mOAlphaInfoText.fontSize = AlphaInfoFontSize;
-        mOAlphaInfoBox.gameObject.SetActive(false);
+        // The game's part's own pieces (UWMainMenuUw2.Build): the reenter line, the work-in-progress line and its "i".
+        mOPart?.Build(mOFrame);
 
         mOVersion = UWUiKit.CreateText(mOFrame, "Version", new Vector2(1f, 0f), new Vector2(1f, 0f), TextAnchor.LowerRight,
-            new Color(0.85f, 0.85f, 0.85f), null,
+            new Color(0.85f, 0.85f, 0.85f),
             new UWUiKit.TextStyle { KeepsItsFont = true, Effect = UWUiKit.TextEffectEnum.None });
         mOVersion.fontSize = VersionFontSize;
 

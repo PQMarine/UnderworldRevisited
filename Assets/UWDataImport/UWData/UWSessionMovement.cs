@@ -49,10 +49,12 @@ namespace UWDataImport.UWData
 	/// character's values the motion reads (the abilities, Acrobat and Swimming, the level, the load), the command the
 	/// input builds, the steps with their results - the fall damage, held while the step's move triggers wait, and the
 	/// landing's sound - then the triggers themselves and the held damage, and the easy movement's step with what it gives
-	/// the world. The state before the last step is kept for the picture, which draws the body between the two.
+	/// the world. The state before the last step is kept for the picture, which draws the body between the two. Each step
+	/// measures the player's Momentum from the core's place (E9d, D48).
 	///
 	/// WHAT STAYS UNITY'S (UWPlayerMovement): the input (IUWMovementInput, until E4b), the transform's read-back (anyone
-	/// else moved it) and its write from the motion, the footsteps and the speed measure.
+	/// else moved it) and its write from the motion, and the picture's measured speed for the head bob and the weapon's
+	/// jitter (UWPlayerFootsteps).
 	/// </summary>
 	public sealed class UWSessionMovement : IUWMotionStepTarget
 	{
@@ -83,6 +85,20 @@ namespace UWDataImport.UWData
 
 		/// <summary>The landing's sound: the effect (the splash over water) and its volume.</summary>
 		public event Action<int, int> LandingSound;
+
+		/// <summary>
+		/// THE PLAYER'S MOMENTUM, the speed make_noise and the quietness read (the original's PN.speed), in its units, 0 to
+		/// UWFootstepRules.FullMomentum: the DISTANCE REALLY TRAVELLED by the motion core's place in the last motion step over
+		/// that step's ticks (cleanup plan 2 phase E2 step E9d, D48; measured on the picture's transform over Unity's time
+		/// until then). Turning on the spot and walking head-on into a wall move nothing and make no momentum (per user
+		/// 2026-09-11, 2026-09-23). The velocity is 1/65536 tile per PIT tick and the place 256 fine units a tile, so the
+		/// speed is the fine distance * 256 over the ticks (UWMotionCore: v * dt >> 13 eighth-steps of 32 fine units) -
+		/// whole numbers only, see MeasureStep.
+		/// </summary>
+		public int Momentum { get; private set; }
+
+		/// <summary>Momentum against the full run, 0 to 1 (the quietness's MovementFraction).</summary>
+		public float MomentumFraction => Momentum / (float)UWFootstepRules.FullMomentum;
 
 		/// <summary>The motion the state before the last step belongs to; another one starts it afresh.</summary>
 		private UWPlayerMotion mOPrevOf;
@@ -126,6 +142,7 @@ namespace UWDataImport.UWData
 		{
 			pIInput?.EndWalk();
 			Stepper.DropPendingJump();
+			Momentum = 0;
 		}
 
 		/// <summary>
@@ -292,10 +309,58 @@ namespace UWDataImport.UWData
 
 			lOMotion.MotionCommand = peCommand;
 
+			int liFromX = SubFineX(lOMotion);
+			int liFromY = SubFineY(lOMotion);
+
 			if (lOMotion.Frame(piDt))
 				fFrameResult(lOMotion);
 
 			lOMotion.MotionCommand = leHeld;
+			MeasureStep(lOMotion, liFromX, liFromY, piDt);
+		}
+
+		/// <summary>The step's momentum (Momentum) in whole numbers, as the core counts: the horizontal distance in 1/256 of a
+		/// fine unit (the place with its carried fraction) is the speed times the step's PIT ticks, so the speed is that
+		/// distance over the ticks - Smooth's dt is in fine ticks (FineTicksPerTick to the tick), so there it is the distance
+		/// * FineTicksPerTick over dt. Rounded to the nearest, at most the full run. Public for a check that runs the motion's
+		/// frames itself.</summary>
+		public void MeasureStep(UWPlayerMotion pOMotion, int piFromX, int piFromY, int piDt)
+		{
+			if (piDt <= 0)
+				return;
+
+			long llX = fSubFine(pOMotion.Params.X, pOMotion.Params.XFrac) - piFromX;
+			long llY = fSubFine(pOMotion.Params.Y, pOMotion.Params.YFrac) - piFromY;
+			long llDistance = fRoot((llX * llX) + (llY * llY));
+			long llNumerator = pOMotion.FineTicks ? llDistance * UWMotionParams.FineTicksPerTick : llDistance;
+			long llSpeed = ((2 * llNumerator) + piDt) / (2L * piDt);
+
+			Momentum = (int)Math.Min(UWFootstepRules.FullMomentum, llSpeed);
+		}
+
+		/// <summary>The motion's place in 1/256 of a fine unit, for MeasureStep's start.</summary>
+		public static int SubFineX(UWPlayerMotion pOMotion) => fSubFine(pOMotion.Params.X, pOMotion.Params.XFrac);
+
+		public static int SubFineY(UWPlayerMotion pOMotion) => fSubFine(pOMotion.Params.Y, pOMotion.Params.YFrac);
+
+		private static int fSubFine(int piFine, int piFrac) => (piFine << 8) + (piFrac & 0xFF);
+
+		/// <summary>The square root rounded down (Newton in whole numbers).</summary>
+		private static long fRoot(long plValue)
+		{
+			if (plValue <= 0)
+				return 0;
+
+			long llRoot = plValue;
+			long llNext = (llRoot + 1) >> 1;
+
+			while (llNext < llRoot)
+			{
+				llRoot = llNext;
+				llNext = (llRoot + (plValue / llRoot)) >> 1;
+			}
+
+			return llRoot;
 		}
 
 		/// <summary>
@@ -389,7 +454,7 @@ namespace UWDataImport.UWData
 		/// tile forward or a quarter back and does nothing when something is in the way (UWPlayerMotion.EasyStep: the
 		/// target, CheckIfItemFitsInTile, the floor-kind rule, the drop) - behind the original's gate (MayEasyMove: no turn
 		/// and no step while gravity acts or the speed has reached the motion weight). A step or turn gives the session's
-		/// clock its 0x40 (check_physics' game_clock += 0x40), the vitals their step, the second game's record clock and its
+		/// clock its 0x40 (check_physics' game_clock += 0x40), the vitals their step, the second game's record clock, the
 		/// footstep, and the world's creatures their fixed step of 64 ticks (seg034_2F89_334) unless someone talks.
 		/// Returns whether it moved; the picture then takes the motion's place.
 		/// </summary>
@@ -441,12 +506,13 @@ namespace UWDataImport.UWData
 					lOVitals.ReportEasyMovementStep();
 					UWPlayerRecordUw2.SetGameClock(lOFile, UWPlayerRecordUw2.GameClock(lOFile) + UWEasyMovement.ClockAdvance);
 				}
-
-				// make_noise with easy: the step's footstep at once (UWPlayerNoiseRulesUw2).
-				pOSession.EasyStepNoise(pIHost);
 			}
 			else
 				lOVitals?.ReportEasyMovementStep();
+
+			// make_noise with easy: the step's footstep at once (UWPlayerNoiseRules; both games in the core since E9d, the
+			// first game's was UWPlayerFootsteps.EasyStep).
+			pOSession.EasyStepNoise();
 
 			if (pIHost == null || !pIHost.IsTalking)
 				pOSession.StepCreaturesFixed(pIHost);

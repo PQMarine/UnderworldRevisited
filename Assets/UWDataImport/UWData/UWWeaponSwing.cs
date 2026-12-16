@@ -3,20 +3,12 @@ using System;
 namespace UWDataImport.UWData
 {
 	/// <summary>
-	/// What the weapon hand reads from the player's input (cleanup step 4.6, 2026-10-18): the combat
-	/// mode, the held button, the charge and the aiming cursor - Interaction's values, read at the
-	/// moment the swing needs them, as UWCharacter.Update read them until then.
+	/// What the weapon hand reads from the player (cleanup step 4.6, 2026-10-18): the combat mode. The press, the release,
+	/// the charge and the aim are the attack's since cleanup plan 2 E5c (UWPlayerAttackController, over IUWSwingView).
 	/// </summary>
 	public interface IUWWeaponHand
 	{
 		bool IsCombatModeActive { get; }
-
-		bool IsAttacking { get; }
-
-		/// <summary>The charge from 0 to 1 - see Interaction.AttackCharge.</summary>
-		float AttackCharge { get; }
-
-		bool IsRangedTargeting { get; }
 	}
 
 	/// <summary>
@@ -30,7 +22,7 @@ namespace UWDataImport.UWData
 	/// check). The frame times (0.125 s per weapon frame, the draw in half a second) are
 	/// presentation timing, as they were.
 	/// </summary>
-	public sealed class UWWeaponSwing
+	public sealed class UWWeaponSwing : IUWSwingView
 	{
 		public enum AttackStatusEnum
 		{
@@ -47,16 +39,36 @@ namespace UWDataImport.UWData
 			PowerDown = 7
 		}
 
-		private const int numPowerUpFrames = 4;
-		private const int numReleaseFrames = 6;
+		/// <summary>
+		/// THE SWING IN THE ORIGINAL'S STEPS (uw1 ui/PANELS.C adjust_weapon; cleanup plan 2 phase E2 step E5b, 2026-12-09):
+		/// weap_frame 0 to 2 the wind-up, 3 the hold, 4 to 8 the release, 9 ready again - the picture is the kind's
+		/// row of nine plus the step (do_fbuf_bms: setting[8] * 9 + weap_frame), so our wind-up pictures 0 to 3 are its
+		/// steps 0 to 3 and our release pictures 0 to 4 its steps 4 to 8. Until E5b the swing counted frames of its own
+		/// (the wind-up went one step past the hold, the release two past its last picture) and showed each next picture
+		/// at once on the press and the release.
+		/// </summary>
+		public const int HoldStep = 3;
 
-		/// <summary>How many frames before the end the blow connects. See fGetConnectFrame.</summary>
-		public const int DefaultFramesFromEnd = 2;
+		/// <summary>The step the blow lands: uw1 combat/COMBAT.C player_attack 'if (weap_frame != 6) return', then the
+		/// blow - for every weapon and attack kind (D30, per user 2026-12-09, 'wie das Original').</summary>
+		public const int StrikeStep = 6;
 
-		/// <summary>PIT ticks per frame of the wind-up, the blow and the retraction: an eighth of a second.</summary>
-		public const int FramePitTicks = 32;
+		/// <summary>The step that ends the swing: adjust_weapon's 'case 9', ready again.</summary>
+		public const int EndStep = 9;
 
-		private const int FrameFineTicks = FramePitTicks * UWSessionClock.FineTicksPerTick;
+		/// <summary>The first release picture's step.</summary>
+		private const int FirstReleaseStep = HoldStep + 1;
+
+		/// <summary>PIT ticks per step of the swing: the original's 32-tick grid (UWStepGrid).</summary>
+		public const int FramePitTicks = UWStepGrid.StepPitTicks;
+
+		/// <summary>
+		/// THE SWING'S STEPS ON THE ORIGINAL'S GRID, whole steps, at most one a frame, none dropped (D32, per user
+		/// 2026-12-09, 'wie das Original'; the second game's hand the same, UWWeaponStepsUw2): until E5b a step ended with
+		/// the first rendered frame past 32 ticks counted from the last and dropped the rest, so the swing went by the
+		/// frame rate and began each part a step late.
+		/// </summary>
+		private readonly UWStepGrid mOGrid = new UWStepGrid();
 
 		/// <summary>PIT ticks the draw and the sheathing take: half a second.</summary>
 		public const int DrawPitTicks = 128;
@@ -82,7 +94,7 @@ namespace UWDataImport.UWData
 		/// display therefore simply kept the previous weapon.
 		///
 		/// This is kept up to date continuously while combat mode is active, see
-		/// UWPlayerAttackInput.fUpdateWeaponType.
+		/// UWAttackSeatUw1.fUpdateWeaponType.
 		/// </summary>
 		public bool HasRangedWeapon { get; set; }
 
@@ -99,53 +111,17 @@ namespace UWDataImport.UWData
 
 		public AttackStatusEnum State => meAttackStatus;
 
-		/// <summary>The button was released; the state decides what comes of it.</summary>
-		private bool mbReleaseRequested;
+		/// <summary>The swing began or goes on this frame (BeginSwing, ResumeSwing): its steps from the grid's next border,
+		/// taken when the frame's ticks are added (Tick).</summary>
+		private bool mbRestart;
 
-		/// <summary>
-		/// Reports that the button was released.
-		///
-		/// During the wind-up this leads to a retraction from the current frame, afterwards to
-		/// the blow. Whether the blow deals damage depends on the minimum charge and is decided
-		/// in Interaction - the motion runs in any case.
-		/// </summary>
-		public void ReleaseAttack()
-		{
-			mbReleaseRequested = true;
-		}
+		/// <summary>The gem's step the attack asked for (ShowPower): 0 none, 1 the press, 2 to 8 the charge, 9 full.</summary>
+		private int miPower;
 
 		/// <summary>Weapon to switch to after sheathing.</summary>
 		private WeaponTypes mePendingWeapon;
 
 		private bool mbHasPendingWeapon;
-
-		/// <summary>UWSettings.AttackConnectFramesFromEnd, handed in by the host.</summary>
-		public int ConnectFramesFromEnd = DefaultFramesFromEnd;
-
-		/// <summary>
-		/// The frame at which the blow connects. It is counted from the END of the animation, whose
-		/// length is in the weapon data: an axe chop has four frames, a thrust six (the
-		/// coordinate table ends with zero pairs, see UWWeaponAnimation.GetReleaseFrameCount).
-		///
-		/// A fixed number therefore does not work - for the axe chop, frame 5 is already past the
-		/// end of the motion, the blow would connect too late.
-		/// </summary>
-		private int fGetConnectFrame()
-		{
-			int liFromEnd = ConnectFramesFromEnd;
-
-			int liLength = mCurrentWeaponAnimation != null
-				? mCurrentWeaponAnimation.GetReleaseFrameCount(AttackType)
-				: numReleaseFrames;
-
-			int liFrame = liLength - liFromEnd;
-
-			return liFrame < 1 ? 1 : liFrame;
-		}
-
-		/// <summary>Reports the moment the blow connects. See the attack animation
-		/// further below.</summary>
-		public event Action AttackConnected;
 
 		/// <summary>The weapon is drawn on entering combat mode (the music hears of it).</summary>
 		public event Action CombatModeEntered;
@@ -153,15 +129,12 @@ namespace UWDataImport.UWData
 		/// <summary>Combat mode was left, the weapon is being sheathed.</summary>
 		public event Action CombatModeLeft;
 
-		/// <summary>The blow is struck - it is loud (reference: combat_input.AttackTarget).</summary>
-		public event Action Struck;
-
 		/// <summary>How far the weapon is drawn, 0 to 1 - the picture slides up by it.</summary>
 		public float CurrentReadyWeaponTime = 0f;
 
-		private int mCurrentWeaponFrameIndex;
-		/// <summary>The fine ticks the frame shown has stood.</summary>
-		private int mCurrentAttackAnimationFineTicks;
+		/// <summary>weap_frame: the swing's step, -1 before the first (the ready picture).</summary>
+		public int Step { get; private set; } = -1;
+
 		private UWTexture mCurrentWeaponFrame;
 		private UWWeaponAnimation mCurrentWeaponAnimation;
 		private WeaponCoordinate mCurrentWeaponCoodinate;
@@ -226,7 +199,7 @@ namespace UWDataImport.UWData
 				{
 					meAttackStatus = AttackStatusEnum.Readying;
 					CurrentReadyWeaponTime = 0f;
-					mCurrentWeaponFrameIndex = 0;
+					Step = -1;
 				}
 
 				fUpdateWeapon();
@@ -276,33 +249,36 @@ namespace UWDataImport.UWData
 			get { return meAttackStatus == AttackStatusEnum.PoweUpComplete; }
 		}
 
-		/// <summary>Winding up a blow is loud (reference: CombatStages.Charging).</summary>
-		public bool IsChargingAttack => meAttackStatus == AttackStatusEnum.PowerUp
-			|| meAttackStatus == AttackStatusEnum.PoweUpComplete;
-
 		/// <summary>
 		/// One frame of the weapon hand: entering and leaving combat mode, drawing, sheathing and
 		/// the weapon switch, the wind-up, the gem while charging, the blow and the retraction.
 		/// Moved from UWCharacter.Update in cleanup step 4.6 (2026-10-18), in the same order.
 		///
 		/// THE TIME COMES IN FINE TICKS of the session clock (UWSessionClock.FrameFineTicks; cleanup plan 2 phase E step
-		/// E1e, 2026-12-04 - the engine's scaled seconds until then). A frame of the swing still ends with the first
-		/// rendered frame PAST its 32 ticks and drops the rest, so it lasts a little longer than an eighth of a second
-		/// and by the frame rate (8 frames at 60 a second); the original steps on the timer's 32-tick grid
-		/// (adjust_weapon). Left for the attack's own step (E5).
+		/// E1e, 2026-12-04 - the engine's scaled seconds until then). The swing steps in whole 32-tick steps, at most one
+		/// a frame, the rest kept (E5b, see StepFineTicks).
 		/// </summary>
 		public void Tick(int piFineTicks, IUWWeaponHand pOHand)
 		{
 			if (piFineTicks < 0)
 				piFineTicks = 0;
 
+			mOGrid.Add(piFineTicks);
+
+			if (mbRestart)
+			{
+				mOGrid.Restart();
+				mbRestart = false;
+			}
+
 			if (!mIsCombatModeActive && pOHand.IsCombatModeActive) //Enter combat mode
 			{
 				mIsCombatModeActive = true;
 				meAttackStatus = AttackStatusEnum.Readying;
 				CurrentReadyWeaponTime = 0f;
-				mCurrentWeaponFrameIndex = 0;
+				Step = -1;
 				fUpdateWeapon();
+				miPower = 0;
 				fUpdatePowerGemTeture(mPowerGem.Unpowered);
 
 				// Weapon drawn: the "Armed" theme, unless combat music plays (UWMusicSelector.OnWeaponDrawn).
@@ -313,6 +289,7 @@ namespace UWDataImport.UWData
 				mIsCombatModeActive = false;
 				meAttackStatus = AttackStatusEnum.Seathing;
 				CurrentReadyWeaponTime = 1f;
+				miPower = 0;
 				fUpdatePowerGemTeture(mPowerGem.Inactive);
 
 				// THE SHEATHING STARTS FROM ITS OWN PICTURE, wherever a blow stood (adjust_weapon,
@@ -320,7 +297,7 @@ namespace UWDataImport.UWData
 				// sheathing from its first frame). Ours kept the picture of the charge - walking into
 				// water mid-charge, the raised weapon dropped out instead of the sheathing (per user,
 				// the same day, the original shows it).
-				mCurrentWeaponFrameIndex = 0;
+				Step = -1;
 				fUpdateWeapon();
 
 				CombatModeLeft?.Invoke();
@@ -351,7 +328,7 @@ namespace UWDataImport.UWData
 						mCurrentWeaponAnimation = mOWeapons.GetWeaponAnimation(mePendingWeapon);
 
 						meAttackStatus = AttackStatusEnum.Readying;
-						mCurrentWeaponFrameIndex = 0;
+						Step = -1;
 						fUpdateWeapon();
 					}
 					else
@@ -360,140 +337,17 @@ namespace UWDataImport.UWData
 					}
 				}
 			}
-			else if (mIsCombatModeActive && (meAttackStatus == AttackStatusEnum.Ready || meAttackStatus == AttackStatusEnum.PowerUp))
-			{
-				// The press starts the wind-up; the charge waits for it to finish (Interaction.
-				// AttackCharge, since 2026-10-12 - until then the charge rising started the wind-up).
-				// The gem shows frame 1 from the press (player_attack's set_screen_frame(3, 1)).
-				if (pOHand.IsAttacking && meAttackStatus == AttackStatusEnum.Ready) //Starting attack
-				{
-					meAttackStatus = AttackStatusEnum.PowerUp;
-					mCurrentWeaponFrameIndex = 0;
-					mCurrentAttackAnimationFineTicks = 0;
-					fUpdateWeapon();
-					fUpdatePowerGemTeture(mPowerGem.Unpowered);
-				}
-			}
 
 			if (!mIsCombatModeActive) return;
 
-			if (meAttackStatus == AttackStatusEnum.PowerUp)
+			// The wind-up up to the hold, where the steps stand until the release (adjust_weapon's 'case 3' clears
+			// fast_adjust; ResumeSwing sets it again). A let-go before is CancelSwing's.
+			if (meAttackStatus == AttackStatusEnum.PowerUp && fStep())
 			{
-				// Released during the wind-up: the motion runs back from EXACTLY THIS frame,
-				// not from the last one (per user, 2026-08-30).
-				if (mbReleaseRequested)
-				{
-					mbReleaseRequested = false;
-
-					meAttackStatus = AttackStatusEnum.PowerDown;
-					mCurrentAttackAnimationFineTicks = 0;
-				}
-				else if (mCurrentWeaponFrameIndex < numPowerUpFrames)
-				{
-					mCurrentAttackAnimationFineTicks += piFineTicks;
-
-					if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
-					{
-						mCurrentWeaponFrameIndex++;
-						mCurrentAttackAnimationFineTicks = 0;
-						fUpdateWeapon();
-					}
-				}
-				else
-				{
+				if (++Step >= HoldStep)
 					meAttackStatus = AttackStatusEnum.PoweUpComplete;
-					mCurrentAttackAnimationFineTicks = 0;
-					mCurrentWeaponFrameIndex = 0;
-				}
-			}
-			else if(meAttackStatus == AttackStatusEnum.PoweUpComplete)
-			{
-				// FRAME 9 PULSES (adjust_power, UnderworldExhumed PANELS.C, read 2026-10-22): the gem
-				// set to 9 runs through frames 9 to 13 for as long as it stays there - the full blow
-				// from a charge of 96 on (1 + 96 / 12), and a bow's or a sling's aim, which sets 9 at
-				// once. Until then ours pulsed only at the full 100 and never for a launcher, which
-				// showed one green frame (per user, the same day).
-				bool lbPulses = HasRangedWeapon
-					? UWPowerGem.GetRangedFrame(pOHand.IsRangedTargeting) >= UWPowerGem.RangedFrame
-					: UWPowerGem.GetFrame(GetChargeForGem(pOHand.AttackCharge)) >= UWPowerGem.RangedFrame;
 
-				if (!lbPulses)
-				{
-					// The orb depends solely on the charge counter, not on the minimum charge: the
-					// original computes frame = 1 + charge/12 over the full range of 0 to 100.
-					// Frame 1 is uncharged, 2 to 8 are the yellow levels, from 9 on green begins.
-					//
-					// Previously we squeezed the seven yellow frames into the range between
-					// minimum charge and full. For the fist (minimum charge 90) that was
-					// a tenth of the charge time - the orb practically jumped from red to green
-					// (per user, 2026-09-01). In the original yellow is clearly visible, and with
-					// this computation it already starts at charge 12.
-					//
-					// Read from the image data: frames 2 to 8 contain not a single
-					// green pixel, their yellow ones grow from 11 to 59. A transition from
-					// yellow to green does not occur in them - the change only happens on the
-					// jump to the green frames.
-					//
-					// THE CHARGE STARTS AT 0 HERE, after the wind-up (by the user's decision of
-					// 2026-10-12 to follow the original, see Interaction.AttackCharge): the gem
-					// starts red at frame 1 and climbs from there. Until then it started mid-yellow,
-					// because the charge counted from the press.
-					int liCharge = GetChargeForGem(pOHand.AttackCharge);
-					int liGemFrame = UWPowerGem.GetFrame(liCharge);
-
-					// A RANGED WEAPON KNOWS NO YELLOW: in the original the sling jumps straight
-					// from red to green, exactly when the targeting cursor appears (per user,
-					// 2026-09-10). SINCE 2026-09-22 WE KNOW WHY, and it is not a computation at
-					// all - the charge path is skipped for a ranged weapon and the gem is set to
-					// frame 9 in one go, at the end of the wind-up (2026-10-12, C2). See
-					// UWPowerGem.RangedFrame.
-					if (HasRangedWeapon)
-						liGemFrame = UWPowerGem.GetRangedFrame(pOHand.IsRangedTargeting);
-
-					if (liGemFrame <= 1)
-						fUpdatePowerGemTeture(mPowerGem.Unpowered);
-					else if (liGemFrame - 2 < mPowerGem.Powering.Count)
-						fUpdatePowerGemTeture(mPowerGem.Powering[liGemFrame - 2]);
-					else
-						fUpdatePowerGemTeture(mPowerGem.FullyPowered[0]);
-
-					mMaxAttackPowerAnimationTime = 0f;
-				}
-				else
-				{
-					mMaxAttackPowerAnimationTime += piFineTicks * PulsePerFineTick;
-					if (mMaxAttackPowerAnimationTime >= 5f)
-						mMaxAttackPowerAnimationTime = 0f;
-
-					fUpdatePowerGemTeture(mPowerGem.FullyPowered[(int)mMaxAttackPowerAnimationTime]);
-				}
-
-				// Once the wind-up motion has run through, a blow is ALWAYS struck - even if
-				// the minimum charge has not been reached yet. The blow then just hits nothing
-				// (per user, 2026-08-30: with some weapons the orb is still pale red at this
-				// point). Whether it deals damage is decided by Interaction via the
-				// minimum charge; the motion runs in any case.
-				if (mbReleaseRequested)
-				{
-					mbReleaseRequested = false;
-
-					// A SHOT ENDS AT ONCE (GitHub issue 24, 2026-11-10, per user): the original's player_attack
-					// fires on the release at weap_frame 3 and calls missile_finish, whose goal "ready" makes
-					// adjust_weapon jump straight to ready (the swing had reached frame 3, "swung") - the frames
-					// 4 to 8 of a blow never run for a launcher, and the next press starts the next draw.
-					// Ours ran the hidden release frames first, 0.75 s more per shot.
-					meAttackStatus = HasRangedWeapon ? AttackStatusEnum.Ready : AttackStatusEnum.Release;
-					mCurrentWeaponFrameIndex = 0;
-					mCurrentAttackAnimationFineTicks = 0;
-
-					// The blow is loud (reference: combat_input.AttackTarget).
-					Struck?.Invoke();
-
-					fUpdateWeapon();
-
-					if (HasRangedWeapon)
-						fUpdatePowerGemTeture(mPowerGem.Unpowered);
-				}
+				fUpdateWeapon();
 			}
 
 			if (meAttackStatus == AttackStatusEnum.PowerDown)
@@ -501,55 +355,157 @@ namespace UWDataImport.UWData
 				// Backwards through the wind-up frames, then ready again. No blow, no
 				// hit (per user, 2026-08-30: an attack released too early is not
 				// carried out).
-				mCurrentAttackAnimationFineTicks += piFineTicks;
-
-				if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
+				//
+				// ONE FRAME A STEP, as the original (uw1 ui/PANELS.C adjust_weapon: a goal of 'ready' before the hold
+				// runs 'if ((weap_frame -= 2) < -1) ready', and the swing's own step after it '++weap_frame' - one back
+				// a step, ready from frame 0). E5 candidate 2 (2026-12-09) read only the first half and ran two frames a
+				// step; taken back the same day, before any release.
+				if (fStep())
 				{
-					mCurrentAttackAnimationFineTicks = 0;
-
-					if (mCurrentWeaponFrameIndex > 0)
+					if (Step - 2 >= -1)
 					{
-						mCurrentWeaponFrameIndex--;
+						Step--;
 						fUpdateWeapon();
 					}
 					else
 					{
 						meAttackStatus = AttackStatusEnum.Ready;
+						Step = -1;
 						fUpdateWeapon();
-						fUpdatePowerGemTeture(mPowerGem.Unpowered);
 					}
 				}
 			}
 
-			if (meAttackStatus == AttackStatusEnum.Release)
+			// The release's steps to the end; the blow's step (StrikeStep) is the attack's to read (UWPlayerAttackController,
+			// at its stage before this one - D31).
+			if (meAttackStatus == AttackStatusEnum.Release && fStep())
 			{
-				if (mCurrentWeaponFrameIndex < numReleaseFrames)
-				{
-					mCurrentAttackAnimationFineTicks += piFineTicks;
-
-					if (mCurrentAttackAnimationFineTicks > FrameFineTicks)
-					{
-						mCurrentWeaponFrameIndex++;
-						mCurrentAttackAnimationFineTicks = 0;
-						fUpdateWeapon();
-
-						// The blow connects: the hit check hangs on THIS frame, not on
-						// releasing the button. In the original you can start a blow out of
-						// range and still hit if you are close enough at the right
-						// moment (per user, 2026-08-30).
-						int liConnectFrame = fGetConnectFrame();
-
-						if (mCurrentWeaponFrameIndex == liConnectFrame && AttackConnected != null)
-							AttackConnected();
-					}
-				}
-				else
+				if (++Step >= EndStep)
 				{
 					meAttackStatus = AttackStatusEnum.Ready;
-					fUpdateWeapon();
-					fUpdatePowerGemTeture(mPowerGem.Unpowered);
+					Step = -1;
 				}
+
+				fUpdateWeapon();
 			}
+
+			// THE FULL GEM PULSES (adjust_power, UnderworldExhumed PANELS.C, read 2026-10-22): the gem set to 9 runs
+			// through frames 9 to 13 for as long as it stays there - a full charge, and a launcher's aim.
+			if (miPower >= UWPowerGem.RangedFrame)
+			{
+				mMaxAttackPowerAnimationTime += piFineTicks * PulsePerFineTick;
+
+				if (mMaxAttackPowerAnimationTime >= 5f)
+					mMaxAttackPowerAnimationTime = 0f;
+
+				fShowGem();
+			}
+		}
+
+		// ------------------------------------------------- IUWSwingView (the attack's, E5c)
+
+		public bool IsReady => meAttackStatus == AttackStatusEnum.Ready && mIsCombatModeActive;
+
+		public bool IsSwinging => meAttackStatus == AttackStatusEnum.PowerUp || meAttackStatus == AttackStatusEnum.PoweUpComplete
+			|| meAttackStatus == AttackStatusEnum.Release;
+
+		/// <summary>Where the swing stands by weap_frame: 0 to 2 (and before the first step) the lead-in, 3 the hold, 6 the
+		/// blow, the rest on the way.</summary>
+		public UWSwingPoint Point => !IsSwinging ? UWSwingPoint.None
+			: Step < HoldStep ? UWSwingPoint.LeadIn
+			: Step == HoldStep ? UWSwingPoint.Hold
+			: Step == StrikeStep ? UWSwingPoint.Strike
+			: UWSwingPoint.Release;
+
+		/// <summary>The press began a swing of this kind: the ready picture until the grid's next border, then the
+		/// wind-up's steps (player_attack's set_screen_frame(8, kind)).</summary>
+		public void BeginSwing(AttackTypes peKind)
+		{
+			if (!IsReady)
+				return;
+
+			AttackType = peKind;
+			meAttackStatus = AttackStatusEnum.PowerUp;
+			Step = -1;
+			mbRestart = true;
+			fUpdateWeapon();
+		}
+
+		/// <summary>The button came up on the hold: the blow goes on at the grid's next border. A launcher's hold ends with
+		/// StopSwing (the shot); which of the two is the attack's, fixed at the press.</summary>
+		public void ResumeSwing()
+		{
+			if (meAttackStatus != AttackStatusEnum.PoweUpComplete)
+				return;
+
+			meAttackStatus = AttackStatusEnum.Release;
+			mbRestart = true;
+			fUpdateWeapon();
+		}
+
+		/// <summary>Let go during the wind-up: the motion runs back from EXACTLY THIS frame, not from the last one (per
+		/// user, 2026-08-30), one frame a step (PowerDown).</summary>
+		public void CancelSwing()
+		{
+			if (meAttackStatus == AttackStatusEnum.PowerUp)
+				meAttackStatus = AttackStatusEnum.PowerDown;
+		}
+
+		/// <summary>
+		/// The swing ends at once, the weapon ready. A SHOT ENDS SO (GitHub issue 24, 2026-11-10, per user): the original's
+		/// player_attack fires on the release at weap_frame 3 and calls missile_finish, whose goal "ready" makes
+		/// adjust_weapon jump straight to ready (the swing had reached frame 3, "swung") - the frames 4 to 8 of a blow never
+		/// run for a launcher, and the next press starts the next draw.
+		/// </summary>
+		public void StopSwing()
+		{
+			if (!IsSwinging)
+				return;
+
+			meAttackStatus = AttackStatusEnum.Ready;
+			Step = -1;
+			fUpdateWeapon();
+		}
+
+		/// <summary>The gem's step (player_attack's set_screen_frame(3, n)): 0 and 1 the unpowered gem, 2 to 8 the yellow
+		/// ones by the charge, 9 the green ones pulsing. Only while the weapon is out; the sheathed gem is inactive.</summary>
+		public void ShowPower(int piStep)
+		{
+			if (!mIsCombatModeActive)
+				return;
+
+			if (piStep >= UWPowerGem.RangedFrame && miPower < UWPowerGem.RangedFrame)
+				mMaxAttackPowerAnimationTime = 0f;
+
+			miPower = piStep;
+			fShowGem();
+		}
+
+		/// <summary>
+		/// The gem's picture for its step. THE CHARGE IS THE ORIGINAL'S frame = 1 + charge / 12 over 0 to 100 (per user,
+		/// 2026-09-01: the yellow frames squeezed between the minimum charge and full made the fist's gem jump from red to
+		/// green). Frames 2 to 8 hold no green pixel; green begins with 9. A launcher knows no yellow: the attack sets 9 at
+		/// the hold (2026-09-10, 2026-10-12 C2).
+		/// </summary>
+		private void fShowGem()
+		{
+			if (mPowerGem == null)
+				return;
+
+			if (miPower >= UWPowerGem.RangedFrame)
+				fUpdatePowerGemTeture(mPowerGem.FullyPowered[(int)mMaxAttackPowerAnimationTime]);
+			else if (miPower <= 1)
+				fUpdatePowerGemTeture(mPowerGem.Unpowered);
+			else if (miPower - 2 < mPowerGem.Powering.Count)
+				fUpdatePowerGemTeture(mPowerGem.Powering[miPower - 2]);
+			else
+				fUpdatePowerGemTeture(mPowerGem.FullyPowered[0]);
+		}
+
+		/// <summary>One step of the swing at a border of the grid.</summary>
+		private bool fStep()
+		{
+			return mOGrid.Take();
 		}
 
 		/// <summary>The charge as the gem counts it, 0 to UWCombat.FullCharge: the fraction
@@ -568,19 +524,22 @@ namespace UWDataImport.UWData
 			{
 				// PowerDown runs through the same frames as PowerUp, only backwards - without
 				// this case it ended up in default and showed the ready frame, so the
-				// retraction was not visible (per user, 2026-08-30).
+				// retraction was not visible (per user, 2026-08-30). Before the first step the ready picture.
+				case AttackStatusEnum.PowerUp when Step < 0:
+				case AttackStatusEnum.PowerDown when Step < 0:
+					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetReadyFrame();
+					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetReadyCoord();
+					break;
 				case AttackStatusEnum.PowerUp:
 				case AttackStatusEnum.PowerDown:
-					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetPowerupFrame(AttackType, mCurrentWeaponFrameIndex);
-					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetPowerupCoord(AttackType, mCurrentWeaponFrameIndex);
-					break;
 				case AttackStatusEnum.PoweUpComplete:
-					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetPowerupFrame(AttackType, 3);
-					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetPowerupCoord(AttackType, 3);
+				case AttackStatusEnum.Release when Step < FirstReleaseStep:
+					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetPowerupFrame(AttackType, Step < HoldStep ? Step : HoldStep);
+					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetPowerupCoord(AttackType, Step < HoldStep ? Step : HoldStep);
 					break;
 				case AttackStatusEnum.Release:
-					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetReleaseFrame(AttackType, mCurrentWeaponFrameIndex);
-					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetReleaseCoord(AttackType, mCurrentWeaponFrameIndex);
+					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetReleaseFrame(AttackType, Step - FirstReleaseStep);
+					mCurrentWeaponCoodinate = mCurrentWeaponAnimation.GetReleaseCoord(AttackType, Step - FirstReleaseStep);
 					break;
 				default:
 					mCurrentWeaponFrame = mCurrentWeaponAnimation.GetReadyFrame();

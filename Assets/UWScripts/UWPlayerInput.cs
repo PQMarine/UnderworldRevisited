@@ -92,7 +92,7 @@ public sealed class UWPlayerInput : IUWMovementInput
     private static bool fIsFightMode()
     {
         if (UWGameRun.IsSecondGameWorld)
-            return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
+            return UWSessionControllerUw2.Current.IsFightMode;
 
         Interaction lOInteraction = UWScene.Interaction;
 
@@ -135,7 +135,7 @@ public sealed class UWPlayerInput : IUWMovementInput
     /// </summary>
     public bool ReadEasyMovement()
     {
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
         bool lbModifier = UWControlScheme.IsModern
             ? mInput.EasyModifier.IsPressed()
             : lOKeyboard != null && lOKeyboard.shiftKey.isPressed;
@@ -232,8 +232,7 @@ public sealed class UWPlayerInput : IUWMovementInput
         // jump is kept until the next step takes it (UWMotionStepper), whatever the walk does.
         if (!lbTyping && (mInput.Jump.WasPressedThisFrame() || lbJumpClick || fPadJumps()))
         {
-            bool lbShift = UnityEngine.InputSystem.Keyboard.current != null
-                && UnityEngine.InputSystem.Keyboard.current.shiftKey.isPressed;
+            bool lbShift = UWControls.IsShiftHeld;
 
             // In the modern scheme Shift is the slow walk (2026-10-21): a jump on the move is the
             // jump, the standing one only from a standstill - the standing jump does nothing while
@@ -368,7 +367,7 @@ public sealed class UWPlayerInput : IUWMovementInput
             || UWPointer.MiddlePressed))
             return true;
 
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return false;

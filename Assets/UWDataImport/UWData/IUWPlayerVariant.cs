@@ -70,6 +70,37 @@ namespace UWDataImport.UWData
 		/// clock, and come with its cutscenes (SKILLS.C:334).</summary>
 		bool HasGaramonDreams { get; }
 
+		/// <summary>A chosen sleep wakes the player instead of a night (UW2: in the Void's world while in the Void, punt_void,
+		/// SKILLS.C:436; UW1: never). UWSleepRules.Night's rows from here to DreamShown since phase E2 step E10d.</summary>
+		bool SleepWakesFromVoid(UWPlayerFile pOFile, int piDungeonLevel);
+
+		/// <summary>The night crashes Killorn Keep (UW2: while it falls, SKILLS.C:467-489; UW1: never).</summary>
+		bool KeepCrashesInSleep(UWPlayerFile pOFile);
+
+		/// <summary>The night's dream is the Void (UW2: sleepbits set by the dream plant; UW1: never).</summary>
+		bool DreamIsVoid(UWPlayerFile pOFile);
+
+		/// <summary>The walking themes on waking (UW2: player_sleep's two, SKILLS.C:452, :487, :555; UW1: its night's theme
+		/// is the presentation's, inside Sleep).</summary>
+		bool WakingWalkingThemes { get; }
+
+		/// <summary>The night writes the record, sets the day clock and runs the schedules (UW2: pass_time; UW1: no).</summary>
+		bool NightSetsDayClock { get; }
+
+		/// <summary>Passing out's black after the night, in seconds of black between its fades (UW1: a hard black two fades
+		/// long, per user on the original 2026-11-02; UW2: only the fades, 0).</summary>
+		float PassOutBlackSeconds { get; }
+
+		/// <summary>The night's dream after it, -1 for none (UW2: UWStoryRulesUw2.PickDream; UW1: none here, its dreams of
+		/// Garamon are Sleep's).</summary>
+		int PickDream(UWPlayerFile pOFile, int piComfort, System.Func<int, int> pFRoll);
+
+		/// <summary>The dream's cutscene.</summary>
+		int DreamCutscene(int piDream);
+
+		/// <summary>The dream's bit flipped once it is shown.</summary>
+		void DreamShown(UWPlayerFile pOFile, int piDream);
+
 		/// <summary>duration_check's long cycle, hunger and healing, in player ticks (UW1: 24, PLAYTIME.C:128;
 		/// UW2: 30, PLAYTIME.C:137).</summary>
 		int LongCycleTicks { get; }

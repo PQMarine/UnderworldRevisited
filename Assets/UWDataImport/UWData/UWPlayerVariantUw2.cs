@@ -86,6 +86,24 @@ namespace UWDataImport.UWData
 
 		public bool HasGaramonDreams => false;
 
+		public bool SleepWakesFromVoid(UWPlayerFile pOFile, int piDungeonLevel) => pOFile != null && UWVoidRulesUw2.SleepWakes(pOFile, piDungeonLevel);
+
+		public bool KeepCrashesInSleep(UWPlayerFile pOFile) => UWVoidRulesUw2.KeepCrashesInSleep(pOFile);
+
+		public bool DreamIsVoid(UWPlayerFile pOFile) => pOFile != null && UWVoidRulesUw2.DreamIsVoid(pOFile);
+
+		public bool WakingWalkingThemes => true;
+
+		public bool NightSetsDayClock => true;
+
+		public float PassOutBlackSeconds => 0f;
+
+		public int PickDream(UWPlayerFile pOFile, int piComfort, Func<int, int> pFRoll) => UWStoryRulesUw2.PickDream(pOFile, piComfort, pFRoll);
+
+		public int DreamCutscene(int piDream) => UWStoryRulesUw2.FirstDreamCutscene + piDream;
+
+		public void DreamShown(UWPlayerFile pOFile, int piDream) => UWStoryRulesUw2.MarkDreamShown(pOFile, piDream);
+
 		/// <summary>DetectedTrap's target, 10 and twice the world (UWObjectSpellRulesUw2.DetectTarget; part D2).</summary>
 		public int TrapDetectTarget()
 		{

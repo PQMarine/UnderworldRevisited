@@ -28,7 +28,7 @@ namespace UWDataImport.UWData
 		/// record (reference: uwObject.npc_hp).
 		///
 		/// Since 2026-09-11 NPC_HP carries the same value (before that double, a mistake).
-		/// This field is the one tracked at runtime (UWWorldSync) and the one
+		/// This field is the one tracked at runtime (UWCritterRecord, UWWorldCapture) and the one
 		/// written back; NPC_HP stays the value from loading.
 		/// </summary>
 		public byte HitPoints;

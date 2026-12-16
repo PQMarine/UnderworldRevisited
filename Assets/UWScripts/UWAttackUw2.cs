@@ -6,7 +6,7 @@ using UWDataImport.UWData;
 /// <summary>
 /// THE PLAYER'S BLOW ON THE SECOND GAME (UW2 plan phase 4): the first game's button, wind-up, charge and
 /// resolution (UWPlayerAttackState, UWPlayerAttack.ResolveMelee) over the second game's player, as UWPlayerMelee and
-/// UWPlayerAttackInput do over Interaction, which does not run here. Classic: Fight chosen, the right button in the
+/// the first game's seat does over Interaction, which does not run here. Classic: Fight chosen, the right button in the
 /// view; the pointer's ninth picks the kind and the height. Modern: the attack button, the view's pitch picks it. The
 /// blow itself is UWPlayerMelee's, this class its host: the target, the wall, the wear, the blood and the eyes. A bow
 /// or sling in the hand does not charge: the idle steps to the hold, the gem at once full and the aiming pointer, and
@@ -18,6 +18,14 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     public static UWAttackUw2 Current { get; private set; }
 
     private readonly UWPlayerAttackState mOState = new UWPlayerAttackState();
+
+    /// <summary>The attack, both games' (UWPlayerAttackHost over the core's UWPlayerAttackController; cleanup plan 2 phase E2
+    /// steps E5c and E5d, 2026-12-09 - this class's loop until then). This class's Seat is the game's side, the screen's
+    /// hand its swing.</summary>
+    private UWPlayerAttackHost mOAttack;
+
+    /// <summary>The attack's state (press, kind, charge, the pending blow) - read by the smoke run's swing (E5-0).</summary>
+    public UWPlayerAttackState AttackState => mOState;
 
     private UWPlayerMelee mOMelee;
 
@@ -34,6 +42,8 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         mOFeedback = new UWHitFeedback(this);
         mOMelee = new UWPlayerMelee(this, mOState, mOFeedback);
         mOMissiles = new UWPlayerMissiles(this);
+        mOAttack = new UWPlayerAttackHost(new Seat(this), mOState, mOMelee, mOMissiles);
+        mOPending = new UWPendingSpell(new SpellSeat(this));
         Look = new UWLookService(this);
     }
 
@@ -49,22 +59,19 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
 
     public UWLevelLoader LevelLoader => UWScene.LevelLoader;
 
-    public Transform MeleeBody => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.transform : null;
+    /// <summary>The view's transform: the ray of a look or a use without the pointer.</summary>
+    private Transform ViewFacing => UWViewpoint.Current != null ? UWViewpoint.Current.transform : transform;
 
-    public Transform MeleeFacing => UWViewpoint.Current != null ? UWViewpoint.Current.transform : transform;
-
-    public Camera MeleeCamera => UWViewpoint.Current;
+    private Camera ViewCamera => UWViewpoint.Current;
 
     public Ray InteractionRay()
     {
-        return new Ray(MeleeFacing.position, MeleeFacing.forward);
+        return new Ray(ViewFacing.position, ViewFacing.forward);
     }
 
     public UWPlayerVitals MeleeVitals => UWSessionPlayer.CurrentVitals;
 
-    public int MeleeFeetZPos => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.FeetZPos : 0;
-
-    public UWInventoryModel MeleeInventory => UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+    public UWInventoryModel MeleeInventory => UWSessionControllerUw2.Current.Inventory;
 
     public int MeleeAttackBonus => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Valor : 0;
 
@@ -155,12 +162,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     /// <summary>The player as the caster of a power's spell (sp_ward_undead and sp_hold with src 1).</summary>
     private static IUWSpellHost fPowerSpellHost(UWWorld pOWorld)
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-
-        if (lOPlayer == null || lOPlayer.Vitals == null || UWSleepUw2.Current == null)
-            return null;
-
-        return new UWSpellHostUw2(lOPlayer, UWScene.LevelLoader, UWSleepUw2.Current.ScrollPresentation(pOWorld));
+        return UWPlayerCasting.Host;
     }
 
     public void ShowFoeCondition(int piHitPoints, int piTableHitPoints, string psName)
@@ -186,8 +188,8 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
 
         // Free is out of the look (UWPointer.IsLookLocked): the system pointer stays captured in the running game, ours
         // is the pointer.
-        Ray lORay = !UWPointer.IsLookLocked && UWPointer.HasMouse && MeleeCamera != null
-            ? MeleeCamera.ScreenPointToRay(UWPointer.Position) : InteractionRay();
+        Ray lORay = !UWPointer.IsLookLocked && UWPointer.HasMouse && ViewCamera != null
+            ? ViewCamera.ScreenPointToRay(UWPointer.Position) : InteractionRay();
 
         UWMissiles.AimFromDirection(lORay.direction, piSpeedByte, out piHeading, out piPitch);
     }
@@ -197,28 +199,21 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         AddMessage(UWText.Block(GameData, 1, piIndex, string.Empty));
     }
 
-    // ------------------------------------------------- A missile spell waiting for its aim (UW2 plan G1 part C1)
+    // ------------------------------------------------- The spell waiting in the hand (UWPendingSpell, E6b)
 
     /// <summary>release_missile's "There is not enough room to release that spell." (string 0x10F of block 1).</summary>
     private const int NoRoomForSpellString = 0x10F + 1;
 
-    /// <summary>spell_fire's sound on the launched missile: 0x28, the acid and the snowball 0xA (uw2 MISSILE.C).</summary>
-    private const int SpellLaunchSound = 0x28;
+    /// <summary>The second game's waiting spell, a missile for its aim or a target spell for its target: both games'
+    /// UWPendingSpell over this class's SpellSeat (cleanup plan 2 phase E2 step E6b, 2026-12-10; this class's own copy of
+    /// the state, the click, the release and the take until then).</summary>
+    private UWPendingSpell mOPending;
 
-    private readonly UWPendingSpellState mOSpell = new UWPendingSpellState();
+    public UWPendingSpell PendingSpell => mOPending;
 
-    private int miSpellClickFrame = -1;
-
-    /// <summary>The frame the waiting missile began: the click on the hollow that cast it does not release it too.</summary>
-    private int miSpellBeganFrame = -1;
-
-    /// <summary>A missile spell waits for its aim: do_spell's GameInputMode 3 with the aiming pointer
-    /// (force_mouse_cursor(0x1075), the picture the drawn bow has).</summary>
-    public bool IsSpellWaiting => mOSpell.ProjectileId >= 0;
-
-    /// <summary>The click belongs to the waiting spell: while it waits, and in the frame its click released it - no
-    /// blow and no look start from that click.</summary>
-    public bool SpellTookClick => IsSpellWaiting || IsTargetSpellWaiting || miSpellClickFrame == Time.frameCount;
+    /// <summary>The click belongs to the waiting spell or the waiting use: while one waits, and in the frame its click
+    /// released or spent it - no blow and no look start from that click.</summary>
+    public bool SpellTookClick => (mOPending != null && mOPending.TookClick) || fUseOn.IsOnPointer || fUseOn.TookClickThisFrame;
 
     /// <summary>The frame a right press put the thing on the pointer into the world.</summary>
     private int miDropFrame = -1;
@@ -237,309 +232,96 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     // ------------------------------------------------- A target spell waiting for its target (UW2 plan G1 part D)
 
     /// <summary>"You cannot reach that." (string 0x6B of block 1, mous_in_3d's target mode).</summary>
-    private const int CannotReachString = 0x6B + 1;
-
-    private int miTargetMinor = -1;
-
-    private int miTargetCost;
-
-    private IUWSpellHost mITargetHost;
+    public const int CannotReachString = 0x6B + 1;
 
     /// <summary>nail_1area's target mode (GameInputMode 2, force_mouse_cursor(0x1076)): a class 7 spell waits for the
-    /// clicked thing - or a carried thing used on another (UseThing, BeginUseOn), the same input mode.</summary>
-    public bool IsTargetSpellWaiting => miTargetMinor >= 0 || mOUseOnActor != null;
+    /// clicked thing - or a carried thing used on another on this game's pointer (UseThing, UWPlayerUseOn), the same
+    /// input mode.</summary>
+    public bool IsTargetSpellWaiting => (mOPending != null && mOPending.IsTargetSpellPending) || fUseOn.IsOnPointer;
 
     // ------------------------------------------------- A carried thing used on another (UW2 plan G4 part A)
 
-    private UWObject mOUseOnItem;
-
-    private System.Action<UWObject, UWEntityInfo, bool> mOUseOnActor;
-
-    /// <summary>UseThing's ObjectActing: the key or the lockpick waiting for what it is used on, the pointer's picture
-    /// (force_mouse_cursor(item)); null while none waits.</summary>
-    public UWObject UseOnItem => mOUseOnActor != null ? mOUseOnItem : null;
-
     /// <summary>
-    /// UseThing (uw2 obj/OBJUSE.C): "Use &lt;name&gt; on what?" is the caller's; the item waits on the pointer in
-    /// GameInputMode 2 and the next click hands what it hit to the actor (ObjectActor) - the thing, its node in the world
-    /// (null when carried) and whether it is carried. Unlike a target spell the mode ends with any click in the view
-    /// (mous_in_3d's case 2 clears it when CursorObjPtr is set): on nothing, too far, or used.
+    /// UseThing's wait (uw2 obj/OBJUSE.C) is UWPlayerUseOn's since cleanup plan 2's E7d, for both games: the thing, the
+    /// question, the click's sequence and the end. Here what this game's pointer reads of it: its click (fUpdateSpellAim,
+    /// ApplyWaitingUseOn, ApplyTargetToItem); the reach is UWPlayerReach's (E7f). In the modern scheme the bag
+    /// windows hold the thing and read its click (UWModernBagDrag), and nothing of it waits here.
     /// </summary>
-    public void BeginUseOn(UWObject pOItem, System.Action<UWObject, UWEntityInfo, bool> pOActor)
-    {
-        CancelSpellTarget();
+    private static UWPlayerUseOn fUseOn => UWPlayerUseOn.Current;
 
-        mOUseOnItem = pOItem;
-        mOUseOnActor = pOActor;
-        miSpellBeganFrame = Time.frameCount;
-    }
+    /// <summary>A missile or a target spell waits, or a carried thing for what it is used on.</summary>
+    public bool IsAnySpellWaiting => (mOPending != null && mOPending.IsTargeting) || fUseOn.IsOnPointer;
 
-    /// <summary>Where a use that asks for its target comes from, for the modern scheme (UseFrom).</summary>
-    public enum UseOnFromEnum
-    {
-        /// <summary>A carried thing used in the bag windows: the bags' use mode waits for the click.</summary>
-        Carried,
-
-        /// <summary>From the world (the anvil, the pole) or a carried target from the action bar: the bags' use mode,
-        /// which opens the bags and frees the pointer for it and puts both back afterwards.</summary>
-        World,
-
-        /// <summary>The action bar's tool with a target in the world: the crosshair's target at once.</summary>
-        Crosshair
-    }
-
-    /// <summary>Set while UseFrom runs.</summary>
-    private UseOnFromEnum meUseOnFrom = UseOnFromEnum.Carried;
-
-    /// <summary>A thing handed to the first game's bag use mode with the rule that acts on its target (AskUseOn).</summary>
-    private UWObject mOHandedItem;
-
-    private System.Action<UWObject, UWEntityInfo, bool> mOHandedActor;
-
-    /// <summary>
-    /// UseThing: "Use &lt;name&gt; on what?" and the waiting pointer (BeginUseOn), as on the classic page. THE MODERN SCHEME
-    /// WAITS AS THE FIRST GAME DOES (UW2 plan, the modern interface's part U4b, per user 2026-11-23 at test list 182:
-    /// a key kept waiting after the right button): the bag windows' use mode (UWModernBagDrag.BeginUse) holds the thing on
-    /// the pointer, says the question (SayUsePrompt), takes the click and lets go with the right button, Escape, the
-    /// locked pointer or the bags shut - and hands the click back here (ApplyHandedOn, ApplyHandedAt), so the target
-    /// goes through this game's reach and actor as before. Inside UseFrom(Crosshair) no question and the crosshair's
-    /// target at once.
-    /// </summary>
-    public void AskUseOn(UWObject pOItem, DataImport pOData, System.Action<UWObject, UWEntityInfo, bool> pOActor)
-    {
-        mOHandedItem = null;
-        mOHandedActor = null;
-
-        if (meUseOnFrom == UseOnFromEnum.Crosshair)
-        {
-            BeginUseOn(pOItem, pOActor);
-            fApplyTargetAt(InteractionRay());
-
-            return;
-        }
-
-        if (UWGameScreenUw2.IsModernScheme && UWModernUi.Session != null && UWModernUi.Session.Has(UWModernPartEnum.Bags)
-            && UWModernBags.Instance != null)
-        {
-            CancelSpellTarget();
-            mOHandedItem = pOItem;
-            mOHandedActor = pOActor;
-            UWModernBags.Instance.BeginUse(pOItem, meUseOnFrom == UseOnFromEnum.World);
-
-            return;
-        }
-
-        AddMessage(UWItemMessages.UseOnWhat(pOData, pOItem.ID));
-        BeginUseOn(pOItem, pOActor);
-    }
-
-    /// <summary>
-    /// pOUse (the classic use, which reaches AskUseOn) from peFrom. THE MODERN ACTION BAR'S TOOLS (part U4b, per user
-    /// at test list 181): as the first game's bar (UWCarriedItemUse, UWItemTargetUse.OnCrosshair, decided per user
-    /// 2026-10-03) a tool whose target stands in the world acts on the crosshair's target at once - out of reach "You
-    /// cannot reach that.", on nothing nothing happens. A tool for a carried thing opens the bags for its click.
-    /// </summary>
-    public bool UseFrom(UseOnFromEnum peFrom, System.Func<bool> pOUse)
-    {
-        UseOnFromEnum lePrevious = meUseOnFrom;
-
-        meUseOnFrom = peFrom;
-
-        try
-        {
-            return pOUse();
-        }
-        finally
-        {
-            meUseOnFrom = lePrevious;
-        }
-    }
-
-    /// <summary>The bags' use mode's click on a carried thing: the handed thing's rule on it, no reach to test.</summary>
-    public void ApplyHandedOn(UWObject pOItem, UWObject pOTarget)
-    {
-        if (pOTarget != null && fTakeHanded(pOItem))
-            fCastTargetOn(pOTarget, null, true);
-    }
-
-    /// <summary>The bags' use mode's click in the world: the thing under the free pointer, with the reach (mous_in_3d's
-    /// case 2) - on nothing or too far the mode ends as the click's does.</summary>
-    public void ApplyHandedAt(UWObject pOItem, Vector2 pOScreenPoint)
-    {
-        if (!fTakeHanded(pOItem))
-            return;
-
-        Camera lOCamera = MeleeCamera;
-
-        fApplyTargetAt(lOCamera != null ? lOCamera.ScreenPointToRay(pOScreenPoint) : InteractionRay());
-    }
-
-    /// <summary>The handed thing becomes the waiting one for its click; false when another is handed or none.</summary>
-    private bool fTakeHanded(UWObject pOItem)
-    {
-        if (mOHandedActor == null || pOItem == null || mOHandedItem != pOItem)
-            return false;
-
-        System.Action<UWObject, UWEntityInfo, bool> lOActor = mOHandedActor;
-
-        mOHandedItem = null;
-        mOHandedActor = null;
-        BeginUseOn(pOItem, lOActor);
-
-        return true;
-    }
-
-    /// <summary>A missile or a target spell waits.</summary>
-    public bool IsAnySpellWaiting => IsSpellWaiting || IsTargetSpellWaiting;
-
-    /// <summary>nail_1area for the player: the spell, its held mana (mspell_mused) and the host that casts it.</summary>
-    public void BeginSpellTarget(int piMinor, int piManaCost, IUWSpellHost pIHost)
-    {
-        miTargetMinor = piMinor;
-        miTargetCost = piManaCost;
-        mITargetHost = pIHost;
-        miSpellBeganFrame = Time.frameCount;
-        fSayChooseTarget(true);
-    }
-
-    /// <summary>
-    /// The modern scheme's prompt for a spell that waits for its target, as UWPendingSpell.AfterModernCast says it on the
-    /// first game (duplication audit G11, 2026-11-26: the second game said nothing): a target spell always, a missile only
-    /// with the pointer free (locked it flies at once). The classic scheme has its pointer for it, as the original.
-    /// </summary>
-    private void fSayChooseTarget(bool pbTargetSpell)
-    {
-        if (!UWGameScreenUw2.IsModernScheme || !UWControlScheme.Ui.Policy.ProjectileFliesWhenPointerLocked)
-            return;
-
-        if (pbTargetSpell || UWControlScheme.Ui.IsPointerUnlocked)
-            UWGameScreenUw2.Say(UWText.T("prompt.choose_target"));
-    }
-
-    /// <summary>Escape lets a waiting target spell go, its mana unpaid.</summary>
+    /// <summary>Escape lets a waiting target spell go, its mana unpaid, and a waiting use-on ends.</summary>
     public void CancelSpellTarget()
     {
-        miTargetMinor = -1;
-        miTargetCost = 0;
-        mITargetHost = null;
-        mOUseOnItem = null;
-        mOUseOnActor = null;
+        mOPending.CancelTarget();
+
+        if (fUseOn.IsOnPointer)
+            fUseOn.Cancel();
     }
 
     /// <summary>
-    /// mous_in_3d's target mode (uw2 ui/INTERACT.C case 2): the thing under the pointer (pick_3d; ours UWWorldPicker's
-    /// spell target, the pickable thing first) - nothing there and the spell keeps waiting; out of the reach
-    /// (InPickRange with PickDist, which Telekinesis lifts) "You cannot reach that." and it keeps waiting; else
-    /// target_spells: the handler, the mana paid when it took, and the mode ends either way.
-    /// </summary>
-    private void fApplyTargetAt(Ray pORay)
-    {
-        UWEntityInfo lOTarget = UWWorldPicker.Measure(pORay).SpellTarget;
-        bool lbUseOn = mOUseOnActor != null;
-
-        if (lOTarget == null || lOTarget.ObjectData == null)
-        {
-            if (lbUseOn)
-                fEndUseOnClick();
-
-            return;
-        }
-
-        Camera lOCamera = UWViewpoint.Current;
-        Vector3 lOFeet = lOCamera != null ? UWPlayerThrow.GetFeet(lOCamera.transform) : Vector3.zero;
-        bool lbTelekinesis = MeleeVitals != null && MeleeVitals.HasTelekinesis;
-        // WHERE THE THING IS, as InPickRange measures it (UWReachMeasure.TargetGrid): a creature where it walks, anything
-        // else by its record - a door's node stands at its hinge, so Open said "You cannot reach that." in front of it
-        // (per user, 2026-11-12, test list 30.5).
-        UWReachMeasure.TargetGrid(lOTarget, out int liTargetX, out int liTargetY, out int liTargetZ);
-
-        // UsingPole (UseUtil, uses part 2): the pole waiting for its switch reaches twice as far.
-        bool lbPole = lbUseOn && mOUseOnItem != null && mOUseOnItem.ID == UWToolRulesUw2.Pole;
-
-        // InPickRange AND BlockingTerrain (uw2 ui/INTERACT.C:507-510): since 2026-11-26 with the terrain between and the
-        // swimmer's lower reach (duplication audit G10).
-        if (UWReachMeasure.Measure(UWScene.LevelLoader, lOFeet, liTargetX, liTargetY, liTargetZ,
-                UWReachRules.GetDistanceSquared(lbPole, lbTelekinesis), lbPole, UWReachMeasure.SwimLoweringUw2())
-            != UWReachMeasure.Result.Reached)
-        {
-            AddGeneralMessage(CannotReachString);
-
-            if (lbUseOn)
-                fEndUseOnClick();
-
-            return;
-        }
-
-        fCastTargetOn(lOTarget.ObjectData, lOTarget, false);
-    }
-
-    /// <summary>
-    /// mous_in_inv's case 2 (uw2 ui/INTERACT.C): the waiting spell on a thing in the inventory, clicked on the classic page
-    /// or in the modern bags - no reach to test. A creature spell finds no creature there and ends unpaid; the thing spells
-    /// work on it as in the world (UWObjectSpellUw2, carried). False when no target spell waits.
+    /// mous_in_inv's case 2 (uw2 ui/INTERACT.C): the waiting spell or use on a thing in the inventory, clicked on the
+    /// classic page or in the modern bags - no reach to test. A creature spell finds no creature there and ends unpaid; the
+    /// thing spells work on it as in the world (UWObjectSpellUw2, carried); a waiting use goes to its actor. False when
+    /// neither waits.
     /// </summary>
     public bool ApplyTargetToItem(UWObject pOItem)
     {
-        if (!IsTargetSpellWaiting || pOItem == null)
+        if (pOItem == null)
             return false;
 
-        fCastTargetOn(pOItem, null, true);
-
-        return true;
-    }
-
-    /// <summary>target_spells (minors 0 to 7) or obj_spells (8 to 15) on the thing; the mode ends either way, the mana is
-    /// paid when the handler took.</summary>
-    private void fCastTargetOn(UWObject pOTarget, UWEntityInfo pOEntity, bool pbCarried)
-    {
-        // A carried thing used on another: the actor (ObjectActor) has it, the mode ends first.
-        if (mOUseOnActor != null)
+        if (fUseOn.IsOnPointer)
         {
-            System.Action<UWObject, UWEntityInfo, bool> lOActor = mOUseOnActor;
+            fUseOn.ApplyOnCarried(pOItem);
 
-            fEndUseOnClick();
-            lOActor(pOTarget, pOEntity, pbCarried);
-
-            return;
+            return true;
         }
 
-        int liMinor = miTargetMinor;
-        int liCost = miTargetCost;
-        IUWSpellHost lIHost = mITargetHost;
-
-        miSpellClickFrame = Time.frameCount;
-        CancelSpellTarget();
-
-        bool lbTook;
-
-        if (liMinor == UWObjectSpellRulesUw2.StudyMonster)
-            lbTook = fStudyMonster(pOTarget, lIHost);
-        else if (liMinor < UWTargetSpellRulesUw2.LastCreatureSpell)
-            lbTook = UWTargetSpellRulesUw2.Cast(liMinor, pOTarget, lIHost);
-        else
-            lbTook = UWObjectSpellUw2.Cast(liMinor, pOTarget, pOEntity, pbCarried, this, lIHost);
-
-        if (lbTook && liCost > 0 && lIHost != null)
-            lIHost.SpendMana(liCost);
+        return mOPending.ResolveInInventory(pOItem, UWPendingSpellState.InventoryPolicy.Modern)
+            == UWPendingSpellState.InventoryClickOutcome.CastOnItem;
     }
 
-    /// <summary>The modern use key with a key or a lockpick waiting: it goes on what the crosshair or the free pointer
-    /// shows, as the click would (per user 2026-11-13: in the modern scheme E said "not yet"). False when none waits.</summary>
+    /// <summary>target_spells (minors 0 to 7) or obj_spells (8 to 15) on the thing (the spell taken by UWPendingSpell); the
+    /// held mana is paid when the handler took.</summary>
+    private void fCastTargetOn(int piMinor, int piHeldMana, IUWSpellHost pIHost, UWObject pOTarget, UWEntityInfo pOEntity,
+        bool pbCarried)
+    {
+        bool lbTook;
+
+        if (piMinor == UWObjectSpellRulesUw2.StudyMonster)
+            lbTook = fStudyMonster(pOTarget, pIHost);
+        else if (piMinor < UWTargetSpellRulesUw2.LastCreatureSpell)
+            lbTook = UWTargetSpellRulesUw2.Cast(piMinor, pOTarget, pIHost);
+        else
+            lbTook = UWObjectSpellUw2.Cast(piMinor, pOTarget, pOEntity, pbCarried, this, pIHost);
+
+        if (lbTook && piHeldMana > 0 && pIHost != null)
+            pIHost.SpendMana(piHeldMana);
+    }
+
+    /// <summary>The modern use key with a key or a lockpick waiting on this game's pointer: it goes on what the crosshair
+    /// or the free pointer shows, as the click would (per user 2026-11-13: in the modern scheme E said "not yet"). False
+    /// when none waits.</summary>
     public bool ApplyWaitingUseOn()
     {
-        if (mOUseOnActor == null || fBusy || miSpellBeganFrame == Time.frameCount)
+        if (!fUseOn.IsOnPointer || fBusy || fUseOn.BeganThisFrame)
             return false;
 
-        fApplyTargetAt(fSpellRay());
+        fApplyUseOnWherePointed();
 
         return true;
     }
 
-    /// <summary>The use-on mode ends with the click: no blow and no look from it.</summary>
-    private void fEndUseOnClick()
+    /// <summary>The waiting use's click goes where the waiting spell's does (fSpellRay): the classic pointer in the view,
+    /// the modern free pointer, or the crosshair in the look.</summary>
+    private void fApplyUseOnWherePointed()
     {
-        miSpellClickFrame = Time.frameCount;
-        CancelSpellTarget();
+        if (!UWGameScreenUw2.IsModernScheme || (!UWPointer.IsLookLocked && UWPointer.HasMouse))
+            fUseOn.ApplyAt(UWPointer.Position);
+        else
+            fUseOn.ApplyAtCrosshair();
     }
 
     /// <summary>sp_study_monster: its lines on a creature, a skull or a wisp (UWObjectSpellRulesUw2.StudyLines); anything
@@ -563,7 +345,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     /// the crosshair in the look.</summary>
     private Ray fSpellRay()
     {
-        Camera lOCamera = MeleeCamera;
+        Camera lOCamera = ViewCamera;
 
         if (lOCamera == null)
             return InteractionRay();
@@ -574,130 +356,57 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         return InteractionRay();
     }
 
-    /// <summary>
-    /// do_spell's class 5 for the player (uw2 SPELLS.C:113): the missile waits for the click that aims it, its mana
-    /// held until it is released (mspell_mused). The classic scheme's right button in the view releases it
-    /// (mous_in_3d's GameInputMode 3, BlastFunction), the modern one's attack button under the free pointer or
-    /// through the crosshair; with the pointer locked it flies at once along the crosshair, as on the first game
-    /// (UWHudRunes.fAfterModernCast).
-    /// </summary>
-    public void BeginSpellMissile(int piProjectileId, int piBaseDamage, int piSpeedByte, int piManaCost)
+    /// <summary>The click that aims the waiting spell (UWPendingSpell.UpdateTargeting), or the waiting use's: the classic
+    /// right button in the view, the modern left button under the free pointer (not on a window) or the attack button
+    /// through the crosshair.</summary>
+    private void fUpdateSpellAim()
     {
-        mOSpell.BeginProjectile(piProjectileId, piBaseDamage, piSpeedByte, piManaCost);
-        miSpellBeganFrame = Time.frameCount;
-
-        if (UWGameScreenUw2.IsModernScheme && UWPointer.IsLookLocked)
-            FireSpellMissile();
-        else
-            fSayChooseTarget(false);
-    }
-
-    /// <summary>Escape in the modern scheme lets a waiting missile go, its mana unpaid.</summary>
-    public void CancelSpellMissile()
-    {
-        mOSpell.Cancel();
-    }
-
-    /// <summary>
-    /// release_missile for the player (uw2 SPELLS.C:246, MISSILE.C spell_fire): the missile leaves along the aim
-    /// (player_settr, AimMissile), and only then is the mana paid; no room gives string 0x10F and costs nothing.
-    /// Either way the spell no longer waits.
-    /// </summary>
-    public void FireSpellMissile()
-    {
-        if (!IsSpellWaiting)
-            return;
-
-        miSpellClickFrame = Time.frameCount;
-
-        int liProjectile = mOSpell.ProjectileId;
-        int liSpeed = mOSpell.ProjectileSpeedByte;
-        int liBase = mOSpell.ProjectileBaseDamage;
-        int liCost = mOSpell.TakeManaCost();
-        UWLevelLoader lOLoader = LevelLoader;
-        DataImport lOData = GameData;
-
-        mOSpell.Cancel();
-
-        if (lOLoader == null || lOData == null)
-            return;
-
-        AimMissile(liSpeed, out int liHeading, out int liPitch);
-
-        int liSound = UWGameSession.Current != null ? UWGameSession.Current.Game.Combat.SpellMissileLaunchSound(liProjectile) : SpellLaunchSound;
-
-        UWProjectileFlight lOFlight = UWMissiles.Ensure(lOLoader).LaunchFromPlayer(null, liProjectile, liHeading, liPitch, liSpeed,
-            liBase, UWRunicMagic.GetProjectileDamageType(liProjectile, lOData.ObjectProperties), UWRunicMagic.GetProjectileImpactId(liProjectile),
-            this, 0x3F, liSound);
-
-        if (lOFlight == null)
+        if (!fUseOn.IsOnPointer)
         {
-            AddGeneralMessage(NoRoomForSpellString);
+            mOPending.UpdateTargeting();
 
             return;
         }
 
-        if (liCost > 0 && MeleeVitals != null)
-            MeleeVitals.SpendMana(liCost);
+        if (!fBusy && !fUseOn.BeganThisFrame && fTryReadSpellClick(out Ray _))
+            fApplyUseOnWherePointed();
     }
 
-    /// <summary>The click that releases a waiting missile spell (BeginSpellMissile).</summary>
-    private void fUpdateSpellAim(UWGameScreenUw2 pOScreen)
+    /// <summary>The waiting spell's or use's click this frame and its ray (fSpellRay).</summary>
+    private bool fTryReadSpellClick(out Ray pORay)
     {
-        if (!IsAnySpellWaiting || fBusy || miSpellBeganFrame == Time.frameCount)
-            return;
+        pORay = default(Ray);
 
-        if (IsTargetSpellWaiting)
-        {
-            fUpdateTargetClick(pOScreen);
+        UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
 
-            return;
-        }
+        if (lOScreen == null)
+            return false;
 
         if (UWGameScreenUw2.IsModernScheme)
         {
-            // THE LEFT BUTTON UNDER THE FREE POINTER, as on the first game (UWModernUiScheme.TryGetSpellTargetPoint;
-            // per user 2026-11-12: cast from the hollow with the runes open, the click did not release it - the
-            // runes and the bags hold the world's attack button) - or the attack button in the look.
+            // THE LEFT BUTTON UNDER THE FREE POINTER, as on the first game (UWModernUiScheme.TryGetSpellTargetPoint; per
+            // user 2026-11-12: cast from the hollow with the runes open, the click did not release it - the runes and the
+            // bags hold the world's attack button) - or the attack button in the look. On a window the window has the
+            // click: the rune page and the hollow, the bags, the bar.
             bool lbFree = !UWPointer.IsLookLocked && UWPointer.HasMouse;
             bool lbPressed = lbFree ? UWMouseButtons.LeftPressed : fModernAttack != null && UWMouseButtons.PressedFree(fModernAttack);
 
-            // On a window the window has the click: the rune page and the hollow, the bags, the bar.
-            if (!lbPressed || (lbFree && pOScreen.IsOverModernWindow(UWPointer.Position)))
-                return;
+            if (!lbPressed || (lbFree && lOScreen.IsOverModernWindow(UWPointer.Position)))
+                return false;
 
-            FireSpellMissile();
+            pORay = fSpellRay();
 
-            return;
+            return true;
         }
 
         Mouse lOMouse = UWMouseButtons.GameMouse;
 
-        if (lOMouse != null && UWPointer.Pressed(lOMouse.rightButton) && pOScreen.IsInView(UWPointer.Position))
-            FireSpellMissile();
-    }
+        if (lOMouse == null || !UWPointer.Pressed(lOMouse.rightButton) || !lOScreen.IsInView(UWPointer.Position))
+            return false;
 
-    /// <summary>The click a waiting target spell takes: the classic right button in the view, the modern left button
-    /// under the free pointer (not on a window) or the attack button through the crosshair.</summary>
-    private void fUpdateTargetClick(UWGameScreenUw2 pOScreen)
-    {
-        if (UWGameScreenUw2.IsModernScheme)
-        {
-            bool lbFree = !UWPointer.IsLookLocked && UWPointer.HasMouse;
-            bool lbPressed = lbFree ? UWMouseButtons.LeftPressed : fModernAttack != null && UWMouseButtons.PressedFree(fModernAttack);
+        pORay = fSpellRay();
 
-            if (!lbPressed || (lbFree && pOScreen.IsOverModernWindow(UWPointer.Position)))
-                return;
-
-            fApplyTargetAt(fSpellRay());
-
-            return;
-        }
-
-        Mouse lOMouse = UWMouseButtons.GameMouse;
-
-        if (lOMouse != null && UWPointer.Pressed(lOMouse.rightButton) && pOScreen.IsInView(UWPointer.Position))
-            fApplyTargetAt(fSpellRay());
+        return true;
     }
 
     public void ReportSpellHit(UWEntityInfo pOTarget, UWDamageable pODamageable, Vector3 pOPoint)
@@ -744,34 +453,8 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         mOMelee.WearOnCriticalHit(piPart);
     }
 
-    private enum PhaseEnum
-    {
-        None,
-
-        /// <summary>The lead-in and the hold, the button down.</summary>
-        Raising,
-
-        /// <summary>The button came up on the hold, the weapon goes on to the strike's step.</summary>
-        Released,
-
-        /// <summary>The blow is done, the weapon comes back.</summary>
-        Struck
-    }
-
-    private PhaseEnum mePhase = PhaseEnum.None;
-
-    /// <summary>The button went down where a blow is meant: in the view, with the game free. That decides for
-    /// as long as it stays down, as on the first game (UWPlayerAttackInput).</summary>
-    private bool mbAimed;
-
-    /// <summary>A launcher is in this swing (fire_mode).</summary>
-    private bool mbFireMode;
-
     /// <summary>The bow is drawn: the aiming pointer, and a release shoots.</summary>
-    public bool IsAiming { get; private set; }
-
-    /// <summary>A launcher without ammunition refused the press; spent until the button is up (mouse_release).</summary>
-    private bool mbRefused;
+    public bool IsAiming => mOAttack != null && mOAttack.IsAiming;
 
     private static bool fModal => UWGameScreenUw2.IsModalOpen;
 
@@ -817,153 +500,189 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         if (fModal)
             return;
 
-        fUpdateSpellAim(lOScreen);
+        fUpdateSpellAim();
 
-        if (fWentDown())
-            mbAimed = !SpellTookClick && miDropFrame != Time.frameCount && fCanAim(lOScreen) && fPressed(lOScreen);
+        mOAttack.Run(lOScreen);
+    }
 
-        if (mbRefused && !fHeld())
-            mbRefused = false;
+    // ------------------------------------------------- The seat at the waiting spell (IUWSpellSeat, E6b)
 
-        // PRESSED AGAIN DURING A BLOW, the next starts when the weapon is ready and the button still down (as on
-        // the first game, per user 2026-08-30).
-        if (mePhase == PhaseEnum.None)
+    /// <summary>
+    /// THE SECOND GAME'S SEAT AT THE WAITING SPELL (cleanup plan 2 E6b): the click (fTryReadSpellClick) while the game's
+    /// screens leave the world (fBusy), the aim (AimMissile: player_settr in the classic scheme, the free pointer or the
+    /// crosshair in the modern one), a
+    /// target with its record, and study monster, target_spells and obj_spells with the held mana.
+    /// </summary>
+    private sealed class SpellSeat : IUWSpellSeat
+    {
+        private readonly UWAttackUw2 mOOwner;
+
+        public SpellSeat(UWAttackUw2 pOOwner)
         {
-            if (fCanBegin(lOScreen) && mbAimed && fHeld() && !mbRefused)
-                fBegin(lOScreen);
-
-            return;
+            mOOwner = pOOwner;
         }
 
-        if (!lOScreen.IsSwinging)
-        {
-            fFinish(lOScreen);
+        public bool IsBusy => fBusy;
 
-            return;
+        public bool TryReadClick(out Ray pORay)
+        {
+            return mOOwner.fTryReadSpellClick(out pORay);
         }
 
-        int liFlag = lOScreen.SwingFlag;
-        bool lbHeld = !fBusy && fHeld();
+        public bool AimIsLocked => UWPointer.IsLookLocked;
 
-        if (mbFireMode)
+        /// <summary>player_settr's aim, the click's ray aside: the classic pointer in the missile window, the modern free
+        /// pointer or the crosshair (the click's own ray in both).</summary>
+        public void AimMissile(Ray? pOAim, int piSpeedByte, out int piHeading, out int piPitch)
         {
-            fUpdateShot(lOScreen, liFlag, lbHeld);
-
-            return;
+            mOOwner.AimMissile(piSpeedByte, out piHeading, out piPitch);
         }
 
-        if (mePhase == PhaseEnum.Raising)
+        public IUWMissileHost Shooter => mOOwner;
+
+        public int NoRoomString => NoRoomForSpellString;
+
+        public int CannotReachString => UWAttackUw2.CannotReachString;
+
+        public bool Accepts(UWEntityInfo pOTarget)
         {
-            if (liFlag < UWClassicLayoutUw2.Weapon.HoldFlag)
-            {
-                if (!lbHeld)
-                {
-                    lOScreen.CancelSwing();
-                    fFinish(lOScreen);
-                }
-
-                return;
-            }
-
-            if (liFlag == UWClassicLayoutUw2.Weapon.HoldFlag)
-            {
-                if (lbHeld)
-                {
-                    lOVitals.Vitals.MakeNoise(UWPlayerVitals.ChargingNoise);
-                    mOState.StepCharge(UWGameSession.Current.Clock.FrameFineTicks, UWRules.Current.Combat.Player.ChargeStepMilliseconds);
-                    lOScreen.ShowPower((mOState.PlayPow / UWClassicLayoutUw2.PowerGem.ChargeDivisor) + 1);
-
-                    return;
-                }
-
-                mOState.Release(true);
-                mePhase = PhaseEnum.Released;
-                lOScreen.ResumeSwing();
-
-                return;
-            }
+            return pOTarget.ObjectData != null;
         }
 
-        if (liFlag == UWClassicLayoutUw2.Weapon.StrikeFlag && mePhase != PhaseEnum.Struck)
+        public void CastOnTarget(int piMinor, int piMajor, int piHeldMana, IUWSpellHost pIHost, UWObject pOTarget,
+            UWEntityInfo pOEntity, bool pbCarried)
         {
-            if (mePhase == PhaseEnum.Raising)
-                mOState.Release(true);
-
-            mePhase = PhaseEnum.Struck;
-            lOScreen.ShowPower(0);
-            lOVitals.Vitals.MakeNoise(UWPlayerVitals.StrikeNoise);
-
-            if (mOState.TakePendingBlow())
-                fStrike();
+            mOOwner.fCastTargetOn(piMinor, piHeldMana, pIHost, pOTarget, pOEntity, pbCarried);
         }
     }
 
-    /// <summary>player_attack's fire_mode: let go before the hold, nothing flies; at the hold the gem goes full
-    /// and the aiming pointer comes up; the release after it shoots, if the pointer stands in the view.</summary>
-    private void fUpdateShot(UWGameScreenUw2 pOScreen, int piFlag, bool pbHeld)
+    // ------------------------------------------------- The seat (IUWAttackSeat, E5d)
+
+    /// <summary>
+    /// THE SECOND GAME'S SEAT AT THE ATTACK (cleanup plan 2 E5d; this class's IUWAttackHost in E5c): the fight button -
+    /// the modern attack action, the classic right button -, where its press aims, the pointer in the classic view, the
+    /// screens that keep the button up (fBusy), what else may take the press (a waiting spell, a drop, the fight command
+    /// off), player_weapon's kind at the begin and the status before the blow.
+    /// </summary>
+    private sealed class Seat : IUWAttackSeat
     {
-        if (piFlag < UWClassicLayoutUw2.Weapon.HoldFlag)
+        private readonly UWAttackUw2 mOOwner;
+
+        public Seat(UWAttackUw2 pOOwner)
         {
-            if (!pbHeld)
+            mOOwner = pOOwner;
+        }
+
+        public bool HoldsAttack => fModal;
+
+        public bool IsBusy => fBusy;
+
+        public UWAttackFrameInput ReadDevices()
+        {
+            return fReadDevices(UWGameScreenUw2.Current);
+        }
+
+        public float UpInView(Vector2 pOPointer)
+        {
+            return UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ViewHeightOf(pOPointer) : 0.5f;
+        }
+
+        public float AcrossInView(Vector2 pOPointer)
+        {
+            return UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ViewAcrossOf(pOPointer) : 0.5f;
+        }
+
+        /// <summary>A classic press counts with the fight command on (player_attack's swing comes from the 3D view's fight
+        /// mode); not the click a spell or a drop took.</summary>
+        public bool PressFree(in UWAttackFrameInput pOFrame)
+        {
+            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
+
+            return !mOOwner.SpellTookClick && mOOwner.miDropFrame != Time.frameCount && lOScreen != null && fCanAim(lOScreen)
+                && (UWGameScreenUw2.IsModernScheme || (UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn));
+        }
+
+        public bool CanBegin(in UWAttackFrameInput pOFrame)
+        {
+            return UWGameScreenUw2.Current != null && fCanAim(UWGameScreenUw2.Current);
+        }
+
+        /// <summary>player_weapon: the kind GetPlayerWeapon found, the session player's (UWSessionPlayer.LastWeaponKind,
+        /// phase E step E5e).</summary>
+        public void OnBegin(bool pbFireMode, bool pbRefused)
+        {
+            UWSessionPlayer lOPlayer = UWGameSession.Current.PlayerState;
+
+            if (pbRefused)
             {
-                pOScreen.CancelSwing();
-                fFinish(pOScreen);
+                lOPlayer.TakeWeaponKind(UWCombatVariantUw2.LauncherWithoutAmmunition);
+
+                return;
             }
 
-            return;
+            UWObject lOSwung = mOOwner.mOMissiles.WeaponInHand();
+
+            lOPlayer.TakeWeaponKind(pbFireMode ? UWCombatVariantUw2.LauncherWeapon
+                : UWGameSession.Current.Game.Combat.PlayerWeaponKind(lOSwung != null ? lOSwung.ID : UWCombat.FistObjectId));
         }
 
-        if (!IsAiming)
+        /// <summary>The status as it is at the blow (the worn and the cast).</summary>
+        public void BeforeStrike()
         {
-            IsAiming = true;
-            pOScreen.ShowPower(UWClassicLayoutUw2.PowerGem.FullStep);
-
-            return;
+            UWSessionPlayer.Current?.Host?.RefreshStatus();
         }
 
-        if (pbHeld)
-            return;
-
-        if (!fBusy && (UWGameScreenUw2.IsModernScheme || pOScreen.IsInView(UWPointer.Position)))
-            mOMissiles.TryShoot();
-
-        pOScreen.StopSwing();
-        fFinish(pOScreen);
+        public void OnLetGo()
+        {
+        }
     }
 
     /// <summary>clear_fight_state: a blow under way ends here.</summary>
     public void ClearFight()
     {
-        mbAimed = false;
-
-        if (mePhase == PhaseEnum.None || UWGameScreenUw2.Current == null)
-            return;
-
-        UWGameScreenUw2.Current.StopSwing();
-        fFinish(UWGameScreenUw2.Current);
-    }
-
-    private void fFinish(UWGameScreenUw2 pOScreen)
-    {
-        mePhase = PhaseEnum.None;
-        mbFireMode = false;
-        IsAiming = false;
-        mOState.IsAttacking = false;
-        mOState.ClearCharge();
-        pOScreen.ShowPower(0);
+        mOAttack.Clear(UWGameScreenUw2.Current);
     }
 
     private static bool fCanAim(UWGameScreenUw2 pOScreen)
     {
-        return !fBusy && pOScreen.Inventory != null && pOScreen.Inventory.CursorItem == null;
-    }
-
-    private static bool fCanBegin(UWGameScreenUw2 pOScreen)
-    {
-        return fCanAim(pOScreen) && pOScreen.IsWeaponReady;
+        return !fBusy && UWSessionControllerUw2.Current.Inventory != null && UWSessionControllerUw2.Current.Inventory.CursorItem == null;
     }
 
     private static InputAction fModernAttack => UWControlScheme.SharedControls != null ? UWControlScheme.SharedControls[UWAct.ModernAttack] : null;
+
+    /// <summary>
+    /// The fight button from the devices (UWAttackFrameInput; E5-0): its press and hold - the modern attack action, the
+    /// classic right button -, where the press aims (the modern world and not one of its windows, or the classic view),
+    /// where a shot may go off (the modern world and not one of its windows - E5 candidate 5, 2026-12-09, as the first
+    /// game's; anywhere until then -, the classic view; the pad wherever). The kind is the attack's (E5d).
+    /// </summary>
+    private static UWAttackFrameInput fReadDevices(UWGameScreenUw2 pOScreen)
+    {
+        bool lbModern = UWGameScreenUw2.IsModernScheme;
+        bool lbInView = pOScreen != null && pOScreen.IsInView(UWPointer.Position);
+        bool lbModernWorld = UWModernUi.Session == null || UWModernUi.Session.World.IsMouseInWorld;
+        UWAttackFrameInput lOFrame = new UWAttackFrameInput
+        {
+            WentDown = fWentDown(),
+            Held = fHeld(),
+            PointerAimsAtWorld = lbModern ? lbModernWorld : lbInView,
+            Column = UWAttackFrameInput.NoColumn
+        };
+
+        if (lOFrame.WentDown)
+        {
+            // THE MODERN BLOW AIMS AT THE WORLD, as the first game's (UWModernUiScheme.PressAimsAtWorld: a click on a
+            // window with the free pointer does not strike; per user 2026-11-23, "the same mechanisms as UW1").
+            lOFrame.FromPad = lbModern && fModernAttack != null && UWGamepad.IsFromGamepad(fModernAttack);
+            lOFrame.AimsAtWorld = lbModern
+                ? lOFrame.FromPad || lbModernWorld
+                : lbInView;
+        }
+
+        lOFrame.PointerInWorld = lOFrame.AimsAtWorld;
+
+        return lOFrame;
+    }
 
     private static bool fWentDown()
     {
@@ -973,100 +692,12 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         return UWMouseButtons.GameMouse != null && UWPointer.Pressed(UWMouseButtons.GameMouse.rightButton);
     }
 
-    private static bool fPressed(UWGameScreenUw2 pOScreen)
-    {
-        // THE MODERN BLOW AIMS AT THE WORLD, as the first game's (UWModernUiScheme.PressAimsAtWorld: a click on a window
-        // with the free pointer does not strike; per user 2026-11-23, "the same mechanisms as UW1").
-        if (UWGameScreenUw2.IsModernScheme)
-            return fModernAttack != null && UWMouseButtons.PressedFree(fModernAttack)
-                && (UWGamepad.IsFromGamepad(fModernAttack) || UWModernUi.Session == null || UWModernUi.Session.World.IsMouseInWorld);
-
-        Mouse lOMouse = UWMouseButtons.GameMouse;
-
-        return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight && lOMouse != null && UWPointer.Pressed(lOMouse.rightButton)
-            && pOScreen.IsInView(UWPointer.Position);
-    }
-
     private static bool fHeld()
     {
         if (UWGameScreenUw2.IsModernScheme)
             return fModernAttack != null && fModernAttack.IsPressed();
 
-        return Mouse.current != null && UWPointer.Held(Mouse.current.rightButton);
+        return UWPointer.HasMouse && UWPointer.RightHeld;
     }
 
-    /// <summary>
-    /// player_weapon (uw2 combat/COMBAT.C:85): the kind GetPlayerWeapon found when the player's last swing began - 0 the
-    /// fist, 1 blunt, 2 edged, 3 a launcher with its ammunition, 4 without. do_damage takes it for the sound of every
-    /// blow that lands on anything but the player, whoever strikes (UWCombatVariantUw2.OtherHitSound; sound audit
-    /// point 4, 2026-11-18). Not saved, as the original's; the fist until the first swing.
-    /// </summary>
-    public static int LastPlayerWeaponKind { get; private set; } = UWCombatVariantUw2.FistWeapon;
-
-    private void fBegin(UWGameScreenUw2 pOScreen)
-    {
-        mbFireMode = mOMissiles.HoldsLauncher();
-
-        // A launcher without its ammunition says so and does not begin (GetPlayerWeapon).
-        if (mbFireMode && !mOMissiles.CheckAmmunitionToBegin())
-        {
-            mbFireMode = false;
-            mbRefused = true;
-            LastPlayerWeaponKind = UWCombatVariantUw2.LauncherWithoutAmmunition;
-
-            return;
-        }
-
-        UWObject lOSwung = fWeapon(pOScreen);
-
-        LastPlayerWeaponKind = mbFireMode ? UWCombatVariantUw2.LauncherWeapon
-            : UWGameSession.Current.Game.Combat.PlayerWeaponKind(lOSwung != null ? lOSwung.ID : UWCombat.FistObjectId);
-
-        Camera lOCamera = UWViewpoint.Current;
-        AttackTypes leKind = UWGameScreenUw2.IsModernScheme && lOCamera != null
-            ? UWPlayerAttackState.KindOfPitch(-Mathf.DeltaAngle(0f, lOCamera.transform.eulerAngles.x))
-            : UWPlayerAttackState.KindOfThird(pOScreen.ViewHeightOf(UWPointer.Position));
-
-        mOState.SetKind(leKind);
-
-        // The clicked ninth, the right column a third higher (resolve_attack's towhere / 3); modern the middle's.
-        if (!UWGameScreenUw2.IsModernScheme)
-            mOState.SetColumn(UWPlayerAttackState.ColumnOfThird(pOScreen.ViewAcrossOf(UWPointer.Position)));
-
-        mOState.Begin(fChargeSpeed(pOScreen));
-        mePhase = PhaseEnum.Raising;
-        pOScreen.BeginSwing(leKind);
-        pOScreen.ShowPower(1);
-    }
-
-    /// <summary>What one charge step adds: the weapon's speed in the melee table, the fist's otherwise.</summary>
-    private static int fChargeSpeed(UWGameScreenUw2 pOScreen)
-    {
-        DataImport lOData = UWScene.LevelLoader != null ? UWScene.LevelLoader.UWDataImporter : null;
-
-        if (lOData == null || lOData.ObjectClassProperties == null
-            || !lOData.ObjectClassProperties.TryGetMeleeWeapon(fWeaponId(pOScreen), out UWObjectClassProperties.MeleeWeapon lOMelee)
-            || lOMelee.AttackSpeed <= 0)
-            return UWPlayerAttackState.FallbackChargeSpeed;
-
-        return lOMelee.AttackSpeed;
-    }
-
-    private static UWObject fWeapon(UWGameScreenUw2 pOScreen)
-    {
-        return pOScreen.Inventory != null ? pOScreen.Inventory.GetEquipped(UWInventoryModel.FromSavegameSlot(pOScreen.WeaponHandSlot)) : null;
-    }
-
-    private static int fWeaponId(UWGameScreenUw2 pOScreen)
-    {
-        UWObject lOWeapon = fWeapon(pOScreen);
-
-        return lOWeapon == null || lOWeapon.ID > UWPlayerCritterRow.MeleeLastId ? UWCombat.FistObjectId : lOWeapon.ID;
-    }
-
-    private void fStrike()
-    {
-        UWSessionPlayer.Current?.Host?.RefreshStatus();
-        mOMelee.Strike();
-    }
 }

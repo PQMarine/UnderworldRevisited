@@ -49,7 +49,7 @@ public static class UWWorldPickup
             return false;
 
         UWObject lOItem = pOEntity.ObjectData;
-        int liReachRefusal = pbReachChecked ? -1 : pOInteraction.PickupReachRefusal(pOEntity);
+        int liReachRefusal = pbReachChecked ? -1 : UWReachMeasure.TakeRefusal(pOEntity);
         UWPickupRules.Result lOCheck = UWPickupRules.Check(lOItem, piCount, liReachRefusal < 0, lOInventory.Model,
             liReachRefusal < 0 ? UWReachRules.TooFarToTakeMessage : liReachRefusal);
 
@@ -72,7 +72,8 @@ public static class UWWorldPickup
         // PICKING UP IS THE THEFT. The original flags it the moment the object leaves its tile
         // (player_3dget calls player_grabbed before release_3d), not only when it lands in the
         // backpack (per user, 2026-09-16: with the classic drag nobody got angry).
-        ReportTheft(pOInteraction, lOItem);
+        // The theft is the game's row on the player's use controller (UWPlayerUse.ReportGrabbed; E7b, E7c).
+        UWPlayerUse.Current.ReportGrabbed(lOItem);
 
         // Taking the moonstone (or what holds it) from the world: nobody knows where it is any
         // more (UWMoonstoneRules, Pickup_seg024_A9E).
@@ -91,45 +92,5 @@ public static class UWWorldPickup
         lOInventory.BeginDragFromWorld(pOEntity);
 
         return lOInventory.CursorItem != null;
-    }
-
-    /// <summary>
-    /// Picking up someone else's property - ovr104_E4C (341516ff), read 2026-09-23.
-    ///
-    /// WHO OWNS SOMETHING is stored in the item's owner field, six bits, when its COMOBJ entry
-    /// allows an owner: a RACE NUMBER in the lower five bits, not a person, and bit 5 that also
-    /// wakes the creatures with a locked attitude. Everyone within the area - seven tiles back and
-    /// eight forward around the item (UWCritterRules.TheftAreaBack/Forward) - who minds it
-    /// and sees it loses goodwill and says so - UWTriggerSystem.AngerRaceAround with
-    /// UWCritterRules.MindsTheft, the knights' exception included.
-    ///
-    /// AFTERWARDS IT BELONGS TO NOBODY - whether anyone saw it or not, but only when owner
-    /// &amp; 0x1F is at most 0x1B (UWCritterRules.ClearsOwnerAfterTheft); the top bits of the
-    /// byte stay, and above that limit the owner stays too. Until 2026-09-23 ours cleared it
-    /// always, did not mind owners above 28 at all, and left the knights' items owned.
-    /// </summary>
-    public static void ReportTheft(Interaction pOInteraction, UWObject pOItem)
-    {
-        UWLevelLoader lOLevelLoader = UWScene.LevelLoader;
-        UWDataImport.DataImport lOData = lOLevelLoader != null ? lOLevelLoader.UWDataImporter : null;
-
-        if (pOItem == null || lOLevelLoader == null || lOData == null || lOData.CommonObjectProperties == null)
-            return;
-
-        UWCommonObjectProperties.Entry lOEntry;
-
-        if (!lOData.CommonObjectProperties.TryGet(pOItem.ID, out lOEntry) || !lOEntry.CanHaveOwner)
-            return;
-
-        int liOwner = pOItem.Owner;
-
-        if (liOwner == 0)
-            return;
-
-        UWTriggerSystem.AngerRaceAround(liOwner, pOItem,
-            new UWTilePos(pOItem.TileX, pOItem.TileY), lOLevelLoader, pOInteraction);
-
-        if (UWCritterRules.ClearsOwnerAfterTheft(liOwner))
-            pOItem.Owner = 0;
     }
 }

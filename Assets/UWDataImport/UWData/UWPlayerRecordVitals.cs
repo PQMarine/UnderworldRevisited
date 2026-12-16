@@ -106,28 +106,55 @@ namespace UWDataImport.UWData
 			if (pOFile == null || pOVitals == null)
 				return false;
 
-			bool lbSecond = pOFile.Game == UWGame.Uw2;
-			byte[] lyRecord = pOFile.Record;
-			int liHunger = lyRecord[lbSecond ? UWPlayerRecordUw2.HungerOffset : UWPlayerRecordUw1.HungerOffset];
-			int liHp = lbSecond ? UWPlayerRecordUw2.Vitality(pOFile) : fFirstGameVitality(pOFile);
-			int liMana = lyRecord[UWPlayerRecordLayout.Mana];
-			int liPoison = lbSecond ? UWPlayerRecordUw2.Poison(pOFile) : UWPlayerRecordUw1.Poison(lyRecord);
-			int liClock = lbSecond ? UWPlayerRecordUw2.GameClock(pOFile) : UWPlayerRecordUw1.Clock(lyRecord);
+			fRead(pOFile, out int liHunger, out int liHp, out int liMana, out int liPoison, out int liClock);
+
+			psTaken = fDifference(pOVitals, liHunger, liHp, liMana, liPoison, liClock);
 
 			if (liHunger != pOVitals.Hunger || liHp != pOVitals.CurrentHP || liMana != pOVitals.CurrentMana || liPoison != pOVitals.Poison)
-			{
-				psTaken = "hunger " + pOVitals.Hunger + " to " + liHunger + ", hit points " + pOVitals.CurrentHP + " to " + liHp + ", mana "
-					+ pOVitals.CurrentMana + " to " + liMana + ", poison " + pOVitals.Poison + " to " + liPoison;
 				pOVitals.ApplyConversationValues(liHunger, liHp, liMana, liPoison);
-			}
 
 			if (liClock != pOVitals.ClockValue)
-			{
-				psTaken = (psTaken != null ? psTaken + ", " : "") + "the clock " + pOVitals.ClockValue + " to " + liClock;
 				pOVitals.TakeClock(liClock);
-			}
 
 			return psTaken != null;
+		}
+
+		/// <summary>What the record holds that the vitals do not, READ ONLY (cleanup plan 2 E12a, D65: the smoke's 'record at
+		/// named moments' asks it every frame where the second game's guard took it until then); null when they agree.</summary>
+		public static string Difference(UWPlayerFile pOFile, UWPlayerVitals pOVitals)
+		{
+			if (pOFile == null || pOVitals == null)
+				return null;
+
+			fRead(pOFile, out int liHunger, out int liHp, out int liMana, out int liPoison, out int liClock);
+
+			return fDifference(pOVitals, liHunger, liHp, liMana, liPoison, liClock);
+		}
+
+		private static void fRead(UWPlayerFile pOFile, out int piHunger, out int piHp, out int piMana, out int piPoison, out int piClock)
+		{
+			bool lbSecond = pOFile.Game == UWGame.Uw2;
+			byte[] lyRecord = pOFile.Record;
+
+			piHunger = lyRecord[lbSecond ? UWPlayerRecordUw2.HungerOffset : UWPlayerRecordUw1.HungerOffset];
+			piHp = lbSecond ? UWPlayerRecordUw2.Vitality(pOFile) : fFirstGameVitality(pOFile);
+			piMana = lyRecord[UWPlayerRecordLayout.Mana];
+			piPoison = lbSecond ? UWPlayerRecordUw2.Poison(pOFile) : UWPlayerRecordUw1.Poison(lyRecord);
+			piClock = lbSecond ? UWPlayerRecordUw2.GameClock(pOFile) : UWPlayerRecordUw1.Clock(lyRecord);
+		}
+
+		private static string fDifference(UWPlayerVitals pOVitals, int piHunger, int piHp, int piMana, int piPoison, int piClock)
+		{
+			string lsDifference = null;
+
+			if (piHunger != pOVitals.Hunger || piHp != pOVitals.CurrentHP || piMana != pOVitals.CurrentMana || piPoison != pOVitals.Poison)
+				lsDifference = "hunger " + pOVitals.Hunger + " to " + piHunger + ", hit points " + pOVitals.CurrentHP + " to " + piHp + ", mana "
+					+ pOVitals.CurrentMana + " to " + piMana + ", poison " + pOVitals.Poison + " to " + piPoison;
+
+			if (piClock != pOVitals.ClockValue)
+				lsDifference = (lsDifference != null ? lsDifference + ", " : "") + "the clock " + pOVitals.ClockValue + " to " + piClock;
+
+			return lsDifference;
 		}
 
 		/// <summary>The first game's hit points: the workspace's player object's, else the record's (as the second game's).</summary>

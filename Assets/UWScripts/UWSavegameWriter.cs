@@ -24,7 +24,7 @@ using UnderworldRevisited.Build;
 /// THE STATE OF THE WORLD goes in as well: DataImport.SaveMapData writes the tiles and
 /// objects of all nine levels back via UWLevelWriter (since 2026-09-10). Creatures, door
 /// states, locks and switches are carried from their components into the data first
-/// (see UWWorldSync.Capture).
+/// (see UWWorldCapture.CaptureLevel).
 ///
 /// INTO AN EMPTY SLOT the loaded savegame is copied first and then
 /// overwritten - the same base as when saving into its own slot. Without a
@@ -37,6 +37,10 @@ using UnderworldRevisited.Build;
 ///
 /// SINCE 2026-09-17 (P2 of the engine separation) this class only reads the camera and the
 /// components into a snapshot; the files are written by UWSavegameStore.
+///
+/// SINCE 2026-12-15 (one save path for both games, step S1) SaveTo is the SKELETON of a save and the game's part an
+/// IUWSaveVariant: the first game's is UWSaveVariantUw1, the second game's UWSaveVariantUw2 (step S2; UWWorldViewUw2.Save
+/// and SaveTo until then). Save and SaveTo pick the running game's (Variant).
 /// </summary>
 public static class UWSavegameWriter
 {
@@ -52,120 +56,96 @@ public static class UWSavegameWriter
     /// through Save). Returns null on success, otherwise an error message.</summary>
     public static string SaveTo(string psTarget, string psDescription)
     {
+        return SaveTo(Variant, psTarget, psDescription);
+    }
+
+    /// <summary>The running game's part of a save: the second game's while its world runs (UWGameRun), else the first's.</summary>
+    public static IUWSaveVariant Variant => UWGameRun.IsSecondGameWorld ? (IUWSaveVariant)UWSaveVariantUw2.Instance : UWSaveVariantUw1.Instance;
+
+    /// <summary>
+    /// THE SKELETON OF A SAVE (one save path for both games, step S1, 2026-12-15; D89 (a), D90 (a)): the level loader,
+    /// the game's part asked whether it can save, the place, the world captured into the data, the game's part writing
+    /// the slot, the help's notes beside it, the log line. Null, or what failed.
+    /// </summary>
+    public static string SaveTo(IUWSaveVariant pIVariant, string psTarget, string psDescription)
+    {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
 
-        if (lOLoader == null || lOLoader.UWDataImporter == null)
+        if (lOLoader == null)
             return "No level loaded.";
 
-        DataImport lOData = lOLoader.UWDataImporter;
-        string lsTarget = psTarget;
+        string lsError = pIVariant.CannotSave(lOLoader);
 
-        Camera lOCamera = Camera.main;
+        if (lsError != null)
+            return lsError;
 
-        if (lOCamera == null)
-            return "No camera found.";
+        lsError = fPlace(lOLoader, out UWSavePlace lOPlace);
 
-        Vector3 lOAt = lOCamera.transform.position;
-        UWTilePos lOTile = lOLoader.WorldPositionToTile(lOAt);
-
-        int liFineX = Mathf.Clamp(Mathf.RoundToInt(
-            ((lOAt.x - UWUnits.TileCentreToWorldAxis(lOTile.X)) + UWWorldScale.TileHalfSize)
-                * 256f / UWWorldScale.TileSize), 0, 255);
-
-        int liFineY = Mathf.Clamp(Mathf.RoundToInt(
-            ((lOAt.z - UWUnits.TileCentreToWorldAxis(lOTile.Y)) + UWWorldScale.TileHalfSize)
-                * 256f / UWWorldScale.TileSize), 0, 255);
-
-        // Eighths of a zpos step - and from the FLOOR below the character, not from the camera.
-        int liZ = Mathf.Clamp(UWUnits.WorldHeightToOriginal(lOLoader.GetFloorHeightAt(lOAt)), 0, 1023);
-
-        int liHeading = UWHeadings.DegreesToAngleUnits(lOCamera.transform.eulerAngles.y);
-
-        // ON THE MOTION CORE (stage 3) the params block IS the position: PLAYER.DAT 0x54, 0x56
-        // and 0x58 are its fine x, y and z, the heading its camera yaw - no rounding through
-        // the world and back.
-        UWPlayerMovement lOMovement = UWScene.PlayerMovement;
-
-        if (lOMovement != null && lOMovement.UsesMotionCore)
-        {
-            int liX = lOMovement.Motion.Params.X;
-            int liY = lOMovement.Motion.Params.Y;
-            int liMotionZ = lOMovement.Motion.Params.Z;
-
-            // MODERN'S PLACE AS THE ORIGINAL ACCEPTS IT (per user 2026-11-11): the round body may stand where the
-            // original's square box reaches into rock, and the original would load the player stuck there
-            // (UWPlayerMotion.OriginalSpot). Only the file gets the nearest such place; the player stays.
-            if (lOMovement.Motion.Modern && lOMovement.Motion.OriginalSpot(out int liSpotX, out int liSpotY, out int liSpotZ)
-                && (liSpotX != (liX & 0xFFFF) || liSpotY != (liY & 0xFFFF)))
-            {
-                Debug.Log("[Savegame] Modern's place moved to the nearest one the original accepts.");
-                liX = liSpotX;
-                liY = liSpotY;
-                liMotionZ = liSpotZ;
-            }
-
-            lOTile = new UWTilePos((liX >> 8) & 0x3F, (liY >> 8) & 0x3F);
-            liFineX = liX & 0xFF;
-            liFineY = liY & 0xFF;
-            liZ = liMotionZ & 0x3FF;
-            liHeading = lOMovement.Motion.CameraYaw & 0xFFFF;
-        }
+        if (lsError != null)
+            return lsError;
 
         // Creatures, doors, locks and switches live in their components at runtime -
-        // put them into the data first, then write (see UWWorldSync).
-        UWWorldSync.Capture(lOLoader);
+        // put them into the data first, then write (UWWorldCapture.CaptureLevel).
+        lOLoader.CaptureWorld();
 
-        // The files themselves are written engine-free (UWSavegameStore, since 2026-09-17).
-        string lsError = UWSavegameStore.Write(lOData, lsTarget, new UWSavegameStore.Snapshot
-        {
-            LevelIndex = lOLoader.CurrentLevelIndex,
-            PositionX = (lOTile.X << 8) | liFineX,
-            PositionY = (lOTile.Y << 8) | liFineY,
-            PositionZ = liZ,
-            Heading = liHeading,
-            Moment = fGetMoment(lOData)
-        }, psDescription);
+        lsError = pIVariant.Write(lOLoader, psTarget, psDescription, lOPlace);
 
         if (lsError != null)
             return lsError;
 
         // Our own file beside the original's (the help's notes), see UWHelpNotes.
-        UWHelpNotes.SaveTo(lsTarget);
+        UWHelpNotes.SaveTo(psTarget);
 
         Debug.Log(string.Format("[Savegame] {0} \"{1}\" written: level {2}, tile {3}/{4}.",
-            System.IO.Path.GetFileName(lsTarget), psDescription, lOLoader.CurrentLevelIndex + 1, lOTile.X, lOTile.Y));
+            System.IO.Path.GetFileName(psTarget), psDescription, lOPlace.Level + 1, lOPlace.TileX, lOPlace.TileY));
 
         return null;
     }
 
-    /// <summary>Everything besides the position that belongs in PLAYER.DAT: the core's gather (UWSavedStateUw1, phase E
-    /// step E11a-0, moved there word for word) over the session's objects and what the scene's components hold.</summary>
-    /// <summary>The save's moment for the first game's record (phase E step E11a-5): the session's vitals and inventory and
-    /// what the scene's components hold - the shelf, the swim counter, the sound options, the critter clock.</summary>
-    private static UWSavedStateUw1.Moment fGetMoment(DataImport pOData)
+    /// <summary>What a save says when no game runs to be saved: no motion, or the body switched off (noclip, D91 (a)).</summary>
+    public const string NoGameMessage = "No game to save.";
+
+    /// <summary>
+    /// Where the player is saved: the level, and the motion's params block as PLAYER.DAT's words (0x54, 0x56 and 0x58 are
+    /// its fine x, y and z, the heading its camera yaw - no rounding through the world and back); modern's place as the
+    /// original accepts it. The words as the motion gives them - each game's part masks them as its record wants (the
+    /// first game's UWSaveVariantUw1; the second's record takes them as they are). Null, or what failed.
+    ///
+    /// NO CAMERA'S PLACE ANY MORE (step S3, D91 (a), per user 2026-12-15 'Ablehnen wie UW2'): the motion exists whenever a
+    /// world runs (UWPlayerMovement.UsesMotionCore); the first game's camera fallback, from the save's beginnings as a
+    /// debug tool, was only reached in noclip, where the body is switched off and the free camera's place was saved.
+    /// There the save now refuses in both games, as the second game's did.
+    /// </summary>
+    private static string fPlace(UWLevelLoader pOLoader, out UWSavePlace pOPlace)
     {
-        UWCharacter lOCharacter = UWScene.Character;
+        pOPlace = new UWSavePlace { Level = pOLoader.CurrentLevelIndex };
 
-        if (lOCharacter == null)
-            return null;
+        UWPlayerMovement lOMovement = UWScene.PlayerMovement;
 
-        UWGameUI lOUi = UWScene.GameUi;
-        UWInventory lOInventory = UWScene.Inventory;
-        UWPlayerTerrain lOTerrain = UWScene.PlayerTerrain;
+        if (lOMovement == null || !lOMovement.UsesMotionCore)
+            return NoGameMessage;
 
-        return new UWSavedStateUw1.Moment
+        int liX = lOMovement.Motion.Params.X;
+        int liY = lOMovement.Motion.Params.Y;
+        int liZ = lOMovement.Motion.Params.Z;
+
+        // MODERN'S PLACE AS THE ORIGINAL ACCEPTS IT (per user 2026-11-11): the round body may stand where the
+        // original's square box reaches into rock, and the original would load the player stuck there
+        // (UWPlayerMotion.OriginalSpot). Only the file gets the nearest such place; the player stays.
+        if (lOMovement.Motion.Modern && lOMovement.Motion.OriginalSpot(out int liSpotX, out int liSpotY, out int liSpotZ)
+            && (liSpotX != (liX & 0xFFFF) || liSpotY != (liY & 0xFFFF)))
         {
-            Vitals = lOCharacter.Vitals,
-            Inventory = lOInventory != null ? lOInventory.Model : null,
-            Properties = pOData.CommonObjectProperties,
-            Scene = new UWSavedStateUw1.SceneParts
-            {
-                Shelf = lOUi != null ? lOUi.Runes.SelectedRunes : null,
-                SwimCounter = lOTerrain != null ? lOTerrain.SwimCounter : -1,
-                SoundEnabled = UWSoundOptions.SoundEnabled,
-                MusicEnabled = UWSoundOptions.MusicEnabled,
-                CritterClock = UWScene.CritterClock.Clock
-            }
-        };
+            Debug.Log("[Savegame] Modern's place moved to the nearest one the original accepts.");
+            liX = liSpotX;
+            liY = liSpotY;
+            liZ = liSpotZ;
+        }
+
+        pOPlace.X = liX;
+        pOPlace.Y = liY;
+        pOPlace.Z = liZ;
+        pOPlace.Heading = lOMovement.Motion.CameraYaw;
+
+        return null;
     }
 }

@@ -25,9 +25,7 @@ public sealed class UWModernConversationHostUw1 : IUWModernConversationHost
 
     public DataImport Data => mOUi != null ? mOUi.mOUWData : null;
 
-    public FilterMode Filter => mOUi.TextureFilterMode;
-
-    public UWGameUI TextUi => mOUi;
+    public UWTextureLook.FilterEnum Filter => UWTextureFilter.FromUnity(mOUi.TextureFilterMode);
 
     private static UWConversationController fScreen()
     {
@@ -157,7 +155,7 @@ public sealed class UWModernConversationHostUw1 : IUWModernConversationHost
 
     public Texture2D Portrait(UWConversationView pOView, bool pbPlayer)
     {
-        return UWIconCache.Texture(pOView.PortraitTexture(Data.Textures, pbPlayer), Filter);
+        return UWIconCache.Texture(pOView.PortraitTexture(Data.Textures, pbPlayer), UWTextureFilter.ToUnity(Filter));
     }
 
     /// <summary>The first game's conversations do not change the speaker.</summary>
@@ -170,16 +168,16 @@ public sealed class UWModernConversationHostUw1 : IUWModernConversationHost
     {
         UWTexture lOSource = pOItem != null ? pOItem.Icon ?? pOItem.Texture : null;
 
-        return lOSource != null ? UWIconCache.Texture(lOSource, Filter) : null;
+        return lOSource != null ? UWIconCache.Texture(lOSource, UWTextureFilter.ToUnity(Filter)) : null;
     }
 
     public Texture2D Leather(int piWidth, int piHeight, int piVariant)
     {
-        return UWModernHudArt.BuildPartLeather(UWModernLayout.ElementEnum.Conversation, Data.Textures, piWidth, piHeight, Filter, piVariant);
+        return UWModernHudArt.BuildPartLeather(UWModernLayout.ElementEnum.Conversation, Data.Textures, piWidth, piHeight, UWTextureFilter.ToUnity(Filter), piVariant);
     }
 
     public Texture2D SlotPicture()
     {
-        return UWModernHudArt.BuildPartSlot(UWModernLayout.ElementEnum.Conversation, Data.Textures, Filter);
+        return UWModernHudArt.BuildPartSlot(UWModernLayout.ElementEnum.Conversation, Data.Textures, UWTextureFilter.ToUnity(Filter));
     }
 }

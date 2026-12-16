@@ -259,19 +259,6 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
     /// <summary>The modern look's outline on the parts (fShowModernParts), also for a part made later.</summary>
     private bool mbHistoryOutline = true;
 
-    /// <summary>
-    /// THE HISTORY IN PARTS (a player's report and screenshot, measured 2026-11-01): a text's mesh holds under 65000
-    /// vertices and the outline makes 30 of a letter, so one text ends at 2166 letters. Past them
-    /// VertexHelper.FillMesh throws at every rebuild and the last mesh stays: nothing new showed for the rest of the
-    /// conversation, and the scroll could not reach it (Vernix by his longest way: 1744 letters stood, 2449 did not).
-    /// So a new text begins between two entries before this many letters are passed. An entry has 395 at most, which
-    /// the pseudo language makes about 1100.
-    /// </summary>
-    private const int HistoryPartLetters = 1500;
-
-    /// <summary>The letters counted for a head: its text follows on the same part.</summary>
-    private const int HistoryHeadLetters = 500;
-
     /// <summary>The room between two parts, in the height of the size the gap between two entries has.</summary>
     private const float HistoryPartGap = 1.2f;
 
@@ -1028,7 +1015,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         TextGenerationSettings lOSettings = pOText.GetGenerationSettings(new Vector2(pfWidth, 0f));
         TextGenerator lOGenerator = pOText.cachedTextGeneratorForLayout;
         float lfUnit = pOText.pixelsPerUnit > 0f ? pOText.pixelsPerUnit : 1f;
-        string lsGap = "\n<size=" + Mathf.Max(2, miHistoryFontSize / 3) + "> </size>\n";
+        string lsGap = UWConversationHistory.Gap(miHistoryFontSize);
         float lfOne = lOGenerator.GetPreferredHeight("X", lOSettings) / lfUnit;
         float lfTwo = lOGenerator.GetPreferredHeight("X" + lsGap + "X", lOSettings) / lfUnit;
 
@@ -1073,7 +1060,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
     private Text fNewHistoryText()
     {
-        Text lOText = UWUiKit.CreateText(mOHistoryBody, "History text", TextAnchor.UpperLeft, msNpc, mOHost.TextUi);
+        Text lOText = UWUiKit.CreateText(mOHistoryBody, "History text", TextAnchor.UpperLeft, msNpc);
 
         lOText.horizontalOverflow = HorizontalWrapMode.Wrap;
         lOText.supportRichText = true;
@@ -1082,103 +1069,23 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         return lOText;
     }
 
-    private static int fLetters(string psText)
-    {
-        int liLetters = 0;
-
-        foreach (char lcChar in psText)
-        {
-            if (!char.IsWhiteSpace(lcChar))
-                liLetters++;
-        }
-
-        return liLetters;
-    }
-
-    /// <summary>Before an entry: the gap to the last one, or a new part where it would pass HistoryPartLetters.</summary>
-    private static void fNextEntry(List<string> pOParts, StringBuilder pOText, ref int piLetters, int piEntry, string psGap)
-    {
-        if (pOText.Length == 0)
-            return;
-
-        if (piLetters + piEntry <= HistoryPartLetters)
-        {
-            pOText.Append(psGap);
-
-            return;
-        }
-
-        pOParts.Add(pOText.ToString());
-        pOText.Clear();
-        piLetters = 0;
-    }
-
-    /// <summary>The history as rich text in parts (HistoryPartLetters): each speaker in its colour, the player's
-    /// answers indented, a little room between the entries; the original's page marks go
-    /// (UWConversationLayout.WithoutPageBreaks), and what rich text would read as a tag is escaped
-    /// (UWRichText.Escape, B31).</summary>
+    /// <summary>The history as rich text in parts (UWConversationHistory, in the core since cleanup plan 2 step F-i):
+    /// the colours by the look, a head's room by the face, the heads from the host; the marks kept for the heads.</summary>
     private List<string> fHistoryParts(IReadOnlyList<UWConversationSession.Line> pOLines, int piLines, int piFontSize, bool pbOriginal = false)
     {
-        List<string> lOParts = new List<string>();
-        StringBuilder lOText = new StringBuilder();
-        string lsGap = "\n<size=" + Mathf.Max(2, piFontSize / 3) + "> </size>\n";
-        bool lbUnderHead = false;
-        int liLetters = 0;
-
-        mOSpeakerMarks.Clear();
         mfSpeakersWidth = -1f;
 
-        for (int liLine = 0; liLine < piLines && liLine < pOLines.Count; liLine++)
-        {
-            UWConversationSession.Line lOLine = pOLines[liLine];
+        List<UWConversationHistory.Mark<Texture2D>> lOMarks = new List<UWConversationHistory.Mark<Texture2D>>();
+        List<string> lOParts = UWConversationHistory.Parts(pOLines, piLines, piFontSize, mOHost.SpeakerPortrait, fHeadRoom(piFontSize),
+            pOLine => pbOriginal
+                ? (pOLine.IsNpc ? OrigNpcHex : pOLine.IsPlayer ? OrigPlayerHex : OrigNarratorHex)
+                : (pOLine.IsNpc ? NpcHex : pOLine.IsPlayer ? PlayerHex : NarratorHex),
+            lOMarks);
 
-            // switch_pic's entry has no text: the new speaker's head instead, on a line of its height.
-            if (lOLine.Picture != 0)
-            {
-                Texture2D lOHead = mOHost.SpeakerPortrait(lOLine.Picture);
+        mOSpeakerMarks.Clear();
 
-                if (lOHead != null)
-                {
-                    fNextEntry(lOParts, lOText, ref liLetters, HistoryHeadLetters, lsGap);
-                    mOSpeakerMarks.Add(new SpeakerMark { Part = lOParts.Count, TextBefore = lOText.ToString().TrimEnd('\n'), Head = lOHead });
-                    // An unseen letter, not a space: a last line of spaces does not count for the text's height,
-                    // and the newest head stood below the view until its text came.
-                    lOText.Append(fHeadRoom(piFontSize));
-                    lbUnderHead = true;
-                }
-
-                continue;
-            }
-
-            if (lOLine.Text == null)
-                continue;
-
-            string lsText = UWRichText.Escape(UWConversationLayout.WithoutPageBreaks(lOLine.Text));
-
-            if (lsText.Length == 0)
-                continue;
-
-            int liEntry = fLetters(lsText);
-
-            if (lbUnderHead)
-                lOText.Append('\n');
-            else
-                fNextEntry(lOParts, lOText, ref liLetters, liEntry, lsGap);
-
-            liLetters += liEntry;
-            lbUnderHead = false;
-
-            string lsHex = pbOriginal
-                ? (lOLine.IsNpc ? OrigNpcHex : lOLine.IsPlayer ? OrigPlayerHex : OrigNarratorHex)
-                : (lOLine.IsNpc ? NpcHex : lOLine.IsPlayer ? PlayerHex : NarratorHex);
-
-            if (lOLine.IsPlayer)
-                lsText = "    " + lsText.Replace("\n", "\n    ");
-
-            lOText.Append("<color=").Append(lsHex).Append('>').Append(lsText).Append("</color>");
-        }
-
-        lOParts.Add(lOText.ToString());
+        foreach (UWConversationHistory.Mark<Texture2D> lOMark in lOMarks)
+            mOSpeakerMarks.Add(new SpeakerMark { Part = lOMark.Part, TextBefore = lOMark.TextBefore, Head = lOMark.Head });
 
         return lOParts;
     }
@@ -1442,10 +1349,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
         }
 
         if (mOOrigHeader == null)
-            mOOrigHeader = UWModernHudArt.BuildConversationHeader(lOData.Textures, mOHost.Filter, lbOutline);
+            mOOrigHeader = UWModernHudArt.BuildConversationHeader(lOData.Textures, UWTextureFilter.ToUnity(mOHost.Filter), lbOutline);
 
         if (mOOrigParchment == null)
-            mOOrigParchment = UWModernHudArt.BuildConversationParchment(lOData.Textures, lOLook.ParchmentRows, mOHost.Filter, false, lbOutline);
+            mOOrigParchment = UWModernHudArt.BuildConversationParchment(lOData.Textures, lOLook.ParchmentRows, UWTextureFilter.ToUnity(mOHost.Filter), false, lbOutline);
 
         float lfAspect = pfScale * UWModernHudArt.PixelAspectX;
         float lfRowWidth = lOLook.AnswerTextWidth * lfAspect;
@@ -1487,7 +1394,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
             // The message scroll's knob rollers below, where the original's answers stand (per user); the second game's
             // scroll at the look's width.
-            mOOrigAnswers = UWModernHudArt.BuildConversationParchment(lOData.Textures, liAnswersRows, mOHost.Filter, true, lbOutline,
+            mOOrigAnswers = UWModernHudArt.BuildConversationParchment(lOData.Textures, liAnswersRows, UWTextureFilter.ToUnity(mOHost.Filter), true, lbOutline,
                 lOLook.AnswersWidth);
             miOrigAnswersRows = liAnswersRows;
             miOrigAnswersWidth = lOLook.AnswersWidth;
@@ -1672,10 +1579,10 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
             if (mOHost.UsesIconPalette)
                 UWIconPalette.ApplySmooth(mOPortraits[liSide]);
 
-            mONames[liSide] = UWUiKit.CreateText(lORootRect, "Name " + lsSide, TextAnchor.MiddleCenter, msNpc, mOHost.TextUi);
+            mONames[liSide] = UWUiKit.CreateText(lORootRect, "Name " + lsSide, TextAnchor.MiddleCenter, msNpc);
 
             mOTradeBacks[liSide] = fCreateLeather(lORootRect, "Trade " + lsSide);
-            mOTradeTitles[liSide] = UWUiKit.CreateText(lORootRect, "Trade title " + lsSide, TextAnchor.MiddleCenter, msTitle, mOHost.TextUi);
+            mOTradeTitles[liSide] = UWUiKit.CreateText(lORootRect, "Trade title " + lsSide, TextAnchor.MiddleCenter, msTitle);
         }
 
         for (int liAt = 0; liAt < mOCircles.Length; liAt++)
@@ -1693,7 +1600,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
                 UWPixelArtUI.Apply(mOIcons[liAt]);
 
 
-            mOCounts[liAt] = UWUiKit.CreateText(lOCircle, "Count " + liAt, TextAnchor.LowerRight, Color.white, mOHost.TextUi);
+            mOCounts[liAt] = UWUiKit.CreateText(lOCircle, "Count " + liAt, TextAnchor.LowerRight, Color.white);
             mORings[liAt] = UWUiKit.CreateRawImage(lOCircle, "Mark " + liAt);
         }
 
@@ -1728,7 +1635,7 @@ public class UWModernConversation : MonoBehaviour, IUWConversationChoiceRows
 
         for (int liRow = 0; liRow < MaxRows; liRow++)
         {
-            mORows[liRow] = UWUiKit.CreateText(lORootRect, "Answer " + (liRow + 1), TextAnchor.UpperLeft, msNpc, mOHost.TextUi);
+            mORows[liRow] = UWUiKit.CreateText(lORootRect, "Answer " + (liRow + 1), TextAnchor.UpperLeft, msNpc);
             mORows[liRow].horizontalOverflow = HorizontalWrapMode.Wrap;
             mORows[liRow].supportRichText = true;
         }

@@ -34,6 +34,10 @@ namespace UWDataImport.UWData
 		/// ambush, the night's time pass).</summary>
 		void SetBodyNow();
 
+		/// <summary>The record's z went with its floor (UWTrapEffects.MoveCreaturesWithFloor): the picture by the difference,
+		/// where it glides.</summary>
+		void FollowFloor(int piOldZPos, int piNewZPos);
+
 		/// <summary>The picture of one update: the Motion's animation slot and frame (and the walk
 		/// that still glides, see UWCritter.ShowMotion).</summary>
 		void ShowMotion(UWCritterBrain.Motion pOMotion);

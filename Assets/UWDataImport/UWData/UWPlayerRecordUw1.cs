@@ -142,6 +142,13 @@ namespace UWDataImport.UWData
 		/// <summary>The player object's hit points in the workspace (0xDC in the decrypted file), as the second game's.</summary>
 		public const int WorkspaceHitPointsOffset = 8;
 
+		/// <summary>Bit 1 of the poison's byte: the weapon is drawn (player->drawn, UnderworldExhumed player.h; play_drawn).</summary>
+		public const int WeaponDrawnBit = 0x02;
+
+		public static bool IsWeaponDrawn(byte[] pyRecord) => GetBit(pyRecord, PoisonOffset, WeaponDrawnBit);
+
+		public static void WriteWeaponDrawn(byte[] pyRecord, bool pbDrawn) => SetBit(pyRecord, PoisonOffset, WeaponDrawnBit, pbDrawn);
+
 		public static int Poison(byte[] pyRecord) => (pyRecord[PoisonOffset] >> 2) & 0xF;
 
 		public static void WritePoison(byte[] pyRecord, int piPoison)

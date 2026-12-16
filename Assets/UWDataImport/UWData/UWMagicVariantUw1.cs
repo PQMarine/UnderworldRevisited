@@ -90,7 +90,7 @@ namespace UWDataImport.UWData
 		{
 			// Recorded, made at the next frame's start (SPELLS.C case 10: do_teleport and editchng(0x7FFE); new_player_pos with
 			// do_mstone moves): the rest of the frame runs on the old place, as after a teleport trap (E4b-7).
-			pIHost.World.TravelAtNextFrame(piLevel - 1, pOStone.TileX, pOStone.TileY);
+			pIHost.World.Travel(new UWTravelTarget { Level = piLevel, TileX = pOStone.TileX, TileY = pOStone.TileY, Fade = true, NoRoomTest = true });
 		}
 
 		/// <summary>A level to be on; the rune bag of the player data cleared.</summary>

@@ -39,8 +39,8 @@ using UWDataImport.UWData;
 ///     a thing that is applied to something else (oil flask, key, lockpick, pole ... -
 ///     UWItemTargetRules.Classify) asks "Use ... on what?" and hangs its picture on the pointer;
 ///     the next left click applies it - onto a carried thing in a slot, or onto the world under
-///     the pointer (UWItemTargetUse.Apply). The right button, Escape, locking the pointer or
-///     closing the bags let it go. The anvil in the world comes the same way (BeginUse).
+///     the pointer (UWPlayerUseOn). The right button, Escape, locking the pointer or
+///     closing the bags let it go. The anvil in the world comes the same way (UWPlayerUseOn.Begin).
 ///
 /// CLICKING THE BACKPACK with the pointer free and the bags shut opens them, as B does - on a
 /// container its window as well (per user, 2026-10-03). THE OPEN CONTAINERS, their order and
@@ -517,15 +517,21 @@ public class UWModernBags : MonoBehaviour, IUWModernClosable
             && ((pOInventory != null && pOInventory.CursorItem != null) || Drag.IsUsing);
     }
 
-    /// <summary>The use mode or its click this frame (UWModernBagDrag.TookClickThisFrame): the world's pointer input
+    /// <summary>The use mode or its click this frame (UWPlayerUseOn.TookClickThisFrame): the world's pointer input
     /// leaves both alone.</summary>
-    public bool IsUsingOrTookClick => Drag.IsUsing || Drag.TookClickThisFrame;
+    public bool IsUsingOrTookClick => Drag.IsUsing || UWPlayerUseOn.Current.TookClickThisFrame;
 
-    /// <summary>The use mode (UWModernBagDrag.BeginUse): the anvil from the world, a carried thing
-    /// applied to something else (UWCarriedItemUse).</summary>
-    public void BeginUse(UWObject pOItem, bool pbFromWorld)
+    /// <summary>The use mode begins in these windows (UWPlayerUseOn.Begin; UWModernBagDrag.PresentUse): the anvil from
+    /// the world, a carried thing applied to something else.</summary>
+    public void PresentUse(bool pbFromWorld)
     {
-        Drag.BeginUse(pOItem, pbFromWorld);
+        Drag.PresentUse(pbFromWorld);
+    }
+
+    /// <summary>The use mode ended (UWPlayerUseOn; UWModernBagDrag.EndUsePresentation).</summary>
+    public void EndUsePresentation()
+    {
+        Drag.EndUsePresentation();
     }
 
     /// <summary>The use mode ends (UWModernBagDrag.CancelUse).</summary>
@@ -560,8 +566,9 @@ public class UWModernBags : MonoBehaviour, IUWModernClosable
         return Drag.EquipCarried(pOItem, peSlot);
     }
 
-    /// <summary>The menu of a thing in the world (UWModernBagMenu.OpenWorld).</summary>
-    public void OpenWorldMenu(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind, bool pbCreature, bool pbPickable, Vector2 pOAt)
+    /// <summary>The menu of a thing in the world (UWModernBagMenu.OpenWorld), by the thing's record and the record of the
+    /// thing to take behind it, if any (D82 (b)).</summary>
+    public void OpenWorldMenu(UWObject pOTarget, UWObject pOPickableBehind, bool pbCreature, bool pbPickable, Vector2 pOAt)
     {
         Menu.OpenWorld(pOTarget, pOPickableBehind, pbCreature, pbPickable, pOAt);
     }

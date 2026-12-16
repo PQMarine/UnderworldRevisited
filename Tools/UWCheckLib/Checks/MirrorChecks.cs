@@ -106,6 +106,13 @@ namespace UnderworldRevisited.Tools
             UWDamagePipeline.Apply(lOPotion, UWDamageRequest.Plain(29, UWDamageTypes.None));
             lOPotion.HealFully();
             Check.Str("situations: Greater Heal (the mana above the maximum stays)", fVitalsLine(lOPotion), "30/30 99/20");
+            // The second game's change of level: restore_mana(ThePlayer, 0) caps it (E8f, D47; where it works at all is
+            // IUWPlayerVariant.MayRestoreMana's, pinned in the game profile checks).
+            lOPotion.CapManaOnLevelChange();
+            Check.Str("situations: a change of level caps the mana (restore_mana 0)", fVitalsLine(lOPotion), "30/30 20/20");
+            lOPotion.SpendMana(5);
+            lOPotion.CapManaOnLevelChange();
+            Check.Str("situations: below the maximum the change of level adds nothing", fVitalsLine(lOPotion), "30/30 15/20");
 
             // A level-up recomputes the maxima and leaves the current values (player_compute).
             UWPlayerVitals.StartValues lOStrong = UWPlayerVitals.StartValues.Default;
@@ -496,8 +503,6 @@ namespace UnderworldRevisited.Tools
             public int WornRegeneration => 0;
 
             public bool IsInMotionState => false;
-
-            public bool IsChargingAttack => false;
 
             public int GetArmourAt(int piPart) => 0;
 

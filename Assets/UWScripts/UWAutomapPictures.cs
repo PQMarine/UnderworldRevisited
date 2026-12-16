@@ -25,9 +25,8 @@ public sealed class UWAutomapPictures : IUWMinimapPictures
     internal static readonly Color32 NoteColour = new Color32(UWClassicLayout.Map.NoteColour.R,
         UWClassicLayout.Map.NoteColour.G, UWClassicLayout.Map.NoteColour.B, UWClassicLayout.Map.NoteColour.A);
 
-    /// <summary>The seed of the map's random steps, taken once per run (UWAutomapView.Random): the
-    /// same on every redraw and every opening of the map, in all three places that show it.</summary>
-    private static readonly uint msSeed = UWAutomapView.SeedFrom(System.Environment.TickCount);
+    // The seed of the map's random steps is the run's one (UWAutomapView.RunSeed, both games' since T3, 2026-12-16): the
+    // same on every redraw and every opening of the map, in all three places that show it.
 
     /// <summary>Where the tiles sit on the 320x200 map screen (top-left, screen pixels).</summary>
     internal static Vector2 TilesTopLeft => new Vector2(UWAutomapView.BlockLeft, UWAutomapView.BlockTop);
@@ -64,7 +63,7 @@ public sealed class UWAutomapPictures : IUWMinimapPictures
         bool lbMark = pbPlayerMark && mOUi.mCharacter != null && piLevelIndex == mOLevelLoader.CurrentLevelIndex;
         UWTilePos lOTile = lbMark ? mOLevelLoader.WorldPositionToTile(mOUi.mCharacter.transform.position) : default(UWTilePos);
 
-        UWAutomapView.Compose(pyRgba, mOUi.mOUWData, piLevelIndex, msSeed, UWColourVision.Filter, lbMark, lOTile.X, lOTile.Y);
+        UWAutomapView.Compose(pyRgba, mOUi.mOUWData, piLevelIndex, UWAutomapView.RunSeed, UWColourVision.Filter, lbMark, lOTile.X, lOTile.Y);
 
         return true;
     }

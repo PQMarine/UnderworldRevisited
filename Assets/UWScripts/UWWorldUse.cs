@@ -40,21 +40,9 @@ public sealed class UWWorldUse
     /// THE AUTOMATIC KEY: the scheme's (UWUiSchemePolicy.KeyUsedAutomatically, the modern one) and the player's switch
     /// (UWUserSettings.AutoKey, Gameplay, Aids; 2026-11-19, a wish from a forum post). Off, the key is used by hand as in
     /// the original, and the crosshair shows no key (UWModernWorldInput.GetCrosshairLock). The second game's since part
-    /// U4e step 2 of the UW2 plan (UWLockUseUw2.KeyAtHand, UWWorldViewUw2.CrosshairLock), through its own lock rule.
+    /// U4e step 2 of the UW2 plan, through its own lock rule; one search for both since E7c (UWPlayerUse.KeyAtHand).
     /// </summary>
     public static bool KeyUsedAutomatically => UWControlScheme.Ui.Policy.KeyUsedAutomatically && UWUserSettings.AutoKey;
-
-    /// <summary>The key in the backpack (in bags too) that fits a closed, locked door, null for none or for a door
-    /// that is open or not locked - the modern scheme's automatic key (fTryUseDoor) and its name on the crosshair
-    /// (UWModernWorldInput, GitHub issue 30).</summary>
-    public static UWObject KeyAtHand(UWDoor pODoor, UWInventory pOInventory, UWLevelLoader pOLoader)
-    {
-        if (pODoor == null || !pODoor.IsClosed || !pODoor.IsLocked || pOInventory == null || pOLoader == null
-            || pOLoader.CurrentLevel == null)
-            return null;
-
-        return UWObjectMechanics.FindMatchingKey(pOInventory.Backpack, pODoor.LockId, pOLoader.CurrentLevel.Masterlist);
-    }
 
     /// <summary>
     /// Use: door, conversation partner, switch, object effect, inscription. The pickup is not
@@ -84,21 +72,19 @@ public sealed class UWWorldUse
             if (!mOInteraction.IsWithinSight(pOTarget.transform.position))
                 return;
         }
-        else if (pOTarget != null && !mOInteraction.TryReachTarget(pOTarget, null))
+        else if (pOTarget != null && UWReachMeasure.ForUse(pOTarget, false) != UWPlayerReach.Result.Reached)
         {
+            // player_3duse's refusal, "You are unable to use that from here." (the reach is UWPlayerReach's, E7f).
+            mOInteraction.AddGeneralMessage(UWReachRules.UnableToUseMessage);
+
             return;
         }
 
+        // THE DOOR is the player's use controller's (UWPlayerUse.UseDoor, cleanup plan 2 E7c): the automatic key, the
+        // locked line, the toggle, and the a_use trigger in the door's chain after it (UWUseSeatUw1.AfterDoorUse).
         if (pOTarget?.IsDoor == true)
         {
-            fTryUseDoor(pOTarget);
-
-            // A DOOR DOES NOT SWALLOW ITS a_use trigger. The reference calls the trigger
-            // unconditionally after the door handling (use.cs). For us this went unnoticed so far
-            // because of 216 reachable doors in the whole game EXACTLY ONE has an a_use trigger in
-            // its chain - the talking door on level 6, tile 4/2 (see
-            // UWObjectMechanics.DoTrapConversationAction).
-            UWTriggerSystem.TryFireSwitch(pOTarget.ObjectData, fLoader(), mOInteraction);
+            UWPlayerUse.Current.UseDoor(pOTarget.GetComponentInParent<UWDoor>(), pOTarget.ObjectData);
         }
         // An NPC with its own conversation slot is talked to instead of used. The slot is
         // stored on the object (npc_whoami); 0 means "none" and applies to all animals - on
@@ -107,11 +93,11 @@ public sealed class UWWorldUse
         {
         }
         // A barrel, chest or nightstand fires its use trigger while spilling (see
-        // SpillWorldContainer) - its first chain link must not swallow the use here
+        // UWPlayerUse.UseContainer) - its first chain link must not swallow the use here
         // (UWWorldUseRules.UseTriggerFiresFirst).
         else if (pOTarget != null
             && UWWorldUseRules.UseTriggerFiresFirst(pOTarget.ObjectData.ID, pOTarget.ObjectData.GetCategory())
-            && UWTriggerSystem.TryFireSwitch(pOTarget.ObjectData, fLoader(), mOInteraction))
+            && UWTriggerSystem.TryFireSwitch(pOTarget.ObjectData, fLoader()))
         {
             // Original: a used switch shows no message of its own, the door swinging shut is
             // the only feedback.
@@ -305,10 +291,7 @@ public sealed class UWWorldUse
         if (lOFountain != null && UWObjectMechanics.TryGetEnchantmentClass(lOFountain, lOMaster, out int liMajor, out int liMinor)
             && liMajor >= 0)
         {
-            UWGameUI lOUi = UWScene.GameUi;
-
-            if (lOUi != null)
-                lOUi.Runes.CastSpellByClass(liMajor, liMinor);
+            UWPlayerCasting.ByClass(liMajor, liMinor);
 
             mOInteraction.AddGeneralMessage(liMajor == UWObjectMechanics.FountainHealMajorClass
                 ? UWObjectMechanics.FountainMessageIndex
@@ -378,7 +361,7 @@ public sealed class UWWorldUse
             // Barrel, chest and the containers of major class 2 spill (the nightstand does
             // nothing, see UWWorldUseRules).
             case UWWorldUseRules.Effect.Spill:
-                SpillWorldContainer(pOTarget);
+                UWPlayerUse.Current.UseContainer(pOTarget, true);
                 return true;
 
             case UWWorldUseRules.Effect.LightsOnlyEquipped:
@@ -428,163 +411,21 @@ public sealed class UWWorldUse
     }
 
     /// <summary>A thing in the world enters use mode as if it had been clicked in the pack:
-    /// its icon hangs on the pointer and the game asks "Use ... on what?" - the prompt and its
-    /// wording are UWClassicUseMode's (ReportPrompt), the answer UWClassicUseMode.Apply.</summary>
+    /// its icon hangs on the pointer and the game asks "Use ... on what?" (UWPlayerUseOn.Begin; the modern scheme's
+    /// bag windows open and its pointer frees for the click).</summary>
     private void fEnterUseModeFromWorld(UWEntityInfo pOTarget)
     {
-        if (fInventory() == null)
-            return;
-
-        UWItemDrag lOItemDrag = UWScene.ItemDrag;
-
-        if (lOItemDrag != null)
-            lOItemDrag.BeginUseModeFromWorld(pOTarget.ObjectData);
-        else
-            fInventory().EnterUseMode(pOTarget.ObjectData);
+        if (fInventory() != null)
+            UWPlayerUseOn.Current.Begin(pOTarget.ObjectData, UWPlayerUseOn.FromEnum.World);
     }
 
-    /// <summary>Barrel, chest or nightstand in the world (see SpillWorldContainer): the 3D-model
+    /// <summary>Barrel, chest or nightstand in the world (see UWPlayerUse.UseContainer): the 3D-model
     /// containers of major class 5, minor class 1 (barrel 0x15B, chest 0x15D, nightstand 0x15E,
     /// which does nothing when used - UWWorldUseRules).</summary>
     public static bool IsWorldContainer(UWEntityInfo pOTarget)
     {
         int liId = pOTarget != null && pOTarget.ObjectData != null ? pOTarget.ObjectData.ID : -1;
         return UWObjectMechanics.IsWorldContainer(liId);
-    }
-
-    /// <summary>
-    /// Using a barrel, chest or nightstand in the world puts its contents openly onto its tile
-    /// instead of opening a container panel (per user on the original, 2026-09-15). The
-    /// original's UseCont -> DumpTheBag -> drop_link_chain (USEITEMS.C, TREASURE.C): a locked
-    /// container reports "The ... is locked"; otherwise the chain goes down around the
-    /// container, 6 eighths each way, which can reach the next tile (read 2026-09-25, see
-    /// UWScatterRules; until then ours kept to the tile) and NOT onto the containers standing
-    /// there (per user, 2026-09-16; a THROWN item still may). The whole chain goes down, lock and
-    /// triggers too, and a used container fires no use trigger (decision 25, per user on the
-    /// original 2026-10-12; UWSpillRules, UWSpill). A smashed or burnt container comes through
-    /// here with pbFromDamage and no message of its own: damage_object sets off the use triggers
-    /// first, before the spill. A smashed chest or barrel (UWContainerDamage) then loses ONE lock
-    /// (remove_object's remove_lock(obj, 0), the lock freed, not spilled) and is used like a
-    /// player's use, so a second, locked lock still says "The ... is locked." and keeps the
-    /// contents (2026-10-12; until then every lock was ignored and the lock went down with the
-    /// rest). A bag destroyed by fire (UWTileBlast) ignores the lock (DumpTheBag).
-    /// </summary>
-    public void SpillWorldContainer(UWEntityInfo pOTarget, bool pbIgnoreLock = false,
-        bool pbAnnounceEmpty = true, bool pbFromDamage = false)
-    {
-        if (fLoader() == null || fLoader().CurrentLevel == null)
-            return;
-
-        UWObject lOContainer = pOTarget.ObjectData;
-        lOContainer.EnsureContentsLoaded(fLoader().CurrentLevel.Masterlist);
-
-        // Smashed or burnt: the use triggers fire while the chain is whole (damage_object's
-        // checkTrap kind 4 before remove_object), whether a lock then holds the contents or not.
-        if (pbFromDamage)
-        {
-            FireDestroyedUseTriggers(lOContainer);
-
-            if (UWObjectDamageRules.IsUsedWhenDestroyed(lOContainer.ID))
-                UWSpillRules.TakeFirstLock(lOContainer.Contents);
-        }
-
-        if (!pbIgnoreLock && UWSpillRules.FindLockedLock(lOContainer.Contents) != null)
-        {
-            mOInteraction.AddMessage(UWItemMessages.IsLocked(fData(), lOContainer.ID));
-            return;
-        }
-
-        UWTilePos lOTile = fLoader().WorldPositionToTile(pOTarget.transform.position);
-        // The second game frees the locks first (UWSpillRules.LocksFreedOnSpill).
-        int liSpilled = UWSpill.Apply(fLoader(), lOContainer,
-            UWSpillRules.Partition(lOContainer.Contents, UWSpillRules.LocksFreedOnSpill(UWGameSession.Current.Game.Game)),
-            pOTarget.transform.position, lOTile, true);
-
-        // NOTHING CAME OUT: the original then says so. UW.EXE builds the sentence from three
-        // pieces (DumpTheBag: "The ", the bare item name, " is empty.") and only when nothing
-        // was spilled and the player did the using - which is why smashing a container stays
-        // silent (per user, 2026-09-16: using an empty chest or barrel prints something in the
-        // original, ours printed nothing).
-        if (UWSpillRules.AnnouncesEmpty(liSpilled, pbAnnounceEmpty))
-            mOInteraction.AddMessage(UWItemMessages.IsEmpty(fData(), lOContainer.ID));
-    }
-
-    /// <summary>The use triggers in a destroyed object's chain, in order - damage_object's
-    /// checkTrap kind 4 for every static object it destroys (DAMAGE.C), before remove_object
-    /// spills or frees the chain.</summary>
-    public void FireDestroyedUseTriggers(UWObject pOObject)
-    {
-        if (pOObject == null || fLoader() == null || fLoader().CurrentLevel == null)
-            return;
-
-        pOObject.EnsureContentsLoaded(fLoader().CurrentLevel.Masterlist);
-
-        foreach (UWObject lOTrigger in UWSpillRules.UseTriggers(pOObject.Contents))
-            UWTriggerSystem.FireTraps(lOTrigger, pOObject, fLoader(), mOInteraction);
-    }
-
-    /// <summary>Confirmed by original test (see UWDoor): a locked door cannot
-    /// be opened manually, but can be closed at any time (the lock check only applies to
-    /// opening). A switch/trigger/trap (UWTriggerSystem) bypasses this check completely
-    /// and does not change the lock state either - both confirmed original behaviour.
-    /// The decision is UWDoorRules.Use (2026-10-12), shared with the creatures' door use.
-    ///
-    /// Key usage deliberately differs per scheme. Modern has no dragging,
-    /// hence an automatic backpack check (incl. containers, recursive - a key
-    /// did NOT work in the first test when it lay in a container instead of directly in the
-    /// backpack, see UWObjectMechanics.FindMatchingKey) - if it finds a matching
-    /// key, the door is unlocked AND opened in one step.
-    ///
-    /// Original has NO automatic check - dragging the key onto the door was
-    /// tried and explicitly confirmed as wrong by the user ("does not work in the
-    /// original"). The real mechanism is the general use mode (see
-    /// UWInventory.UseModeItem/UWClassicUseMode.Update): right click on the key in the
-    /// backpack attaches its icon to the cursor (item stays in place), right click on the door
-    /// in the view window applies it - see UWItemTargetUse. This unlocks (or
-    /// locks again) ONLY the lock state, it does NOT automatically open the door (confirmed
-    /// by user) - unlike the Modern path here.</summary>
-    private void fTryUseDoor(UWEntityInfo pOTarget)
-    {
-        UWDoor lODoor = pOTarget.GetComponentInParent<UWDoor>();
-
-        if (lODoor == null)
-            return;
-
-        // The modern scheme's automatic key: asked only when it can matter (a closed, locked
-        // door), so the backpack is not searched for every click on a door.
-        UWObject lOKey = KeyUsedAutomatically ? KeyAtHand(lODoor, fInventory(), fLoader()) : null;
-        bool lbKeyAtHand = lOKey != null;
-
-        switch (UWDoorRules.Use(lODoor.IsClosed, lODoor.IsSpiked, lODoor.IsLocked, true, lbKeyAtHand))
-        {
-            case UWDoorRules.UseOutcome.Locked:
-                // "The " + the door's name + " is locked." (uw1 obj/USEITEMS.C:966-973; cleanup plan 2, G15, 2026-11-27 - until
-                // then "The door is locked" for every door and without the full stop; the second game named it already).
-                mOInteraction.AddMessage(lODoor.Data != null && fData() != null
-                    ? UWItemMessages.IsLocked(fData(), lODoor.Data.ID) : UWText.T("msg.door.locked"));
-                return;
-
-            case UWDoorRules.UseOutcome.Spiked:
-                // Not for the player any more (2026-10-12: UseRect lets him open a spiked door,
-                // OpenDoor takes the spike with it - the spike keeps creatures out); kept for
-                // completeness.
-                mOInteraction.ReportSpikedDoor();
-                return;
-
-            case UWDoorRules.UseOutcome.UnlockAndOpen:
-                lODoor.Unlock();
-
-                // THE KEY SAYS ITS NAME (GitHub issue 30, 2026-11-10, per user: "seeing that a key is used cannot
-                // hurt"): the modern scheme uses the key by itself, so the scroll tells which one. The classic
-                // scheme's own use of a key prints the original's "The key unlocks the lock." (UWItemTargetUse).
-                if (fData() != null)
-                    mOInteraction.AddMessage(UWText.Sentence(fData(), "msg.door.unlocked_with",
-                        UWText.TheObject(fData(), lOKey.ID, UWGrammarCase.Dative)));
-                break;
-        }
-
-        // The open trigger (an_open in the door's chain) is UWDoor.Toggle's, fired on OPENING.
-        lODoor.Toggle(UWTrapRules.Setter.Player);
     }
 
     /// <summary>Starts a conversation with an NPC the player did not click on -

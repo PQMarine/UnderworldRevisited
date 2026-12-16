@@ -69,7 +69,7 @@ public static class UWMouseButtons
     private static bool fInCombatMode()
     {
         if (UWGameRun.IsSecondGameWorld)
-            return UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight;
+            return UWSessionControllerUw2.Current.IsFightMode;
 
         return UWScene.Interaction != null && UWScene.Interaction.IsCombatModeActive;
     }

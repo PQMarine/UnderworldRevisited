@@ -23,6 +23,11 @@ public sealed class UWFlaskView
 
     public Texture2D ManaFlaskTeture { get; private set; }
 
+    /// <summary>The health and mana levels the flasks show now (UWFlaskGauge), for the smoke's flask step.</summary>
+    public int ShownHealthLevel => mOGauge.ShownHealthLevel;
+
+    public int ShownManaLevel => mOGauge.ShownManaLevel;
+
     /// <summary>Levels of a flask picture (UWFlasks.FillLevels, twelve since 2026-10-12).</summary>
     private const float FlaskLevels = UWFlasks.FillLevels;
 

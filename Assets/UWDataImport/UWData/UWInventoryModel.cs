@@ -183,23 +183,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public UWObject CursorItem { get; private set; }
 
-		/// <summary>Original: the use mode (right-click on a usable item, see
-		/// UWItemDrag) - unlike CursorItem, the item stays in its place,
-		/// only its icon appears at the cursor (see UWClassicUseMode.Update). Every use ends
-		/// the mode afterwards via CancelUseMode (confirmed by user, 2026-08-27, see
-		/// UWClassicUseMode.End), as does leaving the original control scheme.</summary>
-		public UWObject UseModeItem { get; private set; }
-
-		public void EnterUseMode(UWObject pOItem)
-		{
-			UseModeItem = pOItem;
-		}
-
-		public void CancelUseMode()
-		{
-			UseModeItem = null;
-		}
-
 		/// <summary>Original: the currently opened container (bag/chest/...), no matter whether it
 		/// is currently in the backpack or still standing in the world - Contents (see UWObject) is
 		/// valid independently of the current location of the container object itself. Null
@@ -554,7 +537,6 @@ namespace UWDataImport.UWData
 			CursorItem = null;
 			CloseAllContainers();
 			ContainerScrollOffset = 0;
-			UseModeItem = null;
 
 			// Armageddon, the one caller that empties everything, sets the original's running
 			// load to 0 - so nothing of the reconciliation may stay behind.

@@ -100,8 +100,6 @@ public class UWInventory : MonoBehaviour
 
     public UWObject CursorItem => Model.CursorItem;
 
-    public UWObject UseModeItem => Model.UseModeItem;
-
     public UWObject OpenContainer => Model.OpenContainer;
 
     public UWObject ParentContainer => Model.ParentContainer;
@@ -127,10 +125,6 @@ public class UWInventory : MonoBehaviour
     }
 
     // ------------------------------------------------- Forwarded rules
-
-    public void EnterUseMode(UWObject pOItem) { Model.EnterUseMode(pOItem); }
-
-    public void CancelUseMode() { Model.CancelUseMode(); }
 
     public int GetCarriedTenthStones(UWCommonObjectProperties pOProperties) { return Model.GetCarriedTenthStones(pOProperties); }
 
@@ -322,7 +316,7 @@ public class UWInventory : MonoBehaviour
         // second game fired first already). Some items are an ambush - the pouch on level 3 (49/52) carries a creation
         // trap that places a headless at 44/55.
         if (lOData != null && mOLevelLoader != null)
-            UWTriggerSystem.TryFirePickUpTrigger(lOData, mOLevelLoader, GetComponent<Interaction>());
+            UWTriggerSystem.SetOff(UWTriggerKind.PickUp, lOData, mOLevelLoader);
 
         if (lOData != null && mOLevelLoader != null && mOLevelLoader.CurrentLevel != null)
             mOLevelLoader.RemoveObjectFromWorld(lOData);

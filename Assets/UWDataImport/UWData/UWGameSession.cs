@@ -269,9 +269,17 @@ namespace UWDataImport.UWData
 			UWProgramRun.Current.StageMarked?.Invoke(psStage);
 		}
 
+		/// <summary>The player's move to another place: the request and the move that waits (phase E2 step E8a; the level
+		/// loader kept the first game's until then). A new or loaded game starts with none.</summary>
+		public UWLevelTravel Travel { get; } = new UWLevelTravel();
+
 		/// <summary>The launch into the void (step 3.4; its running state was the static
 		/// UWEndgame.mbLaunching).</summary>
 		public UWEndgameSequence Endgame { get; } = new UWEndgameSequence();
+
+		/// <summary>Whether a death's flow or the won game's end runs (phase E2 step E10b; four statics until then). A new or
+		/// loaded game starts with neither.</summary>
+		public UWSessionFlow Flow { get; } = new UWSessionFlow();
 
 		/// <summary>What the original keeps for a whole run and we keep for a session.</summary>
 		public UWSessionQuirks Quirks { get; } = new UWSessionQuirks();

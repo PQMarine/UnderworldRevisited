@@ -69,6 +69,8 @@ Player|ModernSlot7 (1) free
 Player|ModernSlot8 (1) free
 Player|ModernSlot9 (1) free
 Player|ModernSlot10 (1) free
+Player|QuickSave (2) free
+Player|QuickLoad (2) free
 Noclip|Move (5) free
 Noclip|Look (1) free
 Noclip|Up (1) free
@@ -154,6 +156,8 @@ Player|ModernSlot7 (1) silent
 Player|ModernSlot8 (1) silent
 Player|ModernSlot9 (1) silent
 Player|ModernSlot10 (1) silent
+Player|QuickSave (2) silent
+Player|QuickLoad (2) silent
 Noclip|Move (5) silent
 Noclip|Look (1) free
 Noclip|Up (1) silent

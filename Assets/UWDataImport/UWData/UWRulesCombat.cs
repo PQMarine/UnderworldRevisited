@@ -58,10 +58,10 @@ namespace UWDataImport.UWData
 				"The target of the Missile check when shooting.")]
 			public int MissileTarget = UWPlayerAttack.MissileSkillTarget;
 
-			[UWRule(typeof(UWPlayerAttackState), nameof(UWPlayerAttackState.ChargeStepMilliseconds),
-				"Milliseconds per charge step of a held swing after the wind-up; each adds the weapon's speed, up to 100.",
+			[UWRule(typeof(UWPlayerAttackState), nameof(UWPlayerAttackState.ChargeStepTicks),
+				"Game clock ticks (256 a second) per charge step of a held swing after the wind-up; each adds the weapon's speed, up to 100.",
 				Minimum = 1)]
-			public int ChargeStepMilliseconds = UWPlayerAttackState.ChargeStepMilliseconds;
+			public int ChargeStepTicks = UWPlayerAttackState.ChargeStepTicks;
 		}
 
 		/// <summary>combat.damage.*: the base value a blow's dice are rolled from (UWCombat,

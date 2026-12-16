@@ -103,7 +103,7 @@ public class UWModernMessageBox : UWModernPart
     {
         mOMessageBack = UWUiKit.CreateImage(pORoot, "Message back", new Vector2(0f, 0f), new Vector2(0f, 0f),
             new Color(0.05f, 0.05f, 0.06f, BackAlpha));
-        mOMessages = UWUiKit.CreateText(pORoot, "Messages", new Vector2(0f, 0f), new Vector2(0f, 0f), TextAnchor.LowerLeft, UWModernPalette.HudText, mOSession.TextUi, UWUiKit.HudText);
+        mOMessages = UWUiKit.CreateText(pORoot, "Messages", new Vector2(0f, 0f), new Vector2(0f, 0f), TextAnchor.LowerLeft, UWModernPalette.HudText, UWUiKit.HudText);
     }
 
     /// <summary>The box's size and place at the UI's scale, and where the left column starts.</summary>
@@ -215,7 +215,7 @@ public class UWModernMessageBox : UWModernPart
         int liColour = 0;
         int liFade = lOSaid.IsWaitingForPage || UWModernLayout.IsEditing ? 0 : UWUserSettings.ModernMessageFade;
         int liPrompt = lOSaid.PromptLine;
-        float lfNow = Time.unscaledTime;
+        float lfNow = UWMessageLog.Now;
         float lfNewest = 0f;
         bool lbAny = false;
 
@@ -244,7 +244,7 @@ public class UWModernMessageBox : UWModernPart
 
         // The input box at the one rate of both schemes (decision 17, 2026-10-20; until then the
         // first half of every second).
-        if (lOSaid.ShowsPromptCursor && UWMessageLogModel.IsCursorOn(Time.unscaledTime))
+        if (lOSaid.ShowsPromptCursor && UWMessageLogModel.IsCursorOn(UWMessageLog.Now))
             lOText.Append('_');
 
         if (lOSaid.IsWaitingForPage)

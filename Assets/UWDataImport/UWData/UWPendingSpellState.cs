@@ -79,6 +79,15 @@ namespace UWDataImport.UWData
 		/// UWPendingSpell.fApplyTargetSpell.</summary>
 		public int TargetMajor { get; private set; } = None;
 
+		/// <summary>The mana the waiting target spell HOLDS (the second game's mspell_mused, nail_1area: paid only when its
+		/// handler took, PaysOnRelease of the magic variant); 0 where the cast paid it (the first game). Cleanup plan 2,
+		/// phase E2 step E6a: UWAttackUw2's own field until then.</summary>
+		public int TargetManaCost { get; private set; }
+
+		/// <summary>The host that casts the waiting target spell on its target (the second game hands it at the cast);
+		/// null where the taker builds its own.</summary>
+		public IUWSpellHost TargetHost { get; private set; }
+
 		/// <summary>Is a spell currently running and waiting for its target? This applies to both
 		/// kinds: a projectile waits for the DIRECTION, a class 7 spell for a
 		/// clicked OBJECT.</summary>
@@ -103,8 +112,17 @@ namespace UWDataImport.UWData
 		/// <summary>Remembers a target spell until the player clicks its target.</summary>
 		public void BeginTarget(int piMajorClass, int piMinorClass)
 		{
+			BeginTarget(piMajorClass, piMinorClass, 0, null);
+		}
+
+		/// <summary>Remembers a target spell until the player clicks its target, with the mana it holds and the host that
+		/// will cast it (the second game's nail_1area).</summary>
+		public void BeginTarget(int piMajorClass, int piMinorClass, int piManaCost, IUWSpellHost pIHost)
+		{
 			TargetMajor = piMajorClass;
 			TargetMinor = piMinorClass;
+			TargetManaCost = piManaCost;
+			TargetHost = pIHost;
 		}
 
 		/// <summary>The projectile no longer waits - it flew, found no room, or a spell trap's
@@ -125,27 +143,49 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>Escape in the modern scheme: a waiting spell is let go (a projectile's mana was not
-		/// paid yet, a target spell's was).</summary>
+		/// paid yet, a target spell's was - or, held, is not paid either).</summary>
 		public void Cancel()
+		{
+			CancelProjectile();
+			CancelTarget();
+		}
+
+		/// <summary>The waiting projectile alone is let go, its mana unpaid; a waiting target spell stays.</summary>
+		public void CancelProjectile()
 		{
 			ProjectileId = None;
 			ManaCost = 0;
+		}
+
+		/// <summary>The waiting target spell alone is let go, its held mana unpaid; a waiting projectile stays.</summary>
+		public void CancelTarget()
+		{
 			TargetMinor = None;
 			TargetMajor = None;
+			TargetManaCost = 0;
+			TargetHost = null;
 		}
 
 		/// <summary>The waiting target spell is spent: its classes, and nothing waits any more.
 		/// False when none waited.</summary>
 		public bool TakeTarget(out int piMinor, out int piMajor)
 		{
+			return TakeTarget(out piMinor, out piMajor, out int _, out IUWSpellHost _);
+		}
+
+		/// <summary>The waiting target spell is spent: its classes, the mana it held (to pay when its handler took) and the
+		/// host that casts it; nothing waits any more. False when none waited.</summary>
+		public bool TakeTarget(out int piMinor, out int piMajor, out int piManaCost, out IUWSpellHost pIHost)
+		{
 			piMinor = TargetMinor;
 			piMajor = TargetMajor;
+			piManaCost = TargetManaCost;
+			pIHost = TargetHost;
 
 			if (TargetMinor < 0)
 				return false;
 
-			TargetMinor = None;
-			TargetMajor = None;
+			CancelTarget();
 
 			return true;
 		}

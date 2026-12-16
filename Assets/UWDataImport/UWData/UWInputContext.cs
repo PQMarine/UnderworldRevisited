@@ -153,7 +153,7 @@ namespace UWDataImport.UWData
 			UWAct.ModernUse, UWAct.ModernReady, UWAct.WalkSlow, UWAct.EasyModifier, UWAct.ModernHover, UWAct.Menu,
 			UWAct.ModernBags, UWAct.ModernLook, UWAct.ModernRunes, UWAct.ModernTurn, UWAct.ModernCast, UWAct.ModernHideUi, UWAct.ModernSlot1, UWAct.ModernSlot2, UWAct.ModernSlot3,
 			UWAct.ModernSlot4, UWAct.ModernSlot5, UWAct.ModernSlot6, UWAct.ModernSlot7, UWAct.ModernSlot8,
-			UWAct.ModernSlot9, UWAct.ModernSlot10,
+			UWAct.ModernSlot9, UWAct.ModernSlot10, UWAct.QuickSave, UWAct.QuickLoad,
 			UWAct.NoclipMove, UWAct.NoclipUp, UWAct.NoclipDown, UWAct.NoclipSprint
 		};
 

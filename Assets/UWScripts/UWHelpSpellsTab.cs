@@ -117,7 +117,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
         UWGameScreenUw2 lOScreenUw2 = lOSecond != null ? UWGameScreenUw2.Current : null;
 
         if (lOSecond != null)
-            lOShelf = lOScreenUw2 != null ? lOScreenUw2.ShelfSelected : null;
+            lOShelf = lOScreenUw2 != null ? UWSessionControllerUw2.Current.ShelfSelected : null;
 
         foreach (UWRunicMagic.Spell lOSpell in UWRunicMagic.AllSpells)
         {
@@ -165,7 +165,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
             if (lOSecond != null)
             {
                 if (pOFlow.RuneRow(mOIcons, lsText, lbAllInBag && lOScreenUw2 != null))
-                    lOScreenUw2.PutOnShelf(lORunes);
+                    UWSessionControllerUw2.Current.PutOnShelf(lORunes);
             }
             else if (pOFlow.RuneRow(mOIcons, lsText, lbAllInBag && lOUi != null))
                 lOUi.Runes.PutOnShelf(lORunes);

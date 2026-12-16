@@ -126,7 +126,7 @@ namespace UnderworldRevisited.Tools
             // Which reader leaves which pad press to the pointer, in the PadPointer context.
             fTakesCase("A: the modern use (UWModernWorldInput)", "<Gamepad>/buttonSouth", true);
             fTakesCase("X: the modern look (UWModernWorldInput)", "<Gamepad>/buttonWest", true);
-            fTakesCase("RT: the pad's draw and strike (UWModernWorldInput, UWPlayerAttackInput)", "<Gamepad>/rightTrigger", true);
+            fTakesCase("RT: the pad's draw and strike (UWModernWorldInput, UWAttackSeatUw1)", "<Gamepad>/rightTrigger", true);
             fTakesCase("LT: the cast tap and hold (UWModernRunePanel)", "<Gamepad>/leftTrigger", true);
             fTakesCase("LB: the bar's previous slot (UWModernActionBar)", "<Gamepad>/leftShoulder", false);
             fTakesCase("RB: the bar's next slot (UWModernActionBar)", "<Gamepad>/rightShoulder", false);

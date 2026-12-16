@@ -48,8 +48,6 @@ namespace UWDataImport.UWData
 
 		int PlayerPoison { get; }
 
-		bool PlayerWeaponDrawn { get; }
-
 		int GetPlayerSkill(UWPlayerData.Skill peSkill);
 
 		/// <summary>Skills by the save game number (0 attack, 1 defence, then the eighteen

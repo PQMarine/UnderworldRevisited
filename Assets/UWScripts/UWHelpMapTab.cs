@@ -64,7 +64,7 @@ public sealed class UWHelpMapTab : UWHelpTab
     /// </summary>
     protected override void OnDrawKit(UWHelpKitFlow pOFlow)
     {
-        if (UWGameRun.IsSecondGameWorld)
+        if (UWFrontEnd.OfWorld.Help.OwnMap)
         {
             fDrawSecondGame(pOFlow);
 

@@ -67,7 +67,7 @@ public class UWVoidEffects : MonoBehaviour, IUWTickLoop
         if (mOGameUi == null)
             return;
 
-        mOGameUi.Pictures.FlashWindowColour(UWVoidRules.FlashColour, UWVoidRules.FlashSeconds);
+        mOGameUi.Pictures.Black.Flash(UWVoidRules.FlashColour, UWVoidRules.FlashSeconds);
 
         if (pOEffect.QuakeTicks > 0)
         {

@@ -159,7 +159,7 @@ public static class UWScreenUi
             return null;
         }
 
-        if (lOSource == null || lOSource.PaletteIndices == null || lOSource.Width <= 0 || lOSource.Height <= 0)
+        if (!UWTexture.IsUsable(lOSource))
             return null;
 
         byte[] lyRgba = UWUploadPixels.FromTexture(lOSource, UWColourVision.Filter);

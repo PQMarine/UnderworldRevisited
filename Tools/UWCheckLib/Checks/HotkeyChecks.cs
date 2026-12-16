@@ -183,6 +183,34 @@ namespace UnderworldRevisited.Tools
             fHotkeyCase("a sequence, or the frame it ended: nothing", UWHotkeySite.Scheme,
                 fWith(fModernHost(leNone, UWAct.ToggleFont), UWHotkeyGate.Cutscene), "-");
 
+            // ------------------------------------------------- The quick save and load (group 16, D85-D88)
+
+            fHotkeyCase("classic quick save", UWHotkeySite.Scheme, fClassicHost(leNone, UWAct.QuickSave), "QuickSave");
+            fHotkeyCase("modern quick save", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.QuickSave), "QuickSave");
+            fHotkeyCase("quick save with a modifier held: still the quick save", UWHotkeySite.Scheme,
+                fClassicHost(leCtrl, UWAct.QuickSave), "QuickSave");
+            fHotkeyCase("quick load in the game", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.QuickLoad), "QuickLoad");
+            fHotkeyCase("quick save and load together: the save only", UWHotkeySite.Scheme,
+                fClassicHost(leNone, UWAct.QuickSave, UWAct.QuickLoad), "QuickSave");
+            fHotkeyCase("the world held (a window, a menu, a conversation), quick save: nothing", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.WorldHeld), "-");
+            fHotkeyCase("the world held, quick load: nothing", UWHotkeySite.Scheme,
+                fWith(fModernHost(leNone, UWAct.QuickLoad), UWHotkeyGate.WorldHeld), "-");
+            fHotkeyCase("the view roams, quick save: nothing", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.Roaming), "-");
+            fHotkeyCase("the view roams, quick load: loads", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.Roaming), "QuickLoad");
+            fHotkeyCase("the main menu, quick save: nothing", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "-");
+            fHotkeyCase("the main menu, quick load: the menu's load", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "QuickLoadFromMenu");
+            fHotkeyCase("typing, quick load: nothing", UWHotkeySite.Scheme,
+                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.Typing), "-");
+            fHotkeyCase("a sequence, quick save: nothing", UWHotkeySite.Scheme,
+                fWith(fModernHost(leNone, UWAct.QuickSave), UWHotkeyGate.Cutscene), "-");
+            fHotkeyCase("the Controls window waits for a key, quick save: nothing", UWHotkeySite.Scheme,
+                fWith(fModernHost(leNone, UWAct.QuickSave), UWHotkeyGate.Rebinding), "-");
+
             // ------------------------------------------------- UWGameUI, the modern scheme
 
             fHotkeyCase("modern F9: tracks", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyTrack), "Track");

@@ -56,6 +56,61 @@ namespace UWDataImport.UWData
 		/// <summary>Whether a removed trigger leaves the level's timer list (rem_timer_obj, uw2 obj/EFFECT.C): UW2's timer
 		/// triggers; the first game has none.</summary>
 		bool IsTimerTrigger(int piObjectId);
+
+		/// <summary>The arrow trap's launch sound (UWTrapEffects.FireArrow): UW2 trap_fire's effect 0xA (uw2 MISSILE.C:262), UW1
+		/// none (-1).</summary>
+		int ArrowSound { get; }
+
+		/// <summary>The Search at which crystal_ball shows nothing (UWTrapEffects.CrystalBall): UW2 45 (uw2 game/PLAYER.C:470,
+		/// Reveal's look trigger), UW1 none (-1).</summary>
+		int CrystalBallBlindSearch { get; }
+
+		/// <summary>Whether a spell trap's class acts on the player whoever casts it (UWTrapEffects.RouteOf): UW1 the heal (4,
+		/// to the one who set it off) and the special class (13); UW2 the special class (13, special_spells).</summary>
+		bool SpellTrapCastsOnPlayer(int piMajorClass);
+
+		/// <summary>
+		/// THE ONE ENTRY OF A TRIGGER SET OFF (D50, phase E2 step E9b): a thing used, looked at, taken up, opened, closed or
+		/// unlocked, a move trigger touched, Reveal's look - by the game's rules into the game's channel (pIHosts: UW1 through
+		/// the interaction, its own trigger walks UWTrapRules.TryFire*; UW2 into its scroll as by peSetter, checkTrap or
+		/// UseTrigger with the kind's mode). The square is the thing's unless the caller gives one (piTileX below 0: the
+		/// thing's). False when the game has no such trigger or none went off (UW2's checkTrap tells nothing: true).
+		/// </summary>
+		bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
+			int piSearchSkill, IUWTrapHosts pIHosts);
+	}
+
+	/// <summary>What set a trigger off (IUWTrapVariant.SetOff, D50).</summary>
+	public enum UWTriggerKind
+	{
+		/// <summary>A thing in the world used (UW1 TryFireSwitch, UW2 checkTrap mode 4).</summary>
+		Use,
+
+		/// <summary>A carried thing used (UW1 TryFireCarriedUseTrigger, UW2 checkTrap mode 4).</summary>
+		CarriedUse,
+
+		/// <summary>A thing looked at, with the Search (UW1 TryFireLookTrigger, UW2 checkTrap mode 5).</summary>
+		Look,
+
+		/// <summary>Reveal's look: the first look trigger in the thing's chain (UW1 TryFireLookTriggerInChain, UW2
+		/// sp_true_sight's UseTrigger with mode 5).</summary>
+		RevealLook,
+
+		/// <summary>A thing taken up (UW1 TryFirePickUpTrigger, UW2 checkTrap mode 2).</summary>
+		PickUp,
+
+		/// <summary>A door opened (UW1 TryFireOpenTrigger by the opener, UW2 checkTrap mode 8).</summary>
+		Open,
+
+		/// <summary>A door closed (UW2 checkTrap mode 9; UW1 none).</summary>
+		Close,
+
+		/// <summary>A lock opened (UW2 checkTrap mode 0xB; UW1 none).</summary>
+		Unlock,
+
+		/// <summary>The player's move trigger touched, the thing being the trigger (UW1 TryFireMoveTrigger, UW2 UseTrigger
+		/// with mode 0).</summary>
+		Move
 	}
 
 	/// <summary>The engine side's hosts of a firing, as each game's entries report it: through the interaction's

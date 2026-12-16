@@ -44,6 +44,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMessageSink.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWMobileObjectHost.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernCharacter.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernClosable.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMagic.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMessages.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWModernMotor.cs" />
@@ -58,9 +59,11 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWSoundVariant.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWSpellHost.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWSpellHostUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\IUWTerrainVariant.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWTextVariant.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWTrapHost.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWTrapVariant.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\IUWViewBlack.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWVitalsHost.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\IUWWorld.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UW3DModel.cs" />
@@ -78,6 +81,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWArmorItemMap.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWArmourProtection.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWArrivalRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWAttackFrameInput.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWAttackResolution.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWAutomapCode.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWAutomapStateUw2.cs" />
@@ -91,6 +95,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWBody.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCarriedSlots.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCarriedSpellRulesUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWCarriedUseRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterGeneration.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterSheet.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWCharacterText.cs" />
@@ -149,6 +154,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDamagePipeline.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDamageTypes.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDarknessUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWDeathFlow.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDeathRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDeathRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWDeathWatch.cs" />
@@ -163,6 +169,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEasyMovement.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEnchantSpellRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEnchantment.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWEndFlow.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEndgameRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEndgameSequence.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWEquipmentWear.cs" />
@@ -241,6 +248,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelHacksUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelIds.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelMeshBuilder.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelTravel.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLevelWriter.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLightLevels.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWLightSourceTable.cs" />
@@ -327,6 +335,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlacement.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlacementFixes.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerAttack.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerAttackController.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerAttackState.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerCritterRow.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerData.cs" />
@@ -336,7 +345,8 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerHostRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerLight.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerMotion.cs" />
-    <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerNoiseRulesUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerNoiseRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerReach.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerRecord.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerRecordLayout.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWPlayerRecordUw1.cs" />
@@ -393,6 +403,8 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRunicMagic.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSatelliteRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSaveCodec.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWSaveCodecUw1.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWSaveCodecUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSaveNameLine.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSavedStateUw1.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSavegameStore.cs" />
@@ -403,6 +415,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWScreensUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionAvatar.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionClock.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionFlow.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionMovement.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionNumbers.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWSessionPlayer.cs" />
@@ -431,6 +444,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStartSquare.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStatusReport.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStatusReportUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWStepGrid.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStewRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStoryFlags.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWStoryRulesUw2.cs" />
@@ -481,6 +495,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTextureLook.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTextureMapUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTextures.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWTheftRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTickClock.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTile.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTileArea.cs" />
@@ -495,6 +510,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTransparencyTables.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapChainRemoval.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapDisarming.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapEffects.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapHostAsPlayer.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapLog.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapRules.cs" />
@@ -502,6 +518,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapTable.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapVariantUw1.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTrapVariantUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWTravelTarget.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTriggerPacer.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWTybalOrbRules.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWUnits.cs" />
@@ -512,6 +529,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWVoidRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWeaponAnimation.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWeaponAnimations.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWWeaponStepsUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWeaponSwing.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWearables.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWorldCapture.cs" />
@@ -519,6 +537,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWorldScale.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWorldScheduler.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWorldUseRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWWorldUseRulesUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWWornRegeneration.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWXbrScaler.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWYesNoQuestion.cs" />

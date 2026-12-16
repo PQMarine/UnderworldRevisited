@@ -2,11 +2,11 @@ using UnityEngine;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE DISTANCE ACTUALLY TRAVELLED and what hangs on it: the footsteps, the momentum the noise
-/// reads, and the measured speed of the head bob and the weapon's jitter. Out of UWPlayerMovement
-/// in cleanup step 4.7 (2026-10-18), a plain part the movement owns and drives - the footsteps at
-/// the end of its Update, the speed in its LateUpdate - so both see the frame's move. The step's
-/// formula is UWFootstepRules' (engine-free).
+/// THE PICTURE'S MEASURED SPEED for the head bob and the weapon's jitter. Out of UWPlayerMovement
+/// in cleanup step 4.7 (2026-10-18), a plain part the movement owns and drives in its LateUpdate.
+/// The first game's footsteps and the momentum the rules read were here too until cleanup plan 2
+/// phase E2 step E9d (D48): they are the core's now - the session movement's Momentum from the
+/// motion core's place per step, make_noise in UWSessionTerrain for both games.
 /// </summary>
 public sealed class UWPlayerFootsteps
 {
@@ -61,104 +61,5 @@ public sealed class UWPlayerFootsteps
             SmoothedHorizontalSpeed = Mathf.Lerp(SmoothedHorizontalSpeed, lfRaw,
                 1f - Mathf.Exp(-Time.deltaTime / SpeedSmoothingSeconds));
         }
-    }
-
-    /// <summary>When the next step sounds.</summary>
-    private float mfNextStepTime;
-
-    private bool mbStepToggle;
-
-    /// <summary>
-    /// How much of the full forward speed is actually being made, 0 to 1 - the original's
-    /// Player_MotionArray_unk_14 over its cap, which is PlayerActualForwardSpeed.
-    /// Measured from the distance covered, exactly like the footsteps beside it, so turning
-    /// on the spot counts as standing. The noise reads it (UWPlayerVitals.TickQuietness);
-    /// it is kept up to date even in water and in the air, where the footsteps stay silent.
-    /// </summary>
-    public float MomentumFraction { get; private set; }
-
-    /// <summary>The original's PIT counter runs at 256 Hz (reference: main.cs; UWPlayerTick is
-    /// the home).</summary>
-    private const float PitTicksPerSecond = UWPlayerTick.PitTicksPerSecond;
-
-    /// <summary>Where the character stood in the previous frame - for the distance actually
-    /// travelled.</summary>
-    private Vector3 mOLastStepPosition;
-
-    /// <summary>Without a world: no momentum, and the next frame measures from here.</summary>
-    public void Stand(Vector3 pOPosition)
-    {
-        MomentumFraction = 0f;
-        mOLastStepPosition = pOPosition;
-    }
-
-    /// <summary>
-    /// An EASY STEP OR TURN sounds a step at once, at speed 0 (-0x10), and the next walking step waits 100 ticks (uw1
-    /// motion/PLAYMOVE.C:458-465 make_noise with easy; cleanup plan 2, K21, 2026-11-28 - until then the first game's easy
-    /// steps were silent; the second game's are UWPlayerNoiseRulesUw2's). pbOnFoot as for Step.
-    /// </summary>
-    public void EasyStep(bool pbOnFoot)
-    {
-        if (!pbOnFoot)
-            return;
-
-        UWAudioService.PlayEffect(mbStepToggle ? UWSoundEffectId.FootstepA : UWSoundEffectId.FootstepB,
-            UWFootstepRules.NoteOffset(0));
-        mbStepToggle = !mbStepToggle;
-        mfNextStepTime = Time.time + (EasyStepPauseTicks / PitTicksPerSecond);
-    }
-
-    /// <summary>make_noise's nextstep after an easy step: GAME_TIME() + 100.</summary>
-    private const float EasyStepPauseTicks = 100f;
-
-    /// <summary>
-    /// Footsteps alternating between the two sounds (UWFootstepRules). Nothing in water or in the
-    /// air: pbOnFoot is the movement's word that the body walks on the ground of a world.
-    /// pfFullSpeed is the faster of the two schemes' forward speeds, in world units a second.
-    /// </summary>
-    public void Step(Vector3 pOPosition, float pfFullSpeed, bool pbOnFoot)
-    {
-        Vector3 lOPosition = pOPosition;
-        Vector3 lODelta = lOPosition - mOLastStepPosition;
-        mOLastStepPosition = lOPosition;
-
-        float lfFullSpeed = pfFullSpeed
-            / UWWorldScale.TileSize;
-        float lfSpeed = Time.deltaTime > 0f
-            ? new Vector3(lODelta.x, 0f, lODelta.z).magnitude / Time.deltaTime
-                / UWWorldScale.TileSize
-            : 0f;
-
-        MomentumFraction = lfFullSpeed > 0f ? Mathf.Clamp01(lfSpeed / lfFullSpeed) : 0f;
-
-        // No step without a world (the main menu at the start), and none for a jump of a tile
-        // or more in one frame - the player being placed, not walking (per user, 2026-10-08:
-        // a few steps were heard at the start).
-        bool lbPlaced = new Vector3(lODelta.x, 0f, lODelta.z).magnitude >= UWWorldScale.TileSize;
-
-        if (!pbOnFoot || Time.deltaTime <= 0f || lbPlaced)
-        {
-            mfNextStepTime = Time.time + 0.2f;
-            return;
-        }
-
-        if (lfSpeed < UWFootstepRules.StepSpeedThreshold)
-        {
-            mfNextStepTime = Time.time + 0.2f;
-            return;
-        }
-
-        if (Time.time < mfNextStepTime)
-            return;
-
-        int liMomentum = UWFootstepRules.Momentum(lfSpeed, lfFullSpeed);
-
-        UWAudioService.PlayEffect(mbStepToggle ? UWSoundEffectId.FootstepA : UWSoundEffectId.FootstepB,
-            UWFootstepRules.NoteOffset(liMomentum));
-        mbStepToggle = !mbStepToggle;
-
-        int liTicks = UWFootstepRules.IntervalTicks(liMomentum);
-
-        mfNextStepTime = Time.time + (liTicks / PitTicksPerSecond);
     }
 }

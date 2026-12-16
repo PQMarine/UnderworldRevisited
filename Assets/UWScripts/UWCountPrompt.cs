@@ -160,7 +160,7 @@ public sealed class UWCountPrompt
         if (leByPad != Outcome.Running)
             return leByPad;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return Outcome.Running;
@@ -204,7 +204,7 @@ public sealed class UWCountPrompt
     /// </summary>
     private Outcome fUpdatePad()
     {
-        Gamepad lOPad = Gamepad.current;
+        Gamepad lOPad = UWInput.Pad;
 
         if (lOPad == null)
             return Outcome.Running;

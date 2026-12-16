@@ -50,11 +50,9 @@ namespace UnderworldRevisited.Tools
             "UWConversationController.cs",  // when the talk closes and the hold ends
             "UWConversationScreenUw2.cs",   // the same in the second game
             "UWDeathUw2.cs",                // a pause before the main menu
-            "UWHudPictures.cs",             // a flash holds the input
             "UWPlayerInput.cs",             // the easy step's repeat, each step 64 ticks of world
             "UWRoamingSight.cs",            // the eye's move, its tile counts for the second game's timers
             "UWScreenShake.cs",             // the shake's rounds, IsShaking feeds the noise rule
-            "UWSleepUw2.cs",                // the fade decides when the wake or the teleport runs
         };
 
         private static void fCheckUnityTime(CheckContext pOContext)

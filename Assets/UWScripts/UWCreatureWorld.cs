@@ -187,12 +187,9 @@ public sealed class UWCreatureWorld : ICreatureWorld
         lOTarget.IsAlly = false;
         lOTarget.Kind = 0;
 
-        Interaction lOInteraction = UWScene.Interaction;
-
-        // The second game's fight command (G0 of the 2026-11-06 sweep: the idle Interaction always said no, so no
-        // creature turned to an armed player, UWCritterBrain).
-        lOTarget.WeaponDrawn = UWGameRun.IsSecondGame ? UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight
-            : lOInteraction != null && lOInteraction.IsCombatModeActive;
+        // The session player's drawn weapon, both games (phase E step E5e; the second game's fight command since G0 of the
+        // 2026-11-06 sweep - the idle Interaction always said no, so no creature turned to an armed player, UWCritterBrain).
+        lOTarget.WeaponDrawn = UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn;
 
         return lOTarget;
     }
@@ -421,7 +418,7 @@ public sealed class UWCreatureWorld : ICreatureWorld
             lOLoader.SpawnEffectAt(UWObjectMechanics.FlashEffectObjectId, lOAt, UWCritter.BlowEffectSeconds);
 
         // do_damage on a thing: the second game asks the player's last swing (OtherHitSound).
-        UWAudioService.PlayEffectAt(UWGameSession.Current.Game.Combat.OtherHitSound(UWAttackUw2.LastPlayerWeaponKind), lOAt, piVolume);
+        UWAudioService.PlayEffectAt(UWGameSession.Current.Game.Combat.OtherHitSound(UWGameSession.Current.PlayerState.LastWeaponKind), lOAt, piVolume);
     }
 
     /// <summary>The impact flash and hit sound where the blow met the world. A collider that
@@ -441,12 +438,6 @@ public sealed class UWCreatureWorld : ICreatureWorld
         // NO SOUND OF ITS OWN (sound audit 2026-11-17, built 2026-11-18): attack_hit plays the wall's sound only for the
         // player's blow (fromwho == 1; uw1 combat/COMBAT.C:213, uw2 :206) - a creature's blow on a wall is the miss alone,
         // which the attacker plays. Ours played effect 4 here as well.
-    }
-
-    public void ShowDoorBashed(in UWMeleeContact pOContact, int piVolume)
-    {
-        if (pOContact.Place is Vector3 lOAt)
-            UWAudioService.PlayEffectAt(UWGameSession.Current.Game.Combat.OtherHitSound(UWAttackUw2.LastPlayerWeaponKind), lOAt, piVolume);
     }
 
     // ------------------------------------------------- Missiles
@@ -469,7 +460,7 @@ public sealed class UWCreatureWorld : ICreatureWorld
     /// <summary>
     /// A CREATURE'S OWN TALK GOES TO ITS GAME'S CONVERSATION (per user 2026-11-14: Lord British's goal 10 never opened
     /// a talk in the second game, and he stood at goal 12 afterwards). The second game's session talks through
-    /// UWGameScreenUw2.TalkTo, the first game's through the Interaction; until then both took the first game's, whose
+    /// UWSessionControllerUw2.TalkTo, the first game's through the Interaction; until then both took the first game's, whose
     /// talk does not show in the second game's session.
     /// </summary>
     public bool CanTalk => UWGameRun.IsSecondGame
@@ -483,7 +474,7 @@ public sealed class UWCreatureWorld : ICreatureWorld
             UWLevelLoader lOLoader = fLoader;
 
             if (UWGameScreenUw2.Current != null && lOLoader != null && lOLoader.TryGetEntity(pONpc, out UWEntityInfo lOEntity))
-                UWGameScreenUw2.Current.TalkTo(lOEntity);
+                UWSessionControllerUw2.Current.TalkTo(lOEntity);
 
             return;
         }

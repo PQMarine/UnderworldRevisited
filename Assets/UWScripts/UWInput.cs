@@ -21,6 +21,48 @@ public static class UWInput
     /// <summary>The player's controls, null before the scene has a control scheme component.</summary>
     public static UWControls Controls => UWControlScheme.SharedControls;
 
+    // ------------------------------------------------- The devices
+
+    // THE DEVICE FACADE (cleanup plan 2 step F-h, D74 (a), 2026-12-14): the menus, prompts, screens and the game's input
+    // ask here for the keyboard and the pad instead of Unity's Keyboard.current and Gamepad.current, and the pointer's
+    // owner (UWPointer) for the mouse. The same devices and the same keys - a thin door, no rebinding. Reading Unity's
+    // devices is left to this file, UWControls, UWPointer, the nine wrappers (UWMouseButtons, UWGamepad, UWBack,
+    // UWTextEntry, UWTypedKeys, UWPageInput, UWKitKeyNav, UWPadEntryStepper, UWLetterGrid) and the two debug tools
+    // (UWDebugTools, UWCinematicCamera); the self-check's device lint (DeviceReads) holds that. Shift, Alt and Ctrl are
+    // UWControls' (IsShiftHeld and its kin).
+
+    /// <summary>The keyboard, null without one.</summary>
+    public static Keyboard Keyboard => UnityEngine.InputSystem.Keyboard.current;
+
+    /// <summary>The gamepad, null without one.</summary>
+    public static Gamepad Pad => Gamepad.current;
+
+    public static bool HasKeyboard => UnityEngine.InputSystem.Keyboard.current != null;
+
+    public static bool HasPad => Gamepad.current != null;
+
+    /// <summary>Any key of the keyboard went down this frame (anyKey; no mouse and no pad).</summary>
+    public static bool AnyKeyPressed
+    {
+        get
+        {
+            Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+
+            return lOKeyboard != null && lOKeyboard.anyKey.wasPressedThisFrame;
+        }
+    }
+
+    /// <summary>Any key of the keyboard is down.</summary>
+    public static bool AnyKeyHeld
+    {
+        get
+        {
+            Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+
+            return lOKeyboard != null && lOKeyboard.anyKey.isPressed;
+        }
+    }
+
     /// <summary>
     /// THE INPUT CONTEXTS IN FORCE NOW (UWInputContext; what each does is UWInputContexts'): the world
     /// at the bottom; UiModal and Conversation from the control scheme's holds (UWControlScheme.

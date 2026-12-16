@@ -680,6 +680,14 @@ namespace UnderworldRevisited.Tools
             LoggingEndgameHost lOHost = new LoggingEndgameHost { Clock = lOSchedule };
             const float lfStep = 1f / 15f;
 
+            // The volcano's centre with the gate the launch puts there (the fake world only logs the spawn).
+            int liCentre = lOHost.World.Session.Rules.Story.Volcano.Centre;
+            int liGateAt = liCentre * UWWorldScale.TilesPerAxis + liCentre;
+
+            lOHost.World.Level = new UWLevel(0) { TileData = new UWTile[UWLevArkLayout.TileCount] };
+            lOHost.World.Level.TileData[liGateAt] = new UWTile(liGateAt, 0, new ushort[64]);
+            lOHost.World.Level.TileData[liGateAt].ObjectsInTile.Add(new UWObject(UWObjectMechanics.MoongateObjectId));
+
             Check.Bool("launch: starts", lOSequence.Launch(lOHost.World, lOHost, lOSchedule, lfStep), true);
             Check.Str("launch: at the start", string.Join("; ", lOHost.Log),
                 "spawn 15A 32/32 2C0 PutDown; general 280; camera");
@@ -723,8 +731,8 @@ namespace UnderworldRevisited.Tools
 
             Check.Near("launch: 64 steps of 1/15 s on the game clock", ldSeconds, 64.0 / 15.0, 1.0 / 60.0);
             Check.Int("launch: every step shown once at 60 fps", lOHost.Poses.Count, UWMoongateFlight.Steps);
-            Check.Str("launch: then the camera ends, the journey, the last message",
-                string.Join("; ", lOHost.Log.GetRange(3, lOHost.Log.Count - 3)), "end camera; travel 8 27/23; general 281");
+            Check.Str("launch: then the black, the camera ends, the gate taken out, the journey, the last message (E10f D57)",
+                string.Join("; ", lOHost.Log.GetRange(3, lOHost.Log.Count - 3)), "black; end camera; remove 346; travel 8 27/23; general 281");
             Check.Int("launch: the counter 0xFF after the journey (check_victory)", UWQuestFlags.Get(UWEndgameRules.TalismanQuestFlag),
                 UWEndgameRules.TalismansAfterVictory);
             Check.Bool("launch: no victory check due at 0xFF", UWEndgameRules.AllTalismansGone(), false);

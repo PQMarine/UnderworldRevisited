@@ -196,7 +196,7 @@ Besides these: creature behaviour (`critter.melee.*`, `sense.*`, `wander.*`, `do
 (`motion.*`), reach distances, meals, drinks, lava, swimming, the Void. The exact keys come
 from `uwdump rules-template` (the release packages carry it as `Docs/rules-template.jsonc`);
 that list is the reference, not this table. The Unity-side lava numbers moved into
-`vitals.lava.*`, the attack charge step into `combat.player.chargeStepMilliseconds`; what stays
+`vitals.lava.*`, the attack charge step into `combat.player.chargeStepTicks` (`chargeStepMilliseconds` until 0.31.2); what stays
 on UWSettings is presentation (the swim view's sway and roll, for example).
 
 Twenty quirks of the original kept "as it plays" were listed as natural on/off switches. Four

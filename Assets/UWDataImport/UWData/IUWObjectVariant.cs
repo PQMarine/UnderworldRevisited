@@ -54,6 +54,16 @@ namespace UWDataImport.UWData
 		/// <summary>"Your hands are full." in our block 1.</summary>
 		int HandsFullString { get; }
 
+		/// <summary>player_3dget's "That is too far away to take." in our block 1 (game_sprint(inrange + base), out of range;
+		/// cleanup plan 2 E7b).</summary>
+		int TooFarToTakeString { get; }
+
+		/// <summary>player_3dget's "You cannot reach that." in our block 1 (in range, the terrain between).</summary>
+		int CannotReachToTakeString { get; }
+
+		/// <summary>EncumCheck's "That is too heavy for you to pick up." in our block 1.</summary>
+		int TooHeavyToPickUpString { get; }
+
 		/// <summary>Rolls which valuable a critter carries, as an offset from the first valuable
 		/// (UW1: by the dungeon level, TREASURE.C:107; UW2: by the world, never type 1,
 		/// TREASURE.C:103-106).</summary>

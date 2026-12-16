@@ -924,6 +924,24 @@ namespace UWDataImport.UWData
 			fVitalsChanged();
 		}
 
+		/// <summary>
+		/// restore_mana(ThePlayer, 0), the second game's ChangeLevel after do_level_hacks(to, 0) (uw2 GAMEWRAP.C; E8f,
+		/// D47, 2026-12-12): nothing is added, the mana is capped at its maximum and the panel refreshed - where
+		/// restore_mana works at all (MayRestoreMana). The level tested is the new one (GetLevel set it), the column the
+		/// player's OLD one: player_setup moves him only after the arrival's search, so call this before the player is
+		/// placed.
+		/// </summary>
+		public void CapManaOnLevelChange()
+		{
+			if (!fMayRestoreMana)
+				return;
+
+			if (CurrentMana > MaxMana)
+				CurrentMana = MaxMana;
+
+			fVitalsChanged();
+		}
+
 		/// <summary>The toadstool (see UWItemUse.fEatLikeOriginal, after its line): a poison below four becomes
 		/// four, one below thirteen rises by two, a stronger one stays.</summary>
 		public void PoisonFromToadstool()
@@ -2059,9 +2077,6 @@ namespace UWDataImport.UWData
 
 				miQuietnessCooldown = (miQuietnessCooldown + 1) % 8;
 			}
-
-			if (mIHost != null && mIHost.IsChargingAttack)
-				MakeNoise(ChargingNoise);
 		}
 	}
 }

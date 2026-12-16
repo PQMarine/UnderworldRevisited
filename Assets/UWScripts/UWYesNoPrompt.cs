@@ -59,7 +59,7 @@ public sealed class UWYesNoPrompt
         if (!mOQuestion.IsOpen)
             return false;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return true;
@@ -74,7 +74,7 @@ public sealed class UWYesNoPrompt
 
         // THE GAMEPAD in the classic scheme (per user, 2026-10-07): A yes, B no - the pad's pointer
         // stands aside meanwhile (UWGamepadPointer). The modern box is clicked with the pointer.
-        Gamepad lOPad = Gamepad.current;
+        Gamepad lOPad = UWInput.Pad;
 
         if (lOPad != null && Time.frameCount != miYesNoAskedFrame && UWControlScheme.Ui.Policy.PadButtonsAnswerYesNo)
         {

@@ -153,9 +153,9 @@ public class UWModernInventoryPage : IUWModernPart
         mOCounts = new Text[UWInventoryModel.BackpackSize + UWPaperdollLayout.IconSlots.Length];
 
         for (int liAt = 0; liAt < mOCounts.Length; liAt++)
-            mOCounts[liAt] = UWUiKit.CreateText(pORoot, "Count " + liAt, TextAnchor.LowerRight, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.PageText);
+            mOCounts[liAt] = UWUiKit.CreateText(pORoot, "Count " + liAt, TextAnchor.LowerRight, UWModernPalette.HudText, UWUiKit.PageText);
 
-        mOWeight = UWUiKit.CreateText(pORoot, "Weight", TextAnchor.LowerRight, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.PageText);
+        mOWeight = UWUiKit.CreateText(pORoot, "Weight", TextAnchor.LowerRight, UWModernPalette.HudText, UWUiKit.PageText);
         mOWeight.alignment = TextAnchor.MiddleCenter;
 
         mOContainerIcon = UWUiKit.CreateRawImage(pORoot, "Open container");

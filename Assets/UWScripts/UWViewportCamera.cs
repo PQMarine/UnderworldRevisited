@@ -89,13 +89,8 @@ public sealed class UWViewportCamera
             // shows more to the sides and the same up and down.
             if (UWModernClassicFrame.IsActive)
             {
-                Rect lOArea = UWModernClassicFrame.CameraRect;
-
-                mOCamera.rect = new Rect(lOArea.x / Screen.width, lOArea.y / Screen.height, lOArea.width / Screen.width, lOArea.height / Screen.height);
-                mOCamera.ResetAspect();
-
-                // The view angle set in the Graphics menu, if any (UWViewAngle).
-                mOCamera.fieldOfView = UWViewAngle.Vertical(mOCamera.aspect,
+                // The view angle set in the Graphics menu, if any (UWViewAngle; UWViewWindowCamera, F-e8).
+                UWViewWindowCamera.ShowArea(mOCamera, UWModernClassicFrame.CameraRect,
                     fOriginalVerticalFov(UWHudArt.ClassicWideCameraBottom - UWHudArt.ClassicWideCameraTop));
 
                 // The original's projection centre, as the classic screen has it (per user's
@@ -104,36 +99,18 @@ public sealed class UWViewportCamera
                 return;
             }
 
-            mOCamera.rect = new Rect(0f, 0f, 1f, 1f);
-            mOCamera.ResetAspect();
-            mOCamera.fieldOfView = UWViewAngle.Vertical(mOCamera.aspect, mfDefaultFov);
+            UWViewWindowCamera.ShowWhole(mOCamera, mfDefaultFov);
             return;
         }
 
         UWClassicScreen lOScreen = mOUi.ClassicScreen;
 
-        mOCamera.rect = new Rect(
-            lOScreen.GameAreaLeft / Screen.width,
-            lOScreen.GameAreaBottom / Screen.height,
-            (lOScreen.GameAreaRight - lOScreen.GameAreaLeft) / Screen.width,
-            (lOScreen.GameAreaTop - lOScreen.GameAreaBottom) / Screen.height);
-
-        // ResetAspect() BEFORE reading: a manual aspect override (see below) otherwise
-        // persists across frames and from the second frame on Camera.aspect would
-        // already return the corrected value from the last pass instead of the
-        // real raw aspect ratio computed from Camera.rect - the correction
-        // would otherwise add up frame by frame.
-        // At 4:3 (UWDisplayAspect) the hole itself is already shown at the CRT proportion, so its raw
-        // aspect is the corrected one and must not be corrected a second time.
-        mOCamera.ResetAspect();
-        // General form for every factor in between, as the help window blends it: 1 corrects by
-        // 5/6, 5/6 by nothing.
-        float lfCorrectedAspect = mOCamera.aspect * UWClassicScreen.VgaPixelAspectCorrection / UWClassicScreen.HorizontalPixelFactor;
-        mOCamera.aspect = lfCorrectedAspect;
-
-        // The vertical field of view is the original's over the hole's rows: a hole widened by
-        // UWClassicWide shows more to the sides, the same up and down.
-        mOCamera.fieldOfView = UWViewAngle.Vertical(lfCorrectedAspect, fOriginalVerticalFov(UWClassicLayout.Frame.WindowHoleHeight));
+        // The hole, at the CRT's proportion (UWViewWindowCamera.ShowClassic: ResetAspect before reading, the general
+        // form for every factor in between, as the help window blends it). The vertical field of view is the
+        // original's over the hole's rows: a hole widened by UWClassicWide shows more to the sides, the same up and down.
+        UWViewWindowCamera.ShowClassic(mOCamera, new Rect(lOScreen.GameAreaLeft, lOScreen.GameAreaBottom,
+            lOScreen.GameAreaRight - lOScreen.GameAreaLeft, lOScreen.GameAreaTop - lOScreen.GameAreaBottom),
+            UWClassicScreen.HorizontalPixelFactor, fOriginalVerticalFov(UWClassicLayout.Frame.WindowHoleHeight));
 
         fToProjectionCentre(UWClassicWide.Extra);
     }
@@ -154,11 +131,7 @@ public sealed class UWViewportCamera
         float lfRight = UWClassicLayout.Frame.ProjectionCentreColumn + (piExtra * 0.5f) - lfHoleColumn;
         float lfDown = UWClassicLayout.Frame.ProjectionCentreRow - lfHoleRow;
 
-        Matrix4x4 lOProjection = mOCamera.projectionMatrix;
-
-        lOProjection[0, 2] -= 2f * lfRight / liColumns;
-        lOProjection[1, 2] += 2f * lfDown / liRows;
-        mOCamera.projectionMatrix = lOProjection;
+        UWViewWindowCamera.ShiftCentre(mOCamera, lfRight, lfDown, liColumns, liRows);
     }
 
     /// <summary>The original's vertical angle for a camera area of this many original rows: its

@@ -18,6 +18,13 @@ public sealed class UWHudPictures
     internal UWHudPictures(UWGameUI pOUi)
     {
         mOUi = pOUi;
+        Black = new UWViewBlack(new WindowSurface(this), new UWViewBlack.StyleRow
+        {
+            NightFades = false,
+            BlinkRidesNight = false,
+            NightHoldsModal = () => !UWControlScheme.Ui.Policy.FlashFillsScreen
+        });
+        Black.Started += fStartBlackDriver;
     }
 
     internal Image mWindowPictureImage;
@@ -63,6 +70,7 @@ public sealed class UWHudPictures
         lORect.anchoredPosition = new Vector2(mOWindowPictureCorner.x, -mOWindowPictureCorner.y);
 
         mWindowPictureImage.enabled = true;
+        fSyncPictureBackdrop();
 
         return true;
     }
@@ -119,6 +127,7 @@ public sealed class UWHudPictures
         lORect.anchoredPosition = new Vector2(mOScrollPictureCorner.x, -mOScrollPictureCorner.y);
 
         mWindowPictureImage.enabled = true;
+        fSyncPictureBackdrop();
 
         return true;
     }
@@ -213,6 +222,7 @@ public sealed class UWHudPictures
         lORect.anchoredPosition = new Vector2(lOCorner.x, -lOCorner.y);
 
         mWindowPictureImage.enabled = true;
+        fSyncPictureBackdrop();
 
         return true;
     }
@@ -286,6 +296,8 @@ public sealed class UWHudPictures
     {
         if (mWindowPictureImage != null)
             mWindowPictureImage.enabled = false;
+
+        fSyncPictureBackdrop();
     }
 
     /// <summary>Builds the window pictures once from CS400.N01. The frames are
@@ -432,137 +444,152 @@ public sealed class UWHudPictures
         return lOResult;
     }
 
-    /// <summary>
-    /// Makes the 3D window black for a while.
-    ///
-    /// The original does mOUi when sleeping if no dream comes: two seconds of black
-    /// in the viewport, nothing else (reference: uimanager.FlashColour with colour 1 on the
-    /// 3D window). Only the window, not the whole screen - the frame with backpack
-    /// and compass stays.
-    ///
-    /// The area is created the first time and afterwards stays in place switched off.
-    /// </summary>
-    public void FlashWindowBlack(float pfSeconds)
-    {
-        fFlashWindow(Color.black, pfSeconds, true);
-    }
+    // ------------------------------------------------- The view's black (cleanup plan 2 E10a)
 
     /// <summary>
-    /// Short flash of the viewport in a PALETTE COLOUR - for the curse of a
-    /// cursed piece of equipment, which in the reference flashes with colour 0xA8 (see
-    /// UWDamageRequest.Curse).
-    ///
-    /// Unlike when sleeping, input stays ON: it is ten hundredths of a second, and
-    /// whoever lost control during it would be left standing in the middle of combat.
+    /// The first game's view black (UWViewBlack, E10a): the night's (UWSleepRules' ShowNightBlack: "when sleeping if no
+    /// dream comes: two seconds of black in the viewport", only the window - the frame with backpack and compass stays),
+    /// the move's blink (new_player_pos with NewPlyFade 3: the stairs, the teleport trap, Gate Travel; D45) and the
+    /// palette flashes (a cursed thing's 0xA8, the Void's), in the frame's hole in the classic scheme and over the whole
+    /// screen in the modern one, whose view it is (per user, 2026-10-04: asleep nothing went dark there). The first game's
+    /// look: the night a hard black without fades, a move waits for it, the classic night's hold a modal one (the pointer
+    /// shows, as for the conversation and the cutscene).
     /// </summary>
-    public void FlashWindowColour(int piPaletteIndex, float pfSeconds)
+    public UWViewBlack Black { get; }
+
+    private Coroutine mOBlackDriver;
+
+    /// <summary>The black's frames on a coroutine of the UI, where the first game's blink and night ran before E10a.</summary>
+    private void fStartBlackDriver()
     {
-        if (mOUi.mOUWData == null || mOUi.mOUWData.Palettes == null)
-            return;
-
-        UWDataImport.UWData.UWColor32 lOColour =
-            mOUi.mOUWData.Palettes.GetPalette(0).GetUWColor(piPaletteIndex);
-
-        fFlashWindow(new Color32(lOColour.R, lOColour.G, lOColour.B, 255), pfSeconds, false);
+        if (mOBlackDriver == null && mOUi != null && mOUi.isActiveAndEnabled)
+            mOBlackDriver = mOUi.StartCoroutine(fRunBlackDriver());
     }
 
-    private void fFlashWindow(Color pOColour, float pfSeconds, bool pbBlockInput)
+    /// <summary>The UI goes off (noclip turns the body's object off): Unity stops its coroutines, so the driver is gone. Until
+    /// 2026-12-13 the dead driver's reference stayed, no black started it again, and a flash caught by noclip stayed red
+    /// on the screen until a load (per user).</summary>
+    internal void OnUiDisabled()
     {
-        if (pfSeconds <= 0f)
-            return;
-
-        // THE MODERN SCHEME has no classic frame: its view is the whole screen, so the whole
-        // screen goes black (or flashes) - drawn over everything (per user, 2026-10-04: asleep
-        // nothing went dark there).
-        if (UWControlScheme.Ui.Policy.FlashFillsScreen)
-        {
-            fFlashModern(pOColour, pfSeconds, pbBlockInput);
-            return;
-        }
-
-        if (mOUi.mGameFrame == null)
-            return;
-
-        if (mWindowFlashImage == null)
-        {
-            mWindowFlashImage = UWUiKit.CreateFrameImage(mOUi.mGameFrame, "WindowFlash",
-                UWClassicLayout.Frame.WindowHoleLeft, -UWClassicLayout.Frame.WindowHoleTop, UWClassicLayout.Frame.WindowHoleWidth, UWClassicLayout.Frame.WindowHoleHeight, Color.black);
-
-            // IN FRONT of the frame picture, so that the frame still lies above and the black
-            // area sits cleanly in the hole - just like the window picture (see there).
-            mWindowFlashImage.transform.SetSiblingIndex(mOUi.mMainFrameImage.transform.GetSiblingIndex());
-        }
-
-        mWindowFlashImage.color = pOColour;
-
-        // Stop via the handle, not via the name: mOUi.StopCoroutine(string) only works
-        // for a run that was also started with the name.
-        if (mOWindowFlashRoutine != null)
-            mOUi.StopCoroutine(mOWindowFlashRoutine);
-
-        mOWindowFlashRoutine = mOUi.StartCoroutine(fRunWindowFlash(pfSeconds, pbBlockInput));
+        mOBlackDriver = null;
     }
 
-    private Coroutine mOWindowFlashRoutine;
+    /// <summary>The UI is back: a black or a flash it left goes on to its end.</summary>
+    internal void OnUiEnabled()
+    {
+        if (Black.IsActive)
+            fStartBlackDriver();
+    }
+
+    private System.Collections.IEnumerator fRunBlackDriver()
+    {
+        while (Black.IsActive)
+        {
+            yield return null;
+
+            Black.Step();
+        }
+
+        mOBlackDriver = null;
+    }
 
     private Image mOModernFlashImage;
 
-    private void fFlashModern(Color pOColour, float pfSeconds, bool pbBlockInput)
+    /// <summary>The first game's surface: the whole screen in the modern scheme, the frame's hole in the classic one,
+    /// chosen each frame it shows (the other one off).</summary>
+    private sealed class WindowSurface : UWViewBlack.IUWViewBlackSurface
     {
-        if (mOModernFlashImage == null)
-        {
-            // Its scaler was left at Unity's defaults, which are the kit's one pixel per unit.
-            Canvas lOCanvas = UWUiKit.CreateOverlayCanvas(mOUi.transform, "Modern flash", UWUiSorting.ModernFlash);
+        private readonly UWHudPictures mOOwner;
 
-            // Coloured just below: black, or the palette colour of the flash.
-            mOModernFlashImage = UWUiKit.CreateBackdrop(lOCanvas.transform, "Black", Color.white);
-            mOModernFlashImage.enabled = false;
+        public WindowSurface(UWHudPictures pOOwner)
+        {
+            mOOwner = pOOwner;
         }
 
-        mOModernFlashImage.color = pOColour;
+        /// <summary>The UI is up (off in noclip: its frame driver could not run) and has the picture it draws on.</summary>
+        public bool CanShow => mOOwner.mOUi != null && mOOwner.mOUi.isActiveAndEnabled
+            && (UWControlScheme.Ui.Policy.FlashFillsScreen || mOOwner.mOUi.mGameFrame != null);
 
-        if (mOWindowFlashRoutine != null)
-            mOUi.StopCoroutine(mOWindowFlashRoutine);
+        public void Show(Color pOColour)
+        {
+            Image lOImage;
+            Image lOOther;
 
-        mOWindowFlashRoutine = mOUi.StartCoroutine(fRunModernFlash(pfSeconds, pbBlockInput));
+            if (UWControlScheme.Ui.Policy.FlashFillsScreen)
+            {
+                mOOwner.fEnsureModernFlashImage();
+                lOImage = mOOwner.mOModernFlashImage;
+                lOOther = mOOwner.mWindowFlashImage;
+            }
+            else
+            {
+                if (mOOwner.mOUi.mGameFrame == null)
+                    return;
+
+                mOOwner.fEnsureWindowFlashImage();
+                lOImage = mOOwner.mWindowFlashImage;
+                lOOther = mOOwner.mOModernFlashImage;
+            }
+
+            if (lOOther != null)
+                lOOther.enabled = false;
+
+            lOImage.color = pOColour;
+            lOImage.enabled = true;
+        }
+
+        public void Hide()
+        {
+            if (mOOwner.mOModernFlashImage != null)
+                mOOwner.mOModernFlashImage.enabled = false;
+
+            if (mOOwner.mWindowFlashImage != null)
+                mOOwner.mWindowFlashImage.enabled = false;
+        }
+
+        public Color32? PaletteColour(int piIndex)
+        {
+            DataImport lOData = mOOwner.mOUi.mOUWData;
+
+            if (lOData == null || lOData.Palettes == null)
+                return null;
+
+            UWDataImport.UWData.UWColor32 lOColour = lOData.Palettes.GetPalette(0).GetUWColor(piIndex);
+
+            return new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
+        }
     }
 
-    /// <summary>As fRunWindowFlash, but the input is held WITHOUT a modal hold, which would free
-    /// the pointer (UWControlScheme.HoldInput).</summary>
-    private System.Collections.IEnumerator fRunModernFlash(float pfSeconds, bool pbBlockInput)
+
+    private void fEnsureModernFlashImage()
     {
-        if (pbBlockInput && mOUi.mControlSchemeRef != null)
-            mOUi.mControlSchemeRef.HoldInput("window flash");
+        if (mOModernFlashImage != null)
+            return;
 
-        mOModernFlashImage.enabled = true;
+        // Its scaler was left at Unity's defaults, which are the kit's one pixel per unit.
+        Canvas lOCanvas = UWUiKit.CreateOverlayCanvas(mOUi.transform, "Modern flash", UWUiSorting.ModernFlash);
 
-        yield return new WaitForSeconds(pfSeconds);
-
+        // Coloured by who shows it: black, or the palette colour of the flash.
+        mOModernFlashImage = UWUiKit.CreateBackdrop(lOCanvas.transform, "Black", Color.white);
         mOModernFlashImage.enabled = false;
-
-        if (pbBlockInput && mOUi.mControlSchemeRef != null)
-            mOUi.mControlSchemeRef.ReleaseInput("window flash");
-
-        mOWindowFlashRoutine = null;
     }
 
-    private System.Collections.IEnumerator fRunWindowFlash(float pfSeconds, bool pbBlockInput)
+    private void fEnsureWindowFlashImage()
     {
-        // While the picture is black, input is off as well - you are asleep after all.
-        // The same switch as for conversation and cutscene.
-        if (pbBlockInput && mOUi.mControlSchemeRef != null)
-            mOUi.mControlSchemeRef.HoldUiModal("window flash");
+        if (mWindowFlashImage != null)
+            return;
 
-        mWindowFlashImage.enabled = true;
+        mWindowFlashImage = UWUiKit.CreateFrameImage(mOUi.mGameFrame, "WindowFlash",
+            UWClassicLayout.Frame.WindowHoleLeft, -UWClassicLayout.Frame.WindowHoleTop, UWClassicLayout.Frame.WindowHoleWidth, UWClassicLayout.Frame.WindowHoleHeight, Color.black);
 
-        yield return new WaitForSeconds(pfSeconds);
-
+        // IN FRONT of the frame picture, so that the frame still lies above and the black
+        // area sits cleanly in the hole - just like the window picture (see there).
+        mWindowFlashImage.transform.SetSiblingIndex(mOUi.mMainFrameImage.transform.GetSiblingIndex());
         mWindowFlashImage.enabled = false;
 
-        if (pbBlockInput && mOUi.mControlSchemeRef != null)
-            mOUi.mControlSchemeRef.ReleaseUiModal("window flash");
-
-        mOWindowFlashRoutine = null;
+        // THE WHOLE WIDENED HOLE (found in hand test 387, 2026-12-14): the black had the original hole's width, and with
+        // Classic Wide the columns put in at the right showed the world through a fade.
+        UWClassicWide.Widened(mWindowFlashImage.rectTransform);
     }
 
     private Image mWindowFlashImage;
@@ -573,5 +600,66 @@ public sealed class UWHudPictures
         mWindowPictureImage = UWUiKit.CreateFrameImage(mOUi.mGameFrame, "WindowPicture",
             UWClassicLayout.Frame.WindowHoleLeft, -UWClassicLayout.Frame.WindowHoleTop, 1f, 1f, Color.white);
         mWindowPictureImage.enabled = false;
+
+        fBuildPictureBackdrop();
+    }
+
+    // ------------------------------------------------- The hole black behind a picture
+
+    /// <summary>
+    /// THE HOLE BLACK BEHIND A PICTURE (found in hand test 387, 2026-12-14, D81 (a) per user: "centred, the rest black",
+    /// then "the whole hole" also at the original's 320): a picture in the view (a window, a scroll, a grave) and a
+    /// cutscene in the view keep the original's size and stand in the middle of the hole (widened by Classic Wide,
+    /// UWClassicWide.InHole; the cutscene's crop likewise); the rest of the hole is black while one shows. The original
+    /// draws its view only into 172 x 113 at 52/19, so a picture covers all of it and the hole around stays black; our
+    /// camera fills the whole hole, and its edge (two columns left, three right, seven rows below) and the columns
+    /// Classic Wide puts in showed the world beside the picture. Over the hole, widened with it (UWClassicWide.Widened),
+    /// behind the window picture and the frame.
+    /// </summary>
+    internal RectTransform PictureBackdrop { get; private set; }
+
+    /// <summary>A cutscene plays in the classic view (UWCutsceneView), set on a change by it.</summary>
+    private bool mbCutsceneInView;
+
+    private void fBuildPictureBackdrop()
+    {
+        Image lOBlack = UWUiKit.CreateFrameImage(mOUi.mGameFrame, "PictureBackdrop",
+            UWClassicLayout.Frame.WindowHoleLeft, -UWClassicLayout.Frame.WindowHoleTop, UWClassicLayout.Frame.WindowHoleWidth, UWClassicLayout.Frame.WindowHoleHeight, Color.black);
+
+        PictureBackdrop = lOBlack.rectTransform;
+        PictureBackdrop.gameObject.SetActive(false);
+    }
+
+    /// <summary>Just behind the window picture and the frame picture, whichever comes first, once the frame's parts have
+    /// their order (UWClassicHud.BuildAfterCanvas): the frame's parts reaching into the hole (the dragons) stay above it.
+    /// </summary>
+    internal void PlaceBackdropBehindPicture()
+    {
+        if (PictureBackdrop == null || mWindowPictureImage == null || mOUi.mMainFrameImage == null)
+            return;
+
+        int liBefore = Mathf.Min(mWindowPictureImage.transform.GetSiblingIndex(), mOUi.mMainFrameImage.transform.GetSiblingIndex());
+        int liAt = PictureBackdrop.GetSiblingIndex();
+
+        if (liAt > liBefore)
+            PictureBackdrop.SetSiblingIndex(liBefore);
+        else if (liAt < liBefore - 1)
+            PictureBackdrop.SetSiblingIndex(liBefore - 1);
+    }
+
+    /// <summary>The black shows while a picture or a cutscene is in the view.</summary>
+    private void fSyncPictureBackdrop()
+    {
+        bool lbOn = IsWindowPictureVisible || mbCutsceneInView;
+
+        if (PictureBackdrop != null && PictureBackdrop.gameObject.activeSelf != lbOn)
+            PictureBackdrop.gameObject.SetActive(lbOn);
+    }
+
+    /// <summary>A cutscene plays in the classic view or no longer (UWCutsceneView.LateUpdate).</summary>
+    internal void SetCutsceneInView(bool pbOn)
+    {
+        mbCutsceneInView = pbOn;
+        fSyncPictureBackdrop();
     }
 }

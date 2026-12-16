@@ -379,7 +379,7 @@ public sealed class UWRemoteCamera : MonoBehaviour
         if (!lOTop.EndOnRelease)
             return;
 
-        bool lbAnyHeld = (Keyboard.current != null && Keyboard.current.anyKey.isPressed)
+        bool lbAnyHeld = UWInput.AnyKeyHeld
             || (UWPointer.HasMouse
                 && (UWPointer.LeftHeld || UWPointer.RightHeld
                     || UWPointer.MiddleHeld));

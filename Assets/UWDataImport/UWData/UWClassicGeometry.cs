@@ -41,13 +41,19 @@ namespace UWDataImport.UWData
 		/// <summary>The columns the frame is wider than the original's 320 (Classic Wide).</summary>
 		public readonly int Extra;
 
-		public UWClassicGeometry(float pfScale, float pfPixelFactor, float pfLeftMarginPixels, float pfBottomMarginPixels, int piExtra)
+		/// <summary>The widened frame's cuts (UWClassicWideGeometry): the first game's unless a game hands its own (the
+		/// second game's screen, cleanup plan 2 phase F step F-d3).</summary>
+		public readonly UWClassicWideGeometry Wide;
+
+		public UWClassicGeometry(float pfScale, float pfPixelFactor, float pfLeftMarginPixels, float pfBottomMarginPixels, int piExtra,
+			UWClassicWideGeometry pOWide = null)
 		{
 			Scale = pfScale;
 			PixelFactor = pfPixelFactor;
 			LeftMarginPixels = pfLeftMarginPixels;
 			BottomMarginPixels = pfBottomMarginPixels;
 			Extra = piExtra;
+			Wide = pOWide ?? UWClassicWideGeometry.Uw1;
 		}
 
 		/// <summary>Screen pixels per original column.</summary>
@@ -79,6 +85,30 @@ namespace UWDataImport.UWData
 			return piX >= 0 && lfX >= 0f && lfX < FrameColumns && lfY >= 0f && lfY < UWClassicLayout.Screen.Height;
 		}
 
+		/// <summary>
+		/// THE SAME POINT WITH ITS FRACTIONS, ROWS FROM THE TOP (the second game's screen, cleanup plan 2 phase F step F-d3;
+		/// its own arithmetic until then): the row from the frame's top edge, the column the widened frame's put back to the
+		/// original's by the cuts (Wide) with the fraction kept - the command bar's icons read it. False outside the frame
+		/// (0 to the widened width, rows 0 to under 200) and on a column put in; the outputs then are not to be read.
+		/// </summary>
+		public bool TryGetOriginalPointFromTop(float pfScreenX, float pfScreenY, out float pfColumn, out float pfRow)
+		{
+			float lfWide = (pfScreenX - LeftMarginPixels) / ScaleX;
+
+			pfRow = UWClassicLayout.Screen.Height - ((pfScreenY - BottomMarginPixels) / Scale);
+			pfColumn = lfWide;
+
+			if (lfWide < 0f || lfWide >= FrameColumns || pfRow < 0f || pfRow >= UWClassicLayout.Screen.Height)
+				return false;
+
+			int liWide = (int)Math.Floor(lfWide);
+			int liColumn = Wide.OriginalColumn(liWide, (int)Math.Floor(pfRow), Extra);
+
+			pfColumn = liColumn + (lfWide - liWide);
+
+			return liColumn >= 0;
+		}
+
 		/// <summary>Is the pointer inside an area of the original's table - both ends included, as
 		/// the dispatcher tests (UWClickRules)? The position relative to the corner comes back,
 		/// as the original hands it to the area's handler.</summary>
@@ -106,7 +136,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public int OriginalColumn(int piX, int piRow)
 		{
-			return OriginalColumn(piX, piRow, Extra);
+			return Wide.OriginalColumn(piX, piRow, Extra);
 		}
 
 		/// <summary>The same for a frame widened by the given columns (UWClassicWide.OriginalX).</summary>

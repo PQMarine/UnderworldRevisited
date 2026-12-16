@@ -58,7 +58,7 @@ public static class UWObjectSpellUw2
                 // FixPlayerEquips and editchng(0x200): what is worn counts anew and the panel redraws (the armour's picture
                 // follows its quality).
                 if (UWGameScreenUw2.Current != null)
-                    UWGameScreenUw2.Current.InventoryChanged();
+                    UWSessionControllerUw2.Current.OnInventoryChanged();
                 else
                     UWSessionPlayer.Current?.Host?.RefreshStatus();
 
@@ -119,7 +119,7 @@ public static class UWObjectSpellUw2
         if (!leFound.HasValue || leFound.Value == UWSkillCheck.ResultEnum.Failure)
             return;
 
-        UWTriggerSystem.RemoveTrapUw2(pOTarget, UWObjectSpellRulesUw2.SpellSkill, UWScene.LevelLoader);
+        UWPlayerUse.Current.DisarmTrap(pOTarget, UWObjectSpellRulesUw2.SpellSkill);
     }
 
     /// <summary>LookAt(target, 3) and the identified mark: an item that can be identified is named whole, anything else
@@ -174,7 +174,7 @@ public static class UWObjectSpellUw2
 
         // checkLock's unlock sets off the thing's unlock triggers (checkTrap 0xB) before the message (G3 part H2).
         if (lbUnlocked)
-            UWTriggerSystem.CheckTrapUw2(pOTarget, UWTrapRulesUw2.UnlockMode, pOTarget.TileX, pOTarget.TileY, UWScene.LevelLoader);
+            UWTriggerSystem.SetOff(UWTriggerKind.Unlock, pOTarget, UWScene.LevelLoader);
 
         pOAttack.AddGeneralMessage(lbUnlocked ? UWObjectSpellRulesUw2.UnlocksString : UWObjectSpellRulesUw2.NoDiscernableEffectString);
     }
@@ -262,7 +262,7 @@ public static class UWObjectSpellUw2
                 + UWText.General(lOData, UWObjectSpellRulesUw2.PeriodString, "."));
 
             if (pbCarried && lOScreen != null)
-                lOScreen.InventoryChanged();
+                UWSessionControllerUw2.Current.OnInventoryChanged();
 
             return;
         }
@@ -302,7 +302,7 @@ public static class UWObjectSpellUw2
             if (pbCarried)
             {
                 if (lOScreen != null)
-                    lOScreen.InventoryChanged();
+                    UWSessionControllerUw2.Current.OnInventoryChanged();
             }
             else
             {
@@ -318,14 +318,14 @@ public static class UWObjectSpellUw2
         // Destroyed outright.
         if (pbCarried)
         {
-            if (lOScreen != null && lOScreen.Inventory != null)
-                lOScreen.Inventory.RemoveItem(pOTarget);
+            if (lOScreen != null && UWSessionControllerUw2.Current.Inventory != null)
+                UWSessionControllerUw2.Current.Inventory.RemoveItem(pOTarget);
 
             pOAttack.AddMessage("Your " + lsName + (lsName.EndsWith("s") ? " were" : " was") + " destroyed.");
             pIHost.World.SpawnNewObject(UWEnchantSpellRulesUw2.DebrisOf(pOTarget.ID, lOProperties), lOSquare, 1, UWWorldEdit.Arrival.Created);
 
             if (lOScreen != null)
-                lOScreen.InventoryChanged();
+                UWSessionControllerUw2.Current.OnInventoryChanged();
         }
         else
         {

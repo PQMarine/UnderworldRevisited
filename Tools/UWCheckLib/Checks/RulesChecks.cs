@@ -488,7 +488,7 @@ namespace UnderworldRevisited.Tools
         /// THE SAME FOR WAVE 2 (2026-10-26): one call site per domain of critter.*, respawn.* and
         /// motion.*, and the switch that left UWSettings - first at the original's values, then with a
         /// rules.json of the current session. The lava, the Void and the swing's charge step are read
-        /// by the Unity hosts (UWPlayerTerrain, UWVoidEffects, UWPlayerAttackInput) and are the user
+        /// by the Unity hosts (UWPlayerTerrain, UWVoidEffects, UWPlayerAttackHost) and are the user
         /// test's.
         /// </summary>
         private static void fCheckRulesReachTheCreatures(CheckContext pOContext)

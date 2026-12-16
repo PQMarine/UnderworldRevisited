@@ -144,7 +144,7 @@ public sealed class UWWorldView
         return TryGetEntity(pOData, out UWEntityInfo lOEntity) && lOEntity != null;
     }
 
-    /// <summary>All pictures with their data - for UWWorldSync. Also disabled ones, so that
+    /// <summary>All pictures with their data. Also disabled ones, so that
     /// nothing currently hidden slips through.</summary>
     public UWEntityInfo[] GetWorldEntities()
     {

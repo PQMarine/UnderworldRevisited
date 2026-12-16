@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace UWDataImport.UWData
@@ -85,12 +86,6 @@ namespace UWDataImport.UWData
 		internal const int StarvingDamage = 2;
 		private const int RestedMessage = 0x14;
 
-		/// <summary>The night's last line, "You feel rested." (comfort 1) or "Your sleep is uneasy." (0): general string
-		/// RestedMessage - comfort.</summary>
-		public static bool IsRestedLine(int piGeneralIndex)
-		{
-			return piGeneralIndex == RestedMessage || piGeneralIndex == RestedMessage - 1;
-		}
 		private const int CannotSleepHereMessage = 0x15;
 		private const int InterruptedMessage = 0x16;
 
@@ -112,6 +107,11 @@ namespace UWDataImport.UWData
 		/// <summary>This many are eligible - four to nine.</summary>
 		private const int RandomDreamCount = 6;
 
+		/// <summary>fadeout3d and fadein3d: twelve steps of the palette, their length by eye (per user, 2026-11-02: "nur kurz
+		/// schwarz" when passing out). The view's black takes it (UWViewBlack.FadeSeconds); the first game's passing out is two
+		/// of them long (UWPlayerVariantUw1.PassOutBlackSeconds).</summary>
+		public const float FadeSeconds = 0.3f;
+
 		/// <summary>How long the view window stays black when there is no dream: dream
 		/// (UnderworldExhumed SKILLS.C) waits 0x180 ticks of the 1/256-second game clock, a second
 		/// and a half. Two seconds until 2026-10-15 (audit round 2, A34 / SW D14).</summary>
@@ -127,8 +127,12 @@ namespace UWDataImport.UWData
 		/// <param name="pOWorld">The world around the sleeper; its presentation is the night's (the
 		/// scroll the sleep was asked from, see UWScopedWorld).</param>
 		/// <param name="pbBed">In a bed, the second game's, with pbBedroll for the comfort.</param>
+		/// <param name="pbSkipsRestedLine">The night's last line is left out (Night: the dream plant's night).</param>
+		/// <param name="pOAfterFirstHours">What the game does right after the first hours (Night: the second game's
+		/// Killorn crash, uw2 SKILLS.C:466-471), before the lights burn; null for nothing.</param>
 		public static bool Sleep(UWPlayerVitals pOVitals, int piDungeonLevel, IUWWorld pOWorld,
-			bool pbPassedOut = false, bool pbBedroll = false, bool pbBed = false)
+			bool pbPassedOut = false, bool pbBedroll = false, bool pbBed = false, bool pbSkipsRestedLine = false,
+			Action pOAfterFirstHours = null)
 		{
 			if (pOVitals == null || pOWorld == null)
 				return false;
@@ -199,6 +203,10 @@ namespace UWDataImport.UWData
 			// let it run on until then.
 			pOVitals.EndHallucination();
 
+			// The second game's Killorn crash comes right after pass_time (E10f D54); its 0xFF ends the night below, with no
+			// ambush, rest or dream.
+			pOAfterFirstHours?.Invoke();
+
 			// THE LIGHTS BURN while asleep, right after each advance of the clock: 180 player
 			// ticks an hour, counter zero, so 1 + hours * 180 / rate points (UpdateInventoryLightSources
 			// called twice from the sleep routine, 2026-09-24). Ours burned nothing until then.
@@ -263,7 +271,7 @@ namespace UWDataImport.UWData
 
 			LastComfort = liComfort;
 
-			fRecover(pOVitals, lOShown, liComfort, lORules);
+			fRecover(pOVitals, lOShown, liComfort, lORules, pbSkipsRestedLine);
 
 			// WHOEVER PASSED OUT DOES NOT WAIT: player_sleep calls dream only for a chosen sleep,
 			// and dream's moment of black is its own wait - passing out only fades out and in
@@ -278,6 +286,126 @@ namespace UWDataImport.UWData
 				lOShown.ShowNightBlack(SleepFlashSeconds);
 
 			return true;
+		}
+
+		/// <summary>
+		/// THE NIGHT FOR BOTH GAMES (cleanup plan 2 phase E2 step E10d, 2026-12-12): player_sleep around Sleep with the
+		/// games' rows (IUWPlayerVariant) - until E10d the second game's part was UWSleepUw2.fSleep's, the first game's entry
+		/// UWSleep's. In order: the Void wakes instead of a night (SleepWakesFromVoid, punt_void; uw2 SKILLS.C:436); Sleep,
+		/// its last line left out on the dream plant's night (uw2 SKILLS.C:340-346, 374, 380, 541), the keep's crash inside
+		/// it right after the first hours (KeepCrashesInSleep, E10f D54); the walking themes on waking (WakingWalkingThemes,
+		/// :452, :487, :555 - ours sleeps in one step, both at once); the record, the day clock and the schedules
+		/// (NightSetsDayClock, pass_time, WORLDEV.C:163); passing out's black (PassOutBlackSeconds); then the dream: the Void
+		/// (go_void) or a dream of the castle (PickDream, cutscene DreamCutscene). The first game's dreams of Garamon stay
+		/// inside Sleep (HasGaramonDreams). False when there was no night.
+		/// </summary>
+		public static bool Night(UWPlayerVitals pOVitals, int piDungeonLevel, IUWWorld pONight, IUWSleepSeat pISeat,
+			bool pbPassedOut, bool pbBedroll, bool pbBed)
+		{
+			if (pOVitals == null || pONight == null || pISeat == null)
+				return false;
+
+			UWGameSession lOSession = pONight.Session;
+			IUWPlayerVariant lIGame = lOSession.Game.Player;
+			UWPlayerFile lOFile = lOSession.PlayerState.Record.FileUw2;
+
+			// player_sleep: asleep in the Void, sleeping there wakes (punt_void) and there is no night (G6, the Void).
+			if (!pbPassedOut && lIGame.SleepWakesFromVoid(lOFile, piDungeonLevel))
+			{
+				pISeat.WakeFromVoid();
+
+				return false;
+			}
+
+			// The dream plant's night ends in the Void with "Your dreams are vivid..." alone: dream() goes to go_void before
+			// its "You feel rested." (duplication audit K22, 2026-11-26). Every other night has the line, passing out too.
+			bool lbSkipsRestedLine = !pbPassedOut && lIGame.DreamIsVoid(lOFile);
+
+			// A night while Killorn Keep falls crashes it right after the first hours (uw2 SKILLS.C:466-471; after the whole
+			// night until E10f D54): Killorn_just_crashed(0) and 0xFF to the player, whose death ends the night there.
+			Action lOKeepCrash = null;
+
+			if (lIGame.KeepCrashesInSleep(lOFile))
+			{
+				lOKeepCrash = () =>
+				{
+					UWLevelHacksUw2.KeepCrashed(lOFile);
+					pISeat.RunSchedules();
+					pISeat.Log("[Session] Asleep while Killorn Keep falls: it crashes.");
+					pONight.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(UWVoidRulesUw2.CrashDamage, UWDamageTypes.None)));
+				};
+			}
+
+			lOSession.Quirks.LastAmbushReport = null;
+
+			bool lbSlept = Sleep(pOVitals, piDungeonLevel, pONight, pbPassedOut, pbBedroll, pbBed, lbSkipsRestedLine, lOKeepCrash);
+
+			// One line a night: who could have come and what stopped each (TryAmbush).
+			if (lOSession.Quirks.LastAmbushReport != null)
+				pISeat.Log("The night's ambush: " + lOSession.Quirks.LastAmbushReport);
+
+			if ((lbSlept || pbPassedOut) && lIGame.WakingWalkingThemes)
+				pISeat.WakingMusic();
+
+			// The record at once (it is what comes back before the next tick), then pass_time: the day clock from the clock,
+			// and the schedules catch up (G6 part 1).
+			if (lIGame.NightSetsDayClock)
+			{
+				pISeat.WriteRecord();
+
+				if (lOFile != null)
+				{
+					UWPlayerRecordUw2.SetDayClockFromClock(lOFile);
+					pISeat.RunSchedules();
+				}
+			}
+
+			// Passing out waits for no dream, only its black.
+			if (lbSlept && pbPassedOut && pOVitals.CurrentHP > 0)
+				pONight.Presentation.ShowNightBlack(lIGame.PassOutBlackSeconds);
+
+			if (lbSlept && !pbPassedOut && lOFile != null && pOVitals.CurrentHP > 0)
+			{
+				if (lIGame.DreamIsVoid(lOFile))
+					fGoVoid(pONight, pISeat, lOFile, piDungeonLevel);
+				else
+					fCastleDream(lIGame, pISeat, lOFile);
+			}
+
+			return lbSlept;
+		}
+
+		/// <summary>go_void: "Your dreams are vivid...", quest 48, the place stored, sleepbits drawn anew, level 69 - do_teleport
+		/// only, the move waits for the next pass and fades (D43).</summary>
+		private static void fGoVoid(IUWWorld pONight, IUWSleepSeat pISeat, UWPlayerFile pOFile, int piDungeonLevel)
+		{
+			UWSpot lOSpot = pONight.Player.FeetSpot;
+
+			if (!lOSpot.IsOnMap)
+				return;
+
+			pONight.Presentation.AddGeneralMessage(UWVoidRulesUw2.VividDreamString + 1);
+			UWVoidRulesUw2.GoVoid(pOFile, piDungeonLevel, lOSpot.Tile.X, lOSpot.Tile.Y, UWHeadings.DegreesToHeadingByte(pONight.Player.ViewYawDegrees),
+				UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range),
+				UWRandom.Next(UWOriginalRandom.Range), out int liX, out int liY);
+			pISeat.Log("[Session] The dream plant's night: into the Ethereal Void at " + liX + "/" + liY + ".");
+			pONight.Travel(UWTravelTarget.Faded(UWVoidRulesUw2.VoidLevel, liX, liY));
+		}
+
+		/// <summary>The second game's dream, when one comes: a castle dream by the castle clock or now and then one of the
+		/// others (UWStoryRulesUw2), its cutscene in the night's stead, its bit flipped.</summary>
+		private static void fCastleDream(IUWPlayerVariant pIGame, IUWSleepSeat pISeat, UWPlayerFile pOFile)
+		{
+			int liDream = pIGame.PickDream(pOFile, LastComfort, UWRandom.Next);
+
+			if (liDream < 0 || !pISeat.CanShowDreams)
+				return;
+
+			int liCutscene = pIGame.DreamCutscene(liDream);
+
+			pISeat.Log("[Session] The night's dream " + liDream + " (cutscene " + liCutscene + ").");
+			pIGame.DreamShown(pOFile, liDream);
+			pISeat.ShowDream(liCutscene);
 		}
 
 		/// <summary>
@@ -352,7 +480,8 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>Recovery and hunger after a full night's sleep.</summary>
-		private static void fRecover(UWPlayerVitals pOVitals, IUWPresentation pOShown, int piComfort, UWRulesSleep pORules)
+		private static void fRecover(UWPlayerVitals pOVitals, IUWPresentation pOShown, int piComfort, UWRulesSleep pORules,
+			bool pbSkipsRestedLine)
 		{
 			int liRegen = System.Math.Min(pORules.Recovery.Most, pORules.Recovery.Base + (pOVitals.Fatigue / 2));
 
@@ -375,7 +504,8 @@ namespace UWDataImport.UWData
 			pOVitals.ChangeHunger(-pORules.Hunger.NightBase - UWRandom.Next(pORules.Hunger.NightRoll));
 			pOVitals.ReduceIntoxication(pORules.Relief.Intoxication);
 
-			pOShown.AddGeneralMessage(RestedMessage - piComfort);
+			if (!pbSkipsRestedLine)
+				pOShown.AddGeneralMessage(RestedMessage - piComfort);
 		}
 
 		// ------------------------------------------------- Who keeps the player awake
@@ -813,5 +943,32 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// The poison takes effect: damage equal to the current value, and the value drops by one.
 
+	}
+
+	/// <summary>
+	/// What the night asks of the scene (cleanup plan 2 phase E2 step E10d; UWSleepRules.Night): punt_void (the second
+	/// game's, still the engine's UWSleepUw2.WakeFromVoid), the log, the second game's schedules, its walking themes, the
+	/// record written at once, a dream's cutscene in the night's stead. The engine's one implementation is UWSleepSeat.
+	/// </summary>
+	public interface IUWSleepSeat
+	{
+		void WakeFromVoid();
+
+		void Log(string psLine);
+
+		/// <summary>The second game's schedules catch up with the clock.</summary>
+		void RunSchedules();
+
+		/// <summary>The world's first walking theme as the night begins and a walking theme by chance on waking.</summary>
+		void WakingMusic();
+
+		/// <summary>The vitals into the record at once.</summary>
+		void WriteRecord();
+
+		/// <summary>A dream's cutscene can play.</summary>
+		bool CanShowDreams { get; }
+
+		/// <summary>The dream's cutscene in the night's stead: the night's black ends, the cutscene plays.</summary>
+		void ShowDream(int piCutscene);
 	}
 }

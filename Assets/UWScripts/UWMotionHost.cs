@@ -476,16 +476,9 @@ public class UWMotionHost : MonoBehaviour, IUWMotionWorld, IUWMobileObjectHost, 
         if (!Mobile.HasPendingPlayerTriggers || mOLoader == null)
             return;
 
-        bool lbSecondGame = UWGameRun.IsSecondGameWorld;
-        Interaction lOInteraction = UWScene.Interaction;
-
-        Mobile.FirePlayerTriggers(pOTrigger =>
-        {
-            if (lbSecondGame)
-                UWTriggerSystem.TryFireMoveTriggerUw2(pOTrigger, mOLoader, null, 0);
-            else
-                UWTriggerSystem.TryFireMoveTrigger(pOTrigger, mOLoader, lOInteraction);
-        });
+        // The game's move trigger through the one entry (D50, E9b): the first game's lines to the interaction, the second's to its
+        // scroll, the player as the setter.
+        Mobile.FirePlayerTriggers(pOTrigger => UWTriggerSystem.SetOff(UWTriggerKind.Move, pOTrigger, mOLoader));
     }
 
     /// <summary>A flight struck the player, a creature or a lying object (UWMissileWorld.MissileHits, the core's since phase

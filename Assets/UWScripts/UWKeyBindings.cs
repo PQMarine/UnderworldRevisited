@@ -135,7 +135,9 @@ public static class UWKeyBindings
         fEntry("Player", "KeyPanel", 0, "keys.panel"),
         fEntry("Player", "KeyCast", 0, "keys.cast", SchemeEnum.Classic),
         fEntry("Player", "KeyTrack", 0, "keys.track"),
-        fEntry("Player", "KeyCamp", 0, "keys.camp")
+        fEntry("Player", "KeyCamp", 0, "keys.camp"),
+        fEntry("Player", "QuickSave", 0, "keys.quick_save"),
+        fEntry("Player", "QuickLoad", 0, "keys.quick_load")
     };
 
     /// <summary>
@@ -183,7 +185,9 @@ public static class UWKeyBindings
         fPadEntry("PadClick", 0, "pad.binding.click"),
         fPadEntry("PadClick", 1, "pad.binding.click_second"),
         fPadEntry("PadContext", 0, "pad.binding.context"),
-        fPadEntry("PadContext", 1, "pad.binding.context_second")
+        fPadEntry("PadContext", 1, "pad.binding.context_second"),
+        fPadEntry("QuickSave", 1, "pad.binding.quick_save"),
+        fPadEntry("QuickLoad", 1, "pad.binding.quick_load")
     };
 
     private static Entry fEntry(string psMap, string psAction, int piBinding, string psLabelId,

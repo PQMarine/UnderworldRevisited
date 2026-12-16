@@ -285,7 +285,7 @@ namespace UWDataImport.UWData
 						UWPlayerRecordUw2.SetNumbered(lOFile, 0xF3, 1);
 
 						if (pIHost.Traps != null)
-							pIHost.Traps.AngerRaceNearPlayer(0x15, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward);
+							UWTheftRules.PlayerSeen(pIHost.Traps.World, 0x15, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward);
 					}
 					break;
 

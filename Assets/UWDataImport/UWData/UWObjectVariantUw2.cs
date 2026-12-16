@@ -95,6 +95,13 @@ namespace UWDataImport.UWData
 
 		public int HandsFullString => 0x105 + 1;
 
+		/// <summary>uw2 ui/INTERACT.C:390 player_3dget, game_sprint(inrange + 0x6A), and EncumCheck's 0x6C.</summary>
+		public int TooFarToTakeString => 0x6A + 1;
+
+		public int CannotReachToTakeString => 0x6B + 1;
+
+		public int TooHeavyToPickUpString => 0x6C + 1;
+
 		/// <summary>rand() % (37 - world * 3) - (30 - world * 3), at least 0 and never 1; the world is the
 		/// level's (TREASURE.C:103-107).</summary>
 		public int RollValuableType(int piDungeonLevel)

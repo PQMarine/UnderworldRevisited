@@ -149,7 +149,7 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
 
     private static void fOnSwimmingStarted()
     {
-        UWGameScreenUw2.PuntFightMode();
+        UWSessionControllerUw2.Current.LeaveFight();
     }
 
     private static void fOnNoise(int piSound, int piVolume)
@@ -169,18 +169,6 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
         IUWPresentation lOScroll = UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld) : lOWorld.Presentation;
 
         lOScroll.AddGeneralMessage(UWPlayerRecordUw2.MudBakesString);
-    }
-
-    /// <summary>An easy-movement step's footstep at once (make_noise with easy, from UWPlayerMovement).</summary>
-    public void EasyStepNoiseUw2()
-    {
-        UWGameSession lOSession = UWGameSession.Current;
-
-        if (lOSession == null)
-            return;
-
-        fListen(lOSession);
-        lOSession.EasyStepNoise(UWProgramRun.Current.TickHost);
     }
 
     /// <summary>The viewing distance of the current light level in tile rows: how deep the

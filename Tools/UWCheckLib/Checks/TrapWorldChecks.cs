@@ -185,7 +185,7 @@ namespace UnderworldRevisited.Tools
         /// nothing, a heal goes to the player who set it off, the rest is cast.</summary>
         private static void fCheckSpellTrapCaster(DataImport pOData)
         {
-            int[] liCasts = new int[15];
+            char[] liCasts = new char[15];
             List<UWObject> lOMaster = pOData.Levels[0].Masterlist;
 
             for (int liClass = 0; liClass < liCasts.Length; liClass++)
@@ -201,13 +201,24 @@ namespace UnderworldRevisited.Tools
                     Quantity = (ushort)(lOMaster.Count - 1), Flags = 6, Quality = 1, Owner = 1
                 };
 
-                UWTrapRules.FireTraps(lOTrigger, null, lOHost);
+                // What the rules let act, by the route the game sends it (UWTrapEffects.RouteOf, E9b): the class's letter, '-'
+                // for nothing. The firing itself runs only for the routes a fake host records (the missile, the player's).
+                liCasts[liClass] = UWTrapRules.SpellTrapCastsFor(liClass, false, false)
+                    ? "CMPA"[(int)UWTrapEffects.RouteOf(liClass, UWGameSession.Current.Game.Traps)] : '-';
+
+                if (liCasts[liClass] == 'P' || liCasts[liClass] == 'M')
+                {
+                    UWTrapRules.FireTraps(lOTrigger, null, lOHost);
+
+                    if (lOHost.PlayerSpells.Count + lOHost.Launches.Count != 1)
+                        liCasts[liClass] = '?';
+                }
+
                 lOMaster.RemoveAt(lOMaster.Count - 1);
-                liCasts[liClass] = lOHost.SpellsCast.Count;
             }
 
-            fExpectBool("spell trap caster: classes 0-3, 7, 9, 10, 11 do nothing, the rest is cast",
-                string.Join(",", liCasts) == "0,0,0,0,1,1,1,0,1,0,0,0,1,1,1", true);
+            fExpectBool("spell trap caster: classes 0-3, 7, 9, 10, 11 do nothing; 4 and 13 the player's, 5 the missile, the rest"
+                + " the trap as the caster, 14 a cutscene", new string(liCasts) == "----PMA-A---APC", true);
             fExpectBool("spell trap caster: a creature that sets off a heal is not healed by the player's spell",
                 UWTrapRules.SpellTrapCastsFor(4, true, false), false);
         }
@@ -426,7 +437,7 @@ namespace UnderworldRevisited.Tools
 
             UWTrapRules.TryFireMoveTrigger(lOTrigger, lOHost);
 
-            fExpectInt("ward rune: the creature is hit once", lOHost.WardHits, 1);
+            fExpectInt("ward rune: the creature is hit once", lOHost.CreatureBlows, 1);
             fExpectBool("ward rune: trigger and trap are gone from the tile",
                 lOTile.ObjectsInTile.Contains(lOTrap) || lOTile.ObjectsInTile.Contains(lOTrigger), false);
             fExpectInt("ward rune: both slots are free again", lOLevel.FreeStaticSlots.Count, liFreeBefore);

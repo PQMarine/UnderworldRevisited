@@ -25,15 +25,6 @@ public interface IUWModernInventory
     /// map, a book, what works at once, what asks for a target). True when something happened.</summary>
     bool Use(UWObject pOItem, UWCarriedItemUse.Context peContext);
 
-    /// <summary>The held thing of the use mode onto a carried thing. True when the use mode stays (the pole).</summary>
-    bool UseOn(UWObject pOItem, UWObject pOCarriedTarget);
-
-    /// <summary>The held thing of the use mode onto what lies under a screen point in the world.</summary>
-    void UseOnWorld(UWObject pOItem, Vector2 pOScreenPoint);
-
-    /// <summary>The line a thing says when its use mode begins ("Use the key on what?").</summary>
-    void SayUsePrompt(UWObject pOItem);
-
     /// <summary>A carried container was opened in a window of its own: what opening sets off in the game happens
     /// here (the second game's UseObj runs the thing's traps and the spell it holds; nothing on the first).</summary>
     void ContainerOpened(UWObject pOContainer);

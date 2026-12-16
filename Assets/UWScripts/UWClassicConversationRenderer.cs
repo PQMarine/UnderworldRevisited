@@ -486,19 +486,8 @@ public sealed class UWClassicConversationRenderer : IUWConversationChoiceRows
     /// from the top) - for the trade slots' hit test (UWConversationLayout.TradeSlotAt).</summary>
     public bool TryGetOriginalPoint(Vector2 pOScreenPosition, out float pfX, out float pfY)
     {
-        pfX = 0f;
-        pfY = 0f;
-
-        Vector2 lOLocal;
-
-        if (mOFrame == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, pOScreenPosition, null, out lOLocal))
-            return false;
-
-        // The frame has its pivot in the centre; the measurements count from the top left.
-        pfX = lOLocal.x + (ScreenWidth / 2f);
-        pfY = (ScreenHeight / 2f) - lOLocal.y;
-
-        return true;
+        // The 320 x 200 frame from its top left (UWUiFit.TryGetFramePoint; its centre's half sizes here until F-d3).
+        return UWUiFit.TryGetFramePoint(mOFrame, pOScreenPosition, out pfX, out pfY);
     }
 
     /// <summary>The cross that shows a marked trade item - a plus in white, five pixels

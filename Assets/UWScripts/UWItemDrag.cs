@@ -82,8 +82,8 @@ public class UWItemDrag : MonoBehaviour
         /// thing handed over released the button - every further click tries again to place it.</summary>
         StickyDrag,
 
-        /// <summary>A thing in use hangs on the pointer as its icon (UWClassicUseMode) - the
-        /// inventory model's UseModeItem, which Interaction reads too.</summary>
+        /// <summary>A thing in use hangs on the pointer as its icon (UWClassicUseMode) - the thing
+        /// UWPlayerUseOn holds on the classic pointer, which Interaction reads too.</summary>
         UseMode
     }
 
@@ -139,7 +139,7 @@ public class UWItemDrag : MonoBehaviour
     {
         get
         {
-            if (meState != DragState.CountPrompt && mOInventory != null && mOInventory.UseModeItem != null)
+            if (meState != DragState.CountPrompt && UWPlayerUseOn.Current.IsOnPointer)
                 return DragState.UseMode;
 
             return meState;
@@ -189,7 +189,7 @@ public class UWItemDrag : MonoBehaviour
 
         mOUseServices.Data = mOUWData;
         mODragIcon = new UWDragIcon(mOGameUi);
-        mOUseMode = new UWClassicUseMode(mOInventory, mOInteraction, mOGameUi, mOControlScheme, mODragIcon, mOUWData,
+        mOUseMode = new UWClassicUseMode(mOInventory, mOInteraction, mOGameUi, mOControlScheme, mODragIcon,
             () => IsAskingCount);
 
         // Changing the object number along with the image lives here; the inventory only reports that
@@ -248,7 +248,7 @@ public class UWItemDrag : MonoBehaviour
         // under the modern bags and was gone (per user, 2026-10-04). The modern bags take it.
         bool lbClassicScheme = UWControlScheme.Ui.Policy.InventoryOnFrame;
 
-        if (lbClassicScheme && mOInteraction != null && mOInteraction.IsSpellTargeting
+        if (lbClassicScheme && mOInteraction != null && mOInteraction.PendingSpell?.IsTargeting == true
             && !mOClick.TryResolveTargetSpell(mOControls))
             return;
 
@@ -279,8 +279,9 @@ public class UWItemDrag : MonoBehaviour
             else if (meState == DragState.Pending)
                 meState = DragState.Idle; // Item was never removed - just forget it.
 
+            // The scheme without the inventory on the frame has no classic pointer for the thing.
             if (mOUseMode.IsActive)
-                mOUseMode.End();
+                UWPlayerUseOn.Current.Cancel();
 
             return;
         }
@@ -766,16 +767,23 @@ public class UWItemDrag : MonoBehaviour
         if (pOContainer == null)
             return;
 
-        UWTriggerSystem.TryFireCarriedUseTrigger(pOContainer, UWScene.LevelLoader, mOInteraction);
+        UWTriggerSystem.SetOff(UWTriggerKind.CarriedUse, pOContainer, UWScene.LevelLoader);
         UWItemUse.TryCastCarriedSpell(pOContainer, mOUWData, mOInventory != null ? mOInventory.Model : null,
             new UWItemUseHost(mOUseServices, pOContainer, UWItemUseHost.ConsumptionEnum.Nothing, UWDragSource.None));
     }
 
-    /// <summary>The classic use mode for a carried piece: its icon on the pointer and "Use ...
-    /// on what?".</summary>
-    public void BeginUseMode(UWObject pOItem)
+    /// <summary>The classic pointer becomes the thing in use (UWPlayerUseOn through UWUseSeatUw1).</summary>
+    public void HoldUseIcon(UWObject pOItem)
     {
-        mOUseMode.Begin(pOItem);
+        if (mOUseMode != null)
+            mOUseMode.Hold(pOItem);
+    }
+
+    /// <summary>The thing in use leaves the classic pointer.</summary>
+    public void ReleaseUseIcon()
+    {
+        if (mOUseMode != null)
+            mOUseMode.Release();
     }
 
     /// <summary>The classic left click that used nothing: the combat toggle on the weapon hand
@@ -783,12 +791,6 @@ public class UWItemDrag : MonoBehaviour
     public void ToggleCombatFromClick()
     {
         mOClick.ToggleCombatFromClick(mOSource);
-    }
-
-    /// <summary>For the modern bags: "Use &lt;thing&gt; on what?", as the classic use mode asks.</summary>
-    public void ReportUsePrompt(UWObject pOItem)
-    {
-        mOUseMode.ReportPrompt(pOItem);
     }
 
     /// <summary>A host for a use that consumes nothing carried - the incense block burnt where it
@@ -809,14 +811,6 @@ public class UWItemDrag : MonoBehaviour
             && mOInventory.Model.FindCarried(pOItem => pOItem.ID == UWSleep.BedrollObjectId) != null;
 
         return mOUseServices.Sleep(lbBedroll);
-    }
-
-    /// <summary>Use mode for a thing standing in the WORLD (the anvil) - the scheme's own if it
-    /// has one (the modern bags, IUWUiScheme.TryBeginUseFromWorld), else UWClassicUseMode.BeginFromWorld.</summary>
-    public void BeginUseModeFromWorld(UWObject pOItem)
-    {
-        if (!UWControlScheme.Ui.TryBeginUseFromWorld(pOItem))
-            mOUseMode.BeginFromWorld(pOItem);
     }
 
     /// <summary>
@@ -884,11 +878,11 @@ public class UWItemDrag : MonoBehaviour
     /// what is under the pointer; use mode ends either way, as before.</summary>
     public void ApplyUseModeItemInWorld(Vector2 pOScreenPos)
     {
-        if (mOInventory == null || mOInventory.UseModeItem == null || IsAskingCount
-            || (mOInteraction != null && mOInteraction.IsSpellTargeting))
+        if (!UWPlayerUseOn.Current.IsOnPointer || IsAskingCount
+            || (mOInteraction != null && mOInteraction.PendingSpell?.IsTargeting == true))
             return;
 
-        mOUseMode.Apply(pOScreenPos, true);
+        UWPlayerUseOn.Current.ApplyAt(pOScreenPos);
     }
 
     /// <summary>The icon ends the frame on the pointer the frame is drawn with (UWDragIcon.Follow).</summary>

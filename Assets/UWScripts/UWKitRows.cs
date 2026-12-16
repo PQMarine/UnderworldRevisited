@@ -630,7 +630,7 @@ public sealed class UWKitRows : IUWRows
             if (!lbOn)
                 return;
 
-            pOSlot.Label = UWUiKit.CreateText(pOSlot.Rect, "Text", UWUiKit.TopLeft, UWUiKit.TopLeft, pOLook.Anchor, pOLook.Colour, null,
+            pOSlot.Label = UWUiKit.CreateText(pOSlot.Rect, "Text", UWUiKit.TopLeft, UWUiKit.TopLeft, pOLook.Anchor, pOLook.Colour,
                 new UWUiKit.TextStyle { Font = UWUiKit.TextFontEnum.Interface, Effect = UWUiKit.TextEffectEnum.None, KeepsItsFont = true });
             pOSlot.Label.supportRichText = false;
             UWUiKit.Stretch(pOSlot.Label.rectTransform);
@@ -1990,7 +1990,7 @@ public sealed class UWKitRows : IUWRows
         if (msFocusField == null)
             return;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (UWTextEntry.BackspacePressed)
             mOLine.Backspace();
@@ -2311,7 +2311,7 @@ public sealed class UWKitRows : IUWRows
     /// mode's page keys; the text area's keys go the same way).</summary>
     public bool KeyWithRepeat(Key peKey)
     {
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         return lOKeyboard != null && fAreaKey(lOKeyboard, peKey);
     }
@@ -2612,7 +2612,7 @@ public sealed class UWKitRows : IUWRows
         pbHome = false;
         pbEnd = false;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return;

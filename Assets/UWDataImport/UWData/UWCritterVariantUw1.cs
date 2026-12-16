@@ -81,5 +81,11 @@ namespace UWDataImport.UWData
 		public bool CountsDownHeldGoal => false;
 
 		public bool TimePassKeepsTalkerFacing => false;
+
+		public int TheftClearOwnerLimit => UWCritterRules.TheftOwnerClearLimit;
+
+		public bool TheftClearsContents => false;
+
+		public bool KnightsForgiveTheft => true;
 	}
 }

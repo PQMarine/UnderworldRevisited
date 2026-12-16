@@ -1,3 +1,5 @@
+using UWDataImport.UWData;
+
 /// <summary>
 /// WHAT THE MODERN INTERFACE ASKS OF THE WORLD AND THE GAME AROUND IT (Docs/UW2-PLAN.md, "The modern interface
 /// for UW2: one interface, two hosts", stage U3 part C, 2026-11-23): what the crosshair is on, the screens that
@@ -46,15 +48,22 @@ public interface IUWModernWorld
 
     // ------------------------------------------------- A thing in the world (the context menu's entries)
 
+    // THE THING BY ITS RECORD (cleanup plan 2 step F-g, D82 (b), 2026-12-14; its Unity picture, UWEntityInfo, until
+    // then): the windows hold the UWObject, the hosts find the picture (UWWorldThings.PictureOf). A thing no longer in
+    // the world does nothing.
+
+    /// <summary>The thing still lies in the world (the menu and the split box close when it is gone).</summary>
+    bool IsInWorld(UWObject pOThing);
+
     /// <summary>The game's use of a thing in the world, with the thing to take that lies behind it, if any.</summary>
-    void UseThing(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind);
+    void UseThing(UWObject pOTarget, UWObject pOPickableBehind);
 
     /// <summary>The game's look at a thing in the world.</summary>
-    void LookAt(UWEntityInfo pOTarget);
+    void LookAt(UWObject pOTarget);
 
     /// <summary>The thing onto the pointer, the whole or piCount of a stack (the world menu's Split, 2026-11-29); the
     /// take's rules (reach, weight) as for the whole. True when something was taken.</summary>
-    bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack);
+    bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack);
 
     // ------------------------------------------------- The map, the compass, the character's doings
 

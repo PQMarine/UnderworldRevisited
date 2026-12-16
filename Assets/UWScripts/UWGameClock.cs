@@ -26,6 +26,8 @@ public static class UWGameClock
 
     public const string DeathHold = "death";
 
+    /// <summary>The won game's end, in both games (the first game's victory, the second game's ending since E10b, which
+    /// held DeathHold until then): the world is left (IsOutsideTheWorld).</summary>
     public const string VictoryHold = "victory";
 
     /// <summary>A conversation is a modal loop in the original: the game loop, and with it the
@@ -49,6 +51,16 @@ public static class UWGameClock
     /// holds the clock since its screen was built (UWGameScreenUw2.fOpenMap).</summary>
     public const string MapHold = "map";
 
+    /// <summary>The black of a move to another place (new_player_pos with NewPlyFade 3: fadeout3d, the move, fadein3d,
+    /// all inside the one call - the world stands for it; cleanup plan 2 E8c, D44). The level loader holds it from the
+    /// fade's start to its end (IUWTravelSeat.Black).</summary>
+    public const string TravelHold = "travel";
+
+    /// <summary>The night's black (UWViewBlack.Night): the original's dream waits 0x180 ticks in a busy loop when no dream
+    /// comes, and fadeout3d and fadein3d block as well (uw1 game/SKILLS.C:482-484, 540, 618-621) - the world stands for
+    /// the whole black (cleanup plan 2 E10f, D53; it ran on in the black until then).</summary>
+    public const string NightHold = "night";
+
     private static readonly HashSet<string> msHolds = new HashSet<string>();
 
     public static bool IsHeld
@@ -60,6 +72,12 @@ public static class UWGameClock
     internal static bool IsHeldBy(string psReason)
     {
         return msHolds.Contains(psReason);
+    }
+
+    /// <summary>Whether this hold and no other stands (the night's black lets a move it carries go on, UWLevelLoader).</summary>
+    public static bool IsHeldOnlyBy(string psReason)
+    {
+        return msHolds.Count == 1 && msHolds.Contains(psReason);
     }
 
     /// <summary>The holds standing, for a report.</summary>

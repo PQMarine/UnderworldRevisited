@@ -163,14 +163,9 @@ namespace UWDataImport.UWData
 			if (!UsesDisplayTable)
 				return UWClickRules.InventorySpotAt(piX, liY);
 
-			for (int liDisplay = 1; liDisplay <= UWClassicLayoutUw2.Inventory.DownArrowDisplay; liDisplay++)
-			{
-				if (piX >= UWClassicLayoutUw2.Inventory.HitLeft[liDisplay] && piX <= UWClassicLayoutUw2.Inventory.HitRight[liDisplay]
-					&& liY >= UWClassicLayoutUw2.Inventory.HitBottom[liDisplay] && liY <= UWClassicLayoutUw2.Inventory.HitTop[liDisplay])
-					return fUw2Spot(liDisplay);
-			}
+			int liDisplay = UWClassicLayoutUw2.Inventory.FindHit(piX, liY, 1, UWClassicLayoutUw2.Inventory.DownArrowDisplay);
 
-			return UWClickRules.InventorySpot.None;
+			return liDisplay < 0 ? UWClickRules.InventorySpot.None : fUw2Spot(liDisplay);
 		}
 
 		/// <summary>A second-game display as the first game's spot.</summary>
@@ -218,14 +213,9 @@ namespace UWDataImport.UWData
 				return UWClickRules.BodySlotOf(UWClickRules.InventorySpotAt(piX, liY));
 
 			// FindInventoryHit: the first display whose rectangle holds the point; 1 to 11 are the paperdoll's.
-			for (int liDisplay = 1; liDisplay < UWClassicLayoutUw2.Inventory.FirstItemDisplay + IconSlotCount; liDisplay++)
-			{
-				if (piX >= UWClassicLayoutUw2.Inventory.HitLeft[liDisplay] && piX <= UWClassicLayoutUw2.Inventory.HitRight[liDisplay]
-					&& liY >= UWClassicLayoutUw2.Inventory.HitBottom[liDisplay] && liY <= UWClassicLayoutUw2.Inventory.HitTop[liDisplay])
-					return UWInventoryModel.FromSavegameSlot(UWClassicLayoutUw2.Inventory.DisplayToSlot[liDisplay]);
-			}
+			int liDisplay = UWClassicLayoutUw2.Inventory.FindHit(piX, liY, 1, UWClassicLayoutUw2.Inventory.FirstItemDisplay + IconSlotCount - 1);
 
-			return null;
+			return liDisplay < 0 ? null : UWInventoryModel.FromSavegameSlot(UWClassicLayoutUw2.Inventory.DisplayToSlot[liDisplay]);
 		}
 
 		private const int IconSlotCount = 6;

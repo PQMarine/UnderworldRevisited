@@ -443,8 +443,11 @@ namespace UnderworldRevisited.Tools
             fExpectBool("loaded dying: a blow starts no second death",
                 !lOLoaded.View.HasEvent("dying") && lOVitals.Experience == liExperience && lOLoaded.Actor.Record.Frame == 2, true);
 
-            UWWorldCapture.CaptureCritter(new UWTileQueries(null, null), lOLoaded.Actor.Record, lOLoaded.Actor.IsDead,
-                lOLoaded.Health.InitialHealth, false);
+            // Through the level's capture over the session world's actors (cleanup plan 2 E11b-1).
+            UWSessionWorld lOSessionWorld = new UWSessionWorld();
+
+            lOSessionWorld.Actors.Join(lOLoaded.Actor);
+            UWWorldCapture.CaptureLevel(lOSessionWorld, new UWTileQueries(null, null));
             fExpectBool("loaded dying: saved again with 0 hit points and the sequence",
                 lOLoaded.Actor.Npc.HitPoints == 0 && lOLoaded.Actor.Record.Animation == UWCritterBrain.AnimDying, true);
 

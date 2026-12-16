@@ -109,7 +109,7 @@ namespace UWDataImport.UWData
 			if (pOData == null)
 				return "No level loaded.";
 
-			return UWSaveCodec.Save(pOData.Session, psSlotPath, pOSnapshot, psDescription);
+			return UWSaveCodec.Save(pOData.Session, psSlotPath, new UWSaveCodecUw1(pOSnapshot), psDescription);
 		}
 
 		/// <summary>As in the original: printable ASCII only, at most thirty characters, no

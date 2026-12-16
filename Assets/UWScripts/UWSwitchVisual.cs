@@ -42,15 +42,11 @@ public class UWSwitchVisual : MonoBehaviour
         mPressedMesh = pOPressedMesh;
     }
 
-    /// <summary>Whether the switch has been used since it was built. Only then does UWWorldSync
-    /// write its image back into the object number.</summary>
-    public bool WasToggled { get; private set; }
 
     /// <summary>For UWTriggerSystem.TryFireSwitch - every use flips the logical
     /// state; the image follows this state, not the controlled object.</summary>
     public void Toggle()
     {
-        WasToggled = true;
         IsPressed = !IsPressed;
 
         if (mFilter != null)

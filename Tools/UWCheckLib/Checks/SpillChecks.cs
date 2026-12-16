@@ -82,6 +82,17 @@ namespace UnderworldRevisited.Tools
             fExpectBool("spill: ... silent when smashed", UWSpillRules.AnnouncesEmpty(0, false), false);
             fExpectBool("spill: ... silent when something came out", UWSpillRules.AnnouncesEmpty(1, true), false);
 
+            // DumpTheBag's other line and remove_object's bit 13 test are the second game's (cleanup plan 2, E7e).
+            fExpectBool("spill: 'You empty the' in the second game when something came out and the player used it",
+                UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 1, true), true);
+            fExpectBool("spill: ... not in the first game", UWSpillRules.AnnouncesEmptied(UWGame.Uw1, 1, true), false);
+            fExpectBool("spill: ... not when nothing came out", UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 0, true), false);
+            fExpectBool("spill: ... not when smashed", UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 3, false), false);
+            fExpectBool("smash: the second game's chest with bit 13 only breaks",
+                UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw2, true), true);
+            fExpectBool("smash: ... without the bit it is used", UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw2, false), false);
+            fExpectBool("smash: ... the first game has no such test", UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw1, true), false);
+
             // remove_object (DAMAGE.C): a smashed chest or barrel loses ONE lock and is used; the
             // nightstand is not used, its chain is freed (2026-10-12).
             UWObject lOSecond = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 1 };

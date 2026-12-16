@@ -27,23 +27,23 @@ using UnderworldRevisited.Build;
 /// is there and no victory runs - as the poll waited for them. The decision and the numbers are
 /// UWDeathRules' (engine-free). SINCE PHASE E STEP E4-3 (2026-12-06) the detection is the session's
 /// (UWGameSession.StepDeathDetection, UWDeathWatch); this loop runs the flow when it says a death is due.
+///
+/// A SEAT SINCE CLEANUP PLAN 2 STEP E10c (2026-12-12): the flow is the core's UWDeathFlow with the first game's rows
+/// (UWDeathVariantUw1: the gates, the loss, the bones, the tree's place); this is what it asks of the scene
+/// (IUWDeathSeat) - the music, the fight and the cursor, the bones put down, the clock, the cutscene waited for frame by
+/// frame as the coroutine did, the move, the flasks and theme 4, the menu.
 /// </summary>
 // After the frame's damage and the victory check: a death is handled in its frame (UWUpdateOrder,
 // cleanup 4.7).
 [DefaultExecutionOrder(UWUpdateOrder.Death)]
-public class UWDeath : MonoBehaviour, IUWTickLoop
+public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
 {
-    private const int DeathCutscene = 0x102;
-
-    private const int FinalDeathCutscene = 0x103;
-
-    private const int TalismanQuestFlag = UWPlayerData.TalismanQuestFlag;
-
     /// <summary>Music theme after the resurrection (UW.EXE ChangeThemeMusic(4)).</summary>
     private const int ResurrectionTheme = 4;
 
-    /// <summary>Is a death being handled right now?</summary>
-    public static bool IsDying { get; private set; }
+    /// <summary>The session a death of this seat ran in (UWSessionFlow, E10b): a flow cut off with the scene takes its mark
+    /// back there.</summary>
+    private UWGameSession mODyingIn;
 
     private UWLevelLoader mOLoader;
 
@@ -51,7 +51,10 @@ public class UWDeath : MonoBehaviour, IUWTickLoop
 
     private void OnDestroy()
     {
-        IsDying = false;
+        if (mODyingIn != null && mODyingIn.Flow.IsDying)
+            mODyingIn.Flow.EndDeath();
+
+        mODyingIn = null;
     }
 
     /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
@@ -61,7 +64,7 @@ public class UWDeath : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) - a pending death
-    /// where the world is there and no victory runs, due if the hit points are still at zero; the flow is this one's.</summary>
+    /// where the world is there and no victory runs, due if the hit points are still at zero; the flow is the core's.</summary>
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
         if (mOLoader == null)
@@ -78,118 +81,141 @@ public class UWDeath : MonoBehaviour, IUWTickLoop
         if (!pbDue)
             return;
 
-        UWDeathRules.Outcome leOutcome = UWDeathRules.Decide(UWQuestFlags.Get(TalismanQuestFlag), UWSilverTree.TreeLevel,
-            mOLoader.CurrentLevelIndex, mOLoader.LevelCount);
+        UWGameSession lOSession = UWGameSession.Current;
+        UWLevelLoader lOLoader = mOLoader;
 
-        if (leOutcome == UWDeathRules.Outcome.Spared)
+        mODyingIn = lOSession;
+
+        new UWDeathFlow(lOSession, lOSession.Game.Death, this, new UWDeathFacts
         {
-            mOCharacter.Vitals.ApplyConversationValues(mOCharacter.Vitals.Hunger, UWDeathRules.SparedVitality,
-                mOCharacter.Vitals.CurrentMana, mOCharacter.Vitals.Poison);
-            return;
-        }
-
-        StartCoroutine(fDie(leOutcome == UWDeathRules.Outcome.Resurrect));
+            Level = lOLoader.CurrentLevelIndex + 1,
+            LevelCount = lOLoader.LevelCount,
+            CurrentLevel = lOLoader.CurrentLevel,
+            LevelAt = piIndex => lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.Levels[piIndex] : null,
+            Vitals = mOCharacter.Vitals
+        }).Run();
     }
 
-    private IEnumerator fDie(bool pbResurrect)
+    // ------------------------------------------------- IUWDeathSeat
+
+    void IUWDeathSeat.PutInJail(UWDeathFacts pOFacts)
     {
-        IsDying = true;
+        Debug.LogError("[UWDeath] The first game has no jail.");
+    }
 
-        Interaction lOInteraction = UWScene.Interaction;
-        UWInventory lOInventory = UWScene.Inventory;
+    void IUWDeathSeat.WakeFromVoid()
+    {
+        Debug.LogError("[UWDeath] The first game has no Void to wake from.");
+    }
 
+    void IUWDeathSeat.DeathMusic()
+    {
         UWAudioService.MusicUw1?.Request(UWMusicSelector.DeathTheme);
+    }
 
-        mOCharacter.Vitals.ChangeExperience(-UWDeathRules.ExperienceLoss(mOCharacter.Vitals.Experience), mOLoader.CurrentLevelIndex + 1);
+    void IUWDeathSeat.EndFight()
+    {
+        Interaction lOInteraction = UWScene.Interaction;
 
         if (lOInteraction != null)
             lOInteraction.IsCombatModeActive = false;
+    }
 
-        Vector3 lOPlace = mOCharacter.transform.position;
-        UWTilePos lOTile = mOLoader.WorldPositionToTile(lOPlace);
-        Vector3 lOFloor = new Vector3(lOPlace.x, mOLoader.GetFloorHeightAt(lOPlace), lOPlace.z);
+    void IUWDeathSeat.DropCursorThing()
+    {
+        UWInventory lOInventory = UWScene.Inventory;
 
         if (lOInventory != null && lOInventory.CursorItem != null)
-            lOInventory.DropCursorItemInWorld(lOFloor, false);
+            lOInventory.DropCursorItemInWorld(fFloorUnderThePlayer(), false);
+    }
 
-        // put_at at the player's own spot (SKILLS.C): drop_around_place's Obj_AddEnd, the tail of
-        // the tile's list (2026-10-18).
-        mOLoader.SpawnObjectById(UWEndgameRules.RollBonesObjectId(), lOTile.X, lOTile.Y, 0, -1, lOFloor,
-            UWWorldEdit.Arrival.PutDown);
+    /// <summary>put_at at the player's own spot (SKILLS.C): drop_around_place's Obj_AddEnd, the tail of the tile's list
+    /// (2026-10-18).</summary>
+    /// <summary>player_is_dead's bones (uw1 SKILLS.C:852-859): put_at the player's place, then the player object's height,
+    /// owner 0x3F and the player's fine place (E10f D59; ours kept the spawn's fine place and owner 0 until then).</summary>
+    void IUWDeathSeat.LeaveBones(int piObjectId)
+    {
+        Vector3 lOFloor = fFloorUnderThePlayer();
+        UWTilePos lOTile = mOLoader.WorldPositionToTile(mOCharacter.transform.position);
+        UWObject lOBones = null;
 
-        int liTreeLevel = UWSilverTree.TreeLevel;
-        bool lbResurrect = pbResurrect;
+        if (!mOLoader.SpawnObjectById(piObjectId, lOTile.X, lOTile.Y, 0, -1, lOFloor, UWWorldEdit.Arrival.PutDown, o => lOBones = o)
+            || lOBones == null)
+            return;
 
-        // The world stands still while the cutscene runs.
+        UWPlayerMotion lOMotion = UWGameSession.Current.PlayerState.Motion;
+
+        lOBones.Owner = (ushort)UWEndgameRules.BonesOwner;
+
+        if (lOMotion != null)
+        {
+            lOBones.ZPos = lOMotion.FeetZPos;
+            lOBones.XPos = (ushort)((lOMotion.Params.X & 0xFF) >> 5);
+            lOBones.YPos = (ushort)((lOMotion.Params.Y & 0xFF) >> 5);
+        }
+
+        mOLoader.RedrawObject(lOBones);
+    }
+
+    private Vector3 fFloorUnderThePlayer()
+    {
+        Vector3 lOPlace = mOCharacter.transform.position;
+
+        return new Vector3(lOPlace.x, mOLoader.GetFloorHeightAt(lOPlace), lOPlace.z);
+    }
+
+    /// <summary>The world stands still while the cutscene runs.</summary>
+    void IUWDeathSeat.HoldClock()
+    {
         UWGameClock.Hold(UWGameClock.DeathHold);
+    }
 
+    void IUWDeathSeat.ReleaseClock()
+    {
+        UWGameClock.Release(UWGameClock.DeathHold);
+    }
+
+    /// <summary>Waited for frame by frame on this seat, the flow goes on in the frame after its end (as fDie's coroutine
+    /// did until E10c); without a cutscene player at once.</summary>
+    void IUWDeathSeat.PlayCutscene(int piCutscene, System.Action pfThen)
+    {
         UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
+
+        if (lOPlayer == null)
+        {
+            pfThen();
+
+            return;
+        }
+
+        StartCoroutine(fWaitForCutscene(lOPlayer, piCutscene, pfThen));
+    }
+
+    private IEnumerator fWaitForCutscene(UWIntroPlayer pOPlayer, int piCutscene, System.Action pfThen)
+    {
         bool lbDone = false;
 
-        if (lOPlayer != null)
-        {
-            lOPlayer.PlayCutscene(lbResurrect ? DeathCutscene : FinalDeathCutscene, () => lbDone = true);
+        pOPlayer.PlayCutscene(piCutscene, () => lbDone = true);
 
-            while (!lbDone)
-                yield return null;
-        }
+        while (!lbDone)
+            yield return null;
 
-        if (!lbResurrect || !fResurrectAtTree(liTreeLevel - 1))
-        {
-            fFinalDeath();
-            yield break;
-        }
-
-        UWGameClock.Release(UWGameClock.DeathHold);
-        IsDying = false;
+        pfThen();
     }
 
-    /// <summary>To the tree and back on the feet. False if no tree is found on its level.</summary>
-    private bool fResurrectAtTree(int piLevelIndex)
+    bool IUWDeathSeat.Black(System.Action pfAtBlack)
     {
-        UWLevel lOLevel = mOLoader.UWDataImporter != null && piLevelIndex >= 0 && piLevelIndex < mOLoader.LevelCount
-            ? mOLoader.UWDataImporter.Levels[piLevelIndex] : null;
-
-        if (lOLevel == null || lOLevel.TileData == null)
-            return false;
-
-        for (int liAt = 0; liAt < lOLevel.TileData.Length; liAt++)
-        {
-            UWTile lOTile = lOLevel.TileData[liAt];
-
-            if (lOTile == null || lOTile.ObjectsInTile == null)
-                continue;
-
-            foreach (UWObject lOObject in lOTile.ObjectsInTile)
-            {
-                if (lOObject == null || lOObject.ID != UWSilverTree.TreeObjectId)
-                    continue;
-
-                int liTileX = liAt % UWWorldScale.TilesPerAxis;
-                int liTileY = liAt / UWWorldScale.TilesPerAxis;
-
-                UWGameClock.Release(UWGameClock.DeathHold);
-                mOLoader.TravelTo(piLevelIndex, liTileX, liTileY);
-
-                fRestore();
-
-                return true;
-            }
-        }
-
-        return false;
+        return UWViewBlack.Current != null && UWViewBlack.Current.Blink(pfAtBlack, null);
     }
 
-    /// <summary>Vitality, mana, poison and spells after the resurrection (Resurrection_ovr143_1521).
-    /// </summary>
-    private void fRestore()
+    void IUWDeathSeat.Travel(UWTravelTarget pOPlace)
     {
-        // RNG * 3 / 0x8000: 0 to 2 (UWDeathRules, do_resurrect).
-        int liHp = UWDeathRules.ResurrectionHitPoints(mOCharacter.Vitals.MaxHP);
-        int liMana = UWDeathRules.ResurrectionMana(mOCharacter.Vitals.MaxMana);
+        mOLoader.Travel(pOPlace);
+    }
 
-        mOCharacter.Vitals.ApplyConversationValues(mOCharacter.Vitals.Hunger, liHp, liMana, 0);
-        mOCharacter.Vitals.EndAllSpells();
+    /// <summary>The rest of Resurrection_ovr143_1521: the flasks fill again, theme 4.</summary>
+    void IUWDeathSeat.AfterReturn(UWTravelTarget pOPlace)
+    {
         mOCharacter.Flasks.StartFlaskFill();
 
         UWAudioService.MusicUw1?.Request(ResurrectionTheme);
@@ -197,15 +223,13 @@ public class UWDeath : MonoBehaviour, IUWTickLoop
 
     /// <summary>The game is over: the main menu with a session of its own (UWGameStart.LeaveToMainMenu, 2026-11-28; until then
     /// the world stayed frozen behind it).</summary>
-    private void fFinalDeath()
+    bool IUWDeathSeat.LeaveToMenu()
     {
-        if (UWScene.MainMenu != null)
-        {
-            UWGameStart.LeaveToMainMenu();
-            return;
-        }
+        if (UWScene.MainMenu == null)
+            return false;
 
-        UWGameClock.Release(UWGameClock.DeathHold);
-        IsDying = false;
+        UWGameStart.LeaveToMainMenu();
+
+        return true;
     }
 }

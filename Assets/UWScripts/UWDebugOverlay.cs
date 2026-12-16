@@ -265,7 +265,7 @@ public class UWDebugOverlay : MonoBehaviour
         // The second game's pack is its screen's model (per user, 2026-11-07: the overlay showed the idle first
         // game's parts).
         UWObject[] lOBackpack = UWGameRun.IsSecondGameWorld
-            ? (UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.Inventory != null ? UWGameScreenUw2.Current.Inventory.Backpack : null)
+            ? (UWSessionControllerUw2.Current.Inventory != null ? UWSessionControllerUw2.Current.Inventory.Backpack : null)
             : mOInventory != null ? mOInventory.Backpack : null;
 
         if (lOBackpack != null)
@@ -524,7 +524,7 @@ public class UWDebugOverlay : MonoBehaviour
         lOPlayer.Stealth = lOStatus.StealthBonus;
         lOPlayer.DragonSkinBoots = lOStatus.HasDragonSkinBoots;
 
-        UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+        UWInventoryModel lOInventory = UWSessionControllerUw2.Current.Inventory;
 
         if (lOInventory == null)
             return;

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UWDataImport.UWData;
 
 /// <summary>How a line of text looks (IUWRows.Info; UWRowInfoEnum until cleanup 8b.4, 2026-10-24,
 /// when the IMGUI drawer went).</summary>

@@ -34,6 +34,7 @@ namespace UnderworldRevisited.Tools
             public bool IsInstrument(int piObjectId) { return false; }
             public bool PlayInstrument(UWObject pOItem) { return false; }
             public bool TryFish() { return false; }
+            public bool ToggleLight(UWObject pOItem) { return true; }
         }
 
         /// <summary>A host that only answers the instrument question - the instruments are the
@@ -58,6 +59,7 @@ namespace UnderworldRevisited.Tools
             public bool IsInstrument(int piObjectId) { return piObjectId == CoverageMandolinId || piObjectId == CoverageFluteId; }
             public bool PlayInstrument(UWObject pOItem) { return false; }
             public bool TryFish() { return false; }
+            public bool ToggleLight(UWObject pOItem) { return true; }
         }
     }
 }

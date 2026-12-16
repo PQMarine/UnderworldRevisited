@@ -56,5 +56,72 @@ namespace UWDataImport.UWData
 		{
 			return UWTrapRulesUw2.ModeOf(piObjectId) == UWTrapRulesUw2.TimerMode;
 		}
+
+		public int ArrowSound => 0xA;
+
+		public int CrystalBallBlindSearch => 45;
+
+		public bool SpellTrapCastsOnPlayer(int piMajorClass)
+		{
+			return piMajorClass == UWSpecialSpellRulesUw2.MajorClass;
+		}
+
+		/// <summary>The second game's checkTrap with the kind's mode into its scroll as by the setter; the move trigger and
+		/// Reveal's look through UseTrigger (D50).</summary>
+		public bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
+			int piSearchSkill, IUWTrapHosts pIHosts)
+		{
+			IUWTrapHost lIHost = pOThing != null ? pIHosts.IntoScroll(peSetter) : null;
+
+			if (lIHost == null)
+				return false;
+
+			if (piTileX < 0)
+			{
+				piTileX = pOThing.TileX;
+				piTileY = pOThing.TileY;
+			}
+
+			switch (peKind)
+			{
+				case UWTriggerKind.Move:
+					return UWTrapRulesUw2.UseTrigger(null, pOThing, UWTrapRulesUw2.MoveMode, lIHost);
+				case UWTriggerKind.RevealLook:
+					return UWTrapRulesUw2.RevealLook(pOThing, lIHost, piSearchSkill);
+			}
+
+			UWTrapRulesUw2.CheckTrap(pOThing, ModeOf(peKind), piTileX, piTileY, lIHost, piSearchSkill);
+
+			return true;
+		}
+
+		/// <summary>checkTrap's mode of a kind (TRIGGER.C).</summary>
+		public static int ModeOf(UWTriggerKind peKind)
+		{
+			switch (peKind)
+			{
+				case UWTriggerKind.CarriedUse:
+				case UWTriggerKind.Use:
+					return UWTrapRulesUw2.UseMode;
+				case UWTriggerKind.Look:
+					return UWTrapRulesUw2.LookMode;
+				case UWTriggerKind.PickUp:
+					return UWTrapRulesUw2.PickUpMode;
+				case UWTriggerKind.Open:
+					return UWTrapRulesUw2.OpenMode;
+				case UWTriggerKind.Close:
+					return UWTrapRulesUw2.CloseMode;
+				case UWTriggerKind.Unlock:
+					return UWTrapRulesUw2.UnlockMode;
+				default:
+					return UWTrapRulesUw2.MoveMode;
+			}
+		}
+
+		/// <summary>The kind of a door's mode (DoorTriggerMode): open or close.</summary>
+		public static UWTriggerKind KindOfDoorMode(int piMode)
+		{
+			return piMode == UWTrapRulesUw2.CloseMode ? UWTriggerKind.Close : UWTriggerKind.Open;
+		}
 	}
 }

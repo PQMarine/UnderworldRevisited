@@ -392,7 +392,7 @@ public sealed class UWHelpManualTab : UWHelpTab
             lsPages + "      " + UWText.T("help.manual.reading_keys"), UWHelpKitFlow.OneLine(UWHelpLookEnum.Text, TextAnchor.MiddleCenter));
 
         // The keys and the wheel - the game hears none of them while reading.
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard != null)
         {

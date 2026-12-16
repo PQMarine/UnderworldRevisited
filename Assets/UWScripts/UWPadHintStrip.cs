@@ -143,7 +143,7 @@ public class UWPadHintStrip : MonoBehaviour
         for (int liItem = 0; liItem < MaxItems; liItem++)
         {
             mOGlyphs[liItem] = UWUiKit.CreateRawImage(mOCanvas.transform, "Glyph", true);
-            mOTexts[liItem] = UWUiKit.CreateText(mOCanvas.transform, "Text", TextAnchor.MiddleLeft, UWModernPalette.Text, null, UWUiKit.PadHintText);
+            mOTexts[liItem] = UWUiKit.CreateText(mOCanvas.transform, "Text", TextAnchor.MiddleLeft, UWModernPalette.Text, UWUiKit.PadHintText);
         }
     }
 

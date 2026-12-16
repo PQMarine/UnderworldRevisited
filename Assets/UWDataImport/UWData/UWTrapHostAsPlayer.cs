@@ -41,9 +41,6 @@ namespace UWDataImport.UWData
 
 		public void OnObjectHeightChanged(UWObject pOObject, int piOldZPos) => mIInner.OnObjectHeightChanged(pOObject, piOldZPos);
 
-		public void MoveCreaturesWithFloor(int piTileX, int piTileY, int piOldZPos, int piNewZPos)
-			=> mIInner.MoveCreaturesWithFloor(piTileX, piTileY, piOldZPos, piNewZPos);
-
 		public void SpawnPendingObjectsInTile(int piTileX, int piTileY) => mIInner.SpawnPendingObjectsInTile(piTileX, piTileY);
 
 		// The player is struck as the one who set it off: the creature or thing that pressed the plate is not.
@@ -51,23 +48,12 @@ namespace UWDataImport.UWData
 		{
 		}
 
-		public void DamageTriggeringCreature(int piDamage)
-		{
-		}
+		public bool LaunchMissile(UWObject pOFrom, UWTrapLaunch pOLaunch) => mIInner.LaunchMissile(pOFrom, pOLaunch);
 
-		public void ApplyWardDamage(int piDamage, int piWardMessage, int piFirstDirectionMessage)
-		{
-		}
+		public bool CastOnPlayer(int piMajorClass, int piMinorClass) => mIInner.CastOnPlayer(piMajorClass, piMinorClass);
 
-		public bool FireArrowTrap(UWObject pOTrap, int piTileX, int piTileY) => mIInner.FireArrowTrap(pOTrap, piTileX, piTileY);
-
-		public bool FireSpellTrap(UWObject pOTrap, int piTileX, int piTileY, int piMajorClass, int piMinorClass)
-			=> mIInner.FireSpellTrap(pOTrap, piTileX, piTileY, piMajorClass, piMinorClass);
-
-		public bool FireCameraTrap(UWObject pOTrap, int piTileX, int piTileY) => mIInner.FireCameraTrap(pOTrap, piTileX, piTileY);
-
-		public int AngerRaceNearPlayer(int piOwner, int piTilesBack, int piTilesForward)
-			=> mIInner.AngerRaceNearPlayer(piOwner, piTilesBack, piTilesForward);
+		public bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded)
+			=> mIInner.ShowVision(pOTrap, piTileX, piTileY, pOEnded);
 
 		public void SleepByTrap(int piHow) => mIInner.SleepByTrap(piHow);
 

@@ -12,7 +12,7 @@ namespace UnderworldRevisited.Tools
         /// <summary>
         /// THE SAVE'S LAYOUT (cleanup plan 2, phase D2 step W13a, 2026-12-03): what SaveBytes does not reach. SaveBytes
         /// changes a field of things that are there, so no block changes its length, none appears or goes, and no object
-        /// needs a number. This one pins both, written through the real paths (UWSaveCodec.SaveWorld, SaveUw2) and read
+        /// needs a number. This one pins both, written through the real paths (UWSaveCodec.SaveWorld, UWSaveCodecUw2) and read
         /// back each time:
         /// - THE FILE IN STEPS, each saved on top of the last: a first note on a page, first automaps, a page that grows
         ///   while another begins, a page emptied. Per step the file's hash, the ORDER OF ITS BLOCKS (by where they start),
@@ -211,13 +211,13 @@ namespace UnderworldRevisited.Tools
         {
             if (pOSession.Game.Game == UWGame.Uw2)
             {
-                string lsError = UWSaveCodec.SaveUw2(pOSession, psScratch, "save layout", 0,
-                    (UWGameProfileUw2.NewGameTileX << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true);
+                string lsError = UWSaveCodec.Save(pOSession, psScratch, new UWSaveCodecUw2(0,
+                    (UWGameProfileUw2.NewGameTileX << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save layout");
 
                 if (lsError == null)
                     return true;
 
-                Check.Fail(psLabel + " through SaveUw2", lsError);
+                Check.Fail(psLabel + " through UWSaveCodecUw2", lsError);
 
                 return false;
             }

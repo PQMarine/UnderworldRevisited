@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using IUWModernClosable = UWDataImport.UWData.IUWModernClosable;
 
 /// <summary>
 /// THE MODERN UI'S ROOT (cleanup 5.16, 2026-10-22): the questions every modern part asked in a
@@ -54,13 +55,10 @@ public static class UWModernUi
     /// its data is read - what the windows read as UWGameUI.mOUWData until then.</summary>
     public static UWDataImport.DataImport Data => Session != null ? Session.Data : null;
 
-    /// <summary>How the running game's pictures are filtered (Session.Filter; UWGameUI.TextureFilterMode until
-    /// stage U3 part A), Point without a game as that field's default.</summary>
-    public static FilterMode Filter => Session != null ? Session.Filter : FilterMode.Point;
-
-    /// <summary>What the windows' texts take their font files from (Session.TextUi, UWUiKit.CreateText's argument;
-    /// the windows' own UWGameUI fields until stage U3 part D), null without a game.</summary>
-    public static UWGameUI TextUi => Session != null ? Session.TextUi : null;
+    /// <summary>How the running game's pictures are filtered, for the windows' Unity textures (Session.Filter through
+    /// UWTextureFilter.ToUnity since cleanup plan 2 step F-g; UWGameUI.TextureFilterMode until stage U3 part A), Point
+    /// without a game as that field's default.</summary>
+    public static FilterMode Filter => Session != null ? UWTextureFilter.ToUnity(Session.Filter) : FilterMode.Point;
 
     /// <summary>The running game has this part of the modern interface (Session.Has, stage U4 part A): false
     /// without a game, so a window gated by it needs no other check for one.</summary>
@@ -261,7 +259,7 @@ public static class UWModernUi
     }
 
     /// <summary>A spell waiting for its target or aim lets go (IUWModernWorld.CancelSpellAim: the first game's
-    /// UWHudRunes.fAfterModernCast, the second game's attack host's missile or target spell).</summary>
+    /// UWPendingSpell.AfterModernCast, the second game's attack host's missile or target spell).</summary>
     private static readonly IUWModernClosable msPendingSpell = new Closable(
         () => Session != null && Session.World.IsSpellAiming,
         () => Session.World.CancelSpellAim());

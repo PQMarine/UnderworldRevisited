@@ -15,74 +15,27 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 {
     public static UWSleepUw2 Current { get; private set; }
 
-    /// <summary>The bed (UseRect, USEITEMS.C:911).</summary>
-    public const int BedObjectId = 0x167;
-
-    /// <summary>The name of the hold while the night is black (UWControlScheme.HoldInput).</summary>
-    private const string NightHold = "sleep";
-
-    /// <summary>fadeout3d and fadein3d: twelve steps of the palette, their length by eye (per user, 2026-11-02: "nur
-    /// kurz schwarz" when passing out, which has these two and no hold).</summary>
-    public const float FadeSeconds = 0.3f;
-
-    /// <summary>The fade's largest step a frame (a level load's long frame would skip the fade out).</summary>
-    private const float MaxBlackStep = 1f / 30f;
-
-    /// <summary>A blink's frame of full black has been shown; its action comes on the next.</summary>
-    private bool mbFullBlackShown;
-
-    private float mfBlackLeft;
-
-    private float mfBlackTotal;
-
-    /// <summary>What a blink does once the view is black (Blink), null when none waits.</summary>
-    private System.Action mOAtBlack;
+    /// <summary>The view's black (UWViewBlack, E10a): the night's, the move's blink and the flashes over the second game's
+    /// view, drawn on this component's canvas. The second game's look: the night fades out and in, and a move asked for in
+    /// the night takes its black (hand test 374).</summary>
+    public UWViewBlack Black { get; private set; }
 
     private GameObject mOBlack;
 
     private RawImage mOBlackImage;
 
-    /// <summary>fill_FB's flash over the view (2026-11-14; the second game's flashes were silent until then).</summary>
-    private GameObject mOFlash;
-
-    private RawImage mOFlashImage;
-
-    private float mfFlashLeft;
-
     private void Awake()
     {
         Current = this;
+        Black = new UWViewBlack(new ViewSurface(this), new UWViewBlack.StyleRow { NightFades = true, BlinkRidesNight = true });
     }
 
     private void OnDestroy()
     {
-        fEndBlack();
+        Black.Drop();
 
         if (Current == this)
             Current = null;
-    }
-
-    /// <summary>True while the night is black: the world takes no input.</summary>
-    public bool IsNight => mfBlackLeft > 0f;
-
-    /// <summary>A blink has not yet reached its black: its action still waits.</summary>
-    public bool IsBlinking => mOAtBlack != null;
-
-    /// <summary>
-    /// new_player_pos with NewPlyFade 3 (uw2 game/UWEDIT.C:466): fadeout3d, the move, fadein3d - the teleport of a
-    /// trap, Portal and Gate Travel (per user 2026-11-11 on the original: a short black). The view fades out, the
-    /// action runs at full black, the view fades in; the world takes no input meanwhile. False when the view is
-    /// already black or another blink waits: the caller acts at once.
-    /// </summary>
-    public bool Blink(System.Action pOAtBlack)
-    {
-        if (pOAtBlack == null || IsNight)
-            return false;
-
-        mOAtBlack = pOAtBlack;
-        fShowBlack(0f);
-
-        return true;
     }
 
     /// <summary>player_key_sleep: in the bedroll when one is carried, else on the ground.</summary>
@@ -113,122 +66,20 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
         fSleep(true, false, false);
     }
 
+    /// <summary>player_sleep: the night is UWSleepRules.Night's for both games since cleanup plan 2 step E10d (the Void's
+    /// wake, Killorn, the music, the day clock and the dreams with go_void were this method's until then); its lines go to
+    /// the second game's scroll, its black to the view (NightPresentation).</summary>
     private void fSleep(bool pbPassedOut, bool pbBedroll, bool pbBed)
     {
         UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
         UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
 
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || IsNight)
+        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || Black.IsNight)
             return;
 
-        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
-        int liLevel = UWWorldLevels.NumberOr(lOWorld, 1);
+        IUWWorld lONight = UWScopedWorld.With(lOWorld, new NightPresentation(this, lOWorld.Presentation, lOWorld.Data));
 
-        // player_sleep: asleep in the Void, sleeping there wakes (punt_void) and there is no night (G6, the Void).
-        if (!pbPassedOut && lOFile != null && UWVoidRulesUw2.SleepWakes(lOFile, liLevel))
-        {
-            WakeFromVoid();
-
-            return;
-        }
-
-        // The dream plant's night ends in the Void with "Your dreams are vivid..." alone: dream() goes to go_void before its
-        // "You feel rested." (uw2 game/SKILLS.C:340-346; duplication audit K22, 2026-11-26). Every other night has the
-        // line, passing out too (SKILLS.C:374, 380, 541).
-        // A night while Killorn Keep falls crashes it at once (UWVoidRulesUw2.KeepCrashesInSleep): the player dies before
-        // the night's last line.
-        bool lbKeepCrashes = UWVoidRulesUw2.KeepCrashesInSleep(lOFile);
-        NightPresentation lONightShown = new NightPresentation(this, lOWorld.Presentation, lOWorld.Data)
-        {
-            SkipsRestedLine = lbKeepCrashes || (!pbPassedOut && lOFile != null && UWVoidRulesUw2.DreamIsVoid(lOFile))
-        };
-        IUWWorld lONight = UWScopedWorld.With(lOWorld, lONightShown);
-
-        if (UWGameSession.Current != null)
-            UWGameSession.Current.Quirks.LastAmbushReport = null;
-
-        bool lbSlept = UWSleepRules.Sleep(lOPlayer.Vitals, liLevel, lONight, pbPassedOut, pbBedroll, pbBed);
-
-        // One line a night: who could have come and what stopped each (UWSleepRules.TryAmbush).
-        if (UWGameSession.Current != null && UWGameSession.Current.Quirks.LastAmbushReport != null)
-            Debug.Log("The night's ambush: " + UWGameSession.Current.Quirks.LastAmbushReport);
-
-        if (lbKeepCrashes && (lbSlept || pbPassedOut))
-        {
-            UWLevelHacksUw2.KeepCrashed(lOFile);
-            UWScheduleHostUw2.RunAll();
-            Debug.Log("[Session] Asleep while Killorn Keep falls: it crashes.");
-            lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(UWVoidRulesUw2.CrashDamage, UWDamageTypes.None)));
-        }
-
-        // The night's music: the world's first walking theme as the night begins, a walking theme by chance on waking
-        // (player_sleep, SKILLS.C:452, :487, :555; UW2 plan phase 5 part A). Ours sleeps in one step: both at once.
-        if (lbSlept || pbPassedOut)
-        {
-            UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickFirst, true);
-            UWAudioService.MusicUw2?.Walking(UWMusicSelectorUw2.PickRandom);
-        }
-
-        // At once: the record is what comes back before the next tick (UWVitalsUw2.fTakeFromRecord).
-        lOPlayer.WriteToRecord();
-
-        // pass_time: the day clock from the clock, and the schedules catch up (WORLDEV.C:163, G6 part 1).
-        if (UWPlayerStore.CurrentFileUw2 != null)
-        {
-            UWPlayerRecordUw2.SetDayClockFromClock(UWPlayerStore.CurrentFileUw2);
-            UWScheduleHostUw2.RunAll();
-        }
-
-        // Passing out waits for no dream, only the fades.
-        if (pbPassedOut && lOPlayer.Vitals.CurrentHP > 0)
-            fShowBlack(0f);
-
-        // dream: after the dream plant the night's dream is the Void (go_void); else a castle dream by the castle clock or
-        // now and then one of the others (UWStoryRulesUw2, phase 5 part D), cutscene 0x18 + n.
-        if (lbSlept && !pbPassedOut && lOFile != null && lOPlayer.Vitals.CurrentHP > 0)
-        {
-            if (UWVoidRulesUw2.DreamIsVoid(lOFile))
-                fGoVoid(lOWorld, lOFile, liLevel);
-            else
-                fDream(lOFile);
-        }
-    }
-
-    /// <summary>The night's dream, when one comes: its cutscene in the night's stead, its bit flipped.</summary>
-    private static void fDream(UWPlayerFile pOFile)
-    {
-        int liDream = UWStoryRulesUw2.PickDream(pOFile, UWSleepRules.LastComfort, UWRandom.Next);
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (liDream < 0 || lOPlayer == null)
-            return;
-
-        Debug.Log("[Session] The night's dream " + liDream + " (cutscene " + (UWStoryRulesUw2.FirstDreamCutscene + liDream) + ").");
-        UWStoryRulesUw2.MarkDreamShown(pOFile, liDream);
-
-        // The night's black lies over the cutscenes (UWUiSorting.NightUw2 above Intro): the dream takes its place, as
-        // the original's full-screen cutscene covers the faded view (per user 2026-11-17: the view's window stayed
-        // black in the dream's picture until the night's time ran out).
-        if (Current != null)
-            Current.fEndBlack();
-        lOPlayer.PlayCutscene(UWStoryRulesUw2.FirstDreamCutscene + liDream);
-    }
-
-    /// <summary>go_void: "Your dreams are vivid...", quest 48, the place stored, sleepbits drawn anew, level 69.</summary>
-    private static void fGoVoid(UWWorld pOWorld, UWPlayerFile pOFile, int piLevel)
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWSpot lOSpot = pOWorld.Player.FeetSpot;
-
-        if (lOLoader == null || !lOSpot.IsOnMap)
-            return;
-
-        UWGameScreenUw2.Say(UWText.Block(lOLoader.UWDataImporter, 1, UWVoidRulesUw2.VividDreamString + 1, string.Empty));
-        UWVoidRulesUw2.GoVoid(pOFile, piLevel, lOSpot.Tile.X, lOSpot.Tile.Y, UWHeadings.DegreesToHeadingByte(pOWorld.Player.ViewYawDegrees),
-            UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range),
-            UWRandom.Next(UWOriginalRandom.Range), out int liX, out int liY);
-        Debug.Log("[Session] The dream plant's night: into the Ethereal Void at " + liX + "/" + liY + ".");
-        lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = UWVoidRulesUw2.VoidLevel, TileX = liX, TileY = liY });
+        UWSleepRules.Night(lOPlayer.Vitals, UWWorldLevels.NumberOr(lOWorld, 1), lONight, UWSleepSeat.Instance, pbPassedOut, pbBedroll, pbBed);
     }
 
     /// <summary>
@@ -255,10 +106,12 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
             UWWorldViewUw2.Current.DropCursorItem();
 
         Debug.Log("[Session] Awake from the Void: back to level " + liLevel + ", " + liX + "/" + liY + ".");
-        lOLoader.Uw2Teleport(new UWTeleportUw2.Target { Level = liLevel, TileX = liX, TileY = liY, HasHeading = true, Heading = liHeading << 8 });
+        // punt_void: do_teleport with the coordinates 0x3F (no room test) and do_dreamret as its npp_func - the move
+        // waits for the next pass and fades (D43; at once until E8c), and do_dreamret's set_new_music(10) (SKILLS.C:717)
+        // comes inside it, after the level's walking choice (UW2 plan phase 5 part B).
+        lOLoader.Travel(new UWTravelTarget { Level = liLevel, TileX = liX, TileY = liY, HasHeading = true, Heading = liHeading << 8,
+            Fade = true, NoRoomTest = true, AfterLevel = () => UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme) });
 
-        // do_dreamret's set_new_music(10) (SKILLS.C:717), after the level's walking choice (UW2 plan phase 5 part B).
-        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
         UWGameScreenUw2.Say(UWText.Block(lOLoader.UWDataImporter, 1, UWVoidRulesUw2.AwakenString + 1, string.Empty));
     }
 
@@ -282,138 +135,57 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 
     private void fRunLoop()
     {
-        if (mfFlashLeft > 0f)
-        {
-            mfFlashLeft -= Time.unscaledDeltaTime;
+        Black.Step();
+    }
 
-            if (mfFlashLeft <= 0f && mOFlash != null)
-                mOFlash.SetActive(false);
+    /// <summary>The second game's surface for the view's black: a canvas of its own over the view window - the whole screen in
+    /// the modern scheme, whose view it is, the frame's hole in the classic one -, placed on the view each frame it shows.</summary>
+    private sealed class ViewSurface : UWViewBlack.IUWViewBlackSurface
+    {
+        private readonly UWSleepUw2 mOOwner;
+
+        public ViewSurface(UWSleepUw2 pOOwner)
+        {
+            mOOwner = pOOwner;
         }
 
-        if (mfBlackLeft <= 0f)
-            return;
+        public bool CanShow => mOOwner != null;
 
-        // A frame's step at most MaxBlackStep: the frame after a level load is long, and the fade out would be gone in it.
-        mfBlackLeft -= Mathf.Min(Time.unscaledDeltaTime, MaxBlackStep);
-
-        // A blink's action at its middle, the full black - ONE FRAME SHOWN FULLY BLACK FIRST (per user 2026-11-17: at a
-        // level change the old picture still showed through the black while the new level loaded; the action ran in the
-        // frame the timer passed the middle, the last frame shown had not reached full black).
-        if (mOAtBlack != null && mfBlackLeft <= mfBlackTotal * 0.5f)
+        public void Show(Color pOColour)
         {
-            if (!mbFullBlackShown)
-            {
-                mbFullBlackShown = true;
-                mfBlackLeft = mfBlackTotal * 0.5f;
-                mOBlackImage.color = Color.black;
+            if (mOOwner.mOBlack == null)
+                mOOwner.fBuildBlack();
 
-                return;
-            }
+            Camera lOCamera = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ViewCamera : null;
+            Rect lOView = lOCamera != null ? lOCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
+            RectTransform lOImage = (RectTransform)mOOwner.mOBlackImage.transform;
 
-            System.Action lOAction = mOAtBlack;
-
-            mOAtBlack = null;
-            mbFullBlackShown = false;
-            lOAction();
+            lOImage.anchorMin = Vector2.zero;
+            lOImage.anchorMax = Vector2.zero;
+            lOImage.pivot = Vector2.zero;
+            lOImage.anchoredPosition = lOView.position;
+            lOImage.sizeDelta = lOView.size;
+            mOOwner.mOBlackImage.color = pOColour;
+            mOOwner.mOBlack.SetActive(true);
         }
 
-        if (mfBlackLeft <= 0f)
-            fEndBlack();
-        else
-            fSetBlackAlpha();
-    }
-
-    /// <summary>In and out at both ends of the black.</summary>
-    private void fSetBlackAlpha()
-    {
-        mOBlackImage.color = new Color(0f, 0f, 0f, Mathf.Clamp01(Mathf.Min(mfBlackLeft, mfBlackTotal - mfBlackLeft) / FadeSeconds));
-    }
-
-    private void fEndBlack()
-    {
-        mfBlackLeft = 0f;
-        mOAtBlack = null;
-        mbFullBlackShown = false;
-
-        if (mOBlack != null)
-            mOBlack.SetActive(false);
-
-        if (UWControlScheme.Shared != null)
-            UWControlScheme.Shared.ReleaseInput(NightHold);
-    }
-
-    /// <summary>Black over the view window: the whole screen in the modern scheme, whose view it is, the frame's
-    /// hole in the classic one.</summary>
-    private void fShowBlack(float pfSeconds)
-    {
-        Camera lOCamera = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ViewCamera : null;
-        Rect lOView = lOCamera != null ? lOCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
-
-        if (mOBlack == null)
-            fBuildBlack();
-
-        RectTransform lOImage = (RectTransform)mOBlack.transform.GetChild(0);
-
-        lOImage.anchorMin = Vector2.zero;
-        lOImage.anchorMax = Vector2.zero;
-        lOImage.pivot = Vector2.zero;
-        lOImage.anchoredPosition = lOView.position;
-        lOImage.sizeDelta = lOView.size;
-
-        mOBlack.SetActive(true);
-        mfBlackTotal = pfSeconds + (2f * FadeSeconds);
-        mfBlackLeft = mfBlackTotal;
-        fSetBlackAlpha();
-
-        if (UWControlScheme.Shared != null)
-            UWControlScheme.Shared.HoldInput(NightHold);
-    }
-
-    /// <summary>
-    /// fill_FB(colour): the view filled with one palette colour for a moment, input left alone (the first game's
-    /// UWHudPictures.FlashWindowColour). Where the black goes: the whole screen in the modern scheme, the frame's hole in
-    /// the classic one.
-    /// </summary>
-    /// <summary>fill_FB: the second game's view in one palette colour for a moment - the night's flashes and, since 2026-11-17,
-    /// every FlashWindow of the session (UWPresentation: a critical hit, the special-effect trap, the swim check, spells).</summary>
-    public void ShowFlash(DataImport pOData, int piPaletteIndex, float pfSeconds)
-    {
-        if (pfSeconds <= 0f || pOData == null || pOData.Palettes == null)
-            return;
-
-        Camera lOCamera = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ViewCamera : null;
-        Rect lOView = lOCamera != null ? lOCamera.pixelRect : new Rect(0f, 0f, Screen.width, Screen.height);
-
-        if (mOFlash == null)
+        public void Hide()
         {
-            mOFlash = new GameObject("Flash", typeof(Canvas));
-
-            Canvas lOCanvas = mOFlash.GetComponent<Canvas>();
-
-            lOCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            lOCanvas.sortingOrder = UWUiSorting.NightUw2;
-            mOFlash.transform.SetParent(transform, false);
-
-            GameObject lOImage = new GameObject("Colour", typeof(RawImage));
-
-            lOImage.transform.SetParent(mOFlash.transform, false);
-            mOFlashImage = lOImage.GetComponent<RawImage>();
-            mOFlashImage.raycastTarget = false;
+            if (mOOwner.mOBlack != null)
+                mOOwner.mOBlack.SetActive(false);
         }
 
-        RectTransform lORect = (RectTransform)mOFlashImage.transform;
+        public Color32? PaletteColour(int piIndex)
+        {
+            DataImport lOData = UWScene.LevelLoader != null ? UWScene.LevelLoader.UWDataImporter : null;
 
-        lORect.anchorMin = Vector2.zero;
-        lORect.anchorMax = Vector2.zero;
-        lORect.pivot = Vector2.zero;
-        lORect.anchoredPosition = lOView.position;
-        lORect.sizeDelta = lOView.size;
+            if (lOData == null || lOData.Palettes == null)
+                return null;
 
-        UWDataImport.UWData.UWColor32 lOColour = pOData.Palettes.GetPalette(0).GetUWColor(piPaletteIndex);
+            UWDataImport.UWData.UWColor32 lOColour = lOData.Palettes.GetPalette(0).GetUWColor(piIndex);
 
-        mOFlashImage.color = new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
-        mOFlash.SetActive(true);
-        mfFlashLeft = pfSeconds;
+            return new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
+        }
     }
 
     private void fBuildBlack()
@@ -432,6 +204,7 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
         mOBlackImage = lOImage.GetComponent<RawImage>();
         mOBlackImage.raycastTarget = false;
     }
+
 
     /// <summary>The scroll's presentation of the second game for a cast as well.</summary>
     public IUWPresentation ScrollPresentation(UWWorld pOWorld)
@@ -468,9 +241,6 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 
         public bool ShowsMessages => true;
 
-        /// <summary>The night's last line is left out (the dream plant's night, see fSleep).</summary>
-        public bool SkipsRestedLine;
-
         public void AddMessage(string psMessage)
         {
             UWGameScreenUw2.Say(psMessage);
@@ -478,9 +248,6 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 
         public void AddGeneralMessage(int piIndex)
         {
-            if (SkipsRestedLine && UWSleepRules.IsRestedLine(piIndex))
-                return;
-
             UWGameScreenUw2.Say(UWText.General(mOData, piIndex));
         }
 
@@ -506,12 +273,12 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 
         public void FlashWindow(int piPaletteColour, float pfSeconds)
         {
-            mOOwner.ShowFlash(mOData, piPaletteColour, pfSeconds);
+            mOOwner.Black.Flash(piPaletteColour, pfSeconds);
         }
 
         public void ShowNightBlack(float pfSeconds)
         {
-            mOOwner.fShowBlack(pfSeconds);
+            mOOwner.Black.Night(pfSeconds);
         }
 
         /// <summary>

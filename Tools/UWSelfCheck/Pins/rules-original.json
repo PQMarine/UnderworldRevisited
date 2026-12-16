@@ -6,7 +6,7 @@
   "combat.damage.unarmedSkillNumerator": 2,
   "combat.damage.unarmedStrengthDivisor": 6,
   "combat.player.attackDivisor": 2,
-  "combat.player.chargeStepMilliseconds": 72,
+  "combat.player.chargeStepTicks": 16,
   "combat.player.dexterityDivisor": 7,
   "combat.player.easyAttackBonus": 7,
   "combat.player.missileTarget": 10,

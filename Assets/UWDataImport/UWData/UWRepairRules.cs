@@ -57,8 +57,9 @@ namespace UWDataImport.UWData
 		/// the Repair skill, less half the item's quality, and floors it at fifteen; the caller
 		/// ItemRepair_ovr107_1754 multiplies that by 0x3C00 - a game minute - onto PLAYER.DAT
 		/// 0xCE (label 1888). So the number is minutes, which is what Attempt returns and
-		/// Interaction hands to AdvanceClockMinutes. The anvil cutscene of label 1848 is in
-		/// Interaction.fPlayRepairCutscene, and the loudness of label 1871 is RepairNoise.
+		/// the game's seat passes (UWPlayerUse.Repair, IUWUseSeat.PassMinutes). The anvil cutscene of
+		/// label 1848 is the first game seat's ShowAnvil (UWUseSeatUw1), and the loudness of label
+		/// 1871 is RepairNoise.
 		/// Nothing of the row was missing.
 		/// </summary>
 		private const int RepairMinimumMinutes = 15;

@@ -301,7 +301,7 @@ public partial class UWSetupMenu : MonoBehaviour
         if (meOpenDialog == DialogEnum.RemasteredEffects && UWBack.Takes(UWBackOwner.SetupEffects))
             meOpenDialog = DialogEnum.None;
 
-        UnityEngine.InputSystem.Keyboard lOKeyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeyboard = UWInput.Keyboard;
 
         // In the second game's session F10 makes camp as in the first game's play (per user, 2026-11-02: it opened the
         // bar and nobody slept); over its options panel it is the bar's. The bar shows over that panel only, as in

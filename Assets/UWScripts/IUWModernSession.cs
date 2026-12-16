@@ -20,12 +20,9 @@ public interface IUWModernSession
     /// <summary>The game's data: the textures, palettes, fonts and strings the windows draw from.</summary>
     DataImport Data { get; }
 
-    /// <summary>How the game's pictures are filtered (the Remastered and Original looks).</summary>
-    FilterMode Filter { get; }
-
-    /// <summary>The first game's interface, for the texts' fonts (UWUiKit.CreateText); null on the second, as
-    /// IUWModernConversationHost.TextUi.</summary>
-    UWGameUI TextUi { get; }
+    /// <summary>How the game's pictures are filtered (the Remastered and Original looks), as the core says it
+    /// (UWTextureFilter.ToUnity for a texture; Unity's FilterMode until cleanup plan 2 step F-g).</summary>
+    UWTextureLook.FilterEnum Filter { get; }
 
     IUWModernCharacter Character { get; }
 

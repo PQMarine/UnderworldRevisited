@@ -184,6 +184,9 @@ public static class UWClassicWide
     /// since UW2 plan stage U8 step 2 (2026-11-24) by the attached frame's game's cuts
     /// (UWClassicWideGeometry.OriginalColumn).
     /// </summary>
+    /// <summary>The cuts of the game in force (the first game's until a game sets its own).</summary>
+    public static UWClassicWideGeometry Geometry => msOGeometry;
+
     public static int OriginalX(int piX, int piRow)
     {
         return msOGeometry.OriginalColumn(piX, piRow, Extra);

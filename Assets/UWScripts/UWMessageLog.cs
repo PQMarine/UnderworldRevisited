@@ -10,9 +10,24 @@ using UWDataImport.UWData;
 /// UWModernScroll and UWModernHud), the running line a prompt keeps replacing, the paging of a
 /// long text on UWMessageLogModel with the clock held while it waits, and the capping of the
 /// list. The sink the rules and hosts write to is IUWMessageSink.
+///
+/// ONE LOG FOR BOTH GAMES (cleanup plan 2, phase F step F-a, D68): what the log asks of the game around it - its text,
+/// the scroll shown, the wrapping, the conversation that covers the scroll, the dragon - is IUWMessageLogHost; the first
+/// game's is Interaction's (UWMessageLogHostUw1).
 /// </summary>
 public sealed class UWMessageLog : IUWMessageSink
 {
+    /// <summary>
+    /// THE MESSAGES' CLOCK (fewer hand tests T3, 2026-12-16): when a line was written and how far it has faded in the
+    /// modern box (UWModernMessageBox), and the input box's blink - the real time, as the lines fade during a paused
+    /// sleep too, or the session trace's own (ScriptedNow, its frames at its fixed rate): in real time its pictures
+    /// caught the box at another stage of the fade in every run.
+    /// </summary>
+    public static float Now => ScriptedNow ?? Time.unscaledTime;
+
+    /// <summary>The session trace's clock for the messages (Now), null for the real time.</summary>
+    internal static float? ScriptedNow;
+
     /// <summary>Messages the list keeps: as many as the modern scroll's tallest setting
     /// (UWModernScroll.MaxLines).</summary>
     public const int HistoryCount = UWModernScroll.MaxLines;
@@ -26,7 +41,7 @@ public sealed class UWMessageLog : IUWMessageSink
 
     public const int DefaultModernShownCount = 5;
 
-    private readonly Interaction mOInteraction;
+    private readonly IUWMessageLogHost mOHost;
 
     private readonly List<string> mOLines = new List<string>();
 
@@ -36,7 +51,7 @@ public sealed class UWMessageLog : IUWMessageSink
 
     public long ClearedCount { get; private set; }
 
-    /// <summary>When each line of mOLines was written (Time.unscaledTime), for the modern box's fade
+    /// <summary>When each line of mOLines was written (Now), for the modern box's fade
     /// (GitHub issue 18, 2026-11-07). Kept beside the list at every change; a page shown sets all anew,
     /// and LineTimes mends a count that drifted.</summary>
     private readonly List<float> mOTimes = new List<float>();
@@ -45,22 +60,31 @@ public sealed class UWMessageLog : IUWMessageSink
     /// when dragging. -1 means: none at the moment.</summary>
     private int miPromptLine = -1;
 
-    public UWMessageLog(Interaction pOInteraction)
+    /// <summary>
+    /// THE SECOND GAME'S POLICY (F-a, D68: its scroll as it was before the one log): the list keeps its history - the
+    /// oldest go as a line comes (no trim a frame, no dragon), and a page is appended to it, its lines alone stamped. The
+    /// first game's list trims one line a frame where Interaction.Update ends (Trim), and a page writes it anew as the
+    /// scroll's last lines, all stamped (UWMessageLogModel.ShowNextPage).
+    /// </summary>
+    private readonly bool mbKeepsHistory;
+
+    public UWMessageLog(IUWMessageLogHost pOHost, bool pbKeepsHistory = false)
     {
-        mOInteraction = pOInteraction;
+        mOHost = pOHost;
+        mbKeepsHistory = pbKeepsHistory;
     }
 
     /// <summary>For UWGameUI (Original: message log in the lower frame box, see
     /// fBuildCanvas/MessageLog) - the same list that AddMessage fills.</summary>
     public IReadOnlyList<string> Lines => mOLines;
 
-    /// <summary>When each of Lines was written (Time.unscaledTime), index for index.</summary>
+    /// <summary>When each of Lines was written (Now), index for index.</summary>
     public IReadOnlyList<float> LineTimes
     {
         get
         {
             while (mOTimes.Count < mOLines.Count)
-                mOTimes.Add(Time.unscaledTime);
+                mOTimes.Add(Now);
 
             if (mOTimes.Count > mOLines.Count)
                 mOTimes.RemoveRange(0, mOTimes.Count - mOLines.Count);
@@ -71,17 +95,30 @@ public sealed class UWMessageLog : IUWMessageSink
 
     private void fStamp()
     {
-        mOTimes.Add(Time.unscaledTime);
+        mOTimes.Add(Now);
+
+        if (mbKeepsHistory)
+            fTrimAtOnce();
+    }
+
+    /// <summary>The second game's policy: the list keeps HistoryCount, the oldest leave as the new come.</summary>
+    private void fTrimAtOnce()
+    {
+        while (mOLines.Count > HistoryCount)
+        {
+            mOLines.RemoveAt(0);
+
+            if (mOTimes.Count > 0)
+                mOTimes.RemoveAt(0);
+
+            if (miPromptLine >= 0)
+                miPromptLine--;
+        }
     }
 
     private UWDataImport.DataImport fData()
     {
-        return mOInteraction != null ? mOInteraction.GameData : null;
-    }
-
-    private UWGameUI fUi()
-    {
-        return mOInteraction != null ? mOInteraction.GameUi : null;
+        return mOHost != null ? mOHost.Data : null;
     }
 
     // ------------------------------------------------- the sink
@@ -143,27 +180,9 @@ public sealed class UWMessageLog : IUWMessageSink
     /// joined with what else is said in that frame (UWConversationController.ShowLookText) - as the second game's
     /// UWGameScreenUw2.Say. Until then it went into the message box behind the parchment, unseen.
     /// </summary>
-    private static bool fToConversation(string psLine)
+    private bool fToConversation(string psLine)
     {
-        UWConversationController lOConversation = fOpenConversation();
-
-        if (lOConversation == null)
-            return false;
-
-        lOConversation.ShowLookText(UWFontRenderer.CleanText(psLine));
-
-        return true;
-    }
-
-    /// <summary>The first game's conversation that is open and not closing, else null.</summary>
-    private static UWConversationController fOpenConversation()
-    {
-        if (!UWConversationController.IsAnyOpen || UWGameRun.IsSecondGame)
-            return null;
-
-        UWConversationController lOConversation = UWScene.ConversationController;
-
-        return lOConversation != null && !lOConversation.IsClosing ? lOConversation : null;
+        return mOHost != null && mOHost.ShowInConversation(psLine);
     }
 
     /// <summary>
@@ -226,7 +245,8 @@ public sealed class UWMessageLog : IUWMessageSink
             miPromptLine--;
 
         // The message scroll moves on: a dragon scrolls along (UW.EXE seg043_37F0_1CA).
-        UWHudDragons.Request(UWHudDragons.ScrollAnimation);
+        if (mOHost != null)
+            mOHost.Scrolled();
     }
 
     // ------------------------------------------------- the running line
@@ -248,7 +268,7 @@ public sealed class UWMessageLog : IUWMessageSink
             mOLines[miPromptLine] = psMessage;
 
             if (miPromptLine < mOTimes.Count)
-                mOTimes[miPromptLine] = Time.unscaledTime;
+                mOTimes[miPromptLine] = Now;
 
             return;
         }
@@ -301,6 +321,11 @@ public sealed class UWMessageLog : IUWMessageSink
     /// the same click that confirms the last page would immediately start a drag.</summary>
     private int miPageInputFrame = -1;
 
+    /// <summary>The frame a long text came: the press of that frame does not page it (the second game's msiPageStartFrame
+    /// until F-a; the first game's text comes after its UpdatePaging in Interaction.Update, so no page came then either).
+    /// </summary>
+    private int miPageStartFrame = -1;
+
     public bool PageInputConsumedThisFrame
     {
         get { return miPageInputFrame == Time.frameCount; }
@@ -320,42 +345,66 @@ public sealed class UWMessageLog : IUWMessageSink
     public void ShowPagedText(string psText, params string[] psLeading)
     {
         // In a conversation the text goes to its answer scroll and pages there (U8).
-        UWConversationController lOConversation = fOpenConversation();
-
-        if (lOConversation != null && !string.IsNullOrEmpty(psText))
-        {
-            lOConversation.ShowLookPaged(UWFontRenderer.CleanText(psText), psLeading);
-
+        if (!string.IsNullOrEmpty(psText) && mOHost != null && mOHost.ShowPagedInConversation(psText, psLeading))
             return;
-        }
 
         mOPendingPageLines.Clear();
         mOPrintedPageLines.Clear();
 
         if (miPromptLine >= 0 && miPromptLine < mOLines.Count)
+        {
             mOLines.RemoveAt(miPromptLine);
 
-        mOPrintedPageLines.AddRange(mOLines);
+            if (miPromptLine < mOTimes.Count)
+                mOTimes.RemoveAt(miPromptLine);
+        }
+
+        if (!mbKeepsHistory)
+            mOPrintedPageLines.AddRange(mOLines);
+
         miPromptLine = -1;
 
-        UWGameUI lOUi = fUi();
-
-        if (lOUi == null || string.IsNullOrEmpty(psText))
+        if (mOHost == null || !mOHost.CanWrap || string.IsNullOrEmpty(psText))
             return;
 
         if (psLeading != null)
         {
             foreach (string lsLeading in psLeading)
             {
-                if (!string.IsNullOrEmpty(lsLeading))
-                    mOPrintedPageLines.AddRange(lOUi.MessageLog.WrapLogText(UWFontRenderer.CleanText(lsLeading)));
+                if (string.IsNullOrEmpty(lsLeading))
+                    continue;
+
+                foreach (string lsLine in mOHost.Wrap(mOHost.Clean(lsLeading)))
+                {
+                    if (mbKeepsHistory)
+                        fAddPageLine(lsLine);
+                    else
+                        mOPrintedPageLines.Add(lsLine);
+                }
             }
         }
 
-        msPagedText = UWFontRenderer.CleanText(psText);
-        mOPendingPageLines.AddRange(lOUi.MessageLog.WrapLogText(msPagedText));
+        msPagedText = mOHost.Clean(psText);
+        mOPendingPageLines.AddRange(mOHost.Wrap(msPagedText));
+        miPageStartFrame = Time.frameCount;
 
         fShowNextPage();
+    }
+
+    /// <summary>A page's line appended (the second game's policy), stamped and counted.</summary>
+    private void fAddPageLine(string psLine)
+    {
+        mOLines.Add(psLine);
+        SaidCount++;
+        fStamp();
+    }
+
+    /// <summary>Drops a long text's rest and the wait for the buttons (the second game's scroll_clear, ClearScroll) - the
+    /// clock's hold stays as it was before F-a.</summary>
+    public void ClearPaging()
+    {
+        mOPendingPageLines.Clear();
+        mbPageRelease = false;
     }
 
     /// <summary>
@@ -369,25 +418,45 @@ public sealed class UWMessageLog : IUWMessageSink
     /// </summary>
     private void fShowNextPage()
     {
-        UWGameUI lOUi = fUi();
-        int liCapacity = lOUi != null ? lOUi.ShownLogLines : UWMessageLogModel.FallbackCapacity;
+        int liCapacity = mOHost != null ? mOHost.ShownLogLines : UWMessageLogModel.FallbackCapacity;
 
         int liPendingBefore = mOPendingPageLines.Count;
 
-        // Paging moves the message scroll too (UW.EXE seg043_37F0_8EB).
-        bool lbScrolled = UWMessageLogModel.ShowNextPage(mOPrintedPageLines, mOPendingPageLines, liCapacity, mOLines, msPagedText);
+        if (mbKeepsHistory)
+        {
+            // The second game's page: appended, the older lines scroll away (the same lines per page and the last line
+            // joining it, UWMessageLogModel.LinesAboveMore and LastLineJoinsPage).
+            int liPerPage = UWMessageLogModel.LinesAboveMore(liCapacity);
 
-        // The page's lines count as said, one each (the edges turn by them, UWMessageLogModel.Update).
-        SaidCount += liPendingBefore - mOPendingPageLines.Count;
+            for (int liAt = 0; liAt < liPerPage && mOPendingPageLines.Count > 0; liAt++)
+            {
+                fAddPageLine(mOPendingPageLines[0]);
+                mOPendingPageLines.RemoveAt(0);
+            }
 
-        if (lbScrolled)
-            UWHudDragons.Request(UWHudDragons.ScrollAnimation);
+            if (mOPendingPageLines.Count == 1 && UWMessageLogModel.LastLineJoinsPage(msPagedText, mOPendingPageLines[0]))
+            {
+                fAddPageLine(mOPendingPageLines[0]);
+                mOPendingPageLines.RemoveAt(0);
+            }
+        }
+        else
+        {
+            // Paging moves the message scroll too (UW.EXE seg043_37F0_8EB).
+            bool lbScrolled = UWMessageLogModel.ShowNextPage(mOPrintedPageLines, mOPendingPageLines, liCapacity, mOLines, msPagedText);
 
-        // The page's lines are all new now (the list was written anew).
-        mOTimes.Clear();
+            // The page's lines count as said, one each (the edges turn by them, UWMessageLogModel.Update).
+            SaidCount += liPendingBefore - mOPendingPageLines.Count;
 
-        for (int liAt = 0; liAt < mOLines.Count; liAt++)
-            fStamp();
+            if (lbScrolled && mOHost != null)
+                mOHost.Scrolled();
+
+            // The page's lines are all new now (the list was written anew).
+            mOTimes.Clear();
+
+            for (int liAt = 0; liAt < mOLines.Count; liAt++)
+                fStamp();
+        }
 
         fUpdatePagedTimeScale();
     }
@@ -427,6 +496,9 @@ public sealed class UWMessageLog : IUWMessageSink
             UWGameClock.Hold(UWGameClock.PagingHold);
         else
             UWGameClock.Release(UWGameClock.PagingHold);
+
+        if (mOHost != null)
+            mOHost.PagingHolds(lbWaiting);
     }
 
     private bool mbPagingHoldsTime;
@@ -443,6 +515,9 @@ public sealed class UWMessageLog : IUWMessageSink
             return mbPageRelease;
         }
 
+        if (Time.frameCount == miPageStartFrame)
+            return true;
+
         // Any key, mouse or pad button (UWGamepad), one page a frame and a click's release no second one - the one
         // routine of both games (UWPageInput, 2026-11-24). The press is the paging's: the pad's pointer does not click
         // with it (UWPadOwners asks Interaction.PagingTakesKeys when the frame begins).
@@ -456,5 +531,114 @@ public sealed class UWMessageLog : IUWMessageSink
         }
 
         return true;
+    }
+}
+
+/// <summary>
+/// WHAT THE MESSAGE LOG ASKS OF ITS GAME (cleanup plan 2, phase F step F-a, D68): the game's text for the general
+/// messages, whether and how a long text is wrapped for the scroll shown, the scroll's lines now, the conversation that
+/// covers the scroll (a line or a long text goes to its answer scroll then, true when taken), and the dragon that turns
+/// when the scroll moves.
+/// </summary>
+public interface IUWMessageLogHost
+{
+    UWDataImport.DataImport Data { get; }
+
+    /// <summary>Whether a long text can be wrapped now (the interface is up).</summary>
+    bool CanWrap { get; }
+
+    /// <summary>A text wrapped into the scroll's lines.</summary>
+    List<string> Wrap(string psText);
+
+    /// <summary>The lines of the scroll shown now (decision 17).</summary>
+    int ShownLogLines { get; }
+
+    /// <summary>A long text as the scroll pages it (the first game cleans its quotes and marks, UWFontRenderer.CleanText;
+    /// the second game's text goes as it is).</summary>
+    string Clean(string psText);
+
+    /// <summary>[MORE] waits (true) or no longer: the second game holds its scheme's input too.</summary>
+    void PagingHolds(bool pbHeld);
+
+    bool ShowInConversation(string psLine);
+
+    bool ShowPagedInConversation(string psText, string[] psLeading);
+
+    void Scrolled();
+}
+
+/// <summary>The first game's log host: Interaction's text and interface, the first game's conversation, the dragons
+/// (what UWMessageLog read itself until F-a).</summary>
+public sealed class UWMessageLogHostUw1 : IUWMessageLogHost
+{
+    private readonly Interaction mOInteraction;
+
+    public UWMessageLogHostUw1(Interaction pOInteraction)
+    {
+        mOInteraction = pOInteraction;
+    }
+
+    public UWDataImport.DataImport Data => mOInteraction != null ? mOInteraction.GameData : null;
+
+    private UWGameUI fUi() => mOInteraction != null ? mOInteraction.GameUi : null;
+
+    public bool CanWrap => fUi() != null;
+
+    public List<string> Wrap(string psText) => fUi().MessageLog.WrapLogText(psText);
+
+    public int ShownLogLines
+    {
+        get
+        {
+            UWGameUI lOUi = fUi();
+
+            return lOUi != null ? lOUi.ShownLogLines : UWMessageLogModel.FallbackCapacity;
+        }
+    }
+
+    public string Clean(string psText) => UWFontRenderer.CleanText(psText);
+
+    public void PagingHolds(bool pbHeld)
+    {
+    }
+
+    public bool ShowInConversation(string psLine)
+    {
+        UWConversationController lOConversation = fOpenConversation();
+
+        if (lOConversation == null)
+            return false;
+
+        lOConversation.ShowLookText(UWFontRenderer.CleanText(psLine));
+
+        return true;
+    }
+
+    public bool ShowPagedInConversation(string psText, string[] psLeading)
+    {
+        UWConversationController lOConversation = fOpenConversation();
+
+        if (lOConversation == null)
+            return false;
+
+        lOConversation.ShowLookPaged(UWFontRenderer.CleanText(psText), psLeading);
+
+        return true;
+    }
+
+    public void Scrolled()
+    {
+        UWHudDragons.Request(UWHudDragons.ScrollAnimation);
+    }
+
+    /// <summary>The first game's conversation that is open and not closing, else null.</summary>
+    private static UWConversationController fOpenConversation()
+    {
+        if (!UWConversationController.IsAnyOpen || UWGameRun.IsSecondGame)
+            return null;
+
+        UWConversationController lOConversation = UWScene.ConversationController;
+
+        return lOConversation != null && !lOConversation.IsClosing ? lOConversation : null;
     }
 }

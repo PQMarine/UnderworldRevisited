@@ -102,7 +102,7 @@ public partial class UWSetupMenu
     /// <summary>The stick's deflection right now, or "no pad".</summary>
     private static string fStickNow(bool pbLeft)
     {
-        Gamepad lOPad = Gamepad.current;
+        Gamepad lOPad = UWInput.Pad;
         float lfNow = lOPad != null ? (pbLeft ? lOPad.leftStick.ReadValue() : lOPad.rightStick.ReadValue()).magnitude : -1f;
 
         return lfNow < 0f ? UWText.T("setup.gamepad.no_pad") : UWText.F("setup.gamepad.stick_now", Mathf.RoundToInt(lfNow * 100f));

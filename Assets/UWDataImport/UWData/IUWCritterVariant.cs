@@ -74,5 +74,17 @@ namespace UWDataImport.UWData
 		/// was (UW2 up_crit, CRITTIME.C:157); the first game turns every creature (phase B step 8; a pbSecondGame switch of
 		/// UWLevelExit until then).</summary>
 		bool TimePassKeepsTalkerFacing { get; }
+
+		/// <summary>player_grabbed's clearing (UWTheftRules, phase E2 step E9a): the stolen thing's owner is cleared while
+		/// owner &amp; 0x1F is at most this - the first game 0x1B, the second 0x1D (critter/CRITTIME.C player_grabbed).</summary>
+		int TheftClearOwnerLimit { get; }
+
+		/// <summary>Whether player_grabbed also clears the owners of a stolen container's contents (the second game's
+		/// clear_owner; the first game leaves them).</summary>
+		bool TheftClearsContents { get; }
+
+		/// <summary>Whether the knights mind no theft of theirs once the player is one of them (the first game's
+		/// critter_get_told: owner 0x0D with quest 32 at 3 or more; the second game has no such exception).</summary>
+		bool KnightsForgiveTheft { get; }
 	}
 }

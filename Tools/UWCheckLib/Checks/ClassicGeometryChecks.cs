@@ -129,6 +129,8 @@ namespace UnderworldRevisited.Tools
             fExpectInt("wide uw2: the ledge's last insert", lOUw2.OriginalColumn(325, 150, 100), -1);
             fExpectInt("wide uw2: the ledge's right end by all", lOUw2.OriginalColumn(326, 150, 100), 226);
 
+            fCheckFitFromTop();
+
             // Both games, every band, several widths: every original column comes back from where ShiftX puts it, and
             // exactly the columns put in belong to no area.
             int liRoundTrips = 0;
@@ -195,6 +197,70 @@ namespace UnderworldRevisited.Tools
             fExpectBool("zones: the right border is 115 of 172 columns", UWClassicLayout.PointerZones.RightBorder == 115f / 172f, true);
             fExpectBool("zones: the strafe band is the bottom 22 of 113 rows", UWClassicLayout.PointerZones.StrafeBorder == 1f - (22f / 113f), true);
             fExpectBool("zones: walking starts above 46 of 113 rows", UWClassicLayout.PointerZones.WalkBorder == 1f - (46f / 113f), true);
+        }
+
+        /// <summary>
+        /// THE SECOND GAME'S FIT IN THE CORE (cleanup plan 2 phase F step F-d3): TryGetOriginalPointFromTop against the screen's
+        /// own arithmetic until then, restated here (UWGameScreenUw2.TryGetOriginalPoint: the fraction kept, rows from the
+        /// top, the widened column back by the second game's cuts), over a grid of screen points for plain, barred and widened
+        /// fits; and the first game's whole-pixel fit keeps the first game's cuts.
+        /// </summary>
+        private static void fCheckFitFromTop()
+        {
+            int liPoints = 0;
+            int liWrong = 0;
+            string lsFirst = null;
+
+            foreach (UWClassicGeometry lOFit in new[]
+            {
+                new UWClassicGeometry(3f, 1f, 0f, 0f, 0, UWClassicWideGeometry.Uw2),
+                new UWClassicGeometry(3.6f, 5f / 6f, 117.5f, 12.25f, 0, UWClassicWideGeometry.Uw2),
+                new UWClassicGeometry(2.7f, 1f, 33.3f, 0f, 100, UWClassicWideGeometry.Uw2),
+                new UWClassicGeometry(4.5f, 5f / 6f, 0f, 7.5f, 44, UWClassicWideGeometry.Uw2)
+            })
+            {
+                for (float lfX = -20f; lfX < 2200f; lfX += 3.7f)
+                {
+                    for (float lfY = -20f; lfY < 1000f; lfY += 4.3f)
+                    {
+                        liPoints++;
+
+                        bool lbNew = lOFit.TryGetOriginalPointFromTop(lfX, lfY, out float lfColumn, out float lfRow);
+                        bool lbOld = fOldUw2Fit(lOFit, lfX, lfY, out float lfOldColumn, out float lfOldRow);
+
+                        if (lbNew == lbOld && (!lbNew || (lfColumn == lfOldColumn && lfRow == lfOldRow)))
+                            continue;
+
+                        liWrong++;
+                        lsFirst = lsFirst ?? (lfX + "," + lfY + ": " + lbNew + " " + lfColumn + "/" + lfRow + " against " + lbOld + " " + lfOldColumn + "/" + lfOldRow);
+                    }
+                }
+            }
+
+            Check.Str("fit from the top: the core's and the second game's screen's arithmetic agree (" + liPoints + " points)",
+                liWrong == 0 ? "all" : liWrong + " differ, first " + lsFirst, "all");
+            fExpectInt("fit from the top: the first game's fit keeps the first game's cuts", new UWClassicGeometry(1f, 1f, 0f, 0f, 100).OriginalColumn(78, 5), -1);
+        }
+
+        /// <summary>UWGameScreenUw2.TryGetOriginalPoint before F-d3, restated (its frame shown).</summary>
+        private static bool fOldUw2Fit(UWClassicGeometry pOFit, float pfX, float pfY, out float pfColumn, out float pfRow)
+        {
+            float lfFactor = pOFit.PixelFactor;
+            float lfScale = pOFit.Scale;
+            float lfWide = (pfX - pOFit.LeftMarginPixels) / (lfScale * lfFactor);
+
+            pfRow = 200f - ((pfY - pOFit.BottomMarginPixels) / lfScale);
+            pfColumn = lfWide;
+
+            if (lfWide < 0f || lfWide >= 320f + pOFit.Extra || pfRow < 0f || pfRow >= 200f)
+                return false;
+
+            int liWide = (int)System.Math.Floor(lfWide);
+            int liColumn = UWClassicWideGeometry.Uw2.OriginalColumn(liWide, (int)System.Math.Floor(pfRow), pOFit.Extra);
+
+            pfColumn = liColumn + (lfWide - liWide);
+
+            return liColumn >= 0;
         }
     }
 }

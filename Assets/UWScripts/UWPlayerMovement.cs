@@ -149,17 +149,13 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     /// perception: whoever stands still makes no noise (see UWCritter).</summary>
     public bool IsMoving => Motion != null && Motion.Params.Speed > 0;
 
-    /// <summary>The distance actually travelled: the footsteps, the momentum, the measured speed
-    /// (UWPlayerFootsteps, its own part since cleanup step 4.7, 2026-10-18).</summary>
+    /// <summary>The picture's measured speed (UWPlayerFootsteps, its own part since cleanup step 4.7,
+    /// 2026-10-18; the footsteps and the momentum are the core's since E9d).</summary>
     private readonly UWPlayerFootsteps mOFootsteps = new UWPlayerFootsteps();
 
     /// <summary>How fast the character really moved, smoothed - the head bob and the weapon's
     /// jitter read it (UWPlayerFootsteps.SmoothedHorizontalSpeed).</summary>
     public float SmoothedHorizontalSpeed => mOFootsteps.SmoothedHorizontalSpeed;
-
-    /// <summary>How much of the full forward speed is actually being made, 0 to 1 - the noise
-    /// reads it (UWPlayerFootsteps.MomentumFraction).</summary>
-    public float MomentumFraction => mOFootsteps.MomentumFraction;
 
     /// <summary>The full forward speed of the current scheme with the load and terrain factor
     /// - what the head bob measures the current speed against.</summary>
@@ -295,7 +291,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     private void fStandStill()
     {
         UWGameSession.Current?.Movement.StandStill(mOInput);
-        mOFootsteps.Stand(transform.position);
     }
 
     /// <summary>
@@ -318,12 +313,8 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
         if (lOSession == null || !lOSession.EasyMove(UWProgramRun.Current.TickHost, piCommand, mScheme != null && mScheme.IsWorldInputBlocked))
             return false;
 
-        // The transform takes the motion's place and heading.
+        // The transform takes the motion's place and heading (the step's footstep is the session's make_noise, E9d).
         fApplyMotionToTransform(Motion);
-
-        // The first game's footstep at once (K21; UWPlayerFootsteps.EasyStep); the second game's is its make_noise.
-        if (!UWGameRun.IsSecondGameWorld)
-            mOFootsteps.EasyStep(fIsOnFootForSteps());
 
         return true;
     }
@@ -474,7 +465,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     /// triggers the steps met and the held fall damage (StepMovementTriggers), the footsteps.
     /// </summary>
     /// <summary>
-    /// After the step: nothing ran (no motion, the second game's blink) - the feet stand; else THE PICTURE: Smooth draws the
+    /// After the step: nothing ran (no motion, the second game's blink) - the session's momentum stands at 0; else THE PICTURE: Smooth draws the
     /// current state (the step snapped); Original's Stepped sets the view once per step (UWUserSettings.MotionViewStepped -
     /// with 16 ticks the 15-20 pictures a second of the original on DOSBox), Even draws it between the steps at the
     /// monitor's rate. The move triggers the steps met fire after it (the tick's next stage), so that a teleport is not
@@ -483,11 +474,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     private void fAfterStep(bool pbRan)
     {
         if (!pbRan)
-        {
-            mOFootsteps.Stand(transform.position);
-
             return;
-        }
 
         mbStepRan = true;
 
@@ -503,7 +490,7 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
             fApplyMotionToTransform(lOMotion, lOSession.Movement.Alpha);
     }
 
-    /// <summary>After the move triggers: the debug fields and the footsteps.</summary>
+    /// <summary>After the move triggers: the debug fields (the footsteps are the session's make_noise since E9d).</summary>
     private void fAfterTriggers()
     {
         UWPlayerMotion lOMotion = mOStepMotion;
@@ -513,8 +500,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
         miDebugCoreContact = lOMotion.Params.Contact;
         miDebugCoreZ = lOMotion.Params.Z;
         miDebugCoreVz = lOMotion.Params.Vz;
-
-        fUpdateFootsteps();
     }
 
     /// <summary>The session whose landing sound this listens to.</summary>
@@ -542,24 +527,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     private static void fOnLandingSound(int piEffect, int piVolume)
     {
         UWAudioService.PlayEffect(piEffect, piVolume);
-    }
-
-    /// <summary>The frame's footsteps (UWPlayerFootsteps.Step): none without a world, in water,
-    /// in the air or hovering.</summary>
-    private void fUpdateFootsteps()
-    {
-        mOFootsteps.Step(transform.position, Mathf.Max(mfModernForwardSpeed, mfOriginalForwardSpeed), fIsOnFootForSteps());
-    }
-
-    /// <summary>The first game's footsteps may sound: a world, on the ground, not in a liquid, not hovering. The second
-    /// game makes its own footsteps (make_noise, UWSessionTerrain.NoiseCall - ice sounds, easy steps, strokes); there
-    /// only the momentum is measured.</summary>
-    private bool fIsOnFootForSteps()
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        return !(IsInLiquid || fIsHovering() || !fIsOnGround()
-            || (!UWGameRun.IsWorldRunning) || UWGameRun.IsSecondGameWorld);
     }
 
     /// <summary>The transform from the params: the feet at the fine position and height, the

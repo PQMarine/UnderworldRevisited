@@ -5,8 +5,10 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// Cleanup step 4.7 (2026-10-18): UWFootstepRules, the footsteps' formula out of
     /// UWPlayerMovement. Pinned: the interval 0x40 + 0x1770 / (1 + momentum / 4) PIT ticks capped
-    /// at 0xC8 (89 ticks at a full run, 114 at half, the cap when sneaking), the note offset 0xF +
-    /// momentum / 32, and the momentum from the measured speed, clamped to 0..0x3AC.
+    /// at 0xC8 (89 ticks at a full run, 114 at half, the cap when sneaking), the note offset
+    /// (momentum >> 5) - 0x10, and since phase E2 step E9d the first game's make_noise in the core
+    /// (UWPlayerNoiseRules with its rows: a step at any speed, no strokes, no ice sounds). The momentum
+    /// from the core's place is TerrainStepChecks'.
     /// </summary>
     public static partial class SelfChecks
     {
@@ -22,11 +24,29 @@ namespace UnderworldRevisited.Tools
             fExpectInt("footsteps: the volume offset at a full run is 0x3AC / 32 - 0x10", UWFootstepRules.NoteOffset(UWFootstepRules.FullMomentum), 29 - 0x10);
             fExpectInt("footsteps: ... standing -0x10", UWFootstepRules.NoteOffset(0), -0x10);
 
-            fExpectInt("footsteps: the full speed is the full momentum", UWFootstepRules.Momentum(3.2f, 3.2f), UWFootstepRules.FullMomentum);
-            fExpectInt("footsteps: half the speed is half of it", UWFootstepRules.Momentum(1.6f, 3.2f), UWFootstepRules.FullMomentum / 2);
-            fExpectInt("footsteps: faster than full stays at full", UWFootstepRules.Momentum(6.4f, 3.2f), UWFootstepRules.FullMomentum);
-            fExpectInt("footsteps: standing is none", UWFootstepRules.Momentum(0f, 3.2f), 0);
-            fExpectInt("footsteps: the momentum rounds a half to even (as Mathf.RoundToInt)", UWFootstepRules.Momentum(0.5f, UWFootstepRules.FullMomentum), 0);
+            // The first game's make_noise (uw1 motion/PLAYMOVE.C:430): standing silent, a step at speed 1 (PN.speed != 0),
+            // none inside its gap, the other foot after it, the same floor sounds on ice, nothing in the air, no strokes in
+            // 30 calls of swimming, an easy step at once.
+            IUWTerrainVariant lIFirst = UWGameProfiles.Uw1.Terrain;
+            UWPlayerNoiseRules lONoise = new UWPlayerNoiseRules();
+            string lsNoise = lONoise.Call(lIFirst, false, false, false, 0, 0, 1000, false, out _) + " "
+                + lONoise.Call(lIFirst, false, false, false, 0, 1, 1000, false, out int liVolume) + "/" + liVolume + " "
+                + lONoise.Call(lIFirst, false, false, false, 0, 1, 1100, false, out _) + " "
+                + lONoise.Call(lIFirst, false, false, false, 2, 0x100, 1300, false, out _) + " "
+                + lONoise.Call(lIFirst, false, true, false, 0, 0x100, 2000, false, out _) + " "
+                + lONoise.Call(lIFirst, false, false, true, 0, 0x100, 2000, false, out _);
+            int liStrokes = 0;
+
+            for (int liCall = 1; liCall <= 30; liCall++)
+            {
+                if (lONoise.Call(lIFirst, true, false, false, 0, 0x100, 3000, false, out _) >= 0)
+                    liStrokes++;
+            }
+
+            string lsEasy = lONoise.Call(lIFirst, false, false, false, 0, 0, 3001, true, out int liEasyVolume) + "/" + liEasyVolume;
+
+            Check.Str("uw1 make_noise: standing, a step at speed 1, inside the gap, the other foot on ice, in the air, airborne; strokes; an easy step",
+                lsNoise + "; " + liStrokes + "; " + lsEasy, "-1 1/-16 -1 2 -1 -1; 0; 1/-16");
         }
     }
 }

@@ -40,11 +40,11 @@ public sealed class UWGameActions
     /// <summary>
     /// TRACK: F9 in both schemes (UWGameUI's key routing) and the Track button beside the modern
     /// paperdoll's feet (UWModernPanel) - the Detect Monsters search with the player's Track skill
-    /// (UWHudRunes.TrackByKey, UWMiscSpellRules.Track).
+    /// (UWPlayerCasting.Track, UWMiscSpellRules.Track).
     /// </summary>
     public void Track()
     {
-        mOUi.Runes.TrackByKey();
+        UWPlayerCasting.Track();
     }
 
     /// <summary>

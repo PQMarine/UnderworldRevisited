@@ -109,7 +109,7 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
         // The second game's fight command (G0 of the 2026-11-06 sweep).
         if (UWGameRun.IsSecondGameWorld)
         {
-            UWGameScreenUw2.LeaveFight();
+            UWSessionControllerUw2.Current.LeaveFight();
 
             return;
         }
@@ -140,31 +140,11 @@ public sealed class UWWorld : MonoBehaviour, IUWWorld
     /// talk, the music. Owned here like the presentation and the avatar; it keeps no state.</summary>
     public UWCreatureWorld Creatures => mOCreatures ?? (mOCreatures = new UWCreatureWorld(this));
 
-    public void TravelTo(int piLevelIndex, int piTileX, int piTileY)
+    /// <summary>The player's move to another place (IUWWorld.Travel): the level loader's, which asks the session's
+    /// request and carries the move out.</summary>
+    public bool Travel(UWTravelTarget pOTarget)
     {
-        if (Loader != null)
-            Loader.TravelTo(piLevelIndex, piTileX, piTileY);
-    }
-
-    public void TeleportTo(int piLevelIndex, int piTileX, int piTileY)
-    {
-        if (Loader != null)
-            Loader.TeleportTo(piLevelIndex, piTileX, piTileY);
-    }
-
-    public void TravelAtNextFrame(int piLevelIndex, int piTileX, int piTileY)
-    {
-        if (Loader != null)
-            Loader.TravelAtNextFrame(piLevelIndex, piTileX, piTileY);
-    }
-
-    /// <summary>The session's teleport with the black between (UWLevelLoader.Uw2Teleport): the move is made after the
-    /// blink, as the original makes it in its main loop after the chain.</summary>
-    public void TeleportSecondGame(UWTeleportUw2.Target pOTarget)
-    {
-        // do_teleport: on the same level only with room at the target (UWLevelLoader.Uw2TeleportHasRoom).
-        if (Loader != null && Loader.Uw2TeleportHasRoom(pOTarget))
-            Loader.Uw2Teleport(pOTarget, true);
+        return Loader != null && Loader.Travel(pOTarget);
     }
 
     /// <summary>The object in a slot of the level's list - what the presentation members' index names (cleanup plan 2,

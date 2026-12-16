@@ -414,22 +414,23 @@ namespace UnderworldRevisited.Tools
 
             // make_noise (footsteps and strokes): the gap at a slow and a fast walk, the feet in turn on floor and on
             // slippery ice, a stroke on the 15th call only, nothing in the air.
-            UWPlayerNoiseRulesUw2 lONoise = new UWPlayerNoiseRulesUw2();
-            string lsNoise = UWPlayerNoiseRulesUw2.Gap(0x30) + " " + UWPlayerNoiseRulesUw2.Gap(0x400) + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 1000, false, out int liVolume) + "/" + liVolume + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 1000, false, out _) + " "
-                + lONoise.Call(false, false, false, 0, 0x100, 2000, false, out _) + " "
-                + lONoise.Call(false, false, false, 2, 0x100, 3000, false, out _).ToString("X") + " "
-                + lONoise.Call(false, true, false, 0, 0x100, 9000, false, out _);
+            IUWTerrainVariant lISecond = UWGameProfiles.Uw2.Terrain;
+            UWPlayerNoiseRules lONoise = new UWPlayerNoiseRules();
+            string lsNoise = UWPlayerNoiseRules.Gap(0x30) + " " + UWPlayerNoiseRules.Gap(0x400) + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 1000, false, out int liVolume) + "/" + liVolume + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 1000, false, out _) + " "
+                + lONoise.Call(lISecond, false, false, false, 0, 0x100, 2000, false, out _) + " "
+                + lONoise.Call(lISecond, false, false, false, 2, 0x100, 3000, false, out _).ToString("X") + " "
+                + lONoise.Call(lISecond, false, true, false, 0, 0x100, 9000, false, out _);
             int liStrokes = 0;
             int liFirst = -1;
 
             // Into the water just after a footstep (its gap still running): the first stroke on the third call anyway.
-            lONoise.Call(false, false, false, 0, 0x100, 19990, false, out _);
+            lONoise.Call(lISecond, false, false, false, 0, 0x100, 19990, false, out _);
 
             for (int liCall = 1; liCall <= 30; liCall++)
             {
-                if (lONoise.Call(true, false, false, 0, 0x100, 20000, false, out _) == UWPlayerNoiseRulesUw2.StrokeSound)
+                if (lONoise.Call(lISecond, true, false, false, 0, 0x100, 20000, false, out _) == UWPlayerNoiseRules.StrokeSound)
                 {
                     liStrokes++;
 
@@ -519,7 +520,7 @@ namespace UnderworldRevisited.Tools
                         if (lOTrap == null || lOTrap.ID != UWTeleportUw2.TrapId)
                             continue;
 
-                        UWTeleportUw2.Target lOTarget = UWTeleportUw2.Decode(lOTrap);
+                        UWTravelTarget lOTarget = UWTeleportUw2.Decode(lOTrap);
                         int liLevel = UWTeleportUw2.LevelOf(lOTarget, lOLevel.LevelNumber);
                         UWLevel lOTo = liLevel >= 1 && liLevel <= pOWorld.Levels.Count ? pOWorld.Levels[liLevel - 1] : null;
                         UWTile lOAt = lOTo != null ? lOTo.GetTile(lOTarget.TileX, lOTarget.TileY) : null;
@@ -549,7 +550,7 @@ namespace UnderworldRevisited.Tools
                 "0 5/6 True True 4000 False 7");
         }
 
-        private static string fDescribe(UWTeleportUw2.Target pOTarget)
+        private static string fDescribe(UWTravelTarget pOTarget)
         {
             return pOTarget.Level + " " + pOTarget.TileX + "/" + pOTarget.TileY + " " + pOTarget.Falls + " " + pOTarget.HasHeading + " "
                 + pOTarget.Heading.ToString("X4") + " " + pOTarget.AutomapOff;
@@ -795,7 +796,7 @@ namespace UnderworldRevisited.Tools
 
                 bool lbSound = lOPlayer == null || UWPlayerRecordUw2.SoundOn(lOPlayer);
                 bool lbMusic = lOPlayer == null || UWPlayerRecordUw2.MusicOn(lOPlayer);
-                string lsError = UWSaveCodec.SaveUw2(lOSession, lsScratch, "round trip", liLevel, liX, liY, liZ, liHeading, lbSound, lbMusic);
+                string lsError = UWSaveCodec.Save(lOSession, lsScratch, new UWSaveCodecUw2(liLevel, liX, liY, liZ, liHeading, lbSound, lbMusic), "round trip");
                 UWArk lOAfter = UWArk.Read(Path.Combine(lsScratch, "LEV.ARK"), UWArk.LayoutEnum.Uw2);
                 List<string> lsChanged = new List<string>();
 

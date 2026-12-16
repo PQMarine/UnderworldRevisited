@@ -119,7 +119,7 @@ public class UWDoor : MonoBehaviour
         return Actor != null && Actor.TryDamageSpike(piDamage);
     }
 
-    /// <summary>The door's state into the level data (UWDoorActor.WriteStateToData) - UWWorldSync before a save.</summary>
+    /// <summary>The door's state into the level data (UWDoorActor.WriteStateToData).</summary>
     public void WriteStateToData()
     {
         if (Actor != null)
@@ -162,12 +162,12 @@ public sealed class UWDoorHost : IUWDoorHost
 
     public void CheckDoorTrap(UWObject pODoor, int piMode, UWTrapRules.Setter peSetter)
     {
-        UWTriggerSystem.CheckTrapUw2(pODoor, piMode, pODoor.TileX, pODoor.TileY, UWScene.LevelLoader, peSetter);
+        UWTriggerSystem.SetOff(UWTrapVariantUw2.KindOfDoorMode(piMode), pODoor, UWScene.LevelLoader, peSetter);
     }
 
     public void FireOpenTrigger(UWObject pODoor, UWTrapRules.Setter peOpener)
     {
-        UWTriggerSystem.TryFireOpenTrigger(pODoor, UWScene.LevelLoader, UWScene.Interaction, peOpener);
+        UWTriggerSystem.SetOff(UWTriggerKind.Open, pODoor, UWScene.LevelLoader, peOpener);
     }
 
     public bool ClosedDoorBlocked(UWObject pODoor)

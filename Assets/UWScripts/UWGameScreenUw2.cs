@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using UWDataImport;
 using UWDataImport.Presentation;
 using UWDataImport.UWData;
+using CommandEnum = UWSessionControllerUw2.CommandEnum;
 
 /// <summary>
 /// THE SECOND GAME'S CLASSIC SCREEN AROUND THE SESSION (UW2 plan phase 3 step 1, 2026-10-29): its game
@@ -64,92 +65,109 @@ using UWDataImport.UWData;
 /// or the Ctrl shortcuts, over the right panel while the game stands: save and restore through the file
 /// page with the descriptions in the scroll, music and sound, the detail level, quit.
 /// </summary>
-public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
+public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, IUWSessionViewUw2
 {
-    /// <summary>The commands of the bar, by icon (button_to_mode: icon 0 fight, 1 use, 2 get, 3 talk, 4
-    /// look; 5 the options, no command).</summary>
-    public enum CommandEnum
-    {
-        None = -1,
-        Fight = 0,
-        Use = 1,
-        Get = 2,
-        Talk = 3,
-        Look = 4,
-        Options = 5
-    }
+    /// <summary>The session controller (F-b): the command, the character, the inventory and the shelf are its.</summary>
+    private static readonly UWSessionControllerUw2 msOSession = UWSessionControllerUw2.Current;
 
-    private static CommandEnum meCommand = CommandEnum.None;
-
-    /// <summary>The command the bar has chosen; None is the default, a look (mous_in_3d). The fight command is
-    /// player->drawn: choosing it asks for the armed theme, leaving it for a walking one (pick_fightmode and
-    /// punt_fightmode, INTERACT.C:683, :713, :726; UW2 plan phase 5 part A).</summary>
-    public static CommandEnum Command
-    {
-        get
-        {
-            return meCommand;
-        }
-
-        private set
-        {
-            bool lbWasDrawn = meCommand == CommandEnum.Fight;
-
-            meCommand = value;
-
-            if (lbWasDrawn != (value == CommandEnum.Fight))
-                UWAudioService.MusicUw2?.WeaponDrawn(!lbWasDrawn);
-        }
-    }
-
-    /// <summary>A rule puts the weapon away (IUWPlayerAvatar.LeaveCombatMode: the golem's stand-down).</summary>
-    public static void LeaveFight()
-    {
-        if (Command == CommandEnum.Fight)
-            Command = CommandEnum.None;
-    }
+    /// <summary>The bar's command, the session controller's (UWSessionControllerUw2.Command, F-b1).</summary>
+    private static CommandEnum Command => UWSessionControllerUw2.Current.Command;
 
     /// <summary>The lines the scroll holds, the newest last - as many as the first game's
     /// Interaction.ActiveStrings keeps (UWMessageLog.HistoryCount: the modern scroll at its tallest; the classic box
     /// shows its newest five). Five until UW2 plan stage U6 step 2b: the modern scroll set taller showed five (per user
-    /// at the test of 200).</summary>
-    private static readonly List<string> msMessages = new List<string>();
+    /// at the test of 200).
+    /// THE FIRST GAME'S LOG (cleanup plan 2, phase F step F-a, D68): the list is a UWMessageLog with this game's host
+    /// (ScrollHost) and its policy of trimming at once; static, as the list outlived the scene before.</summary>
+    private static readonly UWMessageLog msOScroll = new UWMessageLog(new ScrollHost(), true);
+
+    /// <summary>The session's message log (IUWMessageSink), the first game's class.</summary>
+    internal static UWMessageLog Scroll => msOScroll;
 
     public const int KeptMessages = UWMessageLog.HistoryCount;
 
-    /// <summary>The lines the scroll ever took and the times it was wiped, only growing: the edges turn by them
-    /// (UWMessageLogModel.Update's plSaid and plCleared; scroll_up turns them per line, whatever it says).</summary>
-    private static long mlScrollSaid;
-
-    private static long mlScrollCleared;
-
-    public static long ScrollSaid => mlScrollSaid;
-
-    public static long ScrollCleared => mlScrollCleared;
-
-    /// <summary>A line into the session's message scroll.</summary>
+    /// <summary>A line into the session's message scroll (UWMessageLog.AddMessage).</summary>
     public static void Say(string psLine)
     {
         // The game's scroll is covered during a conversation: what the panel says (a look at the inventory)
-        // stands in the answer scroll for its two seconds, as a look at a trade slot.
-        if (UWConversationScreenUw2.ShowLook(psLine))
-            return;
-
+        // stands in the answer scroll for its two seconds, as a look at a trade slot (the host's ShowInConversation;
+        // an empty line too, as before F-a).
         if (string.IsNullOrEmpty(psLine))
+        {
+            UWConversationScreenUw2.ShowLook(psLine);
+
             return;
+        }
 
-        msfLastSaid = Time.unscaledTime;
-        msMessages.Add(psLine);
-        mlScrollSaid++;
-        LastPageLines = 0;
-
-        while (msMessages.Count > KeptMessages)
-            msMessages.RemoveAt(0);
+        msOScroll.AddMessage(psLine);
     }
 
-    /// <summary>The lines the last page of a paged text put into the scroll (0 once a plain line followed): the
-    /// modern box shows at least these, its three lines being fewer than a page's four.</summary>
-    public static int LastPageLines { get; private set; }
+    /// <summary>What the first game's log asks of this game: the text, the wrap and the lines of the scroll shown (the
+    /// classic box or the modern scheme's), the conversation's answer scroll. No dragon turns: the second game's scroll
+    /// has none.</summary>
+    private sealed class ScrollHost : IUWMessageLogHost
+    {
+        public DataImport Data => Current != null ? Current.mOData : null;
+
+        private static UWFont fFont()
+        {
+            return Current != null && Current.mOData != null && Current.mOData.Fonts != null
+                ? Current.mOData.Fonts.Get(UWFonts.FontType.Normal) : null;
+        }
+
+        public bool CanWrap => fFont() != null;
+
+        // Wrapped at the scroll shown (IUWUiScheme.ShownLogWidth): a narrowed modern scroll wraps more lines, which the
+        // page must count (per user, 2026-11-24: they scrolled away unread).
+        public List<string> Wrap(string psText)
+        {
+            UWFont lOFont = fFont();
+
+            return IsModernScheme ? UWControlScheme.Ui.WrapShownLog(lOFont, psText, UWClassicLayoutUw2.MessageLog.Width)
+                : UWMessageLogModel.WrapForPaging(lOFont, psText, ClassicLogWidth);
+        }
+
+        public int ShownLogLines
+        {
+            get
+            {
+                UWFont lOFont = fFont();
+
+                if (IsModernScheme && UWControlScheme.Ui != null)
+                    return UWControlScheme.Ui.ShownLogLines;
+
+                return lOFont != null ? UWMessageLogModel.CapacityOf(lOFont, UWClassicLayoutUw2.MessageLog.Height)
+                    : UWMessageLogModel.FallbackCapacity;
+            }
+        }
+
+        public string Clean(string psText) => psText;
+
+        public void PagingHolds(bool pbHeld)
+        {
+            if (UWControlScheme.Shared == null)
+                return;
+
+            if (pbHeld)
+                UWControlScheme.Shared.HoldInput(UWGameClock.PagingHold);
+            else
+                UWControlScheme.Shared.ReleaseInput(UWGameClock.PagingHold);
+        }
+
+        public bool ShowInConversation(string psLine)
+        {
+            return UWConversationScreenUw2.ShowLook(psLine);
+        }
+
+        public bool ShowPagedInConversation(string psText, string[] psLeading)
+        {
+            return UWConversationScreenUw2.ShowLookPaged(psText);
+        }
+
+        public void Scrolled()
+        {
+        }
+    }
 
     private DataImport mOData;
 
@@ -177,72 +195,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>Whether the classic screen showed last frame.</summary>
     private bool mbShown;
 
-    // The scroll.
-    private readonly UWMessageLogModel mOLog = new UWMessageLogModel();
-
-    private RawImage mOLogText;
-
-    private Image mOEdgeLeft;
-
-    private Image mOEdgeRight;
-
-    private Sprite[] mOEdges;
-
-    private Color32[] myLogColours;
-
-    // The compass.
-    private Image mOCompassFace;
-
-    private Image mOCompassNeedle;
-
-    private Sprite[] mOCompassPictures;
-
-    /// <summary>The compass's step and its turn towards the goal (adjust_compass on the slow update; UWCompassTurn, both
-    /// games', since cleanup plan 2 phase B step 11).</summary>
-    private readonly UWCompassTurn mOCompassTurn = new UWCompassTurn();
-
-    /// <summary>The compass's goal, the heading it turns to (set_screen_frame(2)); -1 before the first.</summary>
-    private int miCompassGoal = -1;
-
-    // The command bar.
-    private Image mOIconLit;
-
-    private Sprite[] mOLitIcons;
-
-    private CommandEnum meShownCommand = CommandEnum.None;
-
-    // The character (step 2).
-    private UWPlayerFile mOShownPlayer;
-
-    private bool mbCharacterShown;
-
-    private Image mOPanel;
-
-    private Image mOBody;
-
-    private Image[] mODisplays;
-
-    private RawImage[] mOCounts;
-
-    private RawImage mOWeight;
-
-    private Image[] mOFlaskEmpty;
-
-    private Image[][] mOFlaskSlices;
-
+    // The pictures kept once made (CachedPicture).
     private readonly Dictionary<int, Sprite> mOObjectPictures = new Dictionary<int, Sprite>();
-
-    /// <summary>The session's inventory (step 3), null without a character.</summary>
-    private UWInventoryModel mOInventory;
-
-    // The open bag (step 3 part C).
-    private Image mOBagBack;
-
-    private Image mOOpenBag;
-
-    private Image mOUpArrow;
-
-    private Image mODownArrow;
 
     /// <summary>A press on the inventory page waiting to become a click (use, look) or a drag (take).</summary>
     private bool mbInventoryPress;
@@ -254,19 +208,27 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private Vector2 mOInventoryPressAt;
 
 
-    /// <summary>The session's inventory for the view's buttons (UWWorldViewUw2: taking from and putting into
-    /// the world, step 3 part B).</summary>
-    public UWInventoryModel Inventory => mOInventory;
-
     // ------------------------------------------------- For the modern interface's host (UWModernSessionUw2)
 
     /// <summary>The game's data the screen draws from.</summary>
     internal DataImport ModernData => mOData;
 
-    /// <summary>The scroll's lines, the newest last, and when the last was said (unscaled seconds).</summary>
-    internal static IReadOnlyList<string> SaidLines => msMessages;
+    /// <summary>The game's data, for the classic HUD's parts (UWClassicHudUw2).</summary>
+    internal DataImport Data => mOData;
 
-    internal static float LastSaidAt => msfLastSaid;
+    /// <summary>The 320 x 200 frame the classic HUD's parts draw on.</summary>
+    internal RectTransform Frame => mOFrame;
+
+    /// <summary>When the typed line began (the description's blinking box).</summary>
+    internal float TypingStart => mfTypingStart;
+
+    /// <summary>
+    /// THE CLASSIC HUD'S PARTS (cleanup plan 2 phase F step F-e, as UW1's UWClassicHud): made on first use; the screen
+    /// still calls them in the order of the drawing and of the frame.
+    /// </summary>
+    private UWClassicHudUw2 Hud => mOHud ?? (mOHud = new UWClassicHudUw2(this));
+
+    private UWClassicHudUw2 mOHud;
 
     /// <summary>A line is being typed into the scroll's last line (a count, a save's name).</summary>
     internal bool IsTypingLine => miTypingSlot != 0 || mbCountLine;
@@ -277,33 +239,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The classic screen lies over the view (the classic scheme, or the options panel in the modern one).</summary>
     internal bool IsClassicCovering => IsClassicShown;
 
-    /// <summary>The saved objects the inventory's links point into (an enchanted thing's spell).</summary>
-    public List<UWObject> WorkspaceRecords => mOWorkspaceRecords;
-
-    /// <summary>The workspace's records as read: what a link not yet resolved into contents points into.</summary>
-    private List<UWObject> mOWorkspaceRecords;
-
-    /// <summary>
-    /// THE INVENTORY INTO THE SESSION'S PLAYER.DAT before a save (step 3 part D): the object on the pointer
-    /// into the pack's first free place first - the original keeps no held object in a save (UE
-    /// docs/FORMATS.md "PLAYER.DAT": the flag is not in the file) -, then the places, the pack and what
-    /// hangs off them, and the running weight (UWInventoryWorkspace.WriteInto). The runes and the shelf are
-    /// in the record already. Null, or what failed.
-    /// </summary>
-    public string WriteInventoryInto(UWPlayerFile pOFile)
-    {
-        if (mOInventory == null || pOFile == null || pOFile != mOShownPlayer)
-            return null;
-
-        if (mOInventory.CursorItem != null && !mOInventory.DropCursorItemInFirstFreeBackpackSlot())
-            Debug.LogWarning("[Session] The object on the pointer is not saved: the pack is full.");
-
-        UWLevel lOLevel = UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null;
-
-        return UWInventoryWorkspace.WriteInto(pOFile, mOInventory.GetSavegameEquipment(), mOInventory.Backpack,
-            lOLevel != null ? lOLevel.Masterlist : null, mOWorkspaceRecords,
-            mOData.CommonObjectProperties != null ? mOInventory.GetCarriedTenthStones(mOData.CommonObjectProperties) : UWPlayerRecordUw2.Weight(pOFile));
-    }
 
     private bool mbInventoryDirty;
 
@@ -317,19 +252,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     private RectTransform mOStatisticsPage;
 
-    // The rune page, the shelf and the active spells (step 3 part C2).
+    // The rune page (its drawing, the shelf's and the active spells': UWHudRunesUw2).
     private RectTransform mORunesPage;
 
-    private Image[] mORuneImages;
-
-    private Image[] mOShelfImages;
-
-    private Image[] mOSpellImages;
-
-    /// <summary>The shelf's runes (RUNE_NONE for an empty place) and how many there are (nrunes).</summary>
-    private readonly int[] miShelf = { UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune };
-
-    private int miShelfCount;
 
     private Image mOChain;
 
@@ -342,27 +267,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private UWPanelTurn.SideEnum meSlideFrom;
 
     private float mfSlideTime;
-
-    private RawImage mOStatName;
-
-    private RawImage mOStatClass;
-
-    private RawImage mOStatLevel;
-
-    private RawImage[] mOStatAttributes;
-
-    private RawImage mOStatVitality;
-
-    private RawImage mOStatMana;
-
-    private RawImage mOStatExperience;
-
-    private RawImage[] mOSkillNames;
-
-    private RawImage[] mOSkillValues;
-
-    /// <summary>The first skill row shown (skill_top): 0 starts with the skill points.</summary>
-    private int miSkillTop;
 
     // Over the view (step 2 part C).
     private Image mOWeapon;
@@ -513,38 +417,29 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         miEyesFrame++;
 
         if (maEyeSprites[liPicture] == null)
-            maEyeSprites[liPicture] = fWholeSprite(fPicture(UWTexture.TextureTypes.EYES, liPicture, false));
+            maEyeSprites[liPicture] = WholeSprite(Picture(UWTexture.TextureTypes.EYES, liPicture, false));
 
         if (maEyeSprites[liPicture] != null)
             mOEyes.sprite = maEyeSprites[liPicture];
     }
 
-    private enum WeaponStateEnum
+    /// <summary>
+    /// THE WEAPON HAND: the rules core's (UWWeaponStepsUw2; cleanup plan 2 phase E2 step E5a, 2026-12-09 - this screen's own
+    /// fields and adjust_weapon until then). The screen ticks it each frame with the fight command and draws its step.
+    /// </summary>
+    private UWWeaponStepsUw2 mOSteps;
+
+    /// <summary>The hand of the running screen, made on first use with WEAP.DAT's records.</summary>
+    public UWWeaponStepsUw2 WeaponSteps
     {
-        Hidden,
-        Drawing,
-        Ready,
-        Sheathing,
+        get
+        {
+            if (mOSteps == null)
+                mOSteps = new UWWeaponStepsUw2(mOData.WeaponAnimations != null ? mOData.WeaponAnimations.Uw2Records : null);
 
-        /// <summary>A blow: 0 to 2 in setting[8].</summary>
-        Swinging
+            return mOSteps;
+        }
     }
-
-    private WeaponStateEnum meWeapon = WeaponStateEnum.Hidden;
-
-    /// <summary>weap_frame: the step within drawing or sheathing.</summary>
-    private int miWeaponFrame;
-
-    /// <summary>The fine ticks of the session clock gathered towards the weapon's next step (cleanup plan 2 phase E step
-    /// E1e, 2026-12-04: the engine's unscaled seconds until then, so the weapon went on while the game was held).</summary>
-    private int miWeaponFineTicks;
-
-    private const int WeaponStepFineTicks = UWClassicLayoutUw2.Weapon.StepPitTicks * UWSessionClock.FineTicksPerTick;
-
-    /// <summary>The kind and hand the weapon was drawn with (do_weapload's weapid and lefty).</summary>
-    private int miWeaponKind = -1;
-
-    private bool mbWeaponLefty;
 
     private readonly Dictionary<int, Sprite> mOWeaponPictures = new Dictionary<int, Sprite>();
 
@@ -598,10 +493,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         mfModernFov = pOCamera.fieldOfView;
 
         // A new session starts with an empty scroll and no command (the statics outlive the scene).
-        msMessages.Clear();
-        mlScrollCleared++;
+        msOScroll.ResetMessages();
         // Directly: the session's start picks its own theme (UWWorldViewUw2), no sheathing's.
-        meCommand = CommandEnum.None;
+        UWSessionControllerUw2.Current.BeginSession(this, pOData);
         Current = this;
 
         // This game's host behind the modern windows from the screen's first moment, in either scheme (see
@@ -609,11 +503,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         mOModernSession = new UWModernSessionUw2(this);
         UWModernUi.Session = mOModernSession;
 
-        if (msAfterStart != null)
-        {
-            Say(msAfterStart);
-            msAfterStart = null;
-        }
+        string lsAfterStart = msOSession.TakeLineAfterStart();
+
+        if (lsAfterStart != null)
+            Say(lsAfterStart);
 
         fBuildCanvas();
     }
@@ -624,27 +517,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private readonly UWOptionsPanelUw2 mOOptions = new UWOptionsPanelUw2();
 
     private bool mbOptionsOpen;
-
-    private RectTransform mOOptionsGroup;
-
-    private Image mOOptionsBase;
-
-    private Image mOOptionsTitle;
-
-    private Image mOOptionsMessage;
-
-    private Image mOOptionsLit;
-
-    /// <summary>OPTBTNS.GR's pictures by index, opaque, and the parts of them shown, by picture, row and width.</summary>
-    private readonly Dictionary<int, Texture2D> mOOptionsPictures = new Dictionary<int, Texture2D>();
-
-    private readonly Dictionary<int, Sprite> mOOptionsSprites = new Dictionary<int, Sprite>();
-
-    private Image mOCommandBar;
-
-    private Sprite mOBarPlain;
-
-    private Sprite mOBarOpen;
 
     /// <summary>A press on the panel followed until its buttons come up (better_mouse_release): the button
     /// lit before it and the one under the pointer.</summary>
@@ -664,15 +536,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     private UWTextEntry mOTypedEntry;
 
-    /// <summary>The slot last saved or restored (last_sr_file_num), lit when the file page opens - kept
-    /// over the scene's start a restore makes, as the original keeps it over RestoreGame.</summary>
-    private static int msiLastSlot = 1;
-
-    /// <summary>A line the next session's screen says when it starts: "Restore Game Complete." after a restore.</summary>
-    private static string msAfterStart;
-
     /// <summary>The input hold's name while the panel is up (the clock's is UWGameClock.OptionsHold).</summary>
-    private const string OptionsInputHold = "uw2 options";
+    private const string OptionsInputHold = UWSessionControllerUw2.InputHold;
 
     /// <summary>The options panel's modal hold, as the first game's panel holds "options" (UWHudOptions): the
     /// pointer stays free over it in the modern scheme too (per user, 2026-11-07: switched from Classic to
@@ -700,9 +565,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>The compass's step shown and its goal.</summary>
-    internal int CompassShown => mOCompassTurn.Shown;
+    internal int CompassShown => Hud.Compass.Shown;
 
-    internal int CompassGoal => miCompassGoal;
+    internal int CompassGoal => Hud.Compass.Goal;
 
     /// <summary>The yes/no question's hold on the clock.</summary>
     internal const string YesNoHoldName = YesNoHold;
@@ -712,7 +577,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         fBeginOptions();
         mOOptions.Open(UWOptionsPanelUw2.GroupEnum.Game);
-        fShowOptions();
+        Hud.Options.Show(mOOptions);
     }
 
     internal void CloseOptions()
@@ -733,6 +598,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     }
 
     internal string SaveNameText => mOTypedName.Text;
+
+    /// <summary>Enter's save of the line typed (fSaveTyped) - the smoke run's way in (phase F step F-0).</summary>
+    internal void ConfirmSaveName()
+    {
+        fSaveTyped();
+    }
 
     internal void AbortSaveName()
     {
@@ -785,20 +656,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
         }
 
-        msfLastSaid = Time.unscaledTime;
-
-        if (mbCountLine)
-            msMessages[msMessages.Count - 1] = psLine;
-        else
-        {
-            mbCountLine = true;
-            Say(psLine);
-        }
+        // The log's running line (UWMessageLog.SetPromptMessage), as the first game's count.
+        mbCountLine = true;
+        msOScroll.SetPromptMessage(psLine);
     }
 
     private void fEndCountLine()
     {
         mbCountLine = false;
+        msOScroll.EndPromptMessage();
 
         if (UWConversationScreenUw2.IsOpen)
             mOConversation.EndCountLine();
@@ -855,20 +721,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     private void fShowYesNoLine(string psLine)
     {
-        msfLastSaid = Time.unscaledTime;
-
-        if (mbYesNoLine && msMessages.Count > 0)
-            msMessages[msMessages.Count - 1] = psLine;
-        else
-        {
-            mbYesNoLine = true;
-            Say(psLine);
-        }
+        // The log's running line, as the first game's question (UWPromptController).
+        mbYesNoLine = true;
+        msOScroll.SetPromptMessage(psLine);
     }
 
     private void fEndYesNoLine()
     {
         mbYesNoLine = false;
+        msOScroll.EndPromptMessage();
     }
 
     /// <summary>The question's tick; the hold goes a frame after the answer, with the press that gave it. True while it
@@ -886,44 +747,17 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>Empties the scroll (scroll_clear).</summary>
     public static void ClearScroll()
     {
-        msMessages.Clear();
-        mlScrollCleared++;
-        msPendingPage.Clear();
-        msbPageRelease = false;
+        msOScroll.ResetMessages();
+        msOScroll.ClearPaging();
     }
 
     // ------------------------------------------------- [MORE] (scroll_more, uw2 ui/SCROLLIO.C)
 
-    /// <summary>The lines of a long text not printed yet.</summary>
-    private static readonly List<string> msPendingPage = new List<string>();
-
-    /// <summary>The long text being paged (UWMessageLogModel.LastLineJoinsPage).</summary>
-    private static string msPagedText;
-
-    private static int msiPageStartFrame = -1;
-
-    private static int msiPageEndedFrame = -1;
-
-    /// <summary>[MORE] in colour 0x12 (scroll_more).</summary>
-    private const int MoreColourIndex = 0x12;
-
-    /// <summary>After the last page the buttons must come up first (scroll_wait's mouse_release): the click that paged
-    /// is no look or use when it is let go.</summary>
-    private static bool msbPageRelease;
-
-    /// <summary>A long text holds the input: [MORE] waits (and the frame its last page came, and until the buttons are up,
-    /// so the click that paged is no look or use) - for the world, the attack and the pad's owners.</summary>
-    public static bool IsWaitingForPage => msPendingPage.Count > 0 || msiPageEndedFrame == Time.frameCount || msbPageRelease
-        || UWConversationScreenUw2.IsLookPaging;
-
-    /// <summary>
-    /// [MORE] STANDS IN THE SCROLL: lines of a long text are still to come - what the modern scroll and message box show (the
-    /// classic scroll asks msPendingPage itself). Apart from IsWaitingForPage, as the first game's log keeps the wait
-    /// (UWMessageLog.IsWaitingForPage) apart from the press that paged (PageInputConsumedThisFrame): held for the
-    /// buttons to come up, the modern scroll kept [MORE] and a line less after the last page and showed the text's end
-    /// only on the release - which looked like a second page (per user, 2026-11-24, found with a one-line log per page).
-    /// </summary>
-    public static bool IsMoreShown => msPendingPage.Count > 0;
+    /// <summary>A long text holds the input: [MORE] waits (and the frame a press paged it, and until the buttons are up
+    /// after the last page, so the click that paged is no look or use - UWMessageLog.IsWaitingForRelease) - for the world,
+    /// the attack and the pad's owners.</summary>
+    public static bool IsWaitingForPage => msOScroll.IsWaitingForPage || msOScroll.PageInputConsumedThisFrame
+        || msOScroll.IsWaitingForRelease || UWConversationScreenUw2.IsLookPaging;
 
     /// <summary>
     /// A text that may be longer than the scroll (per user 2026-11-18 with the original: a book's text stops with
@@ -951,74 +785,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
         }
 
-        msPendingPage.Clear();
-        // Wrapped at the scroll shown (IUWUiScheme.ShownLogWidth): a narrowed modern scroll wraps more lines, which the
-        // page must count (per user, 2026-11-24: they scrolled away unread).
-        msPendingPage.AddRange(IsModernScheme ? UWControlScheme.Ui.WrapShownLog(lOFont, psText, UWClassicLayoutUw2.MessageLog.Width)
-            : UWMessageLogModel.WrapForPaging(lOFont, psText, ClassicLogWidth));
-        msPagedText = psText;
-        msiPageStartFrame = Time.frameCount;
-        Current.fShowNextPage(lOFont);
+        // THE FIRST GAME'S PAGING (UWMessageLog.ShowPagedText, F-a): the page follows the scroll shown (decision 17), the
+        // clock and the scheme's input stand while [MORE] waits.
+        msOScroll.ShowPagedText(psText);
     }
-
-    private void fShowNextPage(UWFont pOFont)
-    {
-        // THE PAGE FOLLOWS THE SCROLL SHOWN, as the first game's (UWMessageLog.fShowNextPage, decision 17): the classic box,
-        // or in the modern scheme the modern scroll at its size or the message box (UWControlScheme.Ui.ShownLogLines).
-        int liShown = IsModernScheme && UWControlScheme.Ui != null ? UWControlScheme.Ui.ShownLogLines
-            : UWMessageLogModel.CapacityOf(pOFont, UWClassicLayoutUw2.MessageLog.Height);
-        int liPerPage = UWMessageLogModel.LinesAboveMore(liShown);
-
-        LastPageLines = 0;
-
-        for (int liAt = 0; liAt < liPerPage && msPendingPage.Count > 0; liAt++)
-        {
-            msMessages.Add(msPendingPage[0]);
-            mlScrollSaid++;
-            msPendingPage.RemoveAt(0);
-            LastPageLines++;
-        }
-
-        // The last line in the text's last piece passes without another [MORE] (scroll_print3's flag 0).
-        if (msPendingPage.Count == 1 && UWMessageLogModel.LastLineJoinsPage(msPagedText, msPendingPage[0]))
-        {
-            msMessages.Add(msPendingPage[0]);
-            mlScrollSaid++;
-            msPendingPage.RemoveAt(0);
-            LastPageLines++;
-        }
-
-        while (msMessages.Count > KeptMessages)
-            msMessages.RemoveAt(0);
-
-        msfLastSaid = Time.unscaledTime;
-
-        bool lbWaiting = msPendingPage.Count > 0;
-
-        if (lbWaiting == mbPagingHeld)
-            return;
-
-        mbPagingHeld = lbWaiting;
-
-        if (lbWaiting)
-        {
-            UWGameClock.Hold(UWGameClock.PagingHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.HoldInput(UWGameClock.PagingHold);
-        }
-        else
-        {
-            msiPageEndedFrame = Time.frameCount;
-            msbPageRelease = true;
-            UWGameClock.Release(UWGameClock.PagingHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.ReleaseInput(UWGameClock.PagingHold);
-        }
-    }
-
-    private bool mbPagingHeld;
 
     /// <summary>scroll_wait for [MORE]: any key, mouse button or pad button pages on. True while a text waits.</summary>
     private bool fUpdatePaging()
@@ -1033,30 +803,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return true;
         }
 
-        if (msPendingPage.Count == 0)
-        {
-            if (msbPageRelease && !UWMouseButtons.LeftHeld && !UWMouseButtons.RightHeld)
-                msbPageRelease = false;
-
-            return msbPageRelease;
-        }
-
-        if (Time.frameCount == msiPageStartFrame)
-            return true;
-
         // Any key, mouse or pad button, one page a frame and a click's release no second one - the first game's routine
-        // (UWPageInput; per user 2026-11-24: one click went over more than one [MORE]).
-        if (UWPageInput.TryConfirm())
-        {
-            UWFont lOFont = mOData != null && mOData.Fonts != null ? mOData.Fonts.Get(UWFonts.FontType.Normal) : null;
-
-            if (lOFont != null)
-                fShowNextPage(lOFont);
-            else
-                msPendingPage.Clear();
-        }
-
-        return true;
+        // (UWMessageLog.UpdatePaging on UWPageInput; per user 2026-11-24: one click went over more than one [MORE]).
+        return msOScroll.UpdatePaging();
     }
 
     // ------------------------------------------------- Building
@@ -1093,7 +842,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (lOMain != null)
         {
-            mOScreenSprite = fWholeSprite(fScreenWithView(lOMain));
+            mOScreenSprite = WholeSprite(fScreenWithView(lOMain));
             lOScreen.sprite = mOScreenSprite;
         }
         else
@@ -1101,10 +850,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         fBuildViewOverlay();
         fBuildCharacter();
-        fBuildScroll();
-        fBuildCompass();
-        fBuildCommands();
-        fBuildOptions();
+        Hud.MessageLog.Build();
+        Hud.Compass.Build();
+        fBuildGemAndEyes();
+        Hud.Commands.Build();
+        Hud.Options.Build();
 
         // THE WIDESCREEN BOX (UW2 plan stage U8 step 1): the first game's mechanism (UWClassicWide) on this frame with this
         // game's cuts - every part moves by its place's band, the weapon's window with the view's middle (its left edge is
@@ -1117,7 +867,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         mOCursors = new Texture2D[(int)UWCursors.CursorEnum.Use + 1];
 
         for (int liAt = 0; liAt < mOCursors.Length; liAt++)
-            mOCursors[liAt] = fPicture(UWTexture.TextureTypes.CURSORS, liAt, true);
+            mOCursors[liAt] = Picture(UWTexture.TextureTypes.CURSORS, liAt, true);
     }
 
     /// <summary>The weapon's place, then the teeth over it (do_fbuf_bms' order): 3DWIN.GR 0 at its frame
@@ -1126,110 +876,86 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// of the view and above it, which stood on the frame.</summary>
     private void fBuildViewOverlay()
     {
-        RectTransform lOWindow = fCreateGroup(mOFrame, "WeaponWindow", UWClassicLayoutUw2.Frame.ViewWindowLeft, UWClassicLayoutUw2.Frame.ViewWindowTop,
+        RectTransform lOWindow = CreateGroup(mOFrame, "WeaponWindow", UWClassicLayoutUw2.Frame.ViewWindowLeft, UWClassicLayoutUw2.Frame.ViewWindowTop,
             UWClassicLayoutUw2.Frame.ViewWindowWidth, UWClassicLayoutUw2.Frame.ViewWindowHeight);
 
         lOWindow.gameObject.AddComponent<RectMask2D>();
-        mOWeapon = fImageIn(lOWindow, "Weapon", 0f, 0f, 1f, 1f, null);
+        mOWeapon = ImageIn(lOWindow, "Weapon", 0f, 0f, 1f, 1f, null);
 
         // The textures' look (UWTextureLook): smooth or sharp bilinear in Remastered.
         UWWeaponFilterUI.Apply(mOWeapon);
 
-        Texture2D lOTeeth = fPicture(UWTexture.TextureTypes.THRREDWIN, 0, true);
+        Texture2D lOTeeth = Picture(UWTexture.TextureTypes.THRREDWIN, 0, true);
         int liTop = UWClassicLayoutUw2.Frame.ViewWindowTop + UWClassicLayoutUw2.ViewOverlay.TopY - UWClassicLayoutUw2.ViewOverlay.TeethY;
         int liCut = Mathf.Max(0, UWClassicLayoutUw2.Frame.ViewWindowTop - liTop);
 
         if (lOTeeth != null && liCut < lOTeeth.height)
         {
-            Sprite lOSprite = fSprite(lOTeeth, 0, liCut, lOTeeth.width, lOTeeth.height - liCut);
+            Sprite lOSprite = PartSprite(lOTeeth, 0, liCut, lOTeeth.width, lOTeeth.height - liCut);
 
-            fImage("ViewTeeth", UWClassicLayoutUw2.Frame.ViewWindowLeft + UWClassicLayoutUw2.ViewOverlay.TeethX, liTop + liCut,
-                fWidth(lOSprite), fHeight(lOSprite), lOSprite);
+            FrameImage("ViewTeeth", UWClassicLayoutUw2.Frame.ViewWindowLeft + UWClassicLayoutUw2.ViewOverlay.TeethX, liTop + liCut,
+                SpriteWidth(lOSprite), SpriteHeight(lOSprite), lOSprite);
         }
     }
 
     /// <summary>The weapon is up and ready for a blow.</summary>
-    public bool IsWeaponReady => meWeapon == WeaponStateEnum.Ready;
+    public bool IsWeaponReady => WeaponSteps.IsReady;
 
     /// <summary>The weapon is put away.</summary>
-    public bool IsWeaponHidden => meWeapon == WeaponStateEnum.Hidden;
+    public bool IsWeaponHidden => WeaponSteps.IsHidden;
 
     /// <summary>A swing is on the screen.</summary>
-    public bool IsSwinging => meWeapon == WeaponStateEnum.Swinging;
+    public bool IsSwinging => WeaponSteps.IsSwinging;
 
     /// <summary>The savegame slot of the weapon's hand: Inventory[8 - lefty] (PLAYDATA.C:371).</summary>
-    public int WeaponHandSlot => UWClassicLayoutUw2.Weapon.RightHandSlot - (mOInventory != null && !mOInventory.IsLeftHanded ? 1 : 0);
-
-    private int miSwingRow;
-
-    private bool mbSwingHeld;
-
-    private bool mbSwingBack;
+    public int WeaponHandSlot => UWClassicLayoutUw2.Weapon.RightHandSlot - (msOSession.Inventory != null && !msOSession.Inventory.IsLeftHanded ? 1 : 0);
 
     /// <summary>The flag bits of the swing's step (wframe[n] &amp; 0xE0), what player_attack reads; 0 before the first.</summary>
-    public int SwingFlag
+    public int SwingFlag => WeaponSteps.SwingFlag;
+
+    /// <summary>The weapon hand as the attack sees it (IUWSwingView, cleanup plan 2 E5c/E5d; UWAttackUw2's SwingView in
+    /// E5c): ready, and where the swing stands by the step's flags - below the hold's the lead-in, 0x40 the hold, 0x80 the
+    /// blow, the rest on the way.</summary>
+    bool IUWSwingView.IsReady => IsWeaponReady;
+
+    UWSwingPoint IUWSwingView.Point
     {
         get
         {
-            if (miWeaponFrame < 0)
-                return 0;
+            if (!IsSwinging)
+                return UWSwingPoint.None;
 
-            if (miWeaponKind < 0)
-                return UWClassicLayoutUw2.Weapon.IdleSteps[Mathf.Min(miWeaponFrame, UWClassicLayoutUw2.Weapon.IdleSteps.Length - 1)]
-                    & UWClassicLayoutUw2.Weapon.SwingFlagMask;
+            int liFlag = SwingFlag;
 
-            UWWeaponAnimations.Uw2Record lORecord = fSwingRecord();
-
-            return lORecord != null ? lORecord.Steps[fSwingStep] & UWClassicLayoutUw2.Weapon.SwingFlagMask : 0;
+            return liFlag < UWClassicLayoutUw2.Weapon.HoldFlag ? UWSwingPoint.LeadIn
+                : liFlag == UWClassicLayoutUw2.Weapon.HoldFlag ? UWSwingPoint.Hold
+                : liFlag == UWClassicLayoutUw2.Weapon.StrikeFlag ? UWSwingPoint.Strike
+                : UWSwingPoint.Release;
         }
-    }
-
-    /// <summary>The steps of the swing; a kind of none has the idle ones (load_weapon(-1)).</summary>
-    private int fSwingTotal(UWWeaponAnimations.Uw2Record pORecord)
-    {
-        return miWeaponKind < 0 ? UWClassicLayoutUw2.Weapon.IdleSteps.Length : pORecord.FrameTotals[miSwingRow];
-    }
-
-    private int fSwingStep => (miSwingRow * UWClassicLayoutUw2.Weapon.StepsPerSwing) + miWeaponFrame;
-
-    private UWWeaponAnimations.Uw2Record fSwingRecord()
-    {
-        UWWeaponAnimations lOAnimations = mOData.WeaponAnimations;
-        int liRecord = ((mbWeaponLefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.KindsPerHand) + miWeaponKind;
-
-        return lOAnimations == null || lOAnimations.Uw2Records == null || miWeaponKind < 0 || liRecord >= lOAnimations.Uw2Records.Count
-            ? null : lOAnimations.Uw2Records[liRecord];
     }
 
     /// <summary>A swing of this kind begins: the kind's row of steps, 0 slash, 1 bash, 2 stab (swing_kind, get_wfr).</summary>
     public void BeginSwing(AttackTypes peKind)
     {
-        miSwingRow = (int)peKind;
-        miWeaponFrame = -1;
-        miWeaponFineTicks = WeaponStepFineTicks;
-        mbSwingHeld = false;
-        mbSwingBack = false;
-        meWeapon = WeaponStateEnum.Swinging;
+        WeaponSteps.BeginSwing(peKind);
     }
 
     /// <summary>The swing ends here and the weapon stands ready.</summary>
     public void StopSwing()
     {
-        if (meWeapon == WeaponStateEnum.Swinging)
-            meWeapon = WeaponStateEnum.Ready;
+        WeaponSteps.StopSwing();
     }
 
     /// <summary>The button came up on the hold: the swing goes on to its blow.</summary>
     public void ResumeSwing()
     {
-        mbSwingHeld = false;
+        WeaponSteps.ResumeSwing();
     }
 
     /// <summary>Let go during the lead-in: the weapon goes on to the next step it can stop on, then ready (adjust_weapon).</summary>
     public void CancelSwing()
     {
-        mbSwingBack = true;
-        mbSwingHeld = false;
+        WeaponSteps.CancelSwing();
     }
 
     /// <summary>The screens in front of the session during which player_attack and the weapon's steps do not run (the game
@@ -1244,55 +970,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// ended in (UWIntroPlayer.HoldsKeys - the click or key that ended it is not the game's).
     /// </summary>
     public static bool IsCutscenePlaying => UWScene.IntroPlayer != null && UWScene.IntroPlayer.HoldsKeys;
-
-    /// <summary>A step each eighth of a second, one at a time so that the strike's step is never skipped. The
-    /// hold's step stops the weapon until the button comes up (fast_adjust cleared at the 0x40 step). It stands while a
-    /// screen of its own is up (IsModalOpen), as the original's swing does in a conversation.</summary>
-    private void fUpdateSwing()
-    {
-        UWWeaponAnimations.Uw2Record lORecord = fSwingRecord();
-
-        if (lORecord == null && miWeaponKind >= 0)
-        {
-            meWeapon = WeaponStateEnum.Ready;
-
-            return;
-        }
-
-        if (mbSwingHeld || IsModalOpen)
-            return;
-
-        miWeaponFineTicks += UWGameSession.Current.Clock.FrameFineTicks;
-
-        if (miWeaponFineTicks < WeaponStepFineTicks)
-            return;
-
-        miWeaponFineTicks -= WeaponStepFineTicks;
-
-        if (mbSwingBack && SwingFlag == UWClassicLayoutUw2.Weapon.LeadInFlag)
-        {
-            meWeapon = WeaponStateEnum.Ready;
-
-            return;
-        }
-
-        miWeaponFrame++;
-
-        if (miWeaponFrame > 0 && miWeaponFrame >= fSwingTotal(lORecord))
-        {
-            meWeapon = WeaponStateEnum.Ready;
-
-            return;
-        }
-
-        if (SwingFlag == UWClassicLayoutUw2.Weapon.HoldFlag)
-        {
-            if (mbSwingBack)
-                meWeapon = WeaponStateEnum.Ready;
-            else
-                mbSwingHeld = true;
-        }
-    }
 
     private int miPower;
 
@@ -1331,7 +1008,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         int liFrame = PowerFrame;
 
         if (maPowerSprites[liFrame] == null)
-            maPowerSprites[liFrame] = fWholeSprite(fPicture(UWTexture.TextureTypes.POWER, liFrame, true));
+            maPowerSprites[liFrame] = WholeSprite(Picture(UWTexture.TextureTypes.POWER, liFrame, true));
 
         mOPowerGem.sprite = maPowerSprites[liFrame];
     }
@@ -1346,75 +1023,31 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         fUpdatePower();
 
-        if (meWeapon == WeaponStateEnum.Swinging)
-        {
-            fUpdateSwing();
-            fShowWeapon();
-
-            return;
-        }
-
         // The modern scheme has no fight icon: R chooses the fight command there (fModernKeys); a modern
         // conversation puts the weapon away while it is open.
         bool lbFight = Command == CommandEnum.Fight && !(IsModernScheme && UWConversationScreenUw2.IsOpen);
 
-        if (meWeapon == WeaponStateEnum.Hidden)
-        {
-            if (lbFight)
-            {
-                fTakeWeaponKind();
-                meWeapon = WeaponStateEnum.Drawing;
-                miWeaponFrame = UWClassicLayoutUw2.Weapon.DrawSteps;
-                miWeaponFineTicks = WeaponStepFineTicks;
-            }
-        }
-        else if (meWeapon == WeaponStateEnum.Ready && (!lbFight || fKindInHand() != miWeaponKind))
-        {
-            meWeapon = WeaponStateEnum.Sheathing;
-            miWeaponFrame = -1;
-            miWeaponFineTicks = WeaponStepFineTicks;
-        }
-
-        miWeaponFineTicks += UWGameSession.Current.Clock.FrameFineTicks;
-
-        while (miWeaponFineTicks >= WeaponStepFineTicks && (meWeapon == WeaponStateEnum.Drawing || meWeapon == WeaponStateEnum.Sheathing))
-        {
-            miWeaponFineTicks -= WeaponStepFineTicks;
-
-            if (meWeapon == WeaponStateEnum.Drawing && --miWeaponFrame < 0)
-                meWeapon = WeaponStateEnum.Ready;
-            else if (meWeapon == WeaponStateEnum.Sheathing && ++miWeaponFrame >= UWClassicLayoutUw2.Weapon.DrawSteps)
-                meWeapon = WeaponStateEnum.Hidden;
-        }
-
-        if (meWeapon == WeaponStateEnum.Ready || meWeapon == WeaponStateEnum.Hidden)
-            miWeaponFineTicks = 0;
-
+        WeaponSteps.Tick(UWGameSession.Current.Clock.FrameFineTicks, lbFight, IsModalOpen, fKindInHand);
         fShowWeapon();
     }
 
-    /// <summary>The kind in the hand (the game's PLAYDATA.C): a melee weapon by its skill, 0 to 2; the
-    /// fist for an empty hand, anything not a weapon and a missile weapon of class 0 to 7; none for the
-    /// other missile weapons.</summary>
-    private void fTakeWeaponKind()
-    {
-        miWeaponKind = fKindInHand();
-    }
-
     /// <summary>What the hand holds now: the inventory, which goes on from the record at every move (per user,
-    /// 2026-11-01: read from the record, the weapon of the last load stayed whatever was put in the hand).</summary>
-    private int fKindInHand()
+    /// 2026-11-01: read from the record, the weapon of the last load stayed whatever was put in the hand). The kind (the
+    /// game's PLAYDATA.C): a melee weapon by its skill, 0 to 2; the fist for an empty hand, anything not a weapon and a
+    /// missile weapon of class 0 to 7; none for the other missile weapons. pbLefty the record's hand bit. Asked by the
+    /// weapon hand (UWWeaponStepsUw2.Tick) where adjust_weapon asks.</summary>
+    private int fKindInHand(out bool pbLefty)
     {
-        UWPlayerFile lOPlayer = mOShownPlayer;
+        UWPlayerFile lOPlayer = msOSession.Player;
 
-        mbWeaponLefty = lOPlayer != null && UWPlayerRecordUw2.LeftyBit(lOPlayer);
+        pbLefty = lOPlayer != null && UWPlayerRecordUw2.LeftyBit(lOPlayer);
 
-        int liSlot = UWClassicLayoutUw2.Weapon.RightHandSlot - (mbWeaponLefty ? 1 : 0);
+        int liSlot = UWClassicLayoutUw2.Weapon.RightHandSlot - (pbLefty ? 1 : 0);
         int liId = -1;
 
-        if (mOInventory != null)
+        if (msOSession.Inventory != null)
         {
-            UWObject lOHeld = mOInventory.GetEquipped(UWInventoryModel.FromSavegameSlot(liSlot));
+            UWObject lOHeld = msOSession.Inventory.GetEquipped(UWInventoryModel.FromSavegameSlot(liSlot));
 
             liId = lOHeld != null ? lOHeld.ID : -1;
         }
@@ -1443,9 +1076,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private void fShowWeapon()
     {
         UWWeaponAnimations lOAnimations = mOData.WeaponAnimations;
-        int liRecord = ((mbWeaponLefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.KindsPerHand) + miWeaponKind;
+        UWWeaponStepsUw2 lOSteps = WeaponSteps;
+        int liRecord = ((lOSteps.Lefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.KindsPerHand) + lOSteps.Kind;
 
-        if (meWeapon == WeaponStateEnum.Hidden || miWeaponKind < 0 || lOAnimations == null || lOAnimations.Uw2Records == null
+        if (lOSteps.IsHidden || lOSteps.Kind < 0 || lOAnimations == null || lOAnimations.Uw2Records == null
             || liRecord >= lOAnimations.Uw2Records.Count)
         {
             fHideWeapon();
@@ -1454,9 +1088,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         }
 
         UWWeaponAnimations.Uw2Record lORecord = lOAnimations.Uw2Records[liRecord];
-        int liStep = meWeapon == WeaponStateEnum.Swinging ? fSwingStep
-            : meWeapon == WeaponStateEnum.Ready ? UWClassicLayoutUw2.Weapon.ReadyStep
-            : UWClassicLayoutUw2.Weapon.ReadyStep + Mathf.Max(0, miWeaponFrame);
+        int liStep = lOSteps.ShownStep;
         int liPicture = lORecord.Steps[liStep] & UWClassicLayoutUw2.Weapon.PictureMask;
 
         if (liPicture >= lORecord.PictureCount)
@@ -1466,17 +1098,17 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
         }
 
-        int liIndex = ((mbWeaponLefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.PicturesPerHand) + (miWeaponKind * UWClassicLayoutUw2.Weapon.PicturesPerKind) + liPicture;
+        int liIndex = ((lOSteps.Lefty ? 0 : 1) * UWClassicLayoutUw2.Weapon.PicturesPerHand) + (lOSteps.Kind * UWClassicLayoutUw2.Weapon.PicturesPerKind) + liPicture;
         Sprite lOPicture = fWeaponPicture(liIndex);
 
         // THE SWAY WHILE MOVING (jiggle_weapon, do_fbuf_bms's weap_x + wxo; per user 2026-11-22: ours stood still): the
         // first game's rule and setting (UWWeaponSway), only while the weapon stands ready.
         if (mOWeaponSway == null)
-            mOWeaponSway = new UWWeaponSway(() => meWeapon == WeaponStateEnum.Ready);
+            mOWeaponSway = new UWWeaponSway(() => WeaponSteps.IsReady);
 
         float lfX = lORecord.X[liPicture] + mOWeaponSway.Offset();
 
-        fPlace(mOWeapon, lOPicture, lfX, UWClassicLayoutUw2.ViewOverlay.TopY - lORecord.Y[liPicture]);
+        Place(mOWeapon, lOPicture, lfX, UWClassicLayoutUw2.ViewOverlay.TopY - lORecord.Y[liPicture]);
 
         mOModernWeapon = lOPicture;
         mfModernWeaponX = lfX;
@@ -1505,7 +1137,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>A click on a flask for the modern interface's host: the classic flask's words (flask_info).</summary>
     internal void SayFlask(bool pbVitality)
     {
-        if (mOShownPlayer != null)
+        if (msOSession.Player != null)
             fSayFlask(pbVitality);
     }
 
@@ -1519,7 +1151,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// through the set's palette 0 indices, 0 transparent.</summary>
     private Sprite fWeaponPicture(int piIndex)
     {
-        int liSet = mOShownPlayer != null && UWPlayerRecordUw2.Body(mOShownPlayer) == UWClassicLayoutUw2.Weapon.SecondColourMapBody ? 1 : 0;
+        int liSet = msOSession.Player != null && UWPlayerRecordUw2.Body(msOSession.Player) == UWClassicLayoutUw2.Weapon.SecondColourMapBody ? 1 : 0;
         // The sprites' xBR (UWSpriteXbr.WeaponPasses, per user 2026-11-22): the scaled pictures under keys of their own.
         int liPasses = UnderworldRevisited.Build.UWSpriteXbr.WeaponPasses;
         int liKey = (liPasses << 20) | (liSet << 16) | piIndex;
@@ -1565,196 +1197,49 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (liPasses > 0)
         {
-            // Scaled, with as many pixels per unit as the scale: the layout (fPlace, the host's weapon frame) divides by
+            // Scaled, with as many pixels per unit as the scale: the layout (Place, the host's weapon frame) divides by
             // them and keeps the original's size.
             int liScale = 1 << liPasses;
-            Texture2D lOScaled = fOwn(UWTextureFactory.Upload(UnderworldRevisited.Build.UWSpriteXbr.ScaleRgba(lyRgba, liWidth, liHeight, liPasses),
+            Texture2D lOScaled = Own(UWTextureFactory.Upload(UnderworldRevisited.Build.UWSpriteXbr.ScaleRgba(lyRgba, liWidth, liHeight, liPasses),
                 liWidth * liScale, liHeight * liScale, FilterMode.Point, TextureWrapMode.Clamp, "UW2 weapon " + piIndex + " (xBR)"));
 
             lOSprite = Sprite.Create(lOScaled, new Rect(0f, 0f, lOScaled.width, lOScaled.height), new Vector2(0.5f, 0.5f), liScale);
         }
         else
-            lOSprite = fWholeSprite(fOwn(UWTextureFactory.Upload(lyRgba, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Clamp, "UW2 weapon " + piIndex)));
+            lOSprite = WholeSprite(Own(UWTextureFactory.Upload(lyRgba, liWidth, liHeight, FilterMode.Point, TextureWrapMode.Clamp, "UW2 weapon " + piIndex)));
 
         mOWeaponPictures[liKey] = lOSprite;
 
         return lOSprite;
     }
 
-    /// <summary>The flasks' pictures and the panel's page with its places, empty until a character
-    /// shows (fUpdateCharacter).</summary>
+    /// <summary>The flasks (UWHudFlasksUw2, first, as they were drawn) and the panel's page with its places, empty until
+    /// a character shows (fUpdateCharacter).</summary>
     private void fBuildCharacter()
     {
-        mOFlaskEmpty = new Image[2];
-        mOFlaskSlices = new Image[2][];
-
-        for (int liFlask = 0; liFlask < 2; liFlask++)
-        {
-            int liLeft = liFlask == 0 ? UWClassicLayoutUw2.Flasks.HealthLeft : UWClassicLayoutUw2.Flasks.ManaLeft;
-            Sprite lOEmpty = fWholeSprite(fPicture(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.Empty, false));
-
-            mOFlaskEmpty[liFlask] = fImage("FlaskEmpty" + liFlask, liLeft, UWClassicLayoutUw2.Flasks.Top, fWidth(lOEmpty), fHeight(lOEmpty), lOEmpty);
-            mOFlaskEmpty[liFlask].enabled = false;
-            mOFlaskSlices[liFlask] = new Image[UWClassicLayoutUw2.Flasks.Levels];
-
-            for (int liSlice = 0; liSlice < UWClassicLayoutUw2.Flasks.Levels; liSlice++)
-            {
-                mOFlaskSlices[liFlask][liSlice] = fImage("Flask" + liFlask + "Slice" + liSlice, liLeft,
-                    UWUiFit.FrameHeight - 1 - UWClassicLayoutUw2.Flasks.LiquidY[liSlice + 1], 1f, 1f, null);
-            }
-
-            // The bubbles over the liquid's top, the glass over them (adjust_flasks).
-            mOBubbles[liFlask] = fImage("Flask" + liFlask + "Bubbles", liLeft, 0f, 1f, 1f, null);
-            mOBubbles[liFlask].enabled = false;
-            mOBubbleGlass[liFlask] = fImage("Flask" + liFlask + "BubbleGlass", liLeft, 0f, 1f, 1f, null);
-            mOBubbleGlass[liFlask].enabled = false;
-        }
+        Hud.Flasks.Build();
 
         // The panel: a window clipping its pages as they slide, the strip they leave in colour 1 under
         // them, each page a group placed in the frame's columns and rows.
-        Sprite lOPage = fWholeSprite(fPicture(UWTexture.TextureTypes.PANELS, 0, false));
-        RectTransform lOWindow = fCreateGroup(mOFrame, "PanelWindow", UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top,
-            fWidth(lOPage), fHeight(lOPage));
+        Sprite lOPage = WholeSprite(Picture(UWTexture.TextureTypes.PANELS, 0, false));
+        RectTransform lOWindow = CreateGroup(mOFrame, "PanelWindow", UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top,
+            SpriteWidth(lOPage), SpriteHeight(lOPage));
 
         lOWindow.gameObject.AddComponent<RectMask2D>();
-        UWUiKit.CreateFrameImage(lOWindow, "PanelStrip", 0f, 0f, fWidth(lOPage), fHeight(lOPage), fPaletteColour(UWClassicLayoutUw2.PanelSlide.StripColour));
+        UWUiKit.CreateFrameImage(lOWindow, "PanelStrip", 0f, 0f, SpriteWidth(lOPage), SpriteHeight(lOPage), fPaletteColour(UWClassicLayoutUw2.PanelSlide.StripColour));
 
-        mOInventoryPage = fCreateGroup(lOWindow, "InventoryPage", -UWClassicLayoutUw2.Panel.Left, -UWClassicLayoutUw2.Panel.Top,
+        mOInventoryPage = CreateGroup(lOWindow, "InventoryPage", -UWClassicLayoutUw2.Panel.Left, -UWClassicLayoutUw2.Panel.Top,
             UWUiFit.FrameWidthUnits, UWUiFit.FrameHeight);
-        mOStatisticsPage = fCreateGroup(lOWindow, "StatisticsPage", -UWClassicLayoutUw2.Panel.Left, -UWClassicLayoutUw2.Panel.Top,
+        mOStatisticsPage = CreateGroup(lOWindow, "StatisticsPage", -UWClassicLayoutUw2.Panel.Left, -UWClassicLayoutUw2.Panel.Top,
             UWUiFit.FrameWidthUnits, UWUiFit.FrameHeight);
         mOStatisticsPage.gameObject.SetActive(false);
 
-        mOPanel = fImageIn(mOInventoryPage, "PanelPage", UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top, fWidth(lOPage), fHeight(lOPage), lOPage);
-        mOBody = fImageIn(mOInventoryPage, "Body", fDisplayLeft(0), fDisplayTop(0), 1f, 1f, null);
+        Hud.Inventory.Build(mOInventoryPage, lOPage);
 
-        Sprite lOBagBack = fWholeSprite(fPicture(UWTexture.TextureTypes.INV, UWClassicLayoutUw2.Inventory.OpenBagBackPicture, false));
+        Hud.Statistics.Build(mOStatisticsPage);
+        mORunesPage = Hud.Runes.Build(lOWindow);
 
-        mOBagBack = fImageIn(mOInventoryPage, "OpenBagBack", UWClassicLayoutUw2.Inventory.OpenBagBackLeft, UWClassicLayoutUw2.Inventory.OpenBagBackTop,
-            fWidth(lOBagBack), fHeight(lOBagBack), lOBagBack);
-        mOBagBack.enabled = false;
-
-        mODisplays = new Image[UWClassicLayoutUw2.Inventory.LastItemDisplay + 1];
-        mOCounts = new RawImage[mODisplays.Length];
-
-        for (int liDisplay = 1; liDisplay < mODisplays.Length; liDisplay++)
-            mODisplays[liDisplay] = fImageIn(mOInventoryPage, "Display" + liDisplay, fDisplayLeft(liDisplay), fDisplayTop(liDisplay), 1f, 1f, null);
-
-        // THE ARMOUR IN DisplayInvSpecial's ORDER (ArmorSlots 1, 3, 5, 4, 2; UW2 beta gate 220.1, 2026-11-25, the user's
-        // throne room pair: the leather vest lay over the mail cowl's hem, in the original the cowl hangs over the vest):
-        // the helmet last. Until then the displays lay in their numbers' order, the helmet under the chest.
-        int liFirstArmour = mODisplays[1].transform.GetSiblingIndex();
-
-        for (int liAt = 0; liAt < UWClassicLayoutUw2.Inventory.ArmourDisplays.Length; liAt++)
-            mODisplays[UWClassicLayoutUw2.Inventory.ArmourDisplays[liAt]].transform.SetSiblingIndex(liFirstArmour + liAt);
-
-        mOOpenBag =fImageIn(mOInventoryPage, "OpenBag", fDisplayLeft(UWClassicLayoutUw2.Inventory.OpenBagDisplay),
-            fDisplayTop(UWClassicLayoutUw2.Inventory.OpenBagDisplay), 1f, 1f, null);
-        mOUpArrow = fImageIn(mOInventoryPage, "UpArrow", fDisplayLeft(UWClassicLayoutUw2.Inventory.UpArrowDisplay),
-            fDisplayTop(UWClassicLayoutUw2.Inventory.UpArrowDisplay), 1f, 1f, null);
-        mODownArrow = fImageIn(mOInventoryPage, "DownArrow", fDisplayLeft(UWClassicLayoutUw2.Inventory.DownArrowDisplay),
-            fDisplayTop(UWClassicLayoutUw2.Inventory.DownArrowDisplay), 1f, 1f, null);
-
-        for (int liDisplay = UWClassicLayoutUw2.Inventory.FirstItemDisplay; liDisplay < mODisplays.Length; liDisplay++)
-            mOCounts[liDisplay] = fTextImage(mOInventoryPage, "Count" + liDisplay, fDisplayLeft(liDisplay) + 3, fDisplayTop(liDisplay) + 1);
-
-        mOWeight = fTextImage(mOInventoryPage, "WeightLeft", UWClassicLayoutUw2.Inventory.WeightCentreX, UWClassicLayoutUw2.Inventory.WeightTop);
-
-        fBuildStatistics();
-        fBuildRunes(lOWindow);
-
-        mOChain = fImage("Chain", UWClassicLayoutUw2.PanelSlide.ChainLeft, UWClassicLayoutUw2.PanelSlide.ChainTop, 1f, 1f, null);
-    }
-
-    /// <summary>The rune page (PANELS.GR 1 and the 24 runes' places), the shelf's three places and the
-    /// active spells' three on the frame.</summary>
-    private void fBuildRunes(RectTransform pOWindow)
-    {
-        mORunesPage = fCreateGroup(pOWindow, "RunesPage", -UWClassicLayoutUw2.Panel.Left, -UWClassicLayoutUw2.Panel.Top,
-            UWUiFit.FrameWidthUnits, UWUiFit.FrameHeight);
-        mORunesPage.gameObject.SetActive(false);
-
-        Sprite lOPage = fWholeSprite(fPicture(UWTexture.TextureTypes.PANELS, UWClassicLayoutUw2.Runes.PanelPage, false));
-
-        fImageIn(mORunesPage, "RunesPicture", UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top, fWidth(lOPage), fHeight(lOPage), lOPage);
-        mORuneImages = new Image[UWPlayerRecordUw2.RuneCount];
-
-        for (int liRune = 0; liRune < mORuneImages.Length; liRune++)
-        {
-            Sprite lORune = fCachedPicture(UWTexture.TextureTypes.OBJECTS, UWClassicLayoutUw2.Runes.FirstRunestone + liRune);
-
-            mORuneImages[liRune] = fImageIn(mORunesPage, "Rune" + liRune, UWClassicLayoutUw2.Runes.Left + ((liRune & 3) * UWClassicLayoutUw2.Runes.StepX),
-                fRow(UWClassicLayoutUw2.Runes.TopY - ((liRune >> 2) * UWClassicLayoutUw2.Runes.StepY)), fWidth(lORune), fHeight(lORune), lORune);
-            mORuneImages[liRune].enabled = false;
-        }
-
-        mOShelfImages = new Image[UWClassicLayoutUw2.Runes.ShelfX.Length];
-        mOSpellImages = new Image[UWClassicLayoutUw2.Runes.SpellX.Length];
-
-        for (int liAt = 0; liAt < mOShelfImages.Length; liAt++)
-            mOShelfImages[liAt] = fImage("Shelf" + liAt, UWClassicLayoutUw2.Runes.ShelfX[liAt], fRow(UWClassicLayoutUw2.Runes.ShelfY), 1f, 1f, null);
-
-        // Through the palette shader, so the palette rotation moves them as the original's (per user 2026-11-22: the
-        // daylight icon stood still; UWIconPalette, as the first game's shelf).
-        for (int liAt = 0; liAt < mOSpellImages.Length; liAt++)
-        {
-            mOSpellImages[liAt] = fImage("ActiveSpell" + liAt, UWClassicLayoutUw2.Runes.SpellX[liAt], fRow(UWClassicLayoutUw2.Runes.SpellY), 1f, 1f, null);
-            UWIconPalette.Apply(mOSpellImages[liAt]);
-
-            // Their top lies above the hollow, in the view's band: they move with the hollow (UWClassicWide).
-            UWClassicWide.PlacedAs(mOSpellImages[liAt].rectTransform, UWClassicLayoutUw2.SpellHollow.Left, UWClassicLayoutUw2.SpellHollow.Top);
-        }
-    }
-
-    /// <summary>The runes in the bag, the shelf and the active spells (RedispRune, set_runes,
-    /// active_spells).</summary>
-    private void fShowRunes()
-    {
-        UWPlayerFile lOPlayer = mOShownPlayer;
-
-        for (int liRune = 0; liRune < mORuneImages.Length; liRune++)
-            mORuneImages[liRune].enabled = lOPlayer != null && UWPlayerRecord.HasRune(lOPlayer, liRune) && mORuneImages[liRune].sprite != null;
-
-        for (int liAt = 0; liAt < mOShelfImages.Length; liAt++)
-        {
-            int liRune = lOPlayer != null ? miShelf[liAt] : UWPlayerRecordUw2.NoRune;
-
-            fPlace(mOShelfImages[liAt], liRune < UWPlayerRecordUw2.RuneCount
-                ? fCachedPicture(UWTexture.TextureTypes.OBJECTS, UWClassicLayoutUw2.Runes.FirstRunestone + liRune) : null,
-                UWClassicLayoutUw2.Runes.ShelfX[liAt], fRow(UWClassicLayoutUw2.Runes.ShelfY));
-        }
-
-        // parse_aspells: the class's first picture plus the subclass, for as many as are active.
-        for (int liAt = 0; liAt < mOSpellImages.Length; liAt++)
-        {
-            int liPicture = UWClassicLayoutUw2.Runes.NoSpellPicture;
-
-            if (lOPlayer != null && liAt < UWPlayerRecordUw2.ActiveSpellCount(lOPlayer))
-            {
-                int liWord = UWPlayerRecordUw2.ActiveSpell(lOPlayer, liAt);
-
-                // In a byte, as parse_aspells adds it: the motion class's 0xFF plus the subclass wraps to 0 to 5.
-                liPicture = (UWClassicLayoutUw2.Runes.SpellClassFirst[liWord & 0xF] + ((liWord & 0xF0) >> 4)) & 0xFF;
-            }
-
-            fPlace(mOSpellImages[liAt], liPicture < UWClassicLayoutUw2.Runes.NoSpellPicture ? fSpellIcon(liPicture) : null,
-                UWClassicLayoutUw2.Runes.SpellX[liAt], fRow(UWClassicLayoutUw2.Runes.SpellY));
-        }
-    }
-
-    /// <summary>A rune into the bag (add_rune: the runestone is gone, its bit set) - the model's hook
-    /// for a runestone put on the rune bag.</summary>
-    private bool fLearnRune(int piObjectId)
-    {
-        int liRune = piObjectId - UWClassicLayoutUw2.Runes.FirstRunestone;
-
-        if (mOShownPlayer == null || liRune < 0 || liRune >= UWPlayerRecordUw2.RuneCount)
-            return false;
-
-        UWPlayerRecord.SetRune(mOShownPlayer, liRune);
-        fShowRunes();
-
-        return true;
+        mOChain = FrameImage("Chain", UWClassicLayoutUw2.PanelSlide.ChainLeft, UWClassicLayoutUw2.PanelSlide.ChainTop, 1f, 1f, null);
     }
 
     /// <summary>
@@ -1767,7 +1252,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private void fClickRunes(int piX, int piY, bool pbRight)
     {
         // Another input mode holds the game: nothing, not even the clear strip (mous_in_rune, uw2 RUNES.C:99).
-        if (mOShownPlayer == null || IsInAnotherInputMode)
+        if (msOSession.Player == null || IsInAnotherInputMode)
             return;
 
         // The point on the page: x from its left, rows from its top (the click's y counts up from the screen's bottom).
@@ -1777,12 +1262,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (liPageX >= lOTablet.HitLeft && liPageX <= lOTablet.HitRight && lOTablet.IsClearStrip(liPageRow))
         {
-            fSetShelf(new[] { UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune }, 0);
+            msOSession.ClearShelf();
 
             return;
         }
 
-        int liRune = lOTablet.RuneCellAt(liPageX, liPageRow, liCell => UWPlayerRecord.HasRune(mOShownPlayer, liCell));
+        int liRune = lOTablet.RuneCellAt(liPageX, liPageRow, liCell => UWPlayerRecord.HasRune(msOSession.Player, liCell));
 
         if (liRune < 0)
             return;
@@ -1790,7 +1275,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         if (pbRight)
             fLookAtRune(liRune);
         else
-            fAddRune(liRune);
+            msOSession.AddRune(liRune);
     }
 
     /// <summary>mous_in_rune's right button: the runestone's look.</summary>
@@ -1801,33 +1286,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         Say(UWItemDescriptions.DescribeScenery(UWText.RawObjectName(mOData, liId), null, new UWObject((ushort)liId), mOData));
     }
 
-    /// <summary>mous_in_rune's left button: the rune onto the shelf - the first after a cast empties it, a fourth pushes
-    /// the oldest off.</summary>
-    private void fAddRune(int piRune)
-    {
-        if (msbCastSinceRune)
-            fSetShelf(new[] { UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune }, 0);
-
-        msbCastSinceRune = false;
-
-        int[] liShelf = (int[])miShelf.Clone();
-        int liCount = miShelfCount;
-
-        if (liCount == 3)
-        {
-            liShelf[0] = liShelf[1];
-            liShelf[1] = liShelf[2];
-            liCount--;
-        }
-
-        liShelf[liCount++] = piRune;
-        fSetShelf(liShelf, liCount);
-    }
-
     /// <summary>
     /// GameInputMode IS NOT 0, where mous_in_rune and try_cast return at once (uw2 RUNES.C:99, :172; the first game's
     /// UWHudRunes.InAnotherInputMode): a thing on the pointer (1), a target spell or a thing used on another (2; in the
-    /// modern scheme the first game's bag use mode holds the use, UWAttackUw2.AskUseOn), a missile spell waiting for
+    /// modern scheme the first game's bag use mode holds the use, UWPlayerUseOn), a missile spell waiting for
     /// its aim (3), the roaming view (8). Found at part U4c's survey (2026-11-23): until then a rune click and a cast
     /// acted in any mode on this game.
     /// </summary>
@@ -1835,105 +1297,51 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     /// <summary>GameInputMode 1 to 3: a thing on the pointer, a target spell or a thing used on another, a missile
     /// spell (try_clear returns for these, not for the roaming view's 8).</summary>
-    private bool fHoldsInputMode => (mOInventory != null && mOInventory.CursorItem != null)
+    private bool fHoldsInputMode => (msOSession.Inventory != null && msOSession.Inventory.CursorItem != null)
         || (UWAttackUw2.Current != null && UWAttackUw2.Current.IsAnySpellWaiting)
         || (!IsClassicScheme && UWModernBags.Instance != null && UWModernBags.Instance.IsUsing);
 
     /// <summary>The record the runes and the shelf are read from stands (the modern rune panel, IUWModernMagic.IsReady).</summary>
-    public bool ModernRunesReady => mOShownPlayer != null;
+    public bool ModernRunesReady => msOSession.Player != null;
 
     /// <summary>The modern rune panel's rune click: the classic page's (mous_in_rune), not over a conversation.</summary>
     public void ModernAddRune(int piRune)
     {
-        if (mOShownPlayer != null && !IsInAnotherInputMode && !UWConversationScreenUw2.IsOpen && UWPlayerRecord.HasRune(mOShownPlayer, piRune))
-            fAddRune(piRune);
+        if (msOSession.Player != null && !IsInAnotherInputMode && !UWConversationScreenUw2.IsOpen && UWPlayerRecord.HasRune(msOSession.Player, piRune))
+            msOSession.AddRune(piRune);
     }
 
     public void ModernLookAtRune(int piRune)
     {
-        if (mOShownPlayer != null && !IsInAnotherInputMode && UWPlayerRecord.HasRune(mOShownPlayer, piRune))
+        if (msOSession.Player != null && !IsInAnotherInputMode && UWPlayerRecord.HasRune(msOSession.Player, piRune))
             fLookAtRune(piRune);
     }
 
     /// <summary>The modern rune panel's hollow and the pad's cast: try_cast, not over a conversation.</summary>
     public void ModernCastShelf()
     {
-        if (mOShownPlayer != null && !UWConversationScreenUw2.IsOpen)
-            fCastShelf();
+        if (msOSession.Player != null && !UWConversationScreenUw2.IsOpen)
+            msOSession.CastShelf();
     }
 
     /// <summary>The action bar's spell: the sequence's runes through the same cast as the shelf's, the shelf and the
     /// flag of the last cast left as they are (the first game's UWHudRunes.CastSequence).</summary>
     public void ModernCastSequence(int piSequence)
     {
-        if (mOShownPlayer != null && !UWConversationScreenUw2.IsOpen)
-            fCastRunes((piSequence >> 10) & 0x1F, (piSequence >> 5) & 0x1F, piSequence & 0x1F, false);
+        if (msOSession.Player != null && !UWConversationScreenUw2.IsOpen)
+            msOSession.CastRunes((piSequence >> 10) & 0x1F, (piSequence >> 5) & 0x1F, piSequence & 0x1F, false);
     }
 
-    /// <summary>A rune after a cast starts a new shelf (try_cast's flag): set by every try, kept over a restore.</summary>
-    private static bool msbCastSinceRune;
-
-    /// <summary>try_cast: the shelf's runes, packed, through the game's rule (UWSpellCasting.CastRunes). Not while
-    /// another input mode holds the game (uw2 RUNES.C:172), nor paralysed.</summary>
-    private void fCastShelf()
-    {
-        fCastRunes(miShelf[0], miShelf[1], miShelf[2], true);
-    }
-
-    private void fCastRunes(int piFirst, int piSecond, int piThird, bool pbFromShelf)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
-
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || UWSleepUw2.Current == null || lOPlayer.IsParalysed
-            || IsInAnotherInputMode)
-            return;
-
-        if (pbFromShelf)
-            msbCastSinceRune = true;
-
-        UWSpellCasting.CastRunes(piFirst, piSecond, piThird,
-            new UWSpellHostUw2(lOPlayer, UWScene.LevelLoader, UWSleepUw2.Current.ScrollPresentation(lOWorld)));
-        lOPlayer.WriteToRecord();
-        fShowRunes();
-    }
-
-    /// <summary>An inventory change: the panel redraws, and every change but opening, closing and scrolling a
-    /// container is a status pass of the original (as UWCharacter.fOnInventoryChangedForStatusPass) - armour, light,
-    /// motion and stealth at once, a worn curse strikes (G0 of the 2026-11-06 sweep: up to a tick late, no curse).</summary>
-    /// <summary>Something changed a carried thing in place (Mending's quality, part D2; per user 2026-11-12 the armour's
-    /// picture stayed until the next change): the panel redraws and the status pass runs, as for any inventory change.</summary>
-    public void InventoryChanged()
-    {
-        fOnInventoryChanged();
-    }
-
-    private void fOnInventoryChanged()
+    /// <summary>The session controller's word (IUWSessionViewUw2): the panel redraws.</summary>
+    void IUWSessionViewUw2.InventoryChanged()
     {
         mbInventoryDirty = true;
-
-        if (mOInventory != null && !mOInventory.IsQuietChange)
-            UWSessionPlayer.Current?.Host?.RequestStatusPass();
     }
 
-    /// <summary>The debug panel's spell list (Shift+F10) on the second game: the spell cast without circle, mana
-    /// and check through this game's spell host, as the shelf casts (per user, 2026-11-06: Fly cast from the list
-    /// went to the first game's idle character - it flew, but the record and the icons never had it).</summary>
-    public bool CastSpellFromObject(int piSpellIndex)
+    /// <summary>The session controller's word (IUWSessionViewUw2): the bag, the shelf and the spells' icons anew.</summary>
+    void IUWSessionViewUw2.RunesChanged()
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
-
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || UWSleepUw2.Current == null)
-            return false;
-
-        bool lbCast = UWSpellCasting.CastFromObject(piSpellIndex, false,
-            new UWSpellHostUw2(lOPlayer, UWScene.LevelLoader, UWSleepUw2.Current.ScrollPresentation(lOWorld)));
-
-        lOPlayer.WriteToRecord();
-        fShowRunes();
-
-        return lbCast;
+        Hud.Runes.Show();
     }
 
     /// <summary>try_clear: the icon's spell, from the right. Not while a thing is on the pointer, a target or a missile
@@ -1957,7 +1365,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         lOPlayer.Vitals.CancelActiveSpell(piIndex);
         lOPlayer.WriteToRecord();
-        fShowRunes();
+        Hud.Runes.Show();
     }
 
     /// <summary>try_clear's words for a spell: its name (block 6 from 0x180 by parse_aspells' picture) and how long it
@@ -1966,10 +1374,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
 
-        if (lOPlayer == null || lOPlayer.Vitals == null || mOShownPlayer == null || piIndex < 0 || piIndex >= lOPlayer.Vitals.ActiveSpells.Count)
+        if (lOPlayer == null || lOPlayer.Vitals == null || msOSession.Player == null || piIndex < 0 || piIndex >= lOPlayer.Vitals.ActiveSpells.Count)
             return string.Empty;
 
-        int liWord = UWPlayerRecordUw2.ActiveSpell(mOShownPlayer, piIndex);
+        int liWord = UWPlayerRecordUw2.ActiveSpell(msOSession.Player, piIndex);
         int liIcon = (UWClassicLayoutUw2.Runes.SpellClassFirst[liWord & 0xF] + ((liWord & 0xF0) >> 4)) & 0xFF;
         int liStability = lOPlayer.Vitals.ActiveSpells[piIndex].Stability;
         int liWords = liStability <= UWClassicLayoutUw2.Runes.NearlyDoneUpTo ? 0 : liStability <= UWClassicLayoutUw2.Runes.UnstableUpTo ? 1 : 2;
@@ -1993,9 +1401,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>print_info: the status lines, not during a conversation (the classic compass's click).</summary>
     private void fSayStatus()
     {
-        if (mOShownPlayer != null && !UWConversationScreenUw2.IsOpen && UWScene.LevelLoader != null)
+        if (msOSession.Player != null && !UWConversationScreenUw2.IsOpen && UWScene.LevelLoader != null)
         {
-            foreach (string lsLine in UWStatusReportUw2.Lines(mOData, mOShownPlayer, UWScene.LevelLoader.CurrentLevelIndex + 1))
+            foreach (string lsLine in UWStatusReportUw2.Lines(mOData, msOSession.Player, UWScene.LevelLoader.CurrentLevelIndex + 1))
                 Say(lsLine);
         }
     }
@@ -2006,58 +1414,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         fSayStatus();
     }
 
-    /// <summary>clear_shelf (Armageddon): the shelf empty, in the record and on the screen.</summary>
-    public void ClearShelf()
-    {
-        fSetShelf(new[] { UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune }, 0);
-    }
-
     /// <summary>The bag, the shelf and the spells' icons anew.</summary>
     public void ShowRuneState()
     {
-        fShowRunes();
-    }
-
-    /// <summary>The shelf into the record (the save keeps it) and onto the screen.</summary>
-    /// <summary>The runes in the hollow now, in order (the help's spell list marks the spell lying there).</summary>
-    public IReadOnlyList<int> ShelfSelected
-    {
-        get
-        {
-            List<int> lORunes = new List<int>(miShelfCount);
-
-            for (int liAt = 0; liAt < miShelfCount; liAt++)
-                lORunes.Add(miShelf[liAt]);
-
-            return lORunes;
-        }
-    }
-
-    /// <summary>The help's spell list lays a spell's runes into the hollow, replacing what lay there (as the
-    /// first game's UWHudRunes.PutOnShelf).</summary>
-    public void PutOnShelf(IReadOnlyList<int> pORunes)
-    {
-        int[] liShelf = { UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune, UWPlayerRecordUw2.NoRune };
-        int liCount = Mathf.Min(pORunes.Count, liShelf.Length);
-
-        for (int liAt = 0; liAt < liCount; liAt++)
-            liShelf[liAt] = pORunes[liAt];
-
-        // A laid spell counts as a whole spell: the next rune clicked by hand starts a new shelf, as after a cast - the same
-        // rule as the first game's UWRuneShelfModel.Put (per user 2026-11-26).
-        msbCastSinceRune = true;
-        fSetShelf(liShelf, liCount);
-    }
-
-    private void fSetShelf(int[] piRunes, int piCount)
-    {
-        System.Array.Copy(piRunes, miShelf, miShelf.Length);
-        miShelfCount = piCount;
-
-        if (mOShownPlayer != null)
-            UWPlayerRecordUw2.WriteShelf(mOShownPlayer, miShelf, miShelfCount);
-
-        fShowRunes();
+        Hud.Runes.Show();
     }
 
     /// <summary>The page group of a side (PANELS.GR 0 the inventory, 2 the statistics, UWClassicLayoutUw2.Runes.PanelPage
@@ -2067,44 +1427,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         return peSide == UWPanelTurn.SideEnum.Stats ? mOStatisticsPage : peSide == UWPanelTurn.SideEnum.Runes ? mORunesPage : mOInventoryPage;
     }
 
-    /// <summary>The statistics page: PANELS.GR 2 and the places of its lines.</summary>
-    private void fBuildStatistics()
-    {
-        Sprite lOPage = fWholeSprite(fPicture(UWTexture.TextureTypes.PANELS, 2, false));
-
-        fImageIn(mOStatisticsPage, "StatisticsPicture", UWClassicLayoutUw2.Panel.Left, UWClassicLayoutUw2.Panel.Top, fWidth(lOPage), fHeight(lOPage), lOPage);
-
-        mOStatName = fTextImage(mOStatisticsPage, "StatName", UWClassicLayoutUw2.Statistics.Left, fRow(UWClassicLayoutUw2.Statistics.NameY));
-        mOStatClass = fTextImage(mOStatisticsPage, "StatClass", UWClassicLayoutUw2.Statistics.Left, fRow(UWClassicLayoutUw2.Statistics.ClassY));
-        mOStatLevel = fTextImage(mOStatisticsPage, "StatLevel", UWClassicLayoutUw2.Statistics.Right, fRow(UWClassicLayoutUw2.Statistics.ClassY));
-        mOStatAttributes = new RawImage[3];
-
-        for (int liAt = 0; liAt < mOStatAttributes.Length; liAt++)
-        {
-            mOStatAttributes[liAt] = fTextImage(mOStatisticsPage, "StatAttribute" + liAt, UWClassicLayoutUw2.Statistics.Right,
-                fRow(((2 - liAt) * UWClassicLayoutUw2.Statistics.RowStep) + UWClassicLayoutUw2.Statistics.AttributeBaseY));
-        }
-
-        mOStatVitality = fTextImage(mOStatisticsPage, "StatVitality", UWClassicLayoutUw2.Statistics.Right, fRow(UWClassicLayoutUw2.Statistics.VitalityY));
-        mOStatMana = fTextImage(mOStatisticsPage, "StatMana", UWClassicLayoutUw2.Statistics.Right, fRow(UWClassicLayoutUw2.Statistics.ManaY));
-        mOStatExperience = fTextImage(mOStatisticsPage, "StatExperience", UWClassicLayoutUw2.Statistics.Right, fRow(UWClassicLayoutUw2.Statistics.ExperienceY));
-        mOSkillNames = new RawImage[UWClassicLayoutUw2.Statistics.SkillRows];
-        mOSkillValues = new RawImage[UWClassicLayoutUw2.Statistics.SkillRows];
-
-        for (int liRow = 0; liRow < mOSkillNames.Length; liRow++)
-        {
-            float lfTop = fRow(UWClassicLayoutUw2.Statistics.SkillY - (liRow * UWClassicLayoutUw2.Statistics.RowStep));
-
-            mOSkillNames[liRow] = fTextImage(mOStatisticsPage, "SkillName" + liRow, UWClassicLayoutUw2.Statistics.Left, lfTop);
-            mOSkillValues[liRow] = fTextImage(mOStatisticsPage, "SkillValue" + liRow, UWClassicLayoutUw2.Statistics.Right, lfTop);
-        }
-    }
-
     /// <summary>A text's top row for the original's y counted up.</summary>
-    private static float fRow(int piY) => UWUiFit.FrameHeight - 1 - piY;
+    internal static float Row(int piY) => UWUiFit.FrameHeight - 1 - piY;
 
     /// <summary>A group of images at a column and row (top down) of its parent, anchored at its top left.</summary>
-    private static RectTransform fCreateGroup(RectTransform pOParent, string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight)
+    internal static RectTransform CreateGroup(RectTransform pOParent, string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight)
     {
         GameObject lOObject = new GameObject(psName, typeof(RectTransform));
         lOObject.transform.SetParent(pOParent, false);
@@ -2128,12 +1455,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         return new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
     }
 
-    private static float fDisplayLeft(int piDisplay) => UWClassicLayoutUw2.Inventory.PictureX[piDisplay];
-
-    /// <summary>A display's top row: its y counted up turned around.</summary>
-    private static float fDisplayTop(int piDisplay) => UWUiFit.FrameHeight - 1 - UWClassicLayoutUw2.Inventory.PictureY[piDisplay];
-
-    private RawImage fTextImage(RectTransform pOParent, string psName, float pfLeft, float pfTop)
+    internal RawImage TextImage(RectTransform pOParent, string psName, float pfLeft, float pfTop)
     {
         GameObject lOObject = new GameObject(psName, typeof(RectTransform), typeof(RawImage));
         lOObject.transform.SetParent(pOParent, false);
@@ -2155,170 +1477,35 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The character of the session's save onto the screen when it changes (a session loaded, saved).</summary>
     private void fUpdateCharacter()
     {
-        UWGameSession lOSession = UWGameSession.Current;
-        UWPlayerFile lOPlayer = lOSession != null ? lOSession.PlayerState.Record.FileUw2 : null;
-
-        if (lOPlayer == mOShownPlayer && mbCharacterShown == (lOPlayer != null))
+        // The session controller follows the record (F-b2); the screen draws what it holds.
+        if (!msOSession.FollowRecord())
         {
             if (mbInventoryDirty)
                 fShowInventory();
 
-            fFollowFlasks();
+            Hud.Flasks.Follow();
 
             return;
         }
 
-        mOShownPlayer = lOPlayer;
-        mbCharacterShown = lOPlayer != null;
-        mOInventory = null;
-        mOFlaskGauge = new UWFlaskGauge();
+        UWPlayerFile lOPlayer = msOSession.Player;
 
-        if (lOPlayer != null)
-        {
-            UWInventoryWorkspace lOWorkspace = UWInventoryWorkspace.Read(lOPlayer);
+        Hud.Runes.Show();
 
-            lOWorkspace.AssignPictures(mOData.Textures);
-            mOWorkspaceRecords = lOWorkspace.Records;
+        Hud.Flasks.Show();
 
-            mOInventory = new UWInventoryModel(() => UWScene.LevelLoader != null ? UWScene.LevelLoader.UWDataImporter : null,
-                () => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null);
-            mOInventory.LoadFromSlots(UWPlayerRecordUw2.IsLeftHanded(lOPlayer), lOWorkspace.Equipment, lOWorkspace.Backpack,
-                UWPlayerRecordUw2.Weight(lOPlayer));
-            mOInventory.InventoryChanged += fOnInventoryChanged;
-            mOInventory.LearnRuneStone = fLearnRune;
-            mOInventory.CarriedLightChanged += fSetCarriedLight;
-            mOInventory.LightBurnedOut += pOLight => UWObjectMechanics.Extinguish(pOLight, mOData.Textures);
-
-            // The second game's inventory to the session (phase E step E2a): a new model whenever the record is another.
-            lOSession.PlayerState.TakeInventory(mOInventory);
-            mOInventory.ApplyCarriedLight();
-
-            for (int liAt = 0; liAt < miShelf.Length; liAt++)
-                miShelf[liAt] = UWPlayerRecordUw2.ShelfRune(lOPlayer, liAt);
-
-            miShelfCount = UWPlayerRecordUw2.ShelfCount(lOPlayer);
-        }
-
-        fShowRunes();
-
-        fShowFlasks();
-
-        mOPanel.enabled = mOPanel.sprite != null;
-
-        // The paperdoll: BODIES.GR female * 5 + body (load_inventory_pix), then the armour.
-        Sprite lOBody = lOPlayer != null
-            ? fCachedPicture(UWTexture.TextureTypes.BODIES, (UWPlayerRecordUw2.IsFemale(lOPlayer) ? 5 : 0) + UWPlayerRecordUw2.Body(lOPlayer))
-            : null;
-
-        fPlace(mOBody, lOBody, fDisplayLeft(0), fDisplayTop(0));
+        Hud.Inventory.ShowCharacter(lOPlayer);
 
         fShowInventory();
-        fUpdateStatistics();
+        Hud.Statistics.Update();
     }
 
-    /// <summary>The object a display shows: DisplayToSlot's Inventory[] place in the model - the eleven of
-    /// the paperdoll in the save's order, then the backpack's eight, or the open bag's contents from its
-    /// first shown (Inventory[20] to [27]); display 20 the open bag itself.</summary>
-    private UWObject fDisplayItem(int piDisplay)
-    {
-        if (mOInventory == null || piDisplay < 1)
-            return null;
-
-        if (piDisplay == UWClassicLayoutUw2.Inventory.OpenBagDisplay)
-            return mOInventory.OpenContainer;
-
-        if (piDisplay >= UWClassicLayoutUw2.Inventory.DisplayToSlot.Length)
-            return null;
-
-        int liSlot = UWClassicLayoutUw2.Inventory.DisplayToSlot[piDisplay];
-
-        if (liSlot < UWInventoryWorkspace.EquipmentSlotCount)
-            return mOInventory.EquipSlots[(int)UWInventoryModel.FromSavegameSlot(liSlot)];
-
-        int liPack = liSlot - UWInventoryWorkspace.EquipmentSlotCount;
-
-        if (mOInventory.OpenContainer != null)
-            return mOInventory.GetContainerItem(liPack);
-
-        return liPack < mOInventory.Backpack.Length ? mOInventory.Backpack[liPack] : null;
-    }
-
-    /// <summary>The paperdoll's armour, the objects with their counts and the weight left, from the model
-    /// (DisplayInvSpecial, displayInventoryArray, displayEnc).</summary>
+    /// <summary>The page drawn anew from the model (UWHudInventoryUw2.Show); the session's word that it changed is
+    /// answered.</summary>
     private void fShowInventory()
     {
         mbInventoryDirty = false;
-
-        UWPlayerFile lOPlayer = mOShownPlayer;
-
-        for (int liDisplay = 1; liDisplay < mODisplays.Length; liDisplay++)
-        {
-            UWObject lOItem = fDisplayItem(liDisplay);
-            Sprite lOPicture = null;
-
-            if (lOItem != null && liDisplay < UWClassicLayoutUw2.Inventory.FirstItemDisplay)
-            {
-                // DisplayInvSpecial: the type and the condition, condition 3 above type 14.
-                int liType = lOItem.ID & 0x1F;
-                int liCondition = liType > UWClassicLayoutUw2.Inventory.LastConditionedType ? 3 : lOItem.Quality >> 4;
-
-                lOPicture = fCachedPicture(UWPlayerRecordUw2.IsFemale(lOPlayer) ? UWTexture.TextureTypes.ARMOR_F : UWTexture.TextureTypes.ARMOR_M,
-                    liType + (liCondition * UWClassicLayoutUw2.Inventory.ArmourPicturesPerCondition));
-            }
-            else if (lOItem != null)
-            {
-                lOPicture = fCachedPicture(UWTexture.TextureTypes.OBJECTS, lOItem.ID);
-            }
-
-            fPlace(mODisplays[liDisplay], lOPicture, fDisplayLeft(liDisplay), fDisplayTop(liDisplay));
-
-            if (mOCounts[liDisplay] != null)
-            {
-                int liCount = lOItem != null ? UWStackRules.Count(lOItem) : 1;
-
-                fSetText(mOCounts[liDisplay], UWFonts.FontType.Small, liCount > 1 ? liCount.ToString() : null,
-                    UWClassicLayoutUw2.Inventory.CountColour, AlignEnum.Left, fDisplayLeft(liDisplay) + 3);
-            }
-        }
-
-        // The open bag: INV.GR 6 over the backpack's rows, the bag's open picture on display 20, the
-        // arrows while there is more to show either way.
-        UWObject lOOpen = mOInventory != null ? mOInventory.OpenContainer : null;
-        Sprite lOOpenPicture = null;
-
-        // The open item's picture (OpenTheBag: the even class turns odd; UWObjectAppearance.OpenContainerPicture).
-        if (lOOpen != null)
-            lOOpenPicture = fCachedPicture(UWTexture.TextureTypes.OBJECTS, UWObjectIds.OpenPicture(lOOpen.ID));
-
-        mOBagBack.enabled = lOOpen != null && mOBagBack.sprite != null;
-        fPlace(mOOpenBag, lOOpenPicture, fDisplayLeft(UWClassicLayoutUw2.Inventory.OpenBagDisplay), fDisplayTop(UWClassicLayoutUw2.Inventory.OpenBagDisplay));
-        fPlace(mOUpArrow, lOOpen != null && mOInventory.CanIncreaseContainerScrollOffset
-                ? fCachedPicture(UWTexture.TextureTypes.BUTTONS, UWClassicLayoutUw2.Inventory.UpArrowPicture) : null,
-            fDisplayLeft(UWClassicLayoutUw2.Inventory.UpArrowDisplay), fDisplayTop(UWClassicLayoutUw2.Inventory.UpArrowDisplay));
-        fPlace(mODownArrow, lOOpen != null && mOInventory.CanDecreaseContainerScrollOffset
-                ? fCachedPicture(UWTexture.TextureTypes.BUTTONS, UWClassicLayoutUw2.Inventory.DownArrowPicture) : null,
-            fDisplayLeft(UWClassicLayoutUw2.Inventory.DownArrowDisplay), fDisplayTop(UWClassicLayoutUw2.Inventory.DownArrowDisplay));
-
-        // The weight left: the most the character carries less the model's running total.
-        int liCarried = mOInventory != null && mOData.CommonObjectProperties != null
-            ? mOInventory.GetCarriedTenthStones(mOData.CommonObjectProperties) : 0;
-
-        fSetText(mOWeight, UWFonts.FontType.Normal, lOPlayer != null ? ((UWPlayerRecord.MaxWeight(lOPlayer) - liCarried) / 10).ToString() : null,
-            UWClassicLayoutUw2.Inventory.WeightColour, AlignEnum.Centre, UWClassicLayoutUw2.Inventory.WeightCentreX);
-    }
-
-    /// <summary>The display under a point of the original (y counted up): the first InvDisplay rectangle
-    /// holding it (FindInventoryHit), -1 for none.</summary>
-    private static int fInventoryHit(int piX, int piY)
-    {
-        for (int liAt = 0; liAt < UWClassicLayoutUw2.Inventory.HitLeft.Length; liAt++)
-        {
-            if (UWClassicLayoutUw2.Inventory.HitLeft[liAt] <= piX && UWClassicLayoutUw2.Inventory.HitRight[liAt] >= piX
-                && UWClassicLayoutUw2.Inventory.HitBottom[liAt] <= piY && UWClassicLayoutUw2.Inventory.HitTop[liAt] >= piY)
-                return liAt;
-        }
-
-        return -1;
+        Hud.Inventory.Show();
     }
 
     /// <summary>
@@ -2332,13 +1519,13 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// </summary>
     private void fClickInventory(int piX, int piY, bool pbRight)
     {
-        fClickDisplay(fInventoryHit(piX, piY), pbRight);
+        fClickDisplay(UWClassicLayoutUw2.Inventory.FindHit(piX, piY), pbRight);
     }
 
     /// <summary>What the object of a display is (the classic page's displays).</summary>
     public UWObject DisplayItem(int piDisplay)
     {
-        return fDisplayItem(piDisplay);
+        return Hud.Inventory.DisplayItem(piDisplay);
     }
 
     /// <summary>A press on a display, the classic page's or a cell of the modern bags.</summary>
@@ -2346,10 +1533,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         int liHit = piHit;
 
-        if (mOInventory == null || liHit < 1 || liHit > UWClassicLayoutUw2.Inventory.DownArrowDisplay)
+        if (msOSession.Inventory == null || liHit < 1 || liHit > UWClassicLayoutUw2.Inventory.DownArrowDisplay)
             return;
 
-        UWObject lOItem = fDisplayItem(liHit);
+        UWObject lOItem = Hud.Inventory.DisplayItem(liHit);
 
         // An arrow moves the contents only while it is shown (ScrollItemsUp and ScrollItemsDown return
         // without InvUpArrow or InvDownArrow; per user, 2026-10-29: the hidden arrow's place scrolled on).
@@ -2358,21 +1545,21 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         // below 21 put it down (RearrangeInventory).
         if (liHit == UWClassicLayoutUw2.Inventory.UpArrowDisplay)
         {
-            if (mOInventory.OpenContainer != null && mOInventory.CanIncreaseContainerScrollOffset)
-                mOInventory.ScrollContainer(UWClassicLayoutUw2.Inventory.ScrollStep);
+            if (msOSession.Inventory.OpenContainer != null && msOSession.Inventory.CanIncreaseContainerScrollOffset)
+                msOSession.Inventory.ScrollContainer(UWClassicLayoutUw2.Inventory.ScrollStep);
 
             return;
         }
 
         if (liHit == UWClassicLayoutUw2.Inventory.DownArrowDisplay)
         {
-            if (mOInventory.OpenContainer != null && mOInventory.CanDecreaseContainerScrollOffset)
-                mOInventory.ScrollContainer(-UWClassicLayoutUw2.Inventory.ScrollStep);
+            if (msOSession.Inventory.OpenContainer != null && msOSession.Inventory.CanDecreaseContainerScrollOffset)
+                msOSession.Inventory.ScrollContainer(-UWClassicLayoutUw2.Inventory.ScrollStep);
 
             return;
         }
 
-        if (mOInventory.CursorItem != null)
+        if (msOSession.Inventory.CursorItem != null)
         {
             fPutInto(liHit, lOItem);
 
@@ -2381,7 +1568,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (liHit == UWClassicLayoutUw2.Inventory.OpenBagDisplay)
         {
-            mOInventory.CloseContainer();
+            msOSession.Inventory.CloseContainer();
 
             return;
         }
@@ -2404,16 +1591,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The waiting press, each frame: dragged it takes the object, let go it uses or looks.</summary>
     private void fFollowInventoryPress()
     {
-        if (!mbInventoryPress || mOInventory == null)
+        if (!mbInventoryPress || msOSession.Inventory == null)
         {
             mbInventoryPress = false;
 
             return;
         }
 
-        UnityEngine.InputSystem.Mouse lOMouse = UnityEngine.InputSystem.Mouse.current;
-        bool lbHeld = lOMouse != null && (mbInventoryPressRight ? UWPointer.Held(lOMouse.rightButton) : UWPointer.Held(lOMouse.leftButton));
-        UWObject lOItem = fDisplayItem(miInventoryPressHit);
+        bool lbHeld = UWPointer.HasMouse && (mbInventoryPressRight ? UWPointer.RightHeld : UWPointer.LeftHeld);
+        UWObject lOItem = Hud.Inventory.DisplayItem(miInventoryPressHit);
 
         if (lbHeld && !UWDragDistance.Crossed(mOInventoryPressAt, UWPointer.Position))
             return;
@@ -2465,8 +1651,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         // inv_look: checkTrap with mode 5 before the look (G3 part H4).
         if (UWSessionPlayer.CurrentVitals != null)
-            UWTriggerSystem.CheckTrapUw2(pOItem, UWTrapRulesUw2.LookMode, pOItem.TileX, pOItem.TileY, UWScene.LevelLoader,
-                UWTrapRules.Setter.Player, UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
+            UWTriggerSystem.SetOff(UWTriggerKind.Look, pOItem, UWScene.LevelLoader, UWTrapRules.Setter.Player,
+                UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
 
         if (UWAttackUw2.Current != null)
             UWAttackUw2.Current.Look.AddItemLookMessages(pOItem);
@@ -2480,12 +1666,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     // Each is the rule the classic page runs, so nothing about using, looking, eating or dropping differs.
 
     /// <summary>A carried thing is used as from the classic page. False when nothing is used now.</summary>
-    public bool ModernUse(UWObject pOItem)
+    public bool ModernUse(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
     {
-        if (pOItem == null || mOInventory == null || UWConversationScreenUw2.IsOpen || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
+        if (pOItem == null || msOSession.Inventory == null || UWConversationScreenUw2.IsOpen || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
             return false;
 
-        fUseCarried(pOItem);
+        fUseCarried(pOItem, peFrom);
 
         return true;
     }
@@ -2498,7 +1684,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The pointer's thing dropped on the head (ItemFitsSlot): eaten if it can be.</summary>
     public bool ModernEatFromPointer()
     {
-        return mOInventory != null && fEatFromPointer();
+        return msOSession.Inventory != null && fEatFromPointer();
     }
 
     /// <summary>
@@ -2508,15 +1694,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// </summary>
     public bool ModernDrop(Vector2 pOPointer)
     {
-        if (mOInventory == null || mOInventory.CursorItem == null || UWConversationScreenUw2.IsOpen || UWWorldViewUw2.Current == null)
+        if (msOSession.Inventory == null || msOSession.Inventory.CursorItem == null || UWConversationScreenUw2.IsOpen || UWWorldViewUw2.Current == null)
             return false;
 
         if (UWAttackUw2.Current != null)
             UWAttackUw2.Current.TakeDropPress();
 
-        UWWorldViewUw2.Current.DropHeld(mOInventory, pOPointer);
+        UWWorldViewUw2.Current.DropHeld(msOSession.Inventory, pOPointer);
 
-        return mOInventory.CursorItem == null;
+        return msOSession.Inventory.CursorItem == null;
     }
 
     /// <summary>A carried container was opened in a bag window: UseObj's checkTrap with mode 4 and checkSpell after
@@ -2527,7 +1713,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
 
         fCheckCarriedTrap(pOContainer);
-        fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOContainer, null, fCastClock, fCastCarriedSpell));
+        fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOContainer, null, fCastClock, UWPlayerCasting.OnPlayer));
     }
 
     /// <summary>The weapon is drawn or put away (toggle_fightmode), not over a conversation.</summary>
@@ -2567,71 +1753,103 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The use (DoSpecialActions' default, UseObj): a bag opens in the pack's rows, the rune bag (class
     /// 0xF) slides the panel to the runes (OpenTheBag) - in the modern scheme it opens the first game's rune panel on
     /// its Runes tab (UWModernBags.OpenRunes, part U4c step 2).</summary>
-    private void fUseCarried(UWObject pOItem)
+    private void fUseCarried(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
     {
-        if (pOItem.ID == UWObjectIds.RuneBag)
+        // WHAT THE THING DOES (UWCarriedUseRulesUw2, cleanup plan 2 E7a): UseObj's dispatch, its tests in the core.
+        switch (UWCarriedUseRulesUw2.Classify(pOItem))
         {
-            if (!IsClassicScheme)
-                UWModernBags.OpenRunes(pOItem);
-            else if (!mOSlide.IsTurning && mOSlide.Side != UWPanelTurn.SideEnum.Runes)
-                fStartSlide(UWPanelTurn.SideEnum.Runes);
-        }
-        // UseCont, then UseObj's checkTrap with mode 4 and checkSpell, opened or locked (per user 2026-11-20: Felix's box,
-        // enchanted with Create Food, makes food when it is opened in the original; ours only opened it).
-        else if (pOItem.GetCategory() == UWObject.ObjectCategoryEnum.Containers)
-        {
-            mOInventory.TryOpenContainer(pOItem);
-            fCheckCarriedTrap(pOItem);
-            fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, fCastCarriedSpell));
-        }
-        else if (pOItem.ID == UWClassicLayoutUw2.Inventory.MapObject)
-        {
-            Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.UnrollString + 1, string.Empty));
-            fOpenMap();
-        }
-        else if (pOItem.ID == UWClassicLayoutUw2.Inventory.BitOfMapObject)
-            fUseMapScrap(pOItem);
-        else if (UWFoodUw2.IsEatenOnUse(pOItem.ID))
-            fEatCarried(pOItem);
-        else if (pOItem.ID == UWSleepRules.BedrollObjectId && UWSleepUw2.Current != null)
-            UWSleepUw2.Current.InBedroll();
-        else if (UWObjectMechanics.IsAnyLight(pOItem.ID))
-            UWItemUse.ToggleLight(pOItem, mOData, mOInventory, piString => Say(UWText.Block(mOData, 1, piString, string.Empty)),
-                () => UWAudioService.PlayEffect(UWObjectVariantUw2.LightSound));
-        // UseKey: a key or a lockpick asks what to use it on (G4 part A).
-        else if (UWLockUseUw2.IsKeyOrLockpick(pOItem))
-            UWLockUseUw2.Begin(pOItem, mOData, mOInventory);
-        else if (UWCarriedSpellRulesUw2.IsWand(pOItem.ID))
-            fUseWand(pOItem);
-        // UseMagic: leeches, the instruments, the fishing pole, oil and rock hammer (G4 rest part 2), then UseObj's
-        // checkTrap with mode 4.
-        else if (UWToolUseUw2.Handles(pOItem.ID))
-        {
-            UWToolUseUw2.Use(pOItem, mOData, mOInventory, gameObject);
-            fCheckCarriedTrap(pOItem);
-        }
-        // A broken wand does nothing, its traps included (UseWand).
-        else if (UWCarriedSpellRulesUw2.IsBrokenWand(pOItem.ID))
-        {
-        }
-        // UseBook: a book or scroll is read, an enchanted scroll cast (its own traps and spell; UseObj runs none after).
-        else if (UWReadRulesUw2.IsReadable(pOItem.ID))
-            fReadCarried(pOItem);
-        // UseWatch and UseCrystal, then UseObj's traps and spell as for any other thing.
-        else
-        {
-            if (pOItem.ID == UWReadRulesUw2.Pocketwatch)
+            case UWCarriedUseRulesUw2.Effect.RuneBag:
+                if (!IsClassicScheme)
+                    UWModernBags.OpenRunes(pOItem);
+                else if (!mOSlide.IsTurning && mOSlide.Side != UWPanelTurn.SideEnum.Runes)
+                    fStartSlide(UWPanelTurn.SideEnum.Runes);
+
+                return;
+
+            // UseCont, then UseObj's checkTrap with mode 4 and checkSpell, opened or locked (per user 2026-11-20: Felix's box,
+            // enchanted with Create Food, makes food when it is opened in the original; ours only opened it).
+            case UWCarriedUseRulesUw2.Effect.Container:
+                msOSession.Inventory.TryOpenContainer(pOItem);
+                fCheckCarriedTrap(pOItem);
+                fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, UWPlayerCasting.OnPlayer));
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.Map:
+                Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.UnrollString + 1, string.Empty));
+                fOpenMap();
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.BitOfMap:
+                fUseMapScrap(pOItem);
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.Food:
+                fEatCarried(pOItem);
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.Bedroll:
+                if (UWSleepUw2.Current == null)
+                    break;
+
+                UWSleepUw2.Current.InBedroll();
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.Light:
+                UWPlayerUse.Current.ToggleLight(pOItem);
+
+                return;
+
+            // UseKey: a key or a lockpick asks what to use it on (G4 part A).
+            case UWCarriedUseRulesUw2.Effect.KeyOrLockpick:
+                UWLockUseUw2.Begin(pOItem, peFrom);
+
+                return;
+
+            case UWCarriedUseRulesUw2.Effect.Wand:
+                fUseWand(pOItem);
+
+                return;
+
+            // UseMagic: leeches, the instruments, the fishing pole, oil and rock hammer (G4 rest part 2), then UseObj's
+            // checkTrap with mode 4.
+            case UWCarriedUseRulesUw2.Effect.Tool:
+                UWToolUseUw2.Use(pOItem, mOData, msOSession.Inventory, gameObject, peFrom);
+                fCheckCarriedTrap(pOItem);
+
+                return;
+
+            // A broken wand does nothing, its traps included (UseWand).
+            case UWCarriedUseRulesUw2.Effect.BrokenWand:
+                return;
+
+            // UseBook: a book or scroll is read, an enchanted scroll cast (its own traps and spell; UseObj runs none after).
+            case UWCarriedUseRulesUw2.Effect.Readable:
+                fReadCarried(pOItem);
+
+                return;
+
+            // UseWatch and UseCrystal, then UseObj's traps and spell as for any other thing.
+            case UWCarriedUseRulesUw2.Effect.Watch:
                 Say(UWText.Block(mOData, 1, UWReadRulesUw2.WatchString + 1, string.Empty)
                     + UWReadRulesUw2.WatchTime(UWPlayerRecordUw2.GameClock(UWPlayerStore.CurrentFileUw2))
                     + UWText.Block(mOData, 1, UWReadRulesUw2.FullStopString + 1, string.Empty));
-            else if (pOItem.ID == UWReadRulesUw2.StorageCrystal)
-                Say(UWText.Block(mOData, 1, UWReadRulesUw2.CrystalString + 1, string.Empty) + UWReadRulesUw2.CrystalSignature(pOItem.Quality));
+                break;
 
-            // ANY OTHER THING (2026-11-18: until then "Not yet in the walk"): UseObj's checkTrap with mode 4 and checkSpell,
-            // the spell cast on use that a ring or a jewel may hold; nothing else happens, nothing is said.
-            fCheckCarriedTrap(pOItem);
-            fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, fCastCarriedSpell));
+            case UWCarriedUseRulesUw2.Effect.Crystal:
+                Say(UWText.Block(mOData, 1, UWReadRulesUw2.CrystalString + 1, string.Empty) + UWReadRulesUw2.CrystalSignature(pOItem.Quality));
+                break;
         }
+
+        // ANY OTHER THING (2026-11-18: until then "Not yet in the walk"), the watch, the crystal and a bedroll without the
+        // sleep host: UseObj's checkTrap with mode 4 and checkSpell, the spell cast on use that a ring or a jewel may hold;
+        // nothing else happens, nothing is said.
+        fCheckCarriedTrap(pOItem);
+        fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, UWPlayerCasting.OnPlayer));
     }
 
     /// <summary>UseBook from the pack (UWReadRulesUw2.Use): the text or the cutscene; an enchanted scroll fires its traps,
@@ -2649,12 +1867,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         fCheckCarriedTrap(pOBook);
 
-        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.CheckSpell(pOBook, null, fCastClock, fCastCarriedSpell);
+        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.CheckSpell(pOBook, null, fCastClock, UWPlayerCasting.OnPlayer);
 
         fAfterCarriedCast(leCast);
 
         if (leCast == UWCarriedSpellRulesUw2.CastEnum.Cast)
-            UWToolUseUw2.UseUp(pOBook, mOInventory);
+            UWToolUseUw2.UseUp(pOBook, msOSession.Inventory);
     }
 
     /// <summary>
@@ -2718,7 +1936,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         fCheckCarriedTrap(pOWand);
 
-        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.UseWand(pOWand, null, fCastClock, fCastCarriedSpell,
+        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.UseWand(pOWand, null, fCastClock, UWPlayerCasting.OnPlayer,
             out bool lbCracked);
 
         fAfterCarriedCast(leCast);
@@ -2727,7 +1945,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         {
             Say(UWText.Block(mOData, 1, UWCarriedSpellRulesUw2.WandCracksString, string.Empty));
             UWObjectAppearance.Apply(pOWand, mOData.Textures, null);
-            mOInventory.NotifyChanged();
+            msOSession.Inventory.NotifyChanged();
         }
     }
 
@@ -2745,30 +1963,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private void fCheckCarriedTrap(UWObject pOThing)
     {
         if (UWSessionPlayer.CurrentVitals != null)
-            UWTriggerSystem.CheckTrapUw2(pOThing, UWTrapRulesUw2.UseMode, pOThing.TileX, pOThing.TileY, UWScene.LevelLoader,
-                UWTrapRules.Setter.Player, UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
-    }
-
-    /// <summary>The same for a thing in the world that casts on the player who used it (checkSpell with how 0).</summary>
-    public bool CastOnPlayer(int piMajor, int piEffect)
-    {
-        return fCastCarriedSpell(piMajor, piEffect);
-    }
-
-    /// <summary>inanimate_spell with the player as caster and target: by class and minor for a major of 0 or more, by
-    /// the spell's number for -1 (cast).</summary>
-    private bool fCastCarriedSpell(int piMajor, int piEffect)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
-
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || UWSleepUw2.Current == null)
-            return false;
-
-        UWSpellHostUw2 lOHost = new UWSpellHostUw2(lOPlayer, UWScene.LevelLoader, UWSleepUw2.Current.ScrollPresentation(lOWorld));
-
-        return piMajor >= 0 ? UWSpellCasting.CastByClass(piMajor, piEffect, lOHost)
-            : UWSpellCasting.CastFromObject(piEffect, false, lOHost);
+            UWTriggerSystem.SetOff(UWTriggerKind.CarriedUse, pOThing, UWScene.LevelLoader, UWTrapRules.Setter.Player,
+                UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
     }
 
     /// <summary>After a cast from a carried thing: the refusal's line and sound, or the record and the runes' icons.</summary>
@@ -2786,14 +1982,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
 
         UWVitalsUw2.Current.WriteToRecord();
-        fShowRunes();
-    }
-
-    /// <summary>The inventory's burning light reaches the view (as UWInventory's on the first game).</summary>
-    private static void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
-    {
-        if (UWScene.Lighting != null)
-            UWScene.Lighting.SetCarriedLight(pOLight);
+        Hud.Runes.Show();
     }
 
     /// <summary>The head's slot among the eleven of the paperdoll.</summary>
@@ -2821,7 +2010,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
                 UWVoidRulesUw2.EatDreamPlant(UWPlayerStore.CurrentFileUw2, UWRandom.Next(UWOriginalRandom.Range));
 
             UWCarriedSpellRulesUw2.ClearWait();
-            fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOFood, null, fCastClock, fCastCarriedSpell));
+            fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOFood, null, fCastClock, UWPlayerCasting.OnPlayer));
             UWCarriedSpellRulesUw2.ClearWait();
             fCheckCarriedTrap(pOFood);
         }
@@ -2848,17 +2037,17 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         {
             pOFood.ID = (ushort)liLeft;
             UWObjectAppearance.Apply(pOFood, mOData.Textures, null);
-            mOInventory.NotifyChanged();
+            msOSession.Inventory.NotifyChanged();
 
             return;
         }
 
         if (UWStackRules.TryTakeOne(pOFood))
-            mOInventory.NotifyChanged();
+            msOSession.Inventory.NotifyChanged();
         else
-            mOInventory.RemoveItem(pOFood);
+            msOSession.Inventory.RemoveItem(pOFood);
 
-        if (liLeft > 0 && mOInventory.CursorItem == null)
+        if (liLeft > 0 && msOSession.Inventory.CursorItem == null)
             fPutOnPointer(liLeft);
     }
 
@@ -2867,14 +2056,14 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         UWObject lOItem = UWObjectFactory.Create(piId, mOData);
 
         UWObjectAppearance.Apply(lOItem, mOData.Textures, null);
-        mOInventory.PickUpToCursor(lOItem);
+        msOSession.Inventory.PickUpToCursor(lOItem);
     }
 
     /// <summary>Dropped on the head (ItemFitsSlot): a single thing that can be eaten is. True when the drop is over;
     /// too full, it stays on the pointer.</summary>
     private bool fEatFromPointer()
     {
-        UWObject lOFood = mOInventory.CursorItem;
+        UWObject lOFood = msOSession.Inventory.CursorItem;
 
         if (lOFood == null || !UWFoodUw2.IsEatenFromHead(lOFood.ID) || UWStackRules.IsStack(lOFood))
             return false;
@@ -2884,7 +2073,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (leOutcome == UWFoodUw2.OutcomeEnum.Eaten)
         {
-            mOInventory.ReleaseCursorItem();
+            msOSession.Inventory.ReleaseCursorItem();
 
             if (liLeft > 0)
                 fPutOnPointer(liLeft);
@@ -2897,13 +2086,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     private UWMapScreenUw2 mOMap;
 
-    private bool mbMapHeld;
-
     // ------------------------------------------------- The conversation
 
     private UWConversationScreenUw2 mOConversation;
-
-    private bool mbConversationHeld;
 
     private bool mbModal;
 
@@ -2927,7 +2112,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         UWControls lOControls = UWControlScheme.SharedControls;
         // Not while the bags' split box has the keys either: its digits are the count's, not the action bar's.
         bool lbFree = !UWSetupMenu.IsCapturingInput && !UWSetupMenu.HasOpenPanel && !UWModernBags.IsSplitting;
-        bool lbHolding = mOInventory != null && mOInventory.CursorItem != null;
+        bool lbHolding = msOSession.Inventory != null && msOSession.Inventory.CursorItem != null;
 
         fEnsureModernHud();
 
@@ -3048,8 +2233,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             UWModernBags.Instance.Close();
     }
 
-    private static float msfLastSaid = -100f;
-
     /// <summary>
     /// The second game behind the modern windows' entry (IUWModernSession). FROM THE SCREEN'S START SINCE 2026-12-04
     /// (fInit; a candidate of cleanup plan 2, phase E step E2d): until then it was made and set at the first frame of
@@ -3064,52 +2247,21 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>The modern conversation window has this game's host (fEnsureModernHud).</summary>
     private bool mbModernTalkHosted;
 
-    /// <summary>TalkTo (phase 3 step 7): the thing pointed at answers, or the scroll says why not.</summary>
-    public void TalkTo(UWEntityInfo pOEntity)
+    /// <summary>The session controller's word (IUWSessionViewUw2): the conversation's window opens.</summary>
+    bool IUWSessionViewUw2.OpenConversation(UWNpc pONpc, int piSlot)
     {
-        if (pOEntity == null || pOEntity.ObjectData == null)
-        {
-            Say(UWText.Block(mOData, 1, UWTalkRulesUw2.NothingFirstString + UWTalkRulesUw2.NothingTalk + 1, string.Empty));
-
-            return;
-        }
-
-        UWObject lOThing = pOEntity.ObjectData;
-
-        if (UWTalkRulesUw2.IsWisp(lOThing))
-            lOThing = UWTalkRulesUw2.WispSpeaker();
-
-        // TimeStop: no one answers while time stands (uw2 conv/CONVERSE.C:114; duplication audit K16, 2026-11-26 - it passed
-        // false, so Freeze Time never kept a talk off).
-        UWTalkRulesUw2.AnswerEnum leAnswer = UWTalkRulesUw2.Answer(lOThing, mOData.Conversations, UWSessionPlayer.IsTimeFrozen,
-            UWGameProfiles.Uw2.Conversation, out int liSlot);
-
-        if (leAnswer == UWTalkRulesUw2.AnswerEnum.NotACreature || leAnswer == UWTalkRulesUw2.AnswerEnum.NoResponse)
-        {
-            Say(UWText.Block(mOData, UWTalkRulesUw2.RefusalBlock, (leAnswer == UWTalkRulesUw2.AnswerEnum.NotACreature
-                ? UWTalkRulesUw2.NotACreatureString : UWTalkRulesUw2.NoResponseString) + 1, string.Empty));
-
-            return;
-        }
-
         if (mOConversation == null)
             mOConversation = gameObject.AddComponent<UWConversationScreenUw2>();
 
-        if (mOConversation.Open(mOData, mOFrame, (UWNpc)lOThing, liSlot))
-            fHoldForConversation(true);
+        return mOConversation.Open(mOData, mOFrame, pONpc, piSlot);
     }
 
-    private void fHoldForConversation(bool pbHeld)
+    /// <summary>The session controller's word (IUWSessionViewUw2): RightPanelSaved (uw2 conv/CONVERSE.C:178, :236) - a
+    /// conversation shows the inventory on the right, the page before it comes back afterwards, drawn anew (per user,
+    /// 2026-11-16: the statistics stood unchanged through a trainer's lessons). UWPanelTurn's hold (the page before it: a
+    /// slide's target when one runs), the pages drawn here.</summary>
+    void IUWSessionViewUw2.ConversationHeld(bool pbHeld)
     {
-        if (mbConversationHeld == pbHeld)
-            return;
-
-        mbConversationHeld = pbHeld;
-
-        // RightPanelSaved (uw2 conv/CONVERSE.C:178, :236): a conversation shows the inventory on the right, the page
-        // before it comes back afterwards, drawn anew (per user, 2026-11-16: the statistics stood unchanged through
-        // a trainer's lessons).
-        // UWPanelTurn's hold (the page before it: a slide's target when one runs), the pages drawn here.
         if (pbHeld)
         {
             mOSlide.HoldForConversation();
@@ -3120,21 +2272,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             mOSlide.ReleaseAfterConversation();
             fSetPageAtOnce(mOSlide.Side);
         }
-
-        if (pbHeld)
-        {
-            UWGameClock.Hold(UWGameClock.ConversationHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.HoldInput(OptionsInputHold);
-        }
-        else
-        {
-            UWGameClock.Release(UWGameClock.ConversationHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.ReleaseInput(OptionsInputHold);
-        }
     }
 
     /// <summary>True while a conversation runs: it has the input, and the pointer is the plain one.</summary>
@@ -3142,7 +2279,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         if (!UWConversationScreenUw2.IsOpen)
         {
-            fHoldForConversation(false);
+            msOSession.HoldForConversation(false);
 
             return false;
         }
@@ -3178,8 +2315,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>The modern minimap's map: carried, and the automap on (UWAutomapStateUw2).</summary>
-    public bool ModernCarriesMap => mOInventory != null && UWAutomapStateUw2.IsOn(mOShownPlayer)
-        && mOInventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) != null;
+    public bool ModernCarriesMap => msOSession.Inventory != null && UWAutomapStateUw2.IsOn(msOSession.Player)
+        && msOSession.Inventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) != null;
 
     /// <summary>A click on the modern minimap: the big map, as the carried map's use opens it (without the unrolling's
     /// line, as the first game's minimap opens its map); false without the map.</summary>
@@ -3202,21 +2339,16 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         mOMap.Open(mOData);
 
-        if (UWMapScreenUw2.IsOpen && !mbMapHeld)
-        {
-            mbMapHeld = true;
-            UWGameClock.Hold(UWGameClock.OptionsHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.HoldInput(OptionsInputHold);
-        }
+        // The game and the input stand while it lies open (the session controller's hold, F-b3).
+        if (UWMapScreenUw2.IsOpen)
+            msOSession.FollowMap(true);
     }
 
     /// <summary>UseBook's bit of a map, which needs the map itself: the sections it still holds go to the map,
     /// after that it opens the map on the level it covers (UWAutomapStateUw2).</summary>
     private void fUseMapScrap(UWObject pOScrap)
     {
-        if (mOInventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) == null)
+        if (msOSession.Inventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) == null)
         {
             Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.NoMapString + 1, string.Empty));
 
@@ -3286,14 +2418,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return true;
         }
 
-        if (mbMapHeld)
-        {
-            mbMapHeld = false;
-            UWGameClock.Release(UWGameClock.OptionsHold);
-
-            if (UWControlScheme.Shared != null)
-                UWControlScheme.Shared.ReleaseInput(OptionsInputHold);
-        }
+        msOSession.FollowMap(false);
 
         return false;
     }
@@ -3311,7 +2436,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// open bag; a stack asks how many first. A bag that is open stays where it is.</summary>
     private void fTakeFrom(int piHit, UWObject pOItem)
     {
-        if (mOInventory.IsContainerOpen(pOItem))
+        if (msOSession.Inventory.IsContainerOpen(pOItem))
             return;
 
         if (!AskCount(pOItem, piCount => fTakeCountFrom(piHit, pOItem, piCount)))
@@ -3321,18 +2446,18 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>Part of a stack is counted off, the stack stays where it is; the whole leaves its place.</summary>
     private void fTakeCountFrom(int piHit, UWObject pOItem, int piCount)
     {
-        if (piCount < UWStackRules.CountAtLeastOne(pOItem) && mOInventory.TakeFromStack(pOItem, piCount))
+        if (piCount < UWStackRules.CountAtLeastOne(pOItem) && msOSession.Inventory.TakeFromStack(pOItem, piCount))
             return;
 
         int liSlot = UWClassicLayoutUw2.Inventory.DisplayToSlot[piHit];
         int liPack = liSlot - UWInventoryWorkspace.EquipmentSlotCount;
 
         if (liSlot < UWInventoryWorkspace.EquipmentSlotCount)
-            mOInventory.BeginDragFromEquip(UWInventoryModel.FromSavegameSlot(liSlot));
-        else if (mOInventory.OpenContainer != null)
-            mOInventory.BeginDragFromContainer(liPack);
-        else if (liPack < mOInventory.Backpack.Length)
-            mOInventory.BeginDragFromBackpack(liPack);
+            msOSession.Inventory.BeginDragFromEquip(UWInventoryModel.FromSavegameSlot(liSlot));
+        else if (msOSession.Inventory.OpenContainer != null)
+            msOSession.Inventory.BeginDragFromContainer(liPack);
+        else if (liPack < msOSession.Inventory.Backpack.Length)
+            msOSession.Inventory.BeginDragFromBackpack(liPack);
     }
 
     /// <summary>The object on the pointer into a display's place (RearrangeInventory, PutObjectInBag): a
@@ -3342,15 +2467,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         // THE REFUSALS SAID AS IN THE FIRST GAME (UW2 beta gate 221.3, per user 2026-11-25 with a picture of the original:
         // "The pack is too full.", "That item does not fit." - ours said nothing): ItemFitsSlot's sentences through the
         // shared rules and words (UWInventoryView.PutOneLevelUp, UWItemMessages.ContainerRejection, UWClassicDrop's).
-        mOInventory.ForgetContainerRejection();
+        msOSession.Inventory.ForgetContainerRejection();
 
         if (piHit == UWClassicLayoutUw2.Inventory.OpenBagDisplay)
         {
-            if (mOInventory.OpenContainer == null)
+            if (msOSession.Inventory.OpenContainer == null)
                 return;
 
             // Into the bag around, or the pack's first free place ("There is no place to put that.", ItemFitsSlot 0x112).
-            UWInventoryView.PutOutcomeEnum leUp = UWInventoryView.PutOneLevelUp(mOInventory);
+            UWInventoryView.PutOutcomeEnum leUp = UWInventoryView.PutOneLevelUp(msOSession.Inventory);
 
             if (leUp == UWInventoryView.PutOutcomeEnum.Refused)
                 fSayContainerRejection();
@@ -3365,7 +2490,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         int liSlot = UWClassicLayoutUw2.Inventory.DisplayToSlot[piHit];
         int liPack = liSlot - UWInventoryWorkspace.EquipmentSlotCount;
-        bool lbIntoBag = pOThere != null && pOThere.GetCategory() == UWObject.ObjectCategoryEnum.Containers && !mOInventory.IsContainerOpen(pOThere);
+        bool lbIntoBag = pOThere != null && pOThere.GetCategory() == UWObject.ObjectCategoryEnum.Containers && !msOSession.Inventory.IsContainerOpen(pOThere);
 
         if (liSlot == HeadSlot && fEatFromPointer())
             return;
@@ -3373,13 +2498,13 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         bool lbPlaced = true;
 
         if (liSlot < UWInventoryWorkspace.EquipmentSlotCount)
-            lbPlaced = mOInventory.DropCursorItemInEquip(UWInventoryModel.FromSavegameSlot(liSlot));
+            lbPlaced = msOSession.Inventory.DropCursorItemInEquip(UWInventoryModel.FromSavegameSlot(liSlot));
         else if (lbIntoBag)
-            lbPlaced = mOInventory.DropCursorItemIntoContainerItem(pOThere, mOInventory.OpenContainer != null);
-        else if (mOInventory.OpenContainer != null)
-            lbPlaced = mOInventory.DropCursorItemInContainer(liPack);
-        else if (liPack < mOInventory.Backpack.Length)
-            lbPlaced = mOInventory.DropCursorItemInBackpack(liPack);
+            lbPlaced = msOSession.Inventory.DropCursorItemIntoContainerItem(pOThere, msOSession.Inventory.OpenContainer != null);
+        else if (msOSession.Inventory.OpenContainer != null)
+            lbPlaced = msOSession.Inventory.DropCursorItemInContainer(liPack);
+        else if (liPack < msOSession.Inventory.Backpack.Length)
+            lbPlaced = msOSession.Inventory.DropCursorItemInBackpack(liPack);
 
         if (!lbPlaced)
             fSayContainerRejection();
@@ -3389,272 +2514,32 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// the first game's UWClassicDrop.ReportContainerRejection); nothing when no container refused it.</summary>
     private void fSayContainerRejection()
     {
-        string lsMessage = UWItemMessages.ContainerRejection(mOInventory.LastContainerRejection, mOInventory.LastContainerRejectionContainer, mOData);
+        string lsMessage = UWItemMessages.ContainerRejection(msOSession.Inventory.LastContainerRejection, msOSession.Inventory.LastContainerRejectionContainer, mOData);
 
         if (!string.IsNullOrEmpty(lsMessage))
             Say(lsMessage);
     }
 
-    /// <summary>What the statistics page shows of the numbers that move: experience, vitality, mana.</summary>
-    private long mlStatsExperience = -1;
-
-    private int miStatsVitals = -1;
-
-    private int fStatsVitals => UWPlayerRecordUw2.Vitality(mOShownPlayer) | (UWPlayerRecordUw2.Mana(mOShownPlayer) << 8);
-
-    /// <summary>The open page follows them (player_get_exp's redraw, panel_check_hpmp).</summary>
-    private void fFollowExperience()
-    {
-        if (mOShownPlayer != null && mOStatisticsPage.gameObject.activeSelf
-            && (UWPlayerRecordUw2.Experience(mOShownPlayer) != mlStatsExperience || fStatsVitals != miStatsVitals))
-            fUpdateStatistics();
-    }
-
-    /// <summary>The statistics page's lines (RedispStat): FONT_5X6I, the header and numbers in 0xC4, the
-    /// skill rows in 0xC9.</summary>
-    private void fUpdateStatistics()
-    {
-        UWPlayerFile lOPlayer = mOShownPlayer;
-        int liHeader = UWClassicLayoutUw2.Statistics.HeaderColour;
-        float lfRight = UWClassicLayoutUw2.Statistics.Right;
-        UWFonts.FontType leFont = UWFonts.FontType.Italic;
-
-        if (lOPlayer == null)
-        {
-            foreach (RawImage lOImage in mOStatisticsPage.GetComponentsInChildren<RawImage>(true))
-                UWTextLabel.Hide(lOImage);
-
-            return;
-        }
-
-        string lsName = lOPlayer.Name ?? string.Empty;
-
-        if (lsName.Length > UWClassicLayoutUw2.Statistics.NameLength)
-            lsName = lsName.Substring(0, UWClassicLayoutUw2.Statistics.NameLength);
-
-        fSetText(mOStatName, leFont, UWText.AllCaps(lsName), liHeader, AlignEnum.Centre,
-            UWClassicLayoutUw2.Statistics.Left + (UWClassicLayoutUw2.Statistics.NameWidth / 2));
-        fSetText(mOStatClass, leFont, fChargenString(UWClassicLayoutUw2.Statistics.FirstClassString + UWPlayerRecordUw2.CharacterClass(lOPlayer)),
-            liHeader, AlignEnum.Left, UWClassicLayoutUw2.Statistics.Left);
-
-        int liLevel = UWPlayerRecordUw2.CharacterLevel(lOPlayer);
-        string lsLevel = liLevel == 1 ? UWText.F("hud.uw2.level_1", liLevel)
-            : liLevel == 2 ? UWText.F("hud.uw2.level_2", liLevel)
-            : liLevel == 3 ? UWText.F("hud.uw2.level_3", liLevel)
-            : UWText.F("hud.uw2.level_n", liLevel);
-
-        fSetText(mOStatLevel, leFont, lsLevel, liHeader, AlignEnum.Right, lfRight);
-        fSetText(mOStatAttributes[0], leFont, UWPlayerRecordUw2.Strength(lOPlayer).ToString(), liHeader, AlignEnum.Right, lfRight);
-        fSetText(mOStatAttributes[1], leFont, UWPlayerRecordUw2.Dexterity(lOPlayer).ToString(), liHeader, AlignEnum.Right, lfRight);
-        fSetText(mOStatAttributes[2], leFont, UWPlayerRecordUw2.Intelligence(lOPlayer).ToString(), liHeader, AlignEnum.Right, lfRight);
-        fSetText(mOStatVitality, leFont, UWPlayerRecordUw2.Vitality(lOPlayer) + "/" + UWPlayerRecordUw2.MaxVitality(lOPlayer), liHeader, AlignEnum.Right, lfRight);
-        fSetText(mOStatMana, leFont, UWPlayerRecordUw2.Mana(lOPlayer) + "/" + UWPlayerRecordUw2.MaxMana(lOPlayer), liHeader, AlignEnum.Right, lfRight);
-        mlStatsExperience = UWPlayerRecordUw2.Experience(lOPlayer);
-        miStatsVitals = fStatsVitals;
-        fSetText(mOStatExperience, leFont, (mlStatsExperience / 10).ToString(), liHeader, AlignEnum.Right, lfRight);
-
-        fUpdateSkillRows();
-    }
-
-    /// <summary>The six skill rows from skill_top (sp_skill): the skill points first at the top.</summary>
-    private void fUpdateSkillRows()
-    {
-        if (mOShownPlayer == null)
-            return;
-
-        for (int liRow = 0; liRow < mOSkillNames.Length; liRow++)
-        {
-            int liSkill = liRow + miSkillTop - 1;
-            bool lbPoints = liRow + miSkillTop == 0;
-            int liString = UWClassicLayoutUw2.Statistics.FirstSkillString + (lbPoints ? UWClassicLayoutUw2.Statistics.SkillPointsRow : liSkill);
-            int liValue = lbPoints ? UWPlayerRecordUw2.SkillPoints(mOShownPlayer) : UWPlayerRecordUw2.Skill(mOShownPlayer, liSkill);
-
-            fSetText(mOSkillNames[liRow], UWFonts.FontType.Italic, fChargenString(liString), UWClassicLayoutUw2.Statistics.SkillColour,
-                AlignEnum.Left, UWClassicLayoutUw2.Statistics.Left);
-            fSetText(mOSkillValues[liRow], UWFonts.FontType.Italic, liValue.ToString(), UWClassicLayoutUw2.Statistics.SkillColour,
-                AlignEnum.Right, UWClassicLayoutUw2.Statistics.Right);
-        }
-    }
-
-    /// <summary>A string of block 2 by the original's number, upper-cased (seg039_3452_814); the port's
-    /// strings count one higher.</summary>
-    private string fChargenString(int piOriginalIndex)
-    {
-        return UWText.AllCaps(UWText.Block(mOData, 2, piOriginalIndex + 1, string.Empty));
-    }
-
-    /// <summary>What the flasks show, to see when it moved.</summary>
-    private long mlFlasksShown = -1;
-
-    /// <summary>The flasks follow the record (per user, 2026-11-02: drawn when a character came on screen only, they
-    /// stayed full and red through blows and poison in the classic scheme; the modern HUD reads them every frame). THE
-    /// SHARED GAUGE (UWFlaskGauge, 2026-11-25, UW2 beta gate 220.7, per user: the flasks did not bubble, and one path for
-    /// both games): the shown levels step and the bubbles run on the original's slow update, as in the first game; the
-    /// modern scheme reads the same gauge (FlaskGauge).</summary>
-    private void fFollowFlasks()
-    {
-        UWPlayerFile lOPlayer = mOShownPlayer;
-        bool lbMoved = lOPlayer != null && mOFlaskGauge.Advance(Time.deltaTime, UWPlayerRecordUw2.Vitality(lOPlayer),
-            UWPlayerRecordUw2.MaxVitality(lOPlayer), UWPlayerRecordUw2.Mana(lOPlayer), UWPlayerRecordUw2.MaxMana(lOPlayer), false);
-
-        if (lbMoved || fFlaskState() != mlFlasksShown)
-            fShowFlasks();
-    }
-
-    /// <summary>The flasks' shown levels and bubbles, both schemes (fFollowFlasks); anew for each character, so a loaded
-    /// one starts at its real level.</summary>
-    internal UWFlaskGauge FlaskGauge => mOFlaskGauge;
-
-    private UWFlaskGauge mOFlaskGauge = new UWFlaskGauge();
-
-    private long fFlaskState()
-    {
-        UWPlayerFile lOPlayer = mOShownPlayer;
-
-        if (lOPlayer == null)
-            return 0;
-
-        return UWPlayerRecordUw2.Vitality(lOPlayer) | ((long)UWPlayerRecordUw2.MaxVitality(lOPlayer) << 8) | ((long)UWPlayerRecordUw2.Mana(lOPlayer) << 16)
-            | ((long)UWPlayerRecordUw2.MaxMana(lOPlayer) << 24) | ((UWPlayerRecordUw2.IsPoisoned(lOPlayer) ? 1L : 0L) << 32)
-            | ((UWUserSettings.MarkPoison ? 1L : 0L) << 33);
-    }
-
-    private void fShowFlasks()
-    {
-        UWPlayerFile lOPlayer = mOShownPlayer;
-
-        mlFlasksShown = fFlaskState();
-
-        if (lOPlayer != null && mOFlaskGauge.ShownHealthLevel < 0)
-            mOFlaskGauge.Advance(0f, UWPlayerRecordUw2.Vitality(lOPlayer), UWPlayerRecordUw2.MaxVitality(lOPlayer),
-                UWPlayerRecordUw2.Mana(lOPlayer), UWPlayerRecordUw2.MaxMana(lOPlayer), false);
-
-        fShowFlask(0, lOPlayer != null ? mOFlaskGauge.ShownHealthLevel : 0, lOPlayer != null ? mOFlaskGauge.HealthBubbleFrame : -1,
-            lOPlayer != null && UWPlayerRecordUw2.IsPoisoned(lOPlayer) ? UWClassicLayoutUw2.Flasks.PoisonFirst : UWClassicLayoutUw2.Flasks.HealthFirst);
-        fShowFlask(1, lOPlayer != null ? mOFlaskGauge.ShownManaLevel : 0, lOPlayer != null ? mOFlaskGauge.ManaBubbleFrame : -1,
-            UWClassicLayoutUw2.Flasks.ManaFirst);
-    }
-
-    /// <summary>A flask at its twelfths (set_flask): the empty flask, then a slice for each twelfth filled; over the
-    /// topmost the bubble picture piBubble (adjust_flasks, -1 none) with the glass's rows over it.</summary>
-    private void fShowFlask(int piFlask, int piLevel, int piBubble, int piFirst)
-    {
-        int liLevel = Mathf.Clamp(piLevel, 0, UWClassicLayoutUw2.Flasks.Levels);
-        int liLeft = piFlask == 0 ? UWClassicLayoutUw2.Flasks.HealthLeft : UWClassicLayoutUw2.Flasks.ManaLeft;
-
-        mOFlaskEmpty[piFlask].enabled = mOFlaskEmpty[piFlask].sprite != null && mOShownPlayer != null;
-
-        for (int liSlice = 0; liSlice < UWClassicLayoutUw2.Flasks.Levels; liSlice++)
-        {
-            // THE HATCH WHILE POISONED (the colour help's switch, UWUserSettings.MarkPoison; the first game's flask has
-            // it since 2026-09-17, the second game's had none until 2026-11-23): the poisoned slices with every third
-            // diagonal of their liquid in the hatch colour (UWFlasksUw2.HatchedSlice).
-            bool lbHatch = piFirst == UWClassicLayoutUw2.Flasks.PoisonFirst && UWUserSettings.MarkPoison;
-            Sprite lOSlice = liSlice >= liLevel ? null
-                : lbHatch ? fHatchedSlice(liSlice) : fCachedPicture(UWTexture.TextureTypes.FLASKS, piFirst + liSlice);
-
-            fPlace(mOFlaskSlices[piFlask][liSlice], lOSlice, liLeft, UWUiFit.FrameHeight - 1 - UWClassicLayoutUw2.Flasks.LiquidY[liSlice + 1]);
-        }
-
-        if (piBubble <= 0 || liLevel <= 0 || mOBubbles[piFlask] == null)
-        {
-            if (mOBubbles[piFlask] != null)
-            {
-                mOBubbles[piFlask].enabled = false;
-                mOBubbleGlass[piFlask].enabled = false;
-            }
-
-            return;
-        }
-
-        float lfTop = UWUiFit.FrameHeight - 1 - UWClassicLayoutUw2.Flasks.LiquidY[liLevel];
-
-        fPlace(mOBubbles[piFlask], fCachedPicture(UWTexture.TextureTypes.FLASKS, piFirst + UWClassicLayoutUw2.Flasks.BubbleOffset + piBubble), liLeft, lfTop);
-        fPlace(mOBubbleGlass[piFlask], fBubbleGlass(UWFlasksUw2.SliceTop(liLevel - 1)), liLeft, lfTop);
-    }
-
-    // ------------------------------------------------- The flasks' bubbles (adjust_flasks, UW2 beta gate 220.7)
-
-    private readonly Image[] mOBubbles = new Image[2];
-
-    private readonly Image[] mOBubbleGlass = new Image[2];
-
-    /// <summary>The glass over the bubbles at each level: the rows of FLASKS.GR 0x4C at the liquid's top.</summary>
-    private readonly Dictionary<int, Sprite> mOBubbleGlassRows = new Dictionary<int, Sprite>();
-
-    /// <summary>The glass's rows from piRow down (set_yoff), BubbleRows high and BubbleWidth wide, drawn transparent.</summary>
-    private Sprite fBubbleGlass(int piRow)
-    {
-        if (!mOBubbleGlassRows.TryGetValue(piRow, out Sprite lOSprite))
-        {
-            Texture2D lOGlass = fPicture(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.BubbleGlass, true);
-
-            lOSprite = lOGlass != null && piRow >= 0 && piRow < lOGlass.height
-                ? fSprite(lOGlass, 0, piRow, Mathf.Min(UWClassicLayoutUw2.Flasks.BubbleWidth, lOGlass.width),
-                    Mathf.Min(UWClassicLayoutUw2.Flasks.BubbleRows, lOGlass.height - piRow))
-                : null;
-            mOBubbleGlassRows[piRow] = lOSprite;
-        }
-
-        return lOSprite;
-    }
-
-    /// <summary>A picture once per kind and number: the flasks' slices opaque, the rest drawn transparent.</summary>
-    /// <summary>The active spells' pictures for the palette shader (SPELLS.GR, index 0 clear), made once each.</summary>
-    private readonly Dictionary<int, Sprite> mOSpellIcons = new Dictionary<int, Sprite>();
-
-    private Sprite fSpellIcon(int piIndex)
-    {
-        if (!mOSpellIcons.TryGetValue(piIndex, out Sprite lOSprite))
-        {
-            UWTexture lOPicture = mOData.Textures != null ? mOData.Textures.GetTextureByType(UWTexture.TextureTypes.SPELLS, piIndex) : null;
-
-            lOSprite = lOPicture != null && lOPicture.Width > 0 && lOPicture.Height > 0
-                ? fWholeSprite(fOwn(UWTextureFactory.Upload(UWUploadPixels.IconIndicesZeroClear(lOPicture), lOPicture.Width, lOPicture.Height,
-                    FilterMode.Point, TextureWrapMode.Clamp, "UW2 spell icon " + piIndex, true)))
-                : null;
-            mOSpellIcons[piIndex] = lOSprite;
-        }
-
-        return lOSprite;
-    }
-
-    /// <summary>A poisoned slice with the hatch on it, made once each.</summary>
-    private readonly Dictionary<int, Sprite> mOHatchedSlices = new Dictionary<int, Sprite>();
-
-    private Sprite fHatchedSlice(int piSlice)
-    {
-        if (!mOHatchedSlices.TryGetValue(piSlice, out Sprite lOSprite))
-        {
-            UWTexture lOPicture = mOData.Textures != null ? UWFlasksUw2.HatchedSlice(mOData.Textures, UWClassicLayoutUw2.Flasks.PoisonFirst, piSlice) : null;
-
-            lOSprite = lOPicture != null ? fWholeSprite(fPictureOf(lOPicture, false, "UW2 hatched slice " + piSlice)) : null;
-            mOHatchedSlices[piSlice] = lOSprite;
-        }
-
-        return lOSprite;
-    }
-
-    /// <summary>A picture kept once made: clear in colour 0, except the flasks' slices and the chain's pictures, which
-    /// are drawn opaque - do_panel_frame puts CHAINS.GR with pic_to_screen, which sets Transparency only for 0x101B to
+    /// <summary>A picture kept once made: clear in colour 0, except the chain's pictures, which are drawn opaque (the
+    /// flasks' slices were too until F-c4, when the flask became one composed picture) - do_panel_frame puts CHAINS.GR with pic_to_screen, which sets Transparency only for 0x101B to
     /// 0x101E (uw2 gfx/GRSPIC.C), so each covers the chain before it and the one in the frame (until 2026-11-29 the
     /// frame's chain showed through the slide's, per user against the original).</summary>
-    private Sprite fCachedPicture(UWTexture.TextureTypes peType, int piIndex)
+    internal Sprite CachedPicture(UWTexture.TextureTypes peType, int piIndex)
     {
         int liKey = ((int)peType << 16) | (piIndex & 0xFFFF);
 
         if (!mOObjectPictures.TryGetValue(liKey, out Sprite lOSprite))
         {
-            bool lbOpaque = peType == UWTexture.TextureTypes.FLASKS || peType == UWTexture.TextureTypes.CHAINS;
+            bool lbOpaque = peType == UWTexture.TextureTypes.CHAINS;
 
-            lOSprite = fWholeSprite(fPicture(peType, piIndex, !lbOpaque));
+            lOSprite = WholeSprite(Picture(peType, piIndex, !lbOpaque));
             mOObjectPictures[liKey] = lOSprite;
         }
 
         return lOSprite;
     }
 
-    private enum AlignEnum
+    internal enum AlignEnum
     {
         Left,
         Centre,
@@ -3663,7 +2548,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     /// <summary>A line in one of the original's fonts and a palette colour at a column - its left, its
     /// middle (x - width / 2) or its right end (x - width); hidden for no text.</summary>
-    private void fSetText(RawImage pOImage, UWFonts.FontType peFont, string psText, int piColour, AlignEnum peAlign, float pfAt)
+    internal void SetText(RawImage pOImage, UWFonts.FontType peFont, string psText, int piColour, AlignEnum peAlign, float pfAt)
     {
         UWFont lOFont = mOData.Fonts != null ? mOData.Fonts.Get(peFont) : null;
 
@@ -3690,113 +2575,18 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         UWTextLabel.Get(pOImage).Show();
     }
 
-    /// <summary>The paper, the text over it and the two rolled edges (SCRLEDGE.GR's first left and
-    /// right frames, cut to the 28 rows draw_edges shows).</summary>
-    private void fBuildScroll()
+    /// <summary>The power gem (transparent) and the eyes (opaque), each at its picture's own size - built right after the
+    /// compass (UWHudCompassUw2.Build), as they were with it until F-e2.</summary>
+    private void fBuildGemAndEyes()
     {
-        UWPalette lOPalette = mOData.Palettes != null ? mOData.Palettes.GetPalette(0) : null;
-        Color lOPaper = Color.black;
+        Sprite lOGem = WholeSprite(Picture(UWTexture.TextureTypes.POWER, 0, true));
 
-        if (lOPalette != null)
-        {
-            UWColor32 lOColour = lOPalette.GetUWColor(UWClassicLayoutUw2.MessageLog.PaperColour);
+        mOPowerGem = FrameImage("PowerGem", UWClassicLayoutUw2.PowerGem.Left, UWClassicLayoutUw2.PowerGem.Top, SpriteWidth(lOGem), SpriteHeight(lOGem), lOGem);
 
-            lOPaper = new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
-        }
+        Sprite lOEyes = WholeSprite(Picture(UWTexture.TextureTypes.EYES, 0, false));
 
-        // The paper over the rows the screen leaves in index 1; its last row is the screen's own, paper
-        // already, with the corners in a darker brown.
-        Image lOPaperImage = UWUiKit.CreateFrameImage(mOFrame, "ScrollPaper", UWClassicLayoutUw2.MessageLog.Left, -UWClassicLayoutUw2.MessageLog.Top,
-            UWClassicLayoutUw2.MessageLog.Width, UWClassicLayoutUw2.MessageLog.Height - 1, lOPaper);
-
-        // As wide as the widened scroll (UWClassicWide).
-        UWClassicWide.Widened(lOPaperImage.rectTransform);
-
-        GameObject lOText = new GameObject("ScrollText", typeof(RectTransform), typeof(RawImage));
-        lOText.transform.SetParent(mOFrame, false);
-
-        RectTransform lORect = (RectTransform)lOText.transform;
-        lORect.anchorMin = new Vector2(0f, 1f);
-        lORect.anchorMax = new Vector2(0f, 1f);
-        lORect.pivot = new Vector2(0f, 1f);
-        lORect.anchoredPosition = new Vector2(UWClassicLayoutUw2.MessageLog.Left, -UWClassicLayoutUw2.MessageLog.Top);
-
-        mOLogText = lOText.GetComponent<RawImage>();
-        mOLogText.raycastTarget = false;
-        mOLogText.enabled = false;
-
-        mOEdges = new Sprite[UWClassicLayoutUw2.MessageLog.EdgeRightFirst + UWClassicLayoutUw2.MessageLog.EdgeFrames];
-
-        for (int liAt = 0; liAt < mOEdges.Length; liAt++)
-        {
-            Texture2D lOEdge = fPicture(UWTexture.TextureTypes.SCRLEDGE, liAt, false);
-
-            mOEdges[liAt] = lOEdge != null ? fSprite(lOEdge, 0, 0, lOEdge.width, Mathf.Min(lOEdge.height, UWClassicLayoutUw2.MessageLog.EdgeHeight)) : null;
-        }
-
-        mOEdgeLeft = fImage("ScrollEdgeLeft", UWClassicLayoutUw2.MessageLog.EdgeLeft, UWClassicLayoutUw2.MessageLog.EdgeTop,
-            UWClassicLayoutUw2.MessageLog.EdgeWidth, UWClassicLayoutUw2.MessageLog.EdgeHeight, null);
-        mOEdgeRight = fImage("ScrollEdgeRight", UWClassicLayoutUw2.MessageLog.EdgeRight, UWClassicLayoutUw2.MessageLog.EdgeTop,
-            UWClassicLayoutUw2.MessageLog.EdgeWidth, UWClassicLayoutUw2.MessageLog.EdgeHeight, null);
-        fApplyEdges();
-    }
-
-    /// <summary>The compass's face and needle (opaque, as their sprites are drawn), the power gem
-    /// (transparent) and the eyes (opaque) - each at its picture's own size.</summary>
-    private void fBuildCompass()
-    {
-        mOCompassPictures = new Sprite[UWClassicLayoutUw2.Compass.FirstNeedle + UWClassicLayoutUw2.Compass.NeedleX.Length];
-
-        for (int liAt = 0; liAt < mOCompassPictures.Length; liAt++)
-            mOCompassPictures[liAt] = fWholeSprite(fPicture(UWTexture.TextureTypes.COMPASS, liAt, false));
-
-        mOCompassFace = fImage("CompassFace", UWClassicLayoutUw2.Compass.Left, UWClassicLayoutUw2.Compass.Top, 1f, 1f, null);
-        mOCompassNeedle = fImage("CompassNeedle", 0f, 0f, 1f, 1f, null);
-
-        Sprite lOGem = fWholeSprite(fPicture(UWTexture.TextureTypes.POWER, 0, true));
-
-        mOPowerGem = fImage("PowerGem", UWClassicLayoutUw2.PowerGem.Left, UWClassicLayoutUw2.PowerGem.Top, fWidth(lOGem), fHeight(lOGem), lOGem);
-
-        Sprite lOEyes = fWholeSprite(fPicture(UWTexture.TextureTypes.EYES, 0, false));
-
-        mOEyes = fImage("Eyes", UWClassicLayoutUw2.Eyes.Left, UWClassicLayoutUw2.Eyes.Top, fWidth(lOEyes), fHeight(lOEyes), lOEyes);
+        mOEyes = FrameImage("Eyes", UWClassicLayoutUw2.Eyes.Left, UWClassicLayoutUw2.Eyes.Top, SpriteWidth(lOEyes), SpriteHeight(lOEyes), lOEyes);
         msEyesRest = lOEyes;
-    }
-
-    /// <summary>The bar plain (OPTB.GR 0) and one icon's rectangle of the lit bar (OPTB.GR 1) over it
-    /// for the chosen command.</summary>
-    private void fBuildCommands()
-    {
-        Sprite lOPlain = fWholeSprite(fPicture(UWTexture.TextureTypes.OPTB, 0, false));
-
-        mOCommandBar = fImage("CommandBar", UWClassicLayoutUw2.Commands.Left, UWClassicLayoutUw2.Commands.Top, fWidth(lOPlain), fHeight(lOPlain), lOPlain);
-        mOBarPlain = lOPlain;
-        mOBarOpen = fWholeSprite(fPicture(UWTexture.TextureTypes.OPTBTNS, UWClassicLayoutUw2.Options.OpenBarPicture, false));
-
-        Texture2D lOLit = fPicture(UWTexture.TextureTypes.OPTB, 1, false);
-
-        mOLitIcons = new Sprite[(int)CommandEnum.Options + 1];
-
-        for (int liIcon = 0; lOLit != null && liIcon < mOLitIcons.Length; liIcon++)
-        {
-            RectInt lORect = fIconRect(liIcon, lOLit.width, lOLit.height);
-
-            mOLitIcons[liIcon] = lORect.width > 0 && lORect.height > 0 ? fSprite(lOLit, lORect.x, lORect.y, lORect.width, lORect.height) : null;
-        }
-
-        mOIconLit = fImage("CommandLit", 0f, 0f, 1f, 1f, null);
-        mOIconLit.enabled = false;
-    }
-
-    /// <summary>An icon's rectangle in the bar's picture (top down): 26 x 15, the last column and row
-    /// one pixel short where the 77 x 29 picture ends (new_IconSelect's urectangle).</summary>
-    private static RectInt fIconRect(int piIcon, int piWidth, int piHeight)
-    {
-        int liX = (piIcon % 3) * UWClassicLayoutUw2.Commands.IconWidth;
-        int liY = (piIcon / 3) * UWClassicLayoutUw2.Commands.IconHeight;
-
-        return new RectInt(liX, liY, Mathf.Min(UWClassicLayoutUw2.Commands.IconWidth, piWidth - liX),
-            Mathf.Min(UWClassicLayoutUw2.Commands.IconHeight, piHeight - liY));
     }
 
     // ------------------------------------------------- Pictures
@@ -3807,7 +2597,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// stays, as in the original - UW2 beta gate 2026-11-25), the frame's line under it stays.</summary>
     private Texture2D fScreenWithView(UWTexture pOMain)
     {
-        return fFollowColours(fOwn(UWTextureFactory.Upload(fScreenWithViewBytes(pOMain), pOMain.Width, pOMain.Height, FilterMode.Point,
+        return fFollowColours(Own(UWTextureFactory.Upload(fScreenWithViewBytes(pOMain), pOMain.Width, pOMain.Height, FilterMode.Point,
             TextureWrapMode.Clamp, "UW2 game screen")), () => fScreenWithViewBytes(pOMain));
     }
 
@@ -3892,20 +2682,20 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     /// <summary>A picture of a .GR file in palette 0: opaque, or with index 0 cleared where the original
     /// draws it transparent (GRLIBL.ASM _5467: colour 0 is skipped).</summary>
-    private Texture2D fPicture(UWTexture.TextureTypes peType, int piIndex, bool pbTransparent)
+    internal Texture2D Picture(UWTexture.TextureTypes peType, int piIndex, bool pbTransparent)
     {
         UWTexture lOPicture = mOData.Textures != null ? mOData.Textures.Find(peType, piIndex) : null;
 
-        if (lOPicture == null || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+        if (!UWTexture.IsUsable(lOPicture))
             return null;
 
-        return fPictureOf(lOPicture, pbTransparent, "UW2 " + peType + " " + piIndex);
+        return PictureOf(lOPicture, pbTransparent, "UW2 " + peType + " " + piIndex);
     }
 
     /// <summary>A picture's texture through the colour help, which it follows (fFollowColours).</summary>
-    private Texture2D fPictureOf(UWTexture pOPicture, bool pbTransparent, string psName)
+    internal Texture2D PictureOf(UWTexture pOPicture, bool pbTransparent, string psName)
     {
-        return fFollowColours(fOwn(UWTextureFactory.Upload(fPictureBytes(pOPicture, pbTransparent), pOPicture.Width, pOPicture.Height, FilterMode.Point,
+        return fFollowColours(Own(UWTextureFactory.Upload(fPictureBytes(pOPicture, pbTransparent), pOPicture.Width, pOPicture.Height, FilterMode.Point,
             TextureWrapMode.Clamp, psName)), () => fPictureBytes(pOPicture, pbTransparent));
     }
 
@@ -3916,7 +2706,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         return UWUploadPixels.FromTextureWhole(pOPicture, UWColourVision.Filter, pbTransparent);
     }
 
-    private Texture2D fOwn(Texture2D pOTexture)
+    internal Texture2D Own(Texture2D pOTexture)
     {
         if (pOTexture != null)
             mOOwned.Add(pOTexture);
@@ -3924,35 +2714,35 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         return pOTexture;
     }
 
-    private static Sprite fWholeSprite(Texture2D pOTexture)
+    internal static Sprite WholeSprite(Texture2D pOTexture)
     {
-        return pOTexture != null ? fSprite(pOTexture, 0, 0, pOTexture.width, pOTexture.height) : null;
+        return pOTexture != null ? PartSprite(pOTexture, 0, 0, pOTexture.width, pOTexture.height) : null;
     }
 
     /// <summary>A part of a picture as a sprite, the rectangle counted from the picture's top.</summary>
-    private static Sprite fSprite(Texture2D pOTexture, int piX, int piTop, int piWidth, int piHeight)
+    internal static Sprite PartSprite(Texture2D pOTexture, int piX, int piTop, int piWidth, int piHeight)
     {
         return Sprite.Create(pOTexture, new Rect(piX, pOTexture.height - piTop - piHeight, piWidth, piHeight), new Vector2(0.5f, 0.5f), 1f);
     }
 
-    private static float fWidth(Sprite pOSprite)
+    internal static float SpriteWidth(Sprite pOSprite)
     {
         return pOSprite != null ? pOSprite.rect.width : 1f;
     }
 
-    private static float fHeight(Sprite pOSprite)
+    internal static float SpriteHeight(Sprite pOSprite)
     {
         return pOSprite != null ? pOSprite.rect.height : 1f;
     }
 
     /// <summary>An image on the frame at the original's column and row (top down).</summary>
-    private Image fImage(string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight, Sprite pOSprite)
+    internal Image FrameImage(string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight, Sprite pOSprite)
     {
-        return fImageIn(mOFrame, psName, pfLeft, pfTop, pfWidth, pfHeight, pOSprite);
+        return ImageIn(mOFrame, psName, pfLeft, pfTop, pfWidth, pfHeight, pOSprite);
     }
 
     /// <summary>An image in a group at the group's column and row.</summary>
-    private static Image fImageIn(RectTransform pOParent, string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight, Sprite pOSprite)
+    internal static Image ImageIn(RectTransform pOParent, string psName, float pfLeft, float pfTop, float pfWidth, float pfHeight, Sprite pOSprite)
     {
         Image lOImage = UWUiKit.CreateFrameImage(pOParent, psName, pfLeft, -pfTop, pfWidth, pfHeight, Color.white);
 
@@ -3963,7 +2753,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>Places an image at a column and row with its sprite's own size.</summary>
-    private static void fPlace(Image pOImage, Sprite pOSprite, float pfLeft, float pfTop)
+    internal static void Place(Image pOImage, Sprite pOSprite, float pfLeft, float pfTop)
     {
         pOImage.sprite = pOSprite;
         pOImage.enabled = pOSprite != null;
@@ -4167,14 +2957,14 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         // THE INVENTORY PAGE (mous_in_inv's case 2, part D2): a thing there takes the spell, the arrows page on and the
         // spell keeps waiting, an empty place ends it.
-        if (mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Inventory) && mOInventory != null && TryGetOriginalPoint(UWPointer.Position, out float lfColumn, out float lfRow))
+        if (mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Inventory) && msOSession.Inventory != null && TryGetOriginalPoint(UWPointer.Position, out float lfColumn, out float lfRow))
         {
-            int liHit = fInventoryHit(Mathf.FloorToInt(lfColumn), (int)UWUiFit.FrameHeight - 1 - Mathf.FloorToInt(lfRow));
+            int liHit = UWClassicLayoutUw2.Inventory.FindHit(Mathf.FloorToInt(lfColumn), (int)UWUiFit.FrameHeight - 1 - Mathf.FloorToInt(lfRow));
 
             if (liHit == UWClassicLayoutUw2.Inventory.UpArrowDisplay || liHit == UWClassicLayoutUw2.Inventory.DownArrowDisplay)
                 return false;
 
-            UWObject lOItem = liHit > 0 && liHit < UWClassicLayoutUw2.Inventory.UpArrowDisplay ? fDisplayItem(liHit) : null;
+            UWObject lOItem = liHit > 0 && liHit < UWClassicLayoutUw2.Inventory.UpArrowDisplay ? Hud.Inventory.DisplayItem(liHit) : null;
 
             if (lOItem != null && UWAttackUw2.Current.ApplyTargetToItem(lOItem))
                 return true;
@@ -4209,7 +2999,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
                 if (!mOSlide.IsTurning)
                     fStartSlide(mOSlide.ChainTarget);
             }
-            else if (lePart != UWClickRules.FlaskPart.None && mOShownPlayer != null && !UWConversationScreenUw2.IsOpen)
+            else if (lePart != UWClickRules.FlaskPart.None && msOSession.Player != null && !UWConversationScreenUw2.IsOpen)
             {
                 // Not during a conversation (per user on the original, 2026-10-31).
                 fSayFlask(lePart == UWClickRules.FlaskPart.Vitality);
@@ -4232,9 +3022,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             && liY >= UWClassicLayoutUw2.Runes.CastBottomY && liY <= UWClassicLayoutUw2.Runes.CastTopY)
         {
             // Not while the view roams (try_cast returns while GameInputMode is set).
-            if (mOShownPlayer != null && !UWConversationScreenUw2.IsOpen && !UWPointer.Pressed(lOMouse.rightButton)
+            if (msOSession.Player != null && !UWConversationScreenUw2.IsOpen && !UWPointer.Pressed(lOMouse.rightButton)
                 && !UWRoamingSight.IsAnyRunning && !UWVitalsUw2.PlayerParalysed)
-                fCastShelf();
+                msOSession.CastShelf();
 
             return;
         }
@@ -4243,7 +3033,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         if (liX >= UWClassicLayoutUw2.Runes.ActiveLeft && liX <= UWClassicLayoutUw2.Runes.ActiveRight
             && liY >= UWClassicLayoutUw2.Runes.CastBottomY && liY <= UWClassicLayoutUw2.Runes.CastTopY)
         {
-            if (mOShownPlayer != null)
+            if (msOSession.Player != null)
                 fClickActiveSpell(2 - ((liX - UWClassicLayoutUw2.Runes.ActiveLeft) >> 4), UWPointer.Pressed(lOMouse.rightButton));
 
             return;
@@ -4254,7 +3044,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         if (UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
             return;
 
-        if (mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Inventory) && mOInventory != null)
+        if (mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Inventory) && msOSession.Inventory != null)
         {
             fClickInventory(liX, liY, UWPointer.Pressed(lOMouse.rightButton));
 
@@ -4279,18 +3069,14 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// when the point is not in the strip of the shown statistics page.</summary>
     private bool fScrollSkills(int piX, int piY)
     {
-        if (!mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Stats) || mOShownPlayer == null || piX < UWClassicLayoutUw2.Statistics.Left
+        if (!mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Stats) || msOSession.Player == null || piX < UWClassicLayoutUw2.Statistics.Left
             || piX > UWClassicLayoutUw2.Statistics.AreaRight || piY < UWClassicLayoutUw2.Statistics.AreaBottomY
             || piY >= UWClassicLayoutUw2.Statistics.AreaBottomY + UWClassicLayoutUw2.Statistics.ScrollStrip)
             return false;
 
-        int liTop = miSkillTop + (piX - UWClassicLayoutUw2.Statistics.Left < UWClassicLayoutUw2.Statistics.ScrollSplit ? -1 : 1);
-
-        if (liTop >= 0 && liTop <= UWClassicLayoutUw2.Statistics.LastSkillTop)
-        {
-            miSkillTop = liTop;
-            fUpdateSkillRows();
-        }
+        // mvcheck: one row, the offset clamped to 0..LastSkillTop (the sheet's MaxSkillOffset, 15).
+        if (Hud.Statistics.PageSkills(piX - UWClassicLayoutUw2.Statistics.Left < UWClassicLayoutUw2.Statistics.ScrollSplit ? -1 : 1))
+            Hud.Statistics.UpdateSkillRows();
 
         return true;
     }
@@ -4338,7 +3124,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// "...mana points are", now and most; the vitality after how poisoned the character is.</summary>
     private void fSayFlask(bool pbVitality)
     {
-        UWPlayerFile lOPlayer = mOShownPlayer;
+        UWPlayerFile lOPlayer = msOSession.Player;
 
         if (pbVitality && UWPlayerRecordUw2.IsPoisoned(lOPlayer))
         {
@@ -4372,7 +3158,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         mfSlideTime = UWClassicLayoutUw2.PanelSlide.FrameSeconds;
 
         if (peSide == UWPanelTurn.SideEnum.Stats)
-            fUpdateStatistics();
+            Hud.Statistics.Update();
 
         fSlideStep();
     }
@@ -4397,7 +3183,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         fShowPage(lOShown, 0);
 
         if (peSide == UWPanelTurn.SideEnum.Stats)
-            fUpdateStatistics();
+            Hud.Statistics.Update();
     }
 
     /// <summary>The slide's frames on the unscaled clock, one each eighth of a second.</summary>
@@ -4425,7 +3211,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         RectTransform lONew = fPageGroup(mOSlide.Target);
 
         if (lOFrame.ChainFrame >= 0)
-            fPlace(mOChain, fCachedPicture(UWTexture.TextureTypes.CHAINS, lOFrame.ChainFrame), UWClassicLayoutUw2.PanelSlide.ChainLeft, UWClassicLayoutUw2.PanelSlide.ChainTop);
+            Place(mOChain, CachedPicture(UWTexture.TextureTypes.CHAINS, lOFrame.ChainFrame), UWClassicLayoutUw2.PanelSlide.ChainLeft, UWClassicLayoutUw2.PanelSlide.ChainTop);
 
         if (liFrame <= UWClassicLayoutUw2.PanelSlide.OutFrames)
         {
@@ -4496,7 +3282,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         // A drawn bow aims (force_mouse_cursor(0x1075), the picture a waiting spell has), and so does a waiting
         // missile spell (do_spell's GameInputMode 3).
-        if (UWAttackUw2.Current != null && (UWAttackUw2.Current.IsAiming || UWAttackUw2.Current.IsSpellWaiting))
+        if (UWAttackUw2.Current != null && (UWAttackUw2.Current.IsAiming || UWAttackUw2.Current.PendingSpell.IsProjectileWaiting))
             leCursor = UWCursors.CursorEnum.Aim;
 
         // A target spell's pointer (nail_1area's force_mouse_cursor(0x1076)).
@@ -4505,19 +3291,19 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         // An object on the pointer is the pointer (SetCursorObj), and so is a key or a lockpick waiting for its lock
         // (UseThing's force_mouse_cursor(item), G4 part A).
-        UWObject lOUseOn = UWAttackUw2.Current != null ? UWAttackUw2.Current.UseOnItem : null;
+        UWObject lOUseOn = UWPlayerUseOn.Current.PointerItem;
         // THE BAG WINDOWS DRAW THE THING THEMSELVES in the modern scheme (UWModernBagDrag.LayoutPointerItem, part U4b
         // step 3): while they do, this pointer shows nothing, or the thing would stand there twice.
-        // So do they the thing of their use mode (a key waiting for its lock, UWAttackUw2.AskUseOn).
+        // So do they the thing of their use mode (a key waiting for its lock, UWPlayerUseOn.IsInBags).
         // ASKED NOW, NOT FROM THE FRAME BEFORE (per user, 2026-11-29: with the modern interface scaled down a thing taken
         // in the bags showed at the game's full size for one frame): the bags draw in LateUpdate, after this, and the
         // pointer takes a picture at once (Cursor.SetCursor), so the frame the thing was taken it stood on the pointer;
         // the first game never puts a thing on its pointer. The frame before still counts for the frame the hand empties.
-        bool lbBagsDrawThing = !IsClassicScheme && mOInventory != null
-            && (Time.frameCount - miThingIsPointerFrame <= 1 || (UWModernBags.Instance != null && UWModernBags.Instance.DrawsPointerThing(mOInventory)));
+        bool lbBagsDrawThing = !IsClassicScheme && msOSession.Inventory != null
+            && (Time.frameCount - miThingIsPointerFrame <= 1 || (UWModernBags.Instance != null && UWModernBags.Instance.DrawsPointerThing(msOSession.Inventory)));
         Texture2D lOPicture = lbBagsDrawThing ? fClearPointer()
-            : mOInventory != null && mOInventory.CursorItem != null
-                ? fCursorObjectPicture(mOInventory.CursorItem.ID)
+            : msOSession.Inventory != null && msOSession.Inventory.CursorItem != null
+                ? fCursorObjectPicture(msOSession.Inventory.CursorItem.ID)
                 : lOUseOn != null ? fCursorObjectPicture(lOUseOn.ID) : fScaledCursor((int)leCursor);
 
         // The layout editor's arrows over all of it, as on the first game (UWPointerCursor.TryShowEditorPointer).
@@ -4538,7 +3324,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     {
         float lfRow = UWUiFit.Scale;
         float lfColumn = UWUiFit.Scale * UWClassicScreen.HorizontalPixelFactor;
-        Sprite lOSprite = fCachedPicture(UWTexture.TextureTypes.OBJECTS, piId);
+        Sprite lOSprite = CachedPicture(UWTexture.TextureTypes.OBJECTS, piId);
 
         if (lOSprite == null)
             return null;
@@ -4681,6 +3467,20 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             + UWClassicLayoutUw2.MissileAim.RowsUnderView, 0, UWClassicLayoutUw2.MissileAim.MaxY);
     }
 
+    /// <summary>The screen point of a point in player_settr's window, the middle of its pixel (PointerInMissileWindow's
+    /// inverse; the smoke run aims with it).</summary>
+    public Vector2 ScreenOfMissileWindow(int piX, int piY)
+    {
+        if (mOCamera == null)
+            return Vector2.zero;
+
+        Rect lORect = mOCamera.pixelRect;
+        float lfAcross = (piX + 0.5f) / UWClassicLayoutUw2.Frame.ViewWindowWidth;
+        float lfHeight = (piY - UWClassicLayoutUw2.MissileAim.RowsUnderView + 0.5f) / UWClassicLayoutUw2.Frame.ViewWindowHeight;
+
+        return new Vector2(Mathf.Lerp(lORect.xMin, lORect.xMax, lfAcross), Mathf.Lerp(lORect.yMin, lORect.yMax, lfHeight));
+    }
+
     public bool IsInViewWindow(Vector2 pOScreen)
     {
         return mbShown && mOCamera != null && mOCamera.pixelRect.Contains(pOScreen);
@@ -4721,18 +3521,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             // (UWModernClassicFrame.ViewCentre). Else the whole screen at the modern view's angle.
             if (UWModernClassicFrame.IsActive)
             {
-                Rect lOArea = UWModernClassicFrame.CameraRect;
-
-                mOCamera.rect = new Rect(lOArea.x / Screen.width, lOArea.y / Screen.height, lOArea.width / Screen.width, lOArea.height / Screen.height);
-                mOCamera.ResetAspect();
-                mOCamera.fieldOfView = UWViewAngle.Vertical(mOCamera.aspect, OriginalVerticalAngle);
+                UWViewWindowCamera.ShowArea(mOCamera, UWModernClassicFrame.CameraRect, OriginalVerticalAngle);
                 fToProjectionCentre(UWClassicLayoutUw2.Frame.ViewWindowTop, UWClassicLayoutUw2.Frame.ViewWindowHeight);
             }
             else
             {
-                mOCamera.rect = new Rect(0f, 0f, 1f, 1f);
-                mOCamera.ResetAspect();
-                mOCamera.fieldOfView = UWViewAngle.Vertical(mOCamera.aspect, mfModernFov);
+                UWViewWindowCamera.ShowWhole(mOCamera, mfModernFov);
             }
 
             mbShown = false;
@@ -4779,23 +3573,16 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         float lfWidth = (UWClassicLayoutUw2.Frame.ViewWindowWidth + UWClassicWide.Extra) * lfScale * lfFactor;
         float lfHeight = UWClassicLayoutUw2.Frame.ViewWindowHeight * lfScale;
 
-        mOCamera.rect = new Rect(lfLeft / Screen.width, lfBottom / Screen.height, lfWidth / Screen.width, lfHeight / Screen.height);
-
-        // The aspect of the CRT's pixels, not the window's (UWViewportCamera.Apply).
-        mOCamera.ResetAspect();
-
-        float lfAspect = mOCamera.aspect * UWClassicScreen.VgaPixelAspectCorrection / lfFactor;
-
-        mOCamera.aspect = lfAspect;
-        mOCamera.fieldOfView = UWViewAngle.Vertical(lfAspect, OriginalVerticalAngle);
+        // The aspect of the CRT's pixels, not the window's (UWViewWindowCamera.ShowClassic, the first game's too).
+        UWViewWindowCamera.ShowClassic(mOCamera, new Rect(lfLeft, lfBottom, lfWidth, lfHeight), lfFactor, OriginalVerticalAngle);
         fToProjectionCentre(UWClassicLayoutUw2.Frame.ViewWindowTop, UWClassicLayoutUw2.Frame.ViewWindowHeight);
 
         fUpdateCharacter();
-        fFollowExperience();
+        Hud.Statistics.Follow();
         fUpdateWeapon();
-        fUpdateScroll();
-        fUpdateCompass();
-        fUpdateCommandIcon();
+        Hud.MessageLog.Update();
+        Hud.Compass.Update();
+        Hud.Commands.Update(mbOptionsOpen);
     }
 
     /// <summary>
@@ -4808,10 +3595,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private void fToProjectionCentre(int piTop, int piRows)
     {
         float lfDown = UWClassicLayoutUw2.Frame.ProjectionCentreRow - (piTop + (piRows * 0.5f));
-        Matrix4x4 lOProjection = mOCamera.projectionMatrix;
-
-        lOProjection[1, 2] += 2f * lfDown / piRows;
-        mOCamera.projectionMatrix = lOProjection;
+        UWViewWindowCamera.ShiftCentre(mOCamera, 0f, lfDown, UWClassicLayoutUw2.Frame.ViewWindowWidth + UWClassicWide.Extra, piRows);
     }
 
     /// <summary>The bar beside the frame in canvas units.</summary>
@@ -4850,7 +3634,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         mOWideScreen = fFollowColours(UWTextureFactory.Upload(lFBytes(), liWidth, UWClassicLayout.Screen.Height, FilterMode.Point,
             TextureWrapMode.Clamp, "UW2 game screen widened " + liExtra), lFBytes);
-        mOScreenImage.sprite = fWholeSprite(mOWideScreen);
+        mOScreenImage.sprite = WholeSprite(mOWideScreen);
     }
 
     private Image mOScreenImage;
@@ -4870,164 +3654,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
     /// <summary>The classic scroll's width for the text: the original's, longer in the widened frame (UW2 plan stage U8
     /// step 2, the first game's UWHudMessageLog.fLogWidth).</summary>
-    private static int ClassicLogWidth => UWClassicLayoutUw2.MessageLog.Width + UWClassicWide.Extra;
-
-    /// <summary>The text, wrapped and scrolled by the first game's model; the edges turn a frame with
-    /// every scroll (draw_edges).</summary>
-    private void fUpdateScroll()
-    {
-        UWFont lOFont = mOData.Fonts != null ? mOData.Fonts.Get(UWFonts.FontType.Normal) : null;
-
-        if (lOFont == null || mOLogText == null)
-            return;
-
-        int liCapacity = UWMessageLogModel.CapacityOf(lOFont, UWClassicLayoutUw2.MessageLog.Height);
-
-        // The description's box blinks after the typed line (wdialog's cursor block).
-        bool lbCursor = (miTypingSlot != 0 || mbCountLine) && UWMessageLogModel.IsCursorOn(Time.unscaledTime - mfTypingStart);
-
-        if (!mOLog.Update(lOFont, msMessages, ClassicLogWidth, liCapacity, msPendingPage.Count > 0, lbCursor, mlScrollSaid, mlScrollCleared))
-            return;
-
-        if (mOLog.Scrolled > 0)
-            fApplyEdges();
-
-        UWTextLabel.Get(mOLogText).SetText(lOFont, mOLog.ShownLines, mOLog.Width, fLogColours(),
-            UWTextRaster.ColoursEnum.Codes, false, FilterMode.Point, mOLog.CursorOn);
-
-        fDrawMore(lOFont);
-    }
-
-    private RawImage mOMoreText;
-
-    /// <summary>scroll_more's "[MORE]" at the start of the scroll's last row, in colour 0x12, while a text waits.</summary>
-    private void fDrawMore(UWFont pOFont)
-    {
-        if (!mOLog.MoreShown)
-        {
-            if (mOMoreText != null)
-                UWTextLabel.Hide(mOMoreText);
-
-            return;
-        }
-
-        if (mOMoreText == null)
-        {
-            GameObject lOObject = new GameObject("ScrollMore", typeof(RectTransform), typeof(RawImage));
-            lOObject.transform.SetParent(mOLogText.transform.parent, false);
-
-            RectTransform lORect = (RectTransform)lOObject.transform;
-            lORect.anchorMin = new Vector2(0f, 1f);
-            lORect.anchorMax = new Vector2(0f, 1f);
-            lORect.pivot = new Vector2(0f, 1f);
-
-            mOMoreText = lOObject.GetComponent<RawImage>();
-            mOMoreText.raycastTarget = false;
-        }
-
-        UWPalette lOPalette = mOData.Palettes != null ? mOData.Palettes.GetPalette(0) : null;
-        UWColor32 lOColour = lOPalette != null ? lOPalette.GetUWColor(MoreColourIndex) : new UWColor32(255, 255, 255, 255);
-        string lsMore = UWMessageLogModel.MoreMarkerText;
-
-        UWTextLabel.Get(mOMoreText).SetLine(pOFont, lsMore, UWTextRaster.TightWidth(pOFont, lsMore),
-            new Color32(lOColour.R, lOColour.G, lOColour.B, 255), false, FilterMode.Point, FontStyle.Normal, UWTextLabel.MoreMarkerRaise);
-
-        if (UWTextLabel.Get(mOMoreText).Picture == null)
-            return;
-
-        ((RectTransform)mOMoreText.transform).anchoredPosition = new Vector2(UWClassicLayoutUw2.MessageLog.Left,
-            -(UWClassicLayoutUw2.MessageLog.Top + (mOLog.MoreRowShown * (pOFont.Height + UWTextLayout.LineSpacing))));
-        mOMoreText.transform.SetAsLastSibling();
-        UWTextLabel.Get(mOMoreText).Show();
-    }
-
-    private void fApplyEdges()
-    {
-        if (mOEdges == null || mOEdgeLeft == null)
-            return;
-
-        int liFrame = ((mOLog.EdgeFrame % UWClassicLayoutUw2.MessageLog.EdgeFrames) + UWClassicLayoutUw2.MessageLog.EdgeFrames)
-            % UWClassicLayoutUw2.MessageLog.EdgeFrames;
-
-        mOEdgeLeft.sprite = mOEdges[UWClassicLayoutUw2.MessageLog.EdgeLeftFirst + liFrame];
-        mOEdgeLeft.enabled = mOEdgeLeft.sprite != null;
-        mOEdgeRight.sprite = mOEdges[UWClassicLayoutUw2.MessageLog.EdgeRightFirst + liFrame];
-        mOEdgeRight.enabled = mOEdgeRight.sprite != null;
-    }
-
-    /// <summary>The scroll's colours by code from palette 0 (UWClassicLayoutUw2.MessageLog.ColourIndices).</summary>
-    private Color32[] fLogColours()
-    {
-        if (myLogColours != null)
-            return myLogColours;
-
-        int[] liIndices = UWClassicLayoutUw2.MessageLog.ColourIndices;
-        UWPalette lOPalette = mOData.Palettes != null ? mOData.Palettes.GetPalette(0) : null;
-        Color32[] lyColours = new Color32[liIndices.Length];
-
-        for (int liAt = 0; liAt < liIndices.Length; liAt++)
-        {
-            UWColor32 lOColour = lOPalette != null ? lOPalette.GetUWColor(liIndices[liAt]) : new UWColor32(255, 255, 255, 255);
-
-            lyColours[liAt] = new Color32(lOColour.R, lOColour.G, lOColour.B, 255);
-        }
-
-        if (lOPalette != null)
-            myLogColours = lyColours;
-
-        return lyColours;
-    }
-
-    /// <summary>
-    /// The face by heading and 3, the needle by heading at nedl_x/nedl_y (set_compass) - the heading in sixteen steps as the
-    /// first game's compass reads the view. ITS TURN (UW2 beta gate, per user on the original 2026-11-25: after the Void it
-    /// stepped back into place, not at once): the heading is only the compass's goal (display_scr's set_screen_frame(2)),
-    /// which it follows one step the short way on each slow update (adjust_compass), and in the Ethereal Void the goal is
-    /// not set at all - the compass stands still there. The first picture is the heading itself.
-    /// </summary>
-    private void fUpdateCompass()
-    {
-        Camera lOView = UWViewpoint.Current;
-
-        if (lOView == null || mOCompassPictures == null)
-            return;
-
-        int liLevel = UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevelIndex + 1 : 1;
-
-        if ((liLevel - 1) / UWClassicLayoutUw2.Compass.LevelsPerWorld != UWClassicLayoutUw2.Compass.StillWorld || miCompassGoal < 0)
-            miCompassGoal = UWHeadings.HeadingByteToCompassStep(UWHeadings.DegreesToHeadingByte(lOView.transform.eulerAngles.y));
-
-        int liWasShown = mOCompassTurn.Shown;
-        int liStep = mOCompassTurn.Advance(miCompassGoal, Time.deltaTime, UWClassicLayoutUw2.Compass.StepSeconds);
-
-        if (liStep == liWasShown)
-            return;
-
-        fPlace(mOCompassFace, mOCompassPictures[liStep & 3], UWClassicLayoutUw2.Compass.Left, UWClassicLayoutUw2.Compass.Top);
-        fPlace(mOCompassNeedle, mOCompassPictures[UWClassicLayoutUw2.Compass.FirstNeedle + liStep],
-            UWClassicLayoutUw2.Compass.NeedleBaseX + UWClassicLayoutUw2.Compass.NeedleX[liStep],
-            UWUiFit.FrameHeight - 1 - (UWClassicLayoutUw2.Compass.NeedleBaseY + UWClassicLayoutUw2.Compass.NeedleY[liStep]));
-    }
-
-    private void fUpdateCommandIcon()
-    {
-        if (mbOptionsOpen || meShownCommand == Command || mOIconLit == null || mOLitIcons == null)
-            return;
-
-        meShownCommand = Command;
-
-        int liIcon = (int)Command;
-
-        if (liIcon < 0 || liIcon >= mOLitIcons.Length || mOLitIcons[liIcon] == null)
-        {
-            mOIconLit.enabled = false;
-
-            return;
-        }
-
-        fPlace(mOIconLit, mOLitIcons[liIcon], UWClassicLayoutUw2.Commands.Left + ((liIcon % 3) * UWClassicLayoutUw2.Commands.IconWidth),
-            UWClassicLayoutUw2.Commands.Top + ((liIcon / 3) * UWClassicLayoutUw2.Commands.IconHeight));
-    }
+    internal static int ClassicLogWidth => UWClassicLayoutUw2.MessageLog.Width + UWClassicWide.Extra;
 
     // ------------------------------------------------- The commands
 
@@ -5052,7 +3679,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
                     fStartSlide(mOSlide.ChainTarget);
             }
             else if (lOControls[UWAct.KeyCast].WasPressedThisFrame() && !UWConversationScreenUw2.IsOpen)
-                fCastShelf();
+                msOSession.CastShelf();
             else if (lOControls[UWAct.KeyFight].WasPressedThisFrame())
                 fChoose(CommandEnum.Fight);
             else if (lOControls[UWAct.KeyUse].WasPressedThisFrame())
@@ -5082,111 +3709,29 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             fChoose((CommandEnum)liIcon);
     }
 
-    /// <summary>punt_fightmode (water_set, G2): the weapon is put away - the fight command ends.</summary>
-    public static void PuntFightMode()
-    {
-        if (Command == CommandEnum.Fight)
-            Command = CommandEnum.None;
-    }
-
     private void fChoose(CommandEnum peCommand)
     {
         // AN OBJECT ON THE POINTER: no icon answers (deal_with_icons returns while GameInputMode is set, INTERACT.C:647) -
         // per user in the original 2026-11-17, with a blackrock gem on the pointer every icon stayed still. Until then
         // ours held back the options icon alone.
-        if (mOInventory != null && mOInventory.CursorItem != null)
+        if (msOSession.Inventory != null && msOSession.Inventory.CursorItem != null)
             return;
-
-        // Paralysed, asleep in the Void or swimming, fight is not chosen and NO command stays lit: the old one was
-        // unselected before the test sets the mode to none (deal_with_icons, uw2 ui/INTERACT.C:668-678; duplication audit
-        // U14, 2026-11-26 - ours returned and left the old command lit).
-        if (peCommand == CommandEnum.Fight && (UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid
-            || (UWScene.PlayerTerrain != null && UWScene.PlayerTerrain.IsSwimming)))
-        {
-            Command = CommandEnum.None;
-
-            return;
-        }
 
         // The options icon opens the panel's game page.
         if (peCommand == CommandEnum.Options)
         {
             fBeginOptions();
             mOOptions.Open(UWOptionsPanelUw2.GroupEnum.Game);
-            fShowOptions();
+            Hud.Options.Show(mOOptions);
 
             return;
         }
 
-        Command = Command == peCommand ? CommandEnum.None : peCommand;
+        // The session controller's rule (paralysed, asleep in the Void or swimming: no fight, no command lit).
+        UWSessionControllerUw2.Current.Choose(peCommand);
     }
 
     // ------------------------------------------------- The options panel
-
-    /// <summary>The panel's images over the right panel, hidden until it opens: the group's picture, the
-    /// sound page's title over button 1, the message row over button 0 and the lit button.</summary>
-    private void fBuildOptions()
-    {
-        mOOptionsGroup = fCreateGroup(mOFrame, "Options", UWClassicLayoutUw2.Options.Left, UWClassicLayoutUw2.Options.Top,
-            UWClassicLayoutUw2.Options.Width, UWClassicLayoutUw2.Options.Height);
-        mOOptionsBase = fImageIn(mOOptionsGroup, "Group", 0f, 0f, 1f, 1f, null);
-        mOOptionsTitle = fImageIn(mOOptionsGroup, "SoundTitle", 0f, 0f, 1f, 1f, null);
-        mOOptionsMessage = fImageIn(mOOptionsGroup, "Message", 0f, 0f, 1f, 1f, null);
-        mOOptionsLit = fImageIn(mOOptionsGroup, "Lit", 0f, 0f, 1f, 1f, null);
-        mOOptionsGroup.gameObject.SetActive(false);
-    }
-
-    /// <summary>Rows piTop to piTop + piHeight - 1 of an OPTBTNS.GR picture, its first piWidth columns.</summary>
-    private Sprite fOptionsSprite(int piPicture, int piTop, int piWidth, int piHeight)
-    {
-        int liKey = (piPicture << 20) | (piTop << 10) | piWidth;
-
-        if (mOOptionsSprites.TryGetValue(liKey, out Sprite lOSprite))
-            return lOSprite;
-
-        if (!mOOptionsPictures.TryGetValue(piPicture, out Texture2D lOPicture))
-        {
-            lOPicture = fPicture(UWTexture.TextureTypes.OPTBTNS, piPicture, false);
-            mOOptionsPictures[piPicture] = lOPicture;
-        }
-
-        lOSprite = lOPicture != null && piTop + piHeight <= lOPicture.height && piWidth <= lOPicture.width
-            ? fSprite(lOPicture, 0, piTop, piWidth, piHeight) : null;
-        mOOptionsSprites[liKey] = lOSprite;
-
-        return lOSprite;
-    }
-
-    /// <summary>Button b's first row in the group's picture and below the panel's top.</summary>
-    private static int fButtonTop(int piButton)
-    {
-        return UWClassicLayoutUw2.Options.ButtonOffset + (piButton * UWClassicLayoutUw2.Options.ButtonStep);
-    }
-
-    /// <summary>The panel as the model has it: the group's unlit picture (install_buttongroup), on the sound
-    /// page OPTBTNS.GR 14's title over button 1 (load_buttongroup_images), the message row over button 0
-    /// (load_message) and the lit button from the group's lit picture (draw_button).</summary>
-    private void fShowOptions()
-    {
-        int liGroup = (int)mOOptions.Group;
-        int liMessagePicture = UWClassicLayoutUw2.Options.MessagePictures[liGroup];
-        int liLit = mOOptions.Highlight;
-
-        fPlace(mOOptionsBase, fOptionsSprite(UWClassicLayoutUw2.Options.FirstUnlitPicture + liGroup, 0,
-            UWClassicLayoutUw2.Options.Width, UWClassicLayoutUw2.Options.Height), 0f, 0f);
-        fPlace(mOOptionsTitle, mOOptions.Group == UWOptionsPanelUw2.GroupEnum.MusicSound && mOOptions.SoundPage
-            ? fOptionsSprite(UWClassicLayoutUw2.Options.SoundTitlePicture, UWClassicLayoutUw2.Options.SoundTitleRow,
-                UWClassicLayoutUw2.Options.ButtonWidth, UWClassicLayoutUw2.Options.ButtonHeight) : null,
-            0f, fButtonTop(UWClassicLayoutUw2.Options.SoundTitleButton));
-        fPlace(mOOptionsMessage, mOOptions.MessageRow != UWOptionsPanelUw2.None && liMessagePicture >= 0
-            ? fOptionsSprite(liMessagePicture, mOOptions.MessageRow * UWClassicLayoutUw2.Options.MessageStep,
-                UWClassicLayoutUw2.Options.ButtonWidth, UWClassicLayoutUw2.Options.ButtonHeight) : null,
-            0f, fButtonTop(0));
-        fPlace(mOOptionsLit, liLit != UWOptionsPanelUw2.None
-            ? fOptionsSprite(UWClassicLayoutUw2.Options.FirstLitPicture + liGroup, fButtonTop(liLit),
-                UWClassicLayoutUw2.Options.ButtonWidth, UWClassicLayoutUw2.Options.ButtonHeight) : null,
-            0f, fButtonTop(liLit));
-    }
 
     /// <summary>
     /// THE PANEL OPENS (busywaiting_new_options): the bar shows OPTBTNS.GR 2 without its lit icon, the
@@ -5199,20 +3744,16 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         mOOptions.DetailLevel = (int)UWGraphicsDetail.CurrentLevel;
         mOOptions.MusicOn = UWSoundOptions.MusicEnabled;
         mOOptions.SoundOn = UWSoundOptions.SoundEnabled;
-        mOOptions.LastSlot = msiLastSlot;
+        mOOptions.LastSlot = msOSession.LastSlot;
 
         if (mbOptionsOpen)
             return;
 
         mbOptionsOpen = true;
         mbOptionsPress = false;
-        mOOptionsGroup.gameObject.SetActive(true);
+        Hud.Options.SetShown(true);
 
-        if (mOCommandBar != null && mOBarOpen != null)
-            mOCommandBar.sprite = mOBarOpen;
-
-        if (mOIconLit != null)
-            mOIconLit.enabled = false;
+        Hud.Commands.ShowOptionsOpen();
 
         UWGameClock.Hold(UWGameClock.OptionsHold);
 
@@ -5235,13 +3776,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         mbOptionsOpen = false;
         mbOptionsPress = false;
-        mOOptionsGroup.gameObject.SetActive(false);
+        Hud.Options.SetShown(false);
 
-        if (mOCommandBar != null)
-            mOCommandBar.sprite = mOBarPlain;
-
-        // fUpdateCommandIcon lights the chosen command again.
-        meShownCommand = CommandEnum.None;
+        Hud.Commands.ShowOptionsClosed();
 
         UWGameClock.Release(UWGameClock.OptionsHold);
 
@@ -5262,7 +3799,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private bool fOptionShortcuts()
     {
         UWControls lOControls = UWControlScheme.SharedControls;
-        UnityEngine.InputSystem.Keyboard lOKeys = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeys = UWInput.Keyboard;
 
         // The scheme's shortcut modifier (UWControls.IsShortcutModifierHeld: the modern right Ctrl, the classic
         // Ctrl) - G0 of the 2026-11-06 sweep: the modern scheme's left Ctrl sinks, and sinking with S, R, D, Q, F or
@@ -5282,7 +3819,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return false;
 
         // do_option_shortcut refuses while GameInputMode is set: an object on the pointer, the roaming view.
-        if ((mOInventory != null && mOInventory.CursorItem != null) || UWRoamingSight.IsAnyRunning)
+        if ((msOSession.Inventory != null && msOSession.Inventory.CursorItem != null) || UWRoamingSight.IsAnyRunning)
         {
             Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Options.NotNowString + 1, string.Empty));
 
@@ -5305,7 +3842,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             mOOptions.Open(lbDetail ? UWOptionsPanelUw2.GroupEnum.Detail : lbQuit ? UWOptionsPanelUw2.GroupEnum.Quit : UWOptionsPanelUw2.GroupEnum.Game);
         }
 
-        fShowOptions();
+        Hud.Options.Show(mOOptions);
 
         return true;
     }
@@ -5329,10 +3866,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
         }
 
-        UnityEngine.InputSystem.Mouse lOMouse = UnityEngine.InputSystem.Mouse.current;
-
-        if (lOMouse != null && !mbOptionsPress && !UWMouseButtons.IsBlocked
-            && (UWPointer.Pressed(lOMouse.leftButton) || UWPointer.Pressed(lOMouse.rightButton) || lOMouse.middleButton.wasPressedThisFrame))
+        if (UWPointer.HasMouse && !mbOptionsPress && !UWMouseButtons.IsBlocked
+            && (UWPointer.LeftPressed || UWPointer.RightPressed || UWPointer.MiddlePressed))
         {
             mbOptionsPress = true;
             miOptionsPressOld = mOOptions.Highlight;
@@ -5340,12 +3875,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (mbOptionsPress)
         {
-            fFollowOptionsPress(lOMouse);
+            fFollowOptionsPress();
 
             return;
         }
 
-        UnityEngine.InputSystem.Keyboard lOKeys = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeys = UWInput.Keyboard;
 
         if (UWBack.Takes(UWBackOwner.ClassicOptions))
         {
@@ -5372,12 +3907,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return;
 
         if (mbOptionsOpen)
-            fShowOptions();
+            Hud.Options.Show(mOOptions);
     }
 
     /// <summary>The held press (better_mouse_release): the button under the pointer lit while it is one,
     /// else the one lit before; when every button is up, the last button under it pressed.</summary>
-    private void fFollowOptionsPress(UnityEngine.InputSystem.Mouse pOMouse)
+    private void fFollowOptionsPress()
     {
         int liButton = UWOptionsPanelUw2.None;
 
@@ -5396,7 +3931,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         miOptionsPressAt = liButton;
 
-        bool lbHeld = pOMouse != null && (UWPointer.Held(pOMouse.leftButton) || UWPointer.Held(pOMouse.rightButton) || pOMouse.middleButton.isPressed);
+        bool lbHeld = UWPointer.HasMouse && (UWPointer.LeftHeld || UWPointer.RightHeld || UWPointer.MiddleHeld);
 
         if (!lbHeld)
         {
@@ -5407,7 +3942,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         }
 
         if (mbOptionsOpen)
-            fShowOptions();
+            Hud.Options.Show(mOOptions);
     }
 
     /// <summary>
@@ -5431,11 +3966,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
                 fListSaves();
                 break;
             case UWOptionsPanelUw2.ActionEnum.Save:
-                msiLastSlot = lOOutcome.Value;
+                msOSession.LastSlot = lOOutcome.Value;
                 fBeginTyping(lOOutcome.Value);
                 break;
             case UWOptionsPanelUw2.ActionEnum.Restore:
-                msiLastSlot = lOOutcome.Value;
+                msOSession.LastSlot = lOOutcome.Value;
                 fRestore(lOOutcome.Value);
                 break;
             case UWOptionsPanelUw2.ActionEnum.SetMusic:
@@ -5449,12 +3984,12 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
                 break;
             case UWOptionsPanelUw2.ActionEnum.Quit:
                 fCloseOptions();
-                UWGameStart.LeaveToMainMenu();
+                msOSession.Quit();
                 break;
         }
     }
 
-    private static string SavegameRoot => UnderworldRevisited.UWSettings.Instance != null ? UnderworldRevisited.UWSettings.Instance.SavegameRoot : null;
+    private static string SavegameRoot => UWSessionControllerUw2.SavegameRoot;
 
     private static readonly string[] msSlotTexts = { "hud.uw2.save_slot_1", "hud.uw2.save_slot_2", "hud.uw2.save_slot_3", "hud.uw2.save_slot_4" };
 
@@ -5495,7 +4030,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// - "You cannot select options partway through an action.".</summary>
     public bool ModernRefusesMenu()
     {
-        if ((mOInventory == null || mOInventory.CursorItem == null) && !UWRoamingSight.IsAnyRunning)
+        if ((msOSession.Inventory == null || msOSession.Inventory.CursorItem == null) && !UWRoamingSight.IsAnyRunning)
             return false;
 
         Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Options.NotNowString + 1, string.Empty));
@@ -5514,29 +4049,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
         return true;
     }
 
-    public string ModernSaveSlotName(int piSlot)
-    {
-        return UWSavegameSlots.GetName(SavegameRoot, piSlot);
-    }
-
-    public bool ModernHasSave(int piSlot)
-    {
-        return UWSavegameSlots.Exists(SavegameRoot, piSlot);
-    }
-
-    /// <summary>SaveGame: an empty description becomes " ", as the panel's; null when it went well.</summary>
-    public string ModernWriteSave(int piSlot, string psName)
-    {
-        msiLastSlot = piSlot;
-
-        string lsDescription = string.IsNullOrEmpty(psName) ? " " : psName;
-
-        if (lsDescription.Length > UWClassicLayoutUw2.Options.DescriptionLength)
-            lsDescription = lsDescription.Substring(0, UWClassicLayoutUw2.Options.DescriptionLength);
-
-        return UWWorldViewUw2.Save(piSlot, lsDescription);
-    }
-
     public void ModernReportSave(string psError)
     {
         if (psError != null)
@@ -5553,23 +4065,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// <summary>RestoreGame from the slot, as the panel's restore (its screen then says "Restore Game Complete.").</summary>
     public void ModernLoadSave(int piSlot)
     {
-        string lsRoot = SavegameRoot;
-
-        if (!UWSavegameSlots.Exists(lsRoot, piSlot))
-        {
+        if (!msOSession.Restore(piSlot, null))
             fSayOutcome(OutcomeNoSave);
-
-            return;
-        }
-
-        msiLastSlot = piSlot;
-        msAfterStart = UWText.Block(mOData, 1, UWClassicLayoutUw2.Options.FirstOutcomeString + OutcomeRestored + 1, string.Empty);
-        UWGameStart.LoadSave(UWSavegameSlots.GetSlotPath(lsRoot, piSlot));
-    }
-
-    public void ModernQuit()
-    {
-        UWGameStart.LeaveToMainMenu();
     }
 
     /// <summary>
@@ -5607,7 +4104,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             return true;
         }
 
-        UnityEngine.InputSystem.Keyboard lOKeys = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Keyboard lOKeys = UWInput.Keyboard;
 
         if (!UWControls.IsShortcutModifierHeld || lOKeys == null)
             return false;
@@ -5632,19 +4129,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// </summary>
     private void fRestore(int piSlot)
     {
-        string lsRoot = SavegameRoot;
-
-        if (!UWSavegameSlots.Exists(lsRoot, piSlot))
-        {
-            fSayOutcome(OutcomeNoSave);
-            fCloseOptions();
-
+        if (msOSession.Restore(piSlot, fCloseOptions))
             return;
-        }
 
-        msAfterStart = UWText.Block(mOData, 1, UWClassicLayoutUw2.Options.FirstOutcomeString + OutcomeRestored + 1, string.Empty);
+        fSayOutcome(OutcomeNoSave);
         fCloseOptions();
-        UWGameStart.LoadSave(UWSavegameSlots.GetSlotPath(lsRoot, piSlot));
     }
 
     /// <summary>
@@ -5673,17 +4162,14 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         ClearScroll();
         Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Options.DescriptionPromptString + 1, string.Empty));
-        msMessages.Add(string.Empty);
-        mlScrollSaid++;
         fShowTyped();
     }
 
-    /// <summary>The typed line, the last of the scroll, in the prompt's green (wdialog writes in the
-    /// scroll's colour, which the prompt left green).</summary>
+    /// <summary>The typed line, the scroll's running line (UWMessageLog.SetPromptMessage), in the prompt's green
+    /// (wdialog writes in the scroll's colour, which the prompt left green).</summary>
     private void fShowTyped()
     {
-        if (msMessages.Count > 0)
-            msMessages[msMessages.Count - 1] = TypedLinePrefix + mOTypedName.Text;
+        msOScroll.SetPromptMessage(TypedLinePrefix + mOTypedName.Text);
     }
 
     public const string TypedLinePrefix = "\\6>";
@@ -5739,11 +4225,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     private void fSaveTyped()
     {
         int liSlot = miTypingSlot;
-        string lsDescription = mOTypedName.Text.Length == 0 ? " " : mOTypedName.Text;
+        string lsDescription = mOTypedName.Text;
 
         fEndTyping();
 
-        string lsError = UWWorldViewUw2.Save(liSlot, lsDescription);
+        string lsError = msOSession.WriteSave(liSlot, lsDescription);
 
         if (lsError != null)
             Debug.LogWarning("[Session] Not saved: " + lsError);
@@ -5761,6 +4247,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
             UWControlScheme.SharedControls.Enable();
 
         miTypingSlot = 0;
+        msOScroll.EndPromptMessage();
     }
 
     /// <summary>A screen point as the original's column and row (top down), false off the frame. Clicks
@@ -5770,23 +4257,25 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
     /// first game's rule) - the columns put in belong to no area of the original's.</summary>
     public bool TryGetOriginalPoint(Vector2 pOScreen, out float pfColumn, out float pfRow)
     {
-        float lfFactor = UWClassicScreen.HorizontalPixelFactor;
-        float lfScale = UWUiFit.Scale;
-        float lfWide = (pOScreen.x - (fLeftUnits(lfFactor) * lfScale)) / (lfScale * lfFactor);
+        // The engine-free arithmetic (UWClassicGeometry.TryGetOriginalPointFromTop, F-d3; here until then); the outputs
+        // are read on true only.
+        bool lbOnFrame = Geometry.TryGetOriginalPointFromTop(pOScreen.x, pOScreen.y, out pfColumn, out pfRow);
 
-        pfRow = UWUiFit.FrameHeight - ((pOScreen.y - UWUiFit.BottomMarginPixels) / lfScale);
-        pfColumn = lfWide;
+        return mbShown && lbOnFrame;
+    }
 
-        if (!mbShown || lfWide < 0f || lfWide >= UWUiFit.FrameWidthUnits + UWClassicWide.Extra || pfRow < 0f || pfRow >= UWUiFit.FrameHeight)
-            return false;
+    /// <summary>The fit of this moment as the first game's screen hands it (UWClassicScreen.Current): the scale, the pixel
+    /// proportion, the bar left of the frame (with the help's slide), the bar under it, the widening and this game's cuts.</summary>
+    public UWClassicGeometry Geometry
+    {
+        get
+        {
+            float lfFactor = UWClassicScreen.HorizontalPixelFactor;
+            float lfScale = UWUiFit.Scale;
 
-        int liWide = Mathf.FloorToInt(lfWide);
-        int liColumn = UWClassicWide.OriginalX(liWide, Mathf.FloorToInt(pfRow));
-
-        // The fraction kept (the command bar's icons read it).
-        pfColumn = liColumn + (lfWide - liWide);
-
-        return liColumn >= 0;
+            return new UWClassicGeometry(lfScale, lfFactor, fLeftUnits(lfFactor) * lfScale, UWUiFit.BottomMarginPixels, UWClassicWide.Extra,
+                UWClassicWide.Geometry);
+        }
     }
 
     /// <summary>The original's angle from the view's top to its bottom edge, in degrees (74.7).</summary>
@@ -5811,6 +4300,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop
 
         if (Current == this)
             Current = null;
+
+        msOSession.EndView(this);
 
         fReleaseScaledCursors();
 

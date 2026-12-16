@@ -94,8 +94,15 @@ namespace UWDataImport.UWData
 			{
 				UWPlayerMotion lOMotion = fMotion;
 
-				return lOMotion != null ? fSpot(lOMotion, lOMotion.FeetZPos) : UWSpot.Nowhere;
+				return lOMotion != null ? FeetSpotOf(lOMotion) : UWSpot.Nowhere;
 			}
+		}
+
+		/// <summary>A motion core's feet as a spot: its tile, its eighth cell and its feet's zpos - what the reach
+		/// measures from (UWPlayerReach).</summary>
+		public static UWSpot FeetSpotOf(UWPlayerMotion pOMotion)
+		{
+			return fSpot(pOMotion, pOMotion.FeetZPos);
 		}
 
 		public void GetEyePosition(out float pfX, out float pfZ)

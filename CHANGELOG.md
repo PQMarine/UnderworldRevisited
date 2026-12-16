@@ -10,6 +10,60 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-16
+
+### Added
+
+- Quick save and quick load, in both games and both control schemes. They have no keys of their own. Give each a key or a gamepad button in the Controls window. The quick save goes into a fifth slot, the folder SAVE5 beside the original's four, and shows in no list of saved games. It is refused where saving from the options is refused. The quick load loads at once without asking, in the game and in the main menu. Steam Cloud does not sync the quick save.
+
+### Closer to the original
+
+- A melee attack lands at the same moment of the swing for every weapon and attack kind. Thrusts used to land a frame later than slashes.
+- Holding an attack charges in the original's steps, about 13 per cent faster than before, in both games.
+- Only holding a charged melee attack makes noise. Winding up, and aiming a bow or a sling, are quiet.
+- The weapon's swing moves in the original's steps, one each eighth of a second of game time. In Ultima Underworld the swing is about 6 per cent faster than before, no longer depends on the frame rate, and its pictures follow the original's steps (it went a step past the hold and past the last picture). In Ultima Underworld II the first step waits for the clock's next eighth like the others. Both games.
+- Ultima Underworld: whether an attack shoots or strikes is decided when the button goes down, as in the original. A weapon swapped during the swing no longer changes it, and a shot that cannot be made no longer turns into a melee strike. The strike's noise comes when it lands, not when the button is let go.
+- Ultima Underworld II: conversations and bartering notice a drawn weapon, as in the original. They took every weapon as put away. In Ultima Underworld a weapon that is being sheathed already counts as put away.
+- Whether magic works on the player's square, where Roaming Sight starts, and how far the player reaches to use or take a thing or to aim a target spell are measured from where the player stands, not from the view. The view of Ultima Underworld II stands a little beside the body, and that of Ultima Underworld could be between two steps, so near a square's edge or at the end of the reach the answer could differ from the original's. Both games.
+- Ultima Underworld: a spell trap's missile is heard when it is launched, as in the original. The fireball trap on level 5 was silent.
+- Ultima Underworld II: using an open door closes it whatever its lock, as in both originals. It used to say the door is locked.
+- Ultima Underworld II: a bag destroyed by fire or a strike sets off its use triggers before its contents spill, as in both originals.
+- A change of level ends a swing under way, and a thing waiting for its target such as a key or a lockpick, as in the original. Both games.
+- Ultima Underworld: the stairs, a teleport trap and Gate Travel show the original's short black, about 0.6 seconds. Both games fade to black before the return after a death, where Ultima Underworld showed no black.
+- The world stands while the view is black for a move, a night or the return after a death: no creature moves while it lasts, as the original's fades hold the game. The creatures used to walk on meanwhile. Both games.
+- Ultima Underworld: a teleport within a level no longer builds the level anew, so things in flight and the creatures' alarm carry on and there is no short pause. A teleport trap stepped on right after an arrival, such as the way back at the foot of a stair, now takes the player at once. A short lock after every move used to drop it without a word.
+- Ultima Underworld II: a teleport by a trap or a spell is made at the start of the next frame, as in the first game and the original. Its refusals (asleep in the Void, the jail, the pits) are decided when it is asked for, in the original's order. Going into the Void in a dream and waking from it fade like a teleport, with one black.
+- Ultima Underworld II: two teleports up to the castle's first level end on the square of a door. The door now opens and the player arrives on that square, as in the original, instead of beside the shut door. A change of level now runs the schedules before the player is placed, so a due closing of doors can shut that door again at once, as the original does.
+- Ultima Underworld II: a change of level brings mana above the maximum (left by a conversation, for example) down to the maximum, as in the original. This does not happen in the parts of the Academy where mana does not come back.
+- Ultima Underworld: a Rune of Warding takes the direction it names from the two squares, as the original does (a creature one square east reads north-east). Its line ends with a full stop and shows before the creature is struck.
+- Ultima Underworld: footsteps follow the original's rule on the game's clock. They are heard on lava too, the first one after a pause no longer waits 0.2 seconds, and their pace comes from the motion itself, not the drawn picture. Turning on the spot or walking into a wall still makes none.
+- Ultima Underworld: after a death the player is first taken to the silver tree, and the resurrection scene plays there, as in the original. It used to play where the player died. If the tree is gone from its level, the final death's scene plays.
+- Ultima Underworld: the bones left at a death lie exactly where the player fell, at the same height, and carry the original's owner. Ultima Underworld II: the spot by the gem where the player wakes after a death, and the stain left there, are rolled as the original rolls them.
+- No death is noticed while a faded move is asked for or under way. In Ultima Underworld II, dying in the Void now takes the player back to where they fell asleep and then to the gem, as in the original. The second death could be lost and leave the player standing there. Both games.
+- Ultima Underworld II: when Killorn Keep crashes during a night, it crashes right after the first hours of sleep, as in the original. If that kills the player, the night ends there with no ambush, rest or dream. It used to crash after the whole night.
+- Ultima Underworld II: being put in the jail fades to black, and the move comes after the guards, the cell's trigger and the weapon being put away, as in the original. The thing in hand is no longer dropped, and an open bag in the classic panel closes.
+- Ultima Underworld: stepping through the moongate at the end fades to black after the flight, and the moongate is taken away, as in the original.
+- Ultima Underworld: the main menu and its list of saved games answer the original's keys. The arrow keys and Ctrl+F, Ctrl+N, Ctrl+B and Ctrl+P move the light, Home, End, Page Up and Page Down go to the first or the last entry, and Enter chooses. Only the mouse and the gamepad worked there.
+
+### Fixed
+
+- Ultima Underworld: after loading a game saved with the weapon drawn, the fighting music no longer plays on. A walking theme starts, as in the original.
+- With the debug keys on, in Ultima Underworld: a hit's red flash stayed on the screen until a load if noclip was switched on while it showed.
+- Ultima Underworld, classic scheme: the pictures and sequences in the view (windows, the anvil, the deaths) now have black around them, as in the original. A narrow edge of the world showed beside and below them, and with Classic Wide a wide one. With Classic Wide a fade to black also covers the whole widened view, and the sequences stand in its middle.
+- A creature bashing a door no longer makes the hit sound, the original plays nothing there. In Ultima Underworld II's jail it rang now and then while the player stood still. Both games.
+- The main menu's button that switches to the other game can be reached with the keys, after the last entry. It took only the mouse and the gamepad. Both games.
+
+### Changed
+
+- The rule `combat.player.chargeStepMilliseconds` is now `combat.player.chargeStepTicks` (game clock ticks, 256 a second; the original's 16).
+- The sixth part of the second code cleanup: the attack, the spells, using things, travel between and within levels, death, sleep, the game's end and the save's world each run once in the engine-free core for both games. Only each game's own rules and its screen stay beside them. Apart from the entries above nothing plays differently.
+- The seventh part of the second code cleanup: the second game's classic screen is built from parts like the first game's and uses the shared models for the message scroll, inventory, runes, statistics, flasks and compass. Both games share one view window, and the start, main menu, opening and help ask a front end per game. Nothing plays differently.
+- The eighth part of the second code cleanup: the keyboard, the mouse and the gamepad are read in one place. The layout editor's rules, the settings pages and the modern windows' character rows, spell list and conversation history belong to the engine-free core. Apart from the entries above nothing plays differently.
+- One save path for both games. The saved files are the same as before.
+- One player host for both games. Nothing plays differently.
+- One save for both games. Before a saved game is saved over for the first time, each of its files gets a backup copy (.bak) once: the player, the levels, the conversation memory and, in Ultima Underworld II, the schedules. Ultima Underworld II made none, and Ultima Underworld made none of the conversation memory. A slot that was empty gets none, where Ultima Underworld left copies of the loaded game's files there.
+- Ultima Underworld II: an error while saving names the file that could not be written.
+
 ## [0.31.2] - 2026-12-09
 
 ### Added

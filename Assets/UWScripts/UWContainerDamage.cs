@@ -8,7 +8,7 @@ using UWDataImport.UWData;
 ///
 /// The reference (damage.cs, item ids 0x15B and 0x15D) removes the lock and then uses the
 /// container, so its contents end up on the tile - exactly what happens when you use an
-/// unlocked one (see Interaction.SpillWorldContainer). Afterwards the container object itself
+/// unlocked one (see UWPlayerUse.UseContainer). Afterwards the container object itself
 /// BECOMES the debris (damage.cs: objToDestroy.item_id = Debris), so the barrel or chest is
 /// gone and a pile of debris lies in its place, which unlike blood can be picked up
 /// (per user, 2026-09-16: "a pile of debris stays behind at the chest. Unlike the blood
@@ -51,7 +51,6 @@ public class UWContainerDamage : MonoBehaviour
     private void fOnDestroyed(UWDamageable pODamageable)
     {
         UWEntityInfo lOEntity = GetComponentInParent<UWEntityInfo>();
-        Interaction lOInteraction = UWScene.Interaction;
 
         if (lOEntity == null)
             return;
@@ -80,22 +79,12 @@ public class UWContainerDamage : MonoBehaviour
 
         bool lbUsed = lOEntity.ObjectData != null && UWObjectDamageRules.IsUsedWhenDestroyed(lOEntity.ObjectData.ID);
 
-        // The second game's session has its own (UWWorldViewUw2.SpillDestroyedContainer; the first game's Interaction is not
-        // there, and until 2026-11-21 a smashed chest's contents went with it).
-        if (UWGameRun.IsSecondGame && UWWorldViewUw2.Current != null && lOEntity.ObjectData != null)
-        {
-            if (lbUsed)
-                UWWorldViewUw2.Current.SpillDestroyedContainer(lOEntity);
-            else
-                UWWorldViewUw2.Current.FireDestroyedUseTriggers(lOEntity);
-        }
-        else if (lOInteraction != null && lOEntity.ObjectData != null)
-        {
-            if (lbUsed)
-                lOInteraction.SpillWorldContainer(lOEntity, false, false, true);
-            else
-                lOInteraction.FireDestroyedUseTriggers(lOEntity.ObjectData);
-        }
+        // One way for both games (UWPlayerUse, cleanup plan 2 E7e; until 2026-11-21 the second game's smashed chest took its
+        // contents with it, the spill being the first game's Interaction's).
+        if (lbUsed)
+            UWPlayerUse.Current.SpillDestroyedContainer(lOEntity);
+        else
+            UWPlayerUse.Current.FireDestroyedUseTriggers(lOEntity);
 
         if (!lbUsed && lOEntity.ObjectData != null
             && UWObjectDamageRules.DecideRemains(lOEntity.ObjectData.ID, pODamageable.LastDamageType)

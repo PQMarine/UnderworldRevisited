@@ -220,7 +220,7 @@ public static class UWModernLayout
 
     public const int MaxPercent = UWHudLayout.MaxPercent;
 
-    public const int PercentStep = 10;
+    public const int PercentStep = UWLayoutEditRules.PercentStep;
 
     private static UWHudLayout msLayout;
 

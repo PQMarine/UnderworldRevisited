@@ -1,7 +1,7 @@
 using UnityEngine;
 using UWDataImport.UWData;
 using Defs = UWDataImport.UWData.UWUserSettingsTable;
-using Kind = UWSetupRow.KindEnum;
+using Kind = UWDataImport.UWData.UWSetupRow.KindEnum;
 
 /// <summary>
 /// THE SETUP BAR'S DIALOGS AS PAGES (cleanup step 8.4, 2026-10-24; section 8.7 of the cleanup plan): each

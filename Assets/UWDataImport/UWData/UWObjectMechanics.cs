@@ -202,7 +202,7 @@ namespace UWDataImport.UWData
 		/// ID constant.</summary>
 		public const int PoleObjectId = 216;
 
-		/// <summary>The anvil - repairs are done at it (see Interaction.TryRepairItem).
+		/// <summary>The anvil - repairs are done at it (see UWPlayerUse.Repair).
 		/// </summary>
 		public const int AnvilObjectId = 215;
 
@@ -598,7 +598,7 @@ namespace UWDataImport.UWData
 
 		public const int DirectionalRenderType = 2;
 
-		/// <summary>Barrel, chest or nightstand - see Interaction.SpillWorldContainer.</summary>
+		/// <summary>Barrel, chest or nightstand - see UWPlayerUse.UseContainer.</summary>
 		public static bool IsWorldContainer(int piObjectId)
 		{
 			return piObjectId == BarrelObjectId || piObjectId == ChestObjectId

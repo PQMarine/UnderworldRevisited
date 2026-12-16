@@ -355,7 +355,7 @@ namespace UWDataImport.UWData
 		/// (UWEquipmentWear).</summary>
 		public bool WearsWeaponOnCriticalFailure => mbHasStats && UWEquipmentWear.WearsWeaponOnCriticalFailure(mOStats);
 
-		/// <summary>The record has left the spot it was set up on - UWWorldSync only relinks it and
+		/// <summary>The record has left the spot it was set up on - the world's capture only relinks it and
 		/// pulls it clear of the walls then, so whoever stood still keeps its place exactly as loaded.
 		/// Any change of tile, eighth or zpos counts, as any of them moved the body by more than the
 		/// one unit the old test asked for (an eighth is 8 units, a zpos step 2).</summary>
@@ -880,7 +880,10 @@ namespace UWDataImport.UWData
 			fTrace("picks door {0}: {1}", piDoorIndex, lbUnlocked ? "unlocked" : "failed");
 		}
 
-		/// <summary>DamageObject type 4 on the door: its UWDamageable takes the bash - the spike of
+		/// <summary>DamageObject type 4 on the door, WITHOUT A SOUND (2026-12-13, per user: in the second game's jail Lord
+		/// British, sent home to the portcullis 40/39, bashed it now and then and the hit sound rang; try_to_open_door's
+		/// damage_item plays nothing in either game, uw1 PATHFIND.C:1248-1261, uw2 :1392-1406, DAMAGE.C damage_item): its
+		/// UWDamageable takes the bash - the spike of
 		/// a spiked door first (UWDoor.TryDamageSpike through UWDamageable.TakesBlowFirst, B4) - and
 		/// UWDoor bursts it open at zero.</summary>
 		void ICritterHost.BashDoor(int piDoorIndex, int piDamage)
@@ -896,7 +899,6 @@ namespace UWDataImport.UWData
 				return;
 
 			fTrace("bashes door {0} for {1}", piDoorIndex, piDamage);
-			mIWorld.ShowDoorBashed(lODoor, piDamage << 2);
 			fDamage(lODoor.Target, UWBlow.CreatureBlow(piDamage, miIndex));
 		}
 
@@ -2038,7 +2040,7 @@ namespace UWDataImport.UWData
 		// ------------------------------------------------- Theft notice (spec 4.5)
 
 		/// <summary>
-		/// Does this creature SEE a theft on that tile? For UWTriggerSystem.AngerRaceAround. The
+		/// Does this creature SEE a theft on that tile? For UWTheftRules (player_grabbed). The
 		/// original checks the distance to the ITEM against its own sight range from the critter
 		/// table - not against the player's stealth - and a clear line between the two with the
 		/// heights of TestBetweenPoints, which a closed door does not block (per user,

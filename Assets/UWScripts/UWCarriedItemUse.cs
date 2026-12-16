@@ -10,8 +10,8 @@ using UWDataImport.UWData;
 /// THE CHAIN: the map opens (on a LEFT click the original opens the overview map in full
 /// screen, with no message at all - per user, 2026-09-03); a book or scroll is read; what works
 /// at once is used (food, potions, wands, lights, the bedroll ... - UWItemUse); what is applied
-/// to something else asks for its target (UWItemTargetRules.Classify - the classic use mode
-/// or the modern bags' use mode). What precedes it stays with each caller, as it differs by
+/// to something else asks for its target (UWItemTargetRules.Classify - UWPlayerUseOn, on the
+/// classic pointer or in the modern bags). What precedes it stays with each caller, as it differs by
 /// screen: the classic trade, the rune bag's shelf, opening a container, putting on a thing to
 /// wear.
 ///
@@ -55,7 +55,7 @@ public static class UWCarriedItemUse
         // there is no pointer to choose a target with.
         if (peContext == Context.ActionBar && leTarget == UWItemTargetRules.TargetKind.World)
         {
-            UWItemTargetUse.OnCrosshair(lOInteraction, pOItem);
+            UWPlayerUseOn.Current.Begin(pOItem, UWPlayerUseOn.FromEnum.Crosshair);
             return true;
         }
 
@@ -73,16 +73,9 @@ public static class UWCarriedItemUse
             // Wand, light source and food take effect IMMEDIATELY - they need no target. Only
             // what is applied to something else, above all the key, goes into use mode (per
             // user, 2026-09-05).
-            bool lbWasTargeting = lOInteraction != null && lOInteraction.IsSpellTargeting;
-
+            // A wand's spell takes the modern aim when it begins to wait (UWPendingSpell.AfterModernCast).
             if (pODrag.UseAtOnce(pOItem, lbModern))
-            {
-                // A wand's spell takes the modern aim as the runes' do (Interaction.AfterModernCast).
-                if (lbModern && !lbWasTargeting && lOInteraction != null)
-                    lOInteraction.AfterModernCast();
-
                 return true;
-            }
         }
 
         if (pOItem != null && leTarget != UWItemTargetRules.TargetKind.None)
@@ -92,23 +85,14 @@ public static class UWCarriedItemUse
             if (pOItem.ID == UWObjectMechanics.PoleObjectId)
                 UWSessionPlayer.Current?.Host?.RequestStatusPass();
 
-            switch (peContext)
-            {
-                case Context.ClassicPanel:
-                    pODrag.BeginUseMode(pOItem);
-                    return true;
+            // THE ACTION BAR'S TOOL FOR A CARRIED THING opens the bags and frees the pointer for its click, as the
+            // second game's bar (UWModernSessionUw2.Use; until 2026-12-11 nothing happened here). No thing reaches
+            // this today: the one tool of this game with a carried target is the oil flask, which the bar takes in
+            // neither game (UWModernActionBar.CanBind, per user 2026-10-03).
+            UWPlayerUseOn.Current.Begin(pOItem, peContext == Context.ActionBar
+                ? UWPlayerUseOn.FromEnum.World : UWPlayerUseOn.FromEnum.Carried);
 
-                case Context.ModernBags:
-                case Context.ModernMenu:
-                    if (UWModernBags.Instance != null)
-                        UWModernBags.Instance.BeginUse(pOItem, false);
-
-                    return true;
-            }
-
-            // The action bar's oil flask: its target is a carried thing, which the bar cannot
-            // point at - nothing happens, as before.
-            return false;
+            return true;
         }
 
         if (peContext == Context.ClassicPanel)

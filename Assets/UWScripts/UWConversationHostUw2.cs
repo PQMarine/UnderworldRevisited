@@ -34,8 +34,6 @@ public sealed class UWConversationHostUw2 : IUWConversationHost
 
     public int PlayerPoison => fFile != null ? UWPlayerRecordUw2.Poison(fFile) : 0;
 
-    public bool PlayerWeaponDrawn => fFile != null && UWPlayerRecordUw2.IsWeaponDrawn(fFile);
-
     /// <summary>The first game's named skills count from the third of the save's (UWPlayerData.Skill).</summary>
     public int GetPlayerSkill(UWPlayerData.Skill peSkill)
     {

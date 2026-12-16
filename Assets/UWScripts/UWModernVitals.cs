@@ -92,8 +92,8 @@ public class UWModernVitals : UWModernPart
         UWPixelArtUI.ApplyOriginal(mOHealthFlask);
         UWPixelArtUI.ApplyOriginal(mOPowerGem);
         UWPixelArtUI.ApplyOriginal(mOManaFlask);
-        mOHealthText = UWUiKit.CreateText(pORoot, "Vitality value", new Vector2(0f, 0f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, UWModernPalette.HudText, mOSession.TextUi, UWUiKit.HudText);
-        mOManaText = UWUiKit.CreateText(pORoot, "Mana value", new Vector2(0f, 0f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, UWModernPalette.HudText, mOSession.TextUi, UWUiKit.HudText);
+        mOHealthText = UWUiKit.CreateText(pORoot, "Vitality value", new Vector2(0f, 0f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, UWModernPalette.HudText, UWUiKit.HudText);
+        mOManaText = UWUiKit.CreateText(pORoot, "Mana value", new Vector2(0f, 0f), new Vector2(0.5f, 0f), TextAnchor.LowerCenter, UWModernPalette.HudText, UWUiKit.HudText);
     }
 
     public override void OnPixelScale(float pfPixelScale)

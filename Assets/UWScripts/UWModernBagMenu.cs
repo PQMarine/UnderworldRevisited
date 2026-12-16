@@ -96,9 +96,9 @@ internal sealed class UWModernBagMenu
     /// <summary>The menu is for a thing in the world (OpenWorldMenu), not in a slot.</summary>
     private bool mbMenuWorld;
 
-    private UWEntityInfo mOMenuEntity;
+    private UWObject mOMenuThing;
 
-    private UWEntityInfo mOMenuPickable;
+    private UWObject mOMenuPickable;
 
     private int miMenuClosedFrame = -1;
 
@@ -128,6 +128,26 @@ internal sealed class UWModernBagMenu
 
     /// <summary>Where the open menu lies on the screen, empty while none is open.</summary>
     internal Rect ScreenRect => mOMenuRect;
+
+    // ------------------------------------------------- For the smoke run (UWSmokeRun, cleanup plan 2 step F2-0)
+
+    /// <summary>The open menu's entries in order, by their names ("WorldUse, WorldPickUp, WorldLook, Cancel"), empty
+    /// while none is open.</summary>
+    internal string EntriesText => IsOpen ? string.Join(", ", mOMenuActions) : "";
+
+    /// <summary>The open menu is a thing's in the world (OpenWorld).</summary>
+    internal bool IsWorldMenu => IsOpen && mbMenuWorld;
+
+    /// <summary>Chooses the open menu's entry of that name as its click does; false when no menu is open or it has no
+    /// such entry.</summary>
+    internal bool ChooseForSmoke(string psEntry)
+    {
+        if (!IsOpen || !System.Enum.TryParse(psEntry, out MenuActionEnum leAction) || !mOMenuActions.Contains(leAction))
+            return false;
+
+        fRunMenu(leAction);
+        return true;
+    }
 
     internal void Open(UWObject pOItem, Window pOWindow, int piSlot, UWArmorItemMap.BodySlot peEquip, Vector2 pOAt)
     {
@@ -193,7 +213,7 @@ internal sealed class UWModernBagMenu
         mOMenuItem = null;
         mOMenuWindow = null;
         mbMenuWorld = false;
-        mOMenuEntity = null;
+        mOMenuThing = null;
         mOMenuPickable = null;
         miMenuClosedFrame = Time.frameCount;
     }
@@ -203,9 +223,9 @@ internal sealed class UWModernBagMenu
     /// pointer and the weapon put away (Interaction.TryOpenWorldMenu) - a creature TALK, anything else USE (the direct use,
     /// as E held), PICK UP for what can be taken (onto the pointer), LOOK, CANCEL.
     /// </summary>
-    internal void OpenWorld(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind, bool pbCreature, bool pbPickable, Vector2 pOAt)
+    internal void OpenWorld(UWObject pOTarget, UWObject pOPickableBehind, bool pbCreature, bool pbPickable, Vector2 pOAt)
     {
-        if (pOTarget == null || pOTarget.ObjectData == null)
+        if (pOTarget == null)
             return;
 
         mOMenuActions.Clear();
@@ -216,17 +236,17 @@ internal sealed class UWModernBagMenu
 
         // A STACK IN THE WORLD can be split too (per user 2026-11-29: a stack too heavy to take whole could not be taken in
         // part on the modern scheme; the classic drag asks "Move how many?"): the bags' Split box, taking from the world.
-        if (pbPickable && UWStackRules.CountAtLeastOne(pOTarget.ObjectData) >= 2)
+        if (pbPickable && UWStackRules.CountAtLeastOne(pOTarget) >= 2)
             mOMenuActions.Add(MenuActionEnum.WorldSplit);
 
         mOMenuActions.Add(MenuActionEnum.WorldLook);
         mOMenuActions.Add(MenuActionEnum.Cancel);
 
-        mOMenuItem = pOTarget.ObjectData;
+        mOMenuItem = pOTarget;
         mOMenuWindow = null;
         miMenuSlot = -1;
         mbMenuWorld = true;
-        mOMenuEntity = pOTarget;
+        mOMenuThing = pOTarget;
         mOMenuPickable = pOPickableBehind;
         mOMenuAt = pOAt;
         miMenuOpenedFrame = Time.frameCount;
@@ -244,9 +264,14 @@ internal sealed class UWModernBagMenu
         if (lOInventory == null)
             return null;
 
-        // A thing in the world: as long as it is there.
+        // A thing in the world: as long as it is there (the game's answer since D82 (b); Unity's null of its picture
+        // until then).
         if (mbMenuWorld)
-            return mOMenuEntity != null ? mOMenuEntity.ObjectData : null;
+        {
+            IUWModernSession lOGame = UWModernUi.Session;
+
+            return lOGame != null && lOGame.World.IsInWorld(mOMenuThing) ? mOMenuThing : null;
+        }
 
         if (mOMenuWindow == null)
             return lOInventory.GetEquipped(meMenuEquip);
@@ -270,7 +295,7 @@ internal sealed class UWModernBagMenu
             return;
         }
 
-        if (Keyboard.current != null && UWBack.Takes(UWBackOwner.BagMenu, UWBackKey.Escape))
+        if (UWInput.HasKeyboard && UWBack.Takes(UWBackOwner.BagMenu, UWBackKey.Escape))
         {
             Close();
             return;
@@ -323,8 +348,8 @@ internal sealed class UWModernBagMenu
         int liSlot = miMenuSlot;
         UWArmorItemMap.BodySlot leEquip = meMenuEquip;
         Vector2 lOAt = mOMenuAt;
-        UWEntityInfo lOEntity = mOMenuEntity;
-        UWEntityInfo lOPickable = mOMenuPickable;
+        UWObject lOThing = mOMenuThing;
+        UWObject lOPickable = mOMenuPickable;
         UWInventoryModel lOInventory = mOBags.Inventory;
         IUWModernSession lOGame = UWModernUi.Session;
 
@@ -337,19 +362,19 @@ internal sealed class UWModernBagMenu
         {
             case MenuActionEnum.Talk:
             case MenuActionEnum.WorldUse:
-                if (lOEntity != null)
-                    lOGame.World.UseThing(lOEntity, lOPickable);
+                if (lOThing != null)
+                    lOGame.World.UseThing(lOThing, lOPickable);
 
                 break;
 
             case MenuActionEnum.WorldLook:
-                if (lOEntity != null)
-                    lOGame.World.LookAt(lOEntity);
+                if (lOThing != null)
+                    lOGame.World.LookAt(lOThing);
 
                 break;
 
             case MenuActionEnum.WorldPickUp:
-                if (lOEntity != null && lOGame.World.TakeToPointer(lOEntity))
+                if (lOThing != null && lOGame.World.TakeToPointer(lOThing))
                 {
                     if (!mOBags.IsOpen)
                         mOBags.Open();
@@ -407,12 +432,12 @@ internal sealed class UWModernBagMenu
                 break;
 
             case MenuActionEnum.WorldSplit:
-                if (lOEntity != null)
+                if (lOThing != null)
                 {
                     if (!mOBags.IsOpen)
                         mOBags.Open();
 
-                    mOBags.Split.TryBeginWorld(lOEntity, new Rect(lOAt, Vector2.zero));
+                    mOBags.Split.TryBeginWorld(lOThing, new Rect(lOAt, Vector2.zero));
                 }
 
                 break;
@@ -460,7 +485,7 @@ internal sealed class UWModernBagMenu
 
         while (mOMenuTexts.Count < mOMenuActions.Count)
         {
-            Text lOText = UWUiKit.CreateText(mOMenuRoot, "Entry", TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi);
+            Text lOText = UWUiKit.CreateText(mOMenuRoot, "Entry", TextAnchor.MiddleLeft, UWModernPalette.HudText);
             mOMenuTexts.Add(lOText);
         }
 

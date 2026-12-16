@@ -438,6 +438,12 @@ namespace UWDataImport.UWData
 
 		public static bool IsWeaponDrawn(UWPlayerFile pOFile) => (pOFile.Record[StateWordOffset] & 1) != 0;
 
+		/// <summary>The drawn weapon into bit 0 of the state word (player->drawn; pick_fightmode and punt_fightmode).</summary>
+		public static void WriteWeaponDrawn(UWPlayerFile pOFile, bool pbDrawn)
+		{
+			pOFile.Record[StateWordOffset] = (byte)(pbDrawn ? pOFile.Record[StateWordOffset] | 1 : pOFile.Record[StateWordOffset] & ~1);
+		}
+
 		public static int GameClock(UWPlayerFile pOFile) => (int)fReadU32(pOFile.Record, GameClockOffset);
 
 		/// <summary>The game clock into the record: it is what the watch, the conversations, the schedules and the save

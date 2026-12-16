@@ -16,11 +16,314 @@ namespace UnderworldRevisited.Tools
             Check.Group("Player and world, audit 2026-10-14");
 
             fCheckReachTerrain();
+            fCheckPlayerReach();
 
             fCheckFullStops(pOData);
             fCheckMapNotes();
             fCheckSwimView();
             fCheckArrival(pOData);
+            fCheckTravelRequest(pOData);
+            fCheckTravelCarry(pOData);
+            fCheckTravelPending(pOData);
+        }
+
+        /// <summary>A seat for the travel: the search answers the square beside the asked one, or none; what was asked is
+        /// written down, and so is every row of the carrying out, in its order. It has no lists and no world of things -
+        /// a level built is the session's level in hand and no more.</summary>
+        private sealed class FakeTravelSeat : IUWTravelSeat
+        {
+            public bool HasRoom = true;
+            public readonly List<string> Asked = new List<string>();
+            public UWGameSession Session;
+            public List<UWLevel> Levels;
+
+            public IUWWorld World => null;
+
+            public UWWorldEdit Edit => null;
+
+            public IUWTrapHost Traps => null;
+
+            public bool HasLevel(int piLevel) => Levels != null && piLevel >= 1 && piLevel <= Levels.Count && Levels[piLevel - 1] != null;
+
+            public void CaptureLevel() => Asked.Add("capture");
+
+            public void BuildLevel(int piLevel)
+            {
+                Asked.Add("build " + piLevel);
+                Session.World.CurrentLevel = Levels[piLevel - 1];
+            }
+
+            public IList<UWObject> CarriedChain()
+            {
+                Asked.Add("chain");
+
+                return new List<UWObject>();
+            }
+
+            public int CarriedObjectCount() => 0;
+
+            public void PlacePlayer(int piTileX, int piTileY) => Asked.Add("place " + piTileX + "/" + piTileY);
+
+            public void SetHeading(int piHeading) => Asked.Add("heading " + piHeading);
+
+            public void PlayerSetUp() => Asked.Add("setup");
+
+            public void DropFromCeiling(int piTileX, int piTileY) => Asked.Add("drop");
+
+            public void CatchUpSchedules() => Asked.Add("schedules");
+
+            public void LevelMusic() => Asked.Add("music");
+
+            /// <summary>The black: shown or not as the check says; the two moments are the check's to call.</summary>
+            public bool CanShowBlack = true;
+            public bool BlackBusy { get; set; }
+
+            public void EndFightAndUseOn() => Asked.Add("end fight");
+            public System.Action AtBlack;
+            public System.Action AtEnd;
+
+            public bool Black(System.Action pfAtBlack, System.Action pfAtEnd)
+            {
+                Asked.Add(CanShowBlack ? "black" : "no black");
+
+                if (!CanShowBlack)
+                    return false;
+
+                AtBlack = pfAtBlack;
+                AtEnd = pfAtEnd;
+
+                return true;
+            }
+
+            public string Take()
+            {
+                string lsAsked = string.Join(", ", Asked);
+
+                Asked.Clear();
+
+                return lsAsked;
+            }
+
+            public bool FindArrivalTile(int piTileX, int piTileY, bool pbClear, out int piFoundX, out int piFoundY)
+            {
+                Asked.Add(piTileX + "/" + piTileY + (pbClear ? " clearing" : " strict"));
+                piFoundX = piTileX + 1;
+                piFoundY = piTileY;
+
+                return HasRoom;
+            }
+
+            public void TalkAfterRun(UWNpc pOFighter)
+            {
+                Asked.Add("talk");
+            }
+        }
+
+        /// <summary>do_teleport once for both games (UWLevelTravel.Request, cleanup plan 2 E8a): the room test only on the
+        /// level the player is on, the level word resolved, the move recorded and counted; a refusal leaves what waits.</summary>
+        private static void fCheckTravelRequest(DataImport pOData)
+        {
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 8);
+            UWLevelTravel lOTravel = lOSession.Travel;
+            FakeTravelSeat lOSeat = new FakeTravelSeat();
+
+            fExpectBool("travel request: without a level nothing is taken",
+                lOTravel.Request(lOSession, UWTravelTarget.Faded(2, 10, 11), lOSeat) || lOTravel.HasPending, false);
+
+            lOSession.World.CurrentLevel = pOData.Levels[0];
+
+            System.Func<string> lfState = () => lOTravel.HasPending
+                ? lOTravel.Pending.Level + " " + lOTravel.Pending.TileX + "/" + lOTravel.Pending.TileY + " count " + lOTravel.Count
+                : "none count " + lOTravel.Count;
+
+            bool lbOther = lOTravel.Request(lOSession, UWTravelTarget.Faded(2, 10, 11), lOSeat);
+
+            Check.Str("travel request: another level is taken as asked, no search", lbOther + " " + lfState() + " asked " + lOSeat.Asked.Count,
+                "True 2 10/11 count 1 asked 0");
+
+            bool lbHere = lOTravel.Request(lOSession, UWTravelTarget.Faded(0, 20, 21), lOSeat);
+
+            Check.Str("travel request: this level (the word 0) asks the strict search and takes its square, the level named",
+                lbHere + " " + lfState() + " asked " + string.Join(",", lOSeat.Asked), "True 1 21/21 count 2 asked 20/21 strict");
+
+            lOSeat.HasRoom = false;
+
+            bool lbFull = lOTravel.Request(lOSession, UWTravelTarget.Faded(1, 30, 31), lOSeat);
+
+            Check.Str("travel request: no room on this level, nothing happens - what waited still waits, not counted",
+                lbFull + " " + lfState(), "False 1 21/21 count 2");
+
+            bool lbKnown = lOTravel.Request(lOSession, UWTravelTarget.NowTo(1, 30, 31), lOSeat);
+            int liAsked = lOSeat.Asked.Count;
+            bool lbEdge = lOTravel.Request(lOSession, UWTravelTarget.Faded(0, UWArrivalRules.NoSearchCoordinate, 31), lOSeat);
+
+            Check.Str("travel request: a known square (0x3F in the original) is not searched, by the target's word or the coordinate",
+                lbKnown + " " + lbEdge + " " + lfState() + " asked " + liAsked + " " + lOSeat.Asked.Count,
+                "True True 1 " + UWArrivalRules.NoSearchCoordinate + "/31 count 4 asked 2 2");
+
+            bool lbTaken = lOTravel.TakePending(out UWTravelTarget lOMove);
+            bool lbAgain = lOTravel.TakePending(out UWTravelTarget _);
+
+            Check.Str("travel request: the waiting move is handed out once", lbTaken + " " + lOMove.TileY + " " + lbAgain + " " + lfState(),
+                "True 31 False none count 4");
+
+            lOSeat.HasRoom = true;
+            lOTravel.Request(lOSession, UWTravelTarget.Faded(3, 1, 2), lOSeat);
+            lOTravel.DropPending();
+
+            Check.Str("travel request: a move made another way drops the waiting one", lfState(), "none count 5");
+            Check.Str("travel target: the level word 0 is the player's level",
+                UWTravelTarget.Faded(0, 1, 1).LevelFrom(7) + " " + UWTravelTarget.Faded(4, 1, 1).LevelFrom(7), "7 4");
+            Check.Str("travel target: the ways - faded and waiting, at once, at once to a known square",
+                fWays(UWTravelTarget.Faded(1, 1, 1)) + " | " + fWays(UWTravelTarget.Now(1, 1, 1)) + " | " + fWays(UWTravelTarget.NowTo(1, 1, 1)),
+                "True False False | False True False | False True True");
+            fExpectBool("travel request: a new session starts with none", new UWGameSession(UWGameProfiles.Uw2, 9).Travel.HasPending, false);
+        }
+
+        /// <summary>new_player_pos once for both games (UWLevelTravel.Carry, cleanup plan 2 E8b): the order of the steps by
+        /// game on a seat that writes them down - ChangeLevel's only when the level differs (in both games since E8d
+        /// candidate 1), its first step the fight's and the use-on mode's end (candidate 4), the search strict and then clearing, the set-up, the second game's schedules and
+        /// music after a change; a move right after another is carried out (no lockout since E8d candidate 2).</summary>
+        private static void fCheckTravelCarry(DataImport pOData)
+        {
+            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 8);
+            FakeTravelSeat lOSeat = new FakeTravelSeat { Session = lOFirst, Levels = new List<UWLevel>(pOData.Levels) };
+
+            lOFirst.World.CurrentLevel = pOData.Levels[0];
+            lOFirst.Travel.Request(lOFirst, UWTravelTarget.Faded(2, 10, 11), lOSeat);
+            lOFirst.Travel.TakePending(out UWTravelTarget lOMove);
+
+            bool lbMoved = lOFirst.Travel.Carry(lOFirst, lOMove, lOSeat);
+
+            Check.Str("travel carry, the first game to another level: the level written down, the carried chain, the level built, the search, the set-up",
+                lbMoved + " " + lOFirst.World.CurrentLevel.LevelNumber + ": " + lOSeat.Take(),
+                "True 2: end fight, capture, chain, build 2, 10/11 strict, place 11/11, setup");
+
+            bool lbLocked = lOFirst.Travel.Request(lOFirst, UWTravelTarget.Faded(1, 3, 4), lOSeat)
+                && lOFirst.Travel.Carry(lOFirst, lOFirst.Travel.Pending, lOSeat);
+
+            Check.Str("travel carry, the first game right after a move: carried out, nothing waits (no lockout, E8d candidate 2)",
+                lbLocked + " " + lOFirst.Travel.HasPending + " " + lOFirst.World.CurrentLevel.LevelNumber + ": " + lOSeat.Take(),
+                "True False 1: end fight, capture, chain, build 1, 3/4 strict, place 4/4, setup");
+
+            UWGameSession lOSame = new UWGameSession(UWGameProfiles.Uw1, 8);
+
+            lOSeat.Session = lOSame;
+            lOSame.World.CurrentLevel = pOData.Levels[0];
+            lOSame.Travel.Carry(lOSame, new UWTravelTarget { Level = 1, TileX = 5, TileY = 6, HasHeading = true, Heading = 0x4000, Falls = true }, lOSeat);
+
+            Check.Str("travel carry, the first game on its level: nothing built, no chain (E8d candidate 1); the heading before the place, the fall after the set-up",
+                lOSeat.Take(), "5/6 strict, heading 16384, place 6/6, setup, drop");
+
+            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw2, 8);
+
+            lOSeat.Session = lOSecond;
+            lOSecond.World.CurrentLevel = pOData.Levels[0];
+            lOSecond.Travel.Carry(lOSecond, UWTravelTarget.Faded(0, 5, 6), lOSeat);
+
+            string lsSame = lOSeat.Take();
+
+            lOSecond.Travel.Carry(lOSecond, UWTravelTarget.Faded(2, 5, 6), lOSeat);
+
+            Check.Str("travel carry, the second game: on its level only the search and the set-up | to another the carried chain, the level built, the schedules before the search (E8f), the music at the end",
+                lsSame + " | " + lOSeat.Take(),
+                "5/6 strict, place 6/6, setup | end fight, capture, chain, build 2, schedules, 5/6 strict, place 6/6, setup, music");
+
+            lOSeat.HasRoom = false;
+
+            bool lbDead = lOSecond.Travel.Carry(lOSecond, UWTravelTarget.Faded(2, 7, 8), lOSeat);
+            string lsDead = lOSeat.Take();
+            bool lbNowhere = lOSecond.Travel.Carry(lOSecond, UWTravelTarget.Faded(40, 7, 8), lOSeat);
+
+            Check.Str("travel carry, no room: the strict search, the clearing one, the player put on the asked square (to die there), no set-up | a level the world has not: nothing",
+                lbDead + " " + lsDead + " | " + lbNowhere + " " + lOSeat.Take(), "True 7/8 strict, 7/8 clearing, place 7/8 | False ");
+        }
+
+        /// <summary>The deferral and the fade as named steps (UWLevelTravel.RunPending, cleanup plan 2 E8c; D43, D44): a
+        /// fading move waits for the black, is made at full black, and the fade ends after it; meanwhile a request is not
+        /// taken. A seat that shows no black, and a move that does not fade, move at once. npp_func runs between the
+        /// level's change and the search.</summary>
+        private static void fCheckTravelPending(DataImport pOData)
+        {
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2, 8);
+            UWLevelTravel lOTravel = lOSession.Travel;
+            FakeTravelSeat lOSeat = new FakeTravelSeat { Session = lOSession, Levels = new List<UWLevel>(pOData.Levels) };
+
+            lOSession.World.CurrentLevel = pOData.Levels[0];
+            lOTravel.RunPending(lOSession, lOSeat);
+
+            Check.Str("travel pending: nothing waits, nothing happens", lOSeat.Take() + "|" + lOTravel.IsFading, "|False");
+
+            lOTravel.Request(lOSession, new UWTravelTarget { Level = 2, TileX = 5, TileY = 6, Fade = true, AfterLevel = () => lOSeat.Asked.Add("npp_func") }, lOSeat);
+            lOTravel.RunPending(lOSession, lOSeat);
+
+            string lsOut = lOSeat.Take() + " " + lOTravel.IsFading + " " + lOTravel.HasPending + " level " + lOSession.World.CurrentLevel.LevelNumber;
+            int liCount = lOTravel.Count;
+            bool lbAsked = lOTravel.Request(lOSession, UWTravelTarget.Faded(3, 1, 1), lOSeat);
+
+            lOTravel.RunPending(lOSession, lOSeat);
+            lsOut += " | " + lbAsked + " " + (lOTravel.Count - liCount) + " " + lOTravel.HasPending + " [" + lOSeat.Take() + "]";
+            lOSeat.AtBlack();
+            lsOut += " | " + lOSeat.Take() + " " + lOTravel.IsFading;
+            lOSeat.AtEnd();
+            lsOut += " | " + lOTravel.IsFading;
+
+            Check.Str("travel pending, a fading move: the black asked, fading, nothing moved | a request meanwhile not taken but counted, the stage idle | at the black the move, npp_func between the level and the search, still fading | at the end not",
+                lsOut,
+                "black True False level 1 | False 1 False [] | end fight, capture, chain, build 2, schedules, npp_func, 5/6 strict, place 6/6, setup, music True | False");
+
+            lOSeat.CanShowBlack = false;
+            lOTravel.Request(lOSession, UWTravelTarget.Faded(0, 7, 8), lOSeat);
+            lOSeat.Take();
+            lOTravel.RunPending(lOSession, lOSeat);
+
+            string lsNoBlack = lOSeat.Take() + " " + lOTravel.IsFading;
+
+            lOSeat.CanShowBlack = true;
+            lOTravel.Request(lOSession, new UWTravelTarget { Level = 0, TileX = 9, TileY = 9 }, lOSeat);
+            lOSeat.Take();
+            lOTravel.RunPending(lOSession, lOSeat);
+
+            // On the level the player is on the request's room test gave the square beside the asked one already; the
+            // move searches again from there, as new_player_pos does from the square do_teleport wrote.
+            Check.Str("travel pending: a seat that shows no black moves at once | a move that does not fade asks for none",
+                lsNoBlack + " | " + lOSeat.Take() + " " + lOTravel.IsFading,
+                "no black, 8/8 strict, place 9/8, setup False | 10/9 strict, place 11/9, setup False");
+
+            lOSeat.BlackBusy = true;
+            lOTravel.Request(lOSession, UWTravelTarget.Faded(0, 7, 8), lOSeat);
+            lOSeat.Take();
+            lOTravel.RunPending(lOSession, lOSeat);
+
+            string lsBusy = "[" + lOSeat.Take() + "] " + lOTravel.HasPending + " " + lOTravel.IsFading;
+
+            lOSeat.BlackBusy = false;
+            lOTravel.RunPending(lOSession, lOSeat);
+            lsBusy += " | " + lOSeat.Take() + " " + lOTravel.HasPending + " " + lOTravel.IsFading;
+            lOSeat.AtBlack();
+            lOSeat.AtEnd();
+            lOSeat.Take();
+
+            Check.Str("travel pending: a fading move waits while another black runs (the night's), then starts its own",
+                lsBusy, "[] True False | black False True");
+
+            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 8);
+
+            lOSeat.Session = lOFirst;
+            lOFirst.World.CurrentLevel = pOData.Levels[0];
+            lOFirst.Travel.Carry(lOFirst, UWTravelTarget.Faded(2, 5, 6), lOSeat);
+            lOSeat.Take();
+            lOFirst.Travel.Request(lOFirst, UWTravelTarget.Faded(1, 5, 6), lOSeat);
+            lOFirst.Travel.RunPending(lOFirst, lOSeat);
+
+            Check.Str("travel pending, the first game right after a move: its black asked (no lockout, E8d candidate 2)",
+                "[" + lOSeat.Take() + "] " + lOFirst.Travel.HasPending + " " + lOFirst.Travel.IsFading + " level " + lOFirst.World.CurrentLevel.LevelNumber,
+                "[black] False True level 2");
+        }
+
+        private static string fWays(UWTravelTarget pOTarget)
+        {
+            return pOTarget.Fade + " " + pOTarget.AtOnce + " " + pOTarget.NoRoomTest;
         }
 
         /// <summary>find_good_x_and_y (event/WORLDEV.C:76-167) on a made-up map: every tile open
@@ -49,6 +352,44 @@ namespace UnderworldRevisited.Tools
             fExpectBool("reach: ... a thing on the player's own tile is never blocked",
                 UWReachRules.IsBlockedByTerrain(48, 5, 72, 48, 5, 72, UWReachRules.UseDistanceSquared, false,
                     lfFloor, lfTerrain, lfNoBridge), false);
+        }
+
+        /// <summary>The one reach service (UWPlayerReach, cleanup plan 2 E7f): the measurement on the grid with the
+        /// swimmer's lowering, what differs by game, and the take's refusal lines.</summary>
+        private static void fCheckPlayerReach()
+        {
+            int liUse = UWReachRules.UseDistanceSquared;
+
+            // The user's measurement of 2026-09-18 (UWReachRules): from 36/16 sub-tile 4 the sign at 37/16 sub-tile 7.
+            fExpectBool("player reach: eleven eighths away is reached",
+                UWPlayerReach.Measure(null, null, (36 << 3) + 4, (16 << 3) + 3, 40, (37 << 3) + 7, (16 << 3) + 4, 40, liUse, false, 0, true)
+                    == UWPlayerReach.Result.Reached, true);
+            fExpectBool("player reach: twelve eighths and one is out of range",
+                UWPlayerReach.Measure(null, null, (36 << 3) + 3, (16 << 3) + 3, 40, (37 << 3) + 7, (16 << 3) + 4, 40, liUse, false, 0, true)
+                    == UWPlayerReach.Result.OutOfRange, true);
+            fExpectBool("player reach: thirteen steps below the feet is out of range",
+                UWPlayerReach.Measure(null, null, 100, 100, 40, 100, 100, 27, liUse, false, 0, true) == UWPlayerReach.Result.OutOfRange, true);
+            fExpectBool("player reach: ... the second game's swimmer reaches it",
+                UWPlayerReach.Measure(null, null, 100, 100, 40, 100, 100, 27, liUse, false,
+                    UWPlayerReach.SwimLoweringOf(UWGame.Uw2, UWPlayerTerrainRules.SwimCounterOnEntering), true) == UWPlayerReach.Result.Reached, true);
+            fExpectInt("player reach: the first game's swimmer reaches as anyone",
+                UWPlayerReach.SwimLoweringOf(UWGame.Uw1, UWPlayerTerrainRules.SwimCounterOnEntering), 0);
+            fExpectInt("player reach: the second game's swim counter 0x60 lowers by its eighth",
+                UWPlayerReach.SwimLoweringOf(UWGame.Uw2, 0x60), 12);
+            fExpectInt("player reach: ... not up to 0x50", UWPlayerReach.SwimLoweringOf(UWGame.Uw2, UWReachRules.SwimLoweringFrom), 0);
+            fExpectBool("player reach: no session, nothing is reached",
+                UWPlayerReach.ForUse(null, 100, 100, 40, false) == UWPlayerReach.Result.OutOfRange, true);
+
+            fExpectInt("player reach: a reached take has no refusal",
+                UWPlayerReach.TakeRefusalString(UWPlayerReach.Result.Reached, UWGameProfiles.Uw1.Objects), -1);
+            fExpectInt("player reach: out of range, the first game's 'That is too far away to take.'",
+                UWPlayerReach.TakeRefusalString(UWPlayerReach.Result.OutOfRange, UWGameProfiles.Uw1.Objects), UWReachRules.TooFarToTakeMessage);
+            fExpectInt("player reach: past the terrain, the first game's 'You cannot reach that.'",
+                UWPlayerReach.TakeRefusalString(UWPlayerReach.Result.Blocked, UWGameProfiles.Uw1.Objects), UWReachRules.CannotReachMessage);
+            fExpectInt("player reach: out of range, the second game's line",
+                UWPlayerReach.TakeRefusalString(UWPlayerReach.Result.OutOfRange, UWGameProfiles.Uw2.Objects), 0x6B);
+            fExpectInt("player reach: past the terrain, the second game's line",
+                UWPlayerReach.TakeRefusalString(UWPlayerReach.Result.Blocked, UWGameProfiles.Uw2.Objects), 0x6C);
         }
 
         private static void fCheckArrival(DataImport pOData)

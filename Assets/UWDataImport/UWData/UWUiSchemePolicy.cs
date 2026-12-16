@@ -24,20 +24,6 @@ namespace UWDataImport.UWData
 		AimRay
 	}
 
-	/// <summary>What the kind of a blow - overhead bash, slash, thrust - is read from when the
-	/// weapon button goes down (IUWUiScheme.AttackKindSource).</summary>
-	public enum UWAttackKindSource
-	{
-		/// <summary>The pointer's third of the view window, and its column (the original's ninths).</summary>
-		PointerThirdsInView,
-
-		/// <summary>The view's pitch: looking up a bash, down a thrust, straight a slash.</summary>
-		ViewPitch,
-
-		/// <summary>The pointer's third of the whole screen (the view fills it).</summary>
-		PointerThirdsOnScreen
-	}
-
 	/// <summary>
 	/// THE DECISIONS A SCHEME MAKES THAT NEED NO ENGINE (cleanup 5.19, 2026-10-23): one table per
 	/// interface scheme, Classic and Modern, read through IUWUiScheme.Policy. Until then the game
@@ -107,7 +93,7 @@ namespace UWDataImport.UWData
 		public UWWorldInputKind WorldInput { get; private set; }
 
 		/// <summary>The right button charges and releases the weapon; else the left one, or the
-		/// gamepad's right trigger (UWPlayerAttackInput.AttackButton).</summary>
+		/// gamepad's right trigger (UWAttackSeatUw1.AttackButton).</summary>
 		public bool RightButtonAttacks { get; private set; }
 
 		/// <summary>A drag from the world puts a pickable thing on the pointer

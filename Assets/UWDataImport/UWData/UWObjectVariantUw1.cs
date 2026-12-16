@@ -46,6 +46,13 @@ namespace UWDataImport.UWData
 
 		public int HandsFullString => 247;
 
+		/// <summary>uw1 ui/INTERACT.C player_3dget, game_sprint(inrange + 0x5D), and EncumCheck's 0x5F.</summary>
+		public int TooFarToTakeString => UWReachRules.TooFarToTakeMessage;
+
+		public int CannotReachToTakeString => UWReachRules.CannotReachMessage;
+
+		public int TooHeavyToPickUpString => UWStringIds.TooHeavyToPickUpMessage;
+
 		/// <summary>A roll of 0 to 39 - 3 * level, less 33 - 3 * level, at least 0: the deeper the
 		/// level, the dearer the valuable.</summary>
 		public int RollValuableType(int piDungeonLevel)

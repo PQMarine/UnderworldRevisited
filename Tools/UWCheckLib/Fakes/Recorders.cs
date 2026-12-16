@@ -171,6 +171,15 @@ namespace UnderworldRevisited.Tools
             }
 
             public void EndCamera() { Log.Add("end camera"); }
+
+            /// <summary>The flight's black: at once, as if the fade had run.</summary>
+            public bool Black(Action pOAtBlack)
+            {
+                Log.Add("black");
+                pOAtBlack();
+
+                return true;
+            }
         }
 
         /// <summary>A host that records what the pass asked of the scene.</summary>
@@ -263,12 +272,42 @@ namespace UnderworldRevisited.Tools
         private sealed class FakeWeaponHand : IUWWeaponHand
         {
             public bool IsCombatModeActive { get; set; }
+        }
 
-            public bool IsAttacking { get; set; }
+        /// <summary>The game around the attack (IUWAttackHost, E5c), recording what the attack did.</summary>
+        private sealed class FakeAttackHost : IUWAttackHost
+        {
+            public readonly List<string> Told = new List<string>();
 
-            public float AttackCharge { get; set; }
+            public bool Launcher;
 
-            public bool IsRangedTargeting { get; set; }
+            public bool Ammunition = true;
+
+            public bool Busy;
+
+            public int Speed = 15;
+
+            public bool IsBusy => Busy;
+
+            public bool PressAimed(in UWAttackFrameInput pOFrame) => pOFrame.AimsAtWorld;
+
+            public bool CanBegin(in UWAttackFrameInput pOFrame) => true;
+
+            public bool HoldsLauncher() => Launcher;
+
+            public bool CheckAmmunitionToBegin() => Ammunition;
+
+            public int ChargeSpeed() => Speed;
+
+            public void OnBegin(bool pbFireMode, bool pbRefused) => Told.Add(pbRefused ? "refused" : pbFireMode ? "begin shot" : "begin");
+
+            public void MakeNoise(int piLevel) => Told.Add("noise " + piLevel);
+
+            public void Strike() => Told.Add("strike");
+
+            public void Shoot() => Told.Add("shot");
+
+            public void OnLetGo() => Told.Add("letgo");
         }
     }
 }

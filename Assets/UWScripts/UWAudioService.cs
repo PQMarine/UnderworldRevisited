@@ -92,7 +92,7 @@ public static class UWAudioService
                     MusicEnabled = UWSoundOptions.MusicEnabled,
                     HasLoader = lOLoader != null,
                     HasWorld = lOLoader != null && lOLoader.HasWorld,
-                    WeaponDrawn = msbCombatMode || (lbGameScreenUp && UWGameScreenUw2.Command == UWGameScreenUw2.CommandEnum.Fight),
+                    WeaponDrawn = msbCombatMode || (lbGameScreenUp && UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn),
                     MenuOpen = UWMainMenu.IsOpen,
                     ConversationOpen = UWConversationController.IsAnyOpen || UWConversationScreenUw2.IsOpen,
                     MapOpen = (lOUi != null && lOUi.Map != null && lOUi.Map.IsMapVisible) || UWMapScreenUw2.IsOpen,
@@ -127,9 +127,29 @@ public static class UWAudioService
     /// <summary>The distance counts in eighths of a tile (see UWSoundAttenuation).</summary>
     private const float UnitsPerTile = 8f;
 
+    /// <summary>
+    /// THE SOUNDS THE GAME ASKS FOR, for the session trace (fewer hand tests T4, 2026-12-16): an effect with its number as
+    /// asked ("e12", "e12+5" with an offset, "e12@90" at a place with the volume the distance gave), the water's rushing
+    /// begun and ended ("water", "water off") and the music's pieces ("music 3", "music off"). What the game asks, not
+    /// what the mixer took: whether the one digital channel was free depends on the real time a recording plays, and the
+    /// trace runs at its own rate. Null outside the trace.
+    /// </summary>
+    internal static System.Action<string> Heard;
+
+    /// <summary>PlayEffectAt names its effect itself (with the volume), the PlayEffect it calls then names nothing.</summary>
+    private static bool msbHeardNamed;
+
+    private static void fHeard(string psWhat)
+    {
+        Heard?.Invoke(psWhat);
+    }
+
     /// <summary>Without a position, with an offset to the entry's velocity.</summary>
     public static void PlayEffect(int piEffect, int piVelocityOffset = 0)
     {
+        if (Heard != null && !msbHeardNamed)
+            fHeard("e" + piEffect + (piVelocityOffset > 0 ? "+" : string.Empty) + (piVelocityOffset != 0 ? piVelocityOffset.ToString() : string.Empty));
+
         piEffect = fRemapUw2(piEffect);
 
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
@@ -207,6 +227,8 @@ public static class UWAudioService
     /// pOFollow while that lives (FollowDigitalSource).</summary>
     public static void PlayEffectAt(int piEffect, Vector3 pOWorldPosition, int piVolumeDelta = 0, Transform pOFollow = null)
     {
+        int liAsked = piEffect;
+
         piEffect = fRemapUw2(piEffect);
 
         if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || piEffect < 0 || piEffect >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
@@ -234,7 +256,19 @@ public static class UWAudioService
         UWAudioMixer lOMixer = UWAudioMixer.Instance;
         int liTokenBefore = lOMixer != null ? lOMixer.DigitalToken : 0;
 
-        PlayEffect(piEffect, liVolume - liBase);
+        if (Heard != null)
+            fHeard("e" + liAsked + "@" + liVolume);
+
+        msbHeardNamed = true;
+
+        try
+        {
+            PlayEffect(piEffect, liVolume - liBase);
+        }
+        finally
+        {
+            msbHeardNamed = false;
+        }
 
         // update_digi_playback (uw2 sound/SOUND.C:612): digi_src type 1 (play_effect's point) or 2 (the missile
         // play_effect_on_mobile_src follows) - the first game re-reads nothing.
@@ -354,6 +388,12 @@ public static class UWAudioService
         if (mOData == null || UWDataImport.Audio.UWSoundFolders.Of(mOData) == null || UWSoundEffectId.Water >= UWDataImport.Audio.UWSoundFolders.Of(mOData).Effects.Count)
             return;
 
+        if (!msbWaterHeard)
+        {
+            fHeard("water");
+            msbWaterHeard = true;
+        }
+
         if (miWaterVoice >= 0 && lOMixer.IsHeldEffectPlaying(miWaterVoice))
             return;
 
@@ -370,7 +410,16 @@ public static class UWAudioService
             lOMixer.StopHeldEffect(miWaterVoice);
 
         miWaterVoice = -1;
+
+        if (msbWaterHeard)
+        {
+            fHeard("water off");
+            msbWaterHeard = false;
+        }
     }
+
+    /// <summary>The rushing was named to Heard as begun, not yet as ended.</summary>
+    private static bool msbWaterHeard;
 
     /// <summary>The voice of the water rushing, or -1 - see UpdateWaterLoop.</summary>
     private static int miWaterVoice = -1;
@@ -425,6 +474,8 @@ public static class UWAudioService
         {
             UWAudioMixer lOMixer = UWAudioMixer.Instance;
 
+            fHeard("music " + piTheme);
+
             if (lOMixer == null)
                 return;
 
@@ -437,6 +488,8 @@ public static class UWAudioService
 
         public void Stop()
         {
+            fHeard("music off");
+
             if (UWAudioMixer.Instance != null)
                 UWAudioMixer.Instance.StopMusic();
         }

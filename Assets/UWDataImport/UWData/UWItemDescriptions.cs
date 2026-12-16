@@ -106,7 +106,7 @@ namespace UWDataImport.UWData
 			lsName += EnchantmentSuffix(lOEnchantment, liLore, lIGrammar);
 
 			// WHO OWNS IT is included: "a sword belonging to a knight". The field is
-			// the same one theft depends on (see UWWorldPickup.ReportTheft) - whoever takes it
+			// the same one theft depends on (see UWTheftRules.ThingGrabbed) - whoever takes it
 			// upsets those named, and afterwards the addition is no longer shown.
 			lsName += DescribeOwner(pOItem, pOData);
 

@@ -153,6 +153,14 @@ namespace UWDataImport.UWData
 
 		public IUWTrapVariant Traps { get; } = new UWTrapVariantUw2();
 
+		public IUWTravelVariant Travel { get; } = new UWTravelVariantUw2();
+
+		public IUWTerrainVariant Terrain { get; } = new UWTerrainVariantUw2();
+
+		public IUWDeathVariant Death { get; } = new UWDeathVariantUw2();
+
+		public UWEndRows End => UWEndRows.Uw2;
+
 		public IUWMotionVariant Motion { get; } = new UWMotionVariantUw2();
 
 		public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw2();

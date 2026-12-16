@@ -193,17 +193,11 @@ public static class UWTileBlast
             // Otherwise its contents fall onto the tile first, and NO SMOKE FOR A CONTAINER:
             // the smoke roll sits in the branch of the things that are no door, chest, barrel
             // or bag (per user on the original 2026-10-12, a smashed chest never smokes).
-            // The second game (remove_object, uw2 combat/DAMAGE.C:104-128): a chest or barrel is used with no one (UseCont,
-            // its locks), a bag dumped silently (DumpTheBag(obj, 0)); its session has no Interaction.
-            if (pOEntity != null && UWGameRun.IsSecondGame && UWWorldViewUw2.Current != null)
-            {
-                if (UWObjectDamageRules.IsUsedWhenDestroyed(pOObject.ID))
-                    UWWorldViewUw2.Current.SpillDestroyedContainer(pOEntity);
-                else
-                    UWWorldViewUw2.Current.DumpTheBag(pOEntity, false);
-            }
-            else if (pOEntity != null && UWScene.Interaction != null)
-                UWScene.Interaction.SpillWorldContainer(pOEntity, true, false, true);
+            // remove_object's container branch of both games: the bag is dumped silently, no lock test (UWPlayerUse.
+            // SpillDestroyedBag, cleanup plan 2 E7e). A chest or barrel never comes here: it has hit points and its own
+            // ending (UWContainerDamage).
+            if (pOEntity != null)
+                UWPlayerUse.Current.SpillDestroyedBag(pOEntity);
 
             lORemains = UWObjectDamageRules.Remains.Debris;
         }

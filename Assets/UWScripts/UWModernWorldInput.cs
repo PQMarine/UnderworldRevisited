@@ -218,7 +218,7 @@ public sealed class UWModernWorldInput
     /// <summary>Whether a thing's menu can open on this spot.</summary>
     public bool HasWorldThingAt(Vector2 pOPointer)
     {
-        return UWModernUi.IsActive && (fInventory() == null || fInventory().CursorItem == null) && !mOInteraction.IsSpellTargeting
+        return UWModernUi.IsActive && (fInventory() == null || fInventory().CursorItem == null) && mOInteraction.PendingSpell?.IsTargeting != true
             && (UWModernBags.Instance == null || !UWModernBags.Instance.IsUsing)
             && fWorldThingAt(pOPointer, out UWEntityInfo _) != null;
     }
@@ -233,7 +233,8 @@ public sealed class UWModernWorldInput
         UWEntityInfo lOTarget = fWorldThingAt(pOPointer, out UWEntityInfo lOPickable);
         bool lbCreature = Interaction.IsCreatureEntity(lOTarget);
 
-        UWModernBags.Instance.OpenWorldMenu(lOTarget, lOPickable, lbCreature, lOTarget.CanBePickedUp && !lbCreature, pOPointer);
+        UWModernBags.Instance.OpenWorldMenu(lOTarget.ObjectData, lOPickable != null ? lOPickable.ObjectData : null, lbCreature,
+            lOTarget.CanBePickedUp && !lbCreature, pOPointer);
         return true;
     }
 
@@ -497,7 +498,7 @@ public sealed class UWModernWorldInput
 
     /// <summary>
     /// A LOCKED DOOR UNDER THE CROSSHAIR (GitHub issue 30, 2026-11-10, per user): true for a closed, locked door, with
-    /// the id of the key in the bags that fits it (the modern scheme's automatic key, UWWorldUse.KeyAtHand) or -1 for
+    /// the id of the key in the bags that fits it (the modern scheme's automatic key, UWPlayerUse.KeyAtHand) or -1 for
     /// none. UWModernCrosshair shows the key's picture beside the name, or the crossed-out key icon
     /// (UWKeyIconBuilder). The original's Look names no lock; the first try tells it anyway, and the modern scheme
     /// uses the key by itself, so seeing which one gives nothing more away than the next click.
@@ -521,7 +522,7 @@ public sealed class UWModernWorldInput
         if (lODoor == null || !lODoor.IsClosed || !lODoor.IsLocked)
             return false;
 
-        UWObject lOKey = UWWorldUse.KeyAtHand(lODoor, fInventory(), mOInteraction.LevelLoader);
+        UWObject lOKey = UWPlayerUse.KeyAtHand(lODoor, fInventory() != null ? fInventory().Model : null, mOInteraction.LevelLoader);
 
         piKeyId = lOKey != null ? lOKey.ID : -1;
 

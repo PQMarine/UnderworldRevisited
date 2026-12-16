@@ -500,7 +500,7 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// TRAP_TELEPORT: only the player moves (do_teleport records his move for the main loop; anyone else gets
 		/// trap_teleport_data -1 and stays). The target, the fall from the ceiling, the heading and the map scrap are
-		/// UWTeleportUw2's; the session carries it out (IUWWorld.TeleportSecondGame).
+		/// UWTeleportUw2's; the session carries it out (IUWWorld.Travel).
 		/// </summary>
 		private static bool fFireTeleport(UWObject pOTrap, IUWTrapHost pIHost)
 		{
@@ -511,12 +511,12 @@ namespace UWDataImport.UWData
 				return true;
 			}
 
-			UWTeleportUw2.Target lOTarget = UWTeleportUw2.Decode(pOTrap);
+			UWTravelTarget lOTarget = UWTeleportUw2.Decode(pOTrap);
 
 			UWTrapLog.Detail = string.Format("-> level {0}, tile {1}/{2}{3}{4}", lOTarget.Level == 0 ? "this" : lOTarget.Level.ToString(),
 				lOTarget.TileX, lOTarget.TileY, lOTarget.Falls ? ", from above" : string.Empty, lOTarget.AutomapOff ? ", map off" : string.Empty);
 
-			pIHost.World.TeleportSecondGame(lOTarget);
+			pIHost.World.Travel(lOTarget);
 
 			return true;
 		}
@@ -540,7 +540,7 @@ namespace UWDataImport.UWData
 					{
 						(int liX, int liY) = UWObjectMechanics.GetTriggerTargetTile(pOTrigger);
 
-						return pIHost.FireArrowTrap(pOTrap, liX, liY);
+						return UWTrapEffects.FireArrow(pOTrap, liX, liY, pIHost);
 					})
 				.Register(UWObjectMechanics.ChangeTerrainTrapId, "change terrain",
 					(pOTrap, pOTrigger, pOSwitch, pIHost) =>
@@ -667,7 +667,7 @@ namespace UWDataImport.UWData
 		///   - what stands over the edge from a neighbour moves with the floor too (filter: the thing's footprint by its
 		///     COMOBJ radius reaches over the edge at the right height); doors and traps never move;
 		///   - a thing lifted above the ceiling (height * 8 + its COMOBJ height over 0x7F) is struck for 0xFF.
-		/// The creatures go with the floor of the changed square (IUWTrapHost.MoveCreaturesWithFloor, as for the first
+		/// The creatures go with the floor of the changed square (UWTrapEffects.MoveCreaturesWithFloor, as for the first
 		/// game: ours keeps them in their records); a sinking creature falls in the original, ours goes down at once.
 		/// </summary>
 		private static bool fFireChangeTerrain(UWObject pOTrap, int piTileX, int piTileY, IUWTrapHost pIHost)
@@ -755,7 +755,7 @@ namespace UWDataImport.UWData
 					if (liNew == liOld)
 						continue;
 
-					pIHost.MoveCreaturesWithFloor(liX, liY, liOld << 3, liNew << 3);
+					UWTrapEffects.MoveCreaturesWithFloor(pIHost.World, liX, liY, liOld << 3, liNew << 3);
 
 					// The player, wherever filter lets him through (on the square, or reaching over from a neighbour).
 					fMovePlayerWithFloor(liX, liY, liOld, liNew, piAdjust, pIHost);
@@ -1191,7 +1191,7 @@ namespace UWDataImport.UWData
 
 			UWTrapLog.Detail = string.Format("-> spell {0}/{1}", liMajor, liMinor);
 
-			return pIHost.FireSpellTrap(pOTrap, piTileX, piTileY, liMajor, liMinor);
+			return UWTrapEffects.CastSpellTrap(pOTrap, piTileX, piTileY, liMajor, liMinor, pIHost);
 		}
 
 		/// <summary>The targeted spells' class (do_spell's case 7, nail_1area).</summary>
@@ -1212,6 +1212,29 @@ namespace UWDataImport.UWData
 		}
 
 		// ------------------------------------------------- checkTrap (part H2)
+
+		/// <summary>sp_true_sight (uw2 SPELLS2.C:439): the first look trigger (0x1A3) in the thing's chain goes off with mode 5
+		/// as by the player, his Search raised to piSearchSkill for the call (G3 part H4; UWCastSeatUw2.FireLookTrigger until
+		/// E9b). False when the thing holds none.</summary>
+		public static bool RevealLook(UWObject pOObject, IUWTrapHost pIHost, int piSearchSkill)
+		{
+			UWLevel lOLevel = pIHost != null && pIHost.World != null ? pIHost.World.Level : null;
+
+			if (pOObject == null || lOLevel == null || pOObject.HasQuantity || pOObject.Quantity == 0)
+				return false;
+
+			foreach (UWObject lOHeld in UWObjectChain.Walk(pOObject, lOLevel.Masterlist, lOLevel.Masterlist.Count))
+			{
+				if (lOHeld != null && lOHeld.ID == UWObjectMechanics.LookTriggerId)
+				{
+					UseTrigger(pOObject, lOHeld, LookMode, pIHost, piSearchSkill);
+
+					return true;
+				}
+			}
+
+			return false;
+		}
 
 		/// <summary>
 		/// checkTrap (uw2 obj/OBJUSE.C:388): the traps and triggers in pOObject's chain after something happened to it -
@@ -2459,12 +2482,12 @@ namespace UWDataImport.UWData
 
 		/// <summary>Hack 5, player_did_bad(trap owner) (uw2 event/WORLDEV.C:578; G4 rest part 3, 2026-11-16): the owners of
 		/// the trap's owner race near the player who see him grow less friendly and say so - player_grabbed with the player
-		/// as the stolen thing, the first game's trespass search (IUWTrapHost.AngerRaceNearPlayer). Owner 0: nothing.</summary>
+		/// as the stolen thing, the first game's trespass search (UWTheftRules.PlayerSeen). Owner 0: nothing.</summary>
 		public const int TrespassHack = 5;
 
 		private static bool fTrespass(UWObject pOTrap, IUWTrapHost pIHost)
 		{
-			int liAngered = pOTrap.Owner != 0 ? pIHost.AngerRaceNearPlayer(pOTrap.Owner, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward) : 0;
+			int liAngered = pOTrap.Owner != 0 ? UWTheftRules.PlayerSeen(pIHost.World, pOTrap.Owner, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward) : 0;
 
 			UWTrapLog.Detail = string.Format("-> owner {0}: {1} angered", pOTrap.Owner, liAngered);
 
@@ -2597,26 +2620,13 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		/// <summary>The Search Reveal raises the player's to for its look trigger: the crystal ball shows nothing then
-		/// ("why 45 in search stops it is not known", uw2 game/PLAYER.C crystal_ball).</summary>
-		private const int RevealSearch = 45;
-
-		/// <summary>Hack 2, crystal_ball (uw2 game/PLAYER.C): the view goes to the trap's spot on the target square, facing
-		/// its heading, lit at 6, until a key - not while the player's Search is 45 (Reveal's call).</summary>
+		/// <summary>Hack 2, crystal_ball (uw2 game/PLAYER.C): the core's for both games (UWTrapEffects.CrystalBall, with the
+		/// second game's Search 45 and the status pass at the end).</summary>
 		private static bool fCrystalBall(UWObject pOTrap, int piX, int piY, IUWTrapHost pIHost)
 		{
-			UWPlayerVitals lOVitals = pIHost.World.Player.Vitals;
-
-			if (lOVitals != null && lOVitals.GetSkill(UWPlayerData.Skill.Search) == RevealSearch)
-			{
-				UWTrapLog.Detail = "-> Search 45 (Reveal): no vision";
-
-				return true;
-			}
-
 			UWTrapLog.Detail = string.Format("-> vision at {0}/{1}, z {2}, facing {3}", piX, piY, pOTrap.ZPos, pOTrap.Heading);
 
-			return pIHost.FireCameraTrap(pOTrap, piX, piY);
+			return UWTrapEffects.CrystalBall(pOTrap, piX, piY, pIHost);
 		}
 
 		/// <summary>Hacks 21 and 22, toggle_object_height (uw2 WORLDEV.C): the linked object - and with 21 the next one of
@@ -3681,7 +3691,7 @@ namespace UWDataImport.UWData
 						fQbertSet(lOFile, liAt + 1, 5);
 				}
 
-				pIHost.World.TeleportSecondGame(UWTeleportUw2.FromWord(QbertLevel, QbertCornerX, QbertCornerY, 0x3D));
+				pIHost.World.Travel(UWTeleportUw2.FromWord(QbertLevel, QbertCornerX, QbertCornerY, 0x3D));
 				UWTrapLog.Detail = string.Format("-> colour {0} learnt, to the pyramid", piOwner);
 
 				return true;
@@ -3700,7 +3710,7 @@ namespace UWDataImport.UWData
 				int liY = 0x1D - ((6 - liAt) * (7 - liAt) / 2);
 				UWObject lOEye = new UWObject((ushort)UWObjectMechanics.DoTrapId) { XPos = 3, YPos = 3, ZPos = 0x74 };
 
-				pIHost.FireCameraTrap(lOEye, 0x20, liY);
+				UWTrapEffects.CrystalBall(lOEye, 0x20, liY, pIHost);
 				UWTrapLog.Detail = string.Format("-> a vision of colour {0}", liColour);
 			}
 
@@ -3904,7 +3914,7 @@ namespace UWDataImport.UWData
 			int liWord = ((FloorSlot(lOTo) + 8) << 2) + ((FloorSlot(lOFrom) & 8) >> 3);
 			int liLevel = QbertLevel - (FloorSlot(lOFrom) & 7);
 
-			pIHost.World.TeleportSecondGame(UWTeleportUw2.FromWord(liLevel, liX, liY, liWord));
+			pIHost.World.Travel(UWTeleportUw2.FromWord(liLevel, liX, liY, liWord));
 			UWTrapLog.Detail = string.Format("-> to level {0}, {1}/{2}", liLevel, liX, liY);
 
 			return true;
@@ -4040,7 +4050,7 @@ namespace UWDataImport.UWData
 			UWPlayerRecordUw2.SetNumbered(lOFile, FirstQuestByte + WorldsVisitedQuestByte,
 				UWPlayerRecordUw2.GetNumbered(lOFile, FirstQuestByte + WorldsVisitedQuestByte) | (1 << liBit));
 
-			pIHost.World.TeleportSecondGame(UWTeleportUw2.FromWord(miGemWorlds[liFacet, 0], miGemWorlds[liFacet, 1], miGemWorlds[liFacet, 2],
+			pIHost.World.Travel(UWTeleportUw2.FromWord(miGemWorlds[liFacet, 0], miGemWorlds[liFacet, 1], miGemWorlds[liFacet, 2],
 				miGemWorlds[liFacet, 3]));
 			UWTrapLog.Detail = string.Format("-> facet {0}: to level {1}", liFacet, miGemWorlds[liFacet, 0]);
 

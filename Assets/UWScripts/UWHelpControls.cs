@@ -65,7 +65,7 @@ public static class UWHelpControls
     {
         List<Section> lOSections = pbModern ? fModern() : fClassic();
 
-        if (Gamepad.current == null)
+        if (!UWInput.HasPad)
             return lOSections;
 
         List<Section> lOPad = pbModern ? fModernPad() : fClassicPad();

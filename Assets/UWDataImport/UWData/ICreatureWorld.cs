@@ -85,9 +85,6 @@ namespace UWDataImport.UWData
 		/// attacker's view's).</summary>
 		void ShowBlowOnWorld(UWCreatureActor pOAttacker, in UWMeleeContact pOContact);
 
-		/// <summary>Sound 4 at the bashed door with this volume.</summary>
-		void ShowDoorBashed(in UWMeleeContact pOContact, int piVolume);
-
 		// ------------------------------------------------- Missiles
 
 		/// <summary>A missile of this object id from the creature along its facing at this pitch, on

@@ -186,7 +186,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         if (IsTypingName)
             fEndTyping();
 
-        Keyboard lOKeys = Keyboard.current;
+        Keyboard lOKeys = UWInput.Keyboard;
 
         if (UWBack.Takes(UWBackOwner.CharacterCreation) || (lOKeys != null && lOKeys.altKey.isPressed && lOKeys.xKey.wasPressedThisFrame))
         {
@@ -324,12 +324,11 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
     private int fAnswerUnderPointer()
     {
-        if (mOArrangement.Count == 0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(mOFrame, UWPointer.Position, null, out Vector2 lOLocal))
+        if (mOArrangement.Count == 0 || !UWUiFit.TryGetFramePoint(mOFrame, UWPointer.Position, out float lfColumn, out float lfRow))
             return -1;
 
-        Rect lORect = mOFrame.rect;
-        int liX = Mathf.FloorToInt(lOLocal.x - lORect.xMin);
-        int liRow = Mathf.FloorToInt(lORect.yMax - lOLocal.y);
+        int liX = Mathf.FloorToInt(lfColumn);
+        int liRow = Mathf.FloorToInt(lfRow);
 
         return UWChargenLayoutUw2.AnswerAt(mOArrangement, liX, UWScreenUi.ScreenHeight - 1 - liRow);
     }
@@ -753,7 +752,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             lOPicture = null;
         }
 
-        if (lOPicture == null || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+        if (!UWTexture.IsUsable(lOPicture))
             return null;
 
         byte[] lyRgba = UWUploadPixels.FromTexture(lOPicture, UWColourVision.Filter);

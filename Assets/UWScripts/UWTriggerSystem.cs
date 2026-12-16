@@ -17,11 +17,29 @@ public static class UWTriggerSystem
     /// <summary>See UWTrapRules.RevealSearchSkill.</summary>
     public const int RevealSearchSkill = UWTrapRules.RevealSearchSkill;
 
-    /// <summary>For Interaction.cs: the player has USED pOObject (switch, double door,
-    /// ...). Looks up the chain object -> a_use trigger -> trap and fires it.</summary>
-    public static bool TryFireSwitch(UWObject pOObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
+    /// <summary>
+    /// THE ONE ENTRY OF A TRIGGER SET OFF (cleanup plan 2, phase E2, D50 (a), E9b): the kind, the thing, the setter -
+    /// the game decides its rules and its channel (IUWTrapVariant.SetOff: the first game through the scene's interaction,
+    /// the second into its scroll as by the setter). The square is the thing's unless piTileX is given. Until E9b each
+    /// game had its own set here (TryFireLookTrigger, TryFirePickUpTrigger, TryFireOpenTrigger, TryFireMoveTrigger and the
+    /// rest beside CheckTrapUw2, UseTriggerUw2, TryFireMoveTriggerUw2).
+    /// </summary>
+    public static bool SetOff(UWTriggerKind peKind, UWObject pOThing, UWLevelLoader pOLevelLoader,
+        UWTrapRules.Setter peSetter = UWTrapRules.Setter.Player, int piSearchSkill = 0, int piTileX = -1, int piTileY = -1)
     {
-        bool lbFired = UWTrapRules.TryFireSwitch(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction));
+        UWGameSession lOSession = UWGameSession.Current;
+
+        return pOThing != null && pOLevelLoader != null && lOSession != null
+            && lOSession.Game.Traps.SetOff(peKind, pOThing, piTileX, piTileY, peSetter, piSearchSkill,
+                new TrapHosts(pOLevelLoader, UWScene.Interaction));
+    }
+
+    /// <summary>The first game's switch used (Interaction, the use seat): its use trigger through SetOff, and a button
+    /// clicks.</summary>
+    public static bool TryFireSwitch(UWObject pOObject, UWLevelLoader pOLevelLoader)
+    {
+        // The game's use trigger through the one entry (SetOff, D50); the click is the first game's switch's own.
+        bool lbFired = SetOff(UWTriggerKind.Use, pOObject, pOLevelLoader);
 
         // A BUTTON CLICKS, nothing else does (UWTrapRules.ClicksWhenUsed). Until 2026-10-12 every
         // object whose trigger fired clicked - levers, the talking door, the bridge - and a
@@ -39,27 +57,6 @@ public static class UWTriggerSystem
         return lbFired;
     }
 
-    /// <summary>For Interaction.cs: the player has LOOKED AT pOObject. Looks up the chain
-    /// object -> a_look trigger -> trap.</summary>
-    /// <param name="piSearchSkill">The player's Search skill. Only hidden
-    /// triggers ask for it, see UWTrapRules.</param>
-    public static bool TryFireLookTrigger(UWObject pOObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction, int piSearchSkill)
-    {
-        return UWTrapRules.TryFireLookTrigger(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction), piSearchSkill);
-    }
-
-    /// <summary>A carried thing was used: its use trigger, as UseObj's checkTrap with mode 4 (UWTrapRules.TryFireCarriedUseTrigger).</summary>
-    public static bool TryFireCarriedUseTrigger(UWObject pOObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
-    {
-        return UWTrapRules.TryFireCarriedUseTrigger(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction));
-    }
-
-    /// <summary>True Sight's look: the first look trigger anywhere in the chain (UWTrapRules.TryFireLookTriggerInChain).</summary>
-    public static bool TryFireLookTriggerInChain(UWObject pOObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction, int piSearchSkill)
-    {
-        return UWTrapRules.TryFireLookTriggerInChain(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction), piSearchSkill);
-    }
-
     /// <summary>A thing in the world casts the charged spell it carries, with itself as the
     /// caster, as a spell trap does (inanimate_spell; UWItemSpellRules.TryCastFromWorldObject,
     /// 2026-10-15). Only for a class that acts with a thing as the caster
@@ -70,8 +67,8 @@ public static class UWTriggerSystem
         if (pOThing == null || piMajorClass < 0 || !UWTrapRules.SpellTrapCastsFor(piMajorClass, false, false))
             return false;
 
-        return new UWTrapHost(pOLevelLoader, pOInteraction).FireSpellTrap(pOThing, pOThing.TileX, pOThing.TileY,
-            piMajorClass, piMinorClass);
+        return UWTrapEffects.CastSpellTrap(pOThing, pOThing.TileX, pOThing.TileY, piMajorClass, piMinorClass,
+            new UWTrapHost(pOLevelLoader, pOInteraction));
     }
 
     /// <summary>One action of the bullfrog puzzle without a trap object - the wand of the Frog
@@ -81,43 +78,6 @@ public static class UWTriggerSystem
         UWTrapRules.FireBullfrog(piMode, new UWTrapHost(pOLevelLoader, pOInteraction));
     }
 
-    /// <summary>an_open trigger: fires when a door is opened. See UWTrapRules.TryFireOpenTrigger.</summary>
-    public static bool TryFireOpenTrigger(UWObject pODoorData, UWLevelLoader pOLevelLoader, Interaction pOInteraction,
-        UWTrapRules.Setter peOpener)
-    {
-        return UWTrapRules.TryFireOpenTrigger(pODoorData, new UWTrapHost(pOLevelLoader, pOInteraction), peOpener);
-    }
-
-    /// <summary>For UWInventory: the player has PICKED UP pOObject. See
-    /// UWTrapRules.TryFirePickUpTrigger.</summary>
-    public static bool TryFirePickUpTrigger(UWObject pOObject, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
-    {
-        return UWTrapRules.TryFirePickUpTrigger(pOObject, new UWTrapHost(pOLevelLoader, pOInteraction));
-    }
-
-    /// <summary>Fires a move trigger (a_move trigger) - it lies in the tile itself and fires when
-    /// the player's motion touches it (UWMotionHost.TriggerMove).</summary>
-    public static bool TryFireMoveTrigger(UWObject pOTrigger, UWLevelLoader pOLevelLoader, Interaction pOInteraction)
-    {
-        return UWTrapRules.TryFireMoveTrigger(pOTrigger, new UWTrapHost(pOLevelLoader, pOInteraction));
-    }
-
-    /// <summary>
-    /// THE SECOND GAME'S MOVE TRIGGER (G3 part H1, 2026-11-13): UseTrigger with mode 0 on its own rules
-    /// (UWTrapRulesUw2), the player as the setter unless a creature (pOCritter) or a thing in flight (piThingIndex) moved
-    /// into it. Its lines go to the second game's scroll.
-    /// </summary>
-    public static bool TryFireMoveTriggerUw2(UWObject pOTrigger, UWLevelLoader pOLevelLoader, UWCritter pOCritter, int piThingIndex)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-
-        if (lOWorld == null)
-            return false;
-
-        return UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode,
-            new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), pOCritter, piThingIndex));
-    }
-
     /// <summary>The second game's RemoveTrap with the player at work (UWTrapRulesUw2.RemoveTrap, G3 part H2): its lines in
     /// the scroll, a fumbled one sets the trigger off. Null when the thing holds no trap to disarm.</summary>
     public static UWSkillCheck.ResultEnum? RemoveTrapUw2(UWObject pOThing, int piSkill, UWLevelLoader pOLevelLoader)
@@ -125,19 +85,6 @@ public static class UWTriggerSystem
         UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
 
         return lOWorld != null ? UWTrapRulesUw2.RemoveTrap(pOThing, piSkill, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), null, 0)) : null;
-    }
-
-    /// <summary>The second game's checkTrap (UWTrapRulesUw2.CheckTrap, G3 parts H2 and H4): the triggers in a thing's chain
-    /// for a pick-up, a use, a look, an open, a close or an unlock, as by peSetter (the player, a creature, or a thing or
-    /// nobody). piSearchSkill: the Search a look trigger with a z asks for.</summary>
-    public static void CheckTrapUw2(UWObject pOObject, int piMode, int piTileX, int piTileY, UWLevelLoader pOLevelLoader,
-        UWTrapRules.Setter peSetter = UWTrapRules.Setter.Player, int piSearchSkill = 0)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-
-        if (lOWorld != null)
-            UWTrapRulesUw2.CheckTrap(pOObject, piMode, piTileX, piTileY, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter),
-                piSearchSkill);
     }
 
     /// <summary>The second game's UseRect on a switch, the lever or the switch picture, and its use triggers, as by the
@@ -158,16 +105,6 @@ public static class UWTriggerSystem
 
         return lOWorld != null && lOTile != null
             && UWTrapRulesUw2.CheckPlates(lOTile, piZ, piMode, new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), peSetter));
-    }
-
-    /// <summary>The second game's UseTrigger for one trigger, as by the player (Reveal's look trigger, a destroyed thing's
-    /// use triggers).</summary>
-    public static bool UseTriggerUw2(UWObject pOStart, UWObject pOTrigger, int piMode, UWLevelLoader pOLevelLoader, int piSearchSkill = 0)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-
-        return lOWorld != null && UWTrapRulesUw2.UseTrigger(pOStart, pOTrigger, piMode,
-            new UWTrapHost(pOLevelLoader, UWSleepUw2.ScrollOf(lOWorld), UWTrapRules.Setter.Player), piSearchSkill);
     }
 
     /// <summary>The second game's scroll as a firing's presentation (UWSleepUw2.ScrollPresentation), else the world's.</summary>
@@ -244,200 +181,6 @@ public static class UWTriggerSystem
             (pOTrap, piTileX, piTileY) => FireTrapInTile(pOTrap, piTileX, piTileY, pOLevelLoader));
     }
 
-    /// <summary>
-    /// Angers every member of a race around a tile and reports how many there were.
-    ///
-    /// Used by THEFT (see UWWorldPickup.ReportTheft): whoever picks up someone else's
-    /// property upsets those present of the same race - within seven tiles back and eight
-    /// forward of the item, the original's area (UWCritterRules.TheftAreaBack/Forward; until
-    /// 2026-09-23 seven in each direction after the reference).
-    ///
-    /// SIGHT RANGE AND LINE OF SIGHT are checked as well since 2026-09-16
-    /// (UWCritter.CanSeeTheftAt): the area alone let every goblin of a camp complain at
-    /// once, three messages where the original prints one (per user). The line of sight is the
-    /// original's tile line (UWTilePath.TestBetweenPoints) since 2026-09-23, for trespassing too.
-    ///
-    /// WHO MINDS IT AND WHAT HE SAYS follow the original since 2026-09-23
-    /// (UWCritterRules.MindsTheft, AngerNPCByIllegalAction_ovr104_C37): the owner's bit 5 and the
-    /// creatures with a locked attitude, the knights once the player is one of them, one step
-    /// of goodwill less for everyone who sees it - also for one already hostile - and the
-    /// message by the NEW attitude, "angered", "annoyed" or "notes". piOwner is the full
-    /// six-bit owner value.
-    /// </summary>
-    /// <remarks>WHERE THEY LOOK: at the item itself - its sub-tile spot on the centre tile and
-    /// its zpos plus COMOBJ height plus 12 (UWCritterRules.GetTheftSightZ), since
-    /// 2026-09-23.</remarks>
-    public static int AngerRaceAround(int piOwner, UWObject pOItem, UWTilePos pOCentreTile,
-        UWLevelLoader pOLevelLoader, Interaction pOInteraction)
-    {
-        if (pOItem == null)
-            return 0;
-
-        int liZ = UWCritterRules.GetTheftSightZ(pOItem.ZPos, fGetHeight(pOItem.ID, pOLevelLoader));
-
-        return fAngerRace(piOwner, pOCentreTile, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward,
-            (pOCentreTile.X << 3) + pOItem.XPos, (pOCentreTile.Y << 3) + pOItem.YPos, liZ,
-            pOLevelLoader, fSayTo(pOInteraction), false);
-    }
-
-    /// <summary>The first game's lines go to its Interaction (null: none).</summary>
-    private static System.Action<string> fSayTo(Interaction pOInteraction)
-    {
-        return pOInteraction != null ? new System.Action<string>(pOInteraction.AddMessage) : null;
-    }
-
-    /// <summary>
-    /// player_grabbed for the second game (uw2 critter/CRITTIME.C; G4 rest part 3, 2026-11-16): the same search as the
-    /// first game's (MindsTheft without the knights, who are the first game's; the sight and the line to the seen
-    /// point), the area of the first game's theft (process_area from x - 7, 0xF wide), lines from block 1 0xF0 + the new
-    /// attitude to pfSay. Afterwards the thing belongs to nobody when its owner &amp; 0x1F is at most 0x1D, and a
-    /// container's contents too (clear_owner). pOThing null: player_did_bad - the player is the stolen thing, seen at
-    /// his spot, and nothing is cleared. Returns how many were angered.
-    /// </summary>
-    public static int AngerRaceAroundUw2(int piOwner, UWObject pOThing, UWTilePos pOCentreTile, int piSeenX8, int piSeenY8,
-        int piSeenZ, UWLevelLoader pOLevelLoader, System.Action<string> pfSay)
-    {
-        int liAngered = fAngerRace(piOwner, pOCentreTile, UWCritterRules.TheftAreaBack, UWCritterRules.TheftAreaForward, piSeenX8, piSeenY8, piSeenZ,
-            pOLevelLoader, pfSay, true);
-
-        if (pOThing != null && piOwner != 0)
-        {
-            if ((pOThing.Owner & UWCritterRules.TheftOwnerRaceMask) <= Uw2ClearOwnerLimit && fCanOwn(pOThing.ID, pOLevelLoader))
-                pOThing.Owner = 0;
-
-            if (pOThing.GetCategory() == UWObject.ObjectCategoryEnum.Containers && pOThing.Contents != null)
-                foreach (UWObject lOIn in pOThing.Contents)
-                    if (fCanOwn(lOIn.ID, pOLevelLoader))
-                        lOIn.Owner = 0;
-        }
-
-        return liAngered;
-    }
-
-    /// <summary>player_grabbed clears the owner while owner &amp; 0x1F is at most 0x1D (the first game: 0x1B).</summary>
-    private const int Uw2ClearOwnerLimit = 0x1D;
-
-    /// <summary>player_grabbed(obj, 0) for the second game: a thing that can have an owner and has one, seen at its own
-    /// spot (its eighth, zpos plus COMOBJ height plus 12). Returns how many were angered.</summary>
-    public static int PlayerGrabbedUw2(UWObject pOItem, UWLevelLoader pOLevelLoader, System.Action<string> pfSay)
-    {
-        if (pOItem == null || pOItem.Owner == 0 || !fCanOwn(pOItem.ID, pOLevelLoader))
-            return 0;
-
-        return AngerRaceAroundUw2(pOItem.Owner, pOItem, new UWTilePos(pOItem.TileX, pOItem.TileY),
-            (pOItem.TileX << 3) + pOItem.XPos, (pOItem.TileY << 3) + pOItem.YPos,
-            UWCritterRules.GetTheftSightZ(pOItem.ZPos, fGetHeight(pOItem.ID, pOLevelLoader)), pOLevelLoader, pfSay);
-    }
-
-    /// <summary>player_did_bad(owner) for the second game (DumpTheBag, the book, hack 5's trap host): the player is
-    /// the stolen thing, seen at his spot as the first game's trespass sees him. Returns how many were angered.</summary>
-    public static int PlayerDidBadUw2(int piOwner, UWLevelLoader pOLevelLoader, System.Action<string> pfSay)
-    {
-        UWWorld lOWorld = UWWorld.Of(pOLevelLoader);
-        UWSpot lOPlayer = lOWorld != null ? lOWorld.Player.FloorSpot : UWSpot.Nowhere;
-
-        if (piOwner == 0 || !lOPlayer.IsOnMap)
-            return 0;
-
-        return AngerRaceAroundUw2(piOwner, null, lOPlayer.Tile, lOPlayer.EighthsX, lOPlayer.EighthsY,
-            UWCritterRules.GetTheftSightZ(lOPlayer.ZPos, fGetHeight(UWObjectMechanics.AdventurerObjectId, pOLevelLoader)), pOLevelLoader, pfSay);
-    }
-
-    /// <summary>COMOBJ's can_own.</summary>
-    private static bool fCanOwn(int piObjectId, UWLevelLoader pOLevelLoader)
-    {
-        UWCommonObjectProperties.Entry lOEntry;
-
-        return pOLevelLoader != null && pOLevelLoader.UWDataImporter != null && pOLevelLoader.UWDataImporter.CommonObjectProperties != null
-            && pOLevelLoader.UWDataImporter.CommonObjectProperties.TryGet(piObjectId, out lOEntry) && lOEntry.CanHaveOwner;
-    }
-
-    /// <summary>An object's height from COMOBJ.DAT, 0 if unknown.</summary>
-    private static int fGetHeight(int piObjectId, UWLevelLoader pOLevelLoader)
-    {
-        UWCommonObjectProperties.Entry lOEntry;
-
-        return pOLevelLoader != null && pOLevelLoader.UWDataImporter != null
-            && pOLevelLoader.UWDataImporter.CommonObjectProperties != null
-            && pOLevelLoader.UWDataImporter.CommonObjectProperties.TryGet(piObjectId, out lOEntry)
-            ? lOEntry.Height : 0;
-    }
-
-    /// <summary>The shared search of theft and trespassing: every creature that minds the
-    /// owner (UWCritterRules.MindsTheft), whose tile lies within piTilesBack below and
-    /// piTilesForward above the centre on both axes, and who sees the centre tile, loses
-    /// goodwill and says so by its new attitude. Returns how many were angered.</summary>
-    private static int fAngerRace(int piOwner, UWTilePos pOCentreTile, int piTilesBack, int piTilesForward,
-        int piSeenX8, int piSeenY8, int piSeenZ, UWLevelLoader pOLevelLoader, System.Action<string> pfSay, bool pbSecondGame)
-    {
-        if (piOwner == 0 || pOLevelLoader == null || pfSay == null)
-            return 0;
-
-        // The knights' exception is the first game's (quest 32); the second game has none.
-        int liKnightQuest = pbSecondGame ? 0 : UWQuestFlags.Get(UWCritterRules.TheftKnightQuest);
-
-        // The creatures of the area through the world (cleanup step 3.2, 2026-10-17; before, a scene
-        // search here): every one with its object whose BODY's tile lies within piTilesBack below
-        // and piTilesForward above the centre on both axes - the body's tile, the record's since 2026-12-01
-        // (UWWorld.RefOf; the transform's, the gliding picture's, until then).
-        List<UWCritter> lOCritters = new List<UWCritter>();
-
-        UWWorld.Of(pOLevelLoader).FindCritters(
-            UWTileArea.Around(pOCentreTile, piTilesBack, piTilesForward, UWCreatureTile.Body),
-            UWCreatureFilter.HasObject, lOCritters);
-
-        int liAngered = 0;
-
-        for (int liAt = 0; liAt < lOCritters.Count; liAt++)
-        {
-            UWCritter lOCritter = lOCritters[liAt];
-
-            // Its object, as the search found it (UWWorld.RefOf: the entity on its own object).
-            UWEntityInfo lOInfo = lOCritter.GetComponent<UWEntityInfo>();
-
-            if (!UWCritterRules.MindsTheft(piOwner, fGetRace(lOInfo.ObjectData.ID, pOLevelLoader),
-                    lOCritter.IsAttitudeLocked, liKnightQuest))
-                continue;
-
-            // Only whoever actually SEES it gets angry - see UWCritter.CanSeeTheftAt. The
-            // area of the search is just the coarse pre-selection, as in the reference.
-            if (!lOCritter.CanSeeTheftAt(piSeenX8, piSeenY8, piSeenZ))
-                continue;
-
-            int liAttitude = lOCritter.Anger();
-
-            if (liAttitude < 0)
-                continue;
-
-            liAngered++;
-
-            // The creature's name as the message scroll prints it: "a goblin", not the raw
-            // "a_goblin" of the string block. The reference prints the same a_name, but its
-            // strings already come resolved (thief.AngerNPCByIllegalAction). Noticed on the
-            // theft message, which in the original reads "a goblin is angered by your action."
-            // (per user, 2026-09-16). The sentence is UWItemMessages.Angered's.
-            pfSay(UWItemMessages.Angered(pOLevelLoader.UWDataImporter, lOInfo.ObjectData.ID, liAttitude,
-                pOLevelLoader.UWDataImporter.GameData.Profile.Texts.TheftMessageBase));
-        }
-
-        return liAngered;
-    }
-
-    /// <summary>Does the creature belong to this race? The race is the shared name from
-    /// CRIT.DAT - all goblins share it, whatever object number they carry.</summary>
-    /// <summary>A creature's race, the critter table's general type (byte 9); -1 unknown.</summary>
-    private static int fGetRace(int piObjectId, UWLevelLoader pOLevelLoader)
-    {
-        if (pOLevelLoader.UWDataImporter == null || pOLevelLoader.UWDataImporter.ObjectClassProperties == null)
-            return -1;
-
-        UWObjectClassProperties.Critter lOCritter;
-
-        return pOLevelLoader.UWDataImporter.ObjectClassProperties.TryGetCritter(piObjectId, out lOCritter)
-            ? lOCritter.GenericNameIndex
-            : -1;
-    }
-
     // ------------------------------------------------- The late triggers' hosts (phase E step E4-8)
 
     /// <summary>The late triggers' hosts on this loader (IUWLateTriggerHost, phase E step E4-8): what UWMotionHost's
@@ -460,10 +203,8 @@ public static class UWTriggerSystem
         {
             get
             {
-                UWWorld lOWorld = UWWorld.Of(mOLoader);
-
-                return lOWorld != null && UWVitalsUw2.Current != null
-                    ? new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader, UWSleepUw2.ScrollOf(lOWorld)) : null;
+                // The second game's alone (its runes; the first game has none).
+                return UWVitalsUw2.Current != null ? UWPlayerCasting.Host : null;
             }
         }
 
@@ -674,27 +415,6 @@ public static class UWTriggerSystem
                 lOEntity.transform.position += Vector3.up * (UWUnits.ZPosToWorld(pOObject.ZPos) - UWUnits.ZPosToWorld(piOldZPos));
         }
 
-        public void MoveCreaturesWithFloor(int piTileX, int piTileY, int piOldZPos, int piNewZPos)
-        {
-            foreach (UWCritter lOCritter in UWCritter.Active)
-            {
-                UWCritterRecord lORecord = lOCritter != null ? lOCritter.Record : null;
-
-                if (lORecord == null || lORecord.TileX != piTileX || lORecord.TileY != piTileY)
-                    continue;
-
-                bool lbMoves = piNewZPos > piOldZPos ? lORecord.ZPos < piNewZPos : lORecord.ZPos == piOldZPos;
-
-                if (!lbMoves)
-                    continue;
-
-                int liWas = lORecord.ZPos;
-
-                lORecord.ZPos = piNewZPos;
-                lOCritter.transform.position += Vector3.up * (UWUnits.ZPosToWorld(piNewZPos) - UWUnits.ZPosToWorld(liWas));
-            }
-        }
-
         public void SpawnPendingObjectsInTile(int piTileX, int piTileY)
         {
             if (mOLoader != null)
@@ -714,201 +434,41 @@ public static class UWTriggerSystem
             mOWorld.Damage(UWDamageTarget.InFlight(miTriggeringThing), UWBlow.Trap(piDamage, UWDamageTypes.Physical));
         }
 
-        /// <summary>A damage trap set off by a creature: the quality on its hit points
-        /// (DamageTrap_ovr107_CB2 -> DamageObject, type 4).</summary>
-        public void DamageTriggeringCreature(int piDamage)
-        {
-            // whack_thing: damage_item with no attacker (UWBlow.Trap).
-            if (mOTriggeringCritter != null)
-                fDamage(UWWorld.TargetOf(mOTriggeringCritter, mOTriggeringCritter.Damageable),
-                    UWBlow.Trap(piDamage, UWDamageTypes.Physical));
-        }
-
-        /// <summary>A blow of this firing through the world (cleanup step 3.3, 2026-10-17).</summary>
-        private void fDamage(UWDamageTarget pOTarget, UWBlow pOBlow)
-        {
-            if (mOWorld != null)
-                mOWorld.Damage(pOTarget, pOBlow);
-        }
-
-        /// <summary>The rune of warding hits the creature; the message names the direction
-        /// in which it happened, seen from the player.</summary>
-        public void ApplyWardDamage(int piDamage, int piWardMessage, int piFirstDirectionMessage)
-        {
-            if (mOTriggeringCritter == null)
-                return;
-
-            // The ward hands its damage to whack_thing, which has no attacker: the creature does
-            // not learn who laid the rune (UWBlow.Ward).
-            fDamage(UWWorld.TargetOf(mOTriggeringCritter, mOTriggeringCritter.Damageable), UWBlow.Ward(piDamage));
-
-            // FROM WHERE THE PLAYER STANDS, the motion core's place (the world's player; decision D21 of cleanup plan 2, a
-            // candidate of phase E step E2d, 2026-12-04) - from the eye's object until then, up to 8 fine units beside it.
-            // Without a body there is no direction to name.
-            IUWPlayerAvatar lIPlayer = mOWorld != null ? mOWorld.Player : null;
-            IUWPresentation lOShown = mOWorld != null ? mOWorld.Presentation : null;
-
-            if (lOShown == null || !lOShown.ShowsMessages || lIPlayer == null || !lIPlayer.HasBody)
-                return;
-
-            lIPlayer.GetEyePosition(out float lfPlayerX, out float lfPlayerZ);
-
-            Vector3 lOCreature = mOTriggeringCritter.transform.position;
-            Vector3 lOAway = new Vector3(lOCreature.x - lfPlayerX, 0f, lOCreature.z - lfPlayerZ);
-
-            lOShown.AddMessage(lOShown.GetGeneralMessage(piWardMessage)
-                + lOShown.GetGeneralMessage(piFirstDirectionMessage + UWLevelLoader.HeadingFromDirection(lOAway)));
-        }
-
         // ------------------------------------------------- Traps that are engine work
 
-        public bool FireArrowTrap(UWObject pOTrap, int piTileX, int piTileY)
+        /// <summary>A trap's missile on the core's values (UWTrapEffects, E9b): the flight from the spot
+        /// (UWMissileWorld.LaunchFromSpot, nobody's), the game's sound at the spot when there is one.</summary>
+        public bool LaunchMissile(UWObject pOFrom, UWTrapLaunch pOLaunch)
         {
-            return UWTriggerSystem.fFireArrowTrap(pOTrap, piTileX, piTileY, mOLoader, mOInteraction);
-        }
-
-        /// <summary>do_spell's SPELLC_HEAL and SPELLC_SPECIAL (uw1 include/combat.h).</summary>
-        private const int HealSpellClass = 4;
-
-        private const int SpecialSpellClass = 13;
-
-        /// <summary>See UWTrapRules.fFireSpellTrap for the two special classes.</summary>
-        public bool FireSpellTrap(UWObject pOTrap, int piTileX, int piTileY, int piMajorClass, int piMinorClass)
-        {
-            // The second game casts on its own magic with the trap as the caster (UWTrapRulesUw2.fFireSpell decided
-            // that the class does something).
-            if (UWGameRun.IsSecondGame)
-                return fFireSpellTrapUw2(pOTrap, piTileX, piTileY, piMajorClass, piMinorClass);
-
-            // The move trigger only knows the Interaction if it finds it on the touching collider.
-            // When it was missing, the projectile stayed pending and the player got the
-            // targeting cursor and could throw the fireball himself (per user, level 5, 14/45,
-            // 2026-09-13).
-            Interaction lOInteraction = mOInteraction != null
-                ? mOInteraction : UWScene.Interaction;
-
-            // False when no cutscene player is there to show it.
-            if (piMajorClass == UWTrapRules.CutsceneMajorClass)
-                return mOWorld != null && mOWorld.Presentation.PlayCutscene(piMinorClass);
-
-            // THE TRAP IS THE CASTER (uw1 event/TRIGGER.C:291-295 inanimate_spell, event/WORLDEV.C:299-308 do_spell with the
-            // trap as who; cleanup plan 2, G21, 2026-11-27): an area, a summoning or another spell works from the trap's spot
-            // and facing, through the creature-like host the second game uses; the spells only the player himself can hold
-            // (light, motion, armour, protection, mana) do nothing then, as do_spell's who == ThePlayer tests have it. The
-            // missile keeps its launch from the trap below, the healing goes to the one who set it off, the special spells
-            // (the hallucination, the bullfrog) act on the player as do_spell does them whoever casts. Until then every class
-            // went through the player's runes. Latent: the only spell trap of the shipped game is the fireball on level 5.
-            if (piMajorClass != UWTrapRules.ProjectileMajorClass && piMajorClass != HealSpellClass && piMajorClass != SpecialSpellClass
-                && mOWorld != null && pOTrap != null)
-            {
-                UWSpot lOSpot = new UWSpot(new UWTilePos(piTileX, piTileY), pOTrap.XPos, pOTrap.YPos, pOTrap.ZPos);
-                IUWSpellHost lIHost = new UWCreatureSpellHost(mOWorld, UWCastContext.Creature(0, lOSpot, (pOTrap.Heading & 7) << 5),
-                    piProjectile => { });
-
-                return UWSpellCasting.ApplyEffect(new UWRunicMagic.Spell(-1, piMajorClass, piMinorClass, 0), true, lIHost);
-            }
-
-            UWGameUI lOUi = UWScene.GameUi;
-
-            if (lOUi == null || !lOUi.Runes.CastSpellByClass(piMajorClass, piMinorClass))
+            if (mOLoader == null || pOFrom == null)
                 return false;
 
-            if (piMajorClass != UWTrapRules.ProjectileMajorClass || lOInteraction == null)
-                return true;
-
-            if (fLaunchTrapProjectile(pOTrap, piTileX, piTileY, lOInteraction))
-                return true;
-
-            lOInteraction.CancelPendingProjectile();
-
-            return false;
-        }
-
-        /// <summary>
-        /// THE SECOND GAME'S SPELL TRAP (G3 part H1b, 2026-11-13): do_spell with the trap as the caster. A cutscene
-        /// plays; a missile (class 5, release_missile) leaves the trap's spot along its heading; a special spell (class
-        /// 13: the hallucination, Map Area) acts on the player as special_spells does whoever casts it, so it goes
-        /// through the player's spell host; the rest (Tremor and the latent area, target and summoning classes) through
-        /// a creature-like host standing at the trap's spot, facing its heading, whose missiles leave from the trap.
-        /// </summary>
-        private bool fFireSpellTrapUw2(UWObject pOTrap, int piTileX, int piTileY, int piMajorClass, int piMinorClass)
-        {
-            if (mOWorld == null || mOLoader == null)
-                return false;
-
-            if (piMajorClass == UWTrapRules.CutsceneMajorClass)
-                return mOWorld.Presentation.PlayCutscene(piMinorClass);
-
-            if (piMajorClass == UWTrapRules.ProjectileMajorClass)
-                return fLaunchTrapMissileUw2(pOTrap, piTileX, piTileY, mOWorld.Session.Game.Magic.GetProjectileId(piMinorClass & 0x3F));
-
-            UWRunicMagic.Spell lOSpell = new UWRunicMagic.Spell(-1, piMajorClass, piMinorClass, 0);
-            IUWSpellHost lIHost;
-
-            if (piMajorClass == UWSpecialSpellRulesUw2.MajorClass)
-            {
-                if (UWVitalsUw2.Current == null)
-                    return false;
-
-                lIHost = new UWSpellHostUw2(UWVitalsUw2.Current, mOLoader,
-                    mOWorld is UWWorld lOUnityWorld ? UWSleepUw2.ScrollOf(lOUnityWorld) : mOWorld.Presentation);
-            }
-            else
-            {
-                UWSpot lOSpot = new UWSpot(new UWTilePos(piTileX, piTileY), pOTrap.XPos, pOTrap.YPos, pOTrap.ZPos);
-
-                lIHost = new UWCreatureSpellHost(mOWorld, UWCastContext.Creature(0, lOSpot, (pOTrap.Heading & 7) << 5),
-                    piProjectile => fLaunchTrapMissileUw2(pOTrap, piTileX, piTileY, piProjectile));
-            }
-
-            return UWSpellCasting.ApplyEffect(lOSpell, true, lIHost);
-        }
-
-        /// <summary>release_missile from a trap (spell_fire for an object): the trap's spot on the target square, flat,
-        /// along the trap's heading (UWTrapRules.SpellTrapMissileHeading), the projectile's own damage and speed, with
-        /// the game's launch sound; nobody's missile.</summary>
-        private bool fLaunchTrapMissileUw2(UWObject pOTrap, int piTileX, int piTileY, int piProjectile)
-        {
-            UWDataImport.DataImport lOData = mOLoader.UWDataImporter;
-
-            if (piProjectile < 0 || lOData == null || lOData.ObjectProperties == null)
-                return false;
-
-            UWProjectileFlight lOFlight = UWMissiles.Ensure(mOLoader).LaunchFromSpot(piProjectile, piTileX, piTileY,
-                pOTrap.XPos & 7, pOTrap.YPos & 7, pOTrap.ZPos, UWTrapRules.SpellTrapMissileHeading(pOTrap), 0,
-                lOData.ObjectProperties.GetRangedSpeed(piProjectile), lOData.ObjectProperties.GetRangedDamage(piProjectile),
-                UWRunicMagic.GetProjectileDamageType(piProjectile, lOData.ObjectProperties), UWRunicMagic.GetProjectileImpactId(piProjectile));
+            UWProjectileFlight lOFlight = UWMissiles.Ensure(mOLoader).LaunchFromSpot(pOLaunch.ItemId, pOLaunch.TileX, pOLaunch.TileY,
+                pOLaunch.XPos, pOLaunch.YPos, pOLaunch.ZPos, pOLaunch.Heading, pOLaunch.Pitch, pOLaunch.SpeedByte,
+                pOLaunch.BaseDamage, pOLaunch.DamageType, pOLaunch.ImpactId);
 
             if (lOFlight == null)
                 return false;
 
-            int liLaunchSound = mOWorld.Session.Game.Combat.SpellMissileLaunchSound(piProjectile);
-
-            UWAudioService.PlayEffectAt(liLaunchSound, UWViewpoint.SubTileToWorld(piTileX, piTileY, pOTrap),
-                mOWorld.Session.Game.Combat.MissileLaunchVolume(liLaunchSound, piProjectile));
+            if (pOLaunch.Sound >= 0)
+                UWAudioService.PlayEffectAt(pOLaunch.Sound, UWViewpoint.SubTileToWorld(pOLaunch.TileX, pOLaunch.TileY, pOFrom),
+                    pOLaunch.Volume);
 
             return true;
         }
 
-        /// <summary>Sends the pending projectile from the trap along the trap's heading - see
-        /// UWTrapRules.SpellTrapMissileHeading. As with the arrow trap, the start point is the
-        /// trigger's target tile with the trap's sub-tile position and height. The trap itself
-        /// need not lie in a tile list, its TileX/TileY is not reliable.</summary>
-        private static bool fLaunchTrapProjectile(UWObject pOTrap, int piTileX, int piTileY, Interaction pOInteraction)
+        /// <summary>The player's own spell by class (UWPlayerCasting.ByClass, the icons after it).</summary>
+        public bool CastOnPlayer(int piMajorClass, int piMinorClass)
         {
-            return pOInteraction.LaunchPendingSpellFromSpot(piTileX, piTileY, pOTrap.XPos & 7, pOTrap.YPos & 7, pOTrap.ZPos,
-                UWTrapRules.SpellTrapMissileHeading(pOTrap));
+            return UWPlayerCasting.ByClass(piMajorClass, piMinorClass);
         }
 
-        /// <summary>See UWTrapRules.fFireCameraTrap: the tile has been decided there.</summary>
-        public bool FireCameraTrap(UWObject pOTrap, int piTileX, int piTileY)
+        /// <summary>crystal_ball's view (UWTrapEffects.CrystalBall decided the square and the end): lit at level 6
+        /// (set_light(6) before it; UWLighting.BeginCrystalBallLight, 2026-10-15), the light back before pOEnded - the
+        /// core's status pass, both games' since E9b.</summary>
+        public bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded)
         {
             Vector3 lOPosition = UWViewpoint.SubTileToWorld(piTileX, piTileY, pOTrap);
-
-            // The vision is lit at level 6 (crystal_ball, PLAYER.C: set_light(6) before it;
-            // UWLighting.BeginCrystalBallLight, 2026-10-15). When the vision ends the original
-            // runs its status pass (FixPlayerEquips after cameras_fade), which gives the player
-            // his own light back and where a worn curse strikes (2026-10-13).
             UWLighting lOLighting = UWScene.Lighting;
 
             if (lOLighting != null)
@@ -921,35 +481,8 @@ public static class UWTriggerSystem
                     if (lOLighting != null)
                         lOLighting.EndCrystalBallLight();
 
-                    // The first game's pass alone, as until phase E step E3f (the second game's vision ends
-                    // without one here; whether its original passes after the fade is not read).
-                    if (!UWGameRun.IsSecondGameWorld)
-                        UWSessionPlayer.Current?.Host?.RequestStatusPass();
+                    pOEnded?.Invoke();
                 }) > 0;
-        }
-
-        /// <summary>Trespassing: the search area is centred on the PLAYER (see
-        /// UWTrapRules.fFireTrespassTrap for why it is lopsided).</summary>
-        public int AngerRaceNearPlayer(int piOwner, int piTilesBack, int piTilesForward)
-        {
-            // TrespassTrap_ovr107_11B9 hands the routine the PLAYER object, so they look at the
-            // player's spot in eighths and at his zpos plus the player object's height plus 12,
-            // as for a stolen item (UWCritterRules.GetTheftSightZ).
-            // The cell the point lies in, the original's (pos >> 5) & 7 - not the nearest stored
-            // spot (UWTileQueries.WorldToEighthFloor, decision 21 of the cleanup plan); the zpos
-            // is the floor's under the eye, clamped. That is the avatar's FloorSpot since cleanup
-            // step 3.1 (2026-10-17), Nowhere without a view, as this answered 0 without a camera.
-            UWSpot lOPlayer = mOWorld != null ? mOWorld.Player.FloorSpot : UWSpot.Nowhere;
-
-            if (!lOPlayer.IsOnMap)
-                return 0;
-
-            // The player object WHILE PLAYING is 127, "an adventurer", height 23 - on disk slot 1
-            // holds 63 with height 0 (UWObjectMechanics.AdventurerObjectId).
-            return fAngerRace(piOwner, lOPlayer.Tile, piTilesBack, piTilesForward, lOPlayer.EighthsX, lOPlayer.EighthsY,
-                UWCritterRules.GetTheftSightZ(lOPlayer.ZPos, fGetHeight(UWObjectMechanics.AdventurerObjectId, mOLoader)),
-                mOLoader, mOInteraction != null ? fSayTo(mOInteraction) : (mOWorld != null ? new System.Action<string>(mOWorld.Presentation.AddMessage) : null),
-                UWGameRun.IsSecondGame);
         }
 
         public IUWScheduleHost Schedules => UWScheduleHostUw2.ForTraps(mOLoader);
@@ -987,7 +520,7 @@ public static class UWTriggerSystem
                     || !mOLoader.TryGetEntity(pONpcData, out UWEntityInfo lOEntity))
                     return false;
 
-                UWGameScreenUw2.Current.TalkTo(lOEntity);
+                UWSessionControllerUw2.Current.TalkTo(lOEntity);
 
                 return true;
             }
@@ -1000,85 +533,4 @@ public static class UWTriggerSystem
             UWGameSession.Current.FlagEndGame(piMode);
         }
     }
-
-    // ------------------------------------------------- The arrow trap
-
-    /// <summary>
-    /// an_arrow trap: fires a projectile over the trigger's target tile.
-    ///
-    /// The ammunition is stored in two fields of the trap (see
-    /// UWObjectMechanics.GetArrowTrapAmmunitionId), the DIRECTION in its heading - eight steps
-    /// of 45 degrees each, plus two 256ths (seg025_73C: HeadingBase 0, MissileHeading 2), the
-    /// pitch two steps up, the speed the trap's fixed 0x14 for every ammunition. A launcher of
-    /// height 0: the missile starts at the trap's own spot, no offset, no placement test - the
-    /// user sees the level 8 bolt come out of the southern wall (2026-09-07). On the motion
-    /// core since 2026-10-05 (UWMissiles.LaunchFromSpot): it falls, bounces and lies.
-    ///
-    /// THE DAMAGE is the original's, boulder, skull and bone included (checked 2026-09-24,
-    /// Todo.md section 0b row 9): the missile's hit (seg029_29EE_AD) reads the base damage from
-    /// the ranged table at the LOW FOUR BITS of the object id, whatever the object is - exactly
-    /// what GetRangedDamage does; the Missile skill counts only when the launcher is the
-    /// player, never for a trap.
-    /// </summary>
-    private static bool fFireArrowTrap(UWObject pOTrap, int piTileX, int piTileY,
-        UWLevelLoader pOLevelLoader, Interaction pOInteraction)
-    {
-        if (pOLevelLoader == null || pOLevelLoader.UWDataImporter == null
-            || pOLevelLoader.UWDataImporter.ObjectProperties == null)
-            return false;
-
-        int liAmmunition = UWObjectMechanics.GetArrowTrapAmmunitionId(pOTrap);
-
-        if (liAmmunition <= 0)
-            return false;
-
-        // The base: its dice are rolled at the hit (UWAttackResolution.Missile, missile_thwack ->
-        // do_damage; since cleanup step 4.9b, 2026-10-18, rolled here until then).
-        int liDamage = pOLevelLoader.UWDataImporter.ObjectProperties.GetRangedDamage(liAmmunition);
-
-        int liHeading = (((pOTrap.Heading & 7) << 5) + TrapHeadingOffset) & 0xFF;
-
-        UWProjectileFlight lOFlight = UWMissiles.Ensure(pOLevelLoader).LaunchFromSpot(liAmmunition, piTileX, piTileY,
-            pOTrap.XPos, pOTrap.YPos, pOTrap.ZPos, liHeading, TrapPitch, TrapSpeedByte, liDamage, UWDamageTypes.Missile, -1);
-
-        if (lOFlight == null)
-            return false;
-
-        // THE SECOND GAME'S TRAP ARROW SOUNDS (trap_fire, uw2 MISSILE.C:262: play_effect_on_mobile_src(0xA, missile)); the
-        // first game's is silent.
-        if (UWGameRun.IsSecondGame)
-            UWAudioService.PlayEffectAt(TrapArrowSoundUw2, UWViewpoint.SubTileToWorld(piTileX, piTileY, pOTrap));
-
-        // The start point belongs in the log too: on short flight paths you otherwise see too
-        // little of the bolt to judge whether it is placed correctly (per user,
-        // 2026-09-07: "I could not tell where our bolt spawns.").
-        UWTrapLog.Detail = string.Format("-> {0} ({1} base damage) direction {2}, start {3}/{4} xpos {5} ypos {6}, height {7} above floor {8}",
-            UWTrapLog.GetName(pOLevelLoader.UWDataImporter, liAmmunition), liDamage, pOTrap.Heading & 7,
-            piTileX, piTileY, pOTrap.XPos, pOTrap.YPos,
-            Mathf.RoundToInt((pOTrap.ZPos * UWWorldScale.ZPosStep) - fGetFloorHeight(pOLevelLoader, piTileX, piTileY)),
-            Mathf.RoundToInt(fGetFloorHeight(pOLevelLoader, piTileX, piTileY)));
-
-        return true;
-    }
-
-    /// <summary>Floor height of a tile in world units, or zero if the tile
-    /// does not exist - only for the trap log.</summary>
-    private static float fGetFloorHeight(UWLevelLoader pOLevelLoader, int piTileX, int piTileY)
-    {
-        UWTile lOTile = pOLevelLoader.CurrentLevel != null
-            ? pOLevelLoader.CurrentLevel.GetTile(piTileX, piTileY) : null;
-
-        return lOTile != null ? lOTile.FloorHeight : 0f;
-    }
-
-    /// <summary>What an_arrow_trap hands the launch (seg025_73C): the heading offset of two
-    /// 256ths, the pitch of two steps up and the ammunition type 0x14, which is the speed byte.</summary>
-    private const int TrapHeadingOffset = 2;
-
-    /// <summary>The second game's trap arrow sound (trap_fire).</summary>
-    private const int TrapArrowSoundUw2 = 0xA;
-
-    private const int TrapPitch = 2;
-
-    private const int TrapSpeedByte = 0x14;
 }

@@ -1105,7 +1105,7 @@ namespace UWDataImport.UWData
 					liPlayerScore = 2 - (((liMax - mIHost.PlayerHitPoints) << 1) / liMax);
 
 				liPlayerScore += mIHost.PlayerLevel + (mIHost.GetPlayerSkill(UWPlayerData.Skill.Charm) / lORules.CharmDivisor)
-					+ (mIHost.PlayerWeaponDrawn ? lORules.WeaponBonus : 0);
+					+ (UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn ? lORules.WeaponBonus : 0);
 			}
 
 			int liNpcScore = 1;

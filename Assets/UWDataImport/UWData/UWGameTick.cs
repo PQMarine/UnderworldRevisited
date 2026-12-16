@@ -52,12 +52,6 @@ namespace UWDataImport.UWData
 		/// <summary>The first game's character is in the scene (its death waits for it, E4-3).</summary>
 		bool HasCharacter { get; }
 
-		/// <summary>The first game's victory runs (its death waits for it, E4-3).</summary>
-		bool IsVictoryRunning { get; }
-
-		/// <summary>A death's flow runs, in either game (a second death waits for it, E4-3).</summary>
-		bool IsDeathRunning { get; }
-
 		/// <summary>The level's things in flight (the creatures' step walks them after the creatures, E4-4); null before
 		/// the scene's motion host is there.</summary>
 		UWMobileWorld Flights { get; }
@@ -80,10 +74,6 @@ namespace UWDataImport.UWData
 
 		/// <summary>A world of either game runs (the terrain's band, E4-9): the first game's world, the second game's session.</summary>
 		bool IsWorldRunning { get; }
-
-		/// <summary>The player's momentum as the footsteps measure it, from the distance really travelled (0 to 1 of a full
-		/// walk; the second game's noise, E4-9) - the picture's measure, read where the frame stands.</summary>
-		float PlayerMomentum { get; }
 
 		/// <summary>The second game's teleport blink holds the player where the trigger stopped him (E4-10).</summary>
 		bool IsBlinking { get; }
@@ -253,7 +243,7 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// THE PLAYER'S STEP (E4-2, 2026-12-06; the loops were UWCharacter.Update and UWVitalsUw2.Update, phase E step E3c):
 		/// the session's player host runs its frame on the session's clock (UWPlayerHost.RunFrame: the status, the game
-		/// clock, the player ticks, the status pass, the noise). The scene's gates before it - the first game's character
+		/// clock, the player ticks, the status pass; the noise is StepNoise's since E5e). The scene's gates before it - the first game's character
 		/// not yet set up, the second game's record and level not there yet - stay with the loops until the tick (E4-11).
 		/// Returns whether a host ran.
 		/// </summary>
@@ -359,7 +349,7 @@ namespace UWDataImport.UWData
 		/// THE FIRST GAME'S VICTORY CHECK (check_victory, game/SKILLS.C; E4-5, ONLY WHEN FLAGGED and before the doors since
 		/// E4b-8, as the original runs it as the 3D view's handler 10 after new_player_pos and before check_physics, and only
 		/// for its change bit 0x400; until E4b-8 every running frame after the scheduler). On a running frame with the world
-		/// built: the end trap's mode plays the victory (Win, the scene's UWEndgame.PlayVictory), else the talisman counter at
+		/// built: the end trap's mode plays the victory (Win, the scene's UWEndSeat.PlayEnd), else the talisman counter at
 		/// 0 with no launch under way starts the journey into the void (Launch, UWEndgame.LaunchIntoVoid). The flag waits
 		/// for a running frame and is spent by the check. Never in the second game.
 		/// </summary>
@@ -382,7 +372,7 @@ namespace UWDataImport.UWData
 
 			VictoryCheckDue = false;
 
-			if (pIHost != null && pIHost.IsVictoryRunning)
+			if (Flow.IsEnding)
 				return LastVictory;
 
 			if (EndGameMode != 0)
@@ -516,20 +506,23 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// THE DEATH'S DETECTION (E4-3, 2026-12-06; the loops were UWDeath.Update and UWDeathUw2.Update): listens to the
 		/// session player's vitals and takes a pending death where the game's gates are open - in both games no death's
-		/// flow running; the first game also waits for the world and for a victory to end, the second for a conversation
-		/// (as each game's loop waited). Returns whether the death is due (DeathWatch.DeathDue raised); the flow is the
-		/// game's (E10).
+		/// flow running (Flow.IsDying); the first game also waits for the world and for its end to end (Flow.IsEnding), the
+		/// second for a conversation (as each game's loop waited). Both games wait while a faded move is asked for or fades
+		/// (E10f D55): the original's new_player_pos makes it inside one call, fadeout3d, the move, fadein3d, and no death is
+		/// asked for in between - ours took the death on the old level while the move waited (E10 candidate 8, the second
+		/// game's death in the Void). Returns whether the death is due (DeathWatch.DeathDue raised); the flow is the game's
+		/// (E10).
 		/// </summary>
 		public bool StepDeathDetection(IUWTickHost pIHost)
 		{
 			DeathWatch.Watch(PlayerState.Vitals);
 
-			bool lbMay = pIHost == null || !pIHost.IsDeathRunning;
+			bool lbMay = !Flow.IsDying && !Travel.IsFading && !(Travel.HasPending && Travel.Pending.Fade);
 
 			if (Game != null && Game.Game == UWGame.Uw2)
 				lbMay &= pIHost == null || !pIHost.IsTalking;
 			else
-				lbMay &= pIHost == null || (pIHost.HasWorld && pIHost.HasCharacter && !pIHost.IsVictoryRunning);
+				lbMay &= !Flow.IsEnding && (pIHost == null || (pIHost.HasWorld && pIHost.HasCharacter));
 
 			return DeathWatch.Take(lbMay);
 		}
@@ -849,16 +842,42 @@ namespace UWDataImport.UWData
 			Terrain.Step(this, pIHost);
 		}
 
-		/// <summary>An easy-movement step's footstep at once (the second game's make_noise with easy, from the movement).</summary>
-		public void EasyStepNoise(IUWTickHost pIHost)
+		/// <summary>The player's noise for the creatures (make_noise, after parse_effect in move_physics; phase E step E5e):
+		/// the session player's host on the clock's running frames (UWPlayerHost.TickNoise).</summary>
+		public void StepNoise()
 		{
-			Terrain.NoiseCall(this, pIHost, true);
+			UWPlayerHost lOHost = PlayerState.Host;
+
+			if (lOHost != null)
+				lOHost.TickNoise(Clock);
+		}
+
+		/// <summary>An easy-movement step's footstep at once (make_noise with easy, both games since E9d, from the movement).</summary>
+		public void EasyStepNoise()
+		{
+			Terrain.NoiseCall(this, true);
 		}
 
 		/// <summary>The vitals' SwimCheckDue on the player tick: the swim check and the drowning (UWSessionTerrain.RunSwimCheck).</summary>
 		public void RunSwimCheck(IUWTickHost pIHost)
 		{
 			Terrain.RunSwimCheck(this, pIHost != null ? pIHost.World : null);
+		}
+
+		/// <summary>duration_check's Killorn countdown on the session's record (the second game, G6; phase E2 step E10d - a
+		/// lambda of UWVitalsUw2 read the rule until then): the step the scene shows (the shake, the crash).</summary>
+		public UWVoidRulesUw2.CountdownEnum StepKillornCountdown(bool pbTimeStopped)
+		{
+			return UWVoidRulesUw2.KillornCountdown(PlayerState.Record.FileUw2, pbTimeStopped);
+		}
+
+		/// <summary>duration_check's sleepbits on the session's record, one down (the second game, G6; phase E2 step E10d):
+		/// true when they reached 0 in the Void - punt_void is due.</summary>
+		public bool StepSleepBits()
+		{
+			UWPlayerFile lOFile = PlayerState.Record.FileUw2;
+
+			return lOFile != null && UWVoidRulesUw2.TickSleep(lOFile);
 		}
 
 		/// <summary>The Void's count of its game ticks (fractions carried over).</summary>

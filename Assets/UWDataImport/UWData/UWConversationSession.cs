@@ -748,7 +748,9 @@ namespace UWDataImport.UWData
 				mOVm.SetImportedGlobal("game_mins", liMinutes % MinutesPerDay);
 				mOVm.SetImportedGlobal("game_days", liMinutes / MinutesPerDay);
 				mOVm.SetImportedGlobal("play_poison", mIHost.PlayerPoison & 0xF);
-				mOVm.SetImportedGlobal("play_drawn", mIHost.PlayerWeaponDrawn ? 1 : 0);
+				// The session player's drawn weapon, the record's bit both games read (phase E step E5e; each game's host until
+				// then - the second game's read the record's bit that nothing wrote).
+				mOVm.SetImportedGlobal("play_drawn", UWSessionPlayer.Current != null && UWSessionPlayer.Current.IsWeaponDrawn ? 1 : 0);
 			}
 
 			mOVm.SetImportedGlobal("play_sex", fIsFemale ? 1 : 0);

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// The four savegame slots and loading from within the game (the reference:
+/// The four savegame slots (and the quick slot beside them) and loading from within the game (the reference:
 /// uimanager_options, branch RestoreMenu, and savegame/SaveDescription).
 ///
 /// HOW A SAVEGAME IS NAMED: its folder holds, next to LEV.ARK and PLAYER.DAT, a
@@ -28,6 +28,19 @@ public static class UWSavegameSlots
     /// <summary>This many slots the original has.</summary>
     public const int SlotCount = 4;
 
+    /// <summary>
+    /// THE QUICK SLOT (D85 (a), per user 2026-12-15): SAVE5 beside the original's four, written and read by the quick save
+    /// and load keys alone (UWQuickSlot) and shown in no save list (D86 (a)) - the lists still go from 1 to SlotCount. The
+    /// original never looks at it; Steam's Auto-Cloud syncs SAVE0 to SAVE4 only, so the quick slot stays on this computer.
+    /// </summary>
+    public const int QuickSlot = SlotCount + 1;
+
+    /// <summary>A slot the port reads and writes: 1 to SlotCount, or the quick slot.</summary>
+    public static bool IsSlot(int piSlot)
+    {
+        return (piSlot >= 1 && piSlot <= SlotCount) || piSlot == QuickSlot;
+    }
+
     /// <summary>The file holding the savegame's name.</summary>
     private const string DescriptionFile = "DESC";
 
@@ -45,7 +58,7 @@ public static class UWSavegameSlots
     /// UWGogInstall.SlotFolderToRead). Saves go to GetWriteSlotPath.</summary>
     public static string GetSlotPath(string psRoot, int piSlot)
     {
-        if (string.IsNullOrEmpty(psRoot) || piSlot < 1 || piSlot > SlotCount)
+        if (string.IsNullOrEmpty(psRoot) || !IsSlot(piSlot))
             return null;
 
         return UWDataImport.Install.UWGogInstall.SlotFolderToRead(psRoot, piSlot);
@@ -55,7 +68,7 @@ public static class UWSavegameSlots
     /// writes through DOSBox's overlay too.</summary>
     public static string GetWriteSlotPath(string psRoot, int piSlot)
     {
-        if (string.IsNullOrEmpty(psRoot) || piSlot < 1 || piSlot > SlotCount)
+        if (string.IsNullOrEmpty(psRoot) || !IsSlot(piSlot))
             return null;
 
         return Path.Combine(psRoot, "SAVE" + piSlot);

@@ -12,10 +12,8 @@ public interface IUWModernConversationHost
 {
     DataImport Data { get; }
 
-    FilterMode Filter { get; }
-
-    /// <summary>The first game's interface, for the texts' fonts (UWUiKit.CreateText); null on the second.</summary>
-    UWGameUI TextUi { get; }
+    /// <summary>How the game's pictures are filtered, as the core says it (UWTextureFilter.ToUnity for a texture).</summary>
+    UWTextureLook.FilterEnum Filter { get; }
 
     /// <summary>A conversation runs and this scheme draws it.</summary>
     bool IsTalking { get; }

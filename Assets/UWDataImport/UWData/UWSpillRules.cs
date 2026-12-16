@@ -134,5 +134,21 @@ namespace UWDataImport.UWData
 		{
 			return piSpilled == 0 && pbPlayerUsed;
 		}
+
+		/// <summary>Whether "You empty the ..." is due: the second game's DumpTheBag says it when
+		/// something came out and the player did the using (uw2 obj/USEITEMS.C:816); the first
+		/// game's says nothing then (uw1 obj/USEITEMS.C:1198).</summary>
+		public static bool AnnouncesEmptied(UWGame peGame, int piSpilled, bool pbPlayerUsed)
+		{
+			return peGame == UWGame.Uw2 && piSpilled > 0 && pbPlayerUsed;
+		}
+
+		/// <summary>remove_object's chest or barrel with word 0 bit 13 set: the second game's only
+		/// breaks, its contents gone with it (uw2 combat/DAMAGE.C:104); the first game's
+		/// remove_object has no such test (uw1 combat/DAMAGE.C).</summary>
+		public static bool DestroyedChestOnlyBreaks(UWGame peGame, bool pbDoorDirection)
+		{
+			return peGame == UWGame.Uw2 && pbDoorDirection;
+		}
 	}
 }

@@ -48,7 +48,7 @@ internal sealed class UWGameUiKeys : UWHotkeyHost
     /// <summary>
     /// THE MODERN SCHEME'S BACK PRESS: Escape and Start (Menu), and the gamepad's B, which does what
     /// Escape does while something is open - not while the letter grid, the bags' menu or the split
-    /// box have it. Escape first lets a waiting spell go (UWHudRunes.fAfterModernCast), then closes the
+    /// box have it. Escape first lets a waiting spell go (UWPendingSpell.AfterModernCast), then closes the
     /// bags (UWModernBags), the character panel (UWModernPanel; a pinned one only leaves its Help tab)
     /// and the rune panel (UWModernRunePanel); the menu comes after. The order is UWModernUi's closable
     /// chain since 2026-10-22; whose press it is, the map's, the chain's or the menu's, the Escape

@@ -29,8 +29,8 @@ using UWDataImport.UWData;
 /// BOTH GAMES (UW2 plan G1 part D3, 2026-11-12): the second game's xt_spells case 7 is the first game's - home_cam(0)
 /// at 0x458 with the pitch -0x400, move_cam's same steps and clamp, attach_eye(-1), GameInputMode + 8, and
 /// dispel_spell reattaching the eye - so UWVitalsUw2 drives this component as UWCharacter does on the first game.
-/// The owner says how the spell ends (SpellEnder) and where the pointer is in the view (PointerCell); without them
-/// the first game's UWCharacter and UWGameUI are asked.
+/// Both games start it through Start (one player host H3, 2026-12-15) with their pointer cell (PointerCell; null asks
+/// the first game's UWGameUI); the spell ends on the session's vitals.
 /// </summary>
 public sealed class UWRoamingSight : MonoBehaviour
 {
@@ -118,13 +118,9 @@ public sealed class UWRoamingSight : MonoBehaviour
 
     private UWControlScheme mOScheme;
 
-    /// <summary>Ends the Roaming Sight effect in the owner's vitals (Escape, a level change); null asks the first
-    /// game's UWCharacter.</summary>
-    public System.Action SpellEnder;
-
     /// <summary>The pointer's third of the view window while the left button is held: the column 0 to 2 from the left
     /// and the row 0 to 2 from the top; false when the pointer is not in the view or the button is not held. Null asks
-    /// the first game's classic screen.</summary>
+    /// the first game's classic screen. Each game's row, given to Start.</summary>
     public delegate bool PointerCellFunction(out int piColumn, out int piRow);
 
     public PointerCellFunction PointerCell;
@@ -155,6 +151,29 @@ public sealed class UWRoamingSight : MonoBehaviour
         get { return msRunning != null && msRunning.IsRunning; }
     }
 
+    /// <summary>
+    /// WHERE THE VIEW LEAVES FROM (cleanup plan 2 phase E2 step E6c, D36 (a), 2026-12-10): the motion core's place and the
+    /// view's heading (the world's avatar, UWSessionAvatar), as home_cam takes the player object's; until then the first
+    /// game's body transform and the second game's body with the camera's yaw. Before a core exists, the transform given.
+    /// </summary>
+    public static void StartPlace(Transform pOFallback, out Vector3 pOAt, out float pfYaw)
+    {
+        UWWorld lOWorld = UWScene.World;
+        IUWPlayerAvatar lIPlayer = lOWorld != null ? lOWorld.Player : null;
+
+        if (lIPlayer != null && lIPlayer.HasBody)
+        {
+            lIPlayer.GetEyePosition(out float lfX, out float lfZ);
+            pOAt = new Vector3(lfX, 0f, lfZ);
+            pfYaw = lIPlayer.ViewYawDegrees;
+
+            return;
+        }
+
+        pOAt = pOFallback != null ? pOFallback.position : Vector3.zero;
+        pfYaw = pOFallback != null ? pOFallback.eulerAngles.y : 0f;
+    }
+
     /// <summary>Detaches the view. Can be called repeatedly - UWCharacter.fApplyActiveSpells runs
     /// on every spell change and on every twenty-second tick. pbWithoutSpell: cast with no free
     /// slot, nothing in the effect list ends it.</summary>
@@ -179,20 +198,64 @@ public sealed class UWRoamingSight : MonoBehaviour
             msRunning = null;
     }
 
-    /// <summary>The owner's vitals lose the effect (UWCharacter or SpellEnder).</summary>
+    /// <summary>The session's vitals lose the effect (Escape, a level change) - both games' since one player host H3
+    /// (2026-12-15; the first game asked its UWCharacter, the second gave an ender of its own, the same vitals).</summary>
     private void fEndSpell()
     {
-        if (SpellEnder != null)
-        {
-            SpellEnder();
+        UWPlayerVitals lOVitals = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Vitals : null;
 
+        if (lOVitals != null)
+            lOVitals.EndSpellEffect(UWMiscSpell.MajorClass, UWMiscSpell.RoamingSightEffectMinor);
+    }
+
+    /// <summary>
+    /// THE VIEW LEAVES, ONE START FOR BOTH GAMES (one player host, step H3, D95 (a), 2026-12-15): the component on the
+    /// owner (made the first time), the game's pointer cell, the place from the core (StartPlace; before a core the body,
+    /// else the camera). The spell's effect calls it (the first game at once, the second at its next frame's ticks), and
+    /// a cast with every slot taken with pbWithoutSpell. Until H3 UWCharacter.fApplyRoamingSight, UWCastSeatUw1 and
+    /// UWVitalsUw2.BeginRoamingSight each had these lines. Again while it runs: nothing (Begin).
+    /// </summary>
+    public static void Start(GameObject pOOwner, bool pbWithoutSpell, PointerCellFunction pfPointerCell)
+    {
+        if (pOOwner == null)
             return;
-        }
 
-        UWCharacter lOCharacter = GetComponent<UWCharacter>();
+        UWRoamingSight lOSight = pOOwner.GetComponent<UWRoamingSight>();
 
-        if (lOCharacter != null)
-            lOCharacter.Vitals.EndSpellEffect(UWMiscSpell.MajorClass, UWMiscSpell.RoamingSightEffectMinor);
+        if (lOSight == null)
+            lOSight = pOOwner.AddComponent<UWRoamingSight>();
+
+        lOSight.PointerCell = pfPointerCell;
+
+        UWPlayerMovement lOBody = UWScene.PlayerMovement;
+        Camera lOView = Camera.main;
+        Transform lOFallback = lOBody != null ? lOBody.transform : lOView != null ? lOView.transform : pOOwner.transform;
+
+        StartPlace(lOFallback, out Vector3 lOFrom, out float lfYaw);
+        lOSight.Begin(lOFrom, lfYaw, pbWithoutSpell);
+    }
+
+    /// <summary>A scripted travel added to the keys' (the smoke's step 'roaming sight moves', as UWPageInput.ScriptedPress);
+    /// zero in play.</summary>
+    public static float ScriptedForward;
+
+    /// <summary>Where the roaming view is now; false when none roams (the smoke's step 'roaming sight').</summary>
+    public bool TryGetViewPosition(out Vector3 pOAt)
+    {
+        pOAt = Vector3.zero;
+
+        UWRemoteCamera lOCamera = UWRemoteCamera.Current;
+
+        return miClaim > 0 && lOCamera != null && lOCamera.GetPose(miClaim, out pOAt, out float _, out float _);
+    }
+
+    /// <summary>The effect is gone: the owner's view comes back, unless it roams without the spell (Stop).</summary>
+    public static void StopOn(GameObject pOOwner)
+    {
+        UWRoamingSight lOSight = pOOwner != null ? pOOwner.GetComponent<UWRoamingSight>() : null;
+
+        if (lOSight != null)
+            lOSight.Stop();
     }
 
     /// <summary>The effect list has no Roaming Sight (UWCharacter.fApplyRoamingSight): ends the
@@ -272,7 +335,7 @@ public sealed class UWRoamingSight : MonoBehaviour
         // tick (UWCharacter.fApplyActiveSpells) began the view again (2026-10-13, reference
         // audit, finding of the fix agents).
         if (UWControlScheme.Ui.Policy.RoamingSightEndsOnEscape
-            && Keyboard.current != null && UWBack.Takes(UWBackOwner.RoamingSight))
+            && UWInput.HasKeyboard && UWBack.Takes(UWBackOwner.RoamingSight))
         {
             bool lbWithSpell = !mbWithoutSpell;
 
@@ -301,7 +364,7 @@ public sealed class UWRoamingSight : MonoBehaviour
         // the keyboard anyway"); the pointer's thirds with the left button add to it.
         lfTurn = mOScheme.Controls.Player.Turn.ReadValue<float>()
             + mOScheme.Controls.Player.Move.ReadValue<Vector2>().x;
-        lfForward = mOScheme.Controls.Player.Move.ReadValue<Vector2>().y;
+        lfForward = mOScheme.Controls.Player.Move.ReadValue<Vector2>().y + ScriptedForward;
 
         if (UWControlScheme.Ui.Policy.PointerThirdsSteerSight)
         {

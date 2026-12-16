@@ -110,6 +110,9 @@ public sealed class UWClassicHud
 
         if (Pictures.mWindowPictureImage != null)
             UWClassicWide.InHole((RectTransform)Pictures.mWindowPictureImage.transform);
+
+        // The black behind a picture grows with the hole (UWHudPictures.PictureBackdrop).
+        UWClassicWide.Widened(Pictures.PictureBackdrop);
     }
 
     /// <summary>The paper doll with its armour, the gem, the flasks, the backpack, the container
@@ -153,6 +156,7 @@ public sealed class UWClassicHud
         Pictures.mWindowPictureImage.transform.SetSiblingIndex(mOUi.mMainFrameImage.transform.GetSiblingIndex());
 
         Pictures.mWindowPictureImage.enabled = false;
+        Pictures.PlaceBackdropBehindPicture();
 
         // THE COMPASS IS BUILT AT RUNTIME, not in the prefab. It consists of twenty
         // small pictures from COMPASS.GR, of which always exactly two are visible - storing that

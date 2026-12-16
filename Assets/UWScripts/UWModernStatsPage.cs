@@ -70,7 +70,7 @@ public class UWModernStatsPage : IUWModernPart
 
         // Unity's own alignment and colour: each line gets its own when it is placed (fLine).
         for (int liAt = 0; liAt < mOLines.Length; liAt++)
-            mOLines[liAt] = UWUiKit.CreateText(pORoot, "Stats line " + liAt, TextAnchor.UpperLeft, Color.white, UWModernUi.TextUi, UWUiKit.StatsText);
+            mOLines[liAt] = UWUiKit.CreateText(pORoot, "Stats line " + liAt, TextAnchor.UpperLeft, Color.white, UWUiKit.StatsText);
     }
 
     /// <summary>Once a frame while the modern HUD shows; pfPixelScale is UWModernUi.PixelScale.</summary>

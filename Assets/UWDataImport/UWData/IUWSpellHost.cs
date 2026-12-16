@@ -4,8 +4,8 @@ namespace UWDataImport.UWData
 	/// What the spell rules (UWSpellCasting, UWMiscSpellRules, UWAreaSpellRules,
 	/// UWSummonSpellRules, UWItemSpellRules) need from ONE CAST: who casts, the caster's numbers,
 	/// the pending projectile and target cursors, the active spells and the spell icons - and the
-	/// world as this cast sees it. The player's is UWSpellHost on the Unity side, built per cast
-	/// by UWHudRunes; a creature's is the engine-free UWCreatureSpellHost, built per cast by
+	/// world as this cast sees it. The player's is UWPlayerSpellHost on the Unity side, one for the run per
+	/// game (cleanup plan 2 E6c, 2026-12-10; UWSpellHost and UWSpellHostUw2, built per cast, until then); a creature's is the engine-free UWCreatureSpellHost, built per cast by
 	/// UWCritter (since cleanup step 4.10, 2026-10-18; a UWSpellHost with the creature as the
 	/// area caster until then).
 	///

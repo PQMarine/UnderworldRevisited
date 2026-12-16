@@ -13,18 +13,10 @@ public interface IUWMeleeHost
 
     UWLevelLoader LevelLoader { get; }
 
-    /// <summary>The player's body (the object UWPlayerMovement moves), null without one.</summary>
-    Transform MeleeBody { get; }
-
-    /// <summary>What the blow's heading is read from, and the spot where a broken piece falls.</summary>
-    Transform MeleeFacing { get; }
-
-    /// <summary>The view, for the pitch that raises or lowers the blow.</summary>
-    Camera MeleeCamera { get; }
+    // The attacker's place, heading, feet and pitch are the session player's core (cleanup plan 2 phase E2, E5f): the
+    // body, the facing, the camera and the feet's zpos were asked here until then.
 
     UWPlayerVitals MeleeVitals { get; }
-
-    int MeleeFeetZPos { get; }
 
     UWInventoryModel MeleeInventory { get; }
 

@@ -340,12 +340,12 @@ public static class UWUiKit
     /// <summary>
     /// A text anchored at pOAnchor and pivoted at pOPivot, made as pOStyle says, never catching
     /// clicks. A text following the font chosen is registered with UWUiFonts right after its font
-    /// is set (UWUiFonts keeps that font as its modern face). pOUi is NO LONGER READ since 2026-11-25 (UWUiFonts takes
-    /// the running game's font from UWModernUi.Data, both games): left in the 70 calls for now, to go in the cleanup
-    /// branch (Todo).
+    /// is set (UWUiFonts keeps that font as its modern face; it takes the running game's font from UWModernUi.Data, both
+    /// games). The first game's interface it was handed until cleanup plan 2 step F-g (2026-12-14) had not been read
+    /// since 2026-11-25.
     /// </summary>
     public static Text CreateText(Transform pOParent, string psName, Vector2 pOAnchor, Vector2 pOPivot, TextAnchor peAlignment,
-        Color pOColour, UWGameUI pOUi, TextStyle pOStyle)
+        Color pOColour, TextStyle pOStyle)
     {
         GameObject lOObject = pOStyle.Effect == TextEffectEnum.Outline
             ? new GameObject(psName, typeof(RectTransform), typeof(Text), typeof(Outline))
@@ -390,15 +390,15 @@ public static class UWUiKit
     }
 
     /// <summary>A text of a modern part at the bottom-left corner, made as pOStyle says.</summary>
-    public static Text CreateText(Transform pOParent, string psName, TextAnchor peAlignment, Color pOColour, UWGameUI pOUi, TextStyle pOStyle)
+    public static Text CreateText(Transform pOParent, string psName, TextAnchor peAlignment, Color pOColour, TextStyle pOStyle)
     {
-        return CreateText(pOParent, psName, BottomLeft, BottomLeft, peAlignment, pOColour, pOUi, pOStyle);
+        return CreateText(pOParent, psName, BottomLeft, BottomLeft, peAlignment, pOColour, pOStyle);
     }
 
     /// <summary>A text of a modern part at the bottom-left corner (PartText).</summary>
-    public static Text CreateText(Transform pOParent, string psName, TextAnchor peAlignment, Color pOColour, UWGameUI pOUi)
+    public static Text CreateText(Transform pOParent, string psName, TextAnchor peAlignment, Color pOColour)
     {
-        return CreateText(pOParent, psName, BottomLeft, BottomLeft, peAlignment, pOColour, pOUi, PartText);
+        return CreateText(pOParent, psName, BottomLeft, BottomLeft, peAlignment, pOColour, PartText);
     }
 
     // ------------------------------------------------- Placement

@@ -56,7 +56,7 @@ public class UWModernCrosshair : UWModernPart
         mOTargetCursor = UWUiKit.CreateRawImage(pORoot, "Spell target", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         UWPixelArtUI.Apply(mOTargetCursor);
         mOTargetCursor.enabled = false;
-        mOTarget = UWUiKit.CreateText(pORoot, "Target", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), TextAnchor.UpperCenter, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
+        mOTarget = UWUiKit.CreateText(pORoot, "Target", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), TextAnchor.UpperCenter, UWModernPalette.HudText, UWUiKit.HudText);
         mOLockIcon = UWUiKit.CreateRawImage(pORoot, "Door lock", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
         UWPixelArtUI.Apply(mOLockIcon);
         mOLockIcon.enabled = false;
@@ -265,8 +265,8 @@ public class UWModernCrosshair : UWModernPart
 
             mOPadUseGlyph = UWUiKit.CreateRawImage(lOParent, "Pad use glyph", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f));
             mOPadLookGlyph = UWUiKit.CreateRawImage(lOParent, "Pad look glyph", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f));
-            mOPadUseText = UWUiKit.CreateText(lOParent, "Pad use", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
-            mOPadLookText = UWUiKit.CreateText(lOParent, "Pad look", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
+            mOPadUseText = UWUiKit.CreateText(lOParent, "Pad use", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWUiKit.HudText);
+            mOPadLookText = UWUiKit.CreateText(lOParent, "Pad look", new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWUiKit.HudText);
         }
 
         bool lbShow = lsVerb != null;

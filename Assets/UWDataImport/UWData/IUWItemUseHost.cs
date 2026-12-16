@@ -65,5 +65,9 @@ namespace UWDataImport.UWData
 
 		/// <summary>The fishing pole fishes in the water ahead.</summary>
 		bool TryFish();
+
+		/// <summary>A light source is lit or put out: the game's one way (the engine's UWPlayerUse.ToggleLight over
+		/// UWItemUse.ToggleLight, with the game's lines and its sound; cleanup plan 2, E7e).</summary>
+		bool ToggleLight(UWObject pOItem);
 	}
 }

@@ -4,15 +4,16 @@ using System.Collections.Generic;
 namespace UWDataImport.UWData
 {
 	/// <summary>
-	/// Writes the runtime state of creatures, doors, locks and switches back into the level data -
-	/// before saving and before every level change. Engine-free since 2026-09-17 (P2 of the engine
-	/// separation): the host (UWWorldSync) reads the values from its components and hands them in
-	/// as plain numbers.
+	/// Writes the runtime state of creatures, doors and locks back into the level data - before saving and before every
+	/// level change (CaptureLevel). Engine-free since 2026-09-17 (P2 of the engine separation); SINCE CLEANUP PLAN 2 STEP
+	/// E11b-1 (2026-12-13) it walks the session world's own lists, the creature actors and the door actors, where the
+	/// engine's UWWorldSync walked the scene's components and handed their values in.
 	///
-	/// WHY THIS IS NEEDED: items already enter their changes into the data themselves (picking up,
-	/// dropping, casting, levers, terrain traps). Creatures, door state, locks and switches live only
-	/// in the host's components. Without this, the writer would write back the state from loading,
-	/// and on re-entering a level everything would be as before - slain monsters included.
+	/// WHAT IT STILL DOES: almost everything is written through the moment it changes by now - a creature's record IS its
+	/// UWNpc's bytes and every move relinks its tile list, a door actor writes on every change, a switch writes when it is
+	/// toggled (so the capture writes no switch, D62). E11b-0's smoke measure found nothing left to write at the save in
+	/// either game. The capture is the net for that, and the one place for what is only right in a save: a dying
+	/// creature's 0 hit points and a moved creature kept off the walls (D64).
 	///
 	/// Only what really changed at runtime is modified. A level on which nothing happened comes out
 	/// byte-identical, as in the writer's round-trip test.
@@ -73,6 +74,32 @@ namespace UWDataImport.UWData
 
 		/// <summary>Radius of every creature in COMOBJ.DAT, in eighths of the tile.</summary>
 		private const int OriginalCritterRadius = 2;
+
+		/// <summary>
+		/// The level in play into its data (cleanup plan 2 E11b-1): every creature actor of the session world through
+		/// CaptureCritter, every door actor through its own write. A creature whose picture is off (the second game's
+		/// invisible bit) is out of the actors' list; its data was written through up to its last move (D63).
+		/// </summary>
+		public static void CaptureLevel(UWSessionWorld pOWorld, UWTileQueries pOQueries)
+		{
+			if (pOWorld == null || pOQueries == null)
+				return;
+
+			foreach (UWCreatureActor lOActor in pOWorld.Actors.Active)
+			{
+				if (lOActor == null || lOActor.Record == null || lOActor.Record.Npc == null)
+					continue;
+
+				CaptureCritter(pOQueries, lOActor.Record, lOActor.IsDead, lOActor.Health != null ? lOActor.Health.InitialHealth : 0,
+					lOActor.HasMoved);
+			}
+
+			foreach (IUWDoor lODoor in pOWorld.Doors.All)
+			{
+				if (lODoor is UWDoorActor lODoorActor)
+					lODoorActor.WriteStateToData();
+			}
+		}
 
 		/// <summary>
 		/// A creature, FROM ITS RECORD (cleanup step 4.8, 2026-10-18; section 7.4 of

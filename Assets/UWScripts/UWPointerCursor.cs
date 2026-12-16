@@ -105,8 +105,8 @@ public sealed class UWPointerCursor
         // A ranged weapon drawn far enough shows the same pointer as in the classic scheme
         // (IsRangedTargeting, per user the same day: so one sees when the charge suffices).
         bool lbWorldPointer = !UWModernUi.IsMenuOpen;
-        int liModernCursor = pOInteraction != null && pOInteraction.IsSpellTargeting && lbWorldPointer
-            ? pOInteraction.SpellTargetingCursor
+        int liModernCursor = pOInteraction != null && pOInteraction.PendingSpell?.IsTargeting == true && lbWorldPointer
+            ? pOInteraction.PendingSpell.Cursor
             : pOInteraction != null && pOInteraction.IsRangedTargeting && lbWorldPointer
             ? UWHudRunes.SpellTargetCursor
             : (int)UWCursors.CursorEnum.Center;
@@ -189,7 +189,7 @@ public sealed class UWPointerCursor
     /// null where it shows none (the pointer free: the free pointer stands for it) or the
     /// pictures are missing.
     ///
-    /// A spell waiting for its target (UWHudRunes.fAfterModernCast) shows the original's target
+    /// A spell waiting for its target (UWPendingSpell.AfterModernCast) shows the original's target
     /// pointer instead of the crosshair - the free pointer turns into it (ApplyModern).
     /// A ranged weapon drawn back likewise (Interaction.IsRangedTargeting, per user,
     /// 2026-10-04: the red circle shows when the shot is ready - since 2026-10-12 at the end of
@@ -201,8 +201,8 @@ public sealed class UWPointerCursor
     /// </summary>
     internal Texture2D CrosshairPicture(Interaction pOInteraction, bool pbLocked)
     {
-        bool lbWaiting = pbLocked && (pOInteraction.IsSpellTargeting || pOInteraction.IsRangedTargeting);
-        int liCursor = !lbWaiting ? (int)UWCursors.CursorEnum.Center : pOInteraction.SpellTargetingCursor;
+        bool lbWaiting = pbLocked && (pOInteraction.PendingSpell?.IsTargeting == true || pOInteraction.IsRangedTargeting);
+        int liCursor = !lbWaiting ? (int)UWCursors.CursorEnum.Center : pOInteraction.PendingSpell.Cursor;
 
         return pbLocked && Pictures != null && liCursor < Pictures.Count ? Pictures[liCursor] : null;
     }
@@ -280,8 +280,8 @@ public sealed class UWPointerCursor
             ? (int)UWCursors.CursorEnum.Center
             : lOMap.IsMapVisible
             ? (lOMap.IsErasing ? UWHudMap.MapEraseCursor : UWHudMap.MapQuillCursor)
-            : (pOInteraction != null && pOInteraction.IsSpellTargeting
-                ? pOInteraction.SpellTargetingCursor
+            : (pOInteraction != null && pOInteraction.PendingSpell?.IsTargeting == true
+                ? pOInteraction.PendingSpell.Cursor
                 : (pOInteraction != null && pOInteraction.IsRangedTargeting
                     ? UWHudRunes.SpellTargetCursor
                     // Look, get and use: the red X instead of the movement arrows

@@ -120,6 +120,8 @@ of what is built was also read out of the original's executable.
   and a carried light shining from its own side in Remastered (0.31.0)
 - A combat log, a frame of the game run in the original's order, and the fifth part of the second code cleanup:
   the player and the game's loop in the engine-free core (0.31.2)
+- Quick save and quick load, the melee swing, travel and death on the original's rules, and the last parts of the
+  second code cleanup: one save path, one player and one save for both games (0.32.0)
 
 ## Next
 

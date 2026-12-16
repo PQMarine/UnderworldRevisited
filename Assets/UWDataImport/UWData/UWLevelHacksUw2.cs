@@ -10,7 +10,7 @@ namespace UWDataImport.UWData
 	///
 	/// ALREADY ELSEWHERE: the time passing on leaving (UWLevelExit.LeaveLevel), last_hit cleared on arriving at level 1
 	/// (UWDeathRulesUw2.SetPlayerLastHit), the Void's automap (UWAutomapStateUw2.ChangeLevel). Arriving with player->b60_11
-	/// set only runs clearobj in the original - a flag ours never sets. The walking music is UWLevelLoader's (phase 5 part A); the effects need no reload in ours; Killorn's crash's screen effect (do_sfx(4, 0), a shake of 0,
+	/// set only runs clearobj in the original - a flag ours never sets. The walking music is the travel's (UWTravelVariantUw2.Arrived, phase 5 part A); the effects need no reload in ours; Killorn's crash's screen effect (do_sfx(4, 0), a shake of 0,
 	/// and fadeout3d) falls into the level change's own fade.
 	/// </summary>
 	public static class UWLevelHacksUw2
@@ -66,6 +66,124 @@ namespace UWDataImport.UWData
 		public static int WorldOf(int piLevel) => (piLevel - 1) / LevelsPerWorld;
 
 		public static int LevelInWorld(int piLevel) => ((piLevel - 1) % LevelsPerWorld) + 1;
+
+		// ------------------------------------------------- The two passes (in the level loader until E8b)
+
+		/// <summary>
+		/// do_level_hacks(level, 1), the level still in hand: the Prison Tower's alarm and its level 2's two triggers,
+		/// Killorn's crash, the telekinesis wand put back on level 3 of Killorn or the Academy.
+		/// </summary>
+		public static void Leaving(UWGameSession pOSession, int piLevel, UWPlayerFile pOFile, IUWWorld pIWorld, IUWTrapHost pITraps)
+		{
+			UWLevel lOLevel = pOSession != null ? pOSession.World.CurrentLevel : null;
+
+			if (pOFile == null || lOLevel == null)
+				return;
+
+			if (ChecksPrisonAlarm(piLevel) && PrisonAlarmCheck(lOLevel, pOSession.Data.ObjectClassProperties, pOFile) > 0)
+				UWLog.Info("[Session] Leaving the Prison Tower with hostile goblins: the alarm (quest 60).");
+
+			if (FiresPrisonTriggers(piLevel) && pITraps != null)
+				foreach (int[] liAt in PrisonLevel2Triggers)
+					UWTrapRulesUw2.FireTriggerAt(liAt[0], liAt[1], pITraps);
+
+			if (KeepCrashes(piLevel, pOFile))
+			{
+				KeepCrashed(pOFile);
+				UWLog.Info("[Session] Killorn Keep crashes (quest 54).");
+			}
+
+			if (TakesTelekinesisWand(piLevel))
+				TakeTelekinesisWand(lOLevel, pOSession.PlayerState.Inventory, pIWorld);
+		}
+
+		/// <summary>
+		/// remove_TK_wand: the telekinesis wand back to tile 31/29 (fine 3/3, height 0x50) of the level left - from the
+		/// pointer, else from the inventory, else from wherever it lies on the level. A wand inside a container on the
+		/// pointer is not looked for (the original's Obj_Check walks the pointer's contents too).
+		/// </summary>
+		public static bool TakeTelekinesisWand(UWLevel pOLevel, UWInventoryModel pOInventory, IUWWorld pIWorld)
+		{
+			UWObject lOWand = null;
+
+			if (pOInventory != null && IsTelekinesisWand(pOInventory.CursorItem, null))
+				lOWand = pOInventory.TakeCursorItem();
+			else if (pOInventory != null)
+			{
+				lOWand = pOInventory.FindCarried(pOItem => IsTelekinesisWand(pOItem, null));
+
+				if (lOWand != null && !pOInventory.RemoveItem(lOWand))
+					lOWand = null;
+			}
+
+			if (pOInventory != null && lOWand != null)
+				pOInventory.NotifyChanged();
+
+			if (lOWand == null && pIWorld != null && pOLevel != null)
+			{
+				lOWand = pOLevel.Masterlist.Find(pOThing => pOThing != null && pOThing.TileX >= 0 && IsTelekinesisWand(pOThing, pOLevel.Masterlist));
+
+				if (lOWand != null && !pIWorld.Remove(lOWand))
+					lOWand = null;
+			}
+
+			if (lOWand == null || pIWorld == null)
+				return false;
+
+			lOWand.XPos = WandHomeX8 & 7;
+			lOWand.YPos = WandHomeY8 & 7;
+			lOWand.ZPos = WandHomeZ;
+			pIWorld.PutAt(lOWand, new UWTilePos(WandHomeX8 >> 3, WandHomeY8 >> 3), 3);
+			UWLog.Info("[Session] The telekinesis wand goes back to 31/29.");
+
+			return true;
+		}
+
+		/// <summary>
+		/// gruesome_door_hack (GAMEWRAP.C:412): the door on the square, if there is one, picked with 0x2D and opened. The
+		/// arrival on level 1 (do_level_hacks) and the jail (put_player_in_jail, at the cell 0x2A/0x26; E10f D61) call it.
+		/// Whether a door was there.
+		/// </summary>
+		public static bool GruesomeDoorHack(IUWWorld pIWorld, int piX, int piY)
+		{
+			if (pIWorld == null)
+				return false;
+
+			foreach (IUWDoor lODoor in pIWorld.Doors.All)
+			{
+				if (lODoor == null || lODoor.Data == null || lODoor.Data.TileX != piX || lODoor.Data.TileY != piY)
+					continue;
+
+				UWLockRules.Unlock(lODoor.LockState, null, null, !lODoor.IsClosed, -DoorHackPickSkill, UWGameProfiles.Uw2.Objects);
+				lODoor.Open(UWTrapRules.Setter.Thing);
+
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// do_level_hacks(level, 0), from ChangeLevel before the arrival's search: on level 1 the door on the asked square
+		/// (NewPlayerX/Y) picked with 0x2D and opened
+		/// (gruesome_door_hack; the original finishes its swing at once, ours lets it swing), in the Tombs after Loth's
+		/// death every undead dies and the floating skulls fall (genocide(0xFF)).
+		/// </summary>
+		public static void Arriving(UWGameSession pOSession, int piLevel, int piX, int piY, UWPlayerFile pOFile, IUWWorld pIWorld)
+		{
+			if (pOFile == null || pIWorld == null)
+				return;
+
+			if (piLevel == 1 && GruesomeDoorHack(pIWorld, piX, piY))
+				UWLog.Info("[Session] Arriving on level 1 at a door: it opens.");
+
+			if (TombsCleansed(piLevel, pOFile))
+			{
+				int liKilled = Genocide(pIWorld, pOSession.Data.ObjectClassProperties, pOSession.Data.CommonObjectProperties, out int liSkulls);
+
+				UWLog.Info("[Session] The Tombs after Loth's death: " + liKilled + " undead die, " + liSkulls + " skulls fall.");
+			}
+		}
 
 		/// <summary>Leaving: the prison alarm in the Prison Tower.</summary>
 		public static bool ChecksPrisonAlarm(int piLevel) => WorldOf(piLevel) == PrisonWorld;

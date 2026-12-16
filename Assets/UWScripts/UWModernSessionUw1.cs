@@ -36,9 +36,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     public DataImport Data => mOUi.mOUWData;
 
-    public FilterMode Filter => mOUi.TextureFilterMode;
-
-    public UWGameUI TextUi => mOUi;
+    public UWTextureLook.FilterEnum Filter => UWTextureFilter.FromUnity(mOUi.TextureFilterMode);
 
     public IUWModernCharacter Character => this;
 
@@ -122,24 +120,6 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         return UWCarriedItemUse.Use(UWScene.ItemDrag, pOItem, peContext);
     }
 
-    public bool UseOn(UWObject pOItem, UWObject pOCarriedTarget)
-    {
-        return UWItemTargetUse.Apply(mOInteraction, pOItem, pOCarriedTarget, null);
-    }
-
-    public void UseOnWorld(UWObject pOItem, Vector2 pOScreenPoint)
-    {
-        UWItemTargetUse.Apply(mOInteraction, pOItem, null, pOScreenPoint);
-    }
-
-    public void SayUsePrompt(UWObject pOItem)
-    {
-        UWItemDrag lODrag = UWScene.ItemDrag;
-
-        if (lODrag != null)
-            lODrag.ReportUsePrompt(pOItem);
-    }
-
     /// <summary>As on the classic page (UWItemDrag.TryConsumeCursorItemOnHead).</summary>
     public bool TryConsumePointerItem()
     {
@@ -177,11 +157,11 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         mOInteraction.AddItemLookMessages(pOItem);
     }
 
-    public bool IsItemSpellPending => mOInteraction.IsItemTargetSpellPending;
+    public bool IsItemSpellPending => mOInteraction.PendingSpell?.IsTargetSpellPending == true;
 
     public UWPendingSpellState.InventoryClickOutcome CastPendingSpellOn(UWObject pOItem)
     {
-        return mOInteraction.ResolveTargetSpellInInventory(pOItem, UWPendingSpellState.InventoryPolicy.Modern);
+        return mOInteraction.PendingSpell.ResolveInInventory(pOItem, UWPendingSpellState.InventoryPolicy.Modern);
     }
 
     // ------------------------------------------------- IUWModernMagic
@@ -453,26 +433,36 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         mOInteraction.ToggleCombatMode();
     }
 
-    public bool IsSpellAiming => mOInteraction.IsSpellTargeting;
+    public bool IsSpellAiming => mOInteraction.PendingSpell?.IsTargeting == true;
 
     public void CancelSpellAim()
     {
-        mOInteraction.CancelPendingSpell();
+        mOInteraction.PendingSpell.Cancel();
     }
 
-    public void UseThing(UWEntityInfo pOTarget, UWEntityInfo pOPickableBehind)
+    public bool IsInWorld(UWObject pOThing) => UWWorldThings.IsInWorld(pOThing);
+
+    public void UseThing(UWObject pOTarget, UWObject pOPickableBehind)
     {
-        mOInteraction.ModernUseThing(pOTarget, pOPickableBehind);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        if (lOTarget != null)
+            mOInteraction.ModernUseThing(lOTarget, UWWorldThings.PictureOf(pOPickableBehind));
     }
 
-    public void LookAt(UWEntityInfo pOTarget)
+    public void LookAt(UWObject pOTarget)
     {
-        mOInteraction.LookAtTarget(pOTarget, null);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        if (lOTarget != null)
+            mOInteraction.LookAtTarget(lOTarget, null);
     }
 
-    public bool TakeToPointer(UWEntityInfo pOTarget, int piCount = UWWorldPickup.WholeStack)
+    public bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack)
     {
-        return UWWorldPickup.Take(mOInteraction, pOTarget, piCount, UWWorldPickup.Destination.Pointer);
+        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
+
+        return lOTarget != null && UWWorldPickup.Take(mOInteraction, lOTarget, piCount, UWWorldPickup.Destination.Pointer);
     }
 
     public bool CarriesMap => mOUi.IsCarryingMap;

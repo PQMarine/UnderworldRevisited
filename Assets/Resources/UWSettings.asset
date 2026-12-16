@@ -68,7 +68,6 @@ MonoBehaviour:
   EyesFadeSeconds: 0.3
   EyesFramesPerSecond: 8
   HitEffectHeightOffset: 0
-  AttackConnectFramesFromEnd: 2
   HitEffectHeightVariation: 8
   HitEffectDelaySeconds: 0
   HitEffectSeconds: 0.6

@@ -78,10 +78,10 @@ public class UWModernHeadingStrip : UWModernPart
         UWPixelArtUI.Apply(mOStrip);
         mOStripEyes = UWUiKit.CreateRawImage(pORoot, "Gargoyle eyes", new Vector2(0.5f, 1f), new Vector2(0f, 1f));
         UWPixelArtUI.Apply(mOStripEyes);
-        mOFoeName = UWUiKit.CreateText(pORoot, "Foe", new Vector2(0.5f, 1f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
-        mOFoeState = UWUiKit.CreateText(pORoot, "Foe state", new Vector2(0.5f, 1f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
+        mOFoeName = UWUiKit.CreateText(pORoot, "Foe", new Vector2(0.5f, 1f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWUiKit.HudText);
+        mOFoeState = UWUiKit.CreateText(pORoot, "Foe state", new Vector2(0.5f, 1f), new Vector2(0f, 1f), TextAnchor.MiddleLeft, UWModernPalette.HudText, UWUiKit.HudText);
 
-        mOHeading = UWUiKit.CreateText(pORoot, "Heading", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), TextAnchor.MiddleCenter, UWModernPalette.HudText, UWModernUi.TextUi, UWUiKit.HudText);
+        mOHeading = UWUiKit.CreateText(pORoot, "Heading", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), TextAnchor.MiddleCenter, UWModernPalette.HudText, UWUiKit.HudText);
     }
 
     public override void OnPixelScale(float pfPixelScale)

@@ -12,7 +12,11 @@ using UWDataImport.UWData;
 public sealed class UWSplashSequence
 {
     /// <summary>The animated title, CS011 - the file name is octal.</summary>
-    private const int TitleCutscene = 9;
+    internal const int TitleCutscene = 9;
+
+    /// <summary>The logo standing now, null between and after them (the smoke's step 'opening', fewer hand tests T2,
+    /// 2026-12-16); read only.</summary>
+    internal static UWTexture.TextureTypes? ShownLogo { get; private set; }
 
     /// <summary>The second game's introduction, cutscenes 0 and 1.</summary>
     private const int IntroductionCutscene = 0;
@@ -33,12 +37,12 @@ public sealed class UWSplashSequence
     }
 
     /// <summary>
-    /// Is the opening the second game's? ASKED ONE WAY (cleanup plan 2 phase B step 3, 2026-11-28): until then the opening
+    /// The opening's game, its front end (F-f3; until then "is it the second game's?"). ASKED ONE WAY (cleanup plan 2 phase B step 3, 2026-11-28): until then the opening
     /// asked the launch choice (UWSettings.Game) in three places and the loaded data in a fourth. Every one of them runs
     /// once the level loader has its data (fIsDataReady), and the loader makes that data's session current in the same
-    /// Start (UWLevelLoader.Start, fStartUw2), so the session's game is the data's.
+    /// Start (UWLevelLoader.Start, UWFrontEndUw2.TryStart), so the session's game is the data's.
     /// </summary>
-    private static bool fIsUw2 => UWGameRun.IsSecondGame;
+    private static IUWGameFrontEnd fFrontEnd => UWFrontEnd.OfSession;
 
     private readonly UWIntroPlayer mOPlayer;
 
@@ -77,6 +81,8 @@ public sealed class UWSplashSequence
     /// <summary>UWIntroPlayer.Start: what the opening owes at this start.</summary>
     public void OnStart()
     {
+        ShownLogo = null;
+
         // AFTER CHARACTER CREATION the intro comes, as in the original - and nothing
         // else, no logos. The scene has just restarted; the game data may
         // not be there yet, hence only in the next frame (see Update).
@@ -149,7 +155,7 @@ public sealed class UWSplashSequence
             // the title again over the world): the original shows them at program start only (main: titlescr), and the
             // second game's session starts and loads through a scene restart none of the first game's flags marks. Asked
             // here, by the data loaded: at OnStart the game in the settings is not yet the one starting.
-            if (fIsUw2)
+            if (fFrontEnd.OpeningOncePerRun)
             {
                 if (msUw2OpeningShown)
                     return;
@@ -176,6 +182,7 @@ public sealed class UWSplashSequence
     public void OnStop()
     {
         mbTitleRunning = false;
+        ShownLogo = null;
     }
 
     private bool fIsDataReady()
@@ -195,8 +202,7 @@ public sealed class UWSplashSequence
         // them, the animated title and the menu. The menu's later request for the same theme does
         // not restart it (UWMusicSelector: a theme already playing stays). First game only, as the
         // menu's request.
-        if (!fIsUw2)
-            UWAudioService.MusicUw1?.Request(UWMusicSelector.IntroTheme);
+        fFrontEnd.StartOpeningMusic();
 
         yield return fShowSplash(UWTexture.TextureTypes.PRES1);
         yield return fShowSplash(UWTexture.TextureTypes.PRES2);
@@ -213,7 +219,7 @@ public sealed class UWSplashSequence
 
         // ... and after mfTitleSeconds at the latest, which Update watches - the first game's, whose title repeats;
         // the second game's ends by itself (CS011's end at frame 37, UW2 plan phase 5 part C).
-        if (mOPlayer.IsPlaying && !fIsUw2)
+        if (mOPlayer.IsPlaying && fFrontEnd.TitleRepeats)
         {
             mbTitleRunning = true;
             mfTitleEndsAt = Time.unscaledTime + Mathf.Max(0f, mOPlayer.TitleSeconds);
@@ -235,7 +241,7 @@ public sealed class UWSplashSequence
         // THE SECOND GAME'S INTRODUCTION WITHOUT A SAVE (real_start's do_intro_scene(1), MAINMENU.C:65): after the
         // title, cutscenes 0 and 1, before the menu (UW2 plan phase 5 part D). Part of the opening, as the first
         // game's intro is.
-        if (lbAtStartup && fIsUw2 && !UWMainMenu.AnyUw2Save)
+        if (lbAtStartup && fFrontEnd.PlaysIntroductionAfterTitle())
         {
             mOPlayer.PlayCutscene(IntroductionCutscene, () => mOPlayer.PlayCutscene(IntroductionSecondCutscene));
 
@@ -247,7 +253,7 @@ public sealed class UWSplashSequence
         // right here, in the same frame the picture goes, and UWMainMenu.Show takes it down.
         // Not for the second game: its main menu stood up behind the opening already and takes no cover down (per user
         // 2026-11-17: after the title the screen stayed black).
-        if (lbAtStartup && UWMainMenu.WillAutoShow && !fIsUw2)
+        if (lbAtStartup && UWMainMenu.WillAutoShow && fFrontEnd.MenuFollowsOpening)
             UWScreenUi.ShowLoadingCover();
     }
 
@@ -270,6 +276,7 @@ public sealed class UWSplashSequence
         mOView.SetBrightness(1f);
 
         mOView.ShowPicture();
+        ShownLogo = peType;
 
         // The black cover of the start (UWLevelLoader.Start) steps aside the moment the logo
         // stands - in the same frame, so the game never shows in between.
@@ -296,6 +303,7 @@ public sealed class UWSplashSequence
         // The pause stays black instead of revealing the game: the picture is
         // cleared and stays visible.
         mOView.FillBlack();
+        ShownLogo = null;
 
         // Whoever clicked the logo away wants the next one, not a black pause first.
         if (lbSkipped)

@@ -192,7 +192,7 @@ public class UWInstrumentPlayer : MonoBehaviour
         if (miSoundingNote >= 0 && Time.time >= mfNoteOffTime)
             fStopNote();
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (lOKeyboard == null)
             return;

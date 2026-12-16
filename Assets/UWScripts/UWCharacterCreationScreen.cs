@@ -305,7 +305,7 @@ public class UWCharacterCreationScreen : MonoBehaviour
         if (!IsOpen)
             return;
 
-        Keyboard lOKeyboard = Keyboard.current;
+        Keyboard lOKeyboard = UWInput.Keyboard;
 
         if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
         {

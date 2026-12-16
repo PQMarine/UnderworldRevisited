@@ -118,7 +118,7 @@ public class UWNoclipCamera : MonoBehaviour
         {
             mOLevelCanvas = UWUiKit.CreateOverlayCanvas(transform, "Noclip Level Canvas", UWUiSorting.DebugLabels);
             mOLevelText = UWUiKit.CreateText(mOLevelCanvas.transform, "Level", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), TextAnchor.UpperCenter,
-                LevelTextColour, null, new UWUiKit.TextStyle { Font = UWUiKit.TextFontEnum.Interface, Effect = UWUiKit.TextEffectEnum.Shadow, KeepsItsFont = true });
+                LevelTextColour, new UWUiKit.TextStyle { Font = UWUiKit.TextFontEnum.Interface, Effect = UWUiKit.TextEffectEnum.Shadow, KeepsItsFont = true });
             mOLevelText.supportRichText = false;
         }
 

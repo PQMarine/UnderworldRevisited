@@ -7,7 +7,9 @@ using UWDataImport.UWData;
 /// 2026-10-12). Until then the dispatch was written in UWItemDrag (fTryUseItemOnTarget, the
 /// world three-liner "reach - use - refusal" three times, the anvil and oil branches twice) and
 /// the actions lived in Interaction; now the classic use mode, the modern bags' use mode and
-/// the action bar's tools all come here, and the actions with them.
+/// the action bar's tools all come here, and the actions with them. THE WAIT, THE PICK AND THE REACH are
+/// UWPlayerUseOn's since cleanup plan 2's E7d, for both games; these are the first game's rows behind it
+/// (UWUseSeatUw1: OnWorld, OnCarried).
 ///
 /// THE REFUSALS are each tool's own, as the original's (UWItemTargetRules, decided 2026-10-15),
 /// on a carried thing as well; the generic "The ... cannot be used on that."
@@ -20,55 +22,12 @@ using UWDataImport.UWData;
 public static class UWItemTargetUse
 {
     /// <summary>
-    /// The use mode's application in both schemes: the held item onto the carried thing
-    /// (pOCarriedTarget) or onto what lies under a screen point in the world (pOWorldPoint).
-    /// The anvil and the oil flask act only on a carried thing; every other item acts on the
-    /// world and answers a carried thing with its own refusal (UWItemTargetRules.OnTarget,
-    /// 2026-10-15). Returns true when the use mode stays (UWItemTargetRules.KeepsUseMode: the
-    /// pole on a carried thing); the caller ends it otherwise.
-    /// </summary>
-    public static bool Apply(Interaction pOInteraction, UWObject pOItem, UWObject pOCarriedTarget, Vector2? pOWorldPoint)
-    {
-        if (pOInteraction == null || pOItem == null)
-            return false;
-
-        if (pOCarriedTarget != null || UWItemTargetRules.TakesCarriedTarget(pOItem.ID))
-            return OnCarried(pOInteraction, pOItem, pOCarriedTarget);
-
-        if (pOWorldPoint.HasValue)
-            OnWorld(pOInteraction, pOItem, pOInteraction.TryGetEntityAt(pOWorldPoint.Value, pOItem));
-
-        return false;
-    }
-
-    /// <summary>
-    /// The action bar's tools act on THE CROSSHAIR'S TARGET (decided per user, 2026-10-03): the
-    /// use mode's world branch with the crosshair for the pointer. Out of reach the reach rules
-    /// refuse; on nothing at all nothing happens, as there. Not while a spell waits for its
-    /// target.
-    /// </summary>
-    public static void OnCrosshair(Interaction pOInteraction, UWObject pOItem)
-    {
-        if (pOInteraction == null || pOItem == null || pOInteraction.IsSpellTargeting)
-            return;
-
-        OnWorld(pOInteraction, pOItem, pOInteraction.TryGetEntityAtCrosshair(pOItem));
-    }
-
-    /// <summary>
-    /// The held item onto a thing in the world. Out of reach the refusal of the reach rules
-    /// comes first - it beats the one about the wrong target; the pole's reach counts for the
-    /// pole (TryReachTarget). IT IS THE TARGET MODE'S "You cannot reach that." (mous_in_3d,
-    /// UnderworldExhumed INTERACT.C: game_sprint 0x5E, as for a target spell); until 2026-10-13
-    /// ours printed the plain use's "You are unable to use that from here." (reference audit,
-    /// finding of the fix agents).
+    /// The held item onto a thing in the world, in reach (UWPlayerUseOn asked the reach first - its refusal beats the
+    /// one about the wrong target).
     /// </summary>
     public static void OnWorld(Interaction pOInteraction, UWObject pOItem, UWEntityInfo pOTarget)
     {
         if (pOInteraction == null || pOItem == null || pOTarget == null)
-            return;
-
-        if (!pOInteraction.TryReachTarget(pOTarget, pOItem, UWReachRules.CannotReachMessage))
             return;
 
         // THE POLE ON ITS TARGET is a second status pass (UsePoleOn, USEITEMS.C: FixPlayerEquips
@@ -88,19 +47,19 @@ public static class UWItemTargetUse
     /// The held item onto a carried thing: the anvil repairs it (a question first), the oil
     /// flask fills or makes a torch; a world tool answers with its own refusal, or a key or the
     /// lockpick works a lock the thing holds (UWItemTargetRules.OnTarget). Nothing without a
-    /// target. Returns true when the use mode stays (the pole).
+    /// target. Whether the use mode stays afterwards (the pole) is UWItemTargetRules.KeepsUseMode, asked by the seat.
     /// </summary>
-    public static bool OnCarried(Interaction pOInteraction, UWObject pOItem, UWObject pOTarget)
+    public static void OnCarried(Interaction pOInteraction, UWObject pOItem, UWObject pOTarget)
     {
         if (pOInteraction == null || pOItem == null || pOTarget == null)
-            return false;
+            return;
 
         UWItemTargetRules.Action leAction = UWItemTargetRules.OnTarget(pOItem, UWItemTargetRules.TargetSort.Carried);
 
         switch (leAction)
         {
             case UWItemTargetRules.Action.Repair:
-                pOInteraction.TryRepairItem(pOTarget);
+                UWPlayerUse.Current.Repair(pOTarget);
                 break;
 
             // ANYTHING ELSE: "You cannot use oil on that." - UseOilOn's own refusal (per user
@@ -135,8 +94,6 @@ public static class UWItemTargetUse
                 fToggleLock(pOInteraction, null, pOTarget, UWLockRules.FindLoadedLock(pOTarget), UWLockRules.IsOpenForKey(pOTarget), pOItem);
                 break;
         }
-
-        return UWItemTargetRules.KeepsUseMode(leAction);
     }
 
     private static void fRefuse(Interaction pOInteraction, UWObject pOItem)
@@ -169,7 +126,7 @@ public static class UWItemTargetUse
                 }
 
                 pOInteraction.AddGeneralMessage(UWItemTargetRules.PoleTriggersSwitchMessage);
-                UWTriggerSystem.TryFireSwitch(pOTarget.ObjectData, pOInteraction.LevelLoader, pOInteraction);
+                UWTriggerSystem.TryFireSwitch(pOTarget.ObjectData, pOInteraction.LevelLoader);
                 return true;
 
             case UWItemTargetRules.Action.PickLock:
@@ -432,7 +389,7 @@ public static class UWItemTargetUse
         if (pOInteraction.Inventory != null)
             pOInteraction.Inventory.TryConsumeOne(pOKey);
 
-        UWTriggerSystem.TryFireOpenTrigger(lOTarget, pOInteraction.LevelLoader, pOInteraction, UWTrapRules.Setter.Player);
+        UWTriggerSystem.SetOff(UWTriggerKind.Open, lOTarget, pOInteraction.LevelLoader, UWTrapRules.Setter.Player);
 
         return true;
     }
@@ -451,7 +408,7 @@ public static class UWItemTargetUse
             return;
 
         // A BARREL OR CHEST is picked like a door: its lock sits in its own chain (see
-        // Interaction.SpillWorldContainer), it just has no UWDoor component (per user,
+        // UWPlayerUse.UseContainer), it just has no UWDoor component (per user,
         // 2026-09-16: the lockpick could not be applied to the chest at all). One lookup for key,
         // pick and spell (UWDoor.ResolveLockTarget, 2026-10-12).
         // ANY OTHER THING is looked into the same way: without a lock it answers "There is no lock

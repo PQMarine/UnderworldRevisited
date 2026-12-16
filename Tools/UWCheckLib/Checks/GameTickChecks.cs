@@ -215,10 +215,6 @@ namespace UnderworldRevisited.Tools
 
             public bool HasCharacter { get; set; } = true;
 
-            public bool IsVictoryRunning { get; set; }
-
-            public bool IsDeathRunning { get; set; }
-
             public UWMobileWorld Flights { get; set; }
 
             public UWMobileObjectMotion FlightMotion => null;
@@ -232,8 +228,6 @@ namespace UnderworldRevisited.Tools
             public IUWLateTriggerHost LateTriggers { get; set; }
 
             public bool IsWorldRunning { get; set; } = true;
-
-            public float PlayerMomentum { get; set; }
 
             public bool IsBlinking { get; set; }
 
@@ -312,9 +306,9 @@ namespace UnderworldRevisited.Tools
 
                     // A victory running spends the flag and finds nothing; the end trap plays the victory.
                     lOSession.FlagVictoryCheck();
-                    lOHost.IsVictoryRunning = true;
+                    lOSession.Flow.BeginEnding();
                     Frame("victory-running");
-                    lOHost.IsVictoryRunning = false;
+                    lOSession.Flow.EndEnding();
                     lOSession.FlagEndGame(1);
                     Frame("end-trap");
 
@@ -412,9 +406,9 @@ namespace UnderworldRevisited.Tools
                 lOHost.HasWorld = false;
                 Step("dead,no-world");
                 lOHost.HasWorld = true;
-                lOHost.IsVictoryRunning = true;
+                lOSession.Flow.BeginEnding();
                 Step("victory");
-                lOHost.IsVictoryRunning = false;
+                lOSession.Flow.EndEnding();
                 lOHost.IsTalking = true;
                 Step("talking");
                 lOHost.IsTalking = false;
@@ -425,9 +419,9 @@ namespace UnderworldRevisited.Tools
                 Hp(5);
                 Step("healed");
                 Hp(0);
-                lOHost.IsDeathRunning = true;
+                lOSession.Flow.BeginDeath();
                 Step("flow-running");
-                lOHost.IsDeathRunning = false;
+                lOSession.Flow.EndDeath();
                 Step("flow-done");
                 Hp(5);
                 Hp(0);

@@ -26,6 +26,11 @@ namespace UWDataImport.UWData
 
 		public UWObject[] Backpack { get; } = new UWObject[BackpackSlotCount];
 
+		/// <summary>The top level as the save chains it, from the player object's link (word 3 at PlayerLinkOffset):
+		/// the order RestorePlayerInv's InvRestoreNexts takes the records in, and so the order the carried things take
+		/// their level numbers in on loading (UWCarriedSlots; E8e).</summary>
+		public List<UWObject> Chain { get; } = new List<UWObject>();
+
 		public static UWInventoryWorkspace Read(UWPlayerFile pOFile)
 		{
 			UWInventoryWorkspace lOResult = new UWInventoryWorkspace();
@@ -58,6 +63,10 @@ namespace UWDataImport.UWData
 
 			for (int liRecord = 1; liRecord < lOResult.Records.Count; liRecord++)
 				lOResult.Records[liRecord].EnsureContentsLoaded(lOResult.Records);
+
+			if (lyWorkspace.Length >= PlayerLinkOffset + 2)
+				lOResult.Chain.AddRange(UWObjectChain.WalkFrom(UWBinary.ReadU16(lyWorkspace, PlayerLinkOffset) >> 6,
+					lOResult.Records, lOResult.Records.Count, lOResult.Records.Count));
 
 			return lOResult;
 		}

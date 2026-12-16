@@ -4,7 +4,7 @@ namespace UWDataImport.UWData
 {
 	/// <summary>
 	/// THE PLAYER'S THINGS ON A LEVEL CHANGE - one order for loading a game (UWLevelLoader.Start)
-	/// and for walking into another level (UWLevelLoader.TravelTo), decision 9 of
+	/// and for walking into another level (UWLevelLoader.Travel), decision 9 of
 	/// the cleanup plan (2026-10-12).
 	///
 	/// The original keeps the inventory in the static records of the level the player is on

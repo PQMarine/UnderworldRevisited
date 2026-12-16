@@ -764,6 +764,16 @@ public class UWControls : System.IDisposable
         for (int liSlot = 1; liSlot <= ModernSlotCount; liSlot++)
             lMap.AddAction("ModernSlot" + liSlot, InputActionType.Button).AddBinding("<Keyboard>/" + (liSlot % 10));
 
+        // THE QUICK SAVE AND LOAD (D85-D88, per user 2026-12-15): a key (binding 0) and a pad button (binding 1), both
+        // empty - F1 to F10 are the original's commands and the modern Ctrl sinks, so the player picks them in the
+        // Controls window (UWKeyBindings). An empty path is no binding; the player's override fills it.
+        foreach (string lsQuick in new[] { "QuickSave", "QuickLoad" })
+        {
+            InputAction lQuick = lMap.AddAction(lsQuick, InputActionType.Button);
+            lQuick.AddBinding("");
+            lQuick.AddBinding("");
+        }
+
         return lMap;
     }
 

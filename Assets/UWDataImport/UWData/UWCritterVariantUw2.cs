@@ -11,6 +11,12 @@ namespace UWDataImport.UWData
 		/// <summary>up_crit (uw2 CRITTIME.C:157) leaves a creature that comes to talk facing as it was.</summary>
 		public bool TimePassKeepsTalkerFacing => true;
 
+		public int TheftClearOwnerLimit => UWCritterRules.TheftOwnerClearLimitUw2;
+
+		public bool TheftClearsContents => true;
+
+		public bool KnightsForgiveTheft => false;
+
 		private const int FirstBloodObjectId = 0xD9;
 
 		private const int LevelsPerWorld = 8;

@@ -120,21 +120,23 @@ namespace UnderworldRevisited.Tools
             // The position as the file holds it: the snapshot's z is the raw word at 0x58 (the
             // host writes the motion core's z there), while UWPlayerData.ZPosition is that word
             // shifted down by three. No save's moment: everything else stays as the record holds it, as loaded.
-            string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSavegameStore.Snapshot
+            string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw1(new UWSavegameStore.Snapshot
             {
                 LevelIndex = lOPlayer.DungeonLevel - 1,
                 PositionX = lOPlayer.PositionX,
                 PositionY = lOPlayer.PositionY,
                 PositionZ = UWBinary.Read16OrZero(lOPlayer.PlainBytes, 0x58),
                 Heading = lOPlayer.Heading
-            }, lsDescription);
+            }), lsDescription);
 
             Check.Bool("save codec: " + lsName + " saves into a scratch slot" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
 
             if (lsError != null)
                 return;
 
-            Check.Bool("save codec: " + lsName + " stays the loaded save game", lOSession.World.SavegamePath == psSave, true);
+            // One save codec C3 (D98 (a)): the saved slot becomes the loaded save, in both games (until then the first game
+            // stayed on the loaded one).
+            Check.Bool("save codec: " + lsName + " makes the scratch slot the loaded save game", lOSession.World.SavegamePath == psScratch, true);
 
             // Object 1 of the player's level is the character a second time, from the PLAYER.DAT
             // just written (as the original keeps them); saves of older builds of ours held a
@@ -223,7 +225,7 @@ namespace UnderworldRevisited.Tools
                     }
                 };
 
-                string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSavegameStore.Snapshot
+                string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw1(new UWSavegameStore.Snapshot
                 {
                     LevelIndex = liLevel,
                     PositionX = lOPlayer.PositionX,
@@ -231,7 +233,7 @@ namespace UnderworldRevisited.Tools
                     PositionZ = UWBinary.Read16OrZero(lOPlayer.PlainBytes, 0x58),
                     Heading = lOPlayer.Heading,
                     Moment = lOMoment
-                }, "full state");
+                }), "full state");
 
                 Check.Bool("save codec: " + lsName + " saves with the whole state" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
 
@@ -278,6 +280,19 @@ namespace UnderworldRevisited.Tools
 
                 Check.Bool("player store: " + lsName + " - the take finds nothing at first, a hunger written goes in, a poison written comes back",
                     lbNothing && lbWritten && lbTaken, true);
+
+                // THE DRAWN WEAPON IS THE RECORD'S BIT (phase E step E5e): bit 1 of byte 0x5F, beside the poison, which stays.
+                byte lyPoisonByte = lOStore.File.Record[UWPlayerRecordUw1.PoisonOffset];
+
+                lOStore.WriteWeaponDrawn(true);
+
+                bool lbDrawn = lOStore.IsWeaponDrawn && lOStore.File.Record[UWPlayerRecordUw1.PoisonOffset] == (lyPoisonByte | 2)
+                    && UWPlayerRecordUw1.Poison(lOStore.File.Record) == liPoisonTo;
+
+                lOStore.WriteWeaponDrawn(false);
+
+                Check.Bool("player store: " + lsName + " - the drawn weapon is bit 1 of byte 0x5F, the poison kept",
+                    lbDrawn && !lOStore.IsWeaponDrawn && lOStore.File.Record[UWPlayerRecordUw1.PoisonOffset] == (lyPoisonByte & ~2), true);
 
                 // WHAT PLAY CHANGES ON THE CHARACTER IS THE LIVE RECORD'S (step E11a-2): the rune bag, the incense counter, and
                 // the load's limit read there.
@@ -384,7 +399,7 @@ namespace UnderworldRevisited.Tools
                 Heading = lONew.Heading
             };
 
-            string lsError = UWSaveCodec.Save(lOSession, lsFirst, lOSnapshot, "codec");
+            string lsError = UWSaveCodec.Save(lOSession, lsFirst, new UWSaveCodecUw1(lOSnapshot), "codec");
 
             Check.Bool("save codec: a new character saves" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
 
@@ -397,7 +412,7 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("save codec: the new character loads back", lOLoaded.Player != null ? lOLoaded.Player.Name : "-", "Codec");
 
-            lsError = UWSaveCodec.Save(lOLoaded, lsSecond, lOSnapshot, "codec");
+            lsError = UWSaveCodec.Save(lOLoaded, lsSecond, new UWSaveCodecUw1(lOSnapshot), "codec");
             Check.Bool("save codec: ... and saves again" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
 
             if (lsError != null)
@@ -416,6 +431,62 @@ namespace UnderworldRevisited.Tools
             fExpectSameFile("save codec: a new character's PLAYER.DAT after save, load, save",
                 UWPlayerData.Decrypt(File.ReadAllBytes(Path.Combine(lsSecond, "PLAYER.DAT"))),
                 UWPlayerData.Decrypt(File.ReadAllBytes(Path.Combine(lsFirst, "PLAYER.DAT"))));
+
+            // One save codec C3 (D98 (a)): a save into another slot makes that slot the loaded save (until then the first
+            // game stayed on the loaded one).
+            Check.Bool("save codec: uw1 a save into another slot makes it the loaded save", lOLoaded.World.SavegamePath == lsSecond, true);
+
+            ExpectSaveBackups("uw1", lsSecond, new[] { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT" }, piStep =>
+            {
+                UWSavegameStore.Snapshot lOMoved = lOSnapshot;
+
+                lOMoved.PositionX += 0x10 * piStep;
+
+                return UWSaveCodec.Save(lOLoaded, lsSecond, new UWSaveCodecUw1(lOMoved), "codec");
+            });
+        }
+
+        /// <summary>
+        /// THE .BAK COPIES (one save codec C3, D97 (b), 2026-12-15): psSlot holds one save and no .bak (it was empty before);
+        /// pfSave(1) saves into it again a step further on, so each of psFiles gets a .bak of the first save's file; pfSave(2)
+        /// a step further still leaves the .bak as it was (once, before the first write). Until C3 only the first game made
+        /// them, never BGLOBALS.DAT when saving into its own slot.
+        /// </summary>
+        public static void ExpectSaveBackups(string psGame, string psSlot, string[] psFiles, Func<int, string> pfSave)
+        {
+            List<string> lsEarly = new List<string>();
+            Dictionary<string, byte[]> lOFirst = new Dictionary<string, byte[]>();
+
+            foreach (string lsFile in psFiles)
+            {
+                if (File.Exists(Path.Combine(psSlot, lsFile + ".bak")))
+                    lsEarly.Add(lsFile);
+
+                lOFirst[lsFile] = File.Exists(Path.Combine(psSlot, lsFile)) ? File.ReadAllBytes(Path.Combine(psSlot, lsFile)) : null;
+            }
+
+            Check.Str("save codec: " + psGame + " no .bak after a save into an empty slot", string.Join(", ", lsEarly), "");
+
+            for (int liStep = 1; liStep <= 2; liStep++)
+            {
+                string lsError = pfSave(liStep);
+
+                Check.Bool("save codec: " + psGame + " saves into the same slot, step " + liStep + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
+
+                if (lsError != null)
+                    return;
+
+                foreach (string lsFile in psFiles)
+                {
+                    string lsBackup = Path.Combine(psSlot, lsFile + ".bak");
+
+                    fExpectSameFile("save codec: " + psGame + " " + lsFile + ".bak holds the first save's file, step " + liStep,
+                        File.Exists(lsBackup) ? File.ReadAllBytes(lsBackup) : null, lOFirst[lsFile]);
+                }
+            }
+
+            Check.Bool("save codec: " + psGame + " PLAYER.DAT itself moved on", lOFirst["PLAYER.DAT"] != null
+                && !fSameBytes(File.ReadAllBytes(Path.Combine(psSlot, "PLAYER.DAT")), lOFirst["PLAYER.DAT"], out int _), true);
         }
 
         /// <summary>A written LEV.ARK against the one it came from, with the active lists repaired

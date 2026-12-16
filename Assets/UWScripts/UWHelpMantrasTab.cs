@@ -14,17 +14,18 @@ public sealed class UWHelpMantrasTab : UWHelpTab
 
     public override UWHelpTabId Id => UWHelpTabId.Mantras;
 
-    public override string TitleId => fIsSecondGame ? "help.tab.teachers" : "help.tab.mantras";
+    public override string TitleId => fGame.SkillTabTitleId;
 
-    /// <summary>The second game has no shrines: the tab shows its teachers instead (fDrawTeachers).</summary>
-    private static bool fIsSecondGame => UWPlayerStore.CurrentFileUw2 != null;
+    /// <summary>The game whose character the store holds, its help part (F-f4): the second game has no shrines, the tab
+    /// shows its teachers instead (fDrawTeachers).</summary>
+    private static IUWHelpGame fGame => UWFrontEnd.OfCharacter.Help;
 
     /// <summary>The list in either form (IUWHelpFlow, cleanup 8b.3, 2026-10-24).</summary>
     protected override void OnFlow(IUWHelpFlow pOFlow)
     {
         DataImport lOData = fData();
 
-        if (fIsSecondGame)
+        if (fGame.ShowsTeachers)
         {
             fDrawTeachers(pOFlow, lOData);
 
@@ -257,7 +258,7 @@ public sealed class UWHelpMantrasTab : UWHelpTab
     /// </summary>
     private void fDrawLizardWords(IUWHelpFlow pOFlow, bool pbAll)
     {
-        if (UWPlayerStore.CurrentFileUw2 != null)
+        if (!fGame.HasLizardWords)
             return;
 
         // Only with Learned (per user, 2026-11-08): Off plays as the original, All shows every meaning in

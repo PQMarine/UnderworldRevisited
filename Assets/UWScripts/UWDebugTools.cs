@@ -267,7 +267,7 @@ public class UWDebugTools : MonoBehaviour
     /// The tools' tab in the debug panel's area (UWDebugPanel, cleanup 8c): the jump line, then the
     /// spell selection - the search field and the list.
     ///
-    /// Casting goes through UWGameUI.CastSpellFromObject - the same path a
+    /// Casting goes through UWPlayerCasting.FromObject (both games) - the same path a
     /// wand takes: WITHOUT spell circle, without mana and without skill check. The
     /// reference calls it CastRunicSpellWithoutRules.
     ///
@@ -354,22 +354,8 @@ public class UWDebugTools : MonoBehaviour
 
         Close();
 
-        // The second game casts through its own screen and spell host (UWGameScreenUw2.CastSpellFromObject).
-        if (UWGameRun.IsSecondGameWorld)
-        {
-            if (UWGameScreenUw2.Current != null)
-                UWGameScreenUw2.Current.CastSpellFromObject(liCast);
-
-            return;
-        }
-
-        UWGameUI lOUi = mOLoader.GetComponent<UWGameUI>();
-
-        if (lOUi == null)
-            lOUi = UWScene.GameUi;
-
-        if (lOUi != null)
-            lOUi.Runes.CastSpellFromObject(liCast, false);
+        // Both games through the player's one way to cast (cleanup plan 2 E6d; each game's screen until then).
+        UWPlayerCasting.FromObject(liCast);
     }
 
     /// <summary>The spells whose line holds the search text (any case), in their order.</summary>
@@ -600,7 +586,7 @@ public class UWDebugTools : MonoBehaviour
 
         Debug.Log(string.Format("Jump to level {0}, tile {1}/{2}.", liLevel + 1, liX, liY));
 
-        mOLoader.TravelTo(liLevel, liX, liY);
+        mOLoader.Travel(UWTravelTarget.NowTo(liLevel + 1, liX, liY));
 
         fEnterSpectatorIfSolid(liX, liY);
     }

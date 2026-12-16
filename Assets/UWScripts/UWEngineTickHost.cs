@@ -20,10 +20,6 @@ public sealed class UWEngineTickHost : IUWTickHost
 
     public bool HasCharacter => UWScene.Character != null;
 
-    public bool IsVictoryRunning => UWEndgame.IsVictoryRunning;
-
-    public bool IsDeathRunning => UWDeath.IsDying || UWDeathUw2.IsDying;
-
     public UWMobileWorld Flights => UWMotionHost.Instance != null ? UWMotionHost.Instance.Mobile : null;
 
     public UWMobileObjectMotion FlightMotion => UWMotionHost.Instance != null ? UWMotionHost.Instance.ObjectMotion : null;
@@ -39,11 +35,9 @@ public sealed class UWEngineTickHost : IUWTickHost
 
     public bool IsWorldRunning => UWGameRun.IsWorldRunning;
 
-    public float PlayerMomentum => UWScene.PlayerMovement != null ? UWScene.PlayerMovement.MomentumFraction : 0f;
+    public bool IsBlinking => UWViewBlack.Current != null && UWViewBlack.Current.IsBlinking;
 
-    public bool IsBlinking => UWSleepUw2.Current != null && UWSleepUw2.Current.IsBlinking;
-
-    public int TeleportCount => UWScene.LevelLoader != null ? UWScene.LevelLoader.TeleportCount : 0;
+    public int TeleportCount => UWGameSession.Current != null ? UWGameSession.Current.Travel.Count : 0;
 
     public void FlightStepped(UWFlight pOFlight)
     {

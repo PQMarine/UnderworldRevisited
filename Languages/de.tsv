@@ -467,6 +467,8 @@ keys.panel	Leiste umdrehen
 keys.cast	Runen auf der Ablage wirken
 keys.track	Spurenlesen (Kreaturen in der Nähe suchen)
 keys.camp	Lager aufschlagen
+keys.quick_save	Schnellspeichern
+keys.quick_load	Schnellladen
 keys.debug.display	Debug-Anzeige (mit Umschalt)
 keys.debug.jump	Sprung zu Level und Feld (mit Umschalt)
 keys.debug.spells	Zauberliste (mit Umschalt)
@@ -498,6 +500,8 @@ pad.binding.click	Zeiger: klicken (gehalten: ziehen)
 pad.binding.click_second	Zeiger: klicken, zweite Taste
 pad.binding.context	Zeiger: rechte Taste
 pad.binding.context_second	Zeiger: rechte Taste, zweite Taste
+pad.binding.quick_save	Schnellspeichern
+pad.binding.quick_load	Schnellladen
 pad.button.menu	Menü
 pad.button.view	Ansicht
 pad.button.cross	Kreuz
@@ -1140,6 +1144,7 @@ msg.door.locked	Die Tür ist verschlossen
 msg.flask.out_of	 von 
 msg.save.list_heading	\\6     Gespeicherte Spiele
 msg.save.unused_slot	<noch frei>
+msg.save.quick_name	Schnellspeicherung
 msg.count.question	Wie viele bewegen? 
 msg.question.yes	Ja
 msg.question.no	Nein

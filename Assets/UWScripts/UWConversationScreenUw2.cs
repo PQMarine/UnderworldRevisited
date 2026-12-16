@@ -225,7 +225,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
             if (!mOView.IsLookTextShown)
                 mOView.ShowLookText(UWConversationView.MoreMarker, Time.unscaledTime);
 
-            if (fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
+            if (fAnyInput(MoreTakesPad))
             {
                 mOView.EndLookText();
                 mOView.ContinueAfterMore();
@@ -246,7 +246,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         // npc_say's \\P: scroll_wait(200), which a key or a click cuts short.
         if (mOView.HoldPending)
         {
-            if (Time.unscaledTime >= mfHoldUntil || fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
+            if (Time.unscaledTime >= mfHoldUntil || fAnyInput(MoreTakesPad))
             {
                 mOView.HoldOver();
                 fRedraw();
@@ -294,7 +294,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         {
             // Any pad button as well, as the first game's [MORE] (UWConversationController.fAnyInput, 2026-11-25 the
             // gamepad on UW2); the pad's pointer leaves that press alone (MoreTakesPad, UWPadOwners).
-            if (fAnyInput() || (MoreTakesPad && UWGamepad.AnyPressed(false)))
+            if (fAnyInput(MoreTakesPad))
             {
                 mOView.ContinueAfterMore();
                 fRedraw();
@@ -333,14 +333,15 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         fRedraw();
     }
 
-    private bool fAnyInput()
+    /// <summary>Any input (UWConversationInput.AnyInput, the first game's shell): a key but F and Tab, a button released
+    /// once both were up since the opening (fButtonReleased), a pad button while pbPadOpen (MoreTakesPad, EndTakesPad).</summary>
+    private bool fAnyInput(bool pbPadOpen)
     {
-        // As the first game's (UWConversationInput.AnyKeyPressed): not while a window has the keyboard, not F or Tab.
-        if (mOInput.AnyKeyPressed)
-            return true;
-
-        return fButtonReleased();
+        return mOInput.AnyInput(mFButtonReleased ?? (mFButtonReleased = fButtonReleased), pbPadOpen);
     }
+
+    /// <summary>fButtonReleased as the shell takes it, made once.</summary>
+    private System.Func<bool> mFButtonReleased;
 
     /// <summary>"[MORE]" WAITS FOR ANY PRESS, a pad button too (2026-11-25, the gamepad on UW2, as the first game's
     /// UWConversationController.MoreTakesPad): UWPadOwners asks when the frame begins, so the pad's pointer does not click
@@ -433,9 +434,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     /// release ended a conversation that only says something, at once (per user on the original, 2026-10-31).</summary>
     private bool fButtonReleased()
     {
-        Mouse lOMouse = Mouse.current;
-
-        if (miButtonsUpFrame < 0 && (lOMouse == null || (!UWPointer.Held(lOMouse.leftButton) && !UWPointer.Held(lOMouse.rightButton))))
+        if (miButtonsUpFrame < 0 && (!UWPointer.HasMouse || (!UWPointer.LeftHeld && !UWPointer.RightHeld)))
             miButtonsUpFrame = Time.frameCount;
 
         return miButtonsUpFrame >= 0 && Time.frameCount > miButtonsUpFrame && (UWMouseButtons.LeftReleased || UWMouseButtons.RightReleased);
@@ -654,7 +653,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         UWTexture lOPicture = mOData.Textures != null ? mOData.Textures.Find(peType, piIndex) : null;
 
         // An empty entry has no portrait here (the second game's CHARHEAD fills its empty ones with a whole picture).
-        if (lOPicture == null || lOPicture.IsEmptyEntry || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+        if (!UWTexture.IsUsable(lOPicture) || lOPicture.IsEmptyEntry)
             return null;
 
         byte[] lyRgba = UWUploadPixels.FromTextureWhole(lOPicture, UWColourVision.Filter, false);
@@ -939,7 +938,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     private void fUpdateTrade()
     {
         UWConversationTrade lOTrade = mOSession.Trade;
-        UWInventoryModel lOInventory = UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.Inventory : null;
+        UWInventoryModel lOInventory = UWSessionControllerUw2.Current.Inventory;
 
         if (lOTrade == null || lOInventory == null)
             return;
@@ -1038,9 +1037,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
     private void fFollowSlotPress(UWConversationTrade pOTrade, UWInventoryModel pOInventory)
     {
-        Mouse lOMouse = Mouse.current;
-
-        if (lOMouse == null || !UWPointer.Held(lOMouse.leftButton))
+        if (!UWPointer.HasMouse || !UWPointer.LeftHeld)
         {
             if (mbPressedPlayer)
                 pOTrade.TogglePlayerSelected(miPressedSlot);
@@ -1226,7 +1223,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         {
             yield return null;
 
-            if (fAnyInput() || (EndTakesPad && UWGamepad.AnyPressed(false)))
+            if (fAnyInput(EndTakesPad))
                 break;
         }
 
@@ -1299,12 +1296,8 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
         if (lOSession.HasPlayerTeleport && UWScene.LevelLoader != null)
         {
-            UWScene.LevelLoader.Uw2Teleport(new UWTeleportUw2.Target
-            {
-                Level = lOSession.TeleportLevel,
-                TileX = lOSession.TeleportX,
-                TileY = lOSession.TeleportY
-            });
+            // do_babl_teleport: do_teleport with NewPlyFade cleared, then new_player_pos at once.
+            UWScene.LevelLoader.Travel(UWTravelTarget.Now(lOSession.TeleportLevel, lOSession.TeleportX, lOSession.TeleportY));
         }
 
         // cs_check (SKILLS.C:626, free_converse's last step; UW2 plan phase 5 part D): the cutscene the conversation left
@@ -1313,7 +1306,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         int liCutscene = lOFile != null ? UWStoryRulesUw2.TakePendingCutscene(lOFile) : -1;
 
         if (liCutscene == UWStoryRulesUw2.EndingCutscene)
-            UWEndingUw2.Play();
+            UWEndSeat.PlayEnd();
         else if (liCutscene >= 0 && UWScene.IntroPlayer != null)
         {
             Debug.Log("[Session] The conversation's cutscene " + liCutscene + ".");

@@ -64,6 +64,37 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
+		/// THE RUN'S SEED, ONE FOR BOTH GAMES' MAPS (fewer hand tests T3, 2026-12-16): taken from the tick count at the first
+		/// ask, as the first game's map pictures and the second game's map screen each took their own until then (two
+		/// static fields, the same rule) - or the session trace's fixed one (UseRunSeed), so that its pictures of the map are
+		/// the same in every run.
+		/// </summary>
+		public static uint RunSeed
+		{
+			get
+			{
+				if (!msbRunSeedTaken)
+				{
+					msuRunSeed = SeedFrom(System.Environment.TickCount);
+					msbRunSeedTaken = true;
+				}
+
+				return msuRunSeed;
+			}
+		}
+
+		/// <summary>The trace's fixed seed for the maps' small colour steps (RunSeed).</summary>
+		public static void UseRunSeed(uint puSeed)
+		{
+			msuRunSeed = puSeed;
+			msbRunSeedTaken = true;
+		}
+
+		private static uint msuRunSeed;
+
+		private static bool msbRunSeedTaken;
+
+		/// <summary>
 		/// The level's map into pyRgba (cleared first): the discovered tiles of piLevelIndex and - when
 		/// pbMark - the character's mark on tile piMarkX/piMarkY. The caller decides pbMark: only on
 		/// the level the character really stands on, and the modern minimap leaves it out, its arrow

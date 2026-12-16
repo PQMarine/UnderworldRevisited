@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UWDataImport.Install;
 using UWDataImport.UWData;
-using Kind = UWSetupRow.KindEnum;
+using Kind = UWDataImport.UWData.UWSetupRow.KindEnum;
 
 /// <summary>
 /// THE INSTALLATIONS IN THE GAME WINDOW (2026-11-12, per user: "GOG Galaxy, Steam, EA App, Manual" and the save path the

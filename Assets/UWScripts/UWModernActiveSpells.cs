@@ -58,7 +58,7 @@ public class UWModernActiveSpells : UWModernPart
         lOTipSpace.anchorMax = Vector2.one;
         lOTipSpace.offsetMin = Vector2.zero;
         lOTipSpace.offsetMax = Vector2.zero;
-        mOSpellTip = UWUiKit.CreateText(lOTipSpace, "Spell hover", Vector2.zero, new Vector2(1f, 1f), TextAnchor.UpperRight, UWModernPalette.HudText, mOSession.TextUi, UWUiKit.HudText);
+        mOSpellTip = UWUiKit.CreateText(lOTipSpace, "Spell hover", Vector2.zero, new Vector2(1f, 1f), TextAnchor.UpperRight, UWModernPalette.HudText, UWUiKit.HudText);
     }
 
     /// <summary>A new scale builds the icons again.</summary>
@@ -108,7 +108,7 @@ public class UWModernActiveSpells : UWModernPart
             }
 
             UWIconPalette.ApplySmooth(lOImage);
-            mOSpellTextures[liSlot] = UWIconCache.Texture(lOSource, mOSession.Filter);
+            mOSpellTextures[liSlot] = UWIconCache.Texture(lOSource, UWTextureFilter.ToUnity(mOSession.Filter));
             lOImage.texture = mOSpellTextures[liSlot];
             lOImage.enabled = true;
         }
@@ -244,7 +244,7 @@ public class UWModernActiveSpells : UWModernPart
         {
             UWPicture lOPicture = UWDataImport.Presentation.UWFrameCutBuilder.BuildSpellHollow(mOSession.Data.Textures, lbOutline);
 
-            mOHollowArt.Set(lOStamp, lOPicture != null ? UWTextureFactory.FromPicture(lOPicture, mOSession.Filter, "UWModernActiveSpells hollow") : null);
+            mOHollowArt.Set(lOStamp, lOPicture != null ? UWTextureFactory.FromPicture(lOPicture, UWTextureFilter.ToUnity(mOSession.Filter), "UWModernActiveSpells hollow") : null);
         }
 
         Texture2D lOHollow = mOHollowArt.Texture;

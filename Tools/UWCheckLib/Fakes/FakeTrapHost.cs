@@ -50,7 +50,14 @@ namespace UnderworldRevisited.Tools
 
             public IUWWorld World => Fake;
 
-            public UWTrapFiring Firing => new UWTrapFiring(HasTriggeringCreature, HasTriggeringThing);
+            public UWTrapFiring Firing => new UWTrapFiring(HasTriggeringCreature, HasTriggeringThing, SetterSpot,
+                HasTriggeringCreature ? SetterIndex : 0);
+
+            /// <summary>The creature's record spot and mobile index when one set it off (the ward's direction and blow, the
+            /// damage trap's blow; E9b).</summary>
+            public UWSpot SetterSpot { get; set; } = UWSpot.Nowhere;
+
+            public int SetterIndex { get; set; } = 2;
 
             public bool HasTriggeringCreature { get; set; }
 
@@ -155,36 +162,42 @@ namespace UnderworldRevisited.Tools
 
             public void OnObjectHeightChanged(UWObject pOObject, int piOldZPos) { HeightMoves++; }
 
-            public void MoveCreaturesWithFloor(int piTileX, int piTileY, int piOldZPos, int piNewZPos) { }
-
             public int HeightMoves;
 
             public void SpawnPendingObjectsInTile(int piTileX, int piTileY) { }
 
             public void StrikeTriggeringThing(int piDamage) { }
 
-            public int CreatureDamage;
+            /// <summary>The blows the world took on a creature (the ward, the damage trap; the core's since E9b).</summary>
+            public int CreatureBlows => Fake.Blows.FindAll(psLine => psLine.StartsWith("Creature")).Count;
 
-            public void DamageTriggeringCreature(int piDamage) { CreatureDamage += piDamage; }
+            public readonly List<UWTrapLaunch> Launches = new List<UWTrapLaunch>();
 
-            public int WardHits;
-
-            public void ApplyWardDamage(int piDamage, int piWardMessage, int piFirstDirectionMessage) { WardHits++; }
-
-            public bool FireArrowTrap(UWObject pOTrap, int piTileX, int piTileY) => true;
-
-            public readonly List<int> SpellsCast = new List<int>();
-
-            public bool FireSpellTrap(UWObject pOTrap, int piTileX, int piTileY, int piMajorClass, int piMinorClass)
+            public bool LaunchMissile(UWObject pOFrom, UWTrapLaunch pOLaunch)
             {
-                SpellsCast.Add((piMajorClass << 4) | piMinorClass);
+                Launches.Add(pOLaunch);
 
                 return true;
             }
 
-            public bool FireCameraTrap(UWObject pOTrap, int piTileX, int piTileY) => true;
+            public readonly List<int> PlayerSpells = new List<int>();
 
-            public int AngerRaceNearPlayer(int piOwner, int piTilesBack, int piTilesForward) => 0;
+            public bool CastOnPlayer(int piMajorClass, int piMinorClass)
+            {
+                PlayerSpells.Add((piMajorClass << 4) | piMinorClass);
+
+                return true;
+            }
+
+            public int Visions;
+
+            public bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded)
+            {
+                Visions++;
+                pOEnded?.Invoke();
+
+                return true;
+            }
 
             public void SleepByTrap(int piHow) { }
 

@@ -178,7 +178,7 @@ public class UWModernScroll
         // The messages wrapped to the paper, the newest that fit, [MORE]'s row kept free while it
         // waits, the input box blinking at the one rate of both schemes (decision 17); the edges turn
         // one frame per line that left the top, as in the classic box (UWMessageLogModel).
-        bool lbCursor = pOSaid.ShowsPromptCursor && UWMessageLogModel.IsCursorOn(Time.unscaledTime);
+        bool lbCursor = pOSaid.ShowsPromptCursor && UWMessageLogModel.IsCursorOn(UWMessageLog.Now);
 
         mOModel.Update(lOFont, pOSaid.Lines, TextWidth, Rows, pOSaid.IsWaitingForPage, lbCursor, pOSaid.LinesSaid, pOSaid.LinesCleared);
 

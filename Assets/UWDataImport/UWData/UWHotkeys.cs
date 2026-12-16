@@ -184,7 +184,11 @@ namespace UWDataImport.UWData
 
 		/// <summary>The debug keys are switched off (UWUserSettings.DebugKeys, the Controls window; off
 		/// by default since 2026-11-05, per user). Every debug group refuses it.</summary>
-		DebugKeysOff = 1L << 22
+		DebugKeysOff = 1L << 22,
+
+		/// <summary>The world's input pauses (UWControlScheme.IsWorldInputBlocked): a modal hold - a menu, the options,
+		/// the map, a question, a prompt, the help read, the main menu - or a conversation. Both games set it.</summary>
+		WorldHeld = 1L << 23
 	}
 
 	/// <summary>What a row does - the host runs it.</summary>
@@ -230,7 +234,14 @@ namespace UWDataImport.UWData
 		ForceCast,
 		ToggleOverlay,
 		ToggleDebugJump,
-		ToggleDebugSearch
+		ToggleDebugSearch,
+
+		/// <summary>The quick save and load (UWQuickSlot, D85-D88).</summary>
+		QuickSave,
+		QuickLoad,
+
+		/// <summary>The quick load from the main menu: its buttons or its save list.</summary>
+		QuickLoadFromMenu
 	}
 
 	/// <summary>
@@ -379,7 +390,12 @@ namespace UWDataImport.UWData
 
 			// 15 UWDebugTools: Shift+F7, Shift+F10 - silent while typing elsewhere; they still close their own tab.
 			fGroup(UWHotkeySite.DebugTools, "debug tools", UWHotkeyScheme.Both, UWHotkeyModRule.Shift, UWHotkeyGate.None,
-				UWHotkeyGate.OtherTyping | UWHotkeyGate.DebugKeysOff, false, false)
+				UWHotkeyGate.OtherTyping | UWHotkeyGate.DebugKeysOff, false, false),
+
+			// 16 The quick save and load (D85-D88, per user 2026-12-15): both schemes, both games, on the scheme's site as the
+			// font (the first game's UWGameUI does not run in the second). No key of their own; one press, one taker.
+			fGroup(UWHotkeySite.Scheme, "quick", UWHotkeyScheme.Both, UWHotkeyModRule.Any, UWHotkeyGate.None,
+				UWHotkeyGate.Typing | UWHotkeyGate.Cutscene, true, false)
 		};
 
 		/// <summary>The rows, by group, in each group's order.</summary>
@@ -460,7 +476,16 @@ namespace UWDataImport.UWData
 
 			// The keys themselves, not an act (the act names the debug map they would lie in).
 			fRow(15, "Shift+F7", UWAct.DebugJump, UWHotkeyTrigger.RawKey, UWHotkeyModRule.Any, UWHotkeyHandler.ToggleDebugJump),
-			fRow(15, "Shift+F10", UWAct.DebugSearch, UWHotkeyTrigger.RawKey, UWHotkeyModRule.Any, UWHotkeyHandler.ToggleDebugSearch)
+			fRow(15, "Shift+F10", UWAct.DebugSearch, UWHotkeyTrigger.RawKey, UWHotkeyModRule.Any, UWHotkeyHandler.ToggleDebugSearch),
+
+			// In the game where the world takes keys (no window, menu or conversation over it); saving not while the view
+			// roams. In the main menu the load alone.
+			fRow(16, "(the player's)", UWAct.QuickSave, UWHotkeyTrigger.Pressed, UWHotkeyModRule.Any, UWHotkeyHandler.QuickSave,
+				UWHotkeyGate.None, UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld | UWHotkeyGate.Roaming),
+			fRow(16, "(the player's)", UWAct.QuickLoad, UWHotkeyTrigger.Pressed, UWHotkeyModRule.Any, UWHotkeyHandler.QuickLoad,
+				UWHotkeyGate.None, UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld),
+			fRow(16, "(the player's)", UWAct.QuickLoad, UWHotkeyTrigger.Pressed, UWHotkeyModRule.Any, UWHotkeyHandler.QuickLoadFromMenu,
+				UWHotkeyGate.ScreenMenu)
 		};
 
 		/// <summary>UWGameUI's routing is shut: typing, a screen menu, a sequence (the old early return).</summary>

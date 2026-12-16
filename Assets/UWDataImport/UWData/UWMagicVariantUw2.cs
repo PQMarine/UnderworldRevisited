@@ -339,7 +339,7 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		/// <summary>The bag and the record's bit, after the world's part (UWSpellHostUw2.Armageddon: the inventory, the
+		/// <summary>The bag and the record's bit, after the world's part (UWPlayerSpellHost.Armageddon: the inventory, the
 		/// level's objects, the shelf).</summary>
 		public void AfterArmageddon(IUWSpellHost pIHost)
 		{

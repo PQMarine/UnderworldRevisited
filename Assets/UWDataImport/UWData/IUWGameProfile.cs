@@ -114,6 +114,18 @@ namespace UWDataImport.UWData
 		/// <summary>The steps of the motion rules where the games part (IUWMotionVariant).</summary>
 		IUWMotionVariant Motion { get; }
 
+		/// <summary>The steps of the level travel where the games part (IUWTravelVariant, phase E2 step E8a).</summary>
+		IUWTravelVariant Travel { get; }
+
+		/// <summary>The steps of the ground under the player where the games part (IUWTerrainVariant, phase E2 step E9c).</summary>
+		IUWTerrainVariant Terrain { get; }
+
+		/// <summary>The steps of player_is_dead where the games part (IUWDeathVariant, phase E2 step E10c).</summary>
+		IUWDeathVariant Death { get; }
+
+		/// <summary>The end's rows where the games part (UWEndRows, phase E2 step E10e).</summary>
+		UWEndRows End { get; }
+
 		/// <summary>The steps of the inventory where the games part (IUWInventoryVariant).</summary>
 		IUWInventoryVariant Inventory { get; }
 

@@ -8,7 +8,8 @@ namespace UWDataImport.UWData
 	/// record and its check, the lava's rolls, the second game's footsteps and strokes (make_noise), the automap's tile and
 	/// the original's render band with its exploration experience. All of it from the motion core's place and heading
 	/// (D21): the tile and the band read the core's tile, fine position and camera yaw, not the transform and the camera,
-	/// which the picture draws between two steps (Original with Even) and the swimmer's view jitters.
+	/// which the picture draws between two steps (Original with Even) and the swimmer's view jitters. Where the games
+	/// part, the game's IUWTerrainVariant answers (phase E2 step E9c; a branch on the game here until then).
 	///
 	/// WHAT STAYS UNITY'S (UWPlayerTerrain): the view - the swimmer's dip and sway, the head and levitation bob, the roll -
 	/// the water's rushing, and what the events below ask for: the second game's fight mode put away on entering water,
@@ -28,11 +29,16 @@ namespace UWDataImport.UWData
 		/// <summary>PLAYER.DAT 0xB9 (the second game's 0x307): the view's dip, the missiles' launch height, the save.</summary>
 		public int SwimCounter => Rules.SwimCounter;
 
-		/// <summary>The second game's water_set puts the weapon away on entering water (punt_fightmode).</summary>
+		/// <summary>Entering the water puts the weapon away where the game does (IUWTerrainVariant.EnteringWaterPutsWeaponAway:
+		/// the second game's water_set, punt_fightmode).</summary>
 		public event Action SwimmingStarted;
 
-		/// <summary>The second game's make_noise chose a sound: the effect and its volume.</summary>
+		/// <summary>make_noise chose a sound, in both games since phase E2 step E9d: the effect and its volume.</summary>
 		public event Action<int, int> NoiseDue;
+
+		/// <summary>How many sounds make_noise chose on this session (footsteps and strokes) - for the smoke's 'walk' and 'turn'
+		/// (phase E2 step E9-0; the first game's were UWPlayerFootsteps.StepsHeard until E9d).</summary>
+		public int NoisesMade { get; private set; }
 
 		/// <summary>The second game's lava baked the djinn's oily mud on (xclock step 3 to 4): the scroll's line
 		/// (UWPlayerRecordUw2.MudBakesString).</summary>
@@ -45,11 +51,11 @@ namespace UWDataImport.UWData
 		/// <summary>The world's running time at the last step, in PIT ticks (UWWorldScheduler.RunTicks).</summary>
 		private long mlLastRunTicks;
 
-		/// <summary>The second game's footsteps and swim strokes (make_noise).</summary>
-		private readonly UWPlayerNoiseRulesUw2 mONoise = new UWPlayerNoiseRulesUw2();
+		/// <summary>The footsteps and swim strokes (make_noise), both games.</summary>
+		private readonly UWPlayerNoiseRules mONoise = new UWPlayerNoiseRules();
 
 		/// <summary>make_noise at the original's 20 calls a second on the session clock.</summary>
-		private readonly UWRatePacer mONoisePacer = new UWRatePacer(UWPlayerNoiseRulesUw2.CallsPerSecond);
+		private readonly UWRatePacer mONoisePacer = new UWRatePacer(UWPlayerNoiseRules.CallsPerSecond);
 
 		/// <summary>At most this many noise calls a frame: a long frame makes a few, not a burst.</summary>
 		private const int MostNoiseCalls = 4;
@@ -86,12 +92,12 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// ONE STEP: the contact, the swim counter, the second game's fight mode on entering water, the lava, the second
-		/// game's noise, the automap and the band - in the order the component ran them.
+		/// ONE STEP: the contact, the swim counter, the second game's fight mode on entering water, the lava, the noise
+		/// (both games since E9d), the automap and the band - in the order the component ran them.
 		/// </summary>
 		public void Step(UWGameSession pOSession, IUWTickHost pIHost)
 		{
-			bool lbUw2 = pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2;
+			IUWTerrainVariant lIGame = pOSession.Game.Terrain;
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
 			UWPlayerMotion lOMotion = lOPlayer.Motion;
 			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
@@ -102,56 +108,32 @@ namespace UWDataImport.UWData
 			IsSwimming = lOMotion != null && lOMotion.IsInWater;
 			IsOnLava = lOMotion != null && lOMotion.Params.Contact == UWMotionTables.ContactLava;
 
-			fSwimCounter(lOPlayer.Record, lbUw2);
+			fSwimCounter(lOPlayer.Record, lIGame);
 
-			if (lbUw2 && IsSwimming && !lbWasSwimming)
+			if (lIGame.EnteringWaterPutsWeaponAway && IsSwimming && !lbWasSwimming)
 				SwimmingStarted?.Invoke();
 
-			fLava(pOSession, lIWorld, lbUw2);
+			fLava(pOSession, lIWorld, lIGame);
 
-			if (lbUw2)
-			{
-				for (int liCalls = mONoisePacer.Take(pOSession.Clock.FrameFineTicks, MostNoiseCalls); liCalls > 0; liCalls--)
-					NoiseCall(pOSession, pIHost, false);
-			}
+			for (int liCalls = mONoisePacer.Take(pOSession.Clock.FrameFineTicks, MostNoiseCalls); liCalls > 0; liCalls--)
+				NoiseCall(pOSession, false);
 
-			fAutomap(pOSession, pIHost, lIWorld, lbUw2);
+			fAutomap(pOSession, pIHost, lIWorld, lIGame);
 		}
 
 		// ------------------------------------------------- The swim counter
 
-		/// <summary>The counter follows the swimming state and lives in the record (phase E step E11a-3: the first game's
-		/// too). The first game takes it from a loaded save only (a new character starts at 0); the second game's runs only
-		/// with its record there.</summary>
-		private void fSwimCounter(UWPlayerStore pORecord, bool pbUw2)
+		/// <summary>The counter follows the swimming state and lives in the record, either game's (phase E step E11a-3; one
+		/// way since phase E2 step E9c): a record new to the session gives the counter its value where the game takes it from
+		/// there (IUWTerrainVariant.SwimCountFromRecord), else 0.</summary>
+		private void fSwimCounter(UWPlayerStore pORecord, IUWTerrainVariant pIGame)
 		{
-			if (pbUw2)
+			UWPlayerFile lOFile = pORecord.File;
+
+			if (lOFile != mOSwimCountFile)
 			{
-				UWPlayerFile lOFile = pORecord.FileUw2;
-
-				if (lOFile == null)
-					return;
-
-				if (lOFile != mOSwimCountFile)
-				{
-					mOSwimCountFile = lOFile;
-					Rules.LoadSwimCounter(UWPlayerRecord.SwimCount(lOFile));
-				}
-
-				Rules.UpdateSwimming(IsSwimming);
-				UWPlayerRecord.SetSwimCount(lOFile, SwimCounter);
-
-				return;
-			}
-
-			UWPlayerFile lOFileUw1 = pORecord.FileUw1;
-
-			if (lOFileUw1 != mOSwimCountFile)
-			{
-				UWPlayerData lOCharacter = pORecord.CharacterUw1;
-
-				mOSwimCountFile = lOFileUw1;
-				Rules.LoadSwimCounter(lOFileUw1 != null && lOCharacter != null && lOCharacter.IsLoaded ? UWPlayerRecord.SwimCount(lOFileUw1) : 0);
+				mOSwimCountFile = lOFile;
+				Rules.LoadSwimCounter(lOFile != null && pIGame.SwimCountFromRecord(pORecord) ? UWPlayerRecord.SwimCount(lOFile) : 0);
 			}
 
 			Rules.UpdateSwimming(IsSwimming);
@@ -162,59 +144,30 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// THE SWIM CHECK on the player tick (PLAYTIME.C duration_check: after the regeneration, before the minute block;
-		/// the vitals' SwimCheckDue): the Swimming skill against the load - the first game's from the carried weight and the
-		/// character's capacity, the second game's from the record's running weight (weight * 32 / max_weight, as the
-		/// original reads it) - and the drowning (UWDamageRequest.Drowning: the blue flash, untyped).
+		/// the vitals' SwimCheckDue): the Swimming skill against the game's load (IUWTerrainVariant.SwimLoad) and the
+		/// drowning (UWDamageRequest.Drowning: the blue flash, untyped) through the world's damage to the player in both
+		/// games (D49, phase E2 step E9c; the first game's went straight to the damage pipeline until then).
 		/// </summary>
 		public void RunSwimCheck(UWGameSession pOSession, IUWWorld pIWorld)
 		{
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
 			UWPlayerVitals lOVitals = lOPlayer.Vitals;
 
-			if (pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2)
-			{
-				UWPlayerFile lOFile = lOPlayer.Record.FileUw2;
-
-				if (lOVitals == null || lOFile == null)
-					return;
-
-				int liMax = UWPlayerRecord.MaxWeight(lOFile);
-				int liLoad = liMax > 0 ? (UWPlayerRecordUw2.Weight(lOFile) << 5) / liMax : 0;
-				int liDrowning = Rules.SwimCheck(lOVitals.GetSkill(UWPlayerData.Skill.Swimming), liLoad);
-
-				UWPlayerRecord.SetSwimCount(lOFile, SwimCounter);
-
-				if (liDrowning > 0 && pIWorld != null)
-					pIWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Drowning(liDrowning)));
-
-				return;
-			}
-
 			if (lOVitals == null)
 				return;
 
-			int liDamage = Rules.SwimCheck(lOVitals.GetSkill(UWPlayerData.Skill.Swimming), fLoadForSwimming(lOPlayer, pIWorld));
+			int liLoad = pOSession.Game.Terrain.SwimLoad(lOPlayer, pIWorld);
+
+			if (liLoad < 0)
+				return;
+
+			int liDrowning = Rules.SwimCheck(lOVitals.GetSkill(UWPlayerData.Skill.Swimming), liLoad);
 
 			if (mOSwimCountFile != null)
 				UWPlayerRecord.SetSwimCount(mOSwimCountFile, SwimCounter);
 
-			if (liDamage > 0)
-				UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Drowning(liDamage));
-		}
-
-		/// <summary>The first game's (carried weight * 32) / carrying capacity, both in tenth-stones as the display computes
-		/// them.</summary>
-		private static int fLoadForSwimming(UWSessionPlayer pOPlayer, IUWWorld pIWorld)
-		{
-			DataImport lOData = pIWorld != null ? pIWorld.Data : null;
-			UWPlayerData lOCharacter = lOData != null ? pOPlayer.Record.CharacterUw1 : null;
-
-			if (lOCharacter == null || lOCharacter.MaxWeight == 0)
-				return 0;
-
-			int liCarried = pOPlayer.Inventory != null ? pOPlayer.Inventory.GetCarriedTenthStones(lOData.CommonObjectProperties) : 0;
-
-			return (Math.Max(0, liCarried) << 5) / lOCharacter.MaxWeight;
+			if (liDrowning > 0 && pIWorld != null)
+				pIWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Drowning(liDrowning)));
 		}
 
 		// ------------------------------------------------- The lava
@@ -223,10 +176,11 @@ namespace UWDataImport.UWData
 		/// THE LAVA on the world's running time (UWWorldScheduler.RunTicks; it stands still wherever the game clock holds):
 		/// UWPlayerTerrainRules.TickLava rolls every vitals.lava.rollTicks with one chance in vitals.lava.chanceInN; each hit
 		/// is vitals.lava.damage of plain fire (UWDamageRequest.Lava) - Flameproof wards it off, the first game's dragon skin
-		/// boots keep the roll from coming at all. The first game's hits go through the player's vitals and need them; the
-		/// second game's through the world's damage to the player, and a hit bakes the djinn's oily mud on at its step 3.
+		/// boots keep the roll from coming at all (IUWMotionVariant.LavaSpares). Each hit goes through the world's damage
+		/// to the player in both games (D49, phase E2 step E9c; the first game's went straight to the damage pipeline until
+		/// then), then the game's AfterLavaHit (the second game's djinn mud).
 		/// </summary>
-		private void fLava(UWGameSession pOSession, IUWWorld pIWorld, bool pbUw2)
+		private void fLava(UWGameSession pOSession, IUWWorld pIWorld, IUWTerrainVariant pIGame)
 		{
 			long llNow = pOSession.Schedule.RunTicks;
 
@@ -236,48 +190,35 @@ namespace UWDataImport.UWData
 			mlLastRunTicks = llNow;
 
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
+
+			if (lOPlayer.Vitals == null)
+				return;
+
 			UWRulesVitals.LavaRules lORules = UWRules.Current.Vitals.Lava;
 
 			// The chance as a float first: 1f / 5 is the 0.2f the settings asset held, to the bit.
 			float lfChance = 1f / lORules.ChanceInN;
+			bool lbBoots = lOPlayer.Status != null && lOPlayer.Status.HasDragonSkinBoots;
+			int liHits = Rules.TickLava(liTicks, IsOnLava, lbBoots, lORules.RollTicks, lfChance);
 
-			if (!pbUw2)
-			{
-				if (lOPlayer.Vitals == null)
-					return;
-
-				bool lbBoots = lOPlayer.Status != null && lOPlayer.Status.HasDragonSkinBoots;
-				int liHits = Rules.TickLava(liTicks, IsOnLava, lbBoots, lORules.RollTicks, lfChance);
-
-				for (int liHit = 0; liHit < liHits; liHit++)
-					UWDamagePipeline.Apply(lOPlayer.Vitals, UWDamageRequest.Lava(lORules.Damage));
-
-				return;
-			}
-
-			int liHitsUw2 = Rules.TickLava(liTicks, IsOnLava, false, lORules.RollTicks, lfChance);
-			UWPlayerFile lOFile = lOPlayer.Record.FileUw2;
-
-			for (int liHit = 0; liHit < liHitsUw2 && pIWorld != null; liHit++)
+			for (int liHit = 0; liHit < liHits && pIWorld != null; liHit++)
 			{
 				pIWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Lava(lORules.Damage)));
 
-				if (lOFile != null && UWPlayerRecordUw2.XClock(lOFile, UWPlayerRecordUw2.DjinnClock) == UWPlayerRecordUw2.DjinnMudOnStage)
-				{
-					UWPlayerRecordUw2.SetXClock(lOFile, UWPlayerRecordUw2.DjinnClock, UWPlayerRecordUw2.DjinnMudBakedStage);
+				if (pIGame.AfterLavaHit(lOPlayer.Record))
 					MudBakedUw2?.Invoke();
-				}
 			}
 		}
 
-		// ------------------------------------------------- The second game's noise
+		// ------------------------------------------------- The noise
 
 		/// <summary>
-		/// ONE CALL OF make_noise (UWPlayerNoiseRulesUw2): the contact's surface bits, the ice, the air, and the speed as the
-		/// first game's footsteps measure it (the host's PlayerMomentum, from the distance really travelled, on the original's
-		/// scale). pbEasy is an easy-movement step's footstep at once (from the movement). A chosen sound goes out as NoiseDue.
+		/// ONE CALL OF make_noise (UWPlayerNoiseRules, both games since phase E2 step E9d): the contact's surface bits, the
+		/// ice, the air, and the speed - the session movement's Momentum, the distance the motion core's place really
+		/// travelled in the last step (D48). pbEasy is an easy-movement step's footstep at once (from the movement). A chosen
+		/// sound goes out as NoiseDue.
 		/// </summary>
-		public void NoiseCall(UWGameSession pOSession, IUWTickHost pIHost, bool pbEasy)
+		public void NoiseCall(UWGameSession pOSession, bool pbEasy)
 		{
 			UWPlayerMotion lOMotion = pOSession.PlayerState.Motion;
 
@@ -286,13 +227,15 @@ namespace UWDataImport.UWData
 
 			int liSurface = lOMotion.SurfaceBits;
 			int liIce = (liSurface & 4) != 0 ? (lOMotion.Frictionless ? 2 : 1) : 0;
-			float lfMomentum = (pIHost != null ? pIHost.PlayerMomentum : 0f) * UWFootstepRules.FullMomentum;
-			int liSpeed = UWRounding.HalfToEven(lfMomentum);
-			int liSound = mONoise.Call(IsSwimming, (liSurface & 8) != 0, lOMotion.IsAirborne, liIce, liSpeed,
+			int liSpeed = pOSession.Movement.Momentum;
+			int liSound = mONoise.Call(pOSession.Game.Terrain, IsSwimming, (liSurface & 8) != 0, lOMotion.IsAirborne, liIce, liSpeed,
 				pOSession.Schedule.Now, pbEasy, out int liVolume);
 
 			if (liSound >= 0)
+			{
+				NoisesMade++;
 				NoiseDue?.Invoke(liSound, liVolume);
+			}
 		}
 
 		// ------------------------------------------------- The automap and the band
@@ -303,7 +246,7 @@ namespace UWDataImport.UWData
 		/// player_newsq looked at the tile. The first game's Void keeps its map empty and counts no exploration experience
 		/// (the original checks DungeonLevel 9, see UWExplorationRules). Then the band.
 		/// </summary>
-		private void fAutomap(UWGameSession pOSession, IUWTickHost pIHost, IUWWorld pIWorld, bool pbUw2)
+		private void fAutomap(UWGameSession pOSession, IUWTickHost pIHost, IUWWorld pIWorld, IUWTerrainVariant pIGame)
 		{
 			UWLevel lOLevel = pIWorld != null ? pIWorld.Level : null;
 			UWPlayerMotion lOMotion = pOSession.PlayerState.Motion;
@@ -311,7 +254,7 @@ namespace UWDataImport.UWData
 			if (lOLevel == null || lOMotion == null)
 				return;
 
-			if (!pbUw2 && pIHost.LevelIndex == pOSession.Rules.Levels.Void)
+			if (!pIGame.MapsLevel(pOSession.Rules, pIHost.LevelIndex))
 				return;
 
 			UWPlayerFile lOFileUw2 = pOSession.PlayerState.Record.FileUw2;

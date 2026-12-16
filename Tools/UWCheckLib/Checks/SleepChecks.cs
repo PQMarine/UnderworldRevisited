@@ -119,6 +119,7 @@ namespace UnderworldRevisited.Tools
 
             fCheckSleepRefusals();
             fCheckNightDoors();
+            fCheckGruesomeDoorHack();
             fCheckAmbush();
         }
 
@@ -220,6 +221,33 @@ namespace UnderworldRevisited.Tools
             UWSleepRules.CloseDoorsAtNight(lOWorld, 0);
 
             fExpectBool("night doors: at none in ten nothing closes", lOOpen.Closed, false);
+        }
+
+        /// <summary>
+        /// gruesome_door_hack (GAMEWRAP.C:412): the door on the asked square opens, a door beside it is left. The second
+        /// game's arrival on level 1 and, since E10f D61, the jail's cell call it.
+        /// </summary>
+        private static void fCheckGruesomeDoorHack()
+        {
+            Check.Group("The door hack: the door on the square opens (E10f D61)");
+
+            FakeWorld lOWorld = fNightWorld();
+            FakeDoor lOCell = new FakeDoor(lOWorld.Log, fDoorAt(0x2A, 0x26), true);
+            FakeDoor lOBeside = new FakeDoor(lOWorld.Log, fDoorAt(0x29, 0x26), true);
+
+            lOWorld.DoorList.AddRange(new IUWDoor[] { lOBeside, lOCell });
+
+            fExpectBool("door hack: a door on 42/38 answers yes", UWLevelHacksUw2.GruesomeDoorHack(lOWorld, 0x2A, 0x26), true);
+            fExpectBool("door hack: the door on the square opens", lOCell.Closed, false);
+            fExpectBool("door hack: the door beside it stays shut", lOBeside.Closed, true);
+
+            lOWorld = fNightWorld();
+            lOBeside = new FakeDoor(lOWorld.Log, fDoorAt(0x29, 0x26), true);
+            lOWorld.DoorList.Add(lOBeside);
+
+            fExpectBool("door hack: no door on the square answers no", UWLevelHacksUw2.GruesomeDoorHack(lOWorld, 0x2A, 0x26), false);
+            fExpectBool("door hack: and opens nothing", lOBeside.Closed, true);
+            fExpectBool("door hack: without a world it answers no", UWLevelHacksUw2.GruesomeDoorHack(null, 0x2A, 0x26), false);
         }
 
         private static UWObject fDoorAt(int piTileX, int piTileY)

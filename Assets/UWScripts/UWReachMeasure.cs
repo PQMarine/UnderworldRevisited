@@ -3,140 +3,74 @@ using UWDataImport;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE HAND'S REACH, MEASURED FOR BOTH GAMES (InPickRange and BlockingTerrain, uw1 and uw2 ui/INTERACT.C; the rules are
-/// UWReachRules): the player and the thing on the tile grid, the distance and height window first, then the terrain
-/// between. One home since 2026-11-26 (second cleanup plan, duplication audit G10): the first game measured in
-/// Interaction.fReach, the second took and aimed with the range alone and used along a ray of fixed length, without the
-/// terrain between, so it reached over water and up walls the original refuses.
+/// THE PLAYER'S REACH TO A THING OF THE SCENE (cleanup plan 2 phase E2, E7f, 2026-12-11): the step from a scene's thing
+/// to its spot on the grid, in front of the one reach service (the core's UWPlayerReach: the motion core's place, the
+/// game's swimmer, Telekinesis, the terrain between). A thing with a record is measured by its record; only something
+/// without one (there should be none in a use) by its node's position.
 ///
-/// The level is read here for the terrain test: a tile's floor height, its terrain class (0 normal, 1 water, 2 lava;
-/// the second game's TERRAIN(t) is its floor texture's class in TERRAIN.DAT, uw2 ui/INTERACT.C:46) and the highest
-/// bridge's z.
+/// Until E7f this class was the measurement itself (2026-11-26, duplication audit G10) and its callers brought the
+/// player's place: the first game's Interaction.fReach from the body's transform, the second game's use, take and target
+/// mode from the feet under the camera.
 /// </summary>
 public static class UWReachMeasure
 {
-    public enum Result
+    /// <summary>The use reach (player_3duse, mous_in_3d): the hand's, the pole's with pbPole.</summary>
+    public static UWPlayerReach.Result ForUse(UWEntityInfo pOTarget, bool pbPole)
     {
-        Reached,
-        OutOfRange,
-        Blocked
+        if (!fGrid(pOTarget, out int liX, out int liY, out int liZ))
+            return UWPlayerReach.Result.OutOfRange;
+
+        return UWPlayerReach.ForUse(UWGameSession.Current, liX, liY, liZ, pbPole);
     }
 
-    /// <summary>The player's feet (UWPlayerThrow.GetFeet) to the thing's grid spot. piSwimLowering: the second game's
-    /// swimmer reaches lower (UWReachRules.SwimLowering); 0 in the first.</summary>
-    public static Result Measure(UWLevelLoader pOLoader, Vector3 pOFeet, int piTargetX, int piTargetY, int piTargetZ,
-        int piDistanceSquared, bool pbUsingPole, int piSwimLowering, bool pbTerrain = true)
+    /// <summary>The take reach (player_3dget).</summary>
+    public static UWPlayerReach.Result ForTake(UWEntityInfo pOTarget)
     {
-        return Measure(pOLoader, UWTileQueries.WorldToEighths(pOFeet.x), UWTileQueries.WorldToEighths(pOFeet.z),
-            UWUnits.WorldToZPos(pOFeet.y), piTargetX, piTargetY, piTargetZ, piDistanceSquared, pbUsingPole, piSwimLowering, pbTerrain);
-    }
+        if (!fGrid(pOTarget, out int liX, out int liY, out int liZ))
+            return UWPlayerReach.Result.OutOfRange;
 
-    /// <summary>Positions in eighths of a tile, heights in zpos steps.</summary>
-    public static Result Measure(UWLevelLoader pOLoader, int piPlayerX, int piPlayerY, int piPlayerZ,
-        int piTargetX, int piTargetY, int piTargetZ, int piDistanceSquared, bool pbUsingPole, int piSwimLowering, bool pbTerrain = true)
-    {
-        // The swimmer's lowering moves the height window only (dz -= swim_count >> 3), not the line the terrain is
-        // walked on.
-        if (!UWReachRules.CanReach(piPlayerX, piPlayerY, piPlayerZ - piSwimLowering, piTargetX, piTargetY, piTargetZ,
-            piDistanceSquared, pbUsingPole))
-            return Result.OutOfRange;
-
-        if (!pbTerrain)
-            return Result.Reached;
-
-        return IsBlockedByTerrain(pOLoader, piPlayerX, piPlayerY, piPlayerZ, piTargetX, piTargetY, piTargetZ,
-            piDistanceSquared, pbUsingPole) ? Result.Blocked : Result.Reached;
-    }
-
-    /// <summary>BlockingTerrain over the loader's level; false without one.</summary>
-    public static bool IsBlockedByTerrain(UWLevelLoader pOLoader, int piPlayerX, int piPlayerY, int piPlayerZ,
-        int piTargetX, int piTargetY, int piTargetZ, int piDistanceSquared, bool pbUsingPole)
-    {
-        UWLevel lOLevel = pOLoader != null ? pOLoader.CurrentLevel : null;
-
-        if (lOLevel == null)
-            return false;
-
-        UWTerrain lOTerrain = pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.Terrain : null;
-
-        return UWReachRules.IsBlockedByTerrain(piPlayerX >> 3, piPlayerY >> 3, piPlayerZ,
-            piTargetX >> 3, piTargetY >> 3, piTargetZ, piDistanceSquared, pbUsingPole,
-            (piX, piY) =>
-            {
-                UWTile lOTile = lOLevel.GetTile(piX, piY);
-
-                return lOTile != null ? (lOTile.FloorHeight >> 4) & 0xF : 0;
-            },
-            (piX, piY) => TerrainClassAt(lOTerrain, lOLevel.GetTile(piX, piY)),
-            (piX, piY) =>
-            {
-                UWTile lOTile = lOLevel.GetTile(piX, piY);
-                int liBridge = -1;
-
-                if (lOTile != null && lOTile.ObjectsInTile != null)
-                {
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                    {
-                        if (lOObject != null && lOObject.ID == UWObjectIds.Bridge && lOObject.ZPos > liBridge)
-                            liBridge = lOObject.ZPos;
-                    }
-                }
-
-                return liBridge;
-            });
-    }
-
-    /// <summary>A tile's terrain class for the reach: 0 normal, 1 water, 2 lava (3 ice in the second game) - the second
-    /// game's floor texture class in TERRAIN.DAT, the first game's floor terrain's high nibble.</summary>
-    public static int TerrainClassAt(UWTerrain pOTerrain, UWTile pOTile)
-    {
-        if (pOTile == null || pOTerrain == null)
-            return 0;
-
-        if (pOTerrain.Uw2 != null)
-            return pOTerrain.Uw2.Class(pOTile.TextureFloor);
-
-        return ((int)pOTerrain.GetFloorTerrain(pOTile.TextureFloor) & 0xFF) >> 4;
+        return UWPlayerReach.ForTake(UWGameSession.Current, liX, liY, liZ);
     }
 
     /// <summary>
-    /// WHERE THE THING IS, as InPickRange measures it: a creature where it walks (its node), anything else by its record
-    /// - tile, fine place and height (a wall decal stands on the wall in the world, but the original reckons with the
-    /// spot it is stored on; a door's node stands at its hinge, so its record is the measure too). Something without
-    /// data by its position.
+    /// Why a thing cannot be taken, or -1: player_3dget's game_sprint(inrange + ...) in the game's block 1 - out of
+    /// range "That is too far away to take.", in range but the terrain between blocks "You cannot reach that." (per user
+    /// on the original 2026-10-17, the apple across the water channel on level 1).
     /// </summary>
-    public static void TargetGrid(UWEntityInfo pOTarget, out int piX, out int piY, out int piZ)
+    public static int TakeRefusal(UWEntityInfo pOTarget)
     {
-        UWObject lOData = pOTarget != null ? pOTarget.ObjectData : null;
+        return UWPlayerReach.TakeRefusalString(ForTake(pOTarget), UWGameSession.Current != null ? UWGameSession.Current.Game.Objects : null);
+    }
 
-        if (lOData != null && UWObjectIds.Major(lOData.ID) != UWObjectIds.CreatureMajorClass)
+    /// <summary>Whether a thing lies within the close look's detail range (player_3dlook, 0x48, no terrain).</summary>
+    public static bool IsWithinLookDetail(UWEntityInfo pOTarget)
+    {
+        return fGrid(pOTarget, out int liX, out int liY, out int liZ)
+            && UWPlayerReach.IsWithinLookDetail(UWGameSession.Current, liX, liY, liZ);
+    }
+
+    private static bool fGrid(UWEntityInfo pOTarget, out int piX, out int piY, out int piZ)
+    {
+        piX = 0;
+        piY = 0;
+        piZ = 0;
+
+        if (pOTarget == null)
+            return false;
+
+        if (pOTarget.ObjectData != null)
         {
-            TargetGrid(lOData, out piX, out piY, out piZ);
+            UWPlayerReach.GridOf(pOTarget.ObjectData, out piX, out piY, out piZ);
 
-            return;
+            return true;
         }
 
-        Vector3 lOAt = pOTarget != null ? pOTarget.transform.position : Vector3.zero;
+        Vector3 lOAt = pOTarget.transform.position;
 
         piX = UWTileQueries.WorldToEighths(lOAt.x);
         piY = UWTileQueries.WorldToEighths(lOAt.z);
         piZ = UWUnits.WorldToZPos(lOAt.y);
-    }
 
-    /// <summary>A thing by its record: tile, fine place and height.</summary>
-    public static void TargetGrid(UWObject pOData, out int piX, out int piY, out int piZ)
-    {
-        piX = UWReachRules.ToEighths(pOData.TileX, pOData.XPos);
-        piY = UWReachRules.ToEighths(pOData.TileY, pOData.YPos);
-        piZ = pOData.ZPos;
-    }
-
-    /// <summary>The second game's swimmer reaches lower (InPickRange, uw2 ui/INTERACT.C:154-155): the swim counter's eighth
-    /// once it passes 0x50. The first game has no such term.</summary>
-    public static int SwimLoweringUw2()
-    {
-        UWPlayerTerrain lOTerrain = UWScene.PlayerTerrain;
-
-        return lOTerrain != null ? UWReachRules.SwimLowering(lOTerrain.SwimCounter) : 0;
+        return true;
     }
 }

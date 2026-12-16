@@ -57,7 +57,7 @@ public static class UWMenuPointerUw2
     {
         UWTexture lOPicture = pOData.Textures != null ? pOData.Textures.GetTextureByType(UWTexture.TextureTypes.CURSORS, PointerPicture) : null;
 
-        if (lOPicture == null || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+        if (!UWTexture.IsUsable(lOPicture))
             return null;
 
         byte[] lyRgba = UWUploadPixels.FromTexture(lOPicture, UWColourVision.Filter);

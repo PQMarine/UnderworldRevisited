@@ -129,16 +129,16 @@ namespace UnderworldRevisited.Tools
             fExpectInt("level: shrine without a world, 0", UWWorldLevels.NumberOr(null, 0), 0);
         }
 
-        /// <summary>The teleport trap's move and the plain one stay two members.</summary>
+        /// <summary>One entry (E8a): the target says whether the move is recorded or made at once.</summary>
         private static void fCheckTravelAndTeleport()
         {
             FakeWorld lOWorld = new FakeWorld();
 
-            lOWorld.TeleportTo(1, 32, 2);
-            lOWorld.TravelTo(2, 20, 30);
+            lOWorld.Travel(UWTravelTarget.Faded(2, 32, 2));
+            lOWorld.Travel(UWTravelTarget.Now(3, 20, 30));
 
-            fExpectInt("travel: the teleport and the plain move are told apart",
-                fIndexOfSequence(lOWorld.Log, "teleport 1 32/2", "travel 2 20/30"), 0);
+            fExpectInt("travel: the recorded move and the one made at once are told apart",
+                fIndexOfSequence(lOWorld.Log, "request 2 32/2", "travel 2 20/30"), 0);
 
             UWTileQueries lOTiles = lOWorld.Tiles;
 

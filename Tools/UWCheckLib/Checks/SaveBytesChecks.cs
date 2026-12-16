@@ -14,7 +14,7 @@ namespace UnderworldRevisited.Tools
         /// game's in Uw2WorldChecks) prove that an UNCHANGED world writes back byte for byte. This one pins what the writer
         /// makes of a CHANGED one: every level of both games is loaded into a session of its own, given the same two
         /// edits - the first item of the static list has its quality and owner bit 0 flipped, the first living creature
-        /// loses one hit point - and written through the real path (UWSaveCodec.SaveWorld for the first game, SaveUw2 for
+        /// loses one hit point - and written through the real path (UWSaveCodec.SaveWorld for the first game, UWSaveCodecUw2 for
         /// the second). The SHA-256 of every block (the first game's nine level blocks and its whole LEV.ARK, the second
         /// game's blocks as UWArk reads them) is pinned in Pins/save-bytes.txt. A refactor of the writer, the codecs or the
         /// record layout that changes a single written byte shows here. Re-record with --only SaveBytes --record when a
@@ -98,12 +98,12 @@ namespace UnderworldRevisited.Tools
         {
             UWGameSession lOSession = UWSaveCodec.Load(pOData, null);
             string lsEdits = fSaveBytesEdit(lOSession.World.Levels);
-            string lsError = UWSaveCodec.SaveUw2(lOSession, psScratch, "save bytes", 0,
-                (UWGameProfileUw2.NewGameTileX << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true);
+            string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw2(0,
+                (UWGameProfileUw2.NewGameTileX << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save bytes");
 
             if (lsError != null)
             {
-                Check.Fail("save bytes: uw2 through SaveUw2", lsError);
+                Check.Fail("save bytes: uw2 through UWSaveCodecUw2", lsError);
 
                 return;
             }
@@ -119,6 +119,12 @@ namespace UnderworldRevisited.Tools
             }
 
             Check.Pass("save bytes: uw2 edits", lsEdits);
+
+            // One save codec C3 (D97 (b), D98 (a)): the second game too makes the .bak copies and adopts the slot.
+            Check.Bool("save codec: uw2 a save makes the slot the loaded save", lOSession.World.SavegamePath == psScratch, true);
+            ExpectSaveBackups("uw2", psScratch, new[] { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT", "SCD.ARK" }, piStep =>
+                UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw2(0,
+                    ((UWGameProfileUw2.NewGameTileX + piStep) << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save bytes"));
         }
 
         /// <summary>The two fixed edits on every level; returns how many of each were made.</summary>

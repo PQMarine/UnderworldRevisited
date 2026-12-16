@@ -338,7 +338,7 @@ public static class UWEndgame
 
     /// <summary>What the launch asks of the scene: the main camera through the remote view, with
     /// this flight's claim on it. The message scroll, the gate and the journey go to the world
-    /// (UWWorld: its presentation looks the scroll up at every message, SpawnNewObject, TravelTo)
+    /// (UWWorld: its presentation looks the scroll up at every message, SpawnNewObject, Travel)
     /// since cleanup step 3.6 (2026-10-17).</summary>
     private sealed class LaunchHost : UWEndgameSequence.IHost
     {
@@ -386,64 +386,19 @@ public static class UWEndgame
             miClaim = -1;
         }
 
+        /// <summary>The flight's fadeout3d through the first game's view black (E10f D57).</summary>
+        public bool Black(System.Action pOAtBlack)
+        {
+            return UWViewBlack.Current != null && UWViewBlack.Current.Blink(pOAtBlack, null);
+        }
+
         private static Vector3 fToVector(UWVector3 pOPosition)
         {
             return new Vector3(pOPosition.X, pOPosition.Y, pOPosition.Z);
         }
     }
 
-    /// <summary>Is the ending currently running - sequence, victory screens, main menu?</summary>
-    public static bool IsVictoryRunning { get; private set; }
-
-    /// <summary>
-    /// The end sequence per UW.EXE EndGameFunctions_ovr143_1186: cutscene 1, then
-    /// WIN1.BYT until a key press, then WIN2.BYT with the character's stats
-    /// (VictoryScreen_ovr143_76F) until a key press, then DeathEndGame(0). After that you
-    /// are in the main menu (per user in the original, 2026-09-14). The reference also plays
-    /// the credits first (sequence 0xA) - the original does not, so neither do we.
-    ///
-    /// THE WORLD STANDS STILL MEANWHILE: Time.timeScale 0 from the start. The sequence player runs
-    /// on the unscaled clock, and the menu pauses the world afterwards anyway.
-    /// </summary>
-    public static bool PlayVictory()
-    {
-        if (IsVictoryRunning)
-            return true;
-
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer == null)
-            return false;
-
-        IsVictoryRunning = true;
-        UWGameClock.Hold(UWGameClock.VictoryHold);
-
-        lOPlayer.PlayCutscene(UWObjectMechanics.EndgameCutscene,
-            () => lOPlayer.PlayVictoryScreens(fReturnToMainMenu));
-
-        return true;
-    }
-
-    private static void fReturnToMainMenu()
-    {
-        // The finished game is left for a main menu of its own (UWGameStart.LeaveToMainMenu, 2026-11-28; until then the
-        // menu lay over the finished world).
-        if (UWScene.MainMenu != null)
-        {
-            UWGameStart.LeaveToMainMenu();
-            return;
-        }
-
-        // Without a menu in the scene, at least the game does not continue frozen.
-        UWGameClock.Release(UWGameClock.VictoryHold);
-        IsVictoryRunning = false;
-    }
-
-    /// <summary>From a loaded save game or a new character: only the run state - the flags
-    /// themselves are seeded into UWGameFlags by UWLevelLoader. The launch's state belongs to
-    /// the session since 2026-10-17 (UWGameSession.Endgame), which every start makes new.</summary>
-    public static void SeedFrom(UWPlayerData pOPlayer)
-    {
-        IsVictoryRunning = false;
-    }
+    // The end itself (EndGameFunctions_ovr143_1186: cutscene 1, WIN1.BYT, WIN2.BYT with the stats, DeathEndGame(0), the
+    // main menu; the world standing meanwhile) is UWEndFlow with the first game's rows since cleanup plan 2 step E10e
+    // (UWEndSeat.PlayEnd); PlayVictory was here until then.
 }
