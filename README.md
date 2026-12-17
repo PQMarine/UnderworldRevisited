@@ -132,6 +132,16 @@ Translations of the games' texts, published by their translators on their own pa
 The translators publish these game texts on their own responsibility. They are not part of Underworld Revisited.
 How a language file is installed is described on each translator's page and in [Translating](Docs/TRANSLATING.md).
 
+## Community projects
+
+Projects that others build on Underworld Revisited, published on their own pages:
+
+- **Underworld Revisited VR**, a VR port of Underworld Revisited for Meta Quest and PC VR headsets:
+  [itch.io](https://dennismac.itch.io/underworld-vr), [SideQuest](https://sidequestvr.com/app/65697/underworld-revisited-vr-unofficial-port)
+
+These projects are made and supported by their authors. They are not part of Underworld Revisited, so questions about
+them go to their own pages.
+
 ## Requirements
 
 - **Windows** 10 or newer (64-bit) with a DirectX 11 graphics card - the system Underworld Revisited is developed
