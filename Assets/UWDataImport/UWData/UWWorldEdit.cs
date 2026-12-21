@@ -871,20 +871,38 @@ namespace UWDataImport.UWData
 			if (!(pOObject is UWNpc lONpc) || !lONpc.NPCSpawned)
 				return;
 
+			// The callers from the stack trace's text, not its frames' methods (phase H, 2026-12-21: StackFrame.GetMethod is
+			// reflection, the one trim warning of the core under NativeAOT); "   at Ns.Type.Method(...)" gives "Type.Method".
 			System.Text.StringBuilder lOCallers = new System.Text.StringBuilder();
-			System.Diagnostics.StackFrame[] lOFrames = new System.Diagnostics.StackTrace(2, false).GetFrames();
+			string[] lsFrames = new System.Diagnostics.StackTrace(2, false).ToString().Split('\n');
+			int liNamed = 0;
 
-			for (int liAt = 0; lOFrames != null && liAt < lOFrames.Length && liAt < 5; liAt++)
+			for (int liAt = 0; liAt < lsFrames.Length && liNamed < 5; liAt++)
 			{
-				System.Reflection.MethodBase lOMethod = lOFrames[liAt].GetMethod();
+				string lsFrame = lsFrames[liAt].Trim();
 
-				if (lOMethod == null)
+				if (lsFrame.StartsWith("at ", StringComparison.Ordinal))
+					lsFrame = lsFrame.Substring(3);
+
+				int liParen = lsFrame.IndexOf('(');
+
+				if (liParen > 0)
+					lsFrame = lsFrame.Substring(0, liParen);
+
+				int liLastDot = lsFrame.LastIndexOf('.');
+				int liTypeDot = liLastDot > 0 ? lsFrame.LastIndexOf('.', liLastDot - 1) : -1;
+
+				if (liTypeDot >= 0)
+					lsFrame = lsFrame.Substring(liTypeDot + 1);
+
+				if (lsFrame.Length == 0)
 					continue;
 
 				if (lOCallers.Length > 0)
 					lOCallers.Append(" < ");
 
-				lOCallers.Append(lOMethod.DeclaringType != null ? lOMethod.DeclaringType.Name + "." : string.Empty).Append(lOMethod.Name);
+				lOCallers.Append(lsFrame);
+				liNamed++;
 			}
 
 			UWTrapLog.Note(string.Format("{0}: wanderer id 0x{1:X}, object {2}, hp {3}, on {4}/{5}, by {6}", psHow, lONpc.ID,

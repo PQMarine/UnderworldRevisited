@@ -126,6 +126,10 @@ namespace UnderworldRevisited.Tools
                 if (Path.GetFileName(lsFile).StartsWith("UWTextEnglish", StringComparison.Ordinal))
                     continue;
 
+                // The generated rule table (phase H): its keys ("combat.damage.minimumBase") are rules.json's, not text ids.
+                if (Path.GetFileName(lsFile) == "UWRulesTable.cs")
+                    continue;
+
                 string lsSource = File.ReadAllText(lsFile);
                 string lsName = Path.GetFileName(lsFile);
 

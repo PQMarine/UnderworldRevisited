@@ -185,7 +185,7 @@ namespace UnderworldRevisited.Tools
                 if (!mORuleKey.IsMatch(lOEntry.Key))
                     lsWrong.Add(lOEntry.Key + ": not a dotted lowerCamel key");
 
-                if (lOEntry.Rule == null)
+                if (!lOEntry.IsDescribed)
                 {
                     lsWrong.Add(lOEntry.Key + ": no UWRule attribute");
 

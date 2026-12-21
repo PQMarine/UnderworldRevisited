@@ -19,7 +19,6 @@ Assets/UWDataImport/UWData/UWPicker.cs | float math = 1
 Assets/UWDataImport/UWData/UWPictureExtension.cs | dictionary = 1
 Assets/UWDataImport/UWData/UWPictureWords.cs | dictionary = 1
 Assets/UWDataImport/UWData/UWPlayerMotion.cs | float math = 10
-Assets/UWDataImport/UWData/UWRules.cs | sort comparer = 1
 Assets/UWDataImport/UWData/UWSleepRules.cs | sort comparer = 1
 Assets/UWDataImport/UWData/UWSummonSpellRules.cs | float math = 2
 Assets/UWDataImport/UWData/UWSweepMask.cs | float math = 1

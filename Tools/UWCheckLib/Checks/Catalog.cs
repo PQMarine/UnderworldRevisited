@@ -25,6 +25,7 @@ namespace UnderworldRevisited.Tools
             lOCatalog.Add("RuleIndex", pOContext => fCheckRuleIndex(), false, "meta");
             lOCatalog.Add("Determinism", pOContext => fCheckDeterminism(pOContext), false, "meta", "pin");
             lOCatalog.Add("RulesAssembly", pOContext => fCheckRulesAssembly(pOContext), false, "meta", "pin");
+            lOCatalog.Add("RulesTable", pOContext => fCheckRulesTable(pOContext), false, "meta", "pin", "rules");
             lOCatalog.Add("ToolsBuild", pOContext => fCheckToolsBuild(), false, "meta");
             lOCatalog.Add("UnityTime", pOContext => fCheckUnityTime(pOContext), false, "meta", "pin");
             lOCatalog.Add("DeviceReads", pOContext => fCheckDeviceReads(pOContext), false, "meta", "input");

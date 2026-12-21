@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 
 namespace UWDataImport.UWData
 {
@@ -79,24 +78,19 @@ namespace UWDataImport.UWData
 
 		// ------------------------------------------------- The entries
 
-		private static List<UWRuleEntry> msEntries;
+		private static UWRuleEntry[] msEntries;
 
-		/// <summary>Every rule of the set by its key, in ordinal key order - built once by
-		/// reflection over the domain classes: a public instance field of a value the JSON can
-		/// hold (int, bool, int[]) is a rule, any other public instance field of a class is a group
-		/// whose name becomes a part of the key.</summary>
+		/// <summary>Every rule of the set by its key, in ordinal key order. PHASE H (2026-12-21): read from the generated
+		/// UWRulesTable, no reflection in the core (NativeAOT, Todo 11.7). The table is written by the self-check group
+		/// RulesTable from the domain classes' fields - a public instance field of a value the JSON can hold (int, bool,
+		/// int[]) is a rule, any other public instance field of a class is a group whose name becomes a part of the key - and
+		/// a normal run fails when the fields and the table part.</summary>
 		public static IReadOnlyList<UWRuleEntry> Entries
 		{
 			get
 			{
 				if (msEntries == null)
-				{
-					List<UWRuleEntry> lOEntries = new List<UWRuleEntry>();
-
-					fCollect(typeof(UWRules), string.Empty, new List<FieldInfo>(), lOEntries);
-					lOEntries.Sort((pOA, pOB) => string.CompareOrdinal(pOA.Key, pOB.Key));
-					msEntries = lOEntries;
-				}
+					msEntries = UWRulesTable.Build();
 
 				return msEntries;
 			}
@@ -113,34 +107,13 @@ namespace UWDataImport.UWData
 
 			return null;
 		}
-
-		private static void fCollect(Type pOType, string psPrefix, List<FieldInfo> pOPath, List<UWRuleEntry> pOInto)
-		{
-			foreach (FieldInfo lOField in pOType.GetFields(BindingFlags.Public | BindingFlags.Instance))
-			{
-				string lsKey = psPrefix + char.ToLowerInvariant(lOField.Name[0]) + lOField.Name.Substring(1);
-
-				if (UWRuleEntry.IsRuleType(lOField.FieldType))
-				{
-					pOInto.Add(new UWRuleEntry(lsKey, pOPath.ToArray(), lOField));
-
-					continue;
-				}
-
-				if (!lOField.FieldType.IsClass)
-					continue;
-
-				pOPath.Add(lOField);
-				fCollect(lOField.FieldType, lsKey + ".", pOPath, pOInto);
-				pOPath.RemoveAt(pOPath.Count - 1);
-			}
-		}
 	}
 
 	/// <summary>
 	/// What a rule says about itself: the const it defaults to (the anchor - the self-check asserts
 	/// that the field's initialiser equals it), a one-line meaning for the template, and the
-	/// smallest value that keeps the formula working (a divisor or a die's range).
+	/// smallest value that keeps the formula working (a divisor or a die's range). The source of
+	/// UWRulesTable: the self-check reads it, the game reads the table.
 	/// </summary>
 	[AttributeUsage(AttributeTargets.Field)]
 	public sealed class UWRuleAttribute : Attribute
@@ -169,35 +142,50 @@ namespace UWDataImport.UWData
 		public int Maximum { get; set; } = int.MaxValue;
 	}
 
-	/// <summary>One rule: its key, where it sits in a UWRules, what it defaults to.</summary>
+	/// <summary>One rule: its key, how to read and set it on a UWRules, what it defaults to. Made by the generated
+	/// UWRulesTable only.</summary>
 	public sealed class UWRuleEntry
 	{
-		private readonly FieldInfo[] mOPath;
+		private readonly Func<UWRules, object> mfGet;
 
-		public UWRuleEntry(string psKey, FieldInfo[] pOPath, FieldInfo pOField)
+		private readonly Action<UWRules, object> mfSet;
+
+		private readonly Func<object> mfAnchor;
+
+		internal UWRuleEntry(string psKey, Type pOValueType, Func<UWRules, object> pfGet, Action<UWRules, object> pfSet,
+			bool pbDescribed, string psMeaning, int piMinimum, int piMaximum, string psAnchorText, Func<object> pfAnchor)
 		{
 			Key = psKey;
-			mOPath = pOPath;
-			Field = pOField;
-			Rule = pOField.GetCustomAttribute<UWRuleAttribute>();
+			ValueType = pOValueType;
+			mfGet = pfGet;
+			mfSet = pfSet;
+			IsDescribed = pbDescribed;
+			Meaning = psMeaning ?? string.Empty;
+			Minimum = piMinimum;
+			Maximum = piMaximum;
+			AnchorText = psAnchorText ?? "(none)";
+			mfAnchor = pfAnchor;
 		}
 
 		/// <summary>The flat dotted key, as rules.json names it.</summary>
 		public string Key { get; }
 
-		public FieldInfo Field { get; }
+		/// <summary>int, bool or int[].</summary>
+		public Type ValueType { get; }
 
-		/// <summary>The rule's own description; null when the field has none (the self-check fails
-		/// on that).</summary>
-		public UWRuleAttribute Rule { get; }
+		/// <summary>Whether the field carries its UWRule attribute (the self-check fails on one without).</summary>
+		public bool IsDescribed { get; }
 
-		public Type ValueType => Field.FieldType;
+		public string Meaning { get; }
 
-		public string Meaning => Rule != null ? Rule.Meaning : string.Empty;
+		/// <summary>The smallest value a rules.json may set (every element of a table).</summary>
+		public int Minimum { get; }
 
-		public int Minimum => Rule != null ? Rule.Minimum : int.MinValue;
+		/// <summary>The largest value a rules.json may set (every element of a table).</summary>
+		public int Maximum { get; }
 
-		public int Maximum => Rule != null ? Rule.Maximum : int.MaxValue;
+		/// <summary>"UWSkillCheck.RollRange" - the anchor by name, for reports.</summary>
+		public string AnchorText { get; }
 
 		/// <summary>The kinds of values a rule holds: a whole number, a switch, a table of whole
 		/// numbers.</summary>
@@ -208,7 +196,7 @@ namespace UWDataImport.UWData
 
 		public object GetValue(UWRules pORules)
 		{
-			return Field.GetValue(fOwner(pORules));
+			return mfGet(pORules);
 		}
 
 		/// <summary>Sets the value; a table is copied, so the caller's array stays its own.</summary>
@@ -217,38 +205,14 @@ namespace UWDataImport.UWData
 			if (pOValue is int[] liTable)
 				pOValue = liTable.Clone();
 
-			Field.SetValue(fOwner(pORules), pOValue);
+			mfSet(pORules, pOValue);
 		}
 
 		/// <summary>The anchor's value - the const (or the static readonly table) the attribute
-		/// names; null when it cannot be found.</summary>
+		/// names; null without an attribute.</summary>
 		public object GetAnchorValue()
 		{
-			if (Rule == null || Rule.AnchorType == null)
-				return null;
-
-			FieldInfo lOAnchor = Rule.AnchorType.GetField(Rule.AnchorName,
-				BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-
-			if (lOAnchor == null)
-				return null;
-
-			return lOAnchor.IsLiteral ? lOAnchor.GetRawConstantValue() : lOAnchor.GetValue(null);
-		}
-
-		/// <summary>"UWSkillCheck.RollRange" - the anchor by name, for reports.</summary>
-		public string AnchorText => Rule != null && Rule.AnchorType != null
-			? Rule.AnchorType.Name + "." + Rule.AnchorName
-			: "(none)";
-
-		private object fOwner(UWRules pORules)
-		{
-			object lOOwner = pORules;
-
-			foreach (FieldInfo lOGroup in mOPath)
-				lOOwner = lOGroup.GetValue(lOOwner);
-
-			return lOOwner;
+			return mfAnchor != null ? mfAnchor() : null;
 		}
 	}
 }

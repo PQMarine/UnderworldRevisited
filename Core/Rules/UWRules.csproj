@@ -406,6 +406,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesRespawn.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesSleep.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesStory.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesTable.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesTrade.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRulesVitals.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\UWRunTicksReader.cs" />

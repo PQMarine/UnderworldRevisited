@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    THE AOT PROBE (cleanup plan 2, phase H step 2, 2026-12-21): the engine-free core compiled ahead of time into a
+    native library, as the Unreal front end would load it (Todo 11.7: one C# core over NativeAOT). Nothing here ships.
+    It answers two things: does the whole core compile under NativeAOT, and which trim and AOT warnings are left.
+
+    The self-check builds it as an ordinary managed library (the ToolsBuild rule). The native compile is by hand, it
+    needs the C++ build tools (Visual Studio's "Desktop development with C++"):
+
+      dotnet publish Tools/UWAotProbe -c Release -r win-x64
+
+    TrimmerRootAssembly keeps every type of the core, so the compiler sees all of it and not only what the export
+    reaches - every warning shows. The export itself is in Program.cs.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>uwaotprobe</AssemblyName>
+    <RootNamespace>UnderworldRevisited.Tools</RootNamespace>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\UWDataImport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="UWDataImport" />
+  </ItemGroup>
+
+</Project>
