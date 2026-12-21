@@ -35,6 +35,29 @@ namespace UWDataImport.UWData
 				pOFile.Record[RuneBagOffset + liAt] = 0;
 		}
 
+		/// <summary>Armageddon was cast in this game: the record's bit in both games (the first game's 0x60 bit 4, the
+		/// second's UWPlayerRecordUw2.IsArmageddon).</summary>
+		public static bool IsArmageddon(UWPlayerFile pOFile)
+		{
+			if (pOFile == null)
+				return false;
+
+			return pOFile.Game == UWGame.Uw2 ? UWPlayerRecordUw2.IsArmageddon(pOFile)
+				: UWPlayerRecordUw1.GetBit(pOFile.Record, UWPlayerRecordUw1.StoryBitsOffset, UWPlayerRecordUw1.ArmageddonBit);
+		}
+
+		/// <summary>Armageddon's bit set in the record, both games.</summary>
+		public static void SetArmageddon(UWPlayerFile pOFile)
+		{
+			if (pOFile == null)
+				return;
+
+			if (pOFile.Game == UWGame.Uw2)
+				UWPlayerRecordUw2.SetArmageddon(pOFile);
+			else
+				UWPlayerRecordUw1.SetBit(pOFile.Record, UWPlayerRecordUw1.StoryBitsOffset, UWPlayerRecordUw1.ArmageddonBit, true);
+		}
+
 		public static int MaxWeight(UWPlayerFile pOFile) => UWBinary.ReadU16(pOFile.Record, MaxWeightOffset);
 
 		/// <summary>The swim counter's place in either game's record (phase E step E11a-3): the first game's 0xB9

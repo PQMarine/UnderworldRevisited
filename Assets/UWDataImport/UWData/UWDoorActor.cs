@@ -12,8 +12,6 @@ namespace UWDataImport.UWData
 
 		UWGameSession Session { get; }
 
-		bool IsSecondGame { get; }
-
 		/// <summary>The second game's door trap at a use (UWTriggerSystem.SetOff by the mode's kind, at the door's tile).</summary>
 		void CheckDoorTrap(UWObject pODoor, int piMode, UWTrapRules.Setter peSetter);
 
@@ -163,7 +161,7 @@ namespace UWDataImport.UWData
 
 			UWDoorRules.ClearSpike(Data);
 
-			if (mIHost.IsSecondGame)
+			if (!mIHost.Session.Game.Traps.OpenTriggerOnDoorOpen)
 				return;
 
 			mIHost.FireOpenTrigger(Data, peOpener);
@@ -367,6 +365,78 @@ namespace UWDataImport.UWData
 			for (int liAt = 0; liAt < lOActors.Length; liAt++)
 				if (lOActors[liAt].Motion.IsMoving)
 					lOActors[liAt].Step();
+		}
+
+		/// <summary>The bodies and the host the door actors are made with (kept by BuildFrom for the doors placed later).</summary>
+		private UWBodies mOBodies;
+
+		private IUWDoorHost mIHost;
+
+		/// <summary>
+		/// THE LEVEL BUILD MAKES THE DOORS (cleanup plan 2, phase G step G-f1c, 2026-12-18): the list is emptied and every door,
+		/// secret door and portcullis object of the level gets its actor, in the build's walk (the tiles row by row, the solid
+		/// ones left out, each tile's list in order - the order the spawner drew them in), its body the session's
+		/// (UWBodies), before any picture. The pictures bind to them (ActorOf). Until G-f1c the spawner made each while it drew
+		/// it, and a door it drew no picture for had none. Returns how many.
+		/// </summary>
+		public int BuildFrom(UWLevel pOLevel, UWBodies pOBodies, IUWDoorHost pIHost)
+		{
+			Clear();
+
+			mOBodies = pOBodies;
+			mIHost = pIHost;
+
+			if (pOLevel == null)
+				return 0;
+
+			for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+			{
+				for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+				{
+					UWTile lOTile = pOLevel.GetTile(liX, liY);
+
+					if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.ObjectsInTile == null)
+						continue;
+
+					foreach (UWObject lOObject in lOTile.ObjectsInTile)
+						Arrive(lOObject, pOLevel);
+				}
+			}
+
+			return mOActors.Count;
+		}
+
+		/// <summary>A door object came into the level (the build, UWWorldEdit's placing): its actor, unless it has one. Null for
+		/// an object that is no door.</summary>
+		public UWDoorActor Arrive(UWObject pOObject, UWLevel pOLevel)
+		{
+			if (pOObject == null || pOObject.GetCategory() != UWObject.ObjectCategoryEnum.Doors)
+				return null;
+
+			UWDoorActor lOActor = ActorOf(pOObject);
+
+			if (lOActor != null)
+				return lOActor;
+
+			UWDoorMotion lOMotion = UWObjectIds.IsPortcullis(pOObject.ID) ? UWDoorMotion.Portcullis() : UWDoorMotion.Door();
+
+			lOActor = new UWDoorActor(pOObject, lOMotion, mOBodies != null ? mOBodies.Of(pOObject, null, pOLevel) : null, mIHost);
+			Add(lOActor);
+
+			return lOActor;
+		}
+
+		/// <summary>The actor of this door object; null when it has none.</summary>
+		public UWDoorActor ActorOf(UWObject pODoorData)
+		{
+			if (pODoorData == null)
+				return null;
+
+			for (int liAt = 0; liAt < mOActors.Count; liAt++)
+				if (mOActors[liAt].Data == pODoorData)
+					return mOActors[liAt];
+
+			return null;
 		}
 
 		/// <summary>The door of this door object; null when it has none.</summary>

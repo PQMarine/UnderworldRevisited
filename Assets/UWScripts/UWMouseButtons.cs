@@ -143,7 +143,11 @@ public static class UWMouseButtons
 
     public static bool IsBlockedByHelp { get; set; }
 
-    public static bool IsBlockedByPrompt { get; set; }
+    /// <summary>The session's question: a text being typed (its letters and buttons are the prompt's, which reads the
+    /// mouse straight), or the buttons that answered a question not yet up (UWSessionPrompt; G-f3e-4b - the mantra's
+    /// controller set it until then, for itself alone).</summary>
+    public static bool IsBlockedByPrompt => UWDataImport.UWData.UWGameSession.Current != null
+        && (UWDataImport.UWData.UWGameSession.Current.Prompt.IsTyping || UWDataImport.UWData.UWGameSession.Current.Prompt.WaitsForButtons);
 
     public static bool IsBlockedByDebug { get; set; }
 

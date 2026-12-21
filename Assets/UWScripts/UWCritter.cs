@@ -90,10 +90,9 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
 
     /// <summary>
     /// The creatures in the world as their views, for UWCritterDriver and the Unity hosts: THE CORE'S LIST
-    /// (UWSessionWorld.Actors, cleanup plan 2 phase D step W2, 2026-12-01) read through each actor's view. Until then a
-    /// static list of this component kept by OnEnable/OnDisable; the core's list takes an actor at the same moments
-    /// (fJoinActors), so the order is the same (decision D7) - the smoke run compared both in both games before the static
-    /// one went. A creature whose actor is not made yet is not in it.
+    /// (UWSessionWorld.Actors, cleanup plan 2 phase D step W2, 2026-12-01) read through each actor's view - the ones a
+    /// picture shows (a creature without one is in the core's list, not here; phase G step G-f1). Until W2 a static list of
+    /// this component kept by OnEnable/OnDisable.
     /// </summary>
     public static IReadOnlyList<UWCritter> Active => msViews;
 
@@ -105,9 +104,30 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
     /// <summary>The core's list read as views, without a copy.</summary>
     private sealed class ViewList : IReadOnlyList<UWCritter>
     {
-        public int Count => fActors != null ? fActors.Count : 0;
+        public int Count
+        {
+            get
+            {
+                int liCount = 0;
 
-        public UWCritter this[int piAt] => fActors.Active[piAt].View as UWCritter;
+                foreach (UWCritter lOCritter in this)
+                    liCount++;
+
+                return liCount;
+            }
+        }
+
+        public UWCritter this[int piAt]
+        {
+            get
+            {
+                foreach (UWCritter lOCritter in this)
+                    if (piAt-- == 0)
+                        return lOCritter;
+
+                throw new System.ArgumentOutOfRangeException(nameof(piAt));
+            }
+        }
 
         public IEnumerator<UWCritter> GetEnumerator()
         {
@@ -117,7 +137,8 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
                 yield break;
 
             for (int liAt = 0; liAt < lOActors.Count; liAt++)
-                yield return lOActors.Active[liAt].View as UWCritter;
+                if (lOActors.Active[liAt].View is UWCritter lOCritter)
+                    yield return lOCritter;
         }
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
@@ -137,34 +158,11 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
         return lOActor != null ? lOActor.View as UWCritter : null;
     }
 
-    /// <summary>The core's list this creature's actor joined (UWSessionWorld.Actors), null while it is not in the world -
-    /// kept so the actor leaves the list it joined, even after the session changed.</summary>
-    private UWLevelActors mOJoined;
-
-    /// <summary>The actor joins the core's list when the view is in the world (enabled) with its actor made: in OnEnable,
-    /// or in Initialise when the component was enabled before - the moments the static list took it until W2.</summary>
-    private void fJoinActors()
-    {
-        if (mOJoined != null || mOActor == null || !isActiveAndEnabled || UWGameSession.Current == null)
-            return;
-
-        mOJoined = UWGameSession.Current.World.Actors;
-        mOJoined.Join(mOActor);
-    }
-
-    private void fLeaveActors()
-    {
-        if (mOJoined == null)
-            return;
-
-        mOJoined.Leave(mOActor);
-        mOJoined = null;
-    }
-
     /// <summary>
-    /// THE LIST HOLDS THE SCENE (the smoke run's check, phase D step W2): every enabled creature of the scene with an actor
-    /// is in the core's list once, every entry's view is a live creature showing that actor, and every index answers its
-    /// own. Null when so, else what differs.
+    /// THE LIST HOLDS THE SCENE (the smoke run's check, phase D step W2; by the data since phase G step G-f1): every
+    /// creature of the scene showing a living actor - a hidden one too (decision D138) - is in the core's list once, every
+    /// entry's view is a creature showing that actor or the core's own (no picture), and every index answers its own. Null
+    /// when so, else what differs.
     /// </summary>
     public static string CheckCoreActors()
     {
@@ -177,7 +175,8 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
 
         foreach (UWCritter lOCritter in FindObjectsByType<UWCritter>())
         {
-            if (lOCritter == null || !lOCritter.isActiveAndEnabled || lOCritter.mOActor == null)
+            if (lOCritter == null || lOCritter.mOActor == null || lOCritter.mOActor.View != lOCritter
+                || lOCritter.mOActor.IsRemoved && lOCritter.mOActor.Joined == null)
                 continue;
 
             liScene++;
@@ -186,22 +185,28 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
                 return "index " + lOCritter.Index + " is in the scene but not in the core's list";
         }
 
-        if (liScene != lOCore.Count)
-            return "the scene has " + liScene + " creatures with an actor, the core list " + lOCore.Count;
+        int liPictured = 0;
+
+        for (int liAt = 0; liAt < lOCore.Count; liAt++)
+            if (lOCore.Active[liAt].HasPicture)
+                liPictured++;
+
+        if (liScene != liPictured)
+            return "the scene has " + liScene + " creatures with an actor, the core list " + liPictured + " with a picture";
 
         for (int liAt = 0; liAt < lOCore.Count; liAt++)
         {
             UWCreatureActor lOActor = lOCore.Active[liAt];
             UWCritter lOView = lOActor.View as UWCritter;
 
-            if (lOView == null || lOView.mOActor != lOActor)
+            if (lOActor.HasPicture && (lOView == null || lOView.mOActor != lOActor))
                 return "place " + liAt + " (index " + lOActor.Index + ") has no live view showing it";
 
             if (lOActor.Index > PlayerIndex && lOCore.AtIndex(lOActor.Index) == null)
                 return "index " + lOActor.Index + " answers nothing";
 
             // Its index is its object's place in the level's master list (made once, when the actor is made).
-            UWLevel lOLevel = lOView.mOLevelLoader != null ? lOView.mOLevelLoader.CurrentLevel : null;
+            UWLevel lOLevel = UWGameSession.Current.World.CurrentLevel;
 
             if (lOActor.HasOwnData && lOLevel != null && lOLevel.Masterlist.IndexOf(lOActor.Npc) != lOActor.Index)
                 return "index " + lOActor.Index + " (0x" + lOActor.Npc.ID.ToString("X") + ") is at " + lOLevel.Masterlist.IndexOf(lOActor.Npc)
@@ -371,13 +376,11 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
 
     // ------------------------------------------------- Setup
 
-    /// <summary>The level's creature world for a creature of this loader; the scene's while there is no loader (a blow went
-    /// to UWScene.World then until cleanup step 4.11, 2026-10-18).</summary>
+    /// <summary>The creatures' world every actor is made with: the session's core one (UWSessionWorld.Creatures, G-f3c-2;
+    /// the loader's UWWorld.Creatures until then).</summary>
     public static ICreatureWorld CreatureWorldOf(UWLevelLoader pOLevelLoader)
     {
-        UWWorld lOWorld = pOLevelLoader != null ? UWWorld.Of(pOLevelLoader) : UWScene.World;
-
-        return lOWorld != null ? lOWorld.Creatures : null;
+        return UWGameSession.Current != null ? UWGameSession.Current.World.Creatures : null;
     }
 
     public void Initialise(UWNpc pONpc, UWObjectClassProperties.Critter pOStats, bool pbHasStats, UWLevelLoader pOLevelLoader)
@@ -401,7 +404,8 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
 
         UWNpc lONpc = pOActor.HasOwnData ? pOActor.Npc : null;
 
-        fJoinActors();
+        // THE ACTOR IS IN THE WORLD ALREADY (phase G step G-f1a, 2026-12-18): the level build or the placing joined it; the
+        // view joined it here and in OnEnable, and took it out in OnDisable and OnDestroy, until then.
 
         // THE RECORD IS THE POSITION (stage 2 of the motion rework, 2026-10-05): the body
         // stands at the record's eighth and zpos, as the original draws it, and the motion
@@ -457,19 +461,11 @@ public class UWCritter : MonoBehaviour, ICreatureView, IUWAttackDefender, IUWCom
         mODamageable = GetComponent<UWDamageable>();
     }
 
-    private void OnEnable()
-    {
-        fJoinActors();
-    }
-
-    private void OnDisable()
-    {
-        fLeaveActors();
-    }
-
+    /// <summary>The picture goes: the actor shows the core's view again and stays in the world (phase G step G-f1b).</summary>
     private void OnDestroy()
     {
-        fLeaveActors();
+        if (mOActor != null)
+            mOActor.DetachView(this);
     }
 
     /// <summary>The picture between two due updates: the transform moves from where the

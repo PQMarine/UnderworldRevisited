@@ -38,11 +38,11 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `seg034_2F89_4E` | UWClassicLayout.cs, UWPlayerMotion.cs |
-| `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `seg017_1FDD_DBC` | UWExplorationRules.cs, UWLevel.cs |
-| `PlayerUpdateTick` (seg024_24DC_3A4) | UWPlayerTick.cs, UWPlayerVitals.cs, UWWornRegeneration.cs |
+| `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `NPCExecuteAttack` (seg022_15DE) | UWCreatureActor.cs, UWCritterBrain.cs, UWCritterCombat.cs, UWObjectClassProperties.cs |
 | `AwardKillEXP` (seg022_1725) | UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
+| `PlayerUpdateTick` (seg024_24DC_3A4) | UWPlayerTick.cs, UWPlayerVitals.cs, UWWornRegeneration.cs |
 | `PlayerUpdates` (seg028_2985_13D) | UWPlayerTick.cs, UWPlayerVitals.cs |
 | `SkillCheck` (seg037_32E6_C) | UWCritterCombat.cs, UWCritterRules.cs, UWPlayerCritterRow.cs |
 | `seg043_37F0_8EB` | UWConversationView.cs, UWMessageLogModel.cs, UWScrollEdgeRules.cs |
@@ -52,7 +52,6 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg043_37F0_163` | UWClassicLayout.cs, UWScrollEdgeRules.cs |
 | `getInputText` (ovr103_1117) | UWConversationLayout.cs, UWConversationSession.cs |
 | `ExplodingBook` (ovr107_1259) | UWExplodingBook.cs, UWObjectMechanics.cs |
-| `ovr118_573` | UWCarriedSlots.cs, UWPlayerData.cs |
 | `HealthRegeneration` (ovr133_45D) | UWArmourProtection.cs, UWWornRegeneration.cs |
 | `ManaRegeneration` (ovr133_468) | UWArmourProtection.cs, UWWornRegeneration.cs |
 | `DeathAndResurrection` (ovr143_1610) | UWDeathRules.cs, UWPlayerData.cs |
@@ -63,9 +62,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `NPCBehaviours` (seg007_1798_2C4A) | UWCritterBrain.cs, UWObjectClassProperties.cs |
 | `SwitchGoals` (seg007_1798_3247) | UWCritterBrain.cs, UWCritterRules.cs |
 | `ProcessDeath` (seg007_1798_3577) | UWCritterBrain.cs, UWSpecialDeaths.cs |
-| `Death` (seg007_1798_35CB) | UWCritterBrain.cs, UWCritterRules.cs |
 | `seg007_1798_3825` | UWCritterClock.cs, UWCritterRules.cs |
-| `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs |
 | `RegisterEventHandler` (seg010_105) | UWClickRules.cs, UWEasyMovement.cs |
 | `DamageObject_Debris` (seg023_D6) | UWMissileWorld.cs, UWObjectDamageRules.cs |
 | `seg034_2F89_406` | UWCritterClock.cs, UWCritterRules.cs |
@@ -80,6 +77,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `InitPlayer` (ovr098_0) | UWPlayerCritterRow.cs, UWPlayerData.cs |
 | `ImportConversationVariables` (ovr103_0) | UWConversationSession.cs, UWObjectClassProperties.cs |
 | `ArialTalking` (ovr107_1373) | UWObjectMechanics.cs, UWTrapRules.cs |
+| `ovr118_573` | UWCarriedSlots.cs, UWPlayerData.cs |
 | `PlantSilverSeed` (ovr143_12FB) | UWPlayerData.cs, UWSilverTreeRules.cs |
 | `TurnTowardsPath` (seg006_1477_2504) | UWCritterBrain.cs, UWCritterRules.cs |
 | `NPC_Goto` (seg006_1477_29A1) | UWCritterBrain.cs, UWCritterRules.cs |
@@ -92,10 +90,12 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `GoalTalkto` (seg007_1798_1937) | UWCritterBrain.cs, UWCritterRules.cs |
 | `seg007_1798_2108` | UWCritterBrain.cs, UWCritterRules.cs |
 | `seg007_1798_340A` | UWCritterRecord.cs, UWCritterRules.cs |
+| `Death` (seg007_1798_35CB) | UWCritterBrain.cs, UWCritterRules.cs |
 | `DamageNPC` (seg007_1798_3622) | UWCritterAlarm.cs, UWCritterBrain.cs |
 | `NPC_Goal5_Attack` (seg007_1798_891) | UWCritterBrain.cs, UWCritterRules.cs |
 | `ChooseMeleeAttackToMake` (seg007_1798_AFF) | UWCritterBrain.cs, UWCritterRules.cs |
 | `AttackGoalSearchForTarget` (seg007_E5D) | UWCritterBrain.cs, UWCritterRules.cs |
+| `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs |
 | `QuakeTrap` (seg008_DE7) | UWObjectMechanics.cs, UWTrapRules.cs |
 | `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
 | `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
@@ -145,7 +145,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | Place | Files |
 |---|---|
 | `SetupToBarter` (ovr095_0) | UWConversationTrade.cs |
-| `do_offer` (ovr095_110F) | UWConversationTrade.cs |
+| `do_offer` (ovr095_110F) | IUWConversationVariant.cs, UWConversationTrade.cs |
 | `do_demand` (ovr095_12BA) | UWConversationTrade.cs |
 | `ovr095_1647` | UWConversationTrade.cs |
 | `ovr095_16B1` | UWCarriedSlots.cs, UWConversationTrade.cs |
@@ -186,7 +186,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `TalkTo` (ovr100_0) | UWClickRules.cs, UWWorldUse.cs, ConversationChecks.cs, InputRuleChecks.cs |
+| `TalkTo` (ovr100_0) | UWClickRules.cs, ConversationChecks.cs, InputRuleChecks.cs |
 | `identify_inv` (ovr100_16B6) | UWConversationTrade.cs |
 
 ### ovr101
@@ -281,7 +281,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `ovr118_3CB` | UWCarriedSlots.cs, UWLevelTravel.cs |
 | `ClearObjectList` (ovr118_4BE) | UWCarriedSlots.cs, UWLevelChangeRules.cs, UWLevelTravel.cs |
-| `ovr118_573` | UWCarriedSlots.cs, UWPlayerData.cs, UWLevelLoader.cs |
+| `ovr118_573` | UWCarriedSlots.cs, UWPlayerData.cs |
 | `ovr118_639` | UWCarriedSlots.cs |
 
 ### ovr119
@@ -299,7 +299,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `ovr120_57` | UWPlayerCritterRow.cs |
 | `RemoveObjectFromInventory` (ovr120_5D0) | UWPlayerCritterRow.cs |
 | `ovr120_BA2` | UWArmourProtection.cs |
-| `ovr120_C0F` | UWCritterCombat.cs, UWEquipmentWear.cs, UWObjectIds.cs, UWPlayerMelee.cs, UWRuleIndexScan.cs |
+| `ovr120_C0F` | UWCritterCombat.cs, UWEquipmentWear.cs, UWObjectIds.cs, UWPlayerStrikeRules.cs, UWRuleIndexScan.cs |
 | `ovr120_DDD` | UWInventoryModel.cs |
 
 ### ovr121
@@ -348,7 +348,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `ClassC_ProtectionToughness` (ovr133_49F) | UWArmourProtection.cs |
 | `ApplyDefenceStealthBonuses` (ovr133_65D) | UWArmourProtection.cs, UWCritterBrain.cs, UWPlayerHostRules.cs, PlayerChecks.cs |
 | `ovr133_72D` | UWArmourProtection.cs, UWPlayerCritterRow.cs, BrainCombatChecks.cs |
-| `PlayerStatusUpdate` (ovr133_784) | UWArmourProtection.cs, UWInventoryModel.cs, UWPlayerCritterRow.cs, UWPlayerDefender.cs, UWCharacter.cs, BrainCombatChecks.cs, PlayerStatusChecks.cs |
+| `PlayerStatusUpdate` (ovr133_784) | UWArmourProtection.cs, UWInventoryModel.cs, UWPlayerCritterRow.cs, UWPlayerDefender.cs, BrainCombatChecks.cs, PlayerStatusChecks.cs |
 | `ovr133_9C9` | UWInventoryModel.cs |
 
 ### ovr134
@@ -390,7 +390,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `Resurrection` (ovr143_1521) | UWDeathRules.cs, UWDeath.cs |
 | `CallBackGateTravel` (ovr143_15F4) | UWMiscSpellRules.cs |
 | `DeathAndResurrection` (ovr143_1610) | UWDeathRules.cs, UWPlayerData.cs, UWDeath.cs |
-| `SearchForTrap` (ovr143_1829) | UWObjectMechanics.cs, UWLookService.cs |
+| `SearchForTrap` (ovr143_1829) | UWObjectMechanics.cs, Interaction.cs |
 | `SkillGain` (ovr143_271) | UWLoreCheck.cs, UWPlayerVitals.cs, UWRuleIndexScan.cs |
 | `ovr143_384` | UWPlayerVitals.cs |
 | `ChantMantraAtShrine` (ovr143_48D) | UWPlayerData.cs, UWShrineRules.cs, BrainChecks.cs |
@@ -398,7 +398,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `VictoryScreen` (ovr143_76F) | UWVictoryScreens.cs |
 | `ovr143_95` | UWTybalOrbRules.cs, PlayerChecks.cs |
 | `GaramonDream` (ovr143_B73) | UWSleepRules.cs |
-| `Sleep` (ovr143_D1F) | UWInventoryModel.cs, UWPlayerVitals.cs, UWRespawnRules.cs, UWSleepRules.cs, UWWornRegeneration.cs, UWTriggerSystem.cs |
+| `Sleep` (ovr143_D1F) | UWInventoryModel.cs, UWLevelWorld.cs, UWPlayerVitals.cs, UWRespawnRules.cs, UWSleepRules.cs, UWWornRegeneration.cs |
 
 ### ovr145
 
@@ -481,7 +481,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg006_1477_5FE` | UWCreatureMotion.cs, UWCritterRules.cs |
 | `seg006_1477_65E` | UWCreatureMotion.cs, UWCritterRules.cs |
 | `TraverseMultipleTiles` (seg006_1477_6F6) | UWObjectClassProperties.cs, UWTileRoute.cs, UWTileTraverse.cs |
-| `DropNPCRemains` (seg006_5) | UWCritterCombat.cs, UWObjectClassProperties.cs, UWObjectMechanics.cs, UWCritterRemains.cs |
+| `DropNPCRemains` (seg006_5) | UWCritterCombat.cs, UWObjectClassProperties.cs, UWObjectMechanics.cs |
 | `CalculateMotionTopLevel` (seg006_6CB) | UWCritterRules.cs |
 
 ### seg007
@@ -523,7 +523,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg007_1798_340A` | UWCritterRecord.cs, UWCritterRules.cs |
 | `ResetGoalAndGtarg` (seg007_1798_34FD) | UWCritterRecord.cs |
 | `ProcessDeath` (seg007_1798_3577) | ICritterHost.cs, UWCritterBrain.cs, UWSpecialDeaths.cs |
-| `Death` (seg007_1798_35CB) | UWCritterBrain.cs, UWCritterRules.cs, UWCritterRemains.cs |
+| `Death` (seg007_1798_35CB) | UWCritterBrain.cs, UWCritterRules.cs |
 | `DamageNPC` (seg007_1798_3622) | UWCritterAlarm.cs, UWCritterBrain.cs |
 | `seg007_1798_3825` | UWCritterClock.cs, UWCritterRules.cs, MotionChecks.cs |
 | `ProcessMobileObjects` (seg007_1798_3868) | UWGameTick.cs |
@@ -552,9 +552,9 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg008_1B2A_BB3` | UWPlayerMotion.cs |
 | `seg008_1B2A_D85` | UWPlayerMotion.cs |
 | `PlayerMotionInitialCalc` (seg008_5E3) | UWPlayerMotion.cs |
-| `PlacePlayerInTile` (seg008_6D1) | UWPlayerMotion.cs, UWPlayerMovement.cs, UWTileBlast.cs |
+| `PlacePlayerInTile` (seg008_6D1) | UWPlayerMotion.cs, UWPlayerMovement.cs |
 | `ApplyPlayerMotion` (seg008_90D) | UWImpactRules.cs, UWPlayerMotion.cs, UWSessionMovement.cs, PlayerChecks.cs |
-| `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs, Interaction.cs |
+| `SetPlayerDataOxB9` (seg008_B) | UWPlayerData.cs, UWPlayerMotion.cs |
 | `CalculateMotionFromCommand` (seg008_BEC) | UWPlayerMotion.cs |
 | `StopFalling` (seg008_D5B) | UWPlayerMotion.cs |
 | `BouncePlayer` (seg008_D9E) | IUWPlayerAvatar.cs, UWPlayerMotion.cs, UWTrapRules.cs, UWPlayerMovement.cs |
@@ -582,7 +582,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `seg013_1CC9_115` | UWPlayerAttackHost.cs |
+| `seg013_1CC9_115` | UWSessionAttack.cs |
 | `ClickEventRelated` (seg013_1CC9_367) | UWRemoteCamera.cs |
 
 ### seg014
@@ -593,6 +593,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `SpawnCupOfWonder` (seg014_14C3) | UWPlayerData.cs, UWInstrumentPlayer.cs |
 | `ChangeThemeMusic` (seg014_15BA) | UWMusicSelector.cs |
 | `RefreshMusic` (seg014_160D) | UWMusicSelector.cs |
+| `seg014_1DC5_15C5` | UWPlayerTerrain.cs |
 | `seg014_1DC5_1C78` | UWCutsceneRunner.cs |
 | `seg014_1DC5_740` | UWPlayerData.cs |
 | `seg014_1DC5_754` | UWPlayerData.cs |
@@ -611,7 +612,6 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `seg019_710` | UWCharacter.cs |
 | `seg019_A38` | UWMotionTables.cs, UWRenderSweep.cs |
 | `seg019_A69` | UWMotionTables.cs |
 | `SquareRoot` (seg019_A78) | UWVanillaMath.cs |
@@ -625,23 +625,22 @@ the files only describes what a byte of the game's tables means (msDescribers).
 
 | Place | Files |
 |---|---|
-| `PlayerCombat` (seg022_11BA) | UWPlayerAttackHost.cs |
+| `PlayerCombat` (seg022_11BA) | UWSessionAttack.cs |
 | `MissileAttackHit` (seg022_14BF) | IUWMotionWorld.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWCritterRules.cs, UWMissileHitRules.cs, UWMissileWorld.cs, UWCritter.cs, UWRuleIndexScan.cs, MissileHitChecks.cs |
 | `NPCExecuteAttack` (seg022_15DE) | ICritterHost.cs, UWCreatureActor.cs, UWCritterBrain.cs, UWCritterCombat.cs, UWObjectClassProperties.cs |
 | `AwardKillEXP` (seg022_1725) | ICritterHost.cs, UWCritterCombat.cs, UWCritterRules.cs, UWExperience.cs, UWPlayerVitals.cs |
 | `seg022_230E` | UWClickRules.cs |
 | `seg022_230E_1276` | UWPowerGem.cs, RenderChecks.cs |
 | `seg022_230E_133B` | UWPowerGem.cs |
-| `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWCreatureWorld.cs, UWRuleIndexScan.cs |
-| `seg022_230E_A6B` | UWPlayerMelee.cs |
-| `CalcFlankingBonus` (seg022_230E_D48) | UWCritterRules.cs, UWPlayerMelee.cs, BrainCombatChecks.cs |
+| `CalculateAttackResults` (seg022_230E_6B9) | UWCreatureActor.cs, UWCritterCombat.cs, UWEquipmentWear.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWRuleIndexScan.cs |
+| `CalcFlankingBonus` (seg022_230E_D48) | UWCritterRules.cs, BrainCombatChecks.cs |
 | `seg022_230E_F16` | UWPlayerData.cs |
 | `SpawnImpactAnimo` (seg022_2D2) | UWMissileWorld.cs, UWSoundEffectId.cs |
 | `CheckForAttackHit` (seg022_466) | UWCreatureActor.cs, UWCritterRules.cs |
-| `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWCreatureWorld.cs, UWHitFeedback.cs, UWPlayerMelee.cs, UWRuleIndexScan.cs, PlayerChecks.cs |
+| `AttackerAppliesFinalDamage` (seg022_8A5) | UWAttackResolution.cs, UWCombat.cs, UWCreatureActor.cs, UWCritterCombat.cs, UWObjectClassProperties.cs, UWPlayerCritterRow.cs, UWPlayerData.cs, UWHitFeedback.cs, UWRuleIndexScan.cs, PlayerChecks.cs |
 | `PickBodyHitPoint` (seg022_A) | UWArmourProtection.cs |
 | `CombatMissImpactSound` (seg022_C29) | UWObjectClassProperties.cs |
-| `CheckForAmmo` (seg022_E78) | UWPlayerMissiles.cs |
+| `CheckForAmmo` (seg022_E78) | UWPlayerRangedRules.cs |
 | `CalculateAttackScorePlayer` (seg022_FF6) | UWPlayerAttack.cs |
 
 ### seg023
@@ -658,16 +657,15 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `PrintFlaskHealthManaMessage` (seg024_10F) | UWClickRules.cs |
 | `DrawWeapon` (seg024_1531) | UWMusicSelector.cs, Interaction.cs |
-| `PutAwayWeapon` (seg024_15C0) | UWMusicSelector.cs, UWPlayerMotion.cs, Interaction.cs |
+| `PutAwayWeapon` (seg024_15C0) | UWMusicSelector.cs, UWPlayerMotion.cs |
 | `seg024_24DC_109B` | IUWInventoryVariant.cs, UWItemDescriptions.cs, UWLoreCheck.cs |
 | `SetInteractionMode` (seg024_24DC_13D5) | UWClickRules.cs, UWCommandMode.cs, UWMusicSelector.cs, Interaction.cs, AudioMixChecks.cs |
 | `seg024_24DC_26F` | UWClickRules.cs, InputRuleChecks.cs |
-| `PlayerUpdateTick` (seg024_24DC_3A4) | UWPlayerTick.cs, UWPlayerVitals.cs, UWWornRegeneration.cs, UWCharacter.cs, UWClassicHud.cs, PlayerStatusChecks.cs |
-| `seg024_24DC_BF4` | UWItemDrag.cs |
-| `Look` (seg024_24DC_D20) | UWCommandMode.cs, UWItemDescriptions.cs, UWLookService.cs |
+| `PlayerUpdateTick` (seg024_24DC_3A4) | UWPlayerTick.cs, UWPlayerVitals.cs, UWWornRegeneration.cs, UWClassicHud.cs, PlayerStatusChecks.cs |
+| `Look` (seg024_24DC_D20) | UWCommandMode.cs, UWItemDescriptions.cs, Interaction.cs, UWLookService.cs |
 | `ClickOnObject` (seg024_24DC_EFF) | UWCommandMode.cs |
 | `PrintCompassStatusMessage` (seg024_32) | UWHudMap.cs |
-| `Pickup` (seg024_A9E) | UWMoonstoneRules.cs, UWWorldPickup.cs |
+| `Pickup` (seg024_A9E) | UWMoonstoneRules.cs |
 
 ### seg025
 
@@ -675,16 +673,10 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `NPCMissileLaunch` (seg025_262) | ICritterHost.cs, UWLevelLoader.cs |
 | `ProjectileSpell` (seg025_2B1) | UWLevelLoader.cs, UWPlayerThrow.cs |
-| `DropOrThrowByPlayer` (seg025_355) | UWMoonstoneRules.cs, UWClassicDrop.cs, UWLevelLoader.cs, UWPlayerThrow.cs |
-| `seg025_3B3` | UWPlayerThrow.cs |
-| `seg025_57C` | UWPlayerThrow.cs |
-| `seg025_5CC` | UWPlayerThrow.cs |
-| `seg025_636` | UWPlayerThrow.cs |
-| `seg025_711` | UWPlayerThrow.cs |
+| `DropOrThrowByPlayer` (seg025_355) | UWMoonstoneRules.cs, UWLevelLoader.cs, UWPlayerThrow.cs |
 | `seg025_73C` | UWTrapEffects.cs |
-| `PrepareProjectileObject` (seg025_791) | UWMobileObjectMotion.cs, UWLevelLoader.cs, UWPlayerThrow.cs |
-| `seg025_9B` | UWPlayerThrow.cs |
-| `MissileRelease` (seg025_9F) | UWCombatVariantUw1.cs, UWLevelLoader.cs, UWPlayerAttackHost.cs, UWPlayerMissiles.cs |
+| `PrepareProjectileObject` (seg025_791) | UWMobileObjectMotion.cs, UWLevelLoader.cs |
+| `MissileRelease` (seg025_9F) | UWCombatVariantUw1.cs, UWSessionAttack.cs, UWLevelLoader.cs |
 | `seg025_B51` | UWCreatureActor.cs, UWMobileObjectMotion.cs |
 | `InitPlayerProjectilesValues` (seg025_D) | UWUiSchemePolicy.cs, UWPlayerThrow.cs |
 
@@ -699,7 +691,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `seg026_1A5` | UWMotionCore.cs |
 | `seg026_20D` | UWMotionCore.cs |
 | `seg026_2C4` | UWMotionCore.cs |
-| `ProcessMotionTileHeights` (seg026_379) | UWMotionCore.cs, UWLevelLoader.cs |
+| `ProcessMotionTileHeights` (seg026_379) | UWMotionCore.cs |
 | `seg026_4` | UWMotionCore.cs |
 | `seg026_7F6` | UWMotionCore.cs, UWMotionTables.cs |
 | `CreateColllisionRecord` (seg026_A60) | UWMotionCore.cs, UWTileQueries.cs, UWObjectSpawner.cs |
@@ -744,7 +736,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `PlacedObjectCollison` (seg029_104D) | UWLiquidCulling.cs, UWMobileObjectMotion.cs |
 | `seg029_29EE_100B` | UWMobileObjectMotion.cs |
 | `CollideObjects` (seg029_29EE_173) | IUWMotionWorld.cs, UWCommonObjectProperties.cs, UWCreatureMotion.cs, UWMobileWorld.cs, UWMotionCore.cs |
-| `seg029_29EE_3` | IUWMotionWorld.cs, UWCreatureMotion.cs, UWMotionCore.cs, UWMotionHost.cs |
+| `seg029_29EE_3` | IUWMotionWorld.cs, UWCreatureMotion.cs, UWMotionCore.cs, UWSessionMotion.cs |
 | `InitMotionParams` (seg029_29EE_3CC) | UWCommonObjectProperties.cs, UWCreatureMotion.cs, UWCritterRules.cs, UWMobileObjectMotion.cs |
 | `ApplyProjectileMotion` (seg029_29EE_61A) | UWLiquidCulling.cs, UWMobileObjectMotion.cs |
 | `MakeMobile` (seg029_29EE_A1F) | UWMobileObjectMotion.cs |
@@ -870,13 +862,13 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `QuakeSpell` (seg038_3307_1211) | UWMiscSpellRules.cs, UWMissileWorld.cs |
 | `DetectMonsterString` (seg038_3307_12FD) | UWMiscSpellRules.cs |
 | `DoorAndTrapSpells` (seg038_3307_1560) | UWStringIds.cs, UWSpellSeatUw1.cs |
-| `DamageObjectsInTile` (seg038_3307_182A) | UWAreaSpellRules.cs, UWTileBlast.cs |
+| `DamageObjectsInTile` (seg038_3307_182A) | UWAreaSpellRules.cs, UWTileBlastRules.cs |
 | `PlayerHPRegenerationChange` (seg038_3307_322) | UWWornRegeneration.cs |
 | `FlameWind` (seg038_3307_6FB) | UWEndgame.cs |
 | `CastSpells` (seg038_3307_78) | UWCreatureActor.cs, UWPlayerCritterRow.cs, UWEndgame.cs |
-| `SmiteUndead` (seg038_3307_7EA) | UWTargetSpell.cs |
+| `SmiteUndead` (seg038_3307_7EA) | UWTargetSpellRules.cs |
 | `Poison` (seg038_3307_834) | UWTargetSpellRules.cs, SpellChecks.cs |
-| `Ally` (seg038_3307_8F8) | UWCreatureActor.cs, UWTargetSpell.cs |
+| `Ally` (seg038_3307_8F8) | UWCreatureActor.cs, UWTargetSpellRules.cs |
 | `RunCodeOnObjectsInArea` (seg038_3307_9C7) | UWCritterRules.cs, UWSleepRules.cs, UWRuleIndexScan.cs |
 | `RunFunctionOnWhoAmIList` (seg038_3307_D4E) | UWLevel.cs, UWSpecialDeaths.cs, UWTybalOrbRules.cs |
 | `Class6Spells` (seg038_3307_DBA) | UWAreaSpellRules.cs |
@@ -899,7 +891,7 @@ the files only describes what a byte of the game's tables means (msDescribers).
 |---|---|
 | `CastSpellFromObject` (seg040_1F04) | UWItemUse.cs, UWSoundEffectId.cs |
 | `Class_4_2_ObjectUsage` (seg040_352B_16C4) | UWGlowingRockRules.cs |
-| `Fountain` (seg040_352B_1816) | UWObjectMechanics.cs, UWWorldUse.cs |
+| `Fountain` (seg040_352B_1816) | IUWUseVariant.cs, UWObjectMechanics.cs |
 | `GlowingRock` (seg040_352B_186E) | UWGlowingRockRules.cs |
 | `UseReadable` (seg040_352B_19A8) | UWItemMessages.cs, UWItemUse.cs, UWHudMap.cs, UWLookService.cs |
 | `seg040_352B_1B35` | UWSwitchVisual.cs |
@@ -910,22 +902,22 @@ the files only describes what a byte of the game's tables means (msDescribers).
 | `CloseDoor` (seg040_352B_22FD) | UWConversationSession.cs |
 | `DoorToggle` (seg040_352B_23B7) | UWConversationSession.cs |
 | `EmptyContainer` (seg040_352B_23EC) | UWSpillRules.cs |
-| `UseDoorOrContainer` (seg040_352B_2494) | UWWorldUseRules.cs |
+| `UseDoorOrContainer` (seg040_352B_2494) | UWSessionUse.cs |
 | `GetItemEnchantment` (seg040_352B_257C) | UWItemUse.cs, UWObjectMechanics.cs |
 | `MagicChargeUpdate` (seg040_352B_2723) | UWItemUse.cs |
-| `seg040_352B_2A0` | UWWorldUse.cs |
+| `seg040_352B_2A0` | IUWUseVariant.cs |
 | `seg040_352B_919` | UWItemUse.cs, UWEndgame.cs |
-| `seg040_352B_AFF` | UWItemTargetRules.cs, UWItemTargetUse.cs |
+| `seg040_352B_AFF` | UWItemTargetRules.cs |
 | `PickLock` (seg040_498) | UWLockRules.cs |
 | `UseKey` (seg040_51D) | UWLockRules.cs |
 | `UseObjectWithPrompt` (seg040_5BA) | UWClassicUseMode.cs |
-| `SpikeDoor` (seg040_662) | UWItemTargetRules.cs, UWItemTargetUse.cs |
+| `SpikeDoor` (seg040_662) | UWItemTargetRules.cs |
 | `UseBones` (seg040_719) | UWEndgameRules.cs, UWPlayerData.cs, UWEndgame.cs |
-| `TybalsOrb` (seg040_A12) | UWItemApplications.cs, UWItemTargetRules.cs, UWObjectMechanics.cs, UWItemTargetUse.cs |
+| `TybalsOrb` (seg040_A12) | UWItemApplications.cs, UWItemTargetRules.cs, UWObjectMechanics.cs, UWTybalOrbRules.cs |
 | `Major_4_Minor_1_ObjectUsage` (seg040_B84) | UWExplodingBook.cs |
 | `LightUsage` (seg040_C86) | UWItemUse.cs |
 | `WandUsage` (seg040_E21) | UWItemUse.cs |
-| `Eat` (seg040_F0E) | UWItemUse.cs |
+| `Eat` (seg040_F0E) | UWEating.cs, UWItemUse.cs |
 
 ### seg041
 

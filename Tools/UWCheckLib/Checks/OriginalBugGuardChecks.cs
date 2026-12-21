@@ -18,7 +18,7 @@ namespace UnderworldRevisited.Tools
     /// E1, THE STACK SPLIT LEAK (UnderworldExhumed issue 9): the original cuts a floor stack for
     /// "Move how many?" before it weighs the part, and on "too heavy" the new record of the cut
     /// stays allocated and unreachable - "Problems in object list" on loading. Ours weighs first
-    /// (UWWorldPickup.Take: UWPickupRules.Check before UWInventoryModel.TakeFromStack), and the
+    /// (UWSessionHand.Take: UWPickupRules.Check before UWInventoryModel.TakeFromStack), and the
     /// level writer numbers world objects from the reachable ones and the file's free list, so a
     /// split never leaves a slot that is neither free nor reachable.
     /// </summary>

@@ -26,7 +26,8 @@ namespace UWDataImport.UWData
 	///
 	/// WHAT THE TABLE DID SETTLE is the command icons: their whole column is one area
 	/// (SetInteractionMode_seg024_24DC_13D5, x 8 to 32), and the icon is picked from the
-	/// position inside it, (y + 2) / 18, which is the six buttons. See NextMode.
+	/// position inside it, (y + 2) / 18, which is the six buttons. What a click on one does is the session's
+	/// (UWSessionCommand.Choose, deal_with_icons; NextMode here until G-f3e-4b).
 	///
 	/// THE GESTURE: the press measures the target once and decides. In the default state the
 	/// look comes at once, a pickable thing follows the pointer from the sixth pixel, anything
@@ -353,30 +354,6 @@ namespace UWDataImport.UWData
 				return true;
 
 			return peMode == UWCommandMode.Use && !pbConversationOpen;
-		}
-
-		/// <summary>
-		/// A click on a command icon: the icon that is already lit switches the mode off,
-		/// another one replaces it.
-		///
-		/// CONFIRMED against SetInteractionMode_seg024_24DC_13D5 on 2026-09-22 (labels 1460 to
-		/// 148B, 88595-88620): the button number plus one is held against the current mode, and
-		/// if they are equal the icon is unlit and the mode set to zero; otherwise the old one
-		/// is unlit and the new one takes its place. The sixth button is the OPTIONS panel and
-		/// returns before any of that (label 141E), which is why it is no mode here either.
-		///
-		/// FIGHT IS MODE 2 in the original and does belong in that switch - but everything it
-		/// does beyond it is the weapon: it refuses while swimming (PLAYER.DAT 0xB8 bit 0,
-		/// label 148B), sets bit 1 of 0x5F, runs the weapon animation and changes to the armed
-		/// theme. The port keeps it in the caller (Interaction.ToggleCombatMode) with the same
-		/// result - it clears the command mode and is refused while swimming.
-		/// </summary>
-		public static UWCommandMode NextMode(UWCommandMode peCurrent, UWCommandMode peClicked)
-		{
-			if (peClicked == UWCommandMode.Fight || peClicked == UWCommandMode.Options)
-				return peCurrent;
-
-			return peClicked == peCurrent ? UWCommandMode.None : peClicked;
 		}
 
 		// ------------------------------------------------- The areas of the panel

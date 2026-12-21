@@ -86,5 +86,9 @@ namespace UWDataImport.UWData
 		/// <summary>Whether the knights mind no theft of theirs once the player is one of them (the first game's
 		/// critter_get_told: owner 0x0D with quest 32 at 3 or more; the second game has no such exception).</summary>
 		bool KnightsForgiveTheft { get; }
+
+		/// <summary>Whether a creature's body takes its resistances from COMOBJ (the first game; the second game's are none,
+		/// UWCreatureMaking; per-game ifs I1, 2026-12-16).</summary>
+		bool ResistancesFromCommonTable { get; }
 	}
 }

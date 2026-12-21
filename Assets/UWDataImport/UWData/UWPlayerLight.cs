@@ -26,6 +26,21 @@ namespace UWDataImport.UWData
 		/// candle 150), 0 without one.</summary>
 		public int CarriedLightObjectId;
 
+		/// <summary>The carried source as the inventory last told it - its id, where it burns and the handedness - for the
+		/// picture's side of the body (cleanup plan 2, G-f2: UWLighting kept it until then).</summary>
+		public UWInventoryModel.CarriedLight Carried { get; private set; }
+
+		/// <summary>
+		/// THE CARRIED LIGHT FROM THE SESSION'S INVENTORY (G-f2; the inventory's CarriedLightChanged went to UWLighting until
+		/// then): the id and the place, told (Changed) so the picture follows.
+		/// </summary>
+		public void TakeCarried(UWInventoryModel.CarriedLight pOLight)
+		{
+			CarriedLightObjectId = pOLight.ObjectId;
+			Carried = pOLight;
+			Changed?.Invoke();
+		}
+
 		/// <summary>OBJECTS.DAT's light sources, for the carried one's brightness; null before the data is there.</summary>
 		public UWObjectProperties ObjectProperties;
 
@@ -49,8 +64,9 @@ namespace UWDataImport.UWData
 
 		private int miMagicBrightness;
 
-		/// <summary>What the status makes of the light changed (MagicBrightness, RoamingSight): the picture is set up
-		/// anew. The other members are written by the picture's own component, which sets itself up then.</summary>
+		/// <summary>What the status or the inventory makes of the light changed (MagicBrightness, RoamingSight, TakeCarried):
+		/// the picture is set up anew. The other members are written by the picture's own component, which sets itself up
+		/// then.</summary>
 		public event Action Changed;
 
 		/// <summary>The second game's minimum light where the view is (UWDarknessUw2.TileMinimum, DL.DAT); none in

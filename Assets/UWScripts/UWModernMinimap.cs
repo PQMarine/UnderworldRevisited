@@ -329,7 +329,9 @@ public class UWModernMinimap : MonoBehaviour
         }
 
         Vector2 lOCentre = new Vector2(lfWidth * 0.5f, lfHeight * 0.5f);
-        float lfHeading = Camera.main != null ? Mathf.Repeat(Camera.main.transform.eulerAngles.y, 360f) : 0f;
+        // The player's heading from the motion core (G-c3, D125), not the drawn camera.
+        UWPlayerMotion lOMotion = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Motion : null;
+        float lfHeading = lOMotion != null ? Mathf.Repeat(UWUnits.AngleToDegrees(lOMotion.CameraYaw), 360f) : 0f;
         bool lbTurns = UWUserSettings.MinimapTurns;
         UWLevelLoader lOLoader = UWScene.LevelLoader;
         IUWMinimapPictures lOMap = UWModernUi.Session.World.Automap;

@@ -84,36 +84,45 @@ namespace UnderworldRevisited.Tools
             UWGameSession lOSecond = new UWGameSession(lOData.GameData);
             UWSessionPlayer lOPlayer = lOFirst.PlayerState;
 
-            Check.Bool("session player: a new session has no vitals, status, inventory, motion or light",
-                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null && lOPlayer.Light == null, true);
+            Check.Bool("session player: a new session has no vitals, status, inventory or motion",
+                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null, true);
+
+            // The light is the session player's own from the start (G-f2), with the data's light sources.
+            UWPlayerLight lOLight = lOPlayer.Light;
+
+            Check.Bool("session player: a new session makes its own light, with OBJECTS.DAT's sources",
+                lOLight != null && !ReferenceEquals(lOLight, lOSecond.PlayerState.Light)
+                && ReferenceEquals(lOLight.ObjectProperties, lOData.ObjectProperties), true);
 
             UWPlayerVitals lOVitals = new UWPlayerVitals(null);
             UWArmourProtection.Status lOStatus = new UWArmourProtection.Status();
             UWInventoryModel lOInventory = new UWInventoryModel(() => lOData, () => null);
-            UWPlayerLight lOLight = new UWPlayerLight();
 
             lOPlayer.TakeVitals(lOVitals, lOStatus);
             lOPlayer.TakeInventory(lOInventory);
-            lOPlayer.TakeLight(lOLight);
 
             Check.Bool("session player: it holds the very objects it was handed",
                 ReferenceEquals(lOPlayer.Vitals, lOVitals) && ReferenceEquals(lOPlayer.Status, lOStatus) && ReferenceEquals(lOPlayer.Inventory, lOInventory)
                 && ReferenceEquals(lOPlayer.Light, lOLight), true);
             Check.Bool("session player: the other session holds none of them",
-                lOSecond.PlayerState.Vitals == null && lOSecond.PlayerState.Status == null && lOSecond.PlayerState.Inventory == null
-                && lOSecond.PlayerState.Light == null, true);
+                lOSecond.PlayerState.Vitals == null && lOSecond.PlayerState.Status == null && lOSecond.PlayerState.Inventory == null, true);
+
+            // The inventory's carried light reaches the session's light (G-f2; UWLighting heard it until then).
+            lOInventory.ApplyCarriedLight();
+            Check.Int("session player: an inventory with no burning light leaves the light dark", lOLight.CarriedLightObjectId, 0);
             Check.Bool("session player: each session has its own", ReferenceEquals(lOFirst.PlayerState, lOSecond.PlayerState), false);
 
             // The view's pitch (step E2c): straight ahead in a new session, each session's own, straight again once cleared.
             Check.Int("session player: a new session looks straight ahead", lOPlayer.ViewPitch, 0);
-            lOPlayer.TakeViewPitch(-0x400);
+            lOPlayer.Pitch.Take(-0x400);
             Check.Int("session player: it holds the view's pitch it was handed", lOPlayer.ViewPitch, -0x400);
             Check.Int("session player: the other session's view is not tilted with it", lOSecond.PlayerState.ViewPitch, 0);
 
             lOPlayer.Clear();
-            Check.Bool("session player: cleared, it answers nothing",
-                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null && lOPlayer.Light == null
-                && lOPlayer.ViewPitch == 0, true);
+            Check.Bool("session player: cleared, it answers nothing and its light is a fresh one",
+                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null
+                && lOPlayer.Light != null && !ReferenceEquals(lOPlayer.Light, lOLight)
+                && ReferenceEquals(lOPlayer.Light.ObjectProperties, lOData.ObjectProperties) && lOPlayer.ViewPitch == 0, true);
 
             // The light's rule.
             const int liLitTorch = 0x95;
@@ -171,14 +180,13 @@ namespace UnderworldRevisited.Tools
         {
             UWSessionPlayer lOPlayer = new UWSessionPlayer();
             UWPlayerHost lOHost = new UWPlayerHost(false, 1);
-            UWPlayerLight lOLight = new UWPlayerLight();
+            UWPlayerLight lOLight = lOPlayer.Light;
             int liTold = 0;
 
             lOLight.Changed += () => liTold++;
             lOHost.Status.Brightness = 3;
             lOPlayer.TakeHost(lOHost);
-            lOPlayer.TakeLight(lOLight);
-            Check.Str("light as status: a light handed after the host takes the status's brightness at once, told once",
+            Check.Str("light as status: the player's light takes a host's status's brightness at once, told once",
                 lOLight.MagicBrightness + " " + liTold, "3 1");
 
             lOHost.Status.Brightness = 5;
@@ -253,7 +261,7 @@ namespace UnderworldRevisited.Tools
             int liBlocks = 0;
 
             lOVitals.FiveMinuteBlockDue += () => liMark = lOPolicy.WorldAsked;
-            lOHost.Attach(lOVitals);
+            lOHost.Attach(lOSession.PlayerState, lOVitals);
             lOVitals.FiveMinuteBlockDue += () =>
             {
                 liBlocks++;
@@ -630,8 +638,6 @@ namespace UnderworldRevisited.Tools
                     return null;
                 }
             }
-
-            public bool IsViewShaking => false;
 
             public UWPlayerFile Record => null;
 
@@ -1167,7 +1173,7 @@ namespace UnderworldRevisited.Tools
                     IReadOnlyList<string> lsFirst = lOConversation.Choices;
                     string lsShown = string.Join(" | ", lOConversation.Choices);
                     string lsWanted = string.Join(" | ", lOConversation.RawChoices.Select(psChoice =>
-                        UWLizardWords.Shown(psChoice, UWKnowledge.Current)));
+                        UWLizardWords.Shown(psChoice, UWGameSession.Current.Knowledge)));
 
                     if (lsShown != lsWanted)
                         liStale++;
@@ -1264,7 +1270,7 @@ namespace UnderworldRevisited.Tools
             Check.Group("Lizard words: Murgo's lessons teach them (slot 24)");
 
             UWLevel lOLevel = pOContext.Level(0);
-            UWKnowledge lOOld = UWKnowledge.Current;
+            UWKnowledge lOOld = UWGameSession.Current.Knowledge;
 
             if (lOLevel == null)
             {
@@ -1285,7 +1291,7 @@ namespace UnderworldRevisited.Tools
                 {
                     List<int> liPath = lOPaths.Dequeue();
 
-                    UWKnowledge.Current = new UWKnowledge();
+                    UWGameSession.Current.Knowledge = new UWKnowledge();
 
                     UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 24 };
                     UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 24,
@@ -1329,9 +1335,9 @@ namespace UnderworldRevisited.Tools
                         if (lOConversation.IsAskingText)
                             lOConversation.SupplyText("Urgo");
 
-                        lsFound = "sseth " + UWKnowledge.Current.HasFlag(UWLizardWords.Find("sseth").Flag)
-                            + ", urgo " + UWKnowledge.Current.HasFlag(UWLizardWords.Find("urgo").Flag)
-                            + ", bica " + UWKnowledge.Current.HasFlag(UWLizardWords.Find("bica").Flag);
+                        lsFound = "sseth " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("sseth").Flag)
+                            + ", urgo " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("urgo").Flag)
+                            + ", bica " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("bica").Flag);
                         continue;
                     }
 
@@ -1361,7 +1367,7 @@ namespace UnderworldRevisited.Tools
 
                     foreach (string lsTyped in new[] { "Murgo", "Gurgo" })
                     {
-                        UWKnowledge.Current = new UWKnowledge();
+                        UWGameSession.Current.Knowledge = new UWKnowledge();
 
                         UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 24 };
                         UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 24,
@@ -1388,7 +1394,7 @@ namespace UnderworldRevisited.Tools
 
                         lOConversation.SupplyText(lsTyped);
 
-                        string lsKnown = "urgo " + UWKnowledge.Current.HasFlag(UWLizardWords.FlagPrefix + UWLizardWords.NameWord);
+                        string lsKnown = "urgo " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.FlagPrefix + UWLizardWords.NameWord);
 
                         if (lsTyped == "Murgo")
                             lsName = lsKnown;
@@ -1402,7 +1408,7 @@ namespace UnderworldRevisited.Tools
             }
             finally
             {
-                UWKnowledge.Current = lOOld;
+                UWGameSession.Current.Knowledge = lOOld;
             }
         }
 
@@ -1502,8 +1508,11 @@ namespace UnderworldRevisited.Tools
             foreach ((string lsName, object lOA, object lOB) in lOMembers)
             {
                 // The installation's data and the game's profile are shared by design: read once,
-                // never changed (the profile one instance per game, UW2 plan phase 0).
-                if (lOA == null || lOB == null || lOA is string || lOA.GetType().IsValueType || lOA is UWGameData || lOA is IUWGameProfile)
+                // never changed (the profile one instance per game, UW2 plan phase 0); OBJECTS.DAT's table among them,
+                // which the player's light reads (G-f2); the installation's pictures too, which the weapon hand shows (its
+                // frames and the power gem, G-f3d-2).
+                if (lOA == null || lOB == null || lOA is string || lOA.GetType().IsValueType || lOA is UWGameData || lOA is IUWGameProfile
+                    || lOA is UWObjectProperties || lOA is UWTexture)
                     continue;
 
                 if (ReferenceEquals(lOA, lOB))

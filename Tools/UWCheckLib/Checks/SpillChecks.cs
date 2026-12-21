@@ -58,11 +58,11 @@ namespace UnderworldRevisited.Tools
 
             // The second game frees every lock first (uw2 drop_link_chain's remove_lock(cont, 1); per user 2026-11-20).
             List<UWObject> lOUw2Spilled = UWSpillRules.Partition(new List<UWObject> { lOThing, lOOpen, lOTrigger, lOLocked },
-                UWSpillRules.LocksFreedOnSpill(UWGame.Uw2));
+                UWGameProfiles.Uw2.Objects.LocksFreedOnSpill);
 
             fExpectBool("spill: the second game leaves every lock out, the rest in order (thing, use trigger)",
                 lOUw2Spilled.Count == 2 && lOUw2Spilled[0] == lOThing && lOUw2Spilled[1] == lOTrigger, true);
-            fExpectBool("spill: ... the first game does not (locks go down)", UWSpillRules.LocksFreedOnSpill(UWGame.Uw1), false);
+            fExpectBool("spill: ... the first game does not (locks go down)", UWGameProfiles.Uw1.Objects.LocksFreedOnSpill, false);
 
             // An open container shows no invisible thing (FixOpenBag; per user 2026-11-20, Felix's enchanted box).
             UWObject lOSpell = new UWObject(0x120) { IsHidden = true };
@@ -84,14 +84,14 @@ namespace UnderworldRevisited.Tools
 
             // DumpTheBag's other line and remove_object's bit 13 test are the second game's (cleanup plan 2, E7e).
             fExpectBool("spill: 'You empty the' in the second game when something came out and the player used it",
-                UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 1, true), true);
-            fExpectBool("spill: ... not in the first game", UWSpillRules.AnnouncesEmptied(UWGame.Uw1, 1, true), false);
-            fExpectBool("spill: ... not when nothing came out", UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 0, true), false);
-            fExpectBool("spill: ... not when smashed", UWSpillRules.AnnouncesEmptied(UWGame.Uw2, 3, false), false);
+                UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 1, true), true);
+            fExpectBool("spill: ... not in the first game", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw1.Objects, 1, true), false);
+            fExpectBool("spill: ... not when nothing came out", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 0, true), false);
+            fExpectBool("spill: ... not when smashed", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 3, false), false);
             fExpectBool("smash: the second game's chest with bit 13 only breaks",
-                UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw2, true), true);
-            fExpectBool("smash: ... without the bit it is used", UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw2, false), false);
-            fExpectBool("smash: ... the first game has no such test", UWSpillRules.DestroyedChestOnlyBreaks(UWGame.Uw1, true), false);
+                UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw2.Objects, true), true);
+            fExpectBool("smash: ... without the bit it is used", UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw2.Objects, false), false);
+            fExpectBool("smash: ... the first game has no such test", UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw1.Objects, true), false);
 
             // remove_object (DAMAGE.C): a smashed chest or barrel loses ONE lock and is used; the
             // nightstand is not used, its chain is freed (2026-10-12).

@@ -288,6 +288,15 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		/// <summary>The sleep trap's how (its owner, the second game's hack 44: player_sleep(owner)) as the night takes it:
+		/// 1 a bedroll, 2 a bed, anything else camping on the ground (phase G step G-b7; the engine's UWTriggerSystem mapped it
+		/// until then).</summary>
+		public static void TrapSleep(int piHow, out bool pbBedroll, out bool pbBed)
+		{
+			pbBedroll = piHow == 1 || piHow == 2;
+			pbBed = piHow == 2;
+		}
+
 		/// <summary>
 		/// THE NIGHT FOR BOTH GAMES (cleanup plan 2 phase E2 step E10d, 2026-12-12): player_sleep around Sleep with the
 		/// games' rows (IUWPlayerVariant) - until E10d the second game's part was UWSleepUw2.fSleep's, the first game's entry
@@ -376,7 +385,8 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>go_void: "Your dreams are vivid...", quest 48, the place stored, sleepbits drawn anew, level 69 - do_teleport
-		/// only, the move waits for the next pass and fades (D43).</summary>
+		/// only, the move waits for the next pass and fades (D43). With the exploit removed the pointer's thing stays behind
+		/// first (UWVoidRulesUw2.StowCursorThing).</summary>
 		private static void fGoVoid(IUWWorld pONight, IUWSleepSeat pISeat, UWPlayerFile pOFile, int piDungeonLevel)
 		{
 			UWSpot lOSpot = pONight.Player.FeetSpot;
@@ -389,6 +399,15 @@ namespace UWDataImport.UWData
 				UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range), UWRandom.Next(UWOriginalRandom.Range),
 				UWRandom.Next(UWOriginalRandom.Range), out int liX, out int liY);
 			pISeat.Log("[Session] The dream plant's night: into the Ethereal Void at " + liX + "/" + liY + ".");
+
+			// Ours beside the record: the sleeper's feet, for the bridge's fix on waking (UWVoidRulesUw2.WakesAtSleepHeightApplied).
+			pONight.Session.SleeperFeetZPos = lOSpot.ZPos;
+
+			// The exploit of the thing held into the Void (UWVoidRulesUw2.DreamStowsCursorThingApplied), removed by its option.
+			if (UWVoidRulesUw2.DreamStowsCursorThing && UWVoidRulesUw2.StowCursorThing(pONight, pONight.Session.PlayerState.Inventory, pOFile,
+				piDungeonLevel))
+				pISeat.Log("[Session] The thing on the pointer stays behind with the sleeper.");
+
 			pONight.Travel(UWTravelTarget.Faded(UWVoidRulesUw2.VoidLevel, liX, liY));
 		}
 
@@ -821,7 +840,7 @@ namespace UWDataImport.UWData
 		{
 			UWLevel lOLevel = pOWorld.Level;
 
-			pOWorld.Doors.Quiet = pOWorld.Session != null && pOWorld.Session.Game.Game == UWGame.Uw2;
+			pOWorld.Doors.Quiet = pOWorld.Session != null && pOWorld.Session.Game.Traps.NightDoorsQuiet;
 
 			// Walked over a copy: a door closing from here raises its state into the data, and
 			// the registry must not change under the loop.

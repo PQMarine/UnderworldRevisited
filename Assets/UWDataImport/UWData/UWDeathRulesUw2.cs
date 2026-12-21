@@ -225,6 +225,70 @@ namespace UWDataImport.UWData
 			return piExperience / ExperienceLossDivisor;
 		}
 
+		/// <summary>
+		/// put_player_in_jail (event/WORLDEV.C:2283), the session's since cleanup plan 2 G-f5 (D184; UWDeathUw2 in the scene
+		/// until then): the hit points set to the strength, a ninth of the experience gone, up to forty minutes passed (the
+		/// schedules catch up), the guards calmed (attitude 2, goal 1) and quest 112, the level's creatures moved on as by a
+		/// night, Lord British outside the cell, the cell's trigger, punt_fightmode (the drawn weapon put away; ours only
+		/// cleared the attack until G-f5), the door hack at the cell (no door there in the shipped level) and last the move
+		/// with its fade. The theme and the classic panel's bag are the scene's.
+		/// </summary>
+		public static void PutInJail(UWGameSession pOSession, UWPlayerVitals pOVitals, int piLevel)
+		{
+			UWPlayerFile lOFile = pOSession.PlayerState.Record.FileUw2;
+			UWSessionWorld lOWorldState = pOSession.World;
+			IUWWorld lIWorld = lOWorldState.LevelWorld;
+
+			UWLog.Info("[Session] Killed by the castle's people: the player wakes in jail.");
+
+			pOVitals.ApplyConversationValues(pOVitals.Hunger, pOVitals.Strength, pOVitals.CurrentMana, pOVitals.Poison);
+			pOVitals.ChangeExperience(-ExperienceLoss(pOVitals.Experience), piLevel);
+			// At once: pass_time reads the record next (the day clock), and the record is what comes back on the next tick.
+			if (UWPlayerPolicyUw2.Current != null)
+				UWPlayerPolicyUw2.Current.WriteToRecord();
+
+			PassTime(lOFile, JailSeconds(UWPlayerRecordUw2.GameClock(lOFile), UWRandom.Next(UWOriginalRandom.Range)));
+
+			// The vitals keep the clock and write it back on every tick: they take the new one.
+			pOVitals.TakeClock(UWPlayerRecordUw2.GameClock(lOFile));
+			UWSessionScheduleHost.RunAll(pOSession);
+
+			// No cursor drop: put_player_in_jail keeps what the pointer holds (no punt_mouse_obj; ours dropped it until E10f D56).
+			UWLevel lOLevel = lOWorldState.CurrentLevel;
+			UWObjectClassProperties lOProperties = lOWorldState.Data != null ? lOWorldState.Data.ObjectClassProperties : null;
+
+			CalmTheGuards(lOLevel, lOProperties, lOFile);
+
+			if (lIWorld != null)
+				lIWorld.LetTimePassForCreatures();
+
+			UWNpc lOBritish = FindBritish(lOLevel);
+
+			if (lOBritish != null && lIWorld != null)
+			{
+				bool lbFlier = lOProperties != null && lOProperties.TryGetCritter(lOBritish.ID, out UWObjectClassProperties.Critter lORow) && lORow.IsFlier;
+
+				UWConversationRulesUw2.TeleportCritter(lIWorld, lOBritish, BritishTileX, BritishTileY, lbFlier);
+				SendBritishHome(lOBritish);
+			}
+
+			IUWScheduleHost lIHost = UWSessionScheduleHost.For(pOSession);
+
+			if (lIHost != null && lIHost.Traps != null)
+				UWTrapRulesUw2.FireTriggerAt(JailTriggerX, JailTriggerY, lIHost.Traps);
+
+			pOSession.PuntFight();
+
+			// gruesome_door_hack(0x2A, 0x26) (E10f D61): the cell's square holds no door in the game's data, a mod's would open.
+			if (UWLevelHacksUw2.GruesomeDoorHack(lIWorld, JailTileX, JailTileY))
+				UWLog.Info("[Session] A door on the cell's square: it opens.");
+
+			// The move last, with its fade (E10f D56): do_teleport to the cell, then new_player_pos with NewPlyFade 3 after the
+			// guards, the trigger and punt_fightmode (WORLDEV.C:2296-2314).
+			if (lIWorld != null)
+				lIWorld.Travel(UWTravelTarget.Faded(JailLevel, JailTileX, JailTileY));
+		}
+
 		// move_along is UWAreaSpellRules.MoveAlong for both games since cleanup plan 2 phase B step 11 (cluster 12): the
 		// table's sine and cosine as the original's, the same steps as the copy here for every heading.
 	}

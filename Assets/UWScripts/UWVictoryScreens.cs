@@ -119,13 +119,13 @@ public sealed class UWVictoryScreens
         fDrawCentred(lOFont, lOPlayer != null ? lOPlayer.Name : string.Empty, liY, lOColour);
 
         liY -= liHeight;
-        fDrawCentred(lOFont, fGetString(1, 0xBB) + lOCharacter.Vitals.Level + " "
+        fDrawCentred(lOFont, fGetString(1, 0xBB) + UWSessionPlayer.CurrentVitals.Level + " "
             + fGetString(2, 0x17 + (lOPlayer != null ? lOPlayer.CharacterClass : 0)), liY, lOColour);
 
         liY -= liHeight;
         fDrawCentred(lOFont, fGetString(1, 0xBC), liY, lOColour);
 
-        int liDays = (int)((uint)lOCharacter.Vitals.ClockValue / 0x1C2000u) / 12;
+        int liDays = (int)((uint)UWSessionPlayer.CurrentVitals.ClockValue / 0x1C2000u) / 12;
 
         liY -= liHeight;
         fDrawCentred(lOFont, fGetString(1, 0xBD) + liDays + fGetString(1, 0xBE), liY, lOColour);
@@ -134,12 +134,12 @@ public sealed class UWVictoryScreens
 
         int[] liValues =
         {
-            lOCharacter.Vitals.Strength,
-            lOCharacter.Vitals.Dexterity,
-            lOCharacter.Vitals.Intelligence,
-            lOCharacter.Vitals.MaxHP,
-            lOCharacter.Vitals.MaxMana,
-            lOCharacter.Vitals.Experience / 10
+            UWSessionPlayer.CurrentVitals.Strength,
+            UWSessionPlayer.CurrentVitals.Dexterity,
+            UWSessionPlayer.CurrentVitals.Intelligence,
+            UWSessionPlayer.CurrentVitals.MaxHP,
+            UWSessionPlayer.CurrentVitals.MaxMana,
+            UWSessionPlayer.CurrentVitals.Experience / 10
         };
 
         for (int liAt = 0; liAt < liValues.Length; liAt++)
@@ -159,7 +159,7 @@ public sealed class UWVictoryScreens
                 liY -= liHeight;
 
             int liX = ((liAt % 3) * VictorySkillColumnWidth) + VictorySkillFirstX;
-            string lsValue = lOCharacter.Vitals.GetSkillByNumber(liAt).ToString();
+            string lsValue = UWSessionPlayer.CurrentVitals.GetSkillByNumber(liAt).ToString();
 
             fDrawText(lOFont, fGetString(2, 0x1F + liAt), liX, liY, lOColour);
             fDrawText(lOFont, lsValue,

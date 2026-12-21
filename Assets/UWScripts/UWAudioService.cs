@@ -99,8 +99,9 @@ public static class UWAudioService
                     OutsideWorld = UWGameClock.IsOutsideTheWorld,
                     CutscenePlaying = UWScene.IntroPlayer != null && UWScene.IntroPlayer.IsPlaying,
                     GameScreenUp = lbGameScreenUp,
-                    // The second game's world's level (the walking themes' world); the first game's director does not ask.
-                    Level = lOLoader != null && UWGameRun.IsSecondGameWorld ? lOLoader.CurrentLevelIndex + 1 : 1
+                    // The world's level (the second game's walking themes' world); the first game's director does not ask
+                    // (per-game ifs I2, 2026-12-17: a game test here until then).
+                    Level = lOLoader != null ? lOLoader.CurrentLevelIndex + 1 : 1
                 };
             }
         }
@@ -135,6 +136,18 @@ public static class UWAudioService
     /// trace runs at its own rate. Null outside the trace.
     /// </summary>
     internal static System.Action<string> Heard;
+
+    /// <summary>
+    /// THE TRACE'S PIECES END ON ITS CLOCK (2026-12-16): a piece counts as playing for as long as it plays on the device
+    /// (UWAudioMixer.LastPieceSeconds, the piece run through to its end), counted on the trace's clock (UWMessageLog.Now,
+    /// which the trace sets frame by frame) from its start, unless the game stops or changes it before. The sound thread
+    /// ends a piece in real time, and the trace's frames run at their own rate: the director's next theme, which also takes
+    /// a roll of the game's generator, came a second apart from run to run (UW2 'music 8' at 63 or 64 s, the open risk noted
+    /// with T4). Tried and dropped the same day: a piece that never ends (the first game's director holds some themes while
+    /// they play, and the death's theme never came) and a fixed eight seconds (the first piece ended at once, and its roll
+    /// moved every line after it). Off outside the trace.
+    /// </summary>
+    internal static bool ScriptedPieceEnds;
 
     /// <summary>PlayEffectAt names its effect itself (with the volume), the PlayEffect it calls then names nothing.</summary>
     private static bool msbHeardNamed;
@@ -468,13 +481,23 @@ public static class UWAudioService
 
         public bool IsReady => UWAudioMixer.Instance != null && UWAudioMixer.Instance.IsReady && Data != null;
 
-        public bool IsPlaying => UWAudioMixer.Instance != null && UWAudioMixer.Instance.IsMusicPlaying;
+        public bool IsPlaying => ScriptedPieceEnds
+            ? mbStarted && UWMessageLog.Now - mfStartedAt < mdSeconds
+            : UWAudioMixer.Instance != null && UWAudioMixer.Instance.IsMusicPlaying;
+
+        /// <summary>The trace's piece (ScriptedPieceEnds): started and not stopped since, when, and for how long.</summary>
+        private bool mbStarted;
+
+        private float mfStartedAt;
+
+        private double mdSeconds;
 
         public void Play(int piTheme)
         {
             UWAudioMixer lOMixer = UWAudioMixer.Instance;
 
             fHeard("music " + piTheme);
+            mbStarted = false;
 
             if (lOMixer == null)
                 return;
@@ -484,11 +507,15 @@ public static class UWAudioService
                 Debug.Log("[Music] Theme " + piTheme + " (" + UWSoundsDat.MusicName(UWGame.Uw2, piTheme, false) + ").");
 
             lOMixer.PlayPiece(UWDataImport.Audio.UWSoundFolders.Of(Data), UWMusicSelector.GetFileNumber(piTheme));
+            mbStarted = true;
+            mfStartedAt = UWMessageLog.Now;
+            mdSeconds = lOMixer.LastPieceSeconds;
         }
 
         public void Stop()
         {
             fHeard("music off");
+            mbStarted = false;
 
             if (UWAudioMixer.Instance != null)
                 UWAudioMixer.Instance.StopMusic();

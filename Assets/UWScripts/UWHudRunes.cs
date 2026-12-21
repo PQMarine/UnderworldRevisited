@@ -40,9 +40,12 @@ public sealed class UWHudRunes
     /// clears and loads them and the flag of the last cast live in the engine-free
     /// UWRuneShelfModel; this class draws them and is the Unity door the modern parts go through
     /// (the input-mode gate, the redraw). The modern hollow, rune panel and help window read
-    /// Shelf.
+    /// Shelf. THE MODEL IS THE SESSION PLAYER'S since G-b1 (UWSessionPlayer.RuneShelf); a shelf of
+    /// its own only while no session is current.
     /// </summary>
-    private readonly UWRuneShelfModel mOShelf = new UWRuneShelfModel();
+    private UWRuneShelfModel mOShelf => UWSessionPlayer.Current != null ? UWSessionPlayer.Current.RuneShelf : mONoSessionShelf;
+
+    private readonly UWRuneShelfModel mONoSessionShelf = new UWRuneShelfModel();
 
     private RawImage[] mSelectedRuneImages;
 
@@ -59,14 +62,12 @@ public sealed class UWHudRunes
     }
 
     /// <summary>
-    /// Empties rune shelf and casting hollow and redraws both - for Armageddon
-    /// (see UWMiscSpell). The bag itself lives in the player data
-    /// (UWPlayerData.ClearRunes), the selection by contrast in UWRuneShelfModel.
+    /// Redraws rune shelf and casting hollow after the core emptied them - for Armageddon
+    /// (UWCastSeatUw1.ClearInventoryAndShelf). The bag itself lives in the player data
+    /// (UWPlayerData.ClearRunes), the selection in the session's UWRuneShelfModel.
     /// </summary>
-    public void ClearRuneShelf()
+    public void RedrawRuneShelf()
     {
-        mOShelf.Clear();
-
         fRefreshSelectedRunes();
         mOUi.Panel.fRefreshRunes();
     }
@@ -411,10 +412,10 @@ public sealed class UWHudRunes
     /// Needed because they also expire by themselves and not only on casting.</summary>
     internal void fRefreshSpellIconsIfChanged()
     {
-        if (mOUi.mCharacter == null || miSpellIconVersion == mOUi.mCharacter.Vitals.ActiveSpellVersion)
+        if (mOUi.mCharacter == null || UWSessionPlayer.CurrentVitals == null || miSpellIconVersion == UWSessionPlayer.CurrentVitals.ActiveSpellVersion)
             return;
 
-        miSpellIconVersion = mOUi.mCharacter.Vitals.ActiveSpellVersion;
+        miSpellIconVersion = UWSessionPlayer.CurrentVitals.ActiveSpellVersion;
 
         fRefreshSpellIcons();
     }
@@ -456,13 +457,13 @@ public sealed class UWHudRunes
 
             RawImage lOImage = mSpellIconImages[liSlot];
 
-            if (liSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count)
+            if (liSlot >= UWSessionPlayer.CurrentVitals.ActiveSpells.Count)
             {
                 lOImage.enabled = false;
                 continue;
             }
 
-            UWActiveSpellEffect lOSpell = mOUi.mCharacter.Vitals.ActiveSpells[liSlot];
+            UWActiveSpellEffect lOSpell = UWSessionPlayer.CurrentVitals.ActiveSpells[liSlot];
 
             int liIcon = UWRunicMagic.GetIconIndex(lOSpell.MajorClass, lOSpell.MinorClass);
 
@@ -520,12 +521,12 @@ public sealed class UWHudRunes
         switch (UWClickRules.FlaskAt(liX, liY))
         {
             case UWClickRules.FlaskPart.Vitality:
-                fDescribePoison(UWClickRules.PoisonDegree(mOUi.mCharacter.Vitals.Poison));
-                fDescribeFlask(VitalityMessage, mOUi.mCharacter.Vitals.CurrentHP, mOUi.mCharacter.Vitals.MaxHP);
+                fDescribePoison(UWClickRules.PoisonDegree(UWSessionPlayer.CurrentVitals.Poison));
+                fDescribeFlask(VitalityMessage, UWSessionPlayer.CurrentVitals.CurrentHP, UWSessionPlayer.CurrentVitals.MaxHP);
                 break;
 
             case UWClickRules.FlaskPart.Mana:
-                fDescribeFlask(ManaMessage, mOUi.mCharacter.Vitals.CurrentMana, mOUi.mCharacter.Vitals.MaxMana);
+                fDescribeFlask(ManaMessage, UWSessionPlayer.CurrentVitals.CurrentMana, UWSessionPlayer.CurrentVitals.MaxMana);
                 break;
 
             case UWClickRules.FlaskPart.Chain:
@@ -543,12 +544,12 @@ public sealed class UWHudRunes
 
         if (pePart == UWClickRules.FlaskPart.Vitality)
         {
-            fDescribePoison(UWClickRules.PoisonDegree(mOUi.mCharacter.Vitals.Poison));
-            fDescribeFlask(VitalityMessage, mOUi.mCharacter.Vitals.CurrentHP, mOUi.mCharacter.Vitals.MaxHP);
+            fDescribePoison(UWClickRules.PoisonDegree(UWSessionPlayer.CurrentVitals.Poison));
+            fDescribeFlask(VitalityMessage, UWSessionPlayer.CurrentVitals.CurrentHP, UWSessionPlayer.CurrentVitals.MaxHP);
         }
         else if (pePart == UWClickRules.FlaskPart.Mana)
         {
-            fDescribeFlask(ManaMessage, mOUi.mCharacter.Vitals.CurrentMana, mOUi.mCharacter.Vitals.MaxMana);
+            fDescribeFlask(ManaMessage, UWSessionPlayer.CurrentVitals.CurrentMana, UWSessionPlayer.CurrentVitals.MaxMana);
         }
     }
 
@@ -635,14 +636,14 @@ public sealed class UWHudRunes
 
         int liSlot = UWClickRules.ActiveSpellSlotAt(liX);
 
-        if (liSlot < 0 || liSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count)
+        if (liSlot < 0 || liSlot >= UWSessionPlayer.CurrentVitals.ActiveSpells.Count)
             return;
 
         if (fSpellIconsRest())
             return;
 
         if (lbLeft)
-            mOUi.mCharacter.Vitals.CancelActiveSpell(liSlot);
+            UWSessionPlayer.CurrentVitals.CancelActiveSpell(liSlot);
         else
             fDescribeActiveSpell(liSlot);
 
@@ -680,10 +681,10 @@ public sealed class UWHudRunes
 
     internal void CancelActiveSpell(int piSlot)
     {
-        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count || fSpellIconsRest())
+        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= UWSessionPlayer.CurrentVitals.ActiveSpells.Count || fSpellIconsRest())
             return;
 
-        mOUi.mCharacter.Vitals.CancelActiveSpell(piSlot);
+        UWSessionPlayer.CurrentVitals.CancelActiveSpell(piSlot);
         fRefreshSpellIcons();
     }
 
@@ -691,10 +692,10 @@ public sealed class UWHudRunes
     /// for none - the message of a click, and the modern HUD's hover text.</summary>
     internal string ActiveSpellText(int piSlot)
     {
-        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= mOUi.mCharacter.Vitals.ActiveSpells.Count)
+        if (mOUi.mCharacter == null || piSlot < 0 || piSlot >= UWSessionPlayer.CurrentVitals.ActiveSpells.Count)
             return string.Empty;
 
-        UWActiveSpellEffect lOSpell = mOUi.mCharacter.Vitals.ActiveSpells[piSlot];
+        UWActiveSpellEffect lOSpell = UWSessionPlayer.CurrentVitals.ActiveSpells[piSlot];
 
         int liIcon = UWRunicMagic.GetIconIndex(lOSpell.MajorClass, lOSpell.MinorClass);
 

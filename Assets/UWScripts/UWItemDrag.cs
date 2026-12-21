@@ -173,7 +173,7 @@ public class UWItemDrag : MonoBehaviour
         mOInteraction = GetComponent<Interaction>();
         mOTrade = new UWClassicTradeDrag(this);
         mOUseServices = new UWItemUseHost.Services(this, mOInventory, mOGameUi, mOInteraction);
-        mODrop = new UWClassicDrop(transform, mOInventory, mOGameUi, mOInteraction, mOControlScheme, mOTrade, mOUseServices);
+        mODrop = new UWClassicDrop(mOInventory, mOGameUi, mOInteraction, mOControlScheme, mOTrade, mOUseServices);
         mOClick = new UWClassicPanelClick(this, mOInventory, mOGameUi, mOInteraction, mOTrade, mOUseServices);
     }
 
@@ -223,6 +223,12 @@ public class UWItemDrag : MonoBehaviour
         if (mOControls == null || mOGameUi == null)
             return;
 
+        // During the quantity prompt the rest of the drag flow does not run - otherwise
+        // the click used to answer would immediately start the next drag. FIRST (G-f3e-4b): the
+        // session's question holds the input (UWControlScheme.IsInputHeld) the checks below read.
+        if (fUpdateCountPrompt())
+            return;
+
         // The open map is modal - no drag starts behind it.
         if (mOGameUi.Map.IsMapVisible)
             return;
@@ -265,11 +271,6 @@ public class UWItemDrag : MonoBehaviour
         UWConversationController lOTalk = UWConversationController.IsAnyOpen ? UWScene.ConversationController : null;
 
         if (lOTalk != null && lOTalk.IsTextWaiting)
-            return;
-
-        // During the quantity prompt the rest of the drag flow does not run - otherwise
-        // the click used to answer would immediately start the next drag.
-        if (fUpdateCountPrompt())
             return;
 
         if (!UWControlScheme.Ui.Policy.InventoryOnFrame)
@@ -570,22 +571,15 @@ public class UWItemDrag : MonoBehaviour
         int liTotal = fGetPendingStackCount();
         UWEntityInfo lOEntity = fWorldEntity();
 
-        // FROM THE WORLD: UWWorldPickup - the weight of the chosen count ("That is too heavy for
-        // you to pick up.", UW.EXE seg024_24DC_BF4, block 1 no. 0x5F, 96 in ours; for a stack the
-        // chosen quantity counts, per user 2026-09-13, as the original's AskHowMany cuts the
-        // stack before EncumCheck), the theft, the moonstone and the removal. The reach was
-        // measured at the press (UWClassicWorldGesture.fApply), before the count prompt, as player_3dget
-        // asks InPickRange before AskHowMany.
+        // FROM THE WORLD the prompt's answer goes to the session's hand (UWSessionHand.AnswerCount, cleanup plan 2
+        // G-f3e-1; UWWorldPickup until then), which asked: the weight of the chosen count ("That is too heavy for you to
+        // pick up."; for a stack the chosen quantity counts, per user 2026-09-13, as the original's AskHowMany cuts the
+        // stack before EncumCheck), the theft, the moonstone and the removal.
         if (lOEntity != null)
         {
-            if (mOInteraction == null || !UWWorldPickup.Take(mOInteraction, lOEntity, piCount,
-                UWWorldPickup.Destination.Pointer, true))
-            {
-                fCancelDrag();
-                return;
-            }
+            UWSessionHand lOHand = UWHandSceneUw1.Hand;
 
-            fBeginActualDrag();
+            fOnWorldTake(lOHand != null ? lOHand.AnswerCount(piCount) : UWTakeOutcome.Refused);
             return;
         }
 
@@ -640,10 +634,35 @@ public class UWItemDrag : MonoBehaviour
     /// grid stand aside, UWGamepadPointer, UWTextEntryState.IsTypingText).</summary>
     public bool IsAskingCount => meState == DragState.CountPrompt;
 
-    private void fBeginCountPrompt(int piMaximum)
+    /// <summary>The first game's hand seat asks for a stack's count (UWHandSceneUw1.AskCount): the prompt opens for the
+    /// world drag just begun; false otherwise, the stack is then taken whole.</summary>
+    public bool BeginWorldCount(int piMaximum)
     {
-        fCountPrompt().Begin(piMaximum);
+        if (meState != DragState.Idle || fWorldEntity() == null)
+            return false;
+
+        return fBeginCountPrompt(piMaximum);
+    }
+
+    /// <summary>What the session's hand did with the world drag: taken onto the pointer, the drag goes on; refused (its
+    /// line said), the drag ends; asked, the prompt runs.</summary>
+    private void fOnWorldTake(UWTakeOutcome peOutcome)
+    {
+        if (peOutcome == UWTakeOutcome.Taken && mOInventory.CursorItem != null)
+            fBeginActualDrag();
+        else if (peOutcome != UWTakeOutcome.Asked)
+            fCancelDrag();
+    }
+
+    /// <summary>The session's count asked (UWSessionPrompt.AskCount through the prompt); false when a question stands.</summary>
+    private bool fBeginCountPrompt(int piMaximum)
+    {
+        if (!fCountPrompt().Begin(piMaximum))
+            return false;
+
         meState = DragState.CountPrompt;
+
+        return true;
     }
 
     /// <summary>Keyboard, mouse and pad during the prompt (UWCountPrompt). Returns true while the
@@ -666,6 +685,11 @@ public class UWItemDrag : MonoBehaviour
 
             case UWCountPrompt.Outcome.Cancelled:
                 meState = DragState.Idle;
+
+                // The hand's question is answered with nothing (UWSessionHand.AnswerCount).
+                if (fWorldEntity() != null && UWHandSceneUw1.Hand != null)
+                    UWHandSceneUw1.Hand.AnswerCount(0);
+
                 mOSource = UWDragSource.None;
                 break;
         }
@@ -734,8 +758,6 @@ public class UWItemDrag : MonoBehaviour
     /// <summary>The game data this component reads (UWItemTargetRules.Classify needs it).</summary>
     public UWDataImport.DataImport GameData => mOUWData;
 
-    /// <summary>Whether the inventory is there to use anything from.</summary>
-    public bool HasInventory => mOInventory != null;
 
     /// <summary>The overview map of the current level, full screen.</summary>
     public void OpenMap()
@@ -743,33 +765,25 @@ public class UWItemDrag : MonoBehaviour
         mOClick.OpenMap();
     }
 
-    /// <summary>What takes effect at once (UWItemUse.TryUseImmediately) with a host of its own
-    /// (UWItemUseHost). pbConsumeAnywhere: used from the modern scheme, the piece leaves from
-    /// wherever it lies; else from the classic click's source slot.</summary>
-    public bool UseAtOnce(UWObject pOItem, bool pbConsumeAnywhere)
+    /// <summary>The host the first game's carried bodies (UWItemUse.TryUseImmediately through the session's carried use,
+    /// G-f3e-3a) work through. pbConsumeAnywhere: used from the modern scheme, the piece leaves from wherever it lies; else
+    /// from the classic click's source slot.</summary>
+    public IUWItemUseHost UseHost(UWObject pOItem, bool pbConsumeAnywhere)
     {
-        UWCharacter lOCharacter = UWScene.Character;
-        UWItemUseHost lOHost = new UWItemUseHost(mOUseServices, pOItem,
+        return new UWItemUseHost(mOUseServices, pOItem,
             pbConsumeAnywhere ? UWItemUseHost.ConsumptionEnum.Anywhere : UWItemUseHost.ConsumptionEnum.FromSource, mOSource);
-
-        return UWItemUse.TryUseImmediately(pOItem, mOUWData,
-            lOCharacter != null ? lOCharacter.Vitals : null,
-            mOInventory != null ? mOInventory.Model : null, lOHost);
     }
 
     /// <summary>
-    /// After a carried container was opened or closed by a use: UseObj's checkTrap with mode 4, then checkSpell (uw1
-    /// obj/USEITEMS.C:96-97, 172-174; cleanup plan 2, G16, 2026-11-27 - the second game's fix of 2026-11-20). The classic
-    /// panel's click and the modern bags' use call it.
+    /// checkSpell after a carried use (uw1 obj/USEITEMS.C:96-97, 172-174; cleanup plan 2, G16, 2026-11-27): the thing's spell
+    /// cast as a wand's, with the same wait and charge; nothing consumed. The session's carried tail (UWSessionUse.
+    /// CarriedTail, G-f3e-3a) calls it through the first game's seat; until then AfterContainerUse ran it with the use
+    /// trigger after a container only, and UWItemUse's charged-item row cast it instead of any other use. True when it was cast.
     /// </summary>
-    public void AfterContainerUse(UWObject pOContainer)
+    public bool CastCarriedSpell(UWObject pOThing)
     {
-        if (pOContainer == null)
-            return;
-
-        UWTriggerSystem.SetOff(UWTriggerKind.CarriedUse, pOContainer, UWScene.LevelLoader);
-        UWItemUse.TryCastCarriedSpell(pOContainer, mOUWData, mOInventory != null ? mOInventory.Model : null,
-            new UWItemUseHost(mOUseServices, pOContainer, UWItemUseHost.ConsumptionEnum.Nothing, UWDragSource.None));
+        return pOThing != null && UWItemUse.TryCastCarriedSpell(pOThing, mOUWData, mOInventory != null ? mOInventory.Model : null,
+            new UWItemUseHost(mOUseServices, pOThing, UWItemUseHost.ConsumptionEnum.Nothing, UWDragSource.None));
     }
 
     /// <summary>The classic pointer becomes the thing in use (UWPlayerUseOn through UWUseSeatUw1).</summary>
@@ -786,13 +800,6 @@ public class UWItemDrag : MonoBehaviour
             mOUseMode.Release();
     }
 
-    /// <summary>The classic left click that used nothing: the combat toggle on the weapon hand
-    /// (UWClassicPanelClick.ToggleCombatFromClick, on the click's source).</summary>
-    public void ToggleCombatFromClick()
-    {
-        mOClick.ToggleCombatFromClick(mOSource);
-    }
-
     /// <summary>A host for a use that consumes nothing carried - the incense block burnt where it
     /// lies in the world (UWWorldUse).</summary>
     public IUWItemUseHost UseHostForWorldThing()
@@ -801,22 +808,19 @@ public class UWItemDrag : MonoBehaviour
     }
 
     /// <summary>
-    /// Making camp by key (F10) or by the modern panel's foot: in the bedroll if one is carried
-    /// anywhere in the inventory, else on the bare ground (player_key_sleep: FindObj for the
-    /// bedroll, then player_sleep(1) or (0)).
+    /// The night of making camp (player_sleep(1) or (0)): the session found the bedroll (UWSessionUse.Camp,
+    /// player_key_sleep; G-f3e-4b - the search was here until then), the first game's seat sleeps through here.
     /// </summary>
-    public bool CampByKey()
+    public bool CampIn(bool pbBedroll)
     {
-        bool lbBedroll = mOInventory != null && mOInventory.Model != null
-            && mOInventory.Model.FindCarried(pOItem => pOItem.ID == UWSleep.BedrollObjectId) != null;
-
-        return mOUseServices.Sleep(lbBedroll);
+        return mOUseServices.Sleep(pbBedroll);
     }
 
     /// <summary>
     /// For Interaction (Original, right-click drag on a pickable thing in the 3D view): the
-    /// thing goes onto the pointer - a stack asks for the count first, the carrying capacity
-    /// and the theft are handled in fTakeFromSource as for any source. False when the inventory
+    /// thing goes onto the pointer through the session's hand (UWSessionHand.Take, cleanup plan 2
+    /// G-f3e-1) - a stack asks for the count first (BeginWorldCount), the reach, the carrying
+    /// capacity and the theft are the hand's. False when the inventory
     /// is busy (dragging, a pending click, the count prompt, use mode, something on the pointer)
     /// or takes no input - then the release falls through to Interaction.UseTarget.
     /// </summary>
@@ -830,12 +834,10 @@ public class UWItemDrag : MonoBehaviour
         mbUsingRightButton = true;
         mOPendingStartPos = fPointerPosition();
 
-        int liStackCount = fGetPendingStackCount();
+        UWSessionHand lOHand = UWHandSceneUw1.Hand;
 
-        if (liStackCount > 1)
-            fBeginCountPrompt(liStackCount);
-        else
-            fTakeFromSource(1);
+        fOnWorldTake(lOHand != null ? lOHand.Take(pOTarget.ObjectData, UWSessionHand.AskCount, UWTakeDestination.Pointer)
+            : UWTakeOutcome.Refused);
 
         return true;
     }

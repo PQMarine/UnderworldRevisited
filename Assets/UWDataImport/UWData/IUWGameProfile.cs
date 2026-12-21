@@ -139,6 +139,12 @@ namespace UWDataImport.UWData
 		/// <summary>The steps of the sound where the games part (IUWSoundVariant; phase B step 5).</summary>
 		IUWSoundVariant Sound { get; }
 
+		/// <summary>The steps of taking and putting down where the games part (IUWHandVariant; cleanup plan 2 G-f3e-1).</summary>
+		IUWHandVariant Hand { get; }
+
+		/// <summary>The steps of a use in the world where the games part (IUWUseVariant; cleanup plan 2 G-f3e-2).</summary>
+		IUWUseVariant Use { get; }
+
 		/// <summary>A new music director of the game on the player of the pieces and the engine side's look at the game
 		/// (IUWMusicDirector; phase B step 6, 2026-11-28).</summary>
 		IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost);

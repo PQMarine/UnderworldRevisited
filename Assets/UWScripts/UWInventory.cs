@@ -44,17 +44,29 @@ public class UWInventory : MonoBehaviour
         fEnsureModel();
     }
 
-    private void Start()
+    /// <summary>
+    /// The first game's inventory to the current session's player (phase E step E2a, 2026-12-04): by the character's Init
+    /// before its vitals begin, and again by the loader once its UI is set up (UWFrontEndUw1.fInitialiseUi) - its carried
+    /// light is the session player's light's from then on (G-f2). This component's Start handed it over too until G-f2,
+    /// which before the session began was the last scene's. Not in the second game, whose inventory the session player
+    /// makes (UWSessionControllerUw2).
+    /// </summary>
+    /// <summary>
+    /// THE SESSION MADE IT (cleanup plan 2 G-f4a, 2026-12-20): a game's start makes the first game's inventory on the session
+    /// player and loads it (UWSessionStart.StartFirstGame); this component shows and drives that one from the character's
+    /// Init on. Without a start (the launch's main menu) it keeps its own, which HandToSession gives the session.
+    /// </summary>
+    public void TakeSessionModel()
     {
-        HandToSession();
+        UWInventoryModel lOModel = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Inventory : null;
+
+        if (lOModel == null || UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2)
+            return;
+
+        mOLevelLoader = UWScene.LevelLoader;
+        mOModel = lOModel;
     }
 
-    /// <summary>
-    /// The first game's inventory to the current session's player (phase E step E2a, 2026-12-04): at this component's
-    /// start, and again by the loader once its session is current (UWLevelLoader.fInitialiseUi) - a Start that ran
-    /// before that handed it to the last scene's session. Not in the second game, whose inventory is its game
-    /// screen's (UWGameScreenUw2).
-    /// </summary>
     public void HandToSession()
     {
         if (UnderworldRevisited.UWSettings.Game.Game != UWGame.Uw2)
@@ -71,17 +83,6 @@ public class UWInventory : MonoBehaviour
         mOModel = new UWInventoryModel(
             () => mOLevelLoader != null ? mOLevelLoader.UWDataImporter : null,
             () => mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null);
-
-        mOModel.CarriedLightChanged += fSetCarriedLight;
-    }
-
-    /// <summary>Turns the player light on for a burning light source, or off (ObjectId 0), and places it.</summary>
-    private void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
-    {
-        UWLighting lOLighting = UWScene.Lighting;
-
-        if (lOLighting != null)
-            lOLighting.SetCarriedLight(pOLight);
     }
 
     // ------------------------------------------------- State
@@ -256,12 +257,13 @@ public class UWInventory : MonoBehaviour
         if (Model.GiveToPlayer(pOItem, pbPreferBags) != UWInventoryModel.GiveOutcome.Floor)
             return true;
 
-        UWPlayerMovement lOPlayer = UWScene.PlayerMovement;
+        UWPlayerMotion lOMotion = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Motion : null;
 
-        if (mOLevelLoader == null || lOPlayer == null)
+        if (mOLevelLoader == null || lOMotion == null)
             return false;
 
-        Vector3 lOPlace = lOPlayer.transform.position;
+        // The player's place in the game (G-c3, the motion core's params), not the drawn transform.
+        Vector3 lOPlace = new Vector3(UWUnits.OriginalToWorldAxis(lOMotion.Params.X), 0f, UWUnits.OriginalToWorldAxis(lOMotion.Params.Y));
         Vector3 lOFloor = new Vector3(lOPlace.x, mOLevelLoader.GetFloorHeightAt(lOPlace), lOPlace.z);
 
         // Put down at the feet, at the tail of the tile's list (ReturnObject's Obj_AddEnd).
@@ -275,53 +277,12 @@ public class UWInventory : MonoBehaviour
             return false;
 
         // ReturnObject's Obj_AddEnd: at the tail of the tile's list (2026-10-18). piRestZPos: what can_place stood it on
-        // (UWPlayerThrow.TryFindDropSpot), -1 for the floor.
+        // (UWMobileWorld.FindDropSpot), -1 for the floor.
         if (!mOLevelLoader.SpawnDroppedObject(CursorItem, pOWorldPosition, pbRequireFlatFloor, UWWorldEdit.Arrival.PutDown,
                 piHeading, true, true, piRestZPos))
             return false;
 
         Model.ReleaseCursorItem();
         return true;
-    }
-
-    /// <summary>Starts an original drag directly from the 3D world (right-click drag on a pickable
-    /// object on the ground) - the object disappears IMMEDIATELY from the world (as with normal
-    /// pickup, see RemoveWorldObject) and is then in CursorItem.</summary>
-    public void BeginDragFromWorld(UWEntityInfo pOEntity)
-    {
-        if (pOEntity == null || pOEntity.ObjectData == null)
-            return;
-
-        Model.PickUpToCursor(pOEntity.ObjectData);
-        RemoveWorldObject(pOEntity);
-        Model.NotifyChanged();
-    }
-
-    /// <summary>
-    /// Removes a picked-up object from the level world for good: from the object list of its tile
-    /// (prevents it from reappearing the next time the level is entered - UWLevelLoader rebuilds
-    /// the level from exactly this list) and destroys its GameObject. Since 2026-10-12 through
-    /// UWLevelLoader.RemoveObjectFromWorld (UWWorldEdit.Remove): this copy of it had left the
-    /// entity registry pointing at the destroyed picture.
-    /// </summary>
-    public void RemoveWorldObject(UWEntityInfo pOEntity)
-    {
-        if (pOEntity == null)
-            return;
-
-        UWObject lOData = pOEntity.ObjectData;
-
-        // THE PICK-UP TRIGGER FIRES FIRST, while the thing still lies on its tile: release_3d runs checkTrap(obj, 2) before
-        // Obj_Rem takes it off (uw1 ui/INTERACT.C:436-437; cleanup plan 2, G18, 2026-11-27 - until then afterwards; the
-        // second game fired first already). Some items are an ambush - the pouch on level 3 (49/52) carries a creation
-        // trap that places a headless at 44/55.
-        if (lOData != null && mOLevelLoader != null)
-            UWTriggerSystem.SetOff(UWTriggerKind.PickUp, lOData, mOLevelLoader);
-
-        if (lOData != null && mOLevelLoader != null && mOLevelLoader.CurrentLevel != null)
-            mOLevelLoader.RemoveObjectFromWorld(lOData);
-
-        // The clicked picture itself, whether or not the registry knew it.
-        Destroy(pOEntity.gameObject);
     }
 }

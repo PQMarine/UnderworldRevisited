@@ -71,6 +71,9 @@ namespace UWDataImport.UWData
 		/// <summary>The engine's answers to the game tick (phase E step E4-0); null: no gate held.</summary>
 		public IUWTickHost TickHost;
 
+		/// <summary>The picture of the session's black (G-f3a): the running game's view surface, null without pictures.</summary>
+		public IUWBlackPresentation BlackPresentation;
+
 		/// <summary>THE STAGE HOOK (phase E step E4-0, 2026-12-06): each stage of the game's frame names itself here as it
 		/// begins ("Class.Method", the names the loops had), so the engine can record the order (UWFrameOrder) while the
 		/// stages move from the loops into the session's tick. Kept with the program, as the recording outlives a session.

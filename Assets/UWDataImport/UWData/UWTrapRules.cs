@@ -183,8 +183,9 @@ namespace UWDataImport.UWData
 
 			if (lbSwitch)
 			{
-				pIHost.AdvanceLever(pOObject);
-				pIHost.ToggleSwitchVisual(pOObject);
+				// The record flips (G-c1), the host draws it.
+				UWObjectMechanics.FlipButton(pOObject);
+				pIHost.WallControlMoved(pOObject);
 			}
 
 			// A switch's use counts whatever hangs behind it - so a switch without a function still moves, as the lever on
@@ -368,15 +369,21 @@ namespace UWDataImport.UWData
 			//
 			// BEFORE the traps, not after: the platform lever reads its position right
 			// back to set the target tile.
-			if (!pbMovedFirst)
-				pIHost.AdvanceLever(pOObject);
+			if (!pbMovedFirst && pOObject.ID == UWObjectMechanics.LeverId)
+			{
+				UWObjectMechanics.StepLever(pOObject);
+				pIHost.WallControlMoved(pOObject);
+			}
 
 			// A SWITCH FLIPS ON EVERY USE, whatever trap hangs behind it. This used to happen only
 			// in the door trap and text trap branches, so the three buttons on level 3, 5/7 (variable
 			// traps behind them) kept their image when pressed (per user, 2026-09-17). Once here
 			// also means once per use: a chain with two door traps flipped it twice before.
-			if (piExpectedTriggerId == UWObjectMechanics.UseTriggerId && !pbMovedFirst)
-				pIHost.ToggleSwitchVisual(pOObject);
+			if (piExpectedTriggerId == UWObjectMechanics.UseTriggerId && !pbMovedFirst && UWObjectMechanics.IsButton(pOObject.ID))
+			{
+				UWObjectMechanics.FlipButton(pOObject);
+				pIHost.WallControlMoved(pOObject);
+			}
 
 			// THE PLAYER IS THE ONE who uses, looks and picks up, and UseTrigger asks him as for
 			// every trigger kind (MaySetOff; the lever and the switch have moved already, UseRect

@@ -6,57 +6,68 @@ using UnderworldRevisited.Build;
 
 /// <summary>
 /// The weapon hand and the power gem as textures (cleanup step 4.6, 2026-10-18; part of
-/// UWCharacter until then). The swing itself is engine-free (UWWeaponSwing); this class drives it
-/// with the frame time and Interaction's input, converts the pictures it chooses, and answers its
-/// events: the music on drawing and sheathing, the noise of the blow. The classic HUD and the
-/// modern scheme read the textures through UWCharacter.Weapon.
+/// UWCharacter until then). The swing itself is engine-free (UWWeaponSwing) and the session
+/// player's since cleanup plan 2 G-f3d-2 (UWSessionPlayer.Swing; this class made and stepped it
+/// until then): the session steps it, this class converts the pictures it chooses (Sync) and
+/// answers its events: the music on drawing and sheathing. The classic HUD and the modern scheme
+/// read the textures through UWCharacter.Weapon.
 /// </summary>
 public sealed class UWWeaponView
 {
-    private readonly UWWeaponSwing mOSwing = new UWWeaponSwing();
+    /// <summary>The swing itself (engine-free): the current session player's.</summary>
+    public UWWeaponSwing Swing => UWGameSession.Current.PlayerState.Swing;
 
-    /// <summary>The swing itself (engine-free).</summary>
-    public UWWeaponSwing Swing => mOSwing;
+    private UWWeaponSwing mOSwing => Swing;
+
+    /// <summary>The swing whose events this view answers (one per session player).</summary>
+    private UWWeaponSwing mOHeard;
 
     private FilterMode meFilterMode = FilterMode.Point;
 
-    public UWWeaponView()
+    private static void fOnDrawn()
     {
-        mOSwing.CombatModeEntered += () => UWAudioService.MusicUw1?.WeaponDrawn(true);
-        mOSwing.CombatModeLeft += () => UWAudioService.MusicUw1?.WeaponDrawn(false);
+        UWAudioService.MusicUw1?.WeaponDrawn(true);
+    }
+
+    private static void fOnSheathed()
+    {
+        UWAudioService.MusicUw1?.WeaponDrawn(false);
     }
 
     /// <summary>
-    /// The weapon and gem from the data. peStartWeapon is the Inspector's start weapon on
-    /// UWCharacter (the scene has the axe).
+    /// The session's hand taken up for showing: its pictures from the data, its drawing heard for the music. The hand
+    /// itself began with the session (UWSessionPlayer.UseGameData: sheathed, the axe, the gem inactive); this view
+    /// initialised it again with the scene's start weapon until cleanup plan 2 G-f4c-2.
     /// </summary>
-    public void Init(DataImport pOData, WeaponTypes peStartWeapon, FilterMode peFilterMode)
+    public void Init(DataImport pOData, FilterMode peFilterMode)
     {
         meFilterMode = peFilterMode;
         mOTextures = pOData.Textures;
 
-        mOSwing.Init(pOData.WeaponAnimations, pOData.PowerGem, peStartWeapon);
+        if (mOHeard != mOSwing)
+        {
+            if (mOHeard != null)
+            {
+                mOHeard.CombatModeEntered -= fOnDrawn;
+                mOHeard.CombatModeLeft -= fOnSheathed;
+            }
+
+            mOHeard = mOSwing;
+            mOHeard.CombatModeEntered += fOnDrawn;
+            mOHeard.CombatModeLeft += fOnSheathed;
+        }
+
+        // Another session player's hand: its frames counted anew.
+        miShownFrameVersion = -1;
         fSync();
     }
 
-    /// <summary>One frame of the swing    /// <summary>One frame of the hand: drawing, sheathing and the swing's steps (the attack reads them,
-    /// UWPlayerAttackController over UWWeaponSwing as its IUWSwingView, cleanup plan 2 E5c).</summary>
-    public void Tick(int piFineTicks, Interaction pOInteraction)
+    /// <summary>The hand's pictures after its step (UWCharacter's WeaponSteps picture; the session steps the hand,
+    /// UWGameSession.StepWeaponSteps, and the attack reads it, UWSessionAttack).</summary>
+    public void Sync()
     {
-        mOHand.Interaction = pOInteraction;
-        mOSwing.Tick(piFineTicks, mOHand);
         fSync();
     }
-
-    /// <summary>Interaction as the swing's hand - read at the moment the swing asks.</summary>
-    private sealed class Hand : IUWWeaponHand
-    {
-        public Interaction Interaction;
-
-        public bool IsCombatModeActive => Interaction.IsCombatModeActive;
-    }
-
-    private readonly Hand mOHand = new Hand();
 
     /// <summary>See UWWeaponSwing.SetWeaponType.</summary>
     public void SetWeaponType(WeaponTypes peWeapon, bool pbNothingVisible = false)

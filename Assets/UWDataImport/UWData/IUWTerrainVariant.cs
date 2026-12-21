@@ -15,9 +15,6 @@ namespace UWDataImport.UWData
 		/// from a loaded save, a new character starts at 0; UW2: always).</summary>
 		bool SwimCountFromRecord(UWPlayerStore pORecord);
 
-		/// <summary>Whether entering the water puts the weapon away (UW1: no; UW2: water_set's punt_fightmode).</summary>
-		bool EnteringWaterPutsWeaponAway { get; }
-
 		/// <summary>The load the swim check weighs against the Swimming skill, -1 when there is nothing to weigh (UW1: the
 		/// carried weight * 32 / the carrying capacity, both in tenth-stones as the display computes them; UW2: the
 		/// record's running weight * 32 / max_weight, as the original reads it, -1 without the record).</summary>
@@ -42,6 +39,10 @@ namespace UWDataImport.UWData
 		/// <summary>Whether the automap and the band's exploration run on this 0-based level (UW1: not in the Void, which
 		/// keeps its map empty and counts no exploration, see UWExplorationRules; UW2: everywhere).</summary>
 		bool MapsLevel(UWRules pORules, int piLevelIndex);
+
+		/// <summary>Whether the view bobs in the water by the second game's rule (UWPlayerTerrain.fUpdateViewBobUw2); the first game
+		/// sets the view's water line over the feet instead; per-game ifs I2, 2026-12-17.</summary>
+		bool BobsViewInWater { get; }
 	}
 
 	/// <summary>The first game's ground.</summary>
@@ -53,8 +54,6 @@ namespace UWDataImport.UWData
 
 			return lOCharacter != null && lOCharacter.IsLoaded;
 		}
-
-		public bool EnteringWaterPutsWeaponAway => false;
 
 		public int SwimLoad(UWSessionPlayer pOPlayer, IUWWorld pIWorld)
 		{
@@ -78,14 +77,14 @@ namespace UWDataImport.UWData
 		public bool IceFootsteps => false;
 
 		public bool MapsLevel(UWRules pORules, int piLevelIndex) => piLevelIndex != pORules.Levels.Void;
+
+		public bool BobsViewInWater => false;
 	}
 
 	/// <summary>The second game's ground.</summary>
 	public sealed class UWTerrainVariantUw2 : IUWTerrainVariant
 	{
 		public bool SwimCountFromRecord(UWPlayerStore pORecord) => true;
-
-		public bool EnteringWaterPutsWeaponAway => true;
 
 		public int SwimLoad(UWSessionPlayer pOPlayer, IUWWorld pIWorld)
 		{
@@ -118,5 +117,7 @@ namespace UWDataImport.UWData
 		public bool IceFootsteps => true;
 
 		public bool MapsLevel(UWRules pORules, int piLevelIndex) => true;
+
+		public bool BobsViewInWater => true;
 	}
 }

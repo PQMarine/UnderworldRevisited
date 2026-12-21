@@ -72,6 +72,7 @@ namespace UnderworldRevisited.Tools
                 fCheckDeathRefused(pOData, lOModel.ID, lORow);
                 fCheckDeathLoaded(pOData, lOModel.ID, lORow);
                 fCheckDeathNeverEnding(pOData, lOModel.ID, lORow);
+                fCheckDeathWithoutPicture(pOData, lOModel.ID, lORow);
                 fCheckDeathDropChain();
                 fCheckDyingInTileList(pOData, lOModel.ID, lORow);
             }
@@ -455,6 +456,48 @@ namespace UnderworldRevisited.Tools
             fExpectBool("loaded dying: it ends from the saved frame, once",
                 lOLoaded.Actor.DeathState == UWCreatureDeathState.Removed && fCountLines(lOLoaded.View.Log, "complete death") == 1
                 && fCountLines(lOLoaded.View.Log, "destroyed") == 1, true);
+        }
+
+        /// <summary>
+        /// Cleanup plan 2, G-f1 (2026-12-18): a creature without a picture. Its picture gone, the core's view shows it (found by
+        /// its record, a blow on its own body), it stays in the world (a hidden one too, D138), and its death runs to the end
+        /// without a picture: its body committed once, Removed at frame 3, out of the list at once (G-f1a). A picture
+        /// attached again shows it; a picture that is not its own going changes nothing.
+        /// </summary>
+        private static void fCheckDeathWithoutPicture(DataImport pOData, int piItemId, UWObjectClassProperties.Critter pORow)
+        {
+            FakeCreatureWorld lOWorld = fActorWorld(pOData, pOData.Levels[0]);
+            ActorUnderTest lOOne = fDeathActor(lOWorld, piItemId, pORow, 0);
+            UWCreatureActor lOActor = lOOne.Actor;
+            UWLevelActors lOList = new UWLevelActors();
+            UWCritterClock lOClock = new UWCritterClock();
+
+            lOList.Join(lOActor);
+            lOActor.DetachView(lOOne.View);
+
+            UWCreatureRef lORef = lOActor.View.Ref;
+            UWDamageTarget lOTarget = lOActor.View.DamageTarget;
+
+            fExpectBool("no picture (G-f1b): the core's view, found by its record, a blow on its own body, still in the world",
+                lOActor.View is UWCreatureNoView && !lOActor.HasPicture && lOList.Contains(lOActor) && lOActor.Joined == lOList
+                && lORef.BodyTile.X == lOActor.Record.TileX && lORef.BodyTile.Y == lOActor.Record.TileY && lORef.Index == lOActor.Index
+                && lOTarget.Kind == UWDamageTargetKind.Creature && lOTarget.Index == lOActor.Index && lOTarget.Body == (object)lOActor.Body,
+                true);
+
+            lOActor.AttachView(lOOne.View);
+            bool lbShown = lOActor.HasPicture && lOActor.View == lOOne.View;
+            lOActor.DetachView(new FakeCreatureView());
+            lbShown &= lOActor.View == lOOne.View;
+            lOActor.DetachView(lOOne.View);
+            fExpectBool("no picture (G-f1b): a picture attached shows it, another going changes nothing", lbShown && !lOActor.HasPicture,
+                true);
+
+            fPlacePlayerForDeath(lOWorld, true);
+            lOActor.TakeBlow(500, 7);
+            fRunDeathFrames(lOOne, lOClock, 40);
+            fExpectBool("no picture (G-f1a): it dies to the end - committed, Removed, out of the list at once, no picture asked",
+                lOActor.DeathState == UWCreatureDeathState.Removed && lOOne.Health != null && lOOne.Health.IsDestroyed
+                && !lOList.Contains(lOActor) && lOActor.Joined == null && !lOOne.View.Log.Contains("complete death"), true);
         }
 
         /// <summary>Goal 11 skips the animation machine: dying, it never reaches frame 3, so nothing

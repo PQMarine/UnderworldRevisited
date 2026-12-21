@@ -15,12 +15,6 @@ namespace UWDataImport.UWData
 		/// <summary>"You quaff the potion in one gulp."</summary>
 		private const int QuaffMessage = 241;
 
-		private const int TooFullMessage = 127;
-
-		private const int RefreshingDrinkMessage = 243;
-
-		private const int WakeUnsteadyMessage = 244;
-
 		/// <summary>Message when a wand breaks.</summary>
 		private const int WandCracksMessage = 126;
 
@@ -40,9 +34,6 @@ namespace UWDataImport.UWData
 		private const int FirstPotionKind = 0xB;
 
 		private const int LastPotionKind = 0xC;
-
-		/// <summary>The mushroom's intelligence check is made against this value.</summary>
-		private const int MushroomDifficulty = 0x14;
 
 		/// <summary>some_leeches (0x125).</summary>
 		public const int LeechObjectId = 0x125;
@@ -510,7 +501,7 @@ namespace UWDataImport.UWData
 		/// FROM THE WORLD TOO (UseUnique's incense case does not ask how; UnderworldExhumed
 		/// obj/USEITEMS.C, read 2026-10-15): the block on the floor brings the same vision and
 		/// becomes debris where it lies - pOInventory null; the caller redraws it
-		/// (UWWorldUseRules.Effect.BurningIncense).
+		/// (UWUseBranch.Incense).
 		/// </summary>
 		public static bool BurnIncense(UWObject pOItem, DataImport pOData, UWInventoryModel pOInventory, IUWItemUseHost pIHost)
 		{
@@ -538,7 +529,7 @@ namespace UWDataImport.UWData
 			pIHost.PlayCutscene(FirstIncenseCutscene + liVision);
 
 			// Each vision shows two letters of INSAHN (GitHub issue 19).
-			UWKnowledge.Current.SawCutscene(FirstIncenseCutscene + liVision);
+			UWGameSession.Current.Knowledge.SawCutscene(FirstIncenseCutscene + liVision);
 
 			return true;
 		}
@@ -566,6 +557,9 @@ namespace UWDataImport.UWData
 		/// Until 2026-09-24 ours ate only the comestibles, printed no taste and no drink line,
 		/// sent the ale down the potion path without any intoxication, let water make drunk,
 		/// and gave the mushroom the potion's big mana formula.
+		///
+		/// THE STEPS ARE UWEating.Eat's since twins Z3 (2026-12-16), one routine with the second game's; the taste roll
+		/// is the original's rand() * 20 / 0x8000 since then (rand() % 20 until then, the same draw read another way).
 		/// </summary>
 		private static bool fEatLikeOriginal(UWObject pOItem, DataImport pOData, UWPlayerVitals pOVitals,
 			IUWItemUseHost pIHost)
@@ -573,83 +567,27 @@ namespace UWDataImport.UWData
 			if (pOVitals == null || pOData == null || pOData.ObjectClassProperties == null)
 				return false;
 
-			int liId = pOItem.ID;
-
-			// The things known by id (UWFoodTable, since 2026-10-14 instead of a switch here).
-			UWFoodTable.Row lORow;
-			bool lbHasRow = UWFoodTable.TryGet(liId, out lORow);
-
-			// The wine bottle cannot be opened: its line, and nothing is eaten.
-			if (lbHasRow && lORow.Effect == UWFoodTable.Effect.SealedBottle)
-			{
-				pIHost.AddGeneralMessage(lORow.Message);
-
-				return true;
-			}
-
 			// The two potions keep their path: their line, then their spell or trap.
 			if (IsPotion(pOItem))
 				return fUseSpellItemUp(pOItem, pOData, pOVitals, pIHost);
 
-			int liNutrition = (liId >> 4) == ComestiblesClass
-				? pOData.ObjectClassProperties.GetFoodNutrition(liId) : NotFood;
-
 			// Read before the piece is consumed - see fCastWithPause.
 			ItemSpell lOSpell = SpellOf(pOItem, pOData);
-			int liMessage = 0;
 
-			if (lbHasRow)
-			{
-				if (lORow.Effect == UWFoodTable.Effect.Mushroom)
-					MushroomEffects(pOVitals);
+			// The meal itself is both games' routine (UWEating, twins Z3, 2026-12-16), with the first game's rows.
+			UWEating.OutcomeEnum leOutcome = UWEating.Eat(pOItem, pOData, pOVitals, UWFoodTable.Uw1,
+				pIHost.AddGeneralMessage, pIHost.AddMessage, pIHost.SleepPassedOut, null);
 
-				liMessage = lORow.Message;
-
-				if (lORow.HasOwnNutrition)
-					liNutrition = lORow.Nutrition;
-			}
-
-			if (liNutrition == NotFood && liMessage == 0)
+			if (leOutcome == UWEating.OutcomeEnum.NotFood)
 				return false;
 
-			if (liNutrition > 0)
+			// UseFood's end (uw1 obj/USEITEMS.C): the spell, then the piece used up - after the drink, as there (ours used
+			// the drink's piece up before the drink until twins Z3).
+			if (leOutcome == UWEating.OutcomeEnum.Eaten)
 			{
-				if (liNutrition != NotFood && !pOVitals.ChangeHunger(liNutrition))
-				{
-					pIHost.AddGeneralMessage(TooFullMessage);
-
-					return true;
-				}
-
-				if (liMessage != 0)
-				{
-					pIHost.AddGeneralMessage(liMessage);
-				}
-				else
-				{
-					int liTaste = System.Math.Min(LastTasteStep, (UWRandom.Next(TasteRollRange) + (pOItem.Quality & 0x3F)) >> 4);
-
-					pIHost.AddMessage(UWItemMessages.Taste(pOData, liId, liTaste));
-				}
-
-				if (lbHasRow && lORow.Effect == UWFoodTable.Effect.Toadstool)
-					pOVitals.PoisonFromToadstool();
-
 				fCastWithPause(lOSpell, pIHost);
-
 				pIHost.ConsumeUsedItem();
-
-				return true;
 			}
-
-			pIHost.AddGeneralMessage(liMessage);
-
-			pIHost.ConsumeUsedItem();
-
-			if (liNutrition < -1 && liNutrition > -127)
-				fDrink(pOVitals, -liNutrition, pIHost);
-
-			fCastWithPause(lOSpell, pIHost);
 
 			return true;
 		}
@@ -679,69 +617,12 @@ namespace UWDataImport.UWData
 				pIHost.StartWandCooldown();
 		}
 
-		/// <summary>The last of the five taste steps (UWItemMessages.Taste).</summary>
-		public const int LastTasteStep = 4;
-
-		/// <summary>The roll is RNG * 20 / 0x8000, so 0 to 19.</summary>
-		private const int TasteRollRange = 20;
-
-		/// <summary>No table value - the original's 0xFF.</summary>
-		private const int NotFood = 0xFF;
-
-		/// <summary>0xB0-0xBF: (id &gt;&gt; 4) is 0xB.</summary>
-		private const int ComestiblesClass = 0xB;
-
 		/// <summary>The four things outside the comestibles that are eaten when USED from the
 		/// pack (seg040_352B_919 for rotworm and plants, the class 4/1 use for the stew) - the rows
 		/// of UWFoodTable with their own nutrition.</summary>
 		public static bool IsEatenOnUse(int piObjectId)
 		{
 			return UWFoodTable.IsEatenOnUse(piObjectId);
-		}
-
-		// Block 1, our numbering.
-		private const int PassOutMessage = 242;
-
-		/// <summary>
-		/// The mushroom's effects before its line: MANA when a check of Intelligence against 0x14
-		/// does not come out plain zero - a critical failure counts too - of 0 to 2 points
-		/// (RNG * 3 / 0x8000, handed to the change routine as a negative, which adds it as it is),
-		/// and one step of HALLUCINATION up to three.
-		///
-		/// WHAT IS SEEN meanwhile is UWHallucinationState (one of three effects, rolled once; the
-		/// palette one is built). The counter runs along in the save.
-		/// </summary>
-		internal static void MushroomEffects(UWPlayerVitals pOVitals)
-		{
-			if ((int)UWSkillCheck.Check(pOVitals.Intelligence, MushroomDifficulty) != 0)
-				pOVitals.AddMana(UWRandom.Next(3));
-
-			pOVitals.AddHallucination();
-		}
-
-		/// <summary>
-		/// A drink that makes drunk (port, ale) - see UWPlayerVitals.Drink. Passing out: "As the
-		/// alcohol hits you, you stumble and collapse into sleep.", the sleep, and whoever wakes
-		/// "You wake feeling somewhat unstable but better." with the view shaking.
-		/// </summary>
-		private static void fDrink(UWPlayerVitals pOVitals, int piIntoxication, IUWItemUseHost pIHost)
-		{
-			UWPlayerVitals.DrinkResult leResult = pOVitals.Drink(piIntoxication);
-
-			if (leResult == UWPlayerVitals.DrinkResult.Refreshing)
-				pIHost.AddGeneralMessage(RefreshingDrinkMessage);
-
-			if (leResult != UWPlayerVitals.DrinkResult.PassedOut)
-				return;
-
-			pIHost.AddGeneralMessage(PassOutMessage);
-			pIHost.SleepPassedOut();
-
-			if (pOVitals.CurrentHP > 0)
-			{
-				pIHost.AddGeneralMessage(WakeUnsteadyMessage);
-				pOVitals.ShakeAfterPassingOut();
-			}
 		}
 
 		/// <summary>

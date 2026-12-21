@@ -99,12 +99,12 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
         // NO SOUND ON ENTERING. Until 2026-09-21 the water sound was played here; the user
         // listened for it in the original and there is none - walking into water is silent.
         // The sound belongs to what falls IN: the player's own jump (UWPlayerMovement.fLandingSound)
-        // and anything that lands in the water (UWMotionHost.Splash).
+        // and anything that lands in the water (UWSessionMotion.Splash).
         // What one DOES hear in the water is the rushing: effect 0 held for as long as one is
         // in it (UWAudioService.UpdateWaterLoop, built 2026-09-21 after the user described it).
         UWAudioService.UpdateWaterLoop(IsSwimming);
 
-        if (UWGameRun.IsSecondGameWorld)
+        if (UWGameSession.Current != null && UWGameSession.Current.Game.Terrain.BobsViewInWater)
         {
             fUpdateViewBobUw2();
 
@@ -118,8 +118,8 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
     /// <summary>The session whose events this listens to.</summary>
     private UWGameSession mOListening;
 
-    /// <summary>The session's terrain events: the second game's fight mode put away on entering water (water_set's
-    /// punt_fightmode), the noise's sound, the scroll's line when the djinn's mud bakes.</summary>
+    /// <summary>The session's events: the music when punt_fightmode put the weapon away (UWGameSession.FightPunted: the
+    /// water, the jail), the noise's sound, the scroll's line when the djinn's mud bakes.</summary>
     private void fListen(UWGameSession pOSession)
     {
         if (pOSession == mOListening)
@@ -127,7 +127,7 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
 
         if (mOListening != null)
         {
-            mOListening.Terrain.SwimmingStarted -= fOnSwimmingStarted;
+            mOListening.FightPunted -= fOnFightPunted;
             mOListening.Terrain.NoiseDue -= fOnNoise;
             mOListening.Terrain.MudBakedUw2 -= fOnMudBaked;
         }
@@ -136,7 +136,7 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
 
         if (pOSession != null)
         {
-            pOSession.Terrain.SwimmingStarted += fOnSwimmingStarted;
+            pOSession.FightPunted += fOnFightPunted;
             pOSession.Terrain.NoiseDue += fOnNoise;
             pOSession.Terrain.MudBakedUw2 += fOnMudBaked;
         }
@@ -147,9 +147,14 @@ public class UWPlayerTerrain : MonoBehaviour, IUWTickLoop
         fListen(null);
     }
 
-    private static void fOnSwimmingStarted()
+    /// <summary>punt_fightmode's music: the first game's level theme whatever plays (seg014_1DC5_15C5,
+    /// UWMusicSelector.OnCombatModeLeft), the second game's set_random_walking_music (UWMusicSelectorUw2.WeaponDrawn).</summary>
+    private void fOnFightPunted()
     {
-        UWSessionControllerUw2.Current.LeaveFight();
+        if (mOListening != null && mOListening.Game.Game == UWGame.Uw2)
+            UWAudioService.MusicUw2?.WeaponDrawn(false);
+        else
+            UWAudioService.MusicUw1?.PickLevelTheme();
     }
 
     private static void fOnNoise(int piSound, int piVolume)

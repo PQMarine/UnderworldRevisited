@@ -19,7 +19,10 @@ namespace UWDataImport.UWData
 		VitalsUw2,
 		AttackUw2,
 		DeathUw2,
-		SleepUw2,
+		/// <summary>The view's black (UWSessionBlack, G-f3a D146 (a)): stepped for both games where the second game's sleep loop
+		/// stepped it (its stage SleepUw2 until then), with or without a picture; the first game's ran on a coroutine after
+		/// the frame.</summary>
+		Black,
 		Creatures,
 		GameScreenUw2,
 		Void,
@@ -70,14 +73,15 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// THE ENGINE'S PART OF EACH STAGE (E4-11): the loops of a stage that are in the scene, what each does before the
 	/// stage's rule (all of an engine loop's work; the gates and reads of a moved one) and after it (the picture of what it
-	/// did). The Unity side's is UWTickStages, which each loop joins as it starts.
+	/// did). The Unity side's is UWTickStages, which each loop joins as it starts. Since G-f3d-1 the pictures no longer
+	/// gate a rule: Before is their own work and says only whether their After follows.
 	/// </summary>
 	public interface IUWTickStages
 	{
-		/// <summary>A loop of the stage is in the scene and runs: the stage is marked and run.</summary>
+		/// <summary>A loop of the stage is in the scene and runs: the stage is marked and its pictures run.</summary>
 		bool Has(UWTickStage peStage);
 
-		/// <summary>Each loop's part before the rule; true when one of them goes on to the rule.</summary>
+		/// <summary>Each loop's part before the rule; true when one of them follows after it.</summary>
 		bool Before(UWTickStage peStage);
 
 		/// <summary>The part after the rule, for the loops that went on, with the rule's answer.</summary>
@@ -87,8 +91,9 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// THE ORDER OF THE STAGES (E4-11): the order the smoke run recorded in step E0 (D19: today's order first; E4b moves it
 	/// onto the original's pass, one position a commit), ONE LIST FOR BOTH GAMES - each game's recorded order (UWSmokeRun's
-	/// pinned FrameOrderUw1 and FrameOrderUw2) is a part of it in the same order, and a stage whose loops the game's scene
-	/// does not have does not run, so a scene never depends on which session is current when its loops begin. The clock's
+	/// pinned FrameOrderUw1 and FrameOrderUw2) is a part of it in the same order; a stage's rule runs for the game that has
+	/// it (IsStageOf, since G-f3d-1; until then while a loop of the game's scene had joined it), its pictures for the loops
+	/// joined. The clock's
 	/// feed comes before the early stages, the presentation's late loops (UWUpdateOrder Terrain, Shake) after the late
 	/// ones. The glowing rocks were never seen in a recording; they stand after the flights (D27).
 	/// E4b-1 (2026-12-07): the doors and the animations' expiry first, as the original's check_physics runs update_animobj
@@ -136,7 +141,7 @@ namespace UWDataImport.UWData
 		{
 			UWTickStage.NewPlayerPos, UWTickStage.Victory,
 			UWTickStage.Doors, UWTickStage.AnimationExpiry,
-			UWTickStage.Movement, UWTickStage.MovementTriggers, UWTickStage.WorldViewUw2, UWTickStage.SleepUw2,
+			UWTickStage.Movement, UWTickStage.MovementTriggers, UWTickStage.WorldViewUw2, UWTickStage.Black,
 			UWTickStage.Creatures, UWTickStage.Flights, UWTickStage.RockGather,
 			UWTickStage.Terrain, UWTickStage.Weapon, UWTickStage.AttackUw2, UWTickStage.DeathUw2, UWTickStage.Death,
 			UWTickStage.Character, UWTickStage.Void, UWTickStage.VitalsUw2, UWTickStage.WeaponSteps,
@@ -147,6 +152,86 @@ namespace UWDataImport.UWData
 		{
 			UWTickStage.MovementLate, UWTickStage.LateTriggers, UWTickStage.GameScreenLateUw2
 		};
+
+		/// <summary>
+		/// A STAGE WITH A RULE OF THE SESSION (cleanup plan 2, phase G step G-f3d-1, 2026-12-19, D157 (a)): its rule runs in
+		/// every frame of a game that has the stage (IsStageOf), a picture joined or not; the pictures only follow (Before,
+		/// After). Until then a rule ran only while a loop of its stage had joined and its Before went on - only the flights'
+		/// touch, the animations' expiry (G-d1) and the view's black (G-f3a) ran without one. G-f3d-2 (2026-12-19) adds the
+		/// attack (Weapon, AttackUw2) and the weapon hands' steps (WeaponSteps, the second game's at GameScreenLateUw2).
+		/// G-f4c-2 (2026-12-20) adds the first game's weapon in hand (Interaction) and the second game's light minimum of the
+		/// player's tile (WorldViewUw2), both the scene's until then. The
+		/// other stages are the engine's alone (the input loops, the second game's interface, the late movement's speed)
+		/// and run only through their pictures.
+		/// </summary>
+		public static bool HasRule(UWTickStage peStage)
+		{
+			switch (peStage)
+			{
+				case UWTickStage.NewPlayerPos:
+				case UWTickStage.Victory:
+				case UWTickStage.Doors:
+				case UWTickStage.AnimationExpiry:
+				case UWTickStage.Movement:
+				case UWTickStage.MovementTriggers:
+				case UWTickStage.Black:
+				case UWTickStage.Creatures:
+				case UWTickStage.Flights:
+				case UWTickStage.RockGather:
+				case UWTickStage.Terrain:
+				case UWTickStage.DeathUw2:
+				case UWTickStage.Death:
+				case UWTickStage.Character:
+				case UWTickStage.Void:
+				case UWTickStage.VitalsUw2:
+				case UWTickStage.LateTriggers:
+				case UWTickStage.Weapon:
+				case UWTickStage.WeaponSteps:
+				case UWTickStage.Interaction:
+				case UWTickStage.WorldViewUw2:
+				case UWTickStage.AttackUw2:
+				case UWTickStage.GameScreenLateUw2:
+					return true;
+
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// WHICH GAME HAS THE STAGE (G-f3d-1): the first game's own (its player's step, weapon, death, Void, glowing rocks,
+		/// victory and input), the second game's own (its vitals, attack, death, world view and interface); the rest both
+		/// games'. Each game's recorded frame order (UWSmokeRun's FrameOrderUw1 and FrameOrderUw2) is its part of
+		/// Early and Late. Two stages run the same step in each game (the player's step: Character or VitalsUw2; the death:
+		/// Death or DeathUw2), so a game runs only its own.
+		/// </summary>
+		public static bool IsStageOf(UWGame peGame, UWTickStage peStage)
+		{
+			switch (peStage)
+			{
+				case UWTickStage.Character:
+				case UWTickStage.Weapon:
+				case UWTickStage.WeaponSteps:
+				case UWTickStage.Death:
+				case UWTickStage.Void:
+				case UWTickStage.RockGather:
+				case UWTickStage.Victory:
+				case UWTickStage.Interaction:
+					return peGame == UWGame.Uw1;
+
+				case UWTickStage.VitalsUw2:
+				case UWTickStage.AttackUw2:
+				case UWTickStage.DeathUw2:
+				case UWTickStage.WorldViewUw2:
+				case UWTickStage.WorldViewInputUw2:
+				case UWTickStage.GameScreenUw2:
+				case UWTickStage.GameScreenLateUw2:
+					return peGame == UWGame.Uw2;
+
+				default:
+					return true;
+			}
+		}
 
 		/// <summary>The loop's name as the frame order records it ("Class.Method"); null for a stage without a loop.</summary>
 		public static string NameOf(UWTickStage peStage)
@@ -160,7 +245,6 @@ namespace UWDataImport.UWData
 				case UWTickStage.VitalsUw2: return "UWVitalsUw2.Update";
 				case UWTickStage.AttackUw2: return "UWAttackUw2.Update";
 				case UWTickStage.DeathUw2: return "UWDeathUw2.Update";
-				case UWTickStage.SleepUw2: return "UWSleepUw2.Update";
 				case UWTickStage.Creatures: return "UWCritterDriver.Update";
 				case UWTickStage.GameScreenUw2: return "UWGameScreenUw2.Update";
 				case UWTickStage.Void: return "UWVoidEffects.Update";
@@ -188,8 +272,9 @@ namespace UWDataImport.UWData
 		/// <summary>
 		/// THE GAME TICK, ITS EARLY PART (E4-11, 2026-12-07): the frame's stages of the Updates, in the recorded order,
 		/// from one slot after the look (UWUpdateOrder.Tick) - after the clock's feed began the frame (BeginFrame). A stage
-		/// runs when a loop of it is in the scene, marks its name, lets the engine's part run before, runs its step, and lets
-		/// the picture follow (IUWTickStages).
+		/// with a picture joined marks its name and lets the picture's part run before; a stage of the running game with a
+		/// rule runs its step, with or without a picture (G-f3d-1, D157 (a)); the pictures that went on follow after
+		/// (IUWTickStages).
 		/// </summary>
 		public void Tick(IUWTickHost pIHost, IUWTickStages pIStages)
 		{
@@ -206,19 +291,29 @@ namespace UWDataImport.UWData
 
 		private void fRunStage(UWTickStage peStage, IUWTickHost pIHost, IUWTickStages pIStages)
 		{
-			if (pIStages == null || !pIStages.Has(peStage))
+			bool lbJoined = pIStages != null && pIStages.Has(peStage);
+			bool lbRule = UWTickOrder.HasRule(peStage) && UWTickOrder.IsStageOf(Game.Game, peStage);
+
+			if (!lbJoined && !lbRule)
 				return;
 
-			string lsName = UWTickOrder.NameOf(peStage);
+			// The frame order records a loop's name, so only a stage with a picture joined marks it.
+			string lsName = lbJoined ? UWTickOrder.NameOf(peStage) : null;
 
 			if (lsName != null)
 				MarkStage(lsName);
 
-			if (!pIStages.Before(peStage))
-				return;
+			// The pictures' part before: their own work; whether each follows after (G-f3d-1: no longer the rule's gate).
+			bool lbWent = lbJoined && pIStages.Before(peStage);
+			bool lbResult = !lbRule || fRunRule(peStage, pIHost);
 
-			pIStages.After(peStage, fRunRule(peStage, pIHost));
+			if (lbWent)
+				pIStages.After(peStage, lbResult);
 		}
+
+		/// <summary>The movement's step ran this frame (no motion or the second game's blink: not); its triggers' stage
+		/// follows only then (the movement's picture asked it until G-f3d-1).</summary>
+		private bool mbMovementRan;
 
 		/// <summary>The stage's rule: the session's step (true for a stage that is the engine's alone).</summary>
 		private bool fRunRule(UWTickStage peStage, IUWTickHost pIHost)
@@ -226,13 +321,30 @@ namespace UWDataImport.UWData
 			switch (peStage)
 			{
 				case UWTickStage.Character:
+				{
+					// The flasks after the player's step (UWCharacter's part after the rule until G-f4c-2).
+					bool lbStepped = StepPlayer();
+
+					StepFlasks();
+
+					return lbStepped;
+				}
+
 				case UWTickStage.VitalsUw2:
-					return StepPlayer();
+					return StepVitalsUw2();
+
+				case UWTickStage.NewPlayerPos:
+					return StepNewPlayerPos();
 
 				case UWTickStage.Movement:
-					return StepMovement(pIHost, Movement.Switches, Movement.Input);
+					mbMovementRan = StepMovement(pIHost, Movement.Switches, Movement.Input);
+					return mbMovementRan;
 
 				case UWTickStage.MovementTriggers:
+					if (!mbMovementRan)
+						return false;
+
+					mbMovementRan = false;
 					StepMovementTriggers(pIHost);
 					return true;
 
@@ -241,13 +353,17 @@ namespace UWDataImport.UWData
 					return StepScheduler(pIHost);
 
 				case UWTickStage.Victory:
-					return StepVictory(pIHost) != UWVictoryOutcome.None;
+					return StepVictoryAndAct(pIHost) != UWVictoryOutcome.None;
 
 				case UWTickStage.Void:
 					return StepVoid(pIHost);
 
 				case UWTickStage.Flights:
 					return StepFlightTouch(pIHost);
+
+				case UWTickStage.Black:
+					Black.Step(FrameRealSeconds);
+					return true;
 
 				case UWTickStage.RockGather:
 					return StepRockGather(pIHost);
@@ -262,7 +378,7 @@ namespace UWDataImport.UWData
 
 				case UWTickStage.Death:
 				case UWTickStage.DeathUw2:
-					return StepDeathDetection(pIHost);
+					return StepDeath(pIHost);
 
 				case UWTickStage.Doors:
 					StepDoors(pIHost);
@@ -271,6 +387,25 @@ namespace UWDataImport.UWData
 				case UWTickStage.LateTriggers:
 					StepLateTriggers(pIHost);
 					return true;
+
+				case UWTickStage.Weapon:
+				case UWTickStage.AttackUw2:
+					return Attack.Run();
+
+				case UWTickStage.WeaponSteps:
+					return StepWeaponSteps();
+
+				case UWTickStage.Interaction:
+					return StepWeaponInHand();
+
+				case UWTickStage.WorldViewUw2:
+					return StepLightMinimumUw2();
+
+				case UWTickStage.GameScreenLateUw2:
+					// The flasks before the hand's step (the screen's late frame until G-f4c-2).
+					StepFlasks();
+
+					return StepWeaponUw2();
 
 				default:
 					return true;

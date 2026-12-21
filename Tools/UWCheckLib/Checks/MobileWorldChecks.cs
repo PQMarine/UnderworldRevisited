@@ -10,7 +10,7 @@ namespace UnderworldRevisited.Tools
     {
         /// <summary>
         /// THE MOBILE WORLD, THE CORE'S (cleanup plan 2, phase D step W6, 2026-12-02): UWMobileWorld on every level of both
-        /// games, with the creatures the level build makes joined in its order (UWLevelActors.PrepareFrom) - per level the
+        /// games, with the creatures the level build makes joined in its order (UWLevelActors.BuildFrom) - per level the
         /// bodies of every tile as the collision scans see them, the closing door's test on every door and the player's blow
         /// probe at every creature, pinned in Pins/mobile-world.txt. Then its rules on the first level: the transient indices,
         /// a flight's mobile slot taken and given back, the bodies of flights and the player, the queues of the move triggers
@@ -143,27 +143,9 @@ namespace UnderworldRevisited.Tools
             UWLevelActors lOActors = lOSession.World.Actors;
 
             // With a world of the level, so every actor has its master-list index, as in the game.
-            lOActors.PrepareFrom(pOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, fActorWorld(pOData, pOLevel),
+            // The level build joins them in its walk (UWLevelActors.BuildFrom, phase G step G-f1a).
+            lOActors.BuildFrom(pOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, fActorWorld(pOData, pOLevel),
                 lOSession);
-
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
-            {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
-                {
-                    UWTile lOTile = pOLevel.GetTile(liX, liY);
-
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
-                        continue;
-
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                    {
-                        UWCreatureActor lOActor = lOActors.TakePrepared(lOObject);
-
-                        if (lOActor != null)
-                            lOActors.Join(lOActor);
-                    }
-                }
-            }
 
             return new MobileFixture(pOData, pOLevel, lOSession, peGame == UWGame.Uw2);
         }
@@ -364,17 +346,18 @@ namespace UnderworldRevisited.Tools
             Check.Bool("mobile world: come to rest, its old mobile number is forgotten", liSlot > 0 && lOLevel.Masterlist[liSlot] == null
                 && lORecord.Slot == 0, true);
 
+            // G-a2 (2026-12-17): a flight is the core's - without a picture it is still found and has its body, and only its
+            // own end takes it off the list (until then a flight whose picture was gone counted as gone).
             lOMobile.AddFlight(lOFlight);
-            lOMobile.IsShown = pOFlight => pOFlight != lOFlight;
+            lOFlight.View = null;
             lOBodies.Clear();
             lOMobile.GetBodiesInTile(lORecord.TileX, lORecord.TileY, lOBodies);
-            Check.Bool("mobile world: a flight no longer shown is not found and has no body",
-                lOMobile.FlightAt(lORecord.Index) == null && !lOBodies.Exists(b => b.Index == lORecord.Index), true);
+            Check.Bool("mobile world: a flight without a picture is found and has its body",
+                lOMobile.FlightAt(lORecord.Index) == lOFlight && lOBodies.Exists(b => b.Index == lORecord.Index), true);
             lOMobile.EndFlight(null, false, null);
-            Check.Int("mobile world: the next end takes the gone one off the list", lOMobile.FlightCount, 0);
-            lOMobile.IsShown = pOFlight => pOFlight != null;
-            lOLevel.InFlight.Remove(lORecord);
-            lOLevel.ReleaseMobileSlotAt(lORecord.Slot);
+            Check.Int("mobile world: another end leaves it on the list", lOMobile.FlightCount, 1);
+            lOMobile.EndFlight(lORecord, false, null);
+            Check.Bool("mobile world: its own end takes it off", lOMobile.FlightCount == 0 && lORecord.Slot == 0, true);
 
             // THE PLAYER is a body of his tile; his touch of a missile at its launch ends when he is out of its reach.
             lOFixture.HasPlayer = true;

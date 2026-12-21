@@ -31,6 +31,26 @@ namespace UWDataImport.UWData
 
 		/// <summary>x_obj_stuff: obj->ol.f.link = *link and *link = obj->ol.f.link, the raw ten bits.</summary>
 		public bool XObjStuffLinkSpecial => false;
+
+		public int BarterSlots => UWConversationTrade.SlotCountUw2;
+
+		public bool DemandsNothingRefused => true;
+
+		public bool FirstOfferAnswered => true;
+
+		/// <summary>do_demand's levels where the partner's score counts half again (uw2 conv/BARTER.C).</summary>
+		public bool DemandHardOn(int piLevelNumber) => piLevelNumber == DemandHardLevelOne || piLevelNumber == DemandHardLevelTwo;
+
+		private const int DemandHardLevelOne = 9;
+
+		private const int DemandHardLevelTwo = 0x11;
+
+		/// <summary>ITEM_COIN, valued at full quality (assess_value) and the one kind npc_inv_add piles.</summary>
+		public int PiledCoinId => CoinId;
+
+		public const int CoinId = 0xA0;
+
+		public bool ValuesInThirtyTwoBits => true;
 		/// <summary>x_skills(skill, value) (BABLHACK.C:402, G5 part 1): above 10000 a skill point on grant_skill_advance,
 		/// 1 when it rose; 10000 get_skill; 0 to 30 set; else read. The skill's value back but for the point.</summary>
 		public int XSkills(IUWConversationHost pIHost, int piSkill, int piValue)
@@ -68,5 +88,17 @@ namespace UWDataImport.UWData
 
 			return UWPlayerRecordUw2.GetNumbered(lOFile, piVariable);
 		}
+	
+		/// <summary>A wisp is talked to through its stand-in (talk_to_disembodied(0x30), UWTalkRulesUw2.WispSpeaker).</summary>
+		public UWObject TalkBefore(UWGameSession pOSession, IUWUseScene pIScene, UWObject pOThing, out bool pbDone)
+		{
+			pbDone = false;
+
+			return UWTalkRulesUw2.IsWisp(pOThing) ? UWTalkRulesUw2.WispSpeaker() : pOThing;
+		}
+
+		public bool StillnessSilences => true;
+
+		public int NothingToTalkString => UWTalkRulesUw2.NothingFirstString + UWTalkRulesUw2.NothingTalk + 1;
 	}
 }

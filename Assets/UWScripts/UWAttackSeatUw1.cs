@@ -7,34 +7,17 @@ using UWDataImport.UWData;
 /// of Interaction since cleanup step 5.14): the weapon button by the scheme - the right one in the original, the left one
 /// or the pad's trigger in the modern scheme -, where its press went down, the pointer in the classic view window, the
 /// screens that hold the attack (the mantra, a window of the modern scheme, a page waiting; the caller stops it for a
-/// conversation, a prompt and a window picture), and the weapon in hand following the equipment. The attack itself is
-/// UWPlayerAttackHost, for both games.
+/// conversation, a prompt and a window picture: HoldsWeapon). The weapon in hand following the equipment is the session's
+/// since cleanup plan 2 G-f4c-2 (UWGameSession.StepWeaponInHand). The attack itself is the session's (UWSessionAttack,
+/// cleanup plan 2 G-f3d-2), for both games.
 /// </summary>
 public sealed class UWAttackSeatUw1 : IUWAttackSeat
 {
     private readonly Interaction mOInteraction;
 
-    private readonly UWPlayerMissiles mOMissiles;
-
-    public UWAttackSeatUw1(Interaction pOInteraction, UWPlayerMissiles pOMissiles)
+    public UWAttackSeatUw1(Interaction pOInteraction)
     {
         mOInteraction = pOInteraction;
-        mOMissiles = pOMissiles;
-    }
-
-    private UWDataImport.DataImport fData()
-    {
-        return mOInteraction.GameData;
-    }
-
-    private UWCharacter fCharacter()
-    {
-        return mOInteraction.Character;
-    }
-
-    private UWInventory fInventory()
-    {
-        return mOInteraction.Inventory;
     }
 
     private UWGameUI fUi()
@@ -48,6 +31,37 @@ public sealed class UWAttackSeatUw1 : IUWAttackSeat
     {
         return UWControlScheme.Ui.Policy.RightButtonAttacks ? mOInteraction.Input.Interact : mOInteraction.Input.ModernAttack;
     }
+
+    /// <summary>
+    /// A CONVERSATION STOPS THE WEAPON (UWCharacter's weapon stage until G-f3d-2). In the original the conversation is a
+    /// modal loop and the game loop stands still meanwhile: a combat mode toggled from the weapon hand during the
+    /// conversation (see UWItemDrag) draws the weapon only once the conversation has ended, the same for sheathing and
+    /// for a strike (per user on the original, 2026-09-18). THE OTHER MODAL SCREENS STOP IT TOO (cleanup plan 2, G8,
+    /// 2026-11-27): the swing's frames and its blow are jobs of the original's main loop (uw1 ui/PANELS.C:336-379
+    /// adjust_weapon, ui/INTERACT.C:225 player_attack, game/UWEDIT.C:119), which stands still under the map, a yes/no
+    /// question or a window picture; paging and the options hold the clock already. Until then a blow released before M
+    /// landed behind the map.
+    /// </summary>
+    public bool HoldsWeapon
+    {
+        get
+        {
+            if (UWConversationController.IsAnyOpen)
+                return true;
+
+            UWControlScheme lOScheme = UWScene.ControlScheme;
+            UWGameUI lOUi = UWScene.GameUi;
+
+            return (lOScheme != null && lOScheme.IsUIModalOpen)
+                || mOInteraction.IsAskingYesNo
+                || (lOUi != null && lOUi.Pictures != null && lOUi.Pictures.IsWindowPictureVisible);
+        }
+    }
+
+    /// <summary>The first game's hand reads the session player's drawn weapon; it has no fight command.</summary>
+    public bool FightCommand => false;
+
+    public bool IsModal => false;
 
     /// <summary>The mantra, a window of the modern scheme (the world input blocked), a page waiting: player_attack does
     /// not run, and afterwards the button as it is then decides.</summary>
@@ -132,76 +146,9 @@ public sealed class UWAttackSeatUw1 : IUWAttackSeat
             && (mOInteraction.AttackState.FromPad || pOFrame.PointerInWorld);
     }
 
-    public void OnBegin(bool pbFireMode, bool pbRefused)
-    {
-    }
-
-    public void BeforeStrike()
-    {
-    }
-
     /// <summary>The button came up: the pointer's world gesture ends with it.</summary>
     public void OnLetGo()
     {
         mOInteraction.CancelWorldPointer();
-    }
-
-    /// <summary>
-    /// The weapon in hand follows the equipment, in Interaction's frame before its modal gates. This is checked
-    /// continuously because the weapon can be changed in the original even in the middle of combat mode - then first the
-    /// old one is sheathed and then the new one drawn (see UWWeaponSwing.SetWeaponType). The call is cheap: it only does
-    /// something when the weapon has actually changed.
-    /// </summary>
-    public void UpdateWeaponInHand()
-    {
-        if (mOInteraction.IsCombatModeActive)
-            fUpdateWeaponType();
-    }
-
-    /// <summary>
-    /// Takes the weapon from the main hand into the display. Called every frame while
-    /// combat mode is active, because the weapon can be changed in the middle of combat
-    /// mode (see UpdateWeaponInHand and UWWeaponSwing.SetWeaponType); it only does something when the
-    /// weapon has actually changed.
-    ///
-    /// Which animation belongs to which weapon is given by the SkillType field of the
-    /// melee table - the same source as for the skill.
-    /// </summary>
-    private void fUpdateWeaponType()
-    {
-        UWCharacter lOCharacter = fCharacter();
-        UWInventory lOInventory = fInventory();
-        UWDataImport.DataImport lOData = fData();
-
-        if (lOCharacter == null || lOData == null)
-            return;
-
-        UWObject lOWeapon = lOInventory == null ? null : lOInventory.GetEquipped(lOInventory.MainHandSlot);
-        int liWeaponId = lOWeapon == null ? UWCombat.FistObjectId : lOWeapon.ID;
-
-        // WITH BOW OR SLING NOTHING IS VISIBLE - see UWWeaponSwing.HasRangedWeapon.
-        int liAmmunitionId;
-
-        // What was in view a moment ago decides whether the change needs the two motions -
-        // see UWWeaponSwing.SetWeaponType. With a bow in hand nothing was.
-        bool lbNothingWasVisible = lOCharacter.Weapon.HasRangedWeapon;
-
-        lOCharacter.Weapon.HasRangedWeapon = mOMissiles.TryGetAmmunitionId(liWeaponId, out liAmmunitionId);
-
-        if (lOCharacter.Weapon.HasRangedWeapon)
-            return;
-
-        UWObjectClassProperties.MeleeWeapon lOMelee;
-        WeaponTypes leType = WeaponTypes.RightHandFist;
-
-        if (lOData.ObjectClassProperties.TryGetMeleeWeapon(liWeaponId, out lOMelee))
-            leType = UWCombat.GetWeaponTypeForWeapon(lOMelee, lOInventory != null && lOInventory.IsLeftHanded);
-        else if (lOInventory != null && lOInventory.IsLeftHanded)
-            leType = WeaponTypes.LeftHandFist;
-
-        // AN EMPTY HAND IS THE FIST, not whatever was held before. Without this the weapon
-        // type simply kept its last value, which is how an axe could turn up in a hand that
-        // held none (per user, 2026-09-20).
-        lOCharacter.Weapon.SetWeaponType(leType, lbNothingWasVisible);
     }
 }

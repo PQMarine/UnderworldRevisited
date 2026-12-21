@@ -52,7 +52,6 @@ namespace UnderworldRevisited.Tools
             "UWDeathUw2.cs",                // a pause before the main menu
             "UWPlayerInput.cs",             // the easy step's repeat, each step 64 ticks of world
             "UWRoamingSight.cs",            // the eye's move, its tile counts for the second game's timers
-            "UWScreenShake.cs",             // the shake's rounds, IsShaking feeds the noise rule
         };
 
         private static void fCheckUnityTime(CheckContext pOContext)

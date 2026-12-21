@@ -86,6 +86,9 @@ namespace UnderworldRevisited.Tools
                 lOWorld.Shown.LastBlackSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), "0.60");
         }
 
+        /// <summary>A plain thing for the pointer in the Void's exploit case.</summary>
+        private const ushort HeldIntoVoidId = 0x10;
+
         private static void fCheckNightFlowUw2()
         {
             UWPlayerFile NewFile() => UWPlayerRecordUw2.NewCharacter(new UWPlayerData.NewCharacter
@@ -136,9 +139,49 @@ namespace UnderworldRevisited.Tools
                 System.Text.RegularExpressions.Regex.Replace(fNightSteps(lOWorld), @"(request 69|into the Ethereal Void at) \d+/\d+", "$1 x/y"),
                 "seat: log ambush, seat: music, seat: record, seat: schedules, seat: log [Session] The dream plant's night: into the Ethereal Void "
                 + "at x/y., request 69 x/y");
+            Check.Str("night, UW2: ... the sleeper's feet kept for waking (the bridge's fix)",
+                lOWorld.Session.SleeperFeetZPos.ToString(), lOWorld.Player.FeetSpot.ZPos.ToString());
+            lOWorld.Session.SleeperFeetZPos = -1;
             Check.Str("night, UW2: ... with \"Your dreams are vivid...\" and no rested line",
                 lOWorld.Shown.Log.Contains("general " + (UWVoidRulesUw2.VividDreamString + 1)) + " "
                 + lOWorld.Shown.Log.Exists(psLine => psLine == "general 19" || psLine == "general 20"), "True False");
+
+            // THE THING HELD INTO THE VOID (UWVoidRulesUw2.DreamStowsCursorThingApplied, per user 2026-12-18): as the original
+            // the pointer's thing comes along; with the exploit removed it goes into the pack, or with the pack full down at the
+            // sleeper's feet, before the move.
+            foreach (int liFull in new[] { -1, 0, 1 })
+            {
+                UWPlayerFile lOHeld = NewFile();
+
+                UWVoidRulesUw2.SetSleepBits(lOHeld, 2);
+                lOWorld = Night(lOHeld, out lOSession);
+
+                // The session's own rule set: the option sets the switch on it.
+                UWRules.Current.Deviations.DreamStowsCursorThing = liFull >= 0;
+
+                UWInventoryModel lOInventory = new UWInventoryModel(() => null, () => null);
+                UWObject lOThing = new UWObject(HeldIntoVoidId);
+
+                if (liFull == 1)
+                    for (int liSlot = 0; liSlot < lOInventory.Backpack.Length; liSlot++)
+                        lOInventory.Backpack[liSlot] = new UWObject(HeldIntoVoidId);
+
+                lOInventory.PickUpToCursor(lOThing);
+                lOSession.PlayerState.TakeInventory(lOInventory);
+                UWSleepRules.Night(fNewSleeper(), 2, lOWorld, new RecordingSleepSeat(lOWorld.Log), false, true, false);
+
+                string lsWhere = lOInventory.CursorItem == lOThing ? "on the pointer"
+                    : System.Array.IndexOf(lOInventory.Backpack, lOThing) >= 0 ? "in the pack"
+                    : lOWorld.Log.Contains("drop " + HeldIntoVoidId + " at the player's feet") ? "at the feet" : "lost";
+                int liStay = lOWorld.Log.FindIndex(psLine => psLine.Contains("stays behind with the sleeper"));
+                int liMove = lOWorld.Log.FindIndex(psLine => psLine.StartsWith("request 69"));
+                string lsCase = liFull < 0 ? "as the original" : liFull == 0 ? "exploit removed" : "exploit removed, the pack full";
+                string lsExpected = liFull < 0 ? "on the pointer" : liFull == 0 ? "in the pack" : "at the feet";
+
+                Check.Str("night, UW2: the dream plant's night with a thing held, " + lsCase, lsWhere
+                    + (liFull >= 0 ? (liStay >= 0 && liStay < liMove ? ", before the move" : ", not before the move") : ""),
+                    lsExpected + (liFull >= 0 ? ", before the move" : ""));
+            }
 
             // Killorn Keep falling: the night crashes it right after the first hours (E10f D54), 0xFF to the player.
             UWPlayerFile lOKeep = NewFile();

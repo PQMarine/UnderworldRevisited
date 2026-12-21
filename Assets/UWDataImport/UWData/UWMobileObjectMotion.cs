@@ -124,7 +124,7 @@ namespace UWDataImport.UWData
 				if (pORecord.ItemId == UWHomingDartRules.ItemId)
 					UWHomingDartRules.Steer(pORecord, mOWorld, mOHost);
 				else if (pORecord.ItemId == UWSatelliteRulesUw2.ItemId && mOWorld.Session != null
-					&& mOWorld.Session.Game.Game == UWGame.Uw2)
+					&& mOWorld.Session.Game.Combat.HasSatellites)
 					UWSatelliteRulesUw2.Steer(pORecord, mOWorld, mOHost);
 			}
 

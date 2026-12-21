@@ -58,7 +58,7 @@ public class UWCritterDriver : MonoBehaviour, IUWTickLoop
 
     /// <summary>
     /// THE CREATURES' STAGE OF THE GAME TICK (phase E step E4-11): the session runs the creatures' step (E4-4; a
-    /// conversation opened since the frame began holds them, UWEngineTickHost.IsTalking), then the world's scheduler on the
+    /// conversation opened since the frame began holds them, UWClockHolds.IsTalking), then the world's scheduler on the
     /// session clock's ticks (E4-5). The first game's check_victory was part of it until E4b-8 (its own stage since).
     /// </summary>
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)

@@ -43,17 +43,19 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     private UWConversationController mConversationScreen;
     private UWEyesDisplay mEyes;
 
-    /// <summary>The player's blow from the press to the hit frame - press, kind, ninth, charge and
-    /// what the release kept (cleanup step 5.14, 2026-10-22: ten fields here until then).</summary>
-    private readonly UWPlayerAttackState mOAttackState = new UWPlayerAttackState();
-
-    /// <summary>The attack's state (press, kind, charge, the pending blow) - read by the smoke run's swing (E5-0).</summary>
-    public UWPlayerAttackState AttackState => mOAttackState;
+    /// <summary>The player's blow from the press to the hit frame - press, kind, ninth, charge and what the release kept
+    /// (cleanup step 5.14, 2026-10-22: ten fields here until then): the current session player's (UWSessionPlayer.Attack,
+    /// G-e3; this component's own until then). Read by the smoke run's swing (E5-0).</summary>
+    public UWPlayerAttackState AttackState => UWSessionPlayer.Current.Attack;
 
     /// <summary>The weapon button, the blow, the shot and the hit's pictures (cleanup step 5.14,
     /// 2026-10-22); the surface below forwards.</summary>
-    /// <summary>The attack, both games' (UWPlayerAttackHost, cleanup plan 2 E5d), over this game's seat.</summary>
-    private UWPlayerAttackHost mOAttack;
+    /// <summary>This game's seat at the session's attack (UWAttackScene, cleanup plan 2 G-f3d-2; UWPlayerAttackHost, which
+    /// ran the attack here, since E5d until then).</summary>
+    private UWAttackScene mOAttack;
+
+    /// <summary>The session's attack (UWSessionAttack).</summary>
+    private static UWSessionAttack fSessionAttack => UWGameSession.Current.Attack;
 
     private UWAttackSeatUw1 mOAttackSeat;
 
@@ -102,7 +104,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     {
         get
         {
-            switch (mOAttackState.Kind)
+            switch (AttackState.Kind)
             {
                 case AttackTypes.Hack: return AttackEnum.Jab;
                 case AttackTypes.Stab: return AttackEnum.Stab;
@@ -114,7 +116,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
 
     // ------------------------------------------------- IUWMeleeHost
 
-    public UWPlayerVitals MeleeVitals => mCharacter != null ? mCharacter.Vitals : null;
+    public UWPlayerVitals MeleeVitals => mCharacter != null ? UWSessionPlayer.CurrentVitals : null;
 
     public UWInventoryModel MeleeInventory => mInventory != null ? mInventory.Model : null;
 
@@ -161,7 +163,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// <summary>The control scheme above this component - for UWAttackSeatUw1.</summary>
     internal UWControlScheme ControlScheme => mControlScheme;
 
-    /// <summary>The player's inventory beside this component - for UWWorldPickup and
+    /// <summary>The player's inventory beside this component - for the drag and
     /// UWItemTargetUse, which act for it.</summary>
     public UWInventory Inventory => mInventory;
 
@@ -214,33 +216,34 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         get { return mInput.Interact.IsPressed(); }
     }
 
+    /// <summary>The session's command mode (UWSessionCommand, G-f3e-4b), null without a session.</summary>
+    private static UWSessionCommand fCommand => UWGameSession.Current != null ? UWGameSession.Current.Command : null;
+
     /// <summary>
     /// THE FIGHT MODE, the drawn weapon: the session player's (UWSessionPlayer.IsWeaponDrawn, the record's bit
-    /// player->drawn, since cleanup plan 2 phase E step E5e - this component's own until then). Setting it draws or puts
-    /// the weapon away there; the hand's picture follows it (UWWeaponSwing). False without a session's record.
+    /// player->drawn, since cleanup plan 2 phase E step E5e - this component's own until then), the session command's
+    /// Fight since G-f3e-4b. The hand's picture follows it (UWWeaponSwing). False without a session's record.
     /// </summary>
-    public bool IsCombatModeActive
+    public bool IsCombatModeActive => fCommand != null && fCommand.IsFight;
+
+    /// <summary>punt_fightmode: the weapon put away, no icon lit (death, the game left, jumping into water).</summary>
+    public void LeaveCombatMode()
     {
-        get
-        {
-            UWSessionPlayer lOPlayer = UWSessionPlayer.Current;
+        if (!IsCombatModeActive)
+            return;
 
-            return lOPlayer != null && lOPlayer.IsWeaponDrawn;
-        }
-
-        set
-        {
-            UWSessionPlayer.Current?.DrawWeapon(value);
-        }
+        fCommand.LeaveFight();
+        fResetAttackState();
     }
 
-    /// <summary>The command icon that is lit - talk, get or look; None is the default in which
-    /// the mouse buttons do what was measured (see the right-button gesture). Fight is not
-    /// held here, the drawn weapon is IsCombatModeActive. Rules on UWCommandMode. A MODE CHANGES
+    /// <summary>The command icon that is lit - talk, get, look or use; None is the default in which
+    /// the mouse buttons do what was measured (see the right-button gesture), and None while the
+    /// weapon is drawn: that is IsCombatModeActive. The session's (UWSessionCommand.Mode, one for
+    /// both games since G-f3e-4b). Rules on UWCommandMode. A MODE CHANGES
     /// ONLY THE RIGHT-BUTTON GESTURE over its kind of target (measured by the user on the
     /// original, 2026-09-19, for talk): the left button keeps walking, the cursor keeps its
     /// look, and over anything else the gesture stays the usual one.</summary>
-    public UWCommandMode CommandMode { get; private set; }
+    public UWCommandMode CommandMode => fCommand == null || fCommand.IsFight ? UWCommandMode.None : fCommand.Mode;
 
     public bool IsCommandModeActive => CommandMode != UWCommandMode.None;
 
@@ -265,32 +268,25 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     }
 
     /// <summary>
-    /// A click on a command icon (UWHudCommands). The original's SetInteractionMode: the icon
-    /// that is already lit switches the mode off; the fight icon is the weapon toggle and is
-    /// refused while swimming (ToggleCombatMode); choosing talk, get or look while the weapon is
-    /// drawn puts it away. Options has its own panel and is not a mode here. A gesture of the
-    /// right button that is still open is cancelled. Every mode changes the right-button
-    /// gesture in the viewport in its own way, see UWClassicWorldGesture.Begin.
+    /// A click on a command icon (UWHudCommands): the session's deal_with_icons (UWSessionCommand.Choose,
+    /// G-f3e-4b) - the icon that is already lit switches the mode off; any other icon puts the weapon
+    /// away and is lit; the fight icon draws it, refused while swimming, and then NO icon stays lit
+    /// (both originals; until G-f3e-4b the old icon stayed lit here). Options has its own panel and
+    /// is not a mode here. A gesture of the right button that is still open is cancelled. Every mode
+    /// changes the right-button gesture in the viewport in its own way, see UWClassicWorldGesture.Begin.
     /// </summary>
     public void SetCommandMode(UWCommandMode peMode)
     {
-        if (peMode == UWCommandMode.Options)
+        if (peMode == UWCommandMode.Options || fCommand == null)
             return;
 
-        if (peMode == UWCommandMode.Fight)
-        {
-            ToggleCombatMode();
-
-            return;
-        }
-
-        UWCommandMode leNext = UWClickRules.NextMode(CommandMode, peMode);
-
-        if (IsCombatModeActive)
-            ToggleCombatMode();
+        bool lbWasFight = IsCombatModeActive;
 
         mOGesture.Cancel();
-        CommandMode = leNext;
+        fCommand.Choose(peMode);
+
+        if (lbWasFight != IsCombatModeActive)
+            fResetAttackState();
     }
 
     /// <summary>
@@ -298,8 +294,8 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// </summary>
     public bool IsAttacking
     {
-        get { return mOAttackState.IsAttacking; }
-        set { mOAttackState.IsAttacking = value; }
+        get { return AttackState.IsAttacking; }
+        set { AttackState.IsAttacking = value; }
     }
 
     /// <summary>
@@ -318,27 +314,28 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// </summary>
     public float AttackCharge
     {
-        get { return mOAttackState.Charge; }
+        get { return AttackState.Charge; }
     }
 
     /// <summary>The aiming cursor when shooting - the wind-up of a drawn launcher is through
-    /// (UWPlayerAttackHost.IsAiming). A LAUNCHER HAS NO CHARGE, BY THE USER'S DECISION OF 2026-10-12 TO FOLLOW THE ORIGINAL
+    /// (UWSessionAttack.IsAiming). A LAUNCHER HAS NO CHARGE, BY THE USER'S DECISION OF 2026-10-12 TO FOLLOW THE ORIGINAL
     /// (combat C2): its swing aims at the hold, and only a release after that shoots.</summary>
     public bool IsRangedTargeting
     {
-        get { return mOAttack != null && IsCombatModeActive && mOAttack.IsAiming; }
+        get { return mOAttack != null && IsCombatModeActive && fSessionAttack.IsAiming; }
     }
 
-    /// <summary>clear_fight_state (UWCharacter.ClearFight).</summary>
-    public void ClearFight(IUWSwingView pIView)
+    /// <summary>clear_fight_state (UWCharacter.ClearFight): the session's attack over the session player's hand.</summary>
+    public void ClearFight()
     {
-        mOAttack?.Clear(pIView);
+        if (mOAttack != null)
+            fSessionAttack.Clear();
     }
 
-    /// <summary>The attack's frame at the weapon's stage (UWCharacter, after the physics; cleanup plan 2 E5c).</summary>
-    public void RunAttack(IUWSwingView pIView)
+    /// <summary>The scene goes: its seat at the attack with it.</summary>
+    private void OnDestroy()
     {
-        mOAttack?.Run(pIView);
+        mOAttack?.Leave();
     }
 
     private void Awake()
@@ -355,9 +352,9 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         mOWorldUse = new UWWorldUse(this);
         mOHitFeedback = new UWHitFeedback(this);
         mOMissiles = new UWPlayerMissiles(this);
-        mOMelee = new UWPlayerMelee(this, mOAttackState, mOHitFeedback);
-        mOAttackSeat = new UWAttackSeatUw1(this, mOMissiles);
-        mOAttack = new UWPlayerAttackHost(mOAttackSeat, mOAttackState, mOMelee, mOMissiles);
+        mOMelee = new UWPlayerMelee(this, mOHitFeedback);
+        mOAttackSeat = new UWAttackSeatUw1(this);
+        mOAttack = new UWAttackScene(mOAttackSeat, mOMelee, this);
 
         // No manual wiring in the scene needed - creates itself if
         // not present yet (same pattern as UWDebugOverlay in UWLevelLoader).
@@ -421,22 +418,12 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         // step 4, the door test of 2026-10-29: the modern use key's tap toggled the door a second time
         // on release, after the session's own use had, and the leaf turned back mid-swing). Its doors are
         // UWWorldViewUw2's; using anything else is its rules' (phase 4).
-        if (UWGameRun.IsSecondGameWorld)
+        if (!UWFrontEnd.OfWorld.RunsInteraction)
             return;
 
-        fHoldClockForPrompts();
-
-        // Jumping into water with the weapon drawn ends combat mode and puts the weapon away:
-        // UW.EXE SetPlayerDataOxB9_seg008_B calls PutAwayWeapon_seg024_15C0 when swimming starts
-        // (per user on the original, 2026-09-14).
-        if (IsCombatModeActive && fIsSwimming())
-        {
-            IsCombatModeActive = false;
-            fResetAttackState();
-
-            // PutAwayWeapon picks a level theme whatever plays (UWMusicSelector.OnCombatModeLeft).
-            UWAudioService.MusicUw1?.PickLevelTheme();
-        }
+        // Jumping into water with the weapon drawn puts it away (water_set's punt_fightmode, per user on the original
+        // 2026-09-14): the session's terrain since cleanup plan 2 G-f5 (UWGameSession.PuntFight), the music in
+        // UWPlayerTerrain.
 
         if (mOUWDataImporter == null)
         {
@@ -447,17 +434,20 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
                 mOUWDataImporter = mLevelLoader.UWDataImporter;
         }
 
-        // The weapon in hand, before the modal gates (UWAttackSeatUw1.UpdateWeaponInHand). The weapon button's press,
-        // release and charge are the attack's at the weapon's stage since cleanup plan 2 E5c (UWCharacter).
-        mOAttackSeat.UpdateWeaponInHand();
+        // The weapon in hand is the session's rule of this stage since cleanup plan 2 G-f4c-2 (UWGameSession.StepWeaponInHand,
+        // the attack seat's until then). The weapon button's press, release and charge are the attack's at the weapon's stage
+        // since cleanup plan 2 E5c (UWCharacter).
 
         // THE MANTRA INPUT COMES BEFORE THE MODAL CHECK: it holds the world itself (modal hold
         // "typed input"), so behind the check it would never see its own Enter - the input
-        // could not be left (per user, 2026-09-26, right after the hold came in). The same for
-        // the swallow of an input a mouse button ended.
-        mOPrompts.UpdateTypedInputSwallow();
-
+        // could not be left (per user, 2026-09-26, right after the hold came in).
         if (mOPrompts.UpdateMantra())
+            return;
+
+        // The trap question likewise - it waits for yes or no (the session's, UWSessionLook's trap search), and
+        // the repair question the same (UWPromptController). Before the modal check too since G-f3e-4b: the session's
+        // question holds the input (UWControlScheme.IsInputHeld).
+        if (mOPrompts.UpdateYesNo())
             return;
 
         // Q OVER THE INTERFACE IN A CONVERSATION (per user, 2026-10-14: the bags' menu could look
@@ -474,11 +464,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
 
         // A running conversation is modal: while it is open, nothing happens in the world.
         if (mConversationScreen != null && mConversationScreen.IsOpen)
-            return;
-
-        // The trap question likewise - it waits for yes or no (UWLookService.fTryDetectTrap), and
-        // the repair question the same (UWPromptController).
-        if (mOPrompts.UpdateYesNo())
             return;
 
         // A conversation is modal - and so is a long text: if it does not fit into the
@@ -544,7 +529,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         bool lbRightClickFree = !UWPlayerInput.ConsumesRightClick();
 
         // IN COMBAT MODE THE RIGHT BUTTON IS THE WEAPON AND NOTHING ELSE (per user, 2026-09-18): no look, no use - the
-        // attack takes it at the weapon's stage (UWPlayerAttackHost.Run). With something on the pointer the click places
+        // attack takes it at the weapon's stage (UWSessionAttack.Run). With something on the pointer the click places
         // it (UWItemDrag), it does not look.
         if (lbRightClickFree && UWControlScheme.Ui.Policy.WorldInput == UWWorldInputKind.RightButtonGesture && UWMouseButtons.PressedFree(mInput.Interact)
             && !IsCombatModeActive && (mInventory == null || mInventory.CursorItem == null))
@@ -671,29 +656,38 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// feet, for addressing it (see UseTarget).</summary>
     internal bool IsWithinSight(Vector3 pOSurface)
     {
-        if (mOPlayerTerrain == null)
-            mOPlayerTerrain = UWScene.PlayerTerrain;
-
-        if (mOPlayerTerrain == null)
-            return true;
-
-        return IsInSightBand(transform, pOSurface, mOPlayerTerrain.ViewingDistance);
+        return IsInSightBand(pOSurface);
     }
 
-    /// <summary>The rows ahead of the eye in its quadrant against the viewing distance: either game's.</summary>
-    public static bool IsInSightBand(Transform pOEye, Vector3 pOSurface, int piViewingDistance)
+    /// <summary>
+    /// THE SESSION'S SIGHT BAND for either game (UWSightBand, cleanup plan 2 G-f3e-2): the rows ahead of the eye in its
+    /// quadrant against the viewing distance of the player's light. The eye is the motion's tile and camera yaw; while
+    /// the roaming sight takes the view away from the body, the roaming camera's (UWViewpoint). Until G-f3e-2 measured
+    /// from the transform of the caller's eye. Without a session everything is in sight.
+    /// </summary>
+    public static bool IsInSightBand(Vector3 pOSurface)
     {
-        int liQuadrant = Mathf.RoundToInt(Mathf.Repeat(pOEye.eulerAngles.y, 360f) / 90f) & 3;
-        UWTilePos lOForward = UWExplorationRules.ForwardOfQuadrant(liQuadrant);
+        UWGameSession lOSession = UWGameSession.Current;
 
-        UWTilePos lOPlayerTile = UWTileQueries.WorldToTile(pOEye.position.x, pOEye.position.z);
+        if (lOSession == null)
+            return true;
 
-        UWTilePos lOTargetTile = UWTileQueries.WorldToTile(pOSurface.x, pOSurface.z);
+        return UWSightBand.Reaches(fSightEye(lOSession), UWTileQueries.WorldToTile(pOSurface.x, pOSurface.z),
+            UWSightBand.ViewingDistance(lOSession));
+    }
 
-        int liRow = ((lOTargetTile.X - lOPlayerTile.X) * lOForward.X)
-            + ((lOTargetTile.Y - lOPlayerTile.Y) * lOForward.Y);
+    /// <summary>The session's eye, or the roaming camera's while the roaming sight runs.</summary>
+    private static UWSightEye fSightEye(UWGameSession pOSession)
+    {
+        Camera lOEye = UWRoamingSight.IsAnyRunning ? UWViewpoint.Current : null;
 
-        return liRow <= piViewingDistance;
+        if (lOEye == null)
+            return UWSightBand.EyeOf(pOSession);
+
+        Vector3 lOAt = lOEye.transform.position;
+        int liYaw = Mathf.RoundToInt(Mathf.Repeat(lOEye.transform.eulerAngles.y, 360f) / 360f * 65536f) & 0xFFFF;
+
+        return new UWSightEye(UWTileQueries.WorldToTile(lOAt.x, lOAt.z), liYaw);
     }
 
     // ------------------------------------------------- Actions
@@ -702,11 +696,18 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     // Use) will call once they exist. Each action is complete in itself: whoever calls it needs
     // no knowledge of the others.
 
-    /// <summary>Look: the description of the thing, or of the wall or floor texture
-    /// (UWLookService).</summary>
+    /// <summary>
+    /// Look: the description of the thing, or of the wall or floor texture (UWLookService, the session's look since
+    /// G-f3e-4a). THE TRAP SEARCH ONLY WITH THE LOOK ICON LIT (Look_seg024_24DC_D20 calls SearchForTrap_ovr143_1829 only
+    /// while the mode word dseg 268C is 3; the plain right-click look, mode 0, looks and then may pick up instead). Per
+    /// user, 2026-09-30: the poisoned potion on level 2, 14/51, asked the trap question now and then in ours, never in 20
+    /// right-click looks in the original. THE MODERN SCHEME has no look icon: its look key (Q) and the context menu's Look
+    /// do nothing but look, the deliberate look of the icon, so they search as it does (per user, 2026-10-13).
+    /// </summary>
     public void LookAtTarget(UWEntityInfo pOTarget, string psChunkDescription)
     {
-        mOLook.LookAtTarget(pOTarget, psChunkDescription);
+        mOLook.LookAtTarget(pOTarget, psChunkDescription,
+            CommandMode == UWCommandMode.Look || !UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode);
     }
 
     /// <summary>Use: door, conversation partner, switch, object effect, inscription - within
@@ -736,17 +737,19 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// - this method toggles unconditionally.</summary>
     public void ToggleCombatMode()
     {
-        // No weapon while swimming: UW.EXE DrawWeapon_seg024_1531 and SetInteractionMode_seg024_24DC_13D5
-        // refuse while bit 0 of player byte 0xB8 (swimming) is set (per user on the original,
-        // 2026-09-14). Putting the weapon away still works.
-        if (!IsCombatModeActive && fIsSwimming())
+        // toggle_fightmode, the session's (UWSessionCommand.ToggleFight, G-f3e-4b). No weapon while swimming:
+        // UW.EXE DrawWeapon_seg024_1531 and SetInteractionMode_seg024_24DC_13D5 refuse while bit 0 of player byte
+        // 0xB8 (swimming) is set (per user on the original, 2026-09-14). Putting the weapon away still works. The
+        // weapon is mode 2 of the original and replaces talk, get and look.
+        if (fCommand == null)
             return;
 
-        IsCombatModeActive = !IsCombatModeActive;
-        fResetAttackState();
+        bool lbWasFight = IsCombatModeActive;
 
-        // The weapon is mode 2 of the original and replaces talk, get and look.
-        CommandMode = UWCommandMode.None;
+        fCommand.ToggleFight();
+
+        if (lbWasFight != IsCombatModeActive)
+            fResetAttackState();
     }
 
     /// <summary>
@@ -758,17 +761,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     /// </summary>
     private void fResetAttackState()
     {
-        mOAttack.Reset();
-    }
-
-    private UWPlayerTerrain mOPlayerTerrain;
-
-    private bool fIsSwimming()
-    {
-        if (mOPlayerTerrain == null)
-            mOPlayerTerrain = UWScene.PlayerTerrain;
-
-        return mOPlayerTerrain != null && mOPlayerTerrain.IsSwimming;
+        fSessionAttack.Reset();
     }
 
     /// <summary>Any key or mouse button in this frame - for clicking away the
@@ -792,11 +785,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         mOWorldUse.AddConversationBlockMessage(piIndex);
     }
 
-    /// <summary>Which conversation belongs to this creature, or 0 (UWWorldUse.GetConversationSlot).</summary>
-    public int GetConversationSlot(UWNpc pONpc)
-    {
-        return mOWorldUse.GetConversationSlot(pONpc);
-    }
 
     /// <summary>Barrel, chest or nightstand in the world (UWWorldUse.IsWorldContainer).</summary>
     public static bool IsWorldContainer(UWEntityInfo pOTarget)
@@ -826,7 +814,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
 
     // ------------------------------------------------- Combat
     //
-    // The weapon button, the blow, the shot and the hit's pictures are UWPlayerAttackHost's and UWAttackSeatUw1's,
+    // The weapon button, the blow, the shot and the hit's pictures are the session's attack's (UWSessionAttack), UWAttackScene's and UWAttackSeatUw1's,
     // UWPlayerMelee's, UWPlayerMissiles' and UWHitFeedback's since cleanup step 5.14 (2026-10-22);
     // the surface their callers use stays here and forwards.
 
@@ -862,7 +850,7 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
         if (UWControlScheme.Ui.Policy.AimSource == UWAimSource.PointerInView && GameUi != null)
         {
             UWPlayerThrow.GetPointerInView(GameUi, UWPointer.Position, out int liX, out int liY);
-            UWPlayerThrow.GetMissileAim(liX, liY, Camera.main.transform, out piHeading, out piPitch);
+            UWPlayerThrow.GetMissileAim(liX, liY, out piHeading, out piPitch);
         }
         else
             UWMissiles.AimFromDirection(ModernAimRay().direction, piSpeedByte, out piHeading, out piPitch);
@@ -971,9 +959,9 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     public string YesNoQuestion => mOPrompts != null ? mOPrompts.YesNoQuestion : null;
 
     /// <summary>The modern question box's OK (true) or Cancel (false).</summary>
-    public void AnswerYesNo(bool pbYes)
+    public void AnswerYesNo(bool pbYes, bool pbByMouse = true)
     {
-        mOPrompts.AnswerYesNo(pbYes);
+        mOPrompts.AnswerYesNo(pbYes, pbByMouse);
     }
 
     // The repair is UWPlayerUse.Repair (cleanup plan 2, E7e, 2026-12-11; until then TryRepairItem with its anvil picture here).
@@ -1033,49 +1021,6 @@ public class Interaction : MonoBehaviour, IUWMessageSink, IUWLookHost, IUWTickLo
     }
 
     public bool IsPromptActive => mOLog.IsPromptActive;
-
-    /// <summary>The clock is held for a prompt (UWGameClock.PromptHold), and the frame the last prompt ended in.</summary>
-    private bool mbPromptClockHeld;
-
-    private int miPromptEndedFrame = -1;
-
-    /// <summary>
-    /// THE GAME STANDS STILL UNDER A PROMPT (cleanup plan 2, U16, 2026-11-27): "Move how many?" (AskHowMany, uw1
-    /// INVPANEL.C:468), a yes or no question (the trap's, the repair's) and a mantra (SKILLS.C:274) are the original's
-    /// wdialog and wyorn, blocking loops that only read the mouse and the keys (SCROLLIO.C:505-675) - creatures, water
-    /// and the weapon wait. Ours ran on; the second game held its own already (UWCountAskUw2, UWGameScreenUw2). The hold
-    /// goes a frame after the prompt, with the click or key that answered it, as the second game's does.
-    /// </summary>
-    private void fHoldClockForPrompts()
-    {
-        UWItemDrag lODrag = UWScene.ItemDrag;
-        bool lbPrompt = IsChanting || IsAskingYesNo || (lODrag != null && lODrag.IsAskingCount);
-
-        if (lbPrompt)
-        {
-            miPromptEndedFrame = -1;
-
-            if (!mbPromptClockHeld)
-            {
-                mbPromptClockHeld = true;
-                UWGameClock.Hold(UWGameClock.PromptHold);
-            }
-
-            return;
-        }
-
-        if (!mbPromptClockHeld)
-            return;
-
-        if (miPromptEndedFrame < 0)
-            miPromptEndedFrame = Time.frameCount;
-        else if (Time.frameCount > miPromptEndedFrame)
-        {
-            mbPromptClockHeld = false;
-            miPromptEndedFrame = -1;
-            UWGameClock.Release(UWGameClock.PromptHold);
-        }
-    }
 
     /// <summary>The running input line's index in ActiveStrings, -1 for none.</summary>
     public int PromptLineIndex => mOLog.PromptLine;

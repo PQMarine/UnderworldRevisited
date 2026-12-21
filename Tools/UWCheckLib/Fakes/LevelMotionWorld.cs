@@ -89,7 +89,7 @@ namespace UnderworldRevisited.Tools
             piType = (int)lOTile.TileType & 0xF;
             piFloorNibble = (lOTile.FloorHeight >> 4) & 0xF;
 
-            // As the game's host (UWMotionHost.TryGetTile): the second game's floor class itself, ice as 3.
+            // As the game's host (UWSessionMotion.TryGetTile): the second game's floor class itself, ice as 3.
             if (mOTerrain != null && mOTerrain.Uw2 != null)
                 piTerrain = mOTerrain.Uw2.Class(lOTile.TextureFloor);
             else if (mOTerrain != null)

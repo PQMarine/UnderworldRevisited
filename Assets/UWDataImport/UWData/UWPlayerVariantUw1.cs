@@ -23,6 +23,28 @@ namespace UWDataImport.UWData
 
 		public bool HasOrbLair => true;
 
+		public bool HasVoidDrain => true;
+
+		public bool IsParalysed(UWPlayerStore pORecord) => false;
+
+		public bool MotionSkills(UWPlayerStore pORecord, out int piSwimming, out int piAcrobat)
+		{
+			piSwimming = 0;
+			piAcrobat = 0;
+
+			return false;
+		}
+
+		public int MotionMaxWeight(UWPlayerStore pORecord)
+		{
+			return pORecord.CharacterUw1 != null ? pORecord.CharacterUw1.MaxWeight : -1;
+		}
+
+		public void EasyStepTaken(UWPlayerStore pORecord, UWPlayerVitals pOVitals)
+		{
+			pOVitals?.ReportEasyMovementStep();
+		}
+
 		/// <summary>Only a loss still works above the cap (the original tests the amount first and
 		/// subtracts before this comparison); a gain then counts in full.</summary>
 		public UWExperienceGateEnum ExperienceGate(UWRulesExperience pORules, int piExperience, int piGain)
@@ -91,5 +113,9 @@ namespace UWDataImport.UWData
 		{
 			return true;
 		}
+
+		public bool SwimLowersReach => false;
+
+		public bool RefusesFight(UWSessionPlayer pOPlayer) => false;
 	}
 }

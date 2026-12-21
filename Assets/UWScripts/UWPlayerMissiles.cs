@@ -4,11 +4,12 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE PLAYER'S RANGED COMBAT (cleanup step 5.14, 2026-10-22: out of Interaction, which keeps the
-/// public surface and forwards): bow, crossbow and sling - which ammunition a launcher takes, the
-/// ammunition found in the pack and the bags, the shot on the release with its aim, room test,
-/// twang and spent piece - and the base damage of a missile thrown by hand.
-/// UWPlayerAttackHost asks HoldsLauncher at the press and TryShoot on the release, for both games,
-/// all over IUWMissileHost.
+/// public surface and forwards): bow, crossbow and sling, whose rules are the core's since cleanup
+/// plan 2 phase G step G-b5 (UWPlayerRangedRules, 2026-12-18) - here the host's pieces are handed
+/// in: the flights, the presentation, the lines and the aim - and the base damage of a missile
+/// thrown by hand. The launcher, its ammunition and the shot on the release are the session's attack's
+/// since cleanup plan 2 G-f3d-2 (UWSessionAttack); the first game's seat asks the ammunition of the
+/// weapon in hand here.
 /// </summary>
 public sealed class UWPlayerMissiles
 {
@@ -24,215 +25,15 @@ public sealed class UWPlayerMissiles
         return mIHost.GameData;
     }
 
-    private UWLevelLoader fLoader()
-    {
-        return mIHost.LevelLoader;
-    }
-
-    private UWInventoryModel fInventory()
-    {
-        return mIHost.MeleeInventory;
-    }
-
-    /// <summary>The game's data, as the host has it.</summary>
-    public UWDataImport.DataImport GameData => fData();
-
-    /// <summary>What the main hand holds, null when empty (the launcher test's and the charge speed's weapon).</summary>
-    public UWObject WeaponInHand()
-    {
-        UWInventoryModel lOInventory = fInventory();
-
-        return lOInventory != null ? lOInventory.GetEquipped(lOInventory.MainHandSlot) : null;
-    }
-
     private int fMissileSkill()
     {
         return mIHost.MeleeVitals != null ? mIHost.MeleeVitals.GetSkill(UWPlayerData.Skill.Missile) : 0;
     }
 
-    /// <summary>First ammunition object - sling stone, bolt, arrow. The weapon names
-    /// its ammunition type as a number counted from here.</summary>
-    private const int FirstAmmunitionObjectId = UWObjectMechanics.FirstAmmunitionObjectId;
-
-    /// <summary>Weapon type of physical projectiles. Whatever carries it is ammunition and
-    /// not a weapon.</summary>
-    private const int AmmunitionWeaponType = 0xC0;
-
-    /// <summary>
-    /// The shot with bow, crossbow or sling.
-    ///
-    /// WHICH AMMUNITION belongs to it is told by the weapon itself: its weapon type in the
-    /// projectile table is the ammunition number, counted from the sling stone. The
-    /// sling names 0, the crossbow 1, the bow 2 - so sling stone, bolt, arrow.
-    /// Creatures use the same mapping for their thrown projectiles, and the loot of the
-    /// sling goblins confirms it (see UWCritter).
-    ///
-    /// THE DAMAGE runs through the same chain as any other hit, with one addition
-    /// that only exists here: the MISSILE skill stretches or squeezes it before
-    /// the roll (reference: combat.MissileImpact). It enters as (skill times eight
-    /// plus 192) divided by 256 - so at skill 0 three quarters remain, at 8 it becomes
-    /// one and a half times. A check against ten subtracts another half from that or
-    /// adds three quarters.
-    ///
-    /// Returns false if no shot happens at all - then the caller strikes as
-    /// before.
-    /// </summary>
-    public bool TryShoot()
-    {
-        if (fInventory() == null || fData() == null
-            || fData().ObjectProperties == null)
-            return false;
-
-        UWObject lOWeapon = fInventory().GetEquipped(fInventory().MainHandSlot);
-
-        if (lOWeapon == null)
-            return false;
-
-        int liAmmunitionId;
-
-        if (!TryGetAmmunitionId(lOWeapon.ID, out liAmmunitionId))
-            return false;
-
-        UWObject lOAmmunition = fFindAmmunition(liAmmunitionId);
-
-        if (lOAmmunition == null)
-        {
-            // No shot, but no strike either: nobody strikes with a bow
-            // in hand.
-            mIHost.AddMessage(UWItemMessages.NoAmmunition(fData(), liAmmunitionId));
-
-            return true;
-        }
-
-        // MissileRelease_seg025_9F: the ammunition is taken only when the missile could be
-        // placed; blocked, it stays in the pack.
-        bool lbFired = fLaunchPlayerMissile(liAmmunitionId, lOWeapon.ID);
-
-        if (lbFired)
-            fInventory().TryConsumeOne(lOAmmunition);
-
-        // The twang: bow and crossbow only, never the sling - and on the first game also when
-        // the shot failed for lack of room (both paths of MissileRelease_seg025_9F end in it).
-        if (UWGameSession.Current.Game.Combat.Twangs(lOWeapon.ID, lbFired))
-            UWAudioService.PlayEffect(UWSoundEffectId.BowTwang);
-
-        return true;
-    }
-
-    /// <summary>
-    /// THE AMMUNITION ASKED AT THE START OF THE SHOT (GetPlayerWeapon -> check_ammo, UnderworldExhumed
-    /// COMBAT.C, read 2026-10-22): a launcher without its ammunition prints the message at once and
-    /// the attack does not begin - no wind-up, no aim (per user on the original: "the charge does
-    /// not start there"). Until then ours wound up and printed it on the release. True when the
-    /// thing in hand is no launcher or its ammunition is there.
-    /// </summary>
-    public bool CheckAmmunitionToBegin()
-    {
-        if (fInventory() == null || fData() == null || fData().ObjectProperties == null)
-            return true;
-
-        UWObject lOWeapon = fInventory().GetEquipped(fInventory().MainHandSlot);
-
-        if (lOWeapon == null || !TryGetAmmunitionId(lOWeapon.ID, out int liAmmunitionId))
-            return true;
-
-        if (fFindAmmunition(liAmmunitionId) != null)
-            return true;
-
-        mIHost.AddMessage(UWItemMessages.NoAmmunition(fData(), liAmmunitionId));
-
-        return false;
-    }
-
-    /// <summary>Whether a bow, crossbow or sling is in the main hand.</summary>
-    public bool HoldsLauncher()
-    {
-        if (fInventory() == null || fData() == null || fData().ObjectProperties == null)
-            return false;
-
-        UWObject lOWeapon = fInventory().GetEquipped(fInventory().MainHandSlot);
-
-        return lOWeapon != null && TryGetAmmunitionId(lOWeapon.ID, out _);
-    }
-
-    /// <summary>
-    /// Which ammunition belongs to this weapon. Returns false if it is not a
-    /// ranged weapon at all.
-    ///
-    /// The projectile table covers objects 0x10 to 0x1F. Everything in it that is not
-    /// ammunition itself (weapon type 0xC0) and names a known ammunition type is a
-    /// ranged weapon.
-    /// </summary>
+    /// <summary>Which ammunition belongs to this weapon (UWPlayerRangedRules.TryGetAmmunitionId).</summary>
     public bool TryGetAmmunitionId(int piWeaponId, out int piAmmunitionId)
     {
-        piAmmunitionId = -1;
-
-        if (piWeaponId < FirstAmmunitionObjectId || piWeaponId > FirstAmmunitionObjectId + 0xF)
-            return false;
-
-        int liType = fData().ObjectProperties.GetRangedType(piWeaponId);
-
-        if (liType == AmmunitionWeaponType || liType > 0xF)
-            return false;
-
-        piAmmunitionId = FirstAmmunitionObjectId + liType;
-
-        return true;
-    }
-
-    /// <summary>Matching ammunition anywhere on the player, bags included, in the original's
-    /// order (CheckForAmmo_seg022_E78) - see UWInventoryModel.FindCarried.</summary>
-    private UWObject fFindAmmunition(int piAmmunitionId)
-    {
-        return fInventory().FindCarried(lOItem => lOItem.ID == piAmmunitionId);
-    }
-
-    /// <summary>
-    /// Fires one piece of ammunition. False when there is no room for it in front of the player -
-    /// then "You need more space to fire that weapon." (MissileRelease_seg025_9F), which in the
-    /// original comes all the time with a creature close in front (per user, 2026-09-24). The
-    /// arrow is a mobile record on the motion core since 2026-10-05 (UWMissiles): it
-    /// starts radii + 4 eighths ahead, falls, bounces and lies where it comes to rest.
-    /// </summary>
-    private bool fLaunchPlayerMissile(int piAmmunitionId, int piLauncherId)
-    {
-        if (fLoader() == null || Camera.main == null)
-            return false;
-
-        int liSpeedByte = fData().ObjectProperties.GetRangedSpeed(piAmmunitionId);
-        IUWCombatVariant lICombat = UWGameSession.Current.Game.Combat;
-
-        mIHost.AimMissile(liSpeedByte, out int liHeading, out int liPitch);
-
-        // A missile hit always counts with charge 0x80, however far the bow was drawn
-        // (reference: combat.MissileAttackHit, "PlayerAttackCharge = 0x80"). The arrow's life
-        // is the ammunition's quality (MissileRelease copies it from the piece). The flight carries
-        // the base; its dice are rolled at the hit (since cleanup step 4.9b, 2026-10-18).
-        UWObject lOAmmunition = fFindAmmunition(piAmmunitionId);
-
-        UWProjectileFlight lOFlight = UWMissiles.Ensure(fLoader()).LaunchFromPlayer(null, piAmmunitionId,
-            liHeading, liPitch, liSpeedByte, fGetMissileBaseDamage(piAmmunitionId),
-            UWDamageTypes.Missile, -1, mIHost, lOAmmunition != null ? lOAmmunition.Quality : 0x3F, lICombat.ShotSound(piLauncherId));
-
-        if (lOFlight == null)
-        {
-            if (lICombat.NoRoomSound != UWAttackResolution.NoSound)
-                UWAudioService.PlayEffect(lICombat.NoRoomSound);
-
-            mIHost.AddGeneralMessage(lICombat.NoRoomToFireString);
-
-            return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>The base damage of a fired projectile: the Missile skill stretches or squeezes it -
-    /// see UWPlayerAttack.GetMissileBaseDamage (the dice at the hit since cleanup step 4.9b,
-    /// 2026-10-18).</summary>
-    private int fGetMissileBaseDamage(int piAmmunitionId)
-    {
-        return UWPlayerAttack.GetMissileBaseDamage(fData(), piAmmunitionId, fMissileSkill());
+        return UWPlayerRangedRules.TryGetAmmunitionId(fData(), piWeaponId, out piAmmunitionId);
     }
 
     /// <summary>

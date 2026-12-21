@@ -85,10 +85,14 @@ public static class UWHelpNotes
 
         /// <summary>The editor's packages applied when saving (UWModSaveRecord), since 2026-11-09.</summary>
         public string[] Mods = new string[0];
+
+        /// <summary>The second game's sleeper's feet in the Void plus one, 0 for none (UWGameSession.SleeperFeetZPos, the
+        /// bridge's fix; since 2026-12-18).</summary>
+        public int SleeperFeet;
     }
 
     /// <summary>The empty state - also what a broken file leaves.</summary>
-    private static void fReset()
+    private static void fReset(UWDataImport.UWData.UWGameSession pOSession)
     {
         Notes = string.Empty;
         ActionBarPaths = new string[0];
@@ -98,7 +102,8 @@ public static class UWHelpNotes
         OpenBagIds = new int[0];
         IsStale = false;
         SavedMods = null;
-        UWDataImport.UWData.UWKnowledge.Current = new UWDataImport.UWData.UWKnowledge();
+        pOSession.Knowledge = new UWDataImport.UWData.UWKnowledge();
+        pOSession.SleeperFeetZPos = -1;
     }
 
     /// <summary>A fingerprint of a save folder's PLAYER.DAT, empty when it cannot be read.</summary>
@@ -123,10 +128,11 @@ public static class UWHelpNotes
         }
     }
 
-    /// <summary>Reads the file of a save folder; a folder without one gives empty notes.</summary>
-    public static void LoadFrom(string psFolder)
+    /// <summary>Reads the file of a save folder; a folder without one gives empty notes. The knowledge and the sleeper's
+    /// feet go into pOSession, the session the loader made for this save (G-e3; before Begin for the first game).</summary>
+    public static void LoadFrom(string psFolder, UWDataImport.UWData.UWGameSession pOSession)
     {
-        fReset();
+        fReset(pOSession);
         LoadCount++;
 
         if (string.IsNullOrEmpty(psFolder))
@@ -150,8 +156,9 @@ public static class UWHelpNotes
             OpenBagNumbers = lOData.OpenBagNumbers ?? new int[0];
             ActionBarIds = lOData.ActionBarIds ?? new int[0];
             OpenBagIds = lOData.OpenBagIds ?? new int[0];
-            UWDataImport.UWData.UWKnowledge.Current = UWDataImport.UWData.UWKnowledge.Import(lOData.Knowledge);
+            pOSession.Knowledge = UWDataImport.UWData.UWKnowledge.Import(lOData.Knowledge);
             SavedMods = lOData.ModsRecorded ? lOData.Mods ?? new string[0] : null;
+            pOSession.SleeperFeetZPos = lOData.SleeperFeet - 1;
             IsStale = string.IsNullOrEmpty(lOData.SaveStamp) || lOData.SaveStamp != fStamp(psFolder);
 
             if (IsStale)
@@ -160,7 +167,7 @@ public static class UWHelpNotes
         catch (System.Exception lOError)
         {
             // A broken file: the notes it may have held are lost, the game goes on without them.
-            fReset();
+            fReset(pOSession);
             Debug.LogWarning("[Help] " + lsPath + " could not be read: " + lOError.Message);
         }
     }
@@ -185,9 +192,10 @@ public static class UWHelpNotes
                 ActionBarIds = ActionBarIds ?? new int[0],
                 OpenBagIds = OpenBagIds ?? new int[0],
                 SaveStamp = fStamp(psFolder),
-                Knowledge = UWDataImport.UWData.UWKnowledge.Current.Export(),
+                Knowledge = UWDataImport.UWData.UWGameSession.Current.Knowledge.Export(),
                 ModsRecorded = true,
-                Mods = UWMods.SaveRecord(UnderworldRevisited.UWSettings.Game)
+                Mods = UWMods.SaveRecord(UnderworldRevisited.UWSettings.Game),
+                SleeperFeet = UWDataImport.UWData.UWGameSession.Current.SleeperFeetZPos + 1
             }, true));
 
             // What is written is what the save holds now.
@@ -199,9 +207,10 @@ public static class UWHelpNotes
         }
     }
 
-    public static void Clear()
+    /// <summary>Empty notes, for a new character: pOSession's knowledge and sleeper's feet as well.</summary>
+    public static void Clear(UWDataImport.UWData.UWGameSession pOSession)
     {
-        fReset();
+        fReset(pOSession);
         LoadCount++;
     }
 

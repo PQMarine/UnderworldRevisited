@@ -260,10 +260,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
             return false;
         }
 
-        // Moved from outside since our last write: the motion takes the transform's spot.
-        if (mbHasLastWrittenPosition && (transform.position - mOLastWrittenPosition).sqrMagnitude > 0.01f)
-            fPlaceMotionFromTransform();
-
         mOStepMotion = lOMotion;
 
         UWGameSession lOSession = UWGameSession.Current;
@@ -319,6 +315,17 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
         return true;
     }
 
+    /// <summary>The motion's place and heading on the body at once (an easy step made by the session for the trace's script,
+    /// G-f4c-1; TryEasyMovement does the same after its step).</summary>
+    public void ShowMotionNow()
+    {
+        if (Motion != null)
+            fApplyMotionToTransform(Motion);
+    }
+
+    /// <summary>A window holds the world's input (the easy step's gate).</summary>
+    public bool IsWorldInputBlocked => mScheme != null && mScheme.IsWorldInputBlocked;
+
     /// <summary>Is the character currently levitating or flying?</summary>
     private bool fIsHovering()
     {
@@ -348,17 +355,18 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     /// own - hover oscillation, knockback, slope keep, fall grace - has no part here; that path
     /// went in cleanup 4.1 (2026-10-18).
     ///
-    /// The motion is made when the level's world exists.
+    /// THE MOTION IS THE SESSION'S, made by the level build (UWSessionPlayer.MakeMotion, cleanup plan 2 G-f2, 2026-12-18;
+    /// made here on the first frame with a world until then, and placed from the transform where a placement came first).
     /// </summary>
-    public UWPlayerMotion Motion { get; private set; }
+    public UWPlayerMotion Motion => UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Motion : null;
 
     /// <summary>Whether a motion exists - false only without a world (UWLevelLoader.HasWorld):
     /// since cleanup 4.1 (2026-10-18) the core is the one path, the Inspector switch to the
     /// CharacterController path is gone.</summary>
     public bool UsesMotionCore => Motion != null;
 
-    /// <summary>The world the motion was built on - a new level object gets a new motion.</summary>
-    private UWMotionHost mOMotionWorld;
+    /// <summary>The motion this body was last drawn from: a new one (the build made it) snaps the picture onto it.</summary>
+    private UWPlayerMotion mOSeenMotion;
 
     /// <summary>The fine ticks handed to the motion so far, for the smoke run's check against the clock (the session's
     /// stepper since phase E step E4-10).</summary>
@@ -391,13 +399,8 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     /// but fWriteYaw since phase E step E2c - the look and the loader turn the core (TurnBy, SetHeading).</summary>
     private int miLastWrittenYaw;
 
-    /// <summary>The position the transform was last written with: anyone else moving the
-    /// transform (noclip's return, the debug jump, a cutscene) is noticed and the motion takes
-    /// the new spot (per user, 2026-10-06: leaving noclip put the player back where he had
-    /// left - the params still held that spot).</summary>
-    private Vector3 mOLastWrittenPosition;
-
-    private bool mbHasLastWrittenPosition;
+    // The position last written (mOLastWrittenPosition) went with G-f2: nothing moves the transform but this component
+    // and noclip's return (OnEnable), so a frame no longer compares it to find a move from outside.
 
     [SerializeField]
     private int miDebugCoreSpeed;
@@ -414,48 +417,21 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     [SerializeField]
     private int miDebugCoreVz;
 
+    /// <summary>The session's motion (the build makes it, G-f2); a new one - a build on a new world - snaps the picture
+    /// onto its spot, which the session placed it at (a placement waits there for the motion).</summary>
     private UWPlayerMotion fEnsureMotion()
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
+        UWPlayerMotion lOMotion = Motion;
 
-        // The second game's session moves the player without the first game's world around it (UW2 plan
-        // phase 2 step 4): HasWorld stays false there for the systems that are the first game's play.
-        if (lOLoader == null || lOLoader.UWDataImporter == null || (!UWGameRun.IsWorldRunning))
-            return Motion;
-
-        UWMotionHost lOWorld = UWMotionHost.Ensure(lOLoader);
-
-        if (lOWorld == null)
-            return Motion;
-
-        if (Motion == null || mOMotionWorld != lOWorld)
+        if (lOMotion != null && !ReferenceEquals(lOMotion, mOSeenMotion))
         {
-            mOMotionWorld = lOWorld;
-            Motion = new UWPlayerMotion(lOWorld, lOLoader.UWDataImporter.CommonObjectProperties);
-
-            // The motion core to the session's player (phase E step E2a): made here once a world runs, so the session
-            // is this scene's, and made anew with a new motion world.
-            UWGameSession.Current.PlayerState.TakeMotion(Motion);
-            // Walking through peaceful people in the second game's castle (UWCreaturePass, per user 2026-11-19).
-            Motion.PassesThrough = lOWorld.PassesThrough;
-
-            // The second game's floor terrain words, for its ice and currents (UWPlayerMotion.TerrainWordAt).
-            UWTerrainUw2 lOUw2 = lOLoader.UWDataImporter.Terrain != null ? lOLoader.UWDataImporter.Terrain.Uw2 : null;
-
-            if (lOUw2 != null)
-            {
-                Motion.TerrainWordAt = (piX, piY) =>
-                {
-                    UWTile lOTile = lOLoader.CurrentLevel != null ? lOLoader.CurrentLevel.GetTile(piX, piY) : null;
-
-                    return lOTile != null ? lOUw2.Word(lOTile.TextureFloor) : 0;
-                };
-            }
-
-            fPlaceMotionFromTransform();
+            mOSeenMotion = lOMotion;
+            UWGameSession.Current.Movement.Stepper.ResetTime();
+            fSnapInterpolation(lOMotion);
+            fApplyMotionToTransform(lOMotion);
         }
 
-        return Motion;
+        return lOMotion;
     }
 
     /// <summary>
@@ -550,8 +526,6 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
 
         transform.position = lOFeet + (Vector3.up * FootOffset);
         fWriteYaw(liYaw);
-        mOLastWrittenPosition = transform.position;
-        mbHasLastWrittenPosition = true;
     }
 
     /// <summary>THE ONE WRITER OF THE BODY'S TURN: the transform's rotation from a heading in the original's units.</summary>
@@ -597,19 +571,17 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     public void SetHeading(int piAngle)
     {
         piAngle &= 0xFFFF;
+        UWGameSession.Current.PlayerState.SetHeading(piAngle);
 
         if (Motion != null)
-        {
-            Motion.CameraYaw = piAngle;
-            Motion.MotionYaw = piAngle;
             UWGameSession.Current.Movement.SetPrevYaw(piAngle);
-        }
 
         fWriteYaw(piAngle);
     }
 
     /// <summary>Back from noclip (the player object was inactive and was put at the spectator
-    /// camera's spot) or any other re-activation: the motion takes the transform's spot.</summary>
+    /// camera's spot) or any other re-activation: the motion takes the transform's spot - THE ONE PLACE WHERE THE
+    /// TRANSFORM IS READ since G-c2, a debug hand-over.</summary>
     private void OnEnable()
     {
         if (Motion != null)
@@ -688,18 +660,41 @@ public class UWPlayerMovement : MonoBehaviour, IUWTickLoop
     }
 
     /// <summary>
-    /// The loader placed the transform (a level entry, a loaded save, a teleport): the motion
-    /// takes the spot - PlaceAt with the feet's fine position and height and the transform's
-    /// yaw, the reset of PlacePlayerInTile_seg008_6D1 - and the transform snaps onto the params.
-    /// THE ONE PLACE WHERE THE TRANSFORM IS READ (and the return from noclip, OnEnable): the hand-over of a spot.
-    /// Its yaw is the last one written (fWriteYaw), or the scene's before the first core is made.
+    /// THE PLACEMENT IS THE CORE'S (cleanup plan 2, G-c2, 2026-12-18): the loader hands the feet's spot in the
+    /// original's units (fine x/y 0 to 0x3FFF, fine z 0 to 0x3FF) - a level entry, a loaded save, a teleport - and the
+    /// motion takes it with PlaceAt and the heading last set (the reset of PlacePlayerInTile_seg008_6D1); the transform
+    /// snaps onto the params. Until G-c2 the loader set the transform and this read it back (PlaceFromTransform).
+    /// Without a running world (no motion yet) the transform alone stands there, as before.
     /// </summary>
-    public void PlaceFromTransform()
+    /// <summary>The body drawn where the session's motion stands and faces (a game's start placed it in the core,
+    /// UWSessionStart, G-f4a): nothing without a motion.</summary>
+    public void FollowMotion()
     {
-        if (fEnsureMotion() == null)
-            return;
+        UWPlayerMotion lOMotion = fEnsureMotion();
 
-        fPlaceMotionFromTransform();
+        if (lOMotion != null)
+            fApplyMotionToTransform(lOMotion);
+    }
+
+    public void PlaceAt(int piX, int piY, int piFineZ)
+    {
+        // The spot is the session player's (G-f2): onto its motion, or waiting for the build to make one.
+        UWGameSession.Current.PlayerState.PlaceAt(piX, piY, piFineZ);
+
+        UWPlayerMotion lOMotion = fEnsureMotion();
+
+        if (lOMotion == null)
+        {
+            // Only the picture stands there until the motion is made.
+            transform.position = new Vector3(UWUnits.OriginalToWorldAxis(Mathf.Clamp(piX, 0, 0x3FFF)),
+                UWUnits.OriginalToWorldHeight(Mathf.Clamp(piFineZ, 0, 0x3FF)) + FootOffset, UWUnits.OriginalToWorldAxis(Mathf.Clamp(piY, 0, 0x3FFF)));
+
+            return;
+        }
+
+        UWGameSession.Current.Movement.Stepper.ResetTime();
+        fSnapInterpolation(lOMotion);
+        fApplyMotionToTransform(lOMotion);
     }
 
     private void fPlaceMotionFromTransform()

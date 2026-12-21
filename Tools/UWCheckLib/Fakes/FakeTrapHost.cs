@@ -150,11 +150,9 @@ namespace UnderworldRevisited.Tools
 
             // ------------------------------------------------- The firing's own
 
-            public void AdvanceLever(UWObject pOSwitchObject) { }
-
             public int Toggles;
 
-            public void ToggleSwitchVisual(UWObject pOSwitchObject) { Toggles++; }
+            public void WallControlMoved(UWObject pOControl) { Toggles++; }
 
             public int Rebuilds;
 
@@ -199,7 +197,7 @@ namespace UnderworldRevisited.Tools
                 return true;
             }
 
-            public void SleepByTrap(int piHow) { }
+            public void SleepByTrap(bool pbBedroll, bool pbBed) { }
 
             public IUWScheduleHost Schedules { get; set; }
 

@@ -37,7 +37,7 @@ public sealed class UWClassicWorldGesture
     }
 
     /// <summary>The right button's open gesture ends without acting - the weapon's release takes
-    /// the button (UWPlayerAttackHost).</summary>
+    /// the button (UWSessionAttack).</summary>
     public void CancelPointer()
     {
         mOPointer.Cancel();

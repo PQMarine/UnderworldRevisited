@@ -17,13 +17,10 @@ namespace UWDataImport.UWData
 	/// it only after Gurstang gave the word (per user).
 	///
 	/// Kept with each save in our UWR.json (UWHelpNotes) as plain lines - the original's save untouched.
-	/// Current is the game in play's; a load or a new character replaces it.
+	/// The game in play's is its session's (UWGameSession.Knowledge, since G-e3); a load or a new character brings a new one.
 	/// </summary>
 	public sealed class UWKnowledge
 	{
-		/// <summary>The game in play's knowledge.</summary>
-		public static UWKnowledge Current { get; set; } = new UWKnowledge();
-
 		public enum SourceEnum
 		{
 			None,

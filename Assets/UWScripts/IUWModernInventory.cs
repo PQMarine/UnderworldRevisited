@@ -47,10 +47,8 @@ public interface IUWModernInventory
     /// records. For the bags' tooltip (UWModernBagView), since 2026-11-29.</summary>
     List<UWObject> ItemRecords { get; }
 
-    /// <summary>A book or scroll is read; pbLooking for the look, which reads too. True when it was one.</summary>
-    bool TryRead(UWObject pOItem, bool pbLooking);
-
-    /// <summary>The look's lines into the game's messages.</summary>
+    /// <summary>inv_look: the session's look at a carried thing (UWSessionLook.LookAtCarried) - its look triggers, then the
+    /// lines or a book's text into the game's messages.</summary>
     void SayLook(UWObject pOItem);
 
     // ------------------------------------------------- A spell waiting for a thing

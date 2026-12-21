@@ -14,21 +14,16 @@ public static class UWDjinnUw2
         DataImport lOData = pOLoader != null ? pOLoader.UWDataImporter : null;
         UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerState.Record.FileUw2 : null;
         UWLevel lOLevel = lOFile != null ? pOLoader.WorldEdit.Level : null;
-        UWTile lOTile = lOLevel != null ? lOLevel.GetTile(piTileX, piTileY) : null;
 
-        if (lOTile == null || !UWDjinnRulesUw2.OilInMud(pOObject, lOTile.TextureFloor, lOLevel.Masterlist, lOFile))
-            return;
-
-        UWWorld lOWorld = UWWorld.Of(pOLoader);
-        IUWPresentation lOScroll = UWSleepUw2.Current != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld)
-            : lOWorld != null ? lOWorld.Presentation : null;
-
-        if (lOScroll != null)
-            lOScroll.AddGeneralMessage(UWDjinnRulesUw2.OilPermeatesString);
+        UWDjinnRulesUw2.OilInWater(pOObject, lOLevel, piTileX, piTileY, lOFile, ScrollOf(UWWorld.Of(pOLoader)));
     }
 
-    /// <summary>The flash's length, as the second game's trap flashes (UWTrapRulesUw2).</summary>
-    private const float ReleaseFlashSeconds = 0.25f;
+    /// <summary>Where the djinn's lines go: the sleep's scroll while it shows, else the world's.</summary>
+    public static IUWPresentation ScrollOf(UWWorld pOWorld)
+    {
+        return UWSleepUw2.Current != null && pOWorld != null ? UWSleepUw2.Current.ScrollPresentation(pOWorld)
+            : pOWorld != null ? pOWorld.Presentation : null;
+    }
 
     /// <summary>
     /// remove_object's bottle branch (UWDjinnRulesUw2.BottleBroken) for a thing destroyed on square piTileX/piTileY of the
@@ -44,32 +39,8 @@ public static class UWDjinnUw2
 
         DataImport lOData = pOLoader.UWDataImporter;
         UWPlayerFile lOFile = lOData != null && lOData.Session != null ? lOData.Session.PlayerState.Record.FileUw2 : null;
-        UWDjinnRulesUw2.BottleOutcome leOutcome = UWDjinnRulesUw2.BottleBroken(piItemId, lOFile, pOLoader.CurrentLevelIndex + 1, piTileX, piTileY);
-
-        if (leOutcome == UWDjinnRulesUw2.BottleOutcome.NotTheBottle)
-            return leOutcome;
-
-        UWWorld lOWorld = UWWorld.Of(pOLoader);
-        IUWPresentation lOScroll = UWSleepUw2.Current != null && lOWorld != null ? UWSleepUw2.Current.ScrollPresentation(lOWorld)
-            : lOWorld != null ? lOWorld.Presentation : null;
-
-        if (leOutcome == UWDjinnRulesUw2.BottleOutcome.Rends)
-        {
-            if (lOScroll != null)
-                lOScroll.AddGeneralMessage(UWDjinnRulesUw2.DaemonRendsString);
-
-            if (lOWorld != null)
-                lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(UWDjinnRulesUw2.RendDamage, UWDamageTypes.None)));
-
-            return leOutcome;
-        }
-
-        if (lOScroll != null)
-            lOScroll.FlashWindow(UWDjinnRulesUw2.ReleaseFlashColour, ReleaseFlashSeconds);
-
-        if (leOutcome == UWDjinnRulesUw2.BottleOutcome.Absorbed && lOScroll != null)
-            lOScroll.AddGeneralMessage(UWDjinnRulesUw2.DaemonAbsorbedString);
-
-        return leOutcome;
+        // The branch and its lines and damage are the core's (UWDjinnRulesUw2.Break, G-b1).
+        return UWDjinnRulesUw2.Break(piItemId, lOFile, pOLoader.CurrentLevelIndex + 1, piTileX, piTileY, UWGameSession.Current.World.LevelWorld,
+            ScrollOf(UWWorld.Of(pOLoader)));
     }
 }

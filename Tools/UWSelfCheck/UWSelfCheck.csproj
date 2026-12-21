@@ -29,6 +29,7 @@
     <ProjectReference Include="..\UWRuleIndex\UWRuleIndex.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\UWOriginalCoverage\UWOriginalCoverage.csproj" ReferenceOutputAssembly="false" Private="false" />
     <ProjectReference Include="..\UWSoundFontTrim\UWSoundFontTrim.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <ProjectReference Include="..\UWTraceRun\UWTraceRun.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
 </Project>

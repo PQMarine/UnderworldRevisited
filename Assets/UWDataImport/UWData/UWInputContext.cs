@@ -58,7 +58,7 @@ namespace UWDataImport.UWData
 		/// <summary>A conversation's typed answer (UWConversationController.IsTypingAnswer).</summary>
 		ConversationAnswer = 8,
 
-		/// <summary>The character's name (UWCharacterCreationScreen.IsTypingName).</summary>
+		/// <summary>The character's name (UWCharacterCreationScreenBase.IsTypingName).</summary>
 		CharacterName = 16,
 
 		/// <summary>A text field of the windows on the kit (UWKitRows.IsTyping): the folder path, the

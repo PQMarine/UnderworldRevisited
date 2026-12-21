@@ -201,8 +201,9 @@ public sealed class UWHelpMapTab : UWHelpTab
         mOPendingMapRect = new Rect(lfLeft, lfTop, Mathf.Round(lOSpace.xMax * lfScale) - lfLeft, Mathf.Round(lOSpace.yMax * lfScale) - lfTop);
 
         // Anew on another level, another tile or after the refresh time (the map fills from what is seen).
-        Camera lOCamera = Camera.main;
-        UWTilePos lOAt = lOCamera != null ? UWTileQueries.WorldToTile(lOCamera.transform.position.x, lOCamera.transform.position.z) : mOSecondBuiltAt;
+        // The player's square in the game (G-c3, D125), not the camera's.
+        UWTilePos lOAt = UWSessionPlayer.Current != null && UWSessionPlayer.Current.TryGetSquare(out int liTileX, out int liTileY)
+            ? new UWTilePos(liTileX, liTileY) : mOSecondBuiltAt;
 
         if (mOSecondMap.Picture == null || mOSecondMap.Level != liLevel || lOAt.X != mOSecondBuiltAt.X || lOAt.Y != mOSecondBuiltAt.Y
             || Time.unscaledTime - mfMapBuiltTime >= MapRefreshSeconds)

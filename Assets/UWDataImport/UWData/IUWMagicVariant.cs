@@ -86,5 +86,9 @@ namespace UWDataImport.UWData
 
 		/// <summary>Armageddon's own step after the world's (UW2: the rune bag and the record's bit).</summary>
 		void AfterArmageddon(IUWSpellHost pIHost);
+
+		/// <summary>Whether a spell that took is one the character knows from then on (UWKnowledge, GitHub issue 19; the
+		/// first game's help only; per-game ifs I1, 2026-12-16).</summary>
+		bool CastSpellsLearned { get; }
 	}
 }

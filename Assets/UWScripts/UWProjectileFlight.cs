@@ -89,8 +89,8 @@ public class UWProjectileFlight : MonoBehaviour, IUWTickLoop
 
     private bool mbEnded;
 
-    /// <summary>The picture of a flight the core made (UWMissileWorld, through UWMissiles.ShowFlight): it becomes its View.</summary>
-    public void Begin(UWMissiles pOMissiles, UWFlight pOFlight)
+    /// <summary>The picture of a flight the core made (UWMissileWorld, through UWMotionHost.ShowFlight): it becomes its View.</summary>
+    public void Begin(UWFlight pOFlight)
     {
         Flight = pOFlight;
         Flight.View = this;

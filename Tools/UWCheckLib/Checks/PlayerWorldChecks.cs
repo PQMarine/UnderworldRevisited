@@ -33,6 +33,8 @@ namespace UnderworldRevisited.Tools
         private sealed class FakeTravelSeat : IUWTravelSeat
         {
             public bool HasRoom = true;
+            /// <summary>The search finds the square asked for itself (else the one east of it).</summary>
+            public bool SearchKeepsSquare;
             public readonly List<string> Asked = new List<string>();
             public UWGameSession Session;
             public List<UWLevel> Levels;
@@ -69,6 +71,8 @@ namespace UnderworldRevisited.Tools
             public void PlayerSetUp() => Asked.Add("setup");
 
             public void DropFromCeiling(int piTileX, int piTileY) => Asked.Add("drop");
+
+            public void RaisePlayerTo(int piTileX, int piTileY, int piZPos) => Asked.Add("raise " + piZPos);
 
             public void CatchUpSchedules() => Asked.Add("schedules");
 
@@ -107,7 +111,7 @@ namespace UnderworldRevisited.Tools
             public bool FindArrivalTile(int piTileX, int piTileY, bool pbClear, out int piFoundX, out int piFoundY)
             {
                 Asked.Add(piTileX + "/" + piTileY + (pbClear ? " clearing" : " strict"));
-                piFoundX = piTileX + 1;
+                piFoundX = SearchKeepsSquare ? piTileX : piTileX + 1;
                 piFoundY = piTileY;
 
                 return HasRoom;
@@ -228,6 +232,23 @@ namespace UnderworldRevisited.Tools
             Check.Str("travel carry, the second game: on its level only the search and the set-up | to another the carried chain, the level built, the schedules before the search (E8f), the music at the end",
                 lsSame + " | " + lOSeat.Take(),
                 "5/6 strict, place 6/6, setup | end fight, capture, chain, build 2, schedules, 5/6 strict, place 6/6, setup, music");
+
+            // The Void's return to a bridge (UWTravelTarget.HasArrivalZPos): the height after the set-up, only on the square
+            // asked for.
+            UWTravelTarget lOBridge = UWTravelTarget.Faded(0, 5, 6);
+
+            lOBridge.HasArrivalZPos = true;
+            lOBridge.ArrivalZPos = 40;
+            lOSeat.SearchKeepsSquare = true;
+            lOSecond.Travel.Carry(lOSecond, lOBridge, lOSeat);
+
+            string lsBridge = lOSeat.Take();
+
+            lOSeat.SearchKeepsSquare = false;
+            lOSecond.Travel.Carry(lOSecond, lOBridge, lOSeat);
+
+            Check.Str("travel carry, an arrival height: raised after the set-up on the square asked for | none where the search moved him",
+                lsBridge + " | " + lOSeat.Take(), "5/6 strict, place 5/6, setup, raise 40 | 5/6 strict, place 6/6, setup");
 
             lOSeat.HasRoom = false;
 
@@ -371,12 +392,12 @@ namespace UnderworldRevisited.Tools
                 UWPlayerReach.Measure(null, null, 100, 100, 40, 100, 100, 27, liUse, false, 0, true) == UWPlayerReach.Result.OutOfRange, true);
             fExpectBool("player reach: ... the second game's swimmer reaches it",
                 UWPlayerReach.Measure(null, null, 100, 100, 40, 100, 100, 27, liUse, false,
-                    UWPlayerReach.SwimLoweringOf(UWGame.Uw2, UWPlayerTerrainRules.SwimCounterOnEntering), true) == UWPlayerReach.Result.Reached, true);
+                    UWPlayerReach.SwimLoweringOf(UWGameProfiles.Uw2.Player, UWPlayerTerrainRules.SwimCounterOnEntering), true) == UWPlayerReach.Result.Reached, true);
             fExpectInt("player reach: the first game's swimmer reaches as anyone",
-                UWPlayerReach.SwimLoweringOf(UWGame.Uw1, UWPlayerTerrainRules.SwimCounterOnEntering), 0);
+                UWPlayerReach.SwimLoweringOf(UWGameProfiles.Uw1.Player, UWPlayerTerrainRules.SwimCounterOnEntering), 0);
             fExpectInt("player reach: the second game's swim counter 0x60 lowers by its eighth",
-                UWPlayerReach.SwimLoweringOf(UWGame.Uw2, 0x60), 12);
-            fExpectInt("player reach: ... not up to 0x50", UWPlayerReach.SwimLoweringOf(UWGame.Uw2, UWReachRules.SwimLoweringFrom), 0);
+                UWPlayerReach.SwimLoweringOf(UWGameProfiles.Uw2.Player, 0x60), 12);
+            fExpectInt("player reach: ... not up to 0x50", UWPlayerReach.SwimLoweringOf(UWGameProfiles.Uw2.Player, UWReachRules.SwimLoweringFrom), 0);
             fExpectBool("player reach: no session, nothing is reached",
                 UWPlayerReach.ForUse(null, 100, 100, 40, false) == UWPlayerReach.Result.OutOfRange, true);
 

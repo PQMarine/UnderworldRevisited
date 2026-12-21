@@ -233,6 +233,9 @@ namespace UWDataImport.UWData
 			if (pOTarget.Falls)
 				pISeat.DropFromCeiling(liX, liY);
 
+			if (pOTarget.HasArrivalZPos && liX == pOTarget.TileX && liY == pOTarget.TileY)
+				pISeat.RaisePlayerTo(liX, liY, pOTarget.ArrivalZPos);
+
 			UWLog.Info(string.Format("[Travel] To level {0}, tile {1}/{2} for {3}/{4}{5}.", liTo, liX, liY, pOTarget.TileX, pOTarget.TileY,
 				pOTarget.Falls ? ", falling" : string.Empty));
 

@@ -1,0 +1,7 @@
+all aim sweep = AB0C5E3C
+uw1 launchers = 0x18>0x10 0x19>0x12 0x1A>0x11 0x1F>0x12
+uw1 no room = general 255; sound 9
+uw1 shot = flight 23,5 6031/1455/824 heading 128 base 7 hp 33 | sound 9
+uw2 launchers = 0x18>0x10 0x19>0x12 0x1A>0x11 0x1F>0x12
+uw2 no room = sound 45; general 271
+uw2 shot = flight 24,34 6287/8879/952 heading 128 base 7 hp 33 | sound 9

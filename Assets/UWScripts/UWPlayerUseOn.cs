@@ -3,14 +3,14 @@ using UWDataImport;
 using UWDataImport.UWData;
 
 /// <summary>
-/// What a game gives the use-on mode (UWPlayerUseOn): its lines, its classic pointer, how a thing in the world is found
-/// and reached, and the rows that act on a target (the per-game actions, D42).
+/// What a game gives the use-on mode's presentation (UWPlayerUseOn): its seated session use, its classic pointer, the
+/// modern bag windows and how a thing in the world is found. The rest - the line, the reach, the second halves and the
+/// mode's end - is the core's since G-f3e-3b (UWSessionUse, UWUseOn).
 /// </summary>
 public interface IUWUseOnSeat
 {
-    DataImport Data { get; }
-
-    void Say(string psLine);
+    /// <summary>The session's use with the game's scene seat in it (UWUseSceneUw1.Use, UWUseSceneUw2.Use).</summary>
+    UWSessionUse Use { get; }
 
     /// <summary>The modern scheme's bag windows, which show the waiting thing and take its click there; null where the
     /// game's own pointer does (the classic scheme).</summary>
@@ -21,31 +21,11 @@ public interface IUWUseOnSeat
 
     void ReleasePointer();
 
-    /// <summary>Whether the waiting thing acts on a thing in the world at all (the first game's anvil and oil flask act
-    /// only on a carried thing; a click in the view only ends their mode).</summary>
-    bool TakesWorldTarget(UWObject pOItem);
-
     /// <summary>The thing under a screen point of the view, null for none.</summary>
     UWEntityInfo TargetAt(Vector2 pOScreenPoint, UWObject pOItem);
 
     /// <summary>The thing under the crosshair, null for none.</summary>
     UWEntityInfo TargetAtCrosshair(UWObject pOItem);
-
-    /// <summary>The waiting thing is the game's pole, which reaches twice as far (UsingPole).</summary>
-    bool IsPole(UWObject pOItem);
-
-    /// <summary>The target mode's refusal, "You cannot reach that." in the game's block 1 (mous_in_3d).</summary>
-    void SayCannotReach();
-
-    /// <summary>The thing's second half on a thing in the world, in reach.</summary>
-    void OnWorld(UWObject pOItem, UWEntityInfo pOTarget);
-
-    /// <summary>Whether the mode stays after a carried target (the first game's pole: UsePoleOn clears neither the
-    /// pointer nor the input mode, and mous_in_inv does not either).</summary>
-    bool KeepsOnCarried(UWObject pOItem);
-
-    /// <summary>The thing's second half on a carried thing.</summary>
-    void OnCarried(UWObject pOItem, UWObject pOTarget);
 }
 
 /// <summary>
@@ -57,14 +37,15 @@ public interface IUWUseOnSeat
 /// the second game's UWAttackUw2 (its own wait, and the pair it handed to the bag windows), each with its own begin,
 /// its own sequence for the click and its own end.
 ///
-/// HERE: the one waiting thing (Item), the begin (the question, who shows it), the click's sequence - the mode ends, a
-/// thing in the world is found, reached (or "You cannot reach that.") and handed to the game's row; a carried thing goes
-/// to the row at once - and the end. WHO SHOWS IT AND READS THE CLICK stays where the screens differ: the classic
+/// HERE SINCE G-f3e-3b (D168, D170 (a)) THE PRESENTATION ONLY: the waiting thing, its line, the reach, the second halves
+/// and the mode's end are the core's (UWSessionUse.Waiting, BeginUseOn, ApplyOnWorld, ApplyOnCarried, CancelUseOn;
+/// UWUseOn); here who shows it (the classic pointer or the bag windows), the thing a click in the view names, and the
+/// frame guards. WHO SHOWS IT AND READS THE CLICK stays where the screens differ: the classic
 /// pointer of each game (the first game's icon and inventory clicks in UWClassicUseMode, its right button in the view
 /// in UWClassicWorldGesture; the second game's pointer picture in UWGameScreenUw2 and its clicks in UWAttackUw2), and the
 /// modern bag windows for both games (UWModernBagDrag: the picture, the bags opened and the pointer freed for a thing
 /// from the world, the left click, the right button and Escape that let go). WHAT THE THING DOES ON ITS TARGET is the
-/// game's (IUWUseOnSeat.OnWorld, OnCarried: UWItemTargetUse over UWItemTargetRules, UWLockUseUw2 and UWToolUseUw2).
+/// core's (IUWUseVariant.ActOn: UWUseOn.ActOnUw1 over UWItemTargetRules, UWUseOn.ActOnUw2).
 ///
 /// THE CLASSIC POINTER LETS GO BEFORE THE THING ACTS, THE BAG WINDOWS AFTER IT: the first game's repair question hides
 /// the pointer and remembers it as shown (UWClassicUseMode until E7d), and what the bag windows opened goes back only
@@ -117,8 +98,9 @@ public sealed class UWPlayerUseOn
         Crosshair
     }
 
-    /// <summary>UseThing's ObjectActing: the thing waiting for what it is used on; null while none waits.</summary>
-    public UWObject Item { get; private set; }
+    /// <summary>UseThing's ObjectActing, the session's (UWSessionUse.Waiting): the thing waiting for what it is used on;
+    /// null while none waits.</summary>
+    public UWObject Item => msSession != null ? msSession.Use.Waiting : null;
 
     /// <summary>The bag windows show the waiting thing (the modern scheme), not the game's pointer.</summary>
     private bool mbInBags;
@@ -150,9 +132,9 @@ public sealed class UWPlayerUseOn
     public bool TookClickThisFrame => miClickFrame == Time.frameCount;
 
     /// <summary>
-    /// UseThing: the thing waits for its target and asks "Use &lt;name&gt; on what?" (UWItemMessages.UseOnWhat, the one
-    /// sentence of both games). A target spell waiting gives way, as the one input mode has one owner. From the
-    /// crosshair nothing waits: the thing acts on what the crosshair shows.
+    /// UseThing: the thing waits for its target and asks "Use &lt;name&gt; on what?" (UWSessionUse.BeginUseOn, with the
+    /// pole's status pass), shown on the pointer or in the bag windows. A target spell waiting gives way, as the one input
+    /// mode has one owner. From the crosshair nothing waits: the thing acts on what the crosshair shows.
     /// </summary>
     public void Begin(UWObject pOItem, FromEnum peFrom)
     {
@@ -174,7 +156,6 @@ public sealed class UWPlayerUseOn
         if (IsOnPointer && lOBags != null)
             mISeat.ReleasePointer();
 
-        Item = pOItem;
         mbInBags = lOBags != null;
         miBeganFrame = Time.frameCount;
 
@@ -183,38 +164,30 @@ public sealed class UWPlayerUseOn
         else
             mISeat.HoldOnPointer(pOItem);
 
-        mISeat.Say(UWItemMessages.UseOnWhat(mISeat.Data, pOItem.ID));
+        mISeat.Use.BeginUseOn(pOItem);
     }
 
     /// <summary>
-    /// The click on a carried thing (mous_in_inv's case 2), null for a click on an empty place: the mode ends and the
-    /// thing's row has the target. The mode stays where the game keeps it (IUWUseOnSeat.KeepsOnCarried).
+    /// The click on a carried thing (mous_in_inv's case 2), null for a click on an empty place: the core hands the thing
+    /// its target and ends the mode, but the pole's (UsePoleOn, both games); the bag windows let go after it.
     /// </summary>
     public void ApplyOnCarried(UWObject pOTarget)
     {
-        UWObject lOItem = Item;
-
-        if (lOItem == null)
+        if (Item == null)
             return;
 
         miClickFrame = Time.frameCount;
 
-        if (pOTarget != null && mISeat.KeepsOnCarried(lOItem))
-        {
-            mISeat.OnCarried(lOItem, pOTarget);
+        bool lbInBags = mbInBags;
 
-            return;
-        }
+        mISeat.Use.ApplyOnCarried(pOTarget);
 
-        bool lbInBags = fEndState();
-
-        if (pOTarget != null)
-            mISeat.OnCarried(lOItem, pOTarget);
-
-        fEndBags(lbInBags);
+        if (Item == null)
+            fEndBags(lbInBags);
     }
 
-    /// <summary>The click in the view at a screen point (mous_in_3d's case 2): the mode ends, whatever is there.</summary>
+    /// <summary>The click in the view at a screen point (mous_in_3d's case 2): the thing there, if any, gets the second
+    /// half when in reach; the mode ends, whatever is there.</summary>
     public void ApplyAt(Vector2 pOScreenPoint)
     {
         UWObject lOItem = Item;
@@ -222,14 +195,7 @@ public sealed class UWPlayerUseOn
         if (lOItem == null)
             return;
 
-        miClickFrame = Time.frameCount;
-
-        bool lbInBags = fEndState();
-
-        if (mISeat.TakesWorldTarget(lOItem))
-            fActInWorld(lOItem, mISeat.TargetAt(pOScreenPoint, lOItem));
-
-        fEndBags(lbInBags);
+        fApplyInWorld(mISeat.TargetAt(pOScreenPoint, lOItem));
     }
 
     /// <summary>The waiting thing on what the crosshair shows, as the click in the view (the second game's use key and
@@ -241,14 +207,7 @@ public sealed class UWPlayerUseOn
         if (lOItem == null)
             return;
 
-        miClickFrame = Time.frameCount;
-
-        bool lbInBags = fEndState();
-
-        if (mISeat.TakesWorldTarget(lOItem))
-            fActInWorld(lOItem, mISeat.TargetAtCrosshair(lOItem));
-
-        fEndBags(lbInBags);
+        fApplyInWorld(mISeat.TargetAtCrosshair(lOItem));
     }
 
     /// <summary>A click that names no target (on a window, beside the slots): the mode ends, the click was its own.</summary>
@@ -262,57 +221,51 @@ public sealed class UWPlayerUseOn
     /// left): the thing stays where it is.</summary>
     public void Cancel()
     {
-        fEndBags(fEndState());
+        bool lbInBags = IsInBags;
+
+        if (Item != null)
+            mISeat.Use.CancelUseOn();
+
+        fEndBags(lbInBags);
     }
 
-    /// <summary>
-    /// THE ACTION BAR'S TOOL: no wait, the crosshair's target at once - out of reach "You cannot reach that.", on
-    /// nothing nothing happens. NOT WHILE A SPELL WAITS FOR ITS TARGET (the first game's rule since 2026-10-03; the
-    /// second game let the spell go and used the tool until E7d).
-    /// </summary>
-    private void fUseAtCrosshair(UWObject pOItem)
+    /// <summary>The core ended the wait (IUWUseScene.UseOnEnded): the classic pointer lets go at once, before the thing
+    /// acts (the first game's repair question hides it); the bag windows let go after it (the callers' fEndBags).</summary>
+    public void OnEnded()
     {
-        if (UWPendingSpell.Current?.IsTargeting == true || !mISeat.TakesWorldTarget(pOItem))
-            return;
-
-        fActInWorld(pOItem, mISeat.TargetAtCrosshair(pOItem));
-    }
-
-    /// <summary>The thing on a thing in the world: nothing there, nothing happens - not even a refusal (confirmed by
-    /// user for the pole and the key); out of reach the reach's refusal, which comes before the one about a wrong
-    /// target; else the game's row.</summary>
-    private void fActInWorld(UWObject pOItem, UWEntityInfo pOTarget)
-    {
-        if (pOTarget == null)
-            return;
-
-        // mous_in_3d's reach in the target mode (UWPlayerReach, E7f; the seat's row until then).
-        if (UWReachMeasure.ForUse(pOTarget, mISeat.IsPole(pOItem)) != UWPlayerReach.Result.Reached)
-        {
-            mISeat.SayCannotReach();
-
-            return;
-        }
-
-        mISeat.OnWorld(pOItem, pOTarget);
-    }
-
-    /// <summary>Nothing waits any more; the classic pointer lets go at once. True when the bag windows showed the thing:
-    /// they let go after it acted (fEndBags).</summary>
-    private bool fEndState()
-    {
-        if (Item == null)
-            return false;
-
         bool lbInBags = mbInBags;
 
-        Item = null;
         mbInBags = false;
 
         if (!lbInBags)
             mISeat.ReleasePointer();
+    }
 
-        return lbInBags;
+    /// <summary>The click's thing in the view to the core (its record; a picture without one names nothing).</summary>
+    private void fApplyInWorld(UWEntityInfo pOTarget)
+    {
+        miClickFrame = Time.frameCount;
+
+        bool lbInBags = mbInBags;
+
+        mISeat.Use.ApplyOnWorld(pOTarget != null ? pOTarget.ObjectData : null);
+        fEndBags(lbInBags);
+    }
+
+    /// <summary>
+    /// THE ACTION BAR'S TOOL: no wait, the crosshair's target at once (UWSessionUse.UseOnWorld) - out of reach "You cannot
+    /// reach that.", on nothing nothing happens. NOT WHILE A SPELL WAITS FOR ITS TARGET (the first game's rule since
+    /// 2026-10-03; the second game let the spell go and used the tool until E7d).
+    /// </summary>
+    private void fUseAtCrosshair(UWObject pOItem)
+    {
+        if (UWPendingSpell.Current?.IsTargeting == true)
+            return;
+
+        UWEntityInfo lOTarget = mISeat.TargetAtCrosshair(pOItem);
+
+        if (lOTarget != null && lOTarget.ObjectData != null)
+            mISeat.Use.UseOnWorld(pOItem, lOTarget.ObjectData);
     }
 
     private static void fEndBags(bool pbInBags)

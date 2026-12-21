@@ -63,7 +63,7 @@ public interface IUWModernWorld
 
     /// <summary>The thing onto the pointer, the whole or piCount of a stack (the world menu's Split, 2026-11-29); the
     /// take's rules (reach, weight) as for the whole. True when something was taken.</summary>
-    bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack);
+    bool TakeToPointer(UWObject pOTarget, int piCount = UWSessionHand.WholeStack);
 
     // ------------------------------------------------- The map, the compass, the character's doings
 

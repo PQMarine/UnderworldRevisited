@@ -4,7 +4,6 @@ using UnityEngine.UI;
 using UWDataImport;
 using UWDataImport.Presentation;
 using UWDataImport.UWData;
-using CommandEnum = UWSessionControllerUw2.CommandEnum;
 
 /// <summary>
 /// THE SECOND GAME'S CLASSIC SCREEN AROUND THE SESSION (UW2 plan phase 3 step 1, 2026-10-29): its game
@@ -65,13 +64,13 @@ using CommandEnum = UWSessionControllerUw2.CommandEnum;
 /// or the Ctrl shortcuts, over the right panel while the game stands: save and restore through the file
 /// page with the descriptions in the scroll, music and sound, the detail level, quit.
 /// </summary>
-public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, IUWSessionViewUw2
+public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSessionViewUw2
 {
     /// <summary>The session controller (F-b): the command, the character, the inventory and the shelf are its.</summary>
     private static readonly UWSessionControllerUw2 msOSession = UWSessionControllerUw2.Current;
 
     /// <summary>The bar's command, the session controller's (UWSessionControllerUw2.Command, F-b1).</summary>
-    private static CommandEnum Command => UWSessionControllerUw2.Current.Command;
+    private static UWCommandMode Command => UWSessionControllerUw2.Current.Command;
 
     /// <summary>The lines the scroll holds, the newest last - as many as the first game's
     /// Interaction.ActiveStrings keeps (UWMessageLog.HistoryCount: the modern scroll at its tallest; the classic box
@@ -368,14 +367,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             UWColourVision.Filter), lOSource.Width, lOSource.Height, FilterMode.Point, TextureWrapMode.Clamp, "UW2 modern foe eyes " + piPicture));
     }
 
-    /// <summary>set_compass's heading in sixteen steps, read from the view as the classic compass reads it.</summary>
+    /// <summary>set_compass's heading in sixteen steps, from the player's heading in the game (PlayerFacing &gt;&gt; 8, the
+    /// motion core's since G-c3, D125) as the classic compass reads it.</summary>
     public int CompassStepNow
     {
         get
         {
-            Camera lOView = UWViewpoint.Current;
+            int liHeading = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.HeadingByte : -1;
 
-            return lOView != null ? UWHeadings.HeadingByteToCompassStep(UWHeadings.DegreesToHeadingByte(lOView.transform.eulerAngles.y)) : 0;
+            return liHeading >= 0 ? UWHeadings.HeadingByteToCompassStep(liHeading) : 0;
         }
     }
 
@@ -425,21 +425,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     /// <summary>
     /// THE WEAPON HAND: the rules core's (UWWeaponStepsUw2; cleanup plan 2 phase E2 step E5a, 2026-12-09 - this screen's own
-    /// fields and adjust_weapon until then). The screen ticks it each frame with the fight command and draws its step.
+    /// fields and adjust_weapon until then), the session player's since G-f3d-2 (UWSessionPlayer.StepsUw2; this screen made
+    /// and stepped it until then): the session steps it at this screen's late stage, the screen draws its step.
     /// </summary>
-    private UWWeaponStepsUw2 mOSteps;
-
-    /// <summary>The hand of the running screen, made on first use with WEAP.DAT's records.</summary>
-    public UWWeaponStepsUw2 WeaponSteps
-    {
-        get
-        {
-            if (mOSteps == null)
-                mOSteps = new UWWeaponStepsUw2(mOData.WeaponAnimations != null ? mOData.WeaponAnimations.Uw2Records : null);
-
-            return mOSteps;
-        }
-    }
+    public UWWeaponStepsUw2 WeaponSteps => UWGameSession.Current.PlayerState.StepsUw2;
 
     private readonly Dictionary<int, Sprite> mOWeaponPictures = new Dictionary<int, Sprite>();
 
@@ -569,9 +558,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     internal int CompassGoal => Hud.Compass.Goal;
 
-    /// <summary>The yes/no question's hold on the clock.</summary>
-    internal const string YesNoHoldName = YesNoHold;
-
     /// <summary>The options panel opened and closed as the options icon and its close do.</summary>
     internal void OpenOptions()
     {
@@ -642,9 +628,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             mOCountAsk = new UWCountAskUw2(fShowCountLine, fEndCountLine);
 
         mfTypingStart = Time.unscaledTime;
-        mOCountAsk.Begin(UWStackRules.Count(pOItem), pFTaken);
 
-        return true;
+        return mOCountAsk.Begin(UWStackRules.Count(pOItem), pFTaken);
     }
 
     private void fShowCountLine(string psLine)
@@ -672,51 +657,32 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     // ------------------------------------------------- The yes/no question (wyorn, G3 part H2)
 
-    private const string YesNoHold = "uw2 yes/no";
-
-    /// <summary>The first game's question (UWYesNoPrompt) on the scroll's last line.</summary>
+    /// <summary>The session's question (UWYesNoPrompt) on the scroll's last line.</summary>
     private UWYesNoPrompt mOYesNo;
 
     private bool mbYesNoLine;
 
-    /// <summary>The game and the input standing while the question runs (UWPromptHold).</summary>
-    private readonly UWPromptHold mOYesNoHold = new UWPromptHold(YesNoHold);
-
-    private int miYesNoEndedFrame = -1;
+    /// <summary>The question on the scroll's line, made at the first need. The game and the input stand under the
+    /// session's question (UWSessionPrompt, UWControlScheme.IsInputHeld; G-f3e-4a, G-f3e-4b).</summary>
+    private UWYesNoPrompt fYesNo => mOYesNo ?? (mOYesNo = new UWYesNoPrompt(fShowYesNoLine, fEndYesNoLine));
 
     /// <summary>A yes/no question is up, or was answered in this frame: the game has no input.</summary>
-    public static bool IsAskingYesNo => Current != null && Current.mOYesNo != null
-        && (Current.mOYesNo.IsOpen || Current.miYesNoEndedFrame == Time.frameCount);
+    public static bool IsAskingYesNo => Current != null && (Current.fYesNo.IsOpen || Current.fYesNo.EndedFrame == Time.frameCount);
 
     /// <summary>The question for the modern scheme's question box (UWModernQuestion), null while none is up.</summary>
-    public string ModernYesNoQuestion => mOYesNo != null && mOYesNo.IsOpen ? mOYesNo.Question : null;
+    public string ModernYesNoQuestion => fYesNo.IsOpen ? fYesNo.Question : null;
 
     /// <summary>The question box's OK or Cancel.</summary>
-    public void ModernAnswerYesNo(bool pbYes)
+    public void ModernAnswerYesNo(bool pbYes, bool pbByMouse = true)
     {
-        if (mOYesNo != null)
-            mOYesNo.AnswerNow(pbYes);
+        fYesNo.AnswerNow(pbYes, pbByMouse);
     }
 
-    /// <summary>wyorn: the question on the scroll's last line, "Yes" preset, the game standing until it is answered
-    /// with the first game's keys and buttons (UWYesNoPrompt). False when one is up already.</summary>
+    /// <summary>wyorn: the session's question on the scroll's last line, "Yes" preset, the game standing until it is
+    /// answered with the first game's keys and buttons (UWYesNoPrompt). False when one is up already.</summary>
     public bool AskYesNo(string psQuestion, System.Action<bool> pFAnswered)
     {
-        if (mOYesNo == null)
-            mOYesNo = new UWYesNoPrompt(fShowYesNoLine, fEndYesNoLine);
-
-        if (mOYesNo.IsOpen)
-            return false;
-
-        mOYesNoHold.Begin();
-
-        mOYesNo.Ask(psQuestion, pbYes =>
-        {
-            miYesNoEndedFrame = Time.frameCount;
-            pFAnswered?.Invoke(pbYes);
-        });
-
-        return true;
+        return fYesNo.Ask(psQuestion, pFAnswered);
     }
 
     private void fShowYesNoLine(string psLine)
@@ -732,16 +698,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         msOScroll.EndPromptMessage();
     }
 
-    /// <summary>The question's tick; the hold goes a frame after the answer, with the press that gave it. True while it
-    /// runs.</summary>
+    /// <summary>The question's tick. True while it runs.</summary>
     private bool fUpdateYesNo()
     {
-        if (mOYesNo == null)
-            return false;
-
-        mOYesNoHold.ReleaseAfter(mOYesNo.IsOpen, miYesNoEndedFrame);
-
-        return mOYesNo.Update();
+        return fYesNo.Update();
     }
 
     /// <summary>Empties the scroll (scroll_clear).</summary>
@@ -913,55 +873,10 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     /// <summary>The flag bits of the swing's step (wframe[n] &amp; 0xE0), what player_attack reads; 0 before the first.</summary>
     public int SwingFlag => WeaponSteps.SwingFlag;
 
-    /// <summary>The weapon hand as the attack sees it (IUWSwingView, cleanup plan 2 E5c/E5d; UWAttackUw2's SwingView in
-    /// E5c): ready, and where the swing stands by the step's flags - below the hold's the lead-in, 0x40 the hold, 0x80 the
-    /// blow, the rest on the way.</summary>
-    bool IUWSwingView.IsReady => IsWeaponReady;
-
-    UWSwingPoint IUWSwingView.Point
-    {
-        get
-        {
-            if (!IsSwinging)
-                return UWSwingPoint.None;
-
-            int liFlag = SwingFlag;
-
-            return liFlag < UWClassicLayoutUw2.Weapon.HoldFlag ? UWSwingPoint.LeadIn
-                : liFlag == UWClassicLayoutUw2.Weapon.HoldFlag ? UWSwingPoint.Hold
-                : liFlag == UWClassicLayoutUw2.Weapon.StrikeFlag ? UWSwingPoint.Strike
-                : UWSwingPoint.Release;
-        }
-    }
-
-    /// <summary>A swing of this kind begins: the kind's row of steps, 0 slash, 1 bash, 2 stab (swing_kind, get_wfr).</summary>
-    public void BeginSwing(AttackTypes peKind)
-    {
-        WeaponSteps.BeginSwing(peKind);
-    }
-
-    /// <summary>The swing ends here and the weapon stands ready.</summary>
-    public void StopSwing()
-    {
-        WeaponSteps.StopSwing();
-    }
-
-    /// <summary>The button came up on the hold: the swing goes on to its blow.</summary>
-    public void ResumeSwing()
-    {
-        WeaponSteps.ResumeSwing();
-    }
-
-    /// <summary>Let go during the lead-in: the weapon goes on to the next step it can stop on, then ready (adjust_weapon).</summary>
-    public void CancelSwing()
-    {
-        WeaponSteps.CancelSwing();
-    }
-
     /// <summary>The screens in front of the session during which player_attack and the weapon's steps do not run (the game
     /// loop is theirs): a conversation, the map, the options, the count and yes/no prompts, [MORE].</summary>
     public static bool IsModalOpen => UWConversationScreenUw2.IsOpen || UWMapScreenUw2.IsOpen || IsOptionsOpen || IsAskingCount
-        || IsAskingYesNo || IsWaitingForPage || IsCutscenePlaying;
+        || IsAskingYesNo || UWControlScheme.IsQuestionHoldingInput || IsWaitingForPage || IsCutscenePlaying;
 
     /// <summary>
     /// A CUTSCENE HAS THE GAME (show_cutscene, uw2 gfx/CUTS.C: mouse_hide, then show_anm's loop eats every input through
@@ -975,10 +890,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     private readonly Sprite[] maPowerSprites = new Sprite[UWClassicLayoutUw2.PowerGem.Frames];
 
-    /// <summary>The gem's picture: 0 dark, the charge in steps, the full one pulses (set_screen_frame(3, n)).</summary>
-    public void ShowPower(int piStep)
+    /// <summary>The gem's step the attack shows on the hand (UWWeaponStepsUw2.Power, set_screen_frame(3, n); this screen's
+    /// ShowPower until G-f3d-2): 0 dark, the charge in steps, the full one pulses. When it became full is taken here.</summary>
+    private void fFollowPower()
     {
-        int liStep = Mathf.Clamp(piStep, 0, UWClassicLayoutUw2.PowerGem.FullStep);
+        int liStep = WeaponSteps.Power;
 
         if (liStep == UWClassicLayoutUw2.PowerGem.FullStep && miPower != UWClassicLayoutUw2.PowerGem.FullStep)
             mfPowerFullSince = Time.unscaledTime;
@@ -992,10 +908,18 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     /// the full step (last == 9), so each full charge shows 9 first, then 10, 9 ...; ours took the pulse from the running
     /// clock, so it began with either. Now counted from the moment the charge became full.
     /// </summary>
-    public int PowerFrame => miPower == UWClassicLayoutUw2.PowerGem.FullStep
-        ? miPower + ((int)((Time.unscaledTime - mfPowerFullSince) / UWClassicLayoutUw2.PowerGem.PulseSeconds) & 1) : miPower;
+    public int PowerFrame
+    {
+        get
+        {
+            fFollowPower();
 
-    /// <summary>When the charge last became full (ShowPower), the pulse's start.</summary>
+            return miPower == UWClassicLayoutUw2.PowerGem.FullStep
+                ? miPower + ((int)((Time.unscaledTime - mfPowerFullSince) / UWClassicLayoutUw2.PowerGem.PulseSeconds) & 1) : miPower;
+        }
+    }
+
+    /// <summary>When the charge last became full (fFollowPower), the pulse's start.</summary>
     private float mfPowerFullSince;
 
     private void fUpdatePower()
@@ -1011,65 +935,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             maPowerSprites[liFrame] = WholeSprite(Picture(UWTexture.TextureTypes.POWER, liFrame, true));
 
         mOPowerGem.sprite = maPowerSprites[liFrame];
-    }
-
-    /// <summary>
-    /// THE WEAPON (adjust_weapon, a step each eighth of a second): the fight icon draws it - steps 2, 1
-    /// and 0 from 0x1B, then ready at 0x1B -, leaving the icon sheathes it - 0, 1 and 2, then hidden. The
-    /// kind is taken while it is sheathed, and another kind in the hand sheathes the ready weapon and draws
-    /// the new one (adjust_weapon's setting 4 with weapid != last_weap). A kind of none draws nothing.
-    /// </summary>
-    private void fUpdateWeapon()
-    {
-        fUpdatePower();
-
-        // The modern scheme has no fight icon: R chooses the fight command there (fModernKeys); a modern
-        // conversation puts the weapon away while it is open.
-        bool lbFight = Command == CommandEnum.Fight && !(IsModernScheme && UWConversationScreenUw2.IsOpen);
-
-        WeaponSteps.Tick(UWGameSession.Current.Clock.FrameFineTicks, lbFight, IsModalOpen, fKindInHand);
-        fShowWeapon();
-    }
-
-    /// <summary>What the hand holds now: the inventory, which goes on from the record at every move (per user,
-    /// 2026-11-01: read from the record, the weapon of the last load stayed whatever was put in the hand). The kind (the
-    /// game's PLAYDATA.C): a melee weapon by its skill, 0 to 2; the fist for an empty hand, anything not a weapon and a
-    /// missile weapon of class 0 to 7; none for the other missile weapons. pbLefty the record's hand bit. Asked by the
-    /// weapon hand (UWWeaponStepsUw2.Tick) where adjust_weapon asks.</summary>
-    private int fKindInHand(out bool pbLefty)
-    {
-        UWPlayerFile lOPlayer = msOSession.Player;
-
-        pbLefty = lOPlayer != null && UWPlayerRecordUw2.LeftyBit(lOPlayer);
-
-        int liSlot = UWClassicLayoutUw2.Weapon.RightHandSlot - (pbLefty ? 1 : 0);
-        int liId = -1;
-
-        if (msOSession.Inventory != null)
-        {
-            UWObject lOHeld = msOSession.Inventory.GetEquipped(UWInventoryModel.FromSavegameSlot(liSlot));
-
-            liId = lOHeld != null ? lOHeld.ID : -1;
-        }
-        else if (lOPlayer != null)
-        {
-            liId = UWPlayerRecordUw2.SlotItemId(lOPlayer, liSlot);
-        }
-
-        if (liId >= 0 && liId < 0x10)
-        {
-            if (mOData.ObjectClassProperties != null && mOData.ObjectClassProperties.TryGetMeleeWeapon(liId, out UWObjectClassProperties.MeleeWeapon lOWeapon))
-            {
-                return Mathf.Clamp(lOWeapon.SkillType, UWClassicLayoutUw2.Weapon.FirstSkill, UWClassicLayoutUw2.Weapon.LastSkill)
-                    - UWClassicLayoutUw2.Weapon.FirstSkill;
-            }
-        }
-        else if (liId >= 0x10 && liId < 0x20 && (liId & 0xF) > 7)
-        {
-            return -1;
-        }
-
-        return UWClassicLayoutUw2.Weapon.FistKind;
     }
 
     /// <summary>The step's picture at its place in the view (do_fbuf_bms: weap_x, and 127 - weap_y).</summary>
@@ -1350,7 +1215,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     /// 3D view alone (uw2 ui/GAMESCR.C:141), and a conversation's input mode is 4 - as the first game's panel rests.</summary>
     private void fClickActiveSpell(int piIndex, bool pbRight)
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
+        UWPlayerPolicyUw2 lOPlayer = UWPlayerPolicyUw2.Current;
 
         if (lOPlayer == null || lOPlayer.Vitals == null || piIndex < 0 || piIndex >= lOPlayer.Vitals.ActiveSpells.Count || fHoldsInputMode
             || UWConversationScreenUw2.IsOpen)
@@ -1372,7 +1237,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     /// has left (0x97 to 0x99 by its stability); empty for no spell there.</summary>
     public string ActiveSpellLine(int piIndex)
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
+        UWPlayerPolicyUw2 lOPlayer = UWPlayerPolicyUw2.Current;
 
         if (lOPlayer == null || lOPlayer.Vitals == null || msOSession.Player == null || piIndex < 0 || piIndex >= lOPlayer.Vitals.ActiveSpells.Count)
             return string.Empty;
@@ -1577,7 +1442,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         {
             // toggle_fightmode works in the game's own mode only (inplist->mode 1), not over a conversation.
             if (UWClassicLayoutUw2.Inventory.DisplayToSlot[liHit] == WeaponHandSlot && !UWConversationScreenUw2.IsOpen)
-                fChoose(CommandEnum.Fight);
+                fChoose(UWCommandMode.Fight);
 
             return;
         }
@@ -1619,8 +1484,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         // mous_in_inv: the right button looks unless the Use icon is lit in the game's own mode, the left looks under
         // the Look icon; everything else is DoSpecialActions' (found with the mouse findings of 2026-11-18; ours looked on every right press).
         bool lbLook = mbInventoryPressRight
-            ? Command != CommandEnum.Use || UWConversationScreenUw2.IsOpen
-            : Command == CommandEnum.Look;
+            ? Command != UWCommandMode.Use || UWConversationScreenUw2.IsOpen
+            : Command == UWCommandMode.Look;
 
         if (lbLook)
         {
@@ -1635,7 +1500,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             && UWClickRules.WeaponHandTogglesFight(lOItem.ID))
         {
             if (!UWConversationScreenUw2.IsOpen)
-                fChoose(CommandEnum.Fight);
+                fChoose(UWCommandMode.Fight);
 
             return;
         }
@@ -1643,22 +1508,14 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         fUseCarried(lOItem);
     }
 
-    /// <summary>inv_look: the look at a carried thing - its look triggers, the sentences, and a book's or scroll's text.</summary>
+    /// <summary>inv_look: the session's look at a carried thing (UWSessionLook.LookAtCarried, G-f3e-4a) - its look triggers
+    /// first, then the sentences and a book's or scroll's text (the seat's).</summary>
     private void fLookAtCarried(UWObject pOItem)
     {
-        if (pOItem == null)
-            return;
+        UWGameSession lOSession = UWGameSession.Current;
 
-        // inv_look: checkTrap with mode 5 before the look (G3 part H4).
-        if (UWSessionPlayer.CurrentVitals != null)
-            UWTriggerSystem.SetOff(UWTriggerKind.Look, pOItem, UWScene.LevelLoader, UWTrapRules.Setter.Player,
-                UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
-
-        if (UWAttackUw2.Current != null)
-            UWAttackUw2.Current.Look.AddItemLookMessages(pOItem);
-
-        // SpecialLook's BookLook: a carried book or scroll is read with its look (the inventory's look has detail).
-        ShowReading(pOItem, UWReadRulesUw2.Look(pOItem));
+        if (pOItem != null && lOSession != null && UWUseSceneUw2.Use != null)
+            lOSession.Look.LookAtCarried(pOItem);
     }
 
     // ------------------------------------------------- What the first game's bag windows ask of this game
@@ -1668,7 +1525,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     /// <summary>A carried thing is used as from the classic page. False when nothing is used now.</summary>
     public bool ModernUse(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
     {
-        if (pOItem == null || msOSession.Inventory == null || UWConversationScreenUw2.IsOpen || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
+        if (pOItem == null || msOSession.Inventory == null || UWConversationScreenUw2.IsOpen || UWSessionPlayer.CurrentParalysedUw2 || UWSessionPlayer.CurrentAsleepInVoidUw2)
             return false;
 
         fUseCarried(pOItem, peFrom);
@@ -1706,21 +1563,18 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     }
 
     /// <summary>A carried container was opened in a bag window: UseObj's checkTrap with mode 4 and checkSpell after
-    /// UseCont, as on the classic page (Felix's box makes food when it is opened).</summary>
+    /// UseCont, as on the classic page (Felix's box makes food when it is opened; UWSessionUse.CarriedTail). In a
+    /// conversation too since G-f3e-3a: UseObj lets a container through there, its tail with it.</summary>
     public void ModernContainerOpened(UWObject pOContainer)
     {
-        if (pOContainer == null || UWConversationScreenUw2.IsOpen)
-            return;
-
-        fCheckCarriedTrap(pOContainer);
-        fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOContainer, null, fCastClock, UWPlayerCasting.OnPlayer));
+        UWUseSceneUw2.CarriedTail(pOContainer);
     }
 
     /// <summary>The weapon is drawn or put away (toggle_fightmode), not over a conversation.</summary>
     public void ModernToggleFight()
     {
         if (!UWConversationScreenUw2.IsOpen)
-            fChoose(CommandEnum.Fight);
+            fChoose(UWCommandMode.Fight);
     }
 
     /// <summary>The frame the bag windows last drew the pointer's thing themselves (IUWModernWorld.ShowPointerForBags):
@@ -1750,129 +1604,34 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     private const int ClearPointerSize = 16;
 
-    /// <summary>The use (DoSpecialActions' default, UseObj): a bag opens in the pack's rows, the rune bag (class
-    /// 0xF) slides the panel to the runes (OpenTheBag) - in the modern scheme it opens the first game's rune panel on
-    /// its Runes tab (UWModernBags.OpenRunes, part U4c step 2).</summary>
-    private void fUseCarried(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
+    /// <summary>The use (DoSpecialActions' default, UseObj with how 1): the session's (UWSessionUse.UseCarried through the
+    /// second game's seat, UWUseSceneUw2; cleanup plan 2 G-f3e-3a, D167 (a)) - the dispatch, the bodies (UWCarriedUseUw2) and
+    /// the tail. Until then this screen carried the bodies over UWCarriedUseRulesUw2.Classify.</summary>
+    private static void fUseCarried(UWObject pOItem, UWPlayerUseOn.FromEnum peFrom = UWPlayerUseOn.FromEnum.Carried)
     {
-        // WHAT THE THING DOES (UWCarriedUseRulesUw2, cleanup plan 2 E7a): UseObj's dispatch, its tests in the core.
-        switch (UWCarriedUseRulesUw2.Classify(pOItem))
-        {
-            case UWCarriedUseRulesUw2.Effect.RuneBag:
-                if (!IsClassicScheme)
-                    UWModernBags.OpenRunes(pOItem);
-                else if (!mOSlide.IsTurning && mOSlide.Side != UWPanelTurn.SideEnum.Runes)
-                    fStartSlide(UWPanelTurn.SideEnum.Runes);
-
-                return;
-
-            // UseCont, then UseObj's checkTrap with mode 4 and checkSpell, opened or locked (per user 2026-11-20: Felix's box,
-            // enchanted with Create Food, makes food when it is opened in the original; ours only opened it).
-            case UWCarriedUseRulesUw2.Effect.Container:
-                msOSession.Inventory.TryOpenContainer(pOItem);
-                fCheckCarriedTrap(pOItem);
-                fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, UWPlayerCasting.OnPlayer));
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.Map:
-                Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.UnrollString + 1, string.Empty));
-                fOpenMap();
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.BitOfMap:
-                fUseMapScrap(pOItem);
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.Food:
-                fEatCarried(pOItem);
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.Bedroll:
-                if (UWSleepUw2.Current == null)
-                    break;
-
-                UWSleepUw2.Current.InBedroll();
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.Light:
-                UWPlayerUse.Current.ToggleLight(pOItem);
-
-                return;
-
-            // UseKey: a key or a lockpick asks what to use it on (G4 part A).
-            case UWCarriedUseRulesUw2.Effect.KeyOrLockpick:
-                UWLockUseUw2.Begin(pOItem, peFrom);
-
-                return;
-
-            case UWCarriedUseRulesUw2.Effect.Wand:
-                fUseWand(pOItem);
-
-                return;
-
-            // UseMagic: leeches, the instruments, the fishing pole, oil and rock hammer (G4 rest part 2), then UseObj's
-            // checkTrap with mode 4.
-            case UWCarriedUseRulesUw2.Effect.Tool:
-                UWToolUseUw2.Use(pOItem, mOData, msOSession.Inventory, gameObject, peFrom);
-                fCheckCarriedTrap(pOItem);
-
-                return;
-
-            // A broken wand does nothing, its traps included (UseWand).
-            case UWCarriedUseRulesUw2.Effect.BrokenWand:
-                return;
-
-            // UseBook: a book or scroll is read, an enchanted scroll cast (its own traps and spell; UseObj runs none after).
-            case UWCarriedUseRulesUw2.Effect.Readable:
-                fReadCarried(pOItem);
-
-                return;
-
-            // UseWatch and UseCrystal, then UseObj's traps and spell as for any other thing.
-            case UWCarriedUseRulesUw2.Effect.Watch:
-                Say(UWText.Block(mOData, 1, UWReadRulesUw2.WatchString + 1, string.Empty)
-                    + UWReadRulesUw2.WatchTime(UWPlayerRecordUw2.GameClock(UWPlayerStore.CurrentFileUw2))
-                    + UWText.Block(mOData, 1, UWReadRulesUw2.FullStopString + 1, string.Empty));
-                break;
-
-            case UWCarriedUseRulesUw2.Effect.Crystal:
-                Say(UWText.Block(mOData, 1, UWReadRulesUw2.CrystalString + 1, string.Empty) + UWReadRulesUw2.CrystalSignature(pOItem.Quality));
-                break;
-        }
-
-        // ANY OTHER THING (2026-11-18: until then "Not yet in the walk"), the watch, the crystal and a bedroll without the
-        // sleep host: UseObj's checkTrap with mode 4 and checkSpell, the spell cast on use that a ring or a jewel may hold;
-        // nothing else happens, nothing is said.
-        fCheckCarriedTrap(pOItem);
-        fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOItem, null, fCastClock, UWPlayerCasting.OnPlayer));
+        UWUseSceneUw2.UseCarried(pOItem, peFrom);
     }
 
-    /// <summary>UseBook from the pack (UWReadRulesUw2.Use): the text or the cutscene; an enchanted scroll fires its traps,
-    /// casts its spell and is used up once cast (using_punt).</summary>
-    private void fReadCarried(UWObject pOBook)
+    /// <summary>OpenTheBag: the rune bag (class 0xF) slides the panel to the runes - in the modern scheme it opens the
+    /// first game's rune panel on its Runes tab (UWModernBags.OpenRunes, part U4c step 2).</summary>
+    public void OpenRuneBag(UWObject pORuneBag)
     {
-        UWReadRulesUw2.Reading lORead = UWReadRulesUw2.Use(pOBook, true);
+        if (!IsClassicScheme)
+            UWModernBags.OpenRunes(pORuneBag);
+        else if (!mOSlide.IsTurning && mOSlide.Side != UWPanelTurn.SideEnum.Runes)
+            fStartSlide(UWPanelTurn.SideEnum.Runes);
+    }
 
-        if (lORead.Kind != UWReadRulesUw2.ReadEnum.Spell)
-        {
-            ShowReading(pOBook, lORead);
+    /// <summary>The runes' icons after a spell from a carried thing (UWCarriedUseUw2.AfterCast).</summary>
+    public void ShowRunes()
+    {
+        Hud.Runes.Show();
+    }
 
-            return;
-        }
-
-        fCheckCarriedTrap(pOBook);
-
-        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.CheckSpell(pOBook, null, fCastClock, UWPlayerCasting.OnPlayer);
-
-        fAfterCarriedCast(leCast);
-
-        if (leCast == UWCarriedSpellRulesUw2.CastEnum.Cast)
-            UWToolUseUw2.UseUp(pOBook, msOSession.Inventory);
+    /// <summary>UseMap and the bit of a map: the map over everything.</summary>
+    public void OpenMap()
+    {
+        fOpenMap();
     }
 
     /// <summary>
@@ -1886,7 +1645,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         {
             case UWReadRulesUw2.ReadEnum.Cutscene:
                 if (UWScene.IntroPlayer != null)
-                    UWScene.IntroPlayer.PlayCutscene(pORead.Cutscene);
+                    UWSequencePresenter.Play(pORead.Cutscene, null);
                 break;
 
             case UWReadRulesUw2.ReadEnum.HeaderAndText:
@@ -1925,131 +1684,8 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         Current.ShowReading(pOItem, UWReadRulesUw2.Look(pOItem));
     }
 
-    /// <summary>UseWand from the pack (G4, 2026-11-16): its traps (checkTrap with mode 4), the spell with the wait
-    /// between casts, one charge, and the crack when the spell object is gone.</summary>
-    private void fUseWand(UWObject pOWand)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-
-        if (lOPlayer == null || lOPlayer.Vitals == null)
-            return;
-
-        fCheckCarriedTrap(pOWand);
-
-        UWCarriedSpellRulesUw2.CastEnum leCast = UWCarriedSpellRulesUw2.UseWand(pOWand, null, fCastClock, UWPlayerCasting.OnPlayer,
-            out bool lbCracked);
-
-        fAfterCarriedCast(leCast);
-
-        if (lbCracked)
-        {
-            Say(UWText.Block(mOData, 1, UWCarriedSpellRulesUw2.WandCracksString, string.Empty));
-            UWObjectAppearance.Apply(pOWand, mOData.Textures, null);
-            msOSession.Inventory.NotifyChanged();
-        }
-    }
-
-    /// <summary>
-    /// The clock nextSpellTime is measured on: the original's game_clock goes on every frame by the time since the last
-    /// (check_physics, uw2 motion/PLAYMOVE.C:318, at most 0x40 a frame), 256 units a second, while ours steps a whole
-    /// player tick, 21 seconds, at a time (UWGameClock), so the wait of 0x2FD units - about three seconds - lasted
-    /// until the next step (per user, 2026-11-16: far more than three seconds). Since cleanup plan 2, K11 (2026-11-28)
-    /// the session's cast clock of both games (UWThingSpellWait.Clock: the scheduler's game clock, 0x40 per easy step
-    /// in it), Unity's Time.time until then; it stands while the game is paused, as the original's clock does.
-    /// </summary>
-    private static int fCastClock => (int)UWThingSpellWait.Clock;
-
-    /// <summary>checkTrap with mode 4 on a thing used from the pack.</summary>
-    private void fCheckCarriedTrap(UWObject pOThing)
-    {
-        if (UWSessionPlayer.CurrentVitals != null)
-            UWTriggerSystem.SetOff(UWTriggerKind.CarriedUse, pOThing, UWScene.LevelLoader, UWTrapRules.Setter.Player,
-                UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Search));
-    }
-
-    /// <summary>After a cast from a carried thing: the refusal's line and sound, or the record and the runes' icons.</summary>
-    private void fAfterCarriedCast(UWCarriedSpellRulesUw2.CastEnum peCast)
-    {
-        if (peCast == UWCarriedSpellRulesUw2.CastEnum.NotReady)
-        {
-            UWAudioService.PlayEffect(UWCarriedSpellRulesUw2.NotReadySound);
-            Say(UWText.Block(mOData, 1, UWCarriedSpellRulesUw2.NotReadyString, string.Empty));
-
-            return;
-        }
-
-        if (peCast != UWCarriedSpellRulesUw2.CastEnum.Cast || UWVitalsUw2.Current == null)
-            return;
-
-        UWVitalsUw2.Current.WriteToRecord();
-        Hud.Runes.Show();
-    }
-
     /// <summary>The head's slot among the eleven of the paperdoll.</summary>
     private const int HeadSlot = 0;
-
-    /// <summary>The meal, into the record at once: the record is what comes back before the next tick.</summary>
-    private UWFoodUw2.OutcomeEnum fEat(UWObject pOFood)
-    {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-
-        if (lOPlayer == null || lOPlayer.Vitals == null)
-            return UWFoodUw2.OutcomeEnum.NotFood;
-
-        UWFoodUw2.OutcomeEnum leOutcome = UWFoodUw2.Eat(pOFood, mOData, lOPlayer.Vitals, Say, fPassOut,
-            piSound => UWAudioService.PlayEffect(piSound));
-
-        lOPlayer.WriteToRecord();
-
-        // UseFood's end: the spell in the meal or the potion with no wait before or after (nextSpellTime = 0), then its
-        // traps (G4, 2026-11-16).
-        if (leOutcome == UWFoodUw2.OutcomeEnum.Eaten)
-        {
-            // The dream plant outside the Void: the next night dreams the Void (UseFood, uw2 obj/USEITEMS.C:294; G6).
-            if (pOFood.ID == UWVoidRulesUw2.DreamPlantId && UWGameSession.Current != null)
-                UWVoidRulesUw2.EatDreamPlant(UWPlayerStore.CurrentFileUw2, UWRandom.Next(UWOriginalRandom.Range));
-
-            UWCarriedSpellRulesUw2.ClearWait();
-            fAfterCarriedCast(UWCarriedSpellRulesUw2.CheckSpell(pOFood, null, fCastClock, UWPlayerCasting.OnPlayer));
-            UWCarriedSpellRulesUw2.ClearWait();
-            fCheckCarriedTrap(pOFood);
-        }
-
-        return leOutcome;
-    }
-
-    private static void fPassOut()
-    {
-        if (UWSleepUw2.Current != null)
-            UWSleepUw2.Current.PassOut();
-    }
-
-    /// <summary>UseFood from the pack: a single piece turns into what is left of it where it lies; one off a stack
-    /// leaves that on the pointer.</summary>
-    private void fEatCarried(UWObject pOFood)
-    {
-        int liLeft = UWFoodUw2.LeftoverOf(pOFood.ID);
-
-        if (fEat(pOFood) != UWFoodUw2.OutcomeEnum.Eaten)
-            return;
-
-        if (liLeft > 0 && !UWStackRules.IsStack(pOFood))
-        {
-            pOFood.ID = (ushort)liLeft;
-            UWObjectAppearance.Apply(pOFood, mOData.Textures, null);
-            msOSession.Inventory.NotifyChanged();
-
-            return;
-        }
-
-        if (UWStackRules.TryTakeOne(pOFood))
-            msOSession.Inventory.NotifyChanged();
-        else
-            msOSession.Inventory.RemoveItem(pOFood);
-
-        if (liLeft > 0 && msOSession.Inventory.CursorItem == null)
-            fPutOnPointer(liLeft);
-    }
 
     private void fPutOnPointer(int piId)
     {
@@ -2069,9 +1705,9 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             return false;
 
         int liLeft = UWFoodUw2.LeftoverOf(lOFood.ID);
-        UWFoodUw2.OutcomeEnum leOutcome = fEat(lOFood);
+        UWEating.OutcomeEnum leOutcome = UWUseSceneUw2.Eat(lOFood);
 
-        if (leOutcome == UWFoodUw2.OutcomeEnum.Eaten)
+        if (leOutcome == UWEating.OutcomeEnum.Eaten)
         {
             msOSession.Inventory.ReleaseCursorItem();
 
@@ -2079,7 +1715,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
                 fPutOnPointer(liLeft);
         }
 
-        return leOutcome != UWFoodUw2.OutcomeEnum.NotFood;
+        return leOutcome != UWEating.OutcomeEnum.NotFood;
     }
 
     // ------------------------------------------------- The map
@@ -2159,16 +1795,16 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
         // THE WEAPON ON R (per user, 2026-11-06; found 2026-11-05 against CONTROLS.md): as on the first game's
         // modern screen (UWModernWorldInput), R draws and puts away the weapon - the fight command, so
-        // fUpdateWeapon's draw and sheathe steps run as on the classic icon; the gamepad's attack trigger
+        // The hand's draw and sheathe steps (UWGameSession.StepWeaponUw2) run as on the classic icon; the gamepad's attack trigger
         // draws it too. Until then the weapon was always out in the modern scheme.
         if (lOControls != null && lbFree && !UWConversationScreenUw2.IsOpen)
         {
             UnityEngine.InputSystem.InputAction lOAttack = lOControls[UWAct.ModernAttack];
-            bool lbPadDraws = Command != CommandEnum.Fight && lOAttack.WasPressedThisFrame()
+            bool lbPadDraws = Command != UWCommandMode.Fight && lOAttack.WasPressedThisFrame()
                 && UWGamepad.IsFromGamepad(lOAttack) && !UWInput.PadPointerTakes(lOAttack);
 
             if (lOControls[UWAct.ModernReady].WasPressedThisFrame() || lbPadDraws)
-                fChoose(CommandEnum.Fight);
+                fChoose(UWCommandMode.Fight);
         }
 
         fFollowInventoryPress();
@@ -2316,7 +1952,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
     /// <summary>The modern minimap's map: carried, and the automap on (UWAutomapStateUw2).</summary>
     public bool ModernCarriesMap => msOSession.Inventory != null && UWAutomapStateUw2.IsOn(msOSession.Player)
-        && msOSession.Inventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) != null;
+        && msOSession.Inventory.FindCarried(lOItem => lOItem.ID == UWReadRulesUw2.Map) != null;
 
     /// <summary>A click on the modern minimap: the big map, as the carried map's use opens it (without the unrolling's
     /// line, as the first game's minimap opens its map); false without the map.</summary>
@@ -2342,56 +1978,6 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         // The game and the input stand while it lies open (the session controller's hold, F-b3).
         if (UWMapScreenUw2.IsOpen)
             msOSession.FollowMap(true);
-    }
-
-    /// <summary>UseBook's bit of a map, which needs the map itself: the sections it still holds go to the map,
-    /// after that it opens the map on the level it covers (UWAutomapStateUw2).</summary>
-    private void fUseMapScrap(UWObject pOScrap)
-    {
-        if (msOSession.Inventory.FindCarried(lOItem => lOItem.ID == UWClassicLayoutUw2.Inventory.MapObject) == null)
-        {
-            Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.NoMapString + 1, string.Empty));
-
-            return;
-        }
-
-        UWGameSession lOSession = UWGameSession.Current;
-        int liSections = pOScrap.Quantity & UWClassicLayoutUw2.Inventory.ScrapSectionsMask;
-
-        if (liSections == 0)
-        {
-            UWAutomapStateUw2.OpenOnScrap(lOSession.PlayerState.Record.FileUw2, pOScrap.Owner);
-            fOpenMap();
-
-            return;
-        }
-
-        UWSessionWorld lOWorld = lOSession.World;
-        int liScrapIndex = pOScrap.Quality + UWClassicLayoutUw2.Inventory.ScrapFirstLevel - 1;
-        int liLevelIndex = pOScrap.Owner - 1;
-        UWLevel lOLevel = liLevelIndex >= 0 && liLevelIndex < lOWorld.Levels.Count ? lOWorld.Levels[liLevelIndex] : null;
-        byte[] lyScrapMap = lOWorld.Ark.ReadBlock(UWLevArkFile.Uw2.AutomapBlock(liScrapIndex));
-
-        pOScrap.Quantity = UWClassicLayoutUw2.Inventory.ScrapCopiedLink;
-        Say(UWText.Block(mOData, 1, UWClassicLayoutUw2.Inventory.ScrapCopiedString + 1, string.Empty));
-
-        // A level never entered has no automap block yet (DATA\LEV.ARK holds none): the scrap makes its map, as
-        // SaveAutoMapLevel's put_arc makes the block in the original.
-        if (lOLevel != null)
-            lOLevel.EnsureAutomap();
-
-        if (lOLevel == null || lOLevel.AutomapTiles == null || lyScrapMap.Length != lOLevel.AutomapTiles.Length)
-        {
-            Debug.LogWarning("[Map] A bit of a map for level " + pOScrap.Owner + " with page " + (liScrapIndex + 1) + ", which holds no map.");
-
-            return;
-        }
-
-        int liExperience = UWAutomapStateUw2.CopyScrap(lyScrapMap, lOWorld.GetMapNotes(liScrapIndex), liSections, pOScrap.Owner,
-            lOLevel.AutomapTiles, lOWorld.GetMapNotes(liLevelIndex));
-
-        if (UWSessionPlayer.CurrentVitals != null)
-            UWSessionPlayer.CurrentVitals.ChangeExperience(liExperience, liLevelIndex + 1);
     }
 
     /// <summary>True while the map lies open; the session's M key opens it and closes it. PERFORMED, not pressed
@@ -2816,15 +2402,19 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
         if (peStage == UWTickStage.GameScreenLateUw2)
-            fRunLateLoop();
-        else
-            fRunLoop();
+            return fRunLateLoop();
+
+        fRunLoop();
 
         return false;
     }
 
+    /// <summary>After the session stepped the hand at the late stage (UWGameSession.StepWeaponUw2): its picture, and with
+    /// the classic screen shown the rest of its frame.</summary>
     void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
     {
+        if (peStage == UWTickStage.GameScreenLateUw2)
+            fRunLateLoopAfterHand();
     }
 
     private void fRunLoop()
@@ -2838,7 +2428,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         // fired the game's keys.
         UWControls.SetTextEntryActive(miTypingSlot != 0 || UWMapScreenUw2.IsWriting || UWConversationScreenUw2.IsTyping
             || (mOCountAsk != null && mOCountAsk.IsAsking) || UWKitRows.IsTyping || UWHelpWindow.BlocksGameKeys
-            || UWDebugTools.IsTyping || (mOYesNo != null && mOYesNo.IsOpen));
+            || UWDebugTools.IsTyping || fYesNo.IsOpen);
 
         // A cutscene has every input (IsCutscenePlaying): no command, no panel, no key, no pointer picture.
         if (IsCutscenePlaying)
@@ -2871,6 +2461,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
                 return;
             }
+        }
+
+        // The session's question keeps the input through its answer's frame and until the buttons that gave it are up
+        // (UWSessionPrompt.HoldsInput, G-f3e-4b): the press that answered clicks nothing here either.
+        if (UWControlScheme.IsQuestionHoldingInput)
+        {
+            fUpdatePointer();
+
+            return;
         }
 
         if (mOCanvasRoot == null)
@@ -2927,7 +2526,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             fChooseCommand();
 
             // mous_in_panel returns while paralysed (part E2) or asleep in the Void (G6).
-            if (!UWVitalsUw2.PlayerParalysed && !UWVitalsUw2.PlayerAsleepInVoid)
+            if (!UWSessionPlayer.CurrentParalysedUw2 && !UWSessionPlayer.CurrentAsleepInVoidUw2)
                 fFollowInventoryPress();
         }
 
@@ -3023,7 +2622,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         {
             // Not while the view roams (try_cast returns while GameInputMode is set).
             if (msOSession.Player != null && !UWConversationScreenUw2.IsOpen && !UWPointer.Pressed(lOMouse.rightButton)
-                && !UWRoamingSight.IsAnyRunning && !UWVitalsUw2.PlayerParalysed)
+                && !UWRoamingSight.IsAnyRunning && !UWSessionPlayer.CurrentParalysedUw2)
                 msOSession.CastShelf();
 
             return;
@@ -3041,7 +2640,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
         // The pages take nothing while the view roams (mous_in_inv and mous_in_rune under GameInputMode 8) or the player
         // is paralysed or asleep in the Void (mous_in_panel returns).
-        if (UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
+        if (UWRoamingSight.IsAnyRunning || UWSessionPlayer.CurrentParalysedUw2 || UWSessionPlayer.CurrentAsleepInVoidUw2)
             return;
 
         if (mOSlide.IsAtRestOn(UWPanelTurn.SideEnum.Inventory) && msOSession.Inventory != null)
@@ -3100,7 +2699,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         }
 
         // The pages take nothing while the view roams or the player is paralysed or asleep in the Void (fClickPanel).
-        if (UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid)
+        if (UWRoamingSight.IsAnyRunning || UWSessionPlayer.CurrentParalysedUw2 || UWSessionPlayer.CurrentAsleepInVoidUw2)
             return;
 
         mfSkillScrollTime += Time.deltaTime;
@@ -3277,7 +2876,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         // included (a forced pointer stands over the regions, MOUSE.C), until the mode ends. Talk and Fight keep the
         // arrows. What forces a pointer after it - the aim, a target spell, a thing on the pointer - lies over it.
         if (IsClassicScheme && !mbOptionsOpen
-            && (Command == CommandEnum.Use || Command == CommandEnum.Look || Command == CommandEnum.Get))
+            && (Command == UWCommandMode.Use || Command == UWCommandMode.Look || Command == UWCommandMode.Get))
             leCursor = UWCursors.CursorEnum.Use;
 
         // A drawn bow aims (force_mouse_cursor(0x1075), the picture a waiting spell has), and so does a waiting
@@ -3487,14 +3086,15 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
     }
 
     /// <summary>
-    /// A RULE LOOP, MARKED SINCE E4-0 (2026-12-06, the E4 survey): the weapon's swing step (fUpdateWeapon, fUpdateSwing) runs
-    /// here on the session clock's fine ticks, and UWAttackUw2 reads its strike flag a frame later; it goes with E5. The
-    /// game tick's late stage since E4-11.
+    /// THE SCREEN'S LATE FRAME (the game tick's late stage since E4-11), around the weapon hand's step: the hand's step is
+    /// the session's since cleanup plan 2 G-f3d-2 (UWGameSession.StepWeaponUw2, between this part and
+    /// fRunLateLoopAfterHand; it ran here, fUpdateWeapon, until then), and the attack reads its strike flag a frame later.
+    /// False when the screen has nothing to lay out (no camera, no canvas, a window without size): the hand still steps.
     /// </summary>
-    private void fRunLateLoop()
+    private bool fRunLateLoop()
     {
         if (mOCamera == null || mOCanvasRoot == null || Screen.width <= 0 || Screen.height <= 0)
-            return;
+            return false;
 
         bool lbShown = IsClassicShown;
 
@@ -3532,11 +3132,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             mbShown = false;
 
             // The character is read from the record and the inventory made here, for the modern HUD too, and the
-            // weapon runs here as well: the modern blow waits for it, and the HUD draws it (ShowWeapon).
+            // weapon's gem and picture follow the hand here as well: the HUD draws it (ShowWeapon).
             fUpdateCharacter();
-            fUpdateWeapon();
+            fUpdatePower();
 
-            return;
+            return true;
         }
 
         mbShown = true;
@@ -3579,7 +3179,20 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
 
         fUpdateCharacter();
         Hud.Statistics.Follow();
-        fUpdateWeapon();
+        fUpdatePower();
+
+        return true;
+    }
+
+    /// <summary>The late frame after the hand's step: the hand's picture, then with the classic screen shown its log, compass
+    /// and commands.</summary>
+    private void fRunLateLoopAfterHand()
+    {
+        fShowWeapon();
+
+        if (!mbShown)
+            return;
+
         Hud.MessageLog.Update();
         Hud.Compass.Update();
         Hud.Commands.Update(mbOptionsOpen);
@@ -3681,17 +3294,17 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             else if (lOControls[UWAct.KeyCast].WasPressedThisFrame() && !UWConversationScreenUw2.IsOpen)
                 msOSession.CastShelf();
             else if (lOControls[UWAct.KeyFight].WasPressedThisFrame())
-                fChoose(CommandEnum.Fight);
+                fChoose(UWCommandMode.Fight);
             else if (lOControls[UWAct.KeyUse].WasPressedThisFrame())
-                fChoose(CommandEnum.Use);
+                fChoose(UWCommandMode.Use);
             else if (lOControls[UWAct.KeyGet].WasPressedThisFrame())
-                fChoose(CommandEnum.Get);
+                fChoose(UWCommandMode.Get);
             else if (lOControls[UWAct.KeyTalk].WasPressedThisFrame())
-                fChoose(CommandEnum.Talk);
+                fChoose(UWCommandMode.Talk);
             else if (lOControls[UWAct.KeyLook].WasPressedThisFrame())
-                fChoose(CommandEnum.Look);
+                fChoose(UWCommandMode.Look);
             else if (lOControls[UWAct.KeyOptions].WasPressedThisFrame())
-                fChoose(CommandEnum.Options);
+                fChoose(UWCommandMode.Options);
         }
 
         UnityEngine.InputSystem.Mouse lOMouse = UWMouseButtons.GameMouse;
@@ -3705,11 +3318,11 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
         // get_iconreg_button (UWClickAreasUw2.CommandIconAtUw2, the rule Classic Wide asks too).
         int liIcon = UWClickAreasUw2.CommandIconAtUw2(lfColumn, lfRow);
 
-        if (liIcon >= 0 && liIcon <= (int)CommandEnum.Options)
-            fChoose((CommandEnum)liIcon);
+        if (liIcon >= 0 && liIcon < UWSessionControllerUw2.Icons.Length)
+            fChoose(UWSessionControllerUw2.Icons[liIcon]);
     }
 
-    private void fChoose(CommandEnum peCommand)
+    private void fChoose(UWCommandMode peCommand)
     {
         // AN OBJECT ON THE POINTER: no icon answers (deal_with_icons returns while GameInputMode is set, INTERACT.C:647) -
         // per user in the original 2026-11-17, with a blackrock gem on the pointer every icon stayed still. Until then
@@ -3718,7 +3331,7 @@ public sealed class UWGameScreenUw2 : MonoBehaviour, IUWTickLoop, IUWSwingView, 
             return;
 
         // The options icon opens the panel's game page.
-        if (peCommand == CommandEnum.Options)
+        if (peCommand == UWCommandMode.Options)
         {
             fBeginOptions();
             mOOptions.Open(UWOptionsPanelUw2.GroupEnum.Game);

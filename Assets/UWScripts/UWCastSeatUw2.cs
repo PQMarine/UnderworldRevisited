@@ -15,10 +15,10 @@ public sealed class UWCastSeatUw2 : IUWCastSeat
     }
 
     /// <summary>The tym rune's paralysis: no rune cast begins (RUNES.C:174).</summary>
-    public bool CanAct => !UWVitalsUw2.PlayerParalysed;
+    public bool CanAct => !UWSessionPlayer.CurrentParalysedUw2;
 
     /// <summary>The guards UWGameScreenUw2's casts had: the vitals, the world and the night (UWSleepUw2) there.</summary>
-    public bool IsReady => UWVitalsUw2.Current != null && UWVitalsUw2.Current.Vitals != null
+    public bool IsReady => UWPlayerPolicyUw2.Current != null && UWPlayerPolicyUw2.Current.Vitals != null
         && UWWorld.Of(UWScene.LevelLoader) != null && UWSleepUw2.Current != null;
 
     public bool InAnotherInputMode => UWGameScreenUw2.Current != null && UWGameScreenUw2.Current.IsInAnotherInputMode;
@@ -30,8 +30,8 @@ public sealed class UWCastSeatUw2 : IUWCastSeat
 
     public void RefreshSpellIcons()
     {
-        if (UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.WriteToRecord();
+        if (UWPlayerPolicyUw2.Current != null)
+            UWPlayerPolicyUw2.Current.WriteToRecord();
 
         if (UWGameScreenUw2.Current != null)
             UWGameScreenUw2.Current.ShowRuneState();
@@ -40,8 +40,8 @@ public sealed class UWCastSeatUw2 : IUWCastSeat
     /// <summary>Roaming Sight with all slots taken: the view leaves all the same (UWExtraSpellRulesUw2).</summary>
     public void BeginRoamingSightWithoutSpell()
     {
-        if (UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.BeginRoamingSight(true);
+        if (UWPlayerPolicyUw2.Current != null)
+            UWVitalsUw2.BeginRoamingSightWithoutSpell();
     }
 
     /// <summary>FreePlayerInv and the weight (the model's ClearAll sets the running load to 0), clear_shelf.</summary>
@@ -70,7 +70,7 @@ public sealed class UWCastSeatUw2 : IUWCastSeat
     public bool FireLookTrigger(UWObject pOObject, int piSearchSkill)
     {
         // Through the one entry (D50, E9b): UWTrapRulesUw2.RevealLook.
-        return UWTriggerSystem.SetOff(UWTriggerKind.RevealLook, pOObject, UWScene.LevelLoader, UWTrapRules.Setter.Player, piSearchSkill);
+        return UWTriggerSystem.SetOff(UWTriggerKind.RevealLook, pOObject, UWTrapRules.Setter.Player, piSearchSkill);
     }
 
     /// <summary>do_teleport for a spell (Portal, Gate Travel): on the same level only with room at the target, the move

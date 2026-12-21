@@ -454,16 +454,20 @@ public class UWDebugOverlay : MonoBehaviour
         if (mOCharacter == null)
             mOCharacter = UWScene.Character;
 
-        if (mOCharacter == null)
+        // The numbers are the session's player's (cleanup plan 2, G-f2), the last hit's stamps the character's.
+        UWSessionPlayer lOSession = UWSessionPlayer.Current;
+        UWPlayerVitals lOVitals = lOSession != null ? lOSession.Vitals : null;
+
+        if (mOCharacter == null || lOVitals == null)
             return;
 
         UWDebugPlayer lOPlayer = new UWDebugPlayer
         {
-            HitPoints = mOCharacter.Vitals.CurrentHP,
-            MaxHitPoints = mOCharacter.Vitals.MaxHP,
-            Mana = mOCharacter.Vitals.CurrentMana,
-            MaxMana = mOCharacter.Vitals.MaxMana,
-            Poison = mOCharacter.Vitals.Poison
+            HitPoints = lOVitals.CurrentHP,
+            MaxHitPoints = lOVitals.MaxHP,
+            Mana = lOVitals.CurrentMana,
+            MaxMana = lOVitals.MaxMana,
+            Poison = lOVitals.Poison
         };
 
         pOSnapshot.Player = lOPlayer;
@@ -472,14 +476,14 @@ public class UWDebugOverlay : MonoBehaviour
         if (mOCharacter.LastDamageTime >= 0f)
         {
             lOPlayer.HasLastHit = true;
-            lOPlayer.LastDamage = mOCharacter.Vitals.LastDamage;
-            lOPlayer.LastDamageType = mOCharacter.Vitals.LastDamageType;
+            lOPlayer.LastDamage = lOVitals.LastDamage;
+            lOPlayer.LastDamageType = lOVitals.LastDamageType;
             lOPlayer.LastHitAge = Time.time - mOCharacter.LastDamageTime;
             lOPlayer.Shook = mOCharacter.LastShakeTime >= 0f && Mathf.Abs(mOCharacter.LastShakeTime - mOCharacter.LastDamageTime) < 0.1f;
             lOPlayer.ShakeLevel = mOCharacter.LastShakeLevel;
         }
 
-        fFillArmour(lOPlayer);
+        fFillArmour(lOPlayer, lOSession, lOVitals);
     }
 
     /// <summary>
@@ -557,23 +561,30 @@ public class UWDebugOverlay : MonoBehaviour
     /// and without a display you cannot tell whether a hit failed because of the armour
     /// or for another reason.
     /// </summary>
-    private void fFillArmour(UWDebugPlayer pOPlayer)
+    private void fFillArmour(UWDebugPlayer pOPlayer, UWSessionPlayer pOSession, UWPlayerVitals pOVitals)
     {
-        UWSessionPlayer.Current?.Host?.RefreshStatus();
+        if (pOSession.Host == null)
+            return;
+
+        pOSession.Host.RefreshStatus();
+
+        UWArmourProtection.Status lOStatus = pOSession.Host.Status;
 
         for (int liPart = 0; liPart < msArmourParts.Length; liPart++)
         {
-            pOPlayer.Armour[liPart] = mOCharacter.GetArmourAt(msArmourParts[liPart]);
-            pOPlayer.Protection[liPart] = mOCharacter.GetProtectionAt(msArmourParts[liPart]);
+            int liAt = msArmourParts[liPart];
+
+            pOPlayer.Armour[liPart] = pOSession.Host.GetArmourAt(liAt);
+            pOPlayer.Protection[liPart] = liAt >= 0 && liAt < lOStatus.Protection.Length ? lOStatus.Protection[liAt] : 0;
         }
 
-        pOPlayer.DefenceCheck = mOCharacter.DefenceCheck;
-        pOPlayer.Defence = mOCharacter.Vitals.Defence;
-        pOPlayer.DefenceSkill = mOCharacter.DefenceWeaponSkill.ToString();
-        pOPlayer.Resistance = mOCharacter.DamageResistance;
-        pOPlayer.Proof = mOCharacter.DamageTypeProof;
-        pOPlayer.Stealth = mOCharacter.StealthBonus;
-        pOPlayer.DragonSkinBoots = mOCharacter.HasDragonSkinBoots;
+        pOPlayer.DefenceCheck = pOSession.Defender.Defence;
+        pOPlayer.Defence = pOVitals.Defence;
+        pOPlayer.DefenceSkill = lOStatus.WeaponSkill.ToString();
+        pOPlayer.Resistance = lOStatus.DamageResistance;
+        pOPlayer.Proof = lOStatus.DamageTypeProof;
+        pOPlayer.Stealth = lOStatus.StealthBonus;
+        pOPlayer.DragonSkinBoots = lOStatus.HasDragonSkinBoots;
 
         if (mOInventory == null)
             return;

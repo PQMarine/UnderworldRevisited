@@ -364,19 +364,17 @@ public sealed class UWMapScreenUw2 : MonoBehaviour
     }
 
     /// <summary>The map's arrow (BUTTONS.GR) and its place for the character's tile, the left and the row from the bottom
-    /// as fOverlay takes them; false without a camera.</summary>
+    /// as fOverlay takes them; false without the player's motion (the square in the game since G-c3, D125).</summary>
     private static bool fArrowPlace(DataImport pOData, out UWTexture pOArrow, out int piLeft, out int piTop)
     {
-        Camera lOCamera = Camera.main;
-
         pOArrow = null;
         piLeft = 0;
         piTop = 0;
 
-        if (lOCamera == null)
+        if (UWSessionPlayer.Current == null || !UWSessionPlayer.Current.TryGetSquare(out int liTileX, out int liTileY))
             return false;
 
-        UWTilePos lOAt = UWTileQueries.WorldToTile(lOCamera.transform.position.x, lOCamera.transform.position.z);
+        UWTilePos lOAt = new UWTilePos(liTileX, liTileY);
 
         pOArrow = fPictureOf(pOData, UWTexture.TextureTypes.BUTTONS, UWClassicLayoutUw2.Map.PlayerPicture);
         piLeft = ((lOAt.X - 1) * 3) + UWClassicLayoutUw2.Map.PlayerOffsetX;

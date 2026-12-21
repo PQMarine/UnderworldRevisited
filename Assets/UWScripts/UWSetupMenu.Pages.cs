@@ -849,7 +849,10 @@ public partial class UWSetupMenu
             // REMOVE THE ORIGINAL'S HARMLESS EXPLOITS (per user 2026-11-07: an option of its own, off by default):
             // the debris that keeps a potion's spell. Takes effect at the next start or load, as the bug option.
             .Add(fToggle(Defs.RemoveExploits, 30f))
-            .Add(fHint(Defs.RemoveExploits, 14f))
+            .Add(fHint(Defs.RemoveExploits, 6f))
+            // WHEN THE TWO TAKE EFFECT, set apart in the accent colour (per user 2026-12-18: the session's rules are made
+            // at a start or load only, UWLevelLoader.ApplyRules; the hints no longer say it each).
+            .Add(new UWSetupRow { Kind = Kind.Info, Id = "gameplay.next_load", Text = UWText.T("setup.gameplay.next_load"), Look = UWSetupRow.LookEnum.Accent, Advance = 30f })
             .Add(new UWSetupRow { Kind = Kind.Info, Id = "gameplay.aids", Text = UWText.T("setup.gameplay.aids"), Look = UWSetupRow.LookEnum.Heading, Advance = 26f })
             // EVERY MANTRA AND SPELL IN THE HELP (GitHub issue 19, 2026-11-08): off the help shows what the
             // character has learned (UWKnowledge); at once.

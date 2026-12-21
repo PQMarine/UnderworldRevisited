@@ -58,12 +58,12 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         if (mOSpeakerHeads.TryGetValue(piPicture, out Texture2D lOHead))
             return lOHead;
 
-        bool lbPerson = piPicture < UWTalkRulesUw2.GenericFirstSlot;
+        bool lbPerson = piPicture < UWTalkRules.GenericFirstSlot;
 
         lOHead = lbPerson && piPicture > 0 ? fOpaque(UWTexture.TextureTypes.CHARHEAD, piPicture - 1) : null;
 
         if (lOHead == null)
-            lOHead = fOpaque(UWTexture.TextureTypes.GHED, lbPerson ? 0 : piPicture - UWTalkRulesUw2.GenericFirstSlot)
+            lOHead = fOpaque(UWTexture.TextureTypes.GHED, lbPerson ? 0 : piPicture - UWTalkRules.GenericFirstSlot)
                 ?? fOpaque(UWTexture.TextureTypes.GHED, 0);
 
         mOSpeakerHeads[piPicture] = lOHead;
@@ -183,6 +183,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         mOPartner = pONpc;
         mOView.Begin(lOSession, pONpc, piSlot, null);
         IsOpen = true;
+        UWClockHolds.SetTalking(true);
         msOCurrent = this;
 
         // The world's first walking theme while talking (strt_converse, CONVERSE.C:172; UW2 plan phase 5 part A).
@@ -634,7 +635,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     {
         int liWhich = piWhich;
 
-        if (liWhich < UWTalkRulesUw2.GenericFirstSlot)
+        if (liWhich < UWTalkRules.GenericFirstSlot)
         {
             fShowPartner(liWhich, 0);
             ShownPartnerName = UWText.Block(mOData, UWConversations.PartnerNameStringBlock, UWConversations.GetPartnerNameIndex(liWhich), string.Empty);
@@ -643,7 +644,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
                 fShowName(mONpcName, ShownPartnerName, UWClassicLayoutUw2.Conversation.NpcNameLeft, fPalette(UWClassicLayoutUw2.Conversation.NameInk), fFont);
         }
         else
-            fShowPartner(0, liWhich - UWTalkRulesUw2.GenericFirstSlot);
+            fShowPartner(0, liWhich - UWTalkRules.GenericFirstSlot);
     }
 
     /// <summary>A picture drawn opaque, as show and the screen's own are: colour 0 is black here, not a hole. Null
@@ -1261,6 +1262,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         mOView.End();
         mOSession = null;
         IsOpen = false;
+        UWClockHolds.SetTalking(false);
         mbClosing = false;
 
         // A walking theme by chance afterwards (free_converse, CONVERSE.C:235).
@@ -1277,7 +1279,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
 
         // free_converse: Sched_SetAllClocks(1) while the partner is still talking_to (a kill row spares it), then
         // do_babl_teleport (G6 part 1).
-        UWScheduleHostUw2.RunAll(mOPartner);
+        UWSessionScheduleHost.RunAll(UWGameSession.Current, mOPartner);
 
         // free_converse then runs the moving doors eight steps at once, without a sound (quick_time; uw2
         // conv/CONVERSE.C:238-242; W9b, the doors on the original's clock).
@@ -1310,7 +1312,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
         else if (liCutscene >= 0 && UWScene.IntroPlayer != null)
         {
             Debug.Log("[Session] The conversation's cutscene " + liCutscene + ".");
-            UWScene.IntroPlayer.PlayCutscene(liCutscene);
+            UWSequencePresenter.Play(liCutscene, null);
         }
     }
 
@@ -1337,6 +1339,7 @@ public sealed class UWConversationScreenUw2 : MonoBehaviour
     private void OnDestroy()
     {
         IsOpen = false;
+        UWClockHolds.SetTalking(false);
         IsTyping = false;
 
         if (mOInputField != null && mOInputField.IsTyping)

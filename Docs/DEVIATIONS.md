@@ -24,7 +24,7 @@ damage at 1 in 5 every frame. Ours rolls at a fixed rate, 32 times a second, abo
 original reaches in DOSBox (10 seconds on lava took about 70 of 78 hit points in both). The same
 rate holds for a missile the player presses against, which the original strikes him with on
 every frame (one held by Freeze Time kills fast), and the screen shake counts its rounds 20
-times a second. The player's noise, which the original lets die down one step every eight
+times a second of game time. The player's noise, which the original lets die down one step every eight
 frames, steps down every eight of those 32 a second, a quarter of a second per step, counted in
 game time, so it rests while a conversation or a menu is open. The text cursor in the message scroll, which the original blinks by counting
 passes of its input loop, blinks at 0.4 seconds on and 0.4 off in both interface schemes.
@@ -99,11 +99,17 @@ from the corridor it floats under the ceiling and shows only when looking right 
 on the lintel's outside, over the door, facing the room to the west. The level data and the save keep the
 original's values.
 
+**Waking from the second game's Ethereal Void on the bridge you slept on.** The Void remembers
+only the square and the heading to return to, and the original puts the waking player on that
+square's floor. One who fell asleep on a bridge wakes under it. Ours remembers the sleeper's height
+as well (in the save's UWR.json, the original's files untouched) and stands the player there on
+waking, on his own square. If nothing is there any more, he falls.
+
 These, and the other fixes of the original's bugs that can cost the game, follow the option
 "Fix bugs of the original" in the Game window (on by default, settings.json FixOriginalBugs).
 A rules.json key decides a single one against it: deviations.conversationPatches,
 deviations.unpushableNpcs, deviations.tidyLeakedObjects, deviations.groundedFlightBouncesOnIce,
-deviations.everyEnterExitTrigger, deviations.misplacedObjectsMoved.
+deviations.everyEnterExitTrigger, deviations.misplacedObjectsMoved, deviations.voidWakesAtSleepHeight.
 
 **The debris of a broken potion or scroll can be made to cast nothing.** A thing destroyed by a
 fireball, a trap or its own impact on a wall becomes a pile of debris that keeps the thing's fields.
@@ -114,6 +120,15 @@ spell apart from itself, which is lost when it breaks. This harmless exploit sta
 original unless the option "Remove exploits of the original" in the Game window is on (off by
 default, settings.json RemoveExploits); then such a pile has no spell. The rules.json key is
 deviations.debrisLosesSpell.
+
+**A thing held on the pointer can be kept out of the second game's Ethereal Void.** In the original
+a thing held on the pointer stays there when the player goes to sleep. After eating a dream plant
+the night's dream takes the sleeper into the Ethereal Void with it, and the thing can be let go
+there and stays. A moonstone can be put down at the Shrine of Spirituality that way long before the
+game means it to be. Only waking drops what is still held. This harmless exploit stays as in the
+original unless the option "Remove exploits of the original" in the Game window is on. Then the
+dream first puts the held thing into the pack, or at the sleeper's feet when the pack is full. The
+rules.json key is deviations.dreamStowsCursorThing.
 
 **A save moves a creature off a wall.** Our creatures walk by our own motion and may stand closer
 to a wall than the original's creature radius allows. A creature saved that close is stuck
@@ -165,6 +180,14 @@ or sound somewhere else. Taken as a bug.
 7 takes the mana away and leaving gives the maximum back from a stored value. After Armageddon
 the original skips the taking on arrival but still gives back the stored value on leaving, which
 may be an old one. Ours does both as without Armageddon.
+
+**A missile lying on the floor does not strike the player who uses it.** In the original one
+routine is both the player's use of a thing and a collision in flight, and its branch for arrows,
+bolts and other missiles is the missile's strike. Using an arrow on the floor runs that branch
+with the player as the one hit: he takes the arrow's damage and can kill himself that way (seen in
+the original). A weapon used on the floor does nothing, and a missile used from the pack does
+nothing either, so this is the throwing path taken by mistake. Ours leaves it out: a missile used
+on the floor does nothing.
 
 ## Interface and controls
 

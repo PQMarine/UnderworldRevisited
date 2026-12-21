@@ -53,19 +53,23 @@ public sealed class UWCastSeatUw1 : IUWCastSeat
         // A thing waiting for what it is used on is gone with the rest.
         UWPlayerUseOn.Current.Cancel();
 
+        // The shelf is the session's (G-b1): emptied whether or not a HUD draws it.
+        if (UWSessionPlayer.Current != null)
+            UWSessionPlayer.Current.RuneShelf.Clear();
+
         if (UWScene.GameUi != null)
-            UWScene.GameUi.Runes.ClearRuneShelf();
+            UWScene.GameUi.Runes.RedrawRuneShelf();
     }
 
     public void FireBullfrog(int piMode)
     {
-        UWTriggerSystem.FireBullfrog(piMode, UWScene.LevelLoader, UWScene.Interaction);
+        UWTriggerSystem.FireBullfrog(piMode);
     }
 
     /// <summary>sp_true_sight: UWTrapRules.TryFireLookTriggerInChain (cleanup plan 2, G12).</summary>
     public bool FireLookTrigger(UWObject pOObject, int piSearchSkill)
     {
-        return UWTriggerSystem.SetOff(UWTriggerKind.RevealLook, pOObject, UWScene.LevelLoader, UWTrapRules.Setter.Player, piSearchSkill);
+        return UWTriggerSystem.SetOff(UWTriggerKind.RevealLook, pOObject, UWTrapRules.Setter.Player, piSearchSkill);
     }
 
     public void MovePlayer(int piLevel, UWTilePos pOTile)

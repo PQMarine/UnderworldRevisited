@@ -38,13 +38,11 @@ public sealed class UWEndSeat : IUWEndSeat
         UWAudioService.MusicUw2?.Load(UWMusicSelectorUw2.MenuTheme);
     }
 
-    /// <summary>The sequence player runs on the unscaled clock while the world stands.</summary>
+    /// <summary>The sequence player runs on the unscaled clock while the world stands; the session's sequence (G-f4c-1).</summary>
     public void PlayCutscene(int piCutscene, System.Action pOThen)
     {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer != null)
-            lOPlayer.PlayCutscene(piCutscene, pOThen);
+        if (UWScene.IntroPlayer != null)
+            UWSequencePresenter.Play(piCutscene, pOThen);
         else
             pOThen();
     }

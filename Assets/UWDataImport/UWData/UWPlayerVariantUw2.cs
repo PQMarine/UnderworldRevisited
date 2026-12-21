@@ -35,6 +35,43 @@ namespace UWDataImport.UWData
 
 		public bool HasOrbLair => false;
 
+		public bool HasVoidDrain => false;
+
+		public bool IsParalysed(UWPlayerStore pORecord)
+		{
+			UWPlayerFile lOFile = pORecord.FileUw2;
+
+			return lOFile != null && UWPlayerRecordUw2.Paralysis(lOFile) != 0;
+		}
+
+		public bool MotionSkills(UWPlayerStore pORecord, out int piSwimming, out int piAcrobat)
+		{
+			UWPlayerFile lOFile = pORecord.FileUw2;
+
+			piSwimming = lOFile != null ? UWPlayerRecordUw2.Skill(lOFile, UWPlayerRecordUw2.SwimmingSkill) : 0;
+			piAcrobat = lOFile != null ? UWPlayerRecordUw2.Skill(lOFile, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat) : 0;
+
+			return lOFile != null;
+		}
+
+		public int MotionMaxWeight(UWPlayerStore pORecord)
+		{
+			UWPlayerFile lOFile = pORecord.FileUw2;
+
+			return lOFile != null ? UWPlayerRecord.MaxWeight(lOFile) : -1;
+		}
+
+		public void EasyStepTaken(UWPlayerStore pORecord, UWPlayerVitals pOVitals)
+		{
+			UWPlayerFile lOFile = pORecord.FileUw2;
+
+			if (pOVitals != null && lOFile != null)
+			{
+				pOVitals.ReportEasyMovementStep();
+				UWPlayerRecordUw2.SetGameClock(lOFile, UWPlayerRecordUw2.GameClock(lOFile) + UWEasyMovement.ClockAdvance);
+			}
+		}
+
 		/// <summary>
 		/// Past the ceiling nothing counts; with the total above the cap AFTER the gain it counts and gives skill
 		/// points but no levels (SKILLCHK.C:88-96: exp += n, then "if (exp > 0x17700) return" before the level
@@ -137,6 +174,13 @@ namespace UWDataImport.UWData
 
 			return (piDungeonLevel - 1) / LevelsPerWorld != AcademyWorld || liLevelInWorld <= 1
 				|| (liLevelInWorld >= LevelsPerWorld && piTileX >= AcademyManaColumn);
+		}
+
+		public bool SwimLowersReach => true;
+
+		public bool RefusesFight(UWSessionPlayer pOPlayer)
+		{
+			return pOPlayer != null && (pOPlayer.IsParalysedUw2 || UWVoidRulesUw2.IsAsleepInVoid(pOPlayer.Record.FileUw2));
 		}
 	}
 }

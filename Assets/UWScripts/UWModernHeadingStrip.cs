@@ -141,11 +141,6 @@ public class UWModernHeadingStrip : UWModernPart
     /// <summary>The heading in sixteen points, as many as the compass needle has (UWHudCompass).</summary>
     private void fUpdateHeading()
     {
-        Camera lOCamera = Camera.main;
-
-        if (lOCamera == null)
-            return;
-
         // The classic compass's step (UWHudCompass.CurrentStep): the view's in sixteen points, and
         // in the void the frozen one, as the original's compass shows it - until 2026-10-09 the
         // heading followed the view there.

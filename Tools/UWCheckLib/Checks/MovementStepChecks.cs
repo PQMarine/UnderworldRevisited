@@ -67,7 +67,7 @@ namespace UnderworldRevisited.Tools
 
                     UWPlayerMotion lOMotion = fMakePlayer(lOMotionWorld, pOData, 10, 8);
                     FakeWorld lOWorld = new FakeWorld { Level = new UWLevel(0) { TileData = fOpenMap() }, Data = pOData };
-                    TickHostStub lOHost = new TickHostStub { World = lOWorld };
+                    TickHostStub lOHost = new TickHostStub { World = lOWorld, Session = lOSession };
                     MovementInputStub lOInput = new MovementInputStub();
                     UWMovementSwitches lOSwitches = new UWMovementSwitches { OriginalFrameTicks = 16, SmoothStepTicks = 4 };
                     List<string> lOSeen = new List<string>();

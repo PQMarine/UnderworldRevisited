@@ -73,6 +73,14 @@ public class UWConversationController : MonoBehaviour
     /// meanwhile - the creatures follow this as well (see UWCritter).</summary>
     public static bool IsAnyOpen { get; private set; }
 
+    /// <summary>The game is left (UWGameStart.EndSession, G-e1): a talk left open by the old scene counts no more - this
+    /// screen has no OnDestroy of its own that would clear its statics, the second game's has.</summary>
+    internal static void ForgetOpen()
+    {
+        IsAnyOpen = false;
+        IsTypingAnswer = false;
+    }
+
     /// <summary>Is the player currently typing an answer (babl_ask)? Then the keys belong
     /// to the text, not to the commands (see UWGameUI.fCheckFontToggle).</summary>
     public static bool IsTypingAnswer { get; private set; }
@@ -118,6 +126,7 @@ public class UWConversationController : MonoBehaviour
         mOInput.Opened();
 
         IsAnyOpen = true;
+        UWClockHolds.SetTalking(true);
         mbClosing = false;
         mbEndHoldWaits = false;
         miOpenedFrame = Time.frameCount;
@@ -244,6 +253,7 @@ public class UWConversationController : MonoBehaviour
 
         mOView.End();
         IsAnyOpen = false;
+        UWClockHolds.SetTalking(false);
         UWGameClock.Release(UWGameClock.ConversationHold);
 
         // Afterwards a level theme again (reference: conversationvm, end of conversation).

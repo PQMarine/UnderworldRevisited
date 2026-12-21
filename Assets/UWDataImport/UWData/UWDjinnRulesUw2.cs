@@ -129,5 +129,58 @@ namespace UWDataImport.UWData
 
 			return BottleOutcome.Absorbed;
 		}
+
+		/// <summary>The flash's length, as the second game's trap flashes (UWTrapRulesUw2).</summary>
+		public const float ReleaseFlashSeconds = 0.25f;
+
+		/// <summary>
+		/// remove_object's bottle branch with what follows it (cleanup plan 2 phase G step G-b1, 2026-12-17; the Unity side's
+		/// UWDjinnUw2 until then): BottleBroken, then Rends - the message and 0xFF untyped damage to the player through the
+		/// world, in that order -, else the flash and, Absorbed, its message. pIScroll is where the lines go (the host's
+		/// choice: the sleep's scroll while it shows); null says nothing.
+		/// </summary>
+		public static BottleOutcome Break(int piItemId, UWPlayerFile pOFile, int piLevel, int piX, int piY, IUWWorld pIWorld,
+			IUWPresentation pIScroll)
+		{
+			BottleOutcome leOutcome = BottleBroken(piItemId, pOFile, piLevel, piX, piY);
+
+			if (leOutcome == BottleOutcome.NotTheBottle)
+				return leOutcome;
+
+			if (leOutcome == BottleOutcome.Rends)
+			{
+				if (pIScroll != null)
+					pIScroll.AddGeneralMessage(DaemonRendsString);
+
+				if (pIWorld != null)
+					pIWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Plain(RendDamage, UWDamageTypes.None)));
+
+				return leOutcome;
+			}
+
+			if (pIScroll != null)
+				pIScroll.FlashWindow(ReleaseFlashColour, ReleaseFlashSeconds);
+
+			if (leOutcome == BottleOutcome.Absorbed && pIScroll != null)
+				pIScroll.AddGeneralMessage(DaemonAbsorbedString);
+
+			return leOutcome;
+		}
+
+		/// <summary>do_filanium with its line (G-b1): OilInMud on the tile's floor, and when it took, "The oil permeates..."
+		/// to pIScroll. False when nothing happened.</summary>
+		public static bool OilInWater(UWObject pOObject, UWLevel pOLevel, int piTileX, int piTileY, UWPlayerFile pOFile,
+			IUWPresentation pIScroll)
+		{
+			UWTile lOTile = pOFile != null && pOLevel != null ? pOLevel.GetTile(piTileX, piTileY) : null;
+
+			if (lOTile == null || !OilInMud(pOObject, lOTile.TextureFloor, pOLevel.Masterlist, pOFile))
+				return false;
+
+			if (pIScroll != null)
+				pIScroll.AddGeneralMessage(OilPermeatesString);
+
+			return true;
+		}
 	}
 }

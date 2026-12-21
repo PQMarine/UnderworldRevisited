@@ -109,24 +109,24 @@ public sealed class UWPresentation : IUWPresentation
 
     public void FlashWindow(int piPaletteColour, float pfSeconds)
     {
-        // The running game's view black (UWViewBlack, E10a): the second game's over its view (per user, 2026-11-17: no red
+        // The session's view black (UWSessionBlack, G-f3a; UWViewBlack draws it): the second game's over its view (per user, 2026-11-17: no red
         // flash when hit, its session has no UWGameUI), the first game's in its window.
-        UWViewBlack.Current?.Flash(piPaletteColour, pfSeconds);
+        UWGameSession.Current.Black.Flash(piPaletteColour, pfSeconds);
     }
 
     public void ShowNightBlack(float pfSeconds)
     {
-        UWViewBlack.Current?.Night(pfSeconds);
+        UWGameSession.Current.Black.Night(pfSeconds);
     }
 
+    /// <summary>A cutscene the rules ask for is the session's sequence while it plays (UWSequencePresenter, G-f4c-1, D180
+    /// (a)): the night's, a trap's, an item's.</summary>
     public bool PlayCutscene(int piCutscene)
     {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer == null)
+        if (UWScene.IntroPlayer == null)
             return false;
 
-        lOPlayer.PlayCutscene(piCutscene);
+        UWSequencePresenter.Play(piCutscene, null);
 
         return true;
     }

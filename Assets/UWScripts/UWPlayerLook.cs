@@ -52,9 +52,6 @@ public class UWPlayerLook : MonoBehaviour
     private UWGameUI mOGameUi;
     private UWControls.PlayerActions mInput;
 
-    /// <summary>Classic scheme: the current step, negative is up, positive is
-    /// down.</summary>
-    private int miClassicSteps;
 
     /// <summary>
     /// A HELD LOOK KEY REPEATS (GitHub issue 26, 2026-11-10: held, 1 and 3 tilted one step, the
@@ -96,11 +93,21 @@ public class UWPlayerLook : MonoBehaviour
         return -Mathf.RoundToInt(pfDegreesDown * UWWorldScale.FullCircleUnits / 360f);
     }
 
-    /// <summary>THE VIEW'S PITCH GOES TO THE SESSION'S PLAYER with every change (UWSessionPlayer.ViewPitch, phase E
-    /// step E2c): the look's own, without the shake and the swimmer's view that move the camera around it.</summary>
+    /// <summary>The original's units (positive up) in the camera's degrees (down positive): a step of 0x400 is 5.625.</summary>
+    private static float fUnitsToDegrees(int piUnits)
+    {
+        return -piUnits * 360f / UWWorldScale.FullCircleUnits;
+    }
+
+    /// <summary>THE VIEW'S PITCH IS THE SESSION PLAYER'S (UWViewPitch, cleanup plan 2 G-f2; a copy handed over since phase E
+    /// step E2c): the original's steps and the swing are its rules, this component draws them; the modern free look keeps
+    /// its degrees here and writes them in (fPublishPitch).</summary>
+    private static UWViewPitch fViewPitch => UWGameSession.Current.PlayerState.Pitch;
+
+    /// <summary>The modern free look's pitch to the session's player, rounded to the original's unit.</summary>
     private void fPublishPitch()
     {
-        UWGameSession.Current.PlayerState.TakeViewPitch(PitchToOriginal(mfPitch));
+        fViewPitch.Take(PitchToOriginal(mfPitch));
     }
 
     /// <summary>The body the view turns with (the same object): its motion core holds the heading.</summary>
@@ -279,11 +286,9 @@ public class UWPlayerLook : MonoBehaviour
         if (mOGameUi != null && mOGameUi.TextEntry.IsTextEntryActive)
             return;
 
-        UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
-        float lfStep = lOSettings != null ? lOSettings.ClassicLookStepDegrees : 5.625f;
-        int liMaxSteps = lOSettings != null ? lOSettings.ClassicLookSteps : 4;
-
-        int liSteps = miClassicSteps;
+        // Counted down positive here, as the keys read; the session's pitch is up positive.
+        UWViewPitch lOPitch = fViewPitch;
+        int liSteps = -lOPitch.Steps;
         float lfNow = Time.unscaledTime;
 
         if (mInput.LookDown.WasPressedThisFrame())
@@ -327,15 +332,11 @@ public class UWPlayerLook : MonoBehaviour
             mbStickPitchHeld = false;
         }
 
-        liSteps = Mathf.Clamp(liSteps, -liMaxSteps, liMaxSteps);
-
-        if (liSteps == miClassicSteps && Mathf.Approximately(mfPitch, liSteps * lfStep))
+        // The four steps either way (UWViewPitch.StepTo); a swing past them comes back at once.
+        if (!lOPitch.StepTo(-liSteps) && Mathf.Approximately(mfPitch, fUnitsToDegrees(lOPitch.Units)))
             return;
 
-        miClassicSteps = liSteps;
-        mfPitch = liSteps * lfStep;
-
-        fPublishPitch();
+        mfPitch = fUnitsToDegrees(lOPitch.Units);
         fApplyPitchKeepingRoll();
     }
 
@@ -360,32 +361,27 @@ public class UWPlayerLook : MonoBehaviour
     /// </summary>
     public void Swing(int piSteps)
     {
-        UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
-        float lfStep = lOSettings != null ? lOSettings.ClassicLookStepDegrees : 5.625f;
-        int liMaxSteps = lOSettings != null ? lOSettings.ClassicLookSteps : 4;
-
         if (mScheme != null && mScheme.Current == UWControlScheme.SchemeEnum.Original)
         {
-            // Ours counts down as positive: the original's pitch is -miClassicSteps.
-            if (-miClassicSteps + 1 > liMaxSteps)
+            // The original's rule, the session's (UWViewPitch.Swing with mvcheck).
+            if (!fViewPitch.Swing(piSteps))
                 return;
 
-            miClassicSteps -= piSteps;
-            mfPitch = miClassicSteps * lfStep;
+            mfPitch = fUnitsToDegrees(fViewPitch.Units);
         }
         else
-            mfPitch = Mathf.Clamp(mfPitch - (piSteps * lfStep), mfMinPitch, mfMaxPitch);
+        {
+            mfPitch = Mathf.Clamp(mfPitch - (piSteps * fUnitsToDegrees(-UWViewPitch.StepUnits)), mfMinPitch, mfMaxPitch);
+            fPublishPitch();
+        }
 
-        fPublishPitch();
         fApplyPitchKeepingRoll();
     }
 
     private void fResetPitch()
     {
         mfPitch = 0f;
-        miClassicSteps = 0;
-
-        fPublishPitch();
+        fViewPitch.Reset();
         fApplyPitchKeepingRoll();
     }
 }

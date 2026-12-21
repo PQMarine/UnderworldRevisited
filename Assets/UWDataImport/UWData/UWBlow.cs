@@ -18,7 +18,7 @@ namespace UWDataImport.UWData
 		/// lightning bolt's explosion, Flame Wind, Sheet Lightning.</summary>
 		Blast,
 
-		/// <summary>A class 7 spell on a clicked creature (UWTargetSpell): Smite Undead, Poison.</summary>
+		/// <summary>A class 7 spell on a clicked creature (UWTargetSpellRules): Smite Undead, Poison.</summary>
 		TargetSpell,
 
 		/// <summary>A damage trap (UWTrapRules) on the player, a creature or a thing in

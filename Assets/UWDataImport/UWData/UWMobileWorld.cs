@@ -22,9 +22,6 @@ namespace UWDataImport.UWData
 		/// <summary>TERRAIN.DAT, null before the data is there.</summary>
 		UWTerrain Terrain { get; }
 
-		/// <summary>The second game's world runs (its runes, plates and timers).</summary>
-		bool IsSecondGame { get; }
-
 		/// <summary>The player's body for the collision scans and the tile it stands in: on the motion core his params block,
 		/// before it the engine's own estimate of his feet. False when there is none.</summary>
 		bool TryGetPlayerBody(out int piTileX, out int piTileY, out UWMotionBody pOBody);
@@ -204,10 +201,6 @@ namespace UWDataImport.UWData
 
 		private readonly List<UWFlight> mOWalk = new List<UWFlight>();
 
-		/// <summary>Whether a flight is still shown: one whose picture is gone counts as gone, as the list of pictures had it
-		/// (the engine's test, since its null is its own); by default every flight is.</summary>
-		public Func<UWFlight, bool> IsShown { get; set; } = pOFlight => pOFlight != null;
-
 		/// <summary>How many flights are on the list (gone ones until the next walk included).</summary>
 		public int FlightCount => mOFlights.Count;
 
@@ -215,7 +208,7 @@ namespace UWDataImport.UWData
 		/// THE DUE STEPS of every flight at this clock not in pOWalked (ProcessMobileObjects; since phase E step E4b-2 the
 		/// creatures' walk steps the flights that hold a slot on the active list in that list's order, mixed with the
 		/// creatures, and this the rest); pfStepped for each whose phase moved. A flight that ends in its step has already
-		/// been taken out; a gone one is dropped.
+		/// been taken out.
 		/// </summary>
 		public void RunDue(UWMobileObjectMotion pOMotion, UWCritterClock pOClock, Action<UWFlight> pfStepped,
 			ICollection<UWFlight> pOWalked = null)
@@ -233,19 +226,12 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		/// <summary>One flight's due steps at this clock (the mobiles' walk, phase E step E4b-2): a gone one leaves the list,
-		/// pfStepped when its phase moved.</summary>
+		/// <summary>One flight's due steps at this clock (the mobiles' walk, phase E step E4b-2), pfStepped when its phase
+		/// moved.</summary>
 		public void RunDueOne(UWFlight pOFlight, UWMobileObjectMotion pOMotion, UWCritterClock pOClock, Action<UWFlight> pfStepped)
 		{
 			if (pOMotion == null || pOFlight == null)
 				return;
-
-			if (!IsShown(pOFlight))
-			{
-				mOFlights.Remove(pOFlight);
-
-				return;
-			}
 
 			int liPhase = pOFlight.Record.Phase;
 
@@ -269,12 +255,41 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
+		/// THE ROOM FOR A NEW FLIGHT (cleanup plan 2, phase G step G-a2, 2026-12-17; the picture decided it until then). A
+		/// flight starts only in a tile of the level that is not solid (the test the picture's spawn made), and with a
+		/// mobile slot for its object, as missile_fire takes one with Obj_Alloc(1) and makes no missile without it: when the
+		/// free list is empty, far things are tidied away once (Obj_GarbageCollect(3, 5), pfCollectGarbage with range and
+		/// limit) and the flight is refused if that freed none (UnderworldExhumed obj/OBJECTS.C Obj_Alloc,
+		/// combat/MISSILE.C missile_fire). A record that holds its slot already (the debris of a thing destroyed in flight)
+		/// needs none; a level without a free list (one made without a file) refuses none. Until G-a2 the picture's spawn
+		/// asked a STATIC slot for every flight but an arrow's or a bolt's and culled lying things for it. False without
+		/// a level.
+		/// </summary>
+		public bool HasRoomForFlight(UWMobileRecord pORecord, Func<int, int, int> pfCollectGarbage)
+		{
+			UWLevel lOLevel = mIHost.Level;
+			UWTile lOTile = lOLevel != null && pORecord != null ? lOLevel.GetTile(pORecord.TileX, pORecord.TileY) : null;
+
+			if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+				return false;
+
+			if (lOLevel.FreeMobileSlots == null || lOLevel.FreeMobileSlots.Count > 0 || HoldsSlot(lOLevel, pORecord))
+				return true;
+
+			if (pfCollectGarbage != null)
+				pfCollectGarbage(UWObjectLimitRules.CullRange, UWObjectLimitRules.MobileCullLimit);
+
+			return lOLevel.FreeMobileSlots.Count > 0;
+		}
+
+		/// <summary>
 		/// A flight joins the list the clock steps and the collision scans ask - and the level's things in flight
 		/// (UWLevel.InFlight, 2026-10-19), which go into a save and stay with the level while the player is elsewhere. Its
 		/// object holds a mobile slot on the active list while it flies, as Obj_Alloc(1) gives every missile and static_to_mob
 		/// every thing set moving (UnderworldExhumed obj/OBJECTS.C:225-245, combat/MISSILE.C:258-310, motion/OBJPHYS.C:362-385);
-		/// a flight read from the level data has its slot already. Without a free slot it flies on and the writer finds it one
-		/// on saving.
+		/// a flight read from the level data has its slot already. A new flight is made only with room for it
+		/// (HasRoomForFlight); one read from the level data without a free slot flies on, and the writer finds it one on
+		/// saving.
 		/// </summary>
 		public void AddFlight(UWFlight pOFlight)
 		{
@@ -313,8 +328,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// The flight is over: out of the list (with every gone one) and of the level's things in flight, pfEndView for the
-		/// pictures still shown, its mobile slot back on the free list (Obj_Free, OBJECTS.C:250-262). A thing that comes to rest
+		/// The flight is over: out of the list and of the level's things in flight, pfEndView for its picture, its mobile slot back on the free list (Obj_Free, OBJECTS.C:250-262). A thing that comes to rest
 		/// (pbRests) is a lying object from now on, in a static slot of its own as mob_to_static gives it (OBJPHYS.C:455-467):
 		/// its old mobile number is forgotten, and it takes its static one where it is placed (UWWorldEdit.Place, slots at
 		/// creation, 2026-12-03; until then the writer numbered it on saving).
@@ -324,13 +338,12 @@ namespace UWDataImport.UWData
 			for (int liAt = mOFlights.Count - 1; liAt >= 0; liAt--)
 			{
 				UWFlight lOFlight = mOFlights[liAt];
-				bool lbShown = IsShown(lOFlight);
 
-				if (!lbShown || lOFlight.Record == pORecord)
+				if (lOFlight != null && lOFlight.Record == pORecord)
 				{
 					mOFlights.RemoveAt(liAt);
 
-					if (lbShown && pfEndView != null)
+					if (pfEndView != null)
 						pfEndView(lOFlight);
 				}
 			}
@@ -358,25 +371,25 @@ namespace UWDataImport.UWData
 			mOFlights.Clear();
 		}
 
-		/// <summary>The level's things in flight wiped with every object (Armageddon): pfEndView for the shown ones, the list
+		/// <summary>The level's things in flight wiped with every object (Armageddon): pfEndView for each, the list
 		/// emptied.</summary>
 		public void EndAllFlights(Action<UWFlight> pfEndView)
 		{
 			foreach (UWFlight lOFlight in mOFlights)
 			{
-				if (IsShown(lOFlight) && pfEndView != null)
+				if (lOFlight != null && pfEndView != null)
 					pfEndView(lOFlight);
 			}
 
 			mOFlights.Clear();
 		}
 
-		/// <summary>The shown flight with this transient index, or null.</summary>
+		/// <summary>The flight with this transient index, or null.</summary>
 		public UWFlight FlightAt(int piIndex)
 		{
 			foreach (UWFlight lOFlight in mOFlights)
 			{
-				if (IsShown(lOFlight) && lOFlight.Record.Index == piIndex)
+				if (lOFlight != null && lOFlight.Record.Index == piIndex)
 					return lOFlight;
 			}
 
@@ -449,7 +462,7 @@ namespace UWDataImport.UWData
 
 			foreach (UWFlight lOFlight in mOFlights)
 			{
-				if (IsShown(lOFlight) && lOFlight.Record.TileX == piTileX && lOFlight.Record.TileY == piTileY)
+				if (lOFlight != null && lOFlight.Record.TileX == piTileX && lOFlight.Record.TileY == piTileY)
 					pOInto.Add(lOFlight.Record.ToBody());
 			}
 		}
@@ -540,12 +553,12 @@ namespace UWDataImport.UWData
 				pOFlight.TouchingPlayer = false;
 		}
 
-		/// <summary>The touch at the launch of every shown flight, in the list's order (the session's touch step, E4-7a).</summary>
+		/// <summary>The touch at the launch of every flight, in the list's order (the session's touch step, E4-7a).</summary>
 		public void UpdatePlayerTouches()
 		{
 			foreach (UWFlight lOFlight in mOFlights)
 			{
-				if (IsShown(lOFlight))
+				if (lOFlight != null)
 					UpdatePlayerTouch(lOFlight);
 			}
 		}
@@ -902,7 +915,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public void QueueRune(int piOtherIndex, int piMoverIndex)
 		{
-			if (!mIHost.IsSecondGame || !IsStaticIndex(piOtherIndex))
+			if (mIHost.Session == null || !mIHost.Session.Game.Traps.RunesOnContact || !IsStaticIndex(piOtherIndex))
 				return;
 
 			UWObject lORune = StaticObjectAt(piOtherIndex);

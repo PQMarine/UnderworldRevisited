@@ -2,15 +2,12 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE RULES' HOST IN UNITY (cleanup plan 2, phase C step 6): answers IUWGameHost from the player's settings
-/// (UWUserSettings, read live as the Funcs before it did) and the second game's armour from its vitals (UWVitalsUw2, set
-/// when they start). Put into UWProgramRun.Current.Host by UWUserSettings' static constructor.
+/// (UWUserSettings, read live as the Funcs before it did) and the second game's armour from the session's player host
+/// (UWSessionPlayer.Host; the vitals component, set when they started, until cleanup plan 2 G-f2). Put into UWProgramRun.Current.Host by UWUserSettings' static constructor.
 /// </summary>
 public sealed class UWEngineGameHost : IUWGameHost
 {
     public static readonly UWEngineGameHost Instance = new UWEngineGameHost();
-
-    /// <summary>The second game's vitals, for the armour at a body part; null in the first game or before they start.</summary>
-    public UWVitalsUw2 Vitals { get; set; }
 
     public UWIceGripEnum IceGrip => UWUserSettings.IceGrip;
 
@@ -24,6 +21,8 @@ public sealed class UWEngineGameHost : IUWGameHost
 
     public int ArmourAt(int piPart)
     {
-        return Vitals != null ? Vitals.GetArmourAt(piPart) : 0;
+        UWPlayerHost lOHost = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Host : null;
+
+        return lOHost != null ? lOHost.GetArmourAt(piPart) : 0;
     }
 }

@@ -12,8 +12,8 @@ using UWDataImport.UWData;
 ///   IsSecondGameWorld  both - exactly IsRunning, for the places that also run in a main menu (the pointer, the mouse
 ///                      buttons, the setup menu, the back chain, the music's level).
 ///
-/// The session is made current before either flag is set (UWLevelLoader.Start: MakeCurrent, then HasWorld; UWFrontEndUw2.TryStart:
-/// MakeCurrent, then IsRunning), so inside a world IsSecondGame and IsRunning agree. Later steps of phase B move the
+/// The session is made current before either flag is set (UWLevelLoader.Start: Begin, then HasWorld; UWFrontEndUw2.TryStart:
+/// Begin, then IsRunning), so inside a world IsSecondGame and IsRunning agree. Later steps of phase B move the
 /// branches behind these queries into the game modules.
 /// </summary>
 public static class UWGameRun
@@ -22,7 +22,7 @@ public static class UWGameRun
     public static bool IsSecondGame => UWGameSession.Current.Game.Game == UWGame.Uw2;
 
     /// <summary>A world of either game runs.</summary>
-    public static bool IsWorldRunning => UWGameStartUw2.IsRunning || (UWScene.LevelLoader != null && UWScene.LevelLoader.HasWorld);
+    public static bool IsWorldRunning => UWGameSession.Current.World.IsRunning;
 
     /// <summary>A world of the second game runs (what UWGameStartUw2.IsRunning answered).</summary>
     public static bool IsSecondGameWorld => UWGameStartUw2.IsRunning;

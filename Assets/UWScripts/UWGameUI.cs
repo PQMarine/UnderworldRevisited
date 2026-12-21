@@ -188,19 +188,6 @@ public class UWGameUI : MonoBehaviour
         Runes.fRefreshSelectedRunes();
     }
 
-    // Noclip turns the body's object off and with it this UI's coroutines: the view's black driver starts again here.
-    void OnEnable()
-    {
-        if (mOClassic != null)
-            mOClassic.Pictures.OnUiEnabled();
-    }
-
-    void OnDisable()
-    {
-        if (mOClassic != null)
-            mOClassic.Pictures.OnUiDisabled();
-    }
-
 	void Start ()
     {
         mCharacter = GetComponentInParent<UWCharacter>();

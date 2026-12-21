@@ -8,10 +8,12 @@ namespace UWDataImport.UWData
 	/// the ready step 0x1B, then ready -, sheathing - 0, 1 and 2, then hidden -, another kind in the hand sheathing the
 	/// ready weapon to draw the new one, and the swing over WEAP.DAT's steps: a step each 32 ticks of the session clock,
 	/// one at a time so the strike's step is never skipped, the hold's step (0x40) stopping it until the button comes up,
-	/// a let-go in the lead-in going on to the next step it can stop on. player_attack (UWAttackUw2) reads SwingFlag; the
-	/// screen draws ShownStep's picture of the kind and hand.
+	/// a let-go in the lead-in going on to the next step it can stop on. player_attack reads SwingFlag; the screen draws
+	/// ShownStep's picture of the kind and hand. THE SESSION PLAYER'S since cleanup plan 2 phase G step G-f3d-2
+	/// (2026-12-19; UWSessionPlayer.StepsUw2 - the screen's until then) and the attack's swing itself (IUWSwingView; the
+	/// screen answered for it until then): the session steps it at the screen's late stage (UWGameSession.StepWeaponUw2).
 	/// </summary>
-	public sealed class UWWeaponStepsUw2
+	public sealed class UWWeaponStepsUw2 : IUWSwingView
 	{
 		/// <summary>What the hand holds now (the screen's PLAYDATA.C reading): the kind, 0 to 2 a melee weapon by its skill,
 		/// the fist's kind, or -1 for none; pbLefty the record's hand bit read with it.</summary>
@@ -57,6 +59,20 @@ namespace UWDataImport.UWData
 
 		/// <summary>A swing's steps in its row: uw2 ui/PANELS.C:862-870 get_wfr, setting[8] * 9 + f.</summary>
 		public const int StepsPerSwing = 9;
+
+		/// <summary>The fist's kind: uw2 game/PLAYDATA.C:381-384 load_weapon(3).</summary>
+		public const int FistKind = 3;
+
+		/// <summary>The melee skills that make kinds 0 to 2: uw2 game/PLAYDATA.C:376-379, the skill clamped to 3..5.</summary>
+		public const int FirstSkill = 3;
+
+		public const int LastSkill = 5;
+
+		/// <summary>The hand's slot, Inventory[8 - lefty]: uw2 game/PLAYDATA.C:371.</summary>
+		public const int RightHandSlot = 8;
+
+		/// <summary>The gem's full step: uw2 ui/PANELS.C:445, p == 9 pulses between 9 and 10.</summary>
+		public const int FullPowerStep = 9;
 
 		/// <summary>The steps of a swing when the hand's kind has no pictures, a bow's, in every row: uw2 ui/PANELS.C:550
 		/// idle[9], load_weapon(-1).</summary>
@@ -145,6 +161,33 @@ namespace UWDataImport.UWData
 		public int ShownStep => State == StateEnum.Swinging && Frame >= 0 ? SwingStep
 			: State == StateEnum.Ready || State == StateEnum.Swinging ? ReadyStep
 			: ReadyStep + (Frame > 0 ? Frame : 0);
+
+		/// <summary>Where the swing stands by the step's flags (IUWSwingView): below the hold's the lead-in, 0x40 the hold,
+		/// 0x80 the blow, the rest on the way.</summary>
+		public UWSwingPoint Point
+		{
+			get
+			{
+				if (!IsSwinging)
+					return UWSwingPoint.None;
+
+				int liFlag = SwingFlag;
+
+				return liFlag < HoldFlag ? UWSwingPoint.LeadIn
+					: liFlag == HoldFlag ? UWSwingPoint.Hold
+					: liFlag == StrikeFlag ? UWSwingPoint.Strike
+					: UWSwingPoint.Release;
+			}
+		}
+
+		/// <summary>The gem's step the attack shows (set_screen_frame(3, n)): 0 dark, the charge in steps, 9 full - the
+		/// screen draws it, the full one pulsing (UWGameScreenUw2.PowerFrame).</summary>
+		public int Power { get; private set; }
+
+		public void ShowPower(int piStep)
+		{
+			Power = piStep < 0 ? 0 : piStep > FullPowerStep ? FullPowerStep : piStep;
+		}
 
 		/// <summary>The steps of the swing; a kind of none has the idle ones (load_weapon(-1)).</summary>
 		private int fSwingTotal(UWWeaponAnimations.Uw2Record pORecord)

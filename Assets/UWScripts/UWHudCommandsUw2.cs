@@ -2,7 +2,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using UWDataImport;
 using UWDataImport.UWData;
-using CommandEnum = UWSessionControllerUw2.CommandEnum;
 
 /// <summary>
 /// THE SECOND GAME'S COMMAND BAR on the classic screen (cleanup plan 2 phase F step F-e3: out of UWGameScreenUw2, the
@@ -23,7 +22,7 @@ internal sealed class UWHudCommandsUw2
 
     private Sprite[] mOLitIcons;
 
-    private CommandEnum meShownCommand = CommandEnum.None;
+    private UWCommandMode meShownCommand = UWCommandMode.None;
 
     private Image mOCommandBar;
 
@@ -43,7 +42,7 @@ internal sealed class UWHudCommandsUw2
 
         Texture2D lOLit = mOScreen.Picture(UWTexture.TextureTypes.OPTB, 1, false);
 
-        mOLitIcons = new Sprite[(int)CommandEnum.Options + 1];
+        mOLitIcons = new Sprite[UWSessionControllerUw2.Icons.Length];
 
         for (int liIcon = 0; lOLit != null && liIcon < mOLitIcons.Length; liIcon++)
         {
@@ -76,7 +75,7 @@ internal sealed class UWHudCommandsUw2
 
         meShownCommand = UWSessionControllerUw2.Current.Command;
 
-        int liIcon = (int)UWSessionControllerUw2.Current.Command;
+        int liIcon = UWSessionControllerUw2.IconOf(UWSessionControllerUw2.Current.Command);
 
         if (liIcon < 0 || liIcon >= mOLitIcons.Length || mOLitIcons[liIcon] == null)
         {
@@ -106,6 +105,6 @@ internal sealed class UWHudCommandsUw2
             mOCommandBar.sprite = mOBarPlain;
 
         // Update lights the chosen command again.
-        meShownCommand = CommandEnum.None;
+        meShownCommand = UWCommandMode.None;
     }
 }

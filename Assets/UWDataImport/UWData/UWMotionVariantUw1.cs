@@ -39,6 +39,8 @@ namespace UWDataImport.UWData
 
 		public bool NothingRestsInVoid => true;
 
+		public bool BlinkHoldsMovement => false;
+
 		public bool StrikesMobilesAgain(int piItemId) => false;
 
 		public int WaterLandingSound(int piMass, out int piVolume)

@@ -28,6 +28,8 @@ namespace UWDataImport.UWData
 
 		public bool HasTalismans => true;
 
+		public bool GathersGlowingRocks => true;
+
 		public int NamelessCreatureKindString(UWNpc pONpc)
 		{
 			return -1;
@@ -80,5 +82,13 @@ namespace UWDataImport.UWData
 		{
 			return UWLockRules.PlainPick(piSkill, piDifficulty);
 		}
+
+		public bool LocksFreedOnSpill => false;
+
+		public bool SaysEmptied => false;
+
+		public bool MarkedChestOnlyBreaks => false;
+
+		public bool HidesInvisibleThings => false;
 	}
 }

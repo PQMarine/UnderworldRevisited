@@ -133,7 +133,7 @@ internal sealed class UWModernBagTrade
 
         // The whole stack is taken here, so the whole stack is weighed (UWPickupRules) - on both
         // sides, as UseTradeSlot_ovr097_6E8 weighs (until 2026-10-15 only the partner's).
-        UWPickupRules.Result lOCheck = UWPickupRules.CheckFromTrade(lOItem, UWWorldPickup.WholeStack, pOInventory);
+        UWPickupRules.Result lOCheck = UWPickupRules.CheckFromTrade(lOItem, UWSessionHand.WholeStack, pOInventory);
 
         if (!lOCheck.CanTake)
         {

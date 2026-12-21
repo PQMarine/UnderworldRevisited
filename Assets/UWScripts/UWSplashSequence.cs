@@ -282,6 +282,10 @@ public sealed class UWSplashSequence
         // stands - in the same frame, so the game never shows in between.
         UWScreenUi.HideLoadingCover();
 
+        // THE LOGO'S TIME FROM ITS FIRST DRAWN FRAME (2026-12-16): counted from here, a long first frame (the second
+        // game's start loads while the first logo goes up) took it all, and one smoke run saw PRES1 in no frame.
+        yield return null;
+
         float lfUntil = Time.unscaledTime + Mathf.Max(0f, mOPlayer.SplashSeconds);
         bool lbSkipped = false;
 

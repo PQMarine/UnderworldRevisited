@@ -10,22 +10,13 @@ namespace UWDataImport.UWData
 	/// "You quaff the potion in one gulp." and the drink's sound; their spell is the caller's (UWCarriedSpellRulesUw2.CheckSpell).
 	/// The sounds: food by the hunger after the meal (0x25 from 0xC0, 0x1F above 0x5A, else 0x21), a potion or a drink
 	/// 0x1E, nothing for a thing without nutrition.
+	///
+	/// THE MEAL IS BOTH GAMES' ROUTINE since twins Z3 (2026-12-16): UWEating.Eat with this game's rows (Rows); its
+	/// switch of lines and nutrition became the rows, of the first game's shape (UWFoodTable.Row). Checked against
+	/// uw2 obj/USEITEMS.C UseFood that day: the same steps, lines, sounds and drink.
 	/// </summary>
 	public static class UWFoodUw2
 	{
-		public enum OutcomeEnum
-		{
-			NotFood,
-
-			/// <summary>"You are too full to eat that now.": nothing happened.</summary>
-			TooFull,
-
-			Eaten
-		}
-
-		/// <summary>Not a thing of the food's class, nutrition's mark in UseFood.</summary>
-		private const int NoNutrition = 0xFF;
-
 		private const int FirstFoodClass = 0xB0;
 
 		private const int LastFoodClass = 0xBF;
@@ -101,10 +92,6 @@ namespace UWDataImport.UWData
 
 		public const int HungrySound = 0x21;
 
-		private const int FullHungerFrom = 0xC0;
-
-		private const int FedHungerAbove = 0x5A;
-
 		private const int PassOutString = 0x100;
 
 		private const int RefreshedString = 0x101;
@@ -117,15 +104,6 @@ namespace UWDataImport.UWData
 		/// <summary>The same in our numbering (one higher), for UWItemMessages.Taste and the game-text pack's
 		/// pieces of a frame (UWTextFragments).</summary>
 		internal const int FirstTasteMessage = FirstTasteString + 1;
-
-		private const int LastTasteStep = 4;
-
-		private const int TasteRoll = 20;
-
-		/// <summary>The drink's limits: only a stronger drink than -1 hits, 0x7F is no drink.</summary>
-		private const int WeakestDrink = -1;
-
-		private const int NoDrink = -0x7F;
 
 		/// <summary>What UseFood takes as eaten when used from the pack: the food's class, and the plants USEITEMS
 		/// sends there.</summary>
@@ -156,113 +134,35 @@ namespace UWDataImport.UWData
 			}
 		}
 
-		private static int fLineOf(int piId, ref int piNutrition)
-		{
-			switch (piId)
-			{
-				case Mushroom: return MushroomString;
-				case Eyeball: return EyeballString;
-				case Candle: return CandleString;
-				case Leeches: return LeechesString;
-				case Ale: return AleString;
-				case Wine: return WineString;
-				case Water: return WaterString;
+		/// <summary>The second game's rows: the lines UseFood prints by id (counted up through its case fall-throughs),
+		/// the plants' own nutrition, the mushroom's effects, and the potions quaffed. Our block counts one higher.</summary>
+		public static readonly UWFoodRows Rows = new UWFoodRows(TooFullString + 1, FirstTasteMessage, PassOutString + 1,
+			RefreshedString + 1, WakeString + 1, new UWFoodRows.Sounds(DrinkSound, FullSound, FedSound, HungrySound),
+			new UWFoodTable.Row(Mushroom, MushroomString + 1, UWFoodTable.Effect.Mushroom),
+			new UWFoodTable.Row(Eyeball, EyeballString + 1),
+			new UWFoodTable.Row(Candle, CandleString + 1),
+			new UWFoodTable.Row(Leeches, LeechesString + 1),
+			new UWFoodTable.Row(PlantThorny, ThornyString + 1, ThornyNutrition),
+			new UWFoodTable.Row(PlantPlain, PlainString + 1, PlainNutrition),
+			new UWFoodTable.Row(DreamPlant, PlainString + 1, PlainNutrition),
+			new UWFoodTable.Row(Ale, AleString + 1),
+			new UWFoodTable.Row(Wine, WineString + 1),
+			new UWFoodTable.Row(Water, WaterString + 1),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion + 1, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion + 2, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion + 3, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion + 4, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.FirstPotion + 5, QuaffString + 1, UWFoodTable.Effect.Potion),
+			new UWFoodTable.Row(UWCarriedSpellRulesUw2.LastPotion, QuaffString + 1, UWFoodTable.Effect.Potion));
 
-				case PlantThorny:
-					piNutrition = ThornyNutrition;
-
-					return ThornyString;
-
-				case PlantPlain:
-				case DreamPlant:
-					piNutrition = PlainNutrition;
-
-					return PlainString;
-
-				default:
-					return UWCarriedSpellRulesUw2.IsPotion(piId) ? QuaffString : 0;
-			}
-		}
-
-		/// <summary>The meal. pfPassOut: what follows when the drink wins (the sleep); the player's lines go to pfSay.</summary>
-		public static OutcomeEnum Eat(UWObject pOFood, DataImport pOData, UWPlayerVitals pOVitals, Action<string> pfSay, Action pfPassOut,
+		/// <summary>The meal (UWEating.Eat with Rows). pfPassOut: what follows when the drink wins (the sleep); the
+		/// player's lines go to pfSay.</summary>
+		public static UWEating.OutcomeEnum Eat(UWObject pOFood, DataImport pOData, UWPlayerVitals pOVitals, Action<string> pfSay, Action pfPassOut,
 			Action<int> pfSound = null)
 		{
-			int liId = pOFood.ID;
-			int liNutrition = liId >= FirstFoodClass && liId <= LastFoodClass ? pOData.ObjectClassProperties.GetFoodNutrition(liId) : NoNutrition;
-			int liLine = fLineOf(liId, ref liNutrition);
-
-			if (liNutrition == NoNutrition && liLine == 0)
-				return OutcomeEnum.NotFood;
-
-			if (liId == Mushroom)
-				UWItemUse.MushroomEffects(pOVitals);
-
-			if (liNutrition > 0)
-			{
-				if (liNutrition != NoNutrition && !pOVitals.ChangeHunger(liNutrition))
-				{
-					pfSay(fLine(pOData, TooFullString));
-
-					return OutcomeEnum.TooFull;
-				}
-
-				if (pfSound != null)
-					pfSound(UWCarriedSpellRulesUw2.IsPotion(liId) ? DrinkSound
-						: pOVitals.Hunger >= FullHungerFrom ? FullSound
-						: pOVitals.Hunger > FedHungerAbove ? FedSound
-						: HungrySound);
-
-				if (liLine != 0)
-				{
-					pfSay(fLine(pOData, liLine));
-
-					return OutcomeEnum.Eaten;
-				}
-
-				int liTaste = Math.Min(LastTasteStep, ((UWRandom.Next(UWOriginalRandom.Range) * TasteRoll / UWOriginalRandom.Range) + pOFood.Quality) >> 4);
-
-				pfSay(UWItemMessages.Taste(pOData, liId, liTaste, FirstTasteMessage));
-
-				return OutcomeEnum.Eaten;
-			}
-
-			if (liNutrition < 0 && pfSound != null)
-				pfSound(DrinkSound);
-
-			pfSay(fLine(pOData, liLine));
-
-			if (liNutrition < WeakestDrink && liNutrition > NoDrink)
-				fDrink(pOData, pOVitals, -liNutrition, pfSay, pfPassOut);
-
-			return OutcomeEnum.Eaten;
-		}
-
-		private static void fDrink(DataImport pOData, UWPlayerVitals pOVitals, int piStrength, Action<string> pfSay, Action pfPassOut)
-		{
-			UWPlayerVitals.DrinkResult leResult = pOVitals.Drink(piStrength);
-
-			if (leResult == UWPlayerVitals.DrinkResult.Refreshing)
-				pfSay(fLine(pOData, RefreshedString));
-
-			if (leResult != UWPlayerVitals.DrinkResult.PassedOut)
-				return;
-
-			pfSay(fLine(pOData, PassOutString));
-
-			if (pfPassOut != null)
-				pfPassOut();
-
-			if (pOVitals.CurrentHP > 0)
-			{
-				pfSay(fLine(pOData, WakeString));
-				pOVitals.ShakeAfterPassingOut();
-			}
-		}
-
-		private static string fLine(DataImport pOData, int piString)
-		{
-			return UWText.Block(pOData, 1, piString + 1, string.Empty);
+			return UWEating.Eat(pOFood, pOData, pOVitals, Rows, piLine => pfSay(UWText.Block(pOData, 1, piLine, string.Empty)), pfSay,
+				pfPassOut, pfSound);
 		}
 	}
 }

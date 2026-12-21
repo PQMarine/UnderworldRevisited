@@ -105,8 +105,17 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		/// <summary>MajorSpellClassB clears the silver tree nibble along with the objects; the record's bit (player.h
+		/// armageddon) is set, as the second game's - the level loader kept a flag of its own until cleanup plan 2 G-f4a, which
+		/// a load forgot. In UWLevelLoader.ApplyArmageddon behind a game test until per-game ifs I2, 2026-12-17.</summary>
 		public void AfterArmageddon(IUWSpellHost pIHost)
 		{
+			UWSilverTreeRules.TreeLevel = 0;
+
+			if (pIHost != null && pIHost.Data != null)
+				UWPlayerRecord.SetArmageddon(pIHost.Data.Session.PlayerState.Record.FileUw1);
 		}
+
+		public bool CastSpellsLearned => true;
 	}
 }

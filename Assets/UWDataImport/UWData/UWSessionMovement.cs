@@ -153,9 +153,7 @@ namespace UWDataImport.UWData
 		public bool Step(UWGameSession pOSession, IUWTickHost pIHost, in UWMovementSwitches pOSwitches, IUWMovementInput pIInput)
 		{
 			UWPlayerMotion lOMotion = pOSession.PlayerState.Motion;
-			bool lbUw2 = pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2;
-
-			if (lOMotion == null || (lbUw2 && pIHost != null && pIHost.IsBlinking))
+			if (lOMotion == null || (pOSession.Game.Motion.BlinkHoldsMovement && pOSession.Black.IsBlinking))
 			{
 				StandStill(pIInput);
 
@@ -200,7 +198,7 @@ namespace UWDataImport.UWData
 			if (lbBlocked)
 				StandStill(pIInput);
 
-			fSyncFromPlayer(pOSession, pIHost, lOMotion, lbUw2);
+			fSyncFromPlayer(pOSession, pIHost, lOMotion);
 
 			bool lbEasy = !lbBlocked && pIInput != null && pIInput.ReadEasyMovement();
 
@@ -228,12 +226,10 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
-		/// <summary>The second game's paralysis (the record's): no input, no easy step.</summary>
+		/// <summary>The second game's paralysis (the record's; IUWPlayerVariant.IsParalysed): no input, no easy step.</summary>
 		public static bool IsParalysed(UWGameSession pOSession)
 		{
-			UWPlayerFile lOFile = pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2 ? pOSession.PlayerState.Record.FileUw2 : null;
-
-			return lOFile != null && UWPlayerRecordUw2.Paralysis(lOFile) != 0;
+			return pOSession.Game.Player.IsParalysed(pOSession.PlayerState.Record);
 		}
 
 		/// <summary>
@@ -241,7 +237,7 @@ namespace UWDataImport.UWData
 		/// UWPlayerMotion.ReapplyState says), Acrobat for the fall and Swimming, the level for the second game's falls, the load for the
 		/// motion weight - the second game's skills and load from its record, as the original reads them there.
 		/// </summary>
-		private void fSyncFromPlayer(UWGameSession pOSession, IUWTickHost pIHost, UWPlayerMotion pOMotion, bool pbUw2)
+		private void fSyncFromPlayer(UWGameSession pOSession, IUWTickHost pIHost, UWPlayerMotion pOMotion)
 		{
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
 			int liAbilities = lOPlayer.Status != null ? lOPlayer.Status.MotionAbilities : 0;
@@ -264,32 +260,29 @@ namespace UWDataImport.UWData
 				pOMotion.SwimmingSkill = lOVitals.GetSkill(UWPlayerData.Skill.Swimming);
 			}
 
-			if (pIHost != null && pIHost.LevelIndex >= 0)
-				pOMotion.LevelNumber = pIHost.LevelIndex + 1;
+			if (pOSession.World.LevelIndex >= 0)
+				pOMotion.LevelNumber = pOSession.World.LevelIndex + 1;
 
-			UWPlayerFile lOFile = pbUw2 ? lOPlayer.Record.FileUw2 : null;
+			IUWPlayerVariant lIPlayer = pOSession.Game.Player;
 
-			if (lOFile != null)
+			if (lIPlayer.MotionSkills(lOPlayer.Record, out int liSwimming, out int liAcrobat))
 			{
-				pOMotion.SwimmingSkill = UWPlayerRecordUw2.Skill(lOFile, UWPlayerRecordUw2.SwimmingSkill);
-				pOMotion.AcrobatSkill = UWPlayerRecordUw2.Skill(lOFile, UWPlayerRecordUw2.NamedSkillsFrom + (int)UWPlayerData.Skill.Acrobat);
+				pOMotion.SwimmingSkill = liSwimming;
+				pOMotion.AcrobatSkill = liAcrobat;
 			}
 
-			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+			IUWWorld lIWorld = pIHost != null ? pOSession.World.LevelWorld : null;
 			DataImport lOData = lIWorld != null ? lIWorld.Data : null;
 			UWInventoryModel lOInventory = lOPlayer.Inventory;
 
 			if (lOData == null || lOInventory == null)
 				return;
 
-			if (lOFile != null)
+			int liMaxWeight = lIPlayer.MotionMaxWeight(lOPlayer.Record);
+
+			if (liMaxWeight >= 0)
 			{
-				pOMotion.MaxWeight = UWPlayerRecord.MaxWeight(lOFile);
-				pOMotion.CarriedWeight = Math.Max(0, lOInventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
-			}
-			else if (!pbUw2 && lOPlayer.Record.CharacterUw1 != null)
-			{
-				pOMotion.MaxWeight = lOPlayer.Record.CharacterUw1.MaxWeight;
+				pOMotion.MaxWeight = liMaxWeight;
 				pOMotion.CarriedWeight = Math.Max(0, lOInventory.GetCarriedTenthStones(lOData.CommonObjectProperties));
 			}
 		}
@@ -373,12 +366,12 @@ namespace UWDataImport.UWData
 		private void fFrameResult(UWPlayerMotion pOMotion)
 		{
 			UWPlayerMotion.FrameResult lOResult = pOMotion.Last;
-			UWMobileWorld lOFlights = mIHost != null ? mIHost.Flights : null;
+			UWMobileWorld lOFlights = mOSession.World.Motion != null ? mOSession.World.Motion.Mobile : null;
 
 			if (lOResult.FallDamage > 0 && lOFlights != null && lOFlights.HasPendingPlayerTriggers)
 				miHeldFallDamage += lOResult.FallDamage;
 			else if (lOResult.FallDamage > 0)
-				fDealFallDamage(mIHost, lOResult.FallDamage);
+				fDealFallDamage(mOSession, mIHost, lOResult.FallDamage);
 
 			// Landing in water SPLASHES instead of thudding (effect 5, as a thrown thing): walking into water is silent, the
 			// landing block of ApplyPlayerMotion_seg008_90D is the only thing that sounds after a fall. Lava lands as ground.
@@ -393,9 +386,9 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The fall and the wall hit through the world's player body, both games.</summary>
-		private static void fDealFallDamage(IUWTickHost pIHost, int piDamage)
+		private static void fDealFallDamage(UWGameSession pOSession, IUWTickHost pIHost, int piDamage)
 		{
-			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+			IUWWorld lIWorld = pIHost != null && pOSession != null ? pOSession.World.LevelWorld : null;
 
 			if (lIWorld != null)
 				lIWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Fall(piDamage)));
@@ -409,8 +402,8 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public void StepTriggers(UWGameSession pOSession, IUWTickHost pIHost)
 		{
-			int liTeleportsBefore = pIHost != null ? pIHost.TeleportCount : 0;
-			UWMobileWorld lOFlights = pIHost != null ? pIHost.Flights : null;
+			int liTeleportsBefore = pOSession.Travel.Count;
+			UWMobileWorld lOFlights = pOSession.World.Motion != null ? pOSession.World.Motion.Mobile : null;
 
 			if (lOFlights != null && lOFlights.HasPendingPlayerTriggers)
 			{
@@ -418,7 +411,7 @@ namespace UWDataImport.UWData
 
 				if (lITriggers != null)
 				{
-					bool lbUw2 = pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2;
+					IUWTrapVariant lITraps = pOSession.Game.Traps;
 
 					// A host of its own for each trigger, as each firing had.
 					lOFlights.FirePlayerTriggers(pOTrigger =>
@@ -428,10 +421,7 @@ namespace UWDataImport.UWData
 						if (lITrap == null)
 							return;
 
-						if (lbUw2)
-							UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode, lITrap);
-						else
-							UWTrapRules.TryFireMoveTrigger(pOTrigger, lITrap);
+						lITraps.FireMoveTrigger(pOTrigger, lITrap);
 					});
 				}
 			}
@@ -443,8 +433,8 @@ namespace UWDataImport.UWData
 
 			miHeldFallDamage = 0;
 
-			if (pIHost == null || pIHost.TeleportCount == liTeleportsBefore)
-				fDealFallDamage(pIHost, liHeld);
+			if (pOSession.Travel.Count == liTeleportsBefore)
+				fDealFallDamage(pOSession, pIHost, liHeld);
 			else
 				UWLog.Info("[Motion] A fall onto a teleport: no fall damage (" + liHeld + "), as do_zbounce stops on the trigger.");
 		}
@@ -495,26 +485,13 @@ namespace UWDataImport.UWData
 		{
 			pOSession.Schedule.AddEasyStep();
 
-			UWPlayerVitals lOVitals = pOSession.PlayerState.Vitals;
-
-			if (pOSession.Game != null && pOSession.Game.Game == UWGame.Uw2)
-			{
-				UWPlayerFile lOFile = pOSession.PlayerState.Record.FileUw2;
-
-				if (lOVitals != null && lOFile != null)
-				{
-					lOVitals.ReportEasyMovementStep();
-					UWPlayerRecordUw2.SetGameClock(lOFile, UWPlayerRecordUw2.GameClock(lOFile) + UWEasyMovement.ClockAdvance);
-				}
-			}
-			else
-				lOVitals?.ReportEasyMovementStep();
+			pOSession.Game.Player.EasyStepTaken(pOSession.PlayerState.Record, pOSession.PlayerState.Vitals);
 
 			// make_noise with easy: the step's footstep at once (UWPlayerNoiseRules; both games in the core since E9d, the
 			// first game's was UWPlayerFootsteps.EasyStep).
 			pOSession.EasyStepNoise();
 
-			if (pIHost == null || !pIHost.IsTalking)
+			if (!UWClockHolds.IsTalking)
 				pOSession.StepCreaturesFixed(pIHost);
 		}
 	}

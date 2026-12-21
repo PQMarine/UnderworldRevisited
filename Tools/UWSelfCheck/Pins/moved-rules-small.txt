@@ -1,0 +1,16 @@
+uw1 release = feet 20,33 4/4 z56 flight 21,33 5487/8591/600 heading 64
+uw1 target living minor 0 = 0x40 level 1 Missed goal 8 attitude 0 blows []
+uw1 target living minor 1 = 0x40 level 1 Shown goal 6 attitude 0 blows []
+uw1 target living minor 2 = 0x40 level 1 Missed goal 8 attitude 0 blows []
+uw1 target living minor 3 = 0x40 level 1 Shown goal 2 attitude 3 blows []
+uw1 target living minor 4 = 0x40 level 1 Shown goal 8 attitude 0 blows [Creature 222 takes 14 type 19 by 1]
+uw1 target living minor 5 = 0x40 level 1 Shown goal 7 attitude 1 blows []
+uw1 target living minor 6 = 0x40 level 1 Missed goal 8 attitude 0 blows []
+uw1 target undead minor 0 = 0x4A level 1 Missed goal 4 attitude 0 blows []
+uw1 target undead minor 1 = 0x4A level 1 Shown goal 6 attitude 0 blows []
+uw1 target undead minor 2 = 0x4A level 1 Spent goal 4 attitude 0 blows [Creature 204 takes 255 type 3 by 1]
+uw1 target undead minor 3 = 0x4A level 1 Shown goal 2 attitude 3 blows []
+uw1 target undead minor 4 = 0x4A level 1 Shown goal 4 attitude 0 blows [Creature 204 takes 14 type 19 by 1]
+uw1 target undead minor 5 = 0x4A level 1 Shown goal 7 attitude 1 blows []
+uw1 target undead minor 6 = 0x4A level 1 Missed goal 4 attitude 0 blows []
+uw2 release = feet 19,48 4/4 z96 flight 20,48 5231/12431/920 heading 64

@@ -190,7 +190,7 @@ namespace UWDataImport.UWData
 		/// take it, Spent when resisted, Shown when it took.</summary>
 		UWTargetSpellRules.Result ConfuseCreature(int piCreature);
 
-		/// <summary>A class 7 spell on the creature with this index (UWTargetSpell).</summary>
+		/// <summary>A class 7 spell on the creature with this index (UWTargetSpellRules).</summary>
 		UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass);
 
 		/// <summary>change_critter_goal and SET_ATTITUDE by a spell (the second game's target spells): the goal and its

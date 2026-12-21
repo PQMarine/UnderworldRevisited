@@ -7,7 +7,9 @@ using UWDataImport.UWData;
 /// The health and mana flasks as textures (cleanup step 4.6, 2026-10-18; part of UWCharacter
 /// until then): redrawn when the vitals change, stepped and bubbling every frame (the levels and the
 /// bubbles are the engine-free UWFlaskGauge's), and the resurrection's slow fill. The classic HUD
-/// and the modern scheme read them through UWCharacter.Flasks.
+/// and the modern scheme read them through UWCharacter.Flasks. THE GAUGE IS THE SESSION'S since cleanup
+/// plan 2 G-f4c-2 (UWSessionPlayer.Flasks, stepped by the tick's UWGameSession.StepFlasks, the fill too): its
+/// rolls are the game's, a run without pictures draws them as well; this view only draws what it shows.
 /// </summary>
 public sealed class UWFlaskView
 {
@@ -17,7 +19,10 @@ public sealed class UWFlaskView
 
     private FilterMode meFilterMode = FilterMode.Point;
 
-    private readonly UWFlaskGauge mOGauge = new UWFlaskGauge();
+    /// <summary>The session's gauge (an empty one before a session exists).</summary>
+    private static UWFlaskGauge mOGauge => UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Flasks : msNoGauge;
+
+    private static readonly UWFlaskGauge msNoGauge = new UWFlaskGauge();
 
     public Texture2D HealthFlaskTeture { get; private set; }
 
@@ -30,9 +35,6 @@ public sealed class UWFlaskView
 
     /// <summary>Levels of a flask picture (UWFlasks.FillLevels, twelve since 2026-10-12).</summary>
     private const float FlaskLevels = UWFlasks.FillLevels;
-
-    /// <summary>Start of the running flask fill animation, below zero for none.</summary>
-    private float mfFlaskFillStart = -1f;
 
     /// <summary>The flask pictures from the data and the vitals they show; drawn at once.</summary>
     public void Init(UWFlasks pOFlasks, FilterMode peFilterMode, UWPlayerVitals pOVitals)
@@ -52,12 +54,12 @@ public sealed class UWFlaskView
             fUpdateFlasks();
     }
 
-    /// <summary>One frame: the fill animation's redraw while it runs, then the levels' steps and
-    /// the bubbling.</summary>
-    public void Tick(float pfDeltaSeconds)
+    /// <summary>One frame after the session's flask step: the redraw while the fill runs or when a level or a bubble
+    /// moved.</summary>
+    public void Tick()
     {
         // The flask fill animation needs a redraw every frame while it runs.
-        if (mfFlaskFillStart >= 0f)
+        if (mOGauge.IsFilling)
             fUpdateFlasks();
 
         // THE COLOUR HELP AND THE POISON MARK changed in the Colours window (per user, 2026-11-05:
@@ -66,20 +68,19 @@ public sealed class UWFlaskView
         if (mFlasks != null && (miShownColours != UWColourVision.Version || mbShownMarkPoison != UWUserSettings.MarkPoison))
             fUpdateFlasks();
 
-        if (mOGauge.Advance(pfDeltaSeconds, mOVitals.CurrentHP, mOVitals.MaxHP,
-            mOVitals.CurrentMana, mOVitals.MaxMana, mfFlaskFillStart >= 0f))
+        if (UWSessionPlayer.Current != null && UWSessionPlayer.Current.FlasksMoved)
             fUpdateFlasks();
     }
 
     /// <summary>
     /// Lets the health and mana flasks fill up from empty to their current values, one level
-    /// per UWSettings.FlaskFillStepSeconds. After the resurrection at the silver tree both
+    /// per UWFlaskGauge.FillStepSeconds. After the resurrection at the silver tree both
     /// flasks fill slowly in the original, one step every 0.25 s, while vitality and mana are
     /// already nearly full (per user, 2026-09-14) - only the pictures are animated.
     /// </summary>
     public void StartFlaskFill()
     {
-        mfFlaskFillStart = Time.time;
+        mOGauge.StartFill();
         fUpdateFlasks();
     }
 
@@ -99,14 +100,9 @@ public sealed class UWFlaskView
 
         // While the fill animation runs the flasks show at most the animated level (see
         // StartFlaskFill); the real values are set already.
-        if (mfFlaskFillStart >= 0f)
+        if (mOGauge.IsFilling)
         {
-            UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
-            float lfStep = lOSettings != null ? lOSettings.FlaskFillStepSeconds : 0.25f;
-            float lfShown = lfStep <= 0f ? 1f : Mathf.Floor((Time.time - mfFlaskFillStart) / lfStep) / FlaskLevels;
-
-            if (lfShown >= lfHealth && lfShown >= lfMana)
-                mfFlaskFillStart = -1f;
+            float lfShown = mOGauge.FillShown;
 
             lfHealth = Mathf.Min(lfHealth, lfShown);
             lfMana = Mathf.Min(lfMana, lfShown);

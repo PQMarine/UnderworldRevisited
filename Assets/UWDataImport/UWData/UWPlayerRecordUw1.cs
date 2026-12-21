@@ -33,7 +33,7 @@ namespace UWDataImport.UWData
 		/// <summary>The moonstone's level (low nibble) and the silver tree's (high nibble).</summary>
 		public const int StoryNibblesOffset = 0x5E;
 
-		/// <summary>Bit 7 the Cup of Wonder, bit 6 the Key of Truth, bit 5 the orb destroyed.</summary>
+		/// <summary>Bit 7 the Cup of Wonder, bit 6 the Key of Truth, bit 5 the orb destroyed, bit 4 Armageddon cast.</summary>
 		public const int StoryBitsOffset = 0x60;
 
 		/// <summary>Bit 2 the talismans destroyable, bit 3 Garamon buried.</summary>
@@ -47,6 +47,11 @@ namespace UWDataImport.UWData
 		public const int KeyOfTruthBit = 0x40;
 
 		public const int OrbDestroyedBit = 0x20;
+
+		/// <summary>Armageddon cast (uw1 player.h armageddon:1, bit 4 beside nrunes): every level entered afterwards is
+		/// cleared. The record's since cleanup plan 2 G-f4a (2026-12-20), so a save keeps it as the original's does - the
+		/// level loader held it until then and a load forgot it.</summary>
+		public const int ArmageddonBit = 0x10;
 
 		public const int TalismansDestroyableBit = 0x04;
 

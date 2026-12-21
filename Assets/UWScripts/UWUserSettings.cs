@@ -560,6 +560,35 @@ public static class UWUserSettings
     /// </summary>
     public static bool SaveSuspended { get; set; }
 
+    /// <summary>
+    /// THE SESSION TRACE'S SETTINGS (per user 2026-12-16, after 0.32.0: "Standard-Einstellungen"): every setting at its
+    /// default, only where the games, their installations and their saves are taken from the player's file. The trace's
+    /// pictures followed the player's own settings until then - the modern minimap's zoom moved from 4 to 3 in a hand test
+    /// and every modern picture of the baseline T4 differed, and the per-game layout never swaps while nothing is written
+    /// (UseLayoutOf), so both games drew the layout of the game played last. The rules' switches (the original's bugs,
+    /// walking through peaceful people, the ice grip ...) are their defaults too. Nothing is written (SaveSuspended); the
+    /// layout and the windows' theme are read anew. graphics.json (UWGraphicsDetail) is a file of its own: the trace ignores it
+    /// (UWGraphicsDetail.FileIgnored, 2026-12-17).
+    /// TWO NOT AT THEIR DEFAULTS: the combat log on, so the save's COMBAT.GZ stays in the trace, and the recorded music off,
+    /// so no file the player put into the music folder decides when a piece ends and the next begins (a recording runs
+    /// longer than the AdLib's piece; the first trace on the defaults moved a theme from second 68 to 72).
+    /// </summary>
+    internal static void UseDefaultsKeepingPlaces()
+    {
+        UWUserData lOMine = fGet();
+        UWUserData lODefaults = new UWUserData();
+
+        lODefaults.GogInstallPath = lOMine.GogInstallPath;
+        lODefaults.GogInstallPathUw2 = lOMine.GogInstallPathUw2;
+        lODefaults.FoundInstallPath = lOMine.FoundInstallPath;
+        lODefaults.SaveFolder = lOMine.SaveFolder;
+        lODefaults.CombatLog = true;
+        lODefaults.MusicRecordings = false;
+        msData = lODefaults;
+        UWModernLayout.Reload();
+        UWGuiTheme.Changed();
+    }
+
     /// <summary>The layout's settings at one moment (TakeLayoutSnapshot).</summary>
     public sealed class LayoutSnapshot
     {

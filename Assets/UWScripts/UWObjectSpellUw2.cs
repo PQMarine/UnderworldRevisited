@@ -174,7 +174,7 @@ public static class UWObjectSpellUw2
 
         // checkLock's unlock sets off the thing's unlock triggers (checkTrap 0xB) before the message (G3 part H2).
         if (lbUnlocked)
-            UWTriggerSystem.SetOff(UWTriggerKind.Unlock, pOTarget, UWScene.LevelLoader);
+            UWTriggerSystem.SetOff(UWTriggerKind.Unlock, pOTarget);
 
         pOAttack.AddGeneralMessage(lbUnlocked ? UWObjectSpellRulesUw2.UnlocksString : UWObjectSpellRulesUw2.NoDiscernableEffectString);
     }
@@ -274,11 +274,11 @@ public static class UWObjectSpellUw2
 
         if (pbCarried || pOLevel == null)
         {
-            Camera lOCamera = UWViewpoint.Current;
-            Vector3 lOFeet = lOCamera != null ? UWPlayerThrow.GetFeet(lOCamera.transform) : Vector3.zero;
+            // The player's square and feet in the game (G-c3, the motion core), not the drawn body.
+            UWPlayerMotion lOMotion = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Motion : null;
 
-            lOSquare = new UWTilePos(UWTileQueries.WorldToEighths(lOFeet.x) >> 3, UWTileQueries.WorldToEighths(lOFeet.z) >> 3);
-            liZPos = UWUnits.WorldToZPos(lOFeet.y);
+            lOSquare = lOMotion != null ? new UWTilePos(lOMotion.Params.X >> 8, lOMotion.Params.Y >> 8) : new UWTilePos(0, 0);
+            liZPos = lOMotion != null ? lOMotion.FeetZPos : 0;
         }
         else
         {

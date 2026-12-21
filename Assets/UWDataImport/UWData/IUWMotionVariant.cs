@@ -67,6 +67,11 @@ namespace UWDataImport.UWData
 		/// vanished.</summary>
 		bool NothingRestsInVoid { get; }
 
+		/// <summary>Whether the teleport blink holds the player where the trigger stopped him, no movement frame between
+		/// (UW2's new_player_pos fades, moves, fades in; per user 2026-11-22, level 3 50/27); UW1 false (twins Z1, 2026-12-16,
+		/// a game test in UWSessionMovement.Step until then).</summary>
+		bool BlinkHoldsMovement { get; }
+
 		/// <summary>Whether a mobile thing of this item strikes a mobile again after it struck one (do_objhit's b15 bit 7: two
 		/// mobile non-creatures that met pass through each other from then on). UW1: never (uw1 motion/OBJPHYS.C:173);
 		/// UW2: the fireball 0x1D and the resilient sphere 0x13F are exempt (uw2 OBJPHYS.C:165-167). Per user 2026-11-26,

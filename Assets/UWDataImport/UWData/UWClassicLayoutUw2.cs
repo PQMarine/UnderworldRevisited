@@ -216,17 +216,17 @@ namespace UWDataImport.UWData
 
 			/// <summary>The fist's kind, and the melee skills that make kinds 0 to 2.</summary>
 			[UWClassicLayout.Exe("uw2 game/PLAYDATA.C:381-384 load_weapon(3)")]
-			public const int FistKind = 3;
+			public const int FistKind = UWWeaponStepsUw2.FistKind;
 
 			[UWClassicLayout.Exe("uw2 game/PLAYDATA.C:376-379 skill clamped to 3..5, load_weapon(skill + 0xFD)")]
-			public const int FirstSkill = 3;
+			public const int FirstSkill = UWWeaponStepsUw2.FirstSkill;
 
 			[UWClassicLayout.Exe("uw2 game/PLAYDATA.C:376-379 skill clamped to 3..5")]
-			public const int LastSkill = 5;
+			public const int LastSkill = UWWeaponStepsUw2.LastSkill;
 
 			/// <summary>The hand's slot: Inventory[8 - lefty].</summary>
 			[UWClassicLayout.Exe("uw2 game/PLAYDATA.C:371 ActiveObj = AskInventory(8 - player->lefty)")]
-			public const int RightHandSlot = 8;
+			public const int RightHandSlot = UWWeaponStepsUw2.RightHandSlot;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:700 load_weapcm, off = player->body == 1 ? 0x10 : 0")]
 			public const int SecondColourMapBody = 1;
@@ -375,14 +375,14 @@ namespace UWDataImport.UWData
 			public const int RowsUnderView = 199 - (Frame.ViewWindowTop + Frame.ViewWindowHeight - 1) - BottomRow;
 
 			[UWClassicLayout.Exe("uw2 combat/MISSILE.C:68 (x - 0x68) * 5 / 0xD + 1")]
-			public const int CentreX = 0x68;
+			public const int CentreX = UWHandVariantUw2.AimWindowCentreX;
 
 			[UWClassicLayout.Exe("uw2 combat/MISSILE.C:70 (y - 0x40) / 6")]
-			public const int CentreY = 0x40;
+			public const int CentreY = UWHandVariantUw2.AimWindowCentreY;
 
 			/// <summary>From this row up a thing on the pointer is thrown, below it is dropped.</summary>
 			[UWClassicLayout.Exe("uw2 combat/MISSILE.C:71 return y >= 0x2A")]
-			public const int ThrowRow = 0x2A;
+			public const int ThrowRow = UWHandVariantUw2.ThrowWindowRow;
 		}
 
 		public static class PowerGem
@@ -400,7 +400,7 @@ namespace UWDataImport.UWData
 			public const int ChargeDivisor = 12;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:445 p == 9 pulses between 9 and 10")]
-			public const int FullStep = 9;
+			public const int FullStep = UWWeaponStepsUw2.FullPowerStep;
 
 			[UWClassicLayout.Exe("uw2 ui/PANELS.C:287 the slow elements, every 64 ticks")]
 			public const float PulseSeconds = 64f / 256f;
@@ -756,36 +756,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public static class Inventory
 		{
-			[UWClassicLayout.Exe("uw2 include/object.h ITEM_MAP 0x13A, obj/USEITEMS.C:465")]
-			public const int MapObject = 0x13A;
-
-			/// <summary>"You unroll your map."</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C:467 game_sprint(0x8E)")]
-			public const int UnrollString = 0x8E;
-
-			[UWClassicLayout.Exe("uw2 include/items.h ITEM_BIT_OF_A_MAP 0x139, obj/USEITEMS.C:470")]
-			public const int BitOfMapObject = 0x139;
-
-			/// <summary>The first of the pages a bit of a map's quality counts from.</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C UseBook scrap = OBJ_QUALITY(obj) + 0x47")]
-			public const int ScrapFirstLevel = 0x47;
-
-			/// <summary>The link's low byte: the sections a bit of a map still has to give.</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C UseBook link = OBJ_LINK(obj) & 0xFF")]
-			public const int ScrapSectionsMask = 0xFF;
-
-			/// <summary>A bit of a map once copied (LINK_SPECIAL).</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C UseBook obj->ol.f.link = LINK_SPECIAL")]
-			public const int ScrapCopiedLink = 0x200;
-
-			/// <summary>"You copy the map scrap to your map."</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C UseBook game_sprint(9)")]
-			public const int ScrapCopiedString = 9;
-
-			/// <summary>"You do not have your map."</summary>
-			[UWClassicLayout.Exe("uw2 obj/USEITEMS.C UseBook game_sprint(0xA)")]
-			public const int NoMapString = 0xA;
-
 			[UWClassicLayout.Exe("uw2 inv/INVPANEL.C:51-75 InvDisplay, x")]
 			public static readonly int[] PictureX =
 				{ 0x102, 0x10A, 0x109, 0x104, 0x103, 0x108, 0xF3, 0x124, 0xF1, 0x127, 0xFD, 0x11B,

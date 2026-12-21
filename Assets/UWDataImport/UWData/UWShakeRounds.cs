@@ -18,8 +18,13 @@ namespace UWDataImport.UWData
 	/// one of level 1 visibly; ours showed nothing - it divided both channels by 10 and simply
 	/// stopped at 0, without the last round.
 	///
-	/// The rounds run on our fixed tick (UWScreenShake), not once per frame as in the original
-	/// (Docs/DEVIATIONS.md, Rules).
+	/// The rounds run on our fixed tick, not once per frame as in the original (Docs/DEVIATIONS.md,
+	/// Rules): RoundsPerSecond on the session clock's game time (Advance, from UWGameSession.BeginFrame).
+	///
+	/// THE SESSION'S SINCE G-d2 (cleanup plan 2, 2026-12-18): one instance is the session player's
+	/// (UWSessionPlayer.Shake); the noise rule (UWPlayerHost.IsInMotionState) reads it there and the
+	/// camera's UWScreenShake only draws Strength. Until then the component owned the rounds and
+	/// stepped them on the engine's scaled time.
 	/// </summary>
 	public sealed class UWShakeRounds
 	{
@@ -28,6 +33,10 @@ namespace UWDataImport.UWData
 
 		/// <summary>The tremor (drink, Tremor, the quake), the original's bit 0x40.</summary>
 		public const int TremorChannel = 1;
+
+		/// <summary>Rounds a second of game time: 20 gives a quarter second for a light hit - measured against the
+		/// original (the camera component's tick until G-d2).</summary>
+		public const int RoundsPerSecond = 20;
 
 		public const int CombatDivisor = 8;
 
@@ -63,6 +72,32 @@ namespace UWDataImport.UWData
 
 			miCounter[piChannel] = piAmount & 0xFF;
 			mbRunning[piChannel] = true;
+		}
+
+		/// <summary>The PIT ticks times RoundsPerSecond collected toward the next round.</summary>
+		private int miRoundTime;
+
+		/// <summary>The strength of the round now shown, 0 for none; held until the next round.</summary>
+		public int Strength { get; private set; }
+
+		/// <summary>A shake runs or its last round is still shown: the view shakes (the motion state's last part, the
+		/// noise rule).</summary>
+		public bool IsShaking => AnyRunning || Strength > 0;
+
+		/// <summary>The frame's game time (UWSessionClock.FrameTicks, none while the world is held): the rounds due run,
+		/// the last one's strength is shown.</summary>
+		public void Advance(int piFrameTicks)
+		{
+			if (piFrameTicks <= 0)
+				return;
+
+			miRoundTime += piFrameTicks * RoundsPerSecond;
+
+			while (miRoundTime >= UWPlayerTick.PitTicksPerSecond)
+			{
+				miRoundTime -= UWPlayerTick.PitTicksPerSecond;
+				Strength = Round();
+			}
 		}
 
 		/// <summary>One round: the strength of the shake in it, 0 when no channel ran.</summary>

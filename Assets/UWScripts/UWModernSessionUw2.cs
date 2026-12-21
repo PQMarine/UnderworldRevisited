@@ -217,12 +217,6 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
         return string.Empty;
     }
 
-    /// <summary>The look reads a book or scroll itself (SayLook).</summary>
-    public bool TryRead(UWObject pOItem, bool pbLooking)
-    {
-        return false;
-    }
-
     /// <summary>inv_look: the look triggers, the sentences and a book's or scroll's text.</summary>
     public void SayLook(UWObject pOItem)
     {
@@ -343,7 +337,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     /// level and the whole mana the cast itself asks (UWPlayerSpellHost).</summary>
     public UWSpellCasting.CastCheckEnum CastCheck(int piSequence)
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
+        UWPlayerPolicyUw2 lOPlayer = UWPlayerPolicyUw2.Current;
 
         if (lOPlayer == null || lOPlayer.Vitals == null || !HasRunes(piSequence))
             return UWSpellCasting.CastCheckEnum.RuneMissing;
@@ -599,7 +593,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
             UWWorldViewUw2.Current.LookAtThing(lOTarget);
     }
 
-    public bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack)
+    public bool TakeToPointer(UWObject pOTarget, int piCount = UWSessionHand.WholeStack)
     {
         UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
 
@@ -639,7 +633,7 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public void Camp()
     {
         if (CanCamp)
-            UWSleepUw2.Current.Camp(UWSessionControllerUw2.Current.Inventory);
+            UWUseSceneUw2.Use?.Camp();
     }
 
     /// <summary>do_option_shortcut and the options icon: not with a thing on the pointer nor in the roaming view.</summary>
@@ -670,10 +664,10 @@ public sealed class UWModernSessionUw2 : IUWModernSession, IUWModernCharacter, I
     public bool IsPointerFree => UWModernPointer.IsFree;
 
     /// <summary>Paralysed or asleep in the Void, the panel takes nothing (mous_in_panel).</summary>
-    public bool HoldsPanels => UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid;
+    public bool HoldsPanels => UWSessionPlayer.CurrentParalysedUw2 || UWSessionPlayer.CurrentAsleepInVoidUw2;
 
     /// <summary>player_key_sleep, as F10 (UWWorldViewUw2.fCampByKey).</summary>
-    public bool CanCamp => UWSleepUw2.Current != null && !UWVitalsUw2.PlayerParalysed && !UWVitalsUw2.PlayerAsleepInVoid;
+    public bool CanCamp => UWSleepUw2.Current != null && !UWSessionPlayer.CurrentParalysedUw2 && !UWSessionPlayer.CurrentAsleepInVoidUw2;
 
     public bool OffersCamp => true;
 

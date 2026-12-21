@@ -105,6 +105,10 @@ namespace UWDataImport.UWData
 
 		public IUWSoundVariant Sound { get; } = new UWSoundVariantUw1();
 
+		public IUWHandVariant Hand { get; } = new UWHandVariantUw1();
+
+		public IUWUseVariant Use { get; } = new UWUseVariantUw1();
+
 		public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
 		{
 			return new UWMusicDirectorUw1(pIOutput, pIHost);

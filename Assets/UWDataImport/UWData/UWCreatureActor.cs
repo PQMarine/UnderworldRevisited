@@ -67,9 +67,12 @@ namespace UWDataImport.UWData
 
 		private readonly ICreatureWorld mIWorld;
 
-		/// <summary>Its picture - attached after the actor is made (AttachView, cleanup plan 2 phase D step W4), null until
-		/// then.</summary>
+		/// <summary>Its picture - attached after the actor is made (AttachView, cleanup plan 2 phase D step W4); the core's
+		/// view without a picture (UWCreatureNoView, phase G step G-f1b) until then and after the picture went.</summary>
 		private ICreatureView mIView;
+
+		/// <summary>The core's view it falls back to (made once).</summary>
+		private UWCreatureNoView mONoView;
 
 		/// <summary>The session's services its brain draws on, the rule set among them (cleanup
 		/// phase 10 wave 4, 2026-10-26: UWGameSession.Current until then).</summary>
@@ -143,7 +146,8 @@ namespace UWDataImport.UWData
 			mOStats = pOStats;
 			mbHasStats = pbHasStats;
 			mIWorld = pIWorld;
-			mIView = pIView;
+			mONoView = new UWCreatureNoView(this);
+			mIView = pIView ?? mONoView;
 			mOHealth = pOHealth;
 			mIServices = pIServices;
 
@@ -250,8 +254,15 @@ namespace UWDataImport.UWData
 		/// <summary>The brain, for tools that want to look at the record (F1 overlay).</summary>
 		public UWCritterBrain Brain => mOBrain;
 
-		/// <summary>Its picture - the world's melee search and launch start from the body. Null until attached.</summary>
+		/// <summary>Its picture - the world's melee search and launch start from the body. The core's view without a picture
+		/// (UWCreatureNoView) while none is attached - never null (phase G step G-f1b).</summary>
 		public ICreatureView View => mIView;
+
+		/// <summary>A picture shows it (a view other than the core's own).</summary>
+		public bool HasPicture => mIView != mONoView;
+
+		/// <summary>The creature list it is in (UWLevelActors.Join sets it, Leave clears it); null while in none.</summary>
+		public UWLevelActors Joined { get; internal set; }
 
 		/// <summary>Its body's hit points (the record is their store); null for a creature made without.</summary>
 		public UWHealth Health => mOHealth;
@@ -259,11 +270,20 @@ namespace UWDataImport.UWData
 		/// <summary>Its body - what a blow lands on (phase D step W8); null for a creature made without hit points.</summary>
 		public UWBody Body => mOBody;
 
-		/// <summary>The picture comes to the actor made before it (UWCreatureMaking, cleanup plan 2 phase D step W4) - once.</summary>
+		/// <summary>The picture comes to the actor made before it (UWCreatureMaking, cleanup plan 2 phase D step W4); a picture
+		/// drawn anew takes the place of the former.</summary>
 		public void AttachView(ICreatureView pIView)
 		{
-			if (mIView == null)
+			if (pIView != null)
 				mIView = pIView;
+		}
+
+		/// <summary>The picture went (destroyed): the core's view takes its place again, if it was the one shown (phase G step
+		/// G-f1b). The actor stays in the world.</summary>
+		public void DetachView(ICreatureView pIView)
+		{
+			if (pIView != null && mIView == pIView)
+				mIView = mONoView;
 		}
 
 		public UWObjectClassProperties.Critter Stats => mOStats;
@@ -957,7 +977,7 @@ namespace UWDataImport.UWData
 			{
 				// A DOOR NEARER THAN THE BODY THE PROBE MET IS THE DEFENDER (per user, 2026-09-29), and
 				// AN OBJECT IN THE WAY IS THE DEFENDER (per user, 2026-09-29) - see
-				// UWCreatureWorld.FindMeleeDefender.
+				// UWLevelCreatures.FindMeleeDefender.
 				case UWMeleeContactKind.Object:
 					fStrikeObject(lOContact, piAttack, piCharge, piFlank);
 
@@ -1675,13 +1695,26 @@ namespace UWDataImport.UWData
 				fAfterConversation(() =>
 				{
 					lfAfterTalk();
-					mIView.CompleteDeath();
+					fCompleteDeath();
 				});
 
 				return;
 			}
 
+			fCompleteDeath();
+		}
+
+		/// <summary>
+		/// The body goes (Obj_Rem at frame 3): the remains by the view (its UWCritterRemains, or the core's without a picture)
+		/// and the actor leaves its list at once (phase G step G-f1a, 2026-12-18) - its picture's destruction at the frame's
+		/// end took it out until then.
+		/// </summary>
+		private void fCompleteDeath()
+		{
 			mIView.CompleteDeath();
+
+			if (Joined != null)
+				Joined.Leave(this);
 		}
 
 		/// <summary>Alive to Dying: the body counts as destroyed from now on (the view's
@@ -1694,12 +1727,9 @@ namespace UWDataImport.UWData
 			if (psWhy != null)
 				fTrace("death committed {0}", psWhy);
 
-			// Before its view is attached (a creature saved while dying, made by UWCreatureMaking) the body is the actor's own:
-			// marked destroyed as the view's UWDamageable would do it (no one listens to a creature body's Destroyed).
-			if (mIView != null)
-				mIView.MarkDestroyed();
-			else if (mOHealth != null && !mOHealth.IsDestroyed)
-				mOHealth.MarkDestroyed();
+			// Without a picture (a creature saved while dying, made before its view; one never drawn) the core's view marks the
+			// actor's own body as the view's UWDamageable would do it (no one listens to a creature body's Destroyed).
+			mIView.MarkDestroyed();
 		}
 
 		/// <summary>The brain's GoalChanged (ICritterHost.OnGoalChanged until cleanup step 4.13).</summary>
@@ -2180,8 +2210,7 @@ namespace UWDataImport.UWData
 
 		private void fTrace(string psFormat, params object[] pOArguments)
 		{
-			if (mIView != null)
-				mIView.Trace(psFormat, pOArguments);
+			mIView.Trace(psFormat, pOArguments);
 		}
 
 		private void fEvent(string psFormat, params object[] pOArguments)

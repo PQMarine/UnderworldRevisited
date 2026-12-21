@@ -110,7 +110,7 @@ namespace UnderworldRevisited.Tools
                 "There is no place to put that.");
         }
 
-        /// <summary>The count that weighs a stack whole (UWWorldPickup.WholeStack on the Unity side).</summary>
+        /// <summary>The count that weighs a stack whole (UWSessionHand.WholeStack).</summary>
         private const int PickupWholeStack = 0;
     }
 }

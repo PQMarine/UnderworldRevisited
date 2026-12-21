@@ -47,7 +47,7 @@ namespace UnderworldRevisited.Tools
                                         NPCIsAlly = lbAlly
                                     };
 
-                                    lOUw2.Append((int)UWTalkRulesUw2.Answer(lONpc, null, false, UWGameProfiles.Uw2.Conversation, out int _));
+                                    lOUw2.Append((int)UWTalkRules.Answer(lONpc, null, false, UWGameProfiles.Uw2.Conversation, out int _));
                                 }
                             }
                         }

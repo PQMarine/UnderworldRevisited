@@ -148,7 +148,7 @@ public sealed class UWModernWorldInput
 
             UWEntityInfo lOTake = mOWorldPressFront != null && mOWorldPressFront.CanBePickedUp ? mOWorldPressFront : mOWorldPressPickable;
 
-            if (lOTake != null && UWWorldPickup.Take(mOInteraction, lOTake, UWWorldPickup.WholeStack, UWWorldPickup.Destination.Pointer)
+            if (UWHandSceneUw1.TakeWithoutAsking(lOTake, UWSessionHand.WholeStack, UWTakeDestination.Pointer)
                 && UWModernBags.Instance != null)
                 UWModernBags.Instance.BeginWorldDrag(mOWorldPressAt);
 
@@ -358,7 +358,7 @@ public sealed class UWModernWorldInput
 
         if (!pbDirect && lOTake != null && !Interaction.IsCreatureEntity(lOTake))
         {
-            UWWorldPickup.Take(mOInteraction, lOTake, UWWorldPickup.WholeStack, UWWorldPickup.Destination.Pack);
+            UWHandSceneUw1.TakeWithoutAsking(lOTake, UWSessionHand.WholeStack, UWTakeDestination.Pack);
 
             return;
         }

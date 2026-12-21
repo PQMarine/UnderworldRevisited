@@ -108,7 +108,7 @@ public class UWLetterGrid : MonoBehaviour
 
     private static bool fIsTyping()
     {
-        if (UWCharacterCreationScreen.IsTypingName || UWCharacterCreationScreenUw2.IsTypingName)
+        if (UWCharacterCreationScreenBase.IsTypingName)
             return true;
 
         // THE SECOND GAME'S TEXT ENTRIES (2026-11-25, the gamepad on UW2): a map note, a typed answer, a save game's
@@ -431,7 +431,7 @@ public class UWLetterGrid : MonoBehaviour
         UWControlScheme lOScheme = UWScene.ControlScheme;
         UWGameUI lOUi = UWScene.GameUi;
 
-        if (lOUi == null || UWCharacterCreationScreen.IsTypingName
+        if (lOUi == null || UWCharacterCreationScreenBase.IsTypingName
             || lOScheme == null || !UWControlScheme.Ui.Policy.AnswerTypedOnScroll)
             return UWGuiTheme.ReferenceHeight - BottomMargin;
 

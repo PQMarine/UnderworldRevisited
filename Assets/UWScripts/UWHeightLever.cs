@@ -54,22 +54,17 @@ public class UWHeightLever : MonoBehaviour
         mOData = pOData;
     }
 
-    /// <summary>Advances one position and shows the matching image. Returns the new
-    /// position. UseRect (UnderworldExhumed USEITEMS.C) writes (flags + 1) &amp; 7 into the four-bit
-    /// flags field, so bit 3 goes with the first use (since 2026-10-12; the height trap reads the
-    /// whole field, UWTrapRules.fFireEightPositionSwitch).</summary>
-    public int Advance()
+    /// <summary>Shows the image of the position the record holds. The step is the core's since G-c1
+    /// (UWObjectMechanics.StepLever: UseRect's (flags + 1) &amp; 7, so bit 3 goes with the first use; the height
+    /// trap reads the whole field, UWTrapRules.fFireEightPositionSwitch).</summary>
+    public void ShowRecord()
     {
         if (mOData == null)
-            return 0;
-
-        mOData.Flags = (ushort)((mOData.Flags + 1) & PositionMask);
+            return;
 
         if (mFilter != null && mPositionMeshes != null && Position < mPositionMeshes.Length
             && mPositionMeshes[Position] != null)
             mFilter.sharedMesh = mPositionMeshes[Position];
-
-        return Position;
     }
 
 }

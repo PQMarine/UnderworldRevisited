@@ -62,9 +62,6 @@ namespace UWDataImport.UWData
 		/// </summary>
 		private const int OpenDoorRaise = UWDoorRules.OpenRaise;
 
-		/// <summary>Switches: the image with bit 8 set is the pressed one.</summary>
-		private const int PressedSwitchBit = 8;
-
 		/// <summary>Locked bit of the lock object (see UWObjectMechanics.IsLockLocked).</summary>
 		private const int LockedFlag = 0x1;
 
@@ -297,20 +294,6 @@ namespace UWDataImport.UWData
 			}
 
 			lOLockObject.Flags = (ushort)((lOLockObject.Flags & ~LockedFlag) | (pOLock.IsLocked ? LockedFlag : 0));
-		}
-
-		/// <summary>
-		/// A used switch gets the number of the image it currently shows. Unused ones stay as they
-		/// are - including the three buttons 377 that start already pressed.
-		/// </summary>
-		public static void CaptureSwitch(UWObject pOData, bool pbPressed)
-		{
-			if (pOData == null)
-				return;
-
-			int liId = pbPressed ? (pOData.ID | PressedSwitchBit) : (pOData.ID & ~PressedSwitchBit);
-
-			pOData.ID = (ushort)liId;
 		}
 	}
 }

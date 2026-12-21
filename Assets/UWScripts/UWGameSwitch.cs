@@ -110,8 +110,9 @@ public static class UWGameSwitch
         // switch to the first game played its logos and title again, about 13 s; the second game's plays once a run.
         UWSplashSequence.SkipOpeningOnce();
 
-        // Time must run again before the restart - otherwise the scene starts frozen (as for a load).
-        UWGameClock.ReleaseAll();
+        // The one leaving point (G-e1): the session ends, time runs again (otherwise the scene starts frozen, as for a
+        // load) and the game's statics go.
+        UWGameStart.EndSession();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 

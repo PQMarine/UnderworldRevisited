@@ -173,5 +173,7 @@ namespace UWDataImport.UWData
 						? SequenceFirstAttack + ((piSlot - UWCritterBrain.AnimBash) % (SequenceCast - SequenceFirstAttack)) : SequenceStand;
 			}
 		}
+
+		public bool ResistancesFromCommonTable => false;
 	}
 }

@@ -60,6 +60,8 @@ namespace UWDataImport.UWData
 		/// Valor - said "You see You put the instrument away.", our block 1 string 267 of the second game).</summary>
 		public bool HasTalismans => false;
 
+		public bool GathersGlowingRocks => false;
+
 		/// <summary>CritterLook's goal for the kind by sequence (11).</summary>
 		private const int SequenceKindGoal = 11;
 
@@ -137,5 +139,13 @@ namespace UWDataImport.UWData
 
 			return null;
 		}
+
+		public bool LocksFreedOnSpill => true;
+
+		public bool SaysEmptied => true;
+
+		public bool MarkedChestOnlyBreaks => true;
+
+		public bool HidesInvisibleThings => true;
 	}
 }

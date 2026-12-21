@@ -21,6 +21,25 @@ namespace UWDataImport.UWData
 
 		public const int Map = 0x13A;
 
+		/// <summary>"You unroll your map." (uw2 obj/USEITEMS.C:467 game_sprint(0x8E); UWClassicLayoutUw2.Inventory until
+		/// G-f3e-3a, as the bit of a map's numbers below).</summary>
+		public const int UnrollString = 0x8E;
+
+		/// <summary>The first of the pages a bit of a map's quality counts from (UseBook: OBJ_QUALITY(obj) + 0x47).</summary>
+		public const int ScrapFirstLevel = 0x47;
+
+		/// <summary>The link's low byte: the sections a bit of a map still has to give.</summary>
+		public const int ScrapSectionsMask = 0xFF;
+
+		/// <summary>A bit of a map once copied (LINK_SPECIAL).</summary>
+		public const int ScrapCopiedLink = 0x200;
+
+		/// <summary>"You copy the map scrap to your map." (game_sprint(9)).</summary>
+		public const int ScrapCopiedString = 9;
+
+		/// <summary>"You do not have your map." (game_sprint(0xA)).</summary>
+		public const int NoMapString = 0xA;
+
 		/// <summary>The text whose reading sets quests[26] bit 2 (quest 106 in get_quest's numbering, four bits to a long).</summary>
 		public const int QuestText = 6;
 

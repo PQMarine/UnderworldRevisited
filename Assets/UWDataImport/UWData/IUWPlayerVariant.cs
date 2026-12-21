@@ -40,6 +40,28 @@ namespace UWDataImport.UWData
 		/// <summary>The maximum mana goes aside on one level (UW1's Tybal, player_compute; UW2 has no such case).</summary>
 		bool HasOrbLair { get; }
 
+		// THE PLAYER'S RECORD AND LEVELS AS THE SHARED TICK AND MOVEMENT ASK THEM (twins Z1, 2026-12-16; game tests in
+		// UWGameTick and UWSessionMovement until then).
+
+		/// <summary>Whether the Void level drains the player's hit points on its ticks (UWGameTick.StepVoid; UW1's level 9,
+		/// UWVoidRules; UW2 none).</summary>
+		bool HasVoidDrain { get; }
+
+		/// <summary>Whether the player is paralysed: no input, no easy step (UW2 the record's paralysis; UW1 never).</summary>
+		bool IsParalysed(UWPlayerStore pORecord);
+
+		/// <summary>The Swimming and Acrobat the motion reads, where the game reads them from the record (UW2, as the
+		/// original); false where the vitals' are taken (UW1).</summary>
+		bool MotionSkills(UWPlayerStore pORecord, out int piSwimming, out int piAcrobat);
+
+		/// <summary>The maximum load the motion weighs the carried weight against, -1 without one (UW1 the character's, UW2
+		/// the record's).</summary>
+		int MotionMaxWeight(UWPlayerStore pORecord);
+
+		/// <summary>An easy step taken (UWSessionMovement's report): the vitals hear it; UW2 also moves the record's game
+		/// clock on by UWEasyMovement.ClockAdvance, and only with the record.</summary>
+		void EasyStepTaken(UWPlayerStore pORecord, UWPlayerVitals pOVitals);
+
 		/// <summary>player_get_exp's gate, asked with the present total and the gain as it counts (after
 		/// ExperienceGain). UW1: above the award cap a gain is ignored entirely, tested on the total BEFORE it
 		/// (SKILLCHK.C:85). UW2: a gain past 0x7FFF0 is refused, and no level is counted once the total AFTER the
@@ -118,5 +140,14 @@ namespace UWDataImport.UWData
 		/// always; UW2: not in the Scintillus Academy, world 5, but on its first level and on its eighth from
 		/// x 25 on, SPELLS.C:160). piDungeonLevel 1-based, piTileX -1 unknown.</summary>
 		bool MayRestoreMana(int piDungeonLevel, int piTileX);
+
+		/// <summary>Whether swimming lowers the reach to pick and use (the second game's InPickRange swimming term,
+		/// UWReachRules.SwimLowering; UWPlayerReach.SwimLoweringOf; per-game ifs I1, 2026-12-16).</summary>
+		bool SwimLowersReach { get; }
+
+		/// <summary>Whether the fight command is refused besides while swimming (deal_with_icons, pick_fightmode: UW1 asks
+		/// motion_state bit 0 alone, uw1 ui/INTERACT.C:771; UW2 also paralysed or asleep in the Void, uw2 ui/INTERACT.C).
+		/// G-f3e-4b, D175 (a).</summary>
+		bool RefusesFight(UWSessionPlayer pOPlayer);
 	}
 }

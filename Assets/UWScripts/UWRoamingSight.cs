@@ -158,7 +158,7 @@ public sealed class UWRoamingSight : MonoBehaviour
     /// </summary>
     public static void StartPlace(Transform pOFallback, out Vector3 pOAt, out float pfYaw)
     {
-        UWWorld lOWorld = UWScene.World;
+        IUWWorld lOWorld = UWGameSession.Current.World.LevelWorld;
         IUWPlayerAvatar lIPlayer = lOWorld != null ? lOWorld.Player : null;
 
         if (lIPlayer != null && lIPlayer.HasBody)

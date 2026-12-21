@@ -168,7 +168,7 @@ namespace UWDataImport.UWData
 			int liMantra = fFindMantra(psMantra, pOData);
 
 			// A mantra chanted rightly is one the character knows from now on (GitHub issue 19).
-			UWKnowledge.Current.Chanted(liMantra);
+			UWGameSession.Current.Knowledge.Chanted(liMantra);
 
 			if (liMantra < 0)
 			{

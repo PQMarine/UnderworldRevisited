@@ -155,7 +155,7 @@ namespace UWDataImport.UWData
 		/// Which hand slot is the combat hand: the right hand for a right-hander, the left hand
 		/// for a left-hander. UW.EXE reads the weapon from inventory slot 8 minus bit 0 of player
 		/// byte 0x64 (set = right-handed), see UWPlayerData.IsLeftHanded. Until 2026-09-14 this
-		/// was fixed to the right hand. See UWItemDrag.fTryToggleCombatFromClick for the usage.
+		/// was fixed to the right hand. See UWClassicPanelClick.fTogglesFight for the usage.
 		/// </summary>
 		public UWArmorItemMap.BodySlot MainHandSlot
 		{
@@ -322,6 +322,30 @@ namespace UWDataImport.UWData
 		/// <summary>Counts the loads from a save game - the modern action bar resolves its paths
 		/// only after the inventory they point into has come in (UWModernActionBar).</summary>
 		public int LoadCount { get; private set; }
+
+		/// <summary>The carried things at the top: the backpack, the equipment, the pointer's (the order the level loader's
+		/// chain of them took; their numbers go back to a level in it, UWCarriedSlots.ReturnSlots).</summary>
+		public List<UWObject> CarriedRoots()
+		{
+			List<UWObject> lOChain = new List<UWObject>();
+
+			foreach (UWObject lOObject in Backpack)
+			{
+				if (lOObject != null)
+					lOChain.Add(lOObject);
+			}
+
+			foreach (UWObject lOObject in EquipSlots)
+			{
+				if (lOObject != null)
+					lOChain.Add(lOObject);
+			}
+
+			if (CursorItem != null)
+				lOChain.Add(CursorItem);
+
+			return lOChain;
+		}
 
 		public void LoadFromPlayerData(UWPlayerData pOPlayer)
 		{
@@ -615,6 +639,21 @@ namespace UWDataImport.UWData
 
 			if (UWObjectMechanics.Extinguish(pOItem, lOData != null ? lOData.Textures : null))
 				ApplyCarriedLight();
+		}
+
+		/// <summary>
+		/// THE CARRIED LIGHT ANEW AFTER EVERY DROP FROM THE POINTER (per user 2026-12-19: in the second game's classic scheme a
+		/// burning light sphere put into a hand slot stayed dark, the picture lit; the first game's classic drop and the
+		/// modern bags called ApplyCarriedLight themselves, the second game's classic screen did not). The original
+		/// recomputes the light in the inventory's routines themselves (FixPlayerEquips in AddToInventory, AddToOccupiedSlot,
+		/// SwapItemsInBag; uw1 and uw2 inv/), so the model does it for every caller of both games.
+		/// </summary>
+		private bool fRelight(bool pbDropped)
+		{
+			if (pbDropped)
+				ApplyCarriedLight();
+
+			return pbDropped;
 		}
 
 		/// <summary>
@@ -1283,6 +1322,11 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public bool DropCursorItemInBackpack(int piSlot)
 		{
+			return fRelight(fDropCursorItemInBackpack(piSlot));
+		}
+
+		private bool fDropCursorItemInBackpack(int piSlot)
+		{
 			if (CursorItem == null || piSlot < 0 || piSlot >= Backpack.Length)
 				return false;
 
@@ -1313,6 +1357,11 @@ namespace UWDataImport.UWData
 		/// closes it, see UWItemDrag.fReleasePending).
 		/// </summary>
 		public bool DropCursorItemInFirstFreeBackpackSlot()
+		{
+			return fRelight(fDropCursorItemInFirstFreeBackpackSlot());
+		}
+
+		private bool fDropCursorItemInFirstFreeBackpackSlot()
 		{
 			if (CursorItem == null)
 				return false;
@@ -1362,6 +1411,11 @@ namespace UWDataImport.UWData
 		/// <param name="pbIntoContainerThere">A container in the slot takes the item (the drop); false
 		/// for putting a piece ON (the modern equip action), which swaps with the container.</param>
 		public bool DropCursorItemInEquip(UWArmorItemMap.BodySlot peSlot, bool pbIntoContainerThere = true)
+		{
+			return fRelight(fDropCursorItemInEquip(peSlot, pbIntoContainerThere));
+		}
+
+		private bool fDropCursorItemInEquip(UWArmorItemMap.BodySlot peSlot, bool pbIntoContainerThere = true)
 		{
 			LastContainerRejection = UWContainerCapacity.ResultEnum.Fits;
 			LastContainerRejectionContainer = null;
@@ -1599,6 +1653,11 @@ namespace UWDataImport.UWData
 		/// False if nothing takes it - the thing stays at the pointer.
 		/// </summary>
 		public bool DropCursorItemAnywhere()
+		{
+			return fRelight(fDropCursorItemAnywhere());
+		}
+
+		private bool fDropCursorItemAnywhere()
 		{
 			if (CursorItem == null)
 				return false;
@@ -1887,6 +1946,11 @@ namespace UWDataImport.UWData
 		/// a drop into a slot of an open container (see fEnclosersHaveRoom).</param>
 		public bool DropCursorItemIntoContainerItem(UWObject pOContainer, bool pbCheckEnclosers = false)
 		{
+			return fRelight(fDropCursorItemIntoContainerItem(pOContainer, pbCheckEnclosers));
+		}
+
+		private bool fDropCursorItemIntoContainerItem(UWObject pOContainer, bool pbCheckEnclosers = false)
+		{
 			if (CursorItem == null || pOContainer == null
 				|| pOContainer.GetCategory() != UWObject.ObjectCategoryEnum.Containers
 				|| (pOContainer.Contents == null && fLevel == null))
@@ -2048,6 +2112,11 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public bool DropCursorItemInContainer(int piSlot)
 		{
+			return fRelight(fDropCursorItemInContainer(piSlot));
+		}
+
+		private bool fDropCursorItemInContainer(int piSlot)
+		{
 			if (OpenContainer?.Contents == null || piSlot < 0 || piSlot >= ContainerSlotCount)
 				return false;
 
@@ -2060,6 +2129,11 @@ namespace UWDataImport.UWData
 		/// contents list; at or past its end the item is appended.
 		/// </summary>
 		public bool DropCursorItemInContainerAt(UWObject pOContainer, int piIndex)
+		{
+			return fRelight(fDropCursorItemInContainerAt(pOContainer, piIndex));
+		}
+
+		private bool fDropCursorItemInContainerAt(UWObject pOContainer, int piIndex)
 		{
 			if (CursorItem == null || pOContainer == null || piIndex < 0
 				|| pOContainer.GetCategory() != UWObject.ObjectCategoryEnum.Containers)

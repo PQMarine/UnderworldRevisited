@@ -2427,7 +2427,8 @@ namespace UWDataImport.UWData
 		private static bool fSleepHack(UWObject pOTrap, IUWTrapHost pIHost)
 		{
 			UWTrapLog.Detail = string.Format("-> sleep {0}", pOTrap.Owner);
-			pIHost.SleepByTrap(pOTrap.Owner);
+			UWSleepRules.TrapSleep(pOTrap.Owner, out bool lbBedroll, out bool lbBed);
+			pIHost.SleepByTrap(lbBedroll, lbBed);
 
 			return true;
 		}
@@ -2951,7 +2952,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>flip_switch (uw2 OBJUSE.C): state 3 always flips; 1 or 2 only a switch in its first state, 4 and up only
-		/// one in its second; 0 never. The picture and the record together (IUWTrapHost.ToggleSwitchVisual), with the
+		/// one in its second; 0 never. The record flips (UWObjectMechanics.FlipButton), the picture follows (IUWTrapHost.WallControlMoved), with the
 		/// click. True when it flipped.</summary>
 		public static bool FlipSwitch(UWObject pOSwitch, int piState, IUWTrapHost pIHost)
 		{
@@ -2963,13 +2964,8 @@ namespace UWDataImport.UWData
 			if (piState != 3 && lbSecond != (piState > 2))
 				return false;
 
-			int liBefore = pOSwitch.ID;
-
-			pIHost.ToggleSwitchVisual(pOSwitch);
-
-			// Without a picture to carry it (none drawn), the record alone.
-			if (pOSwitch.ID == liBefore)
-				pOSwitch.ID = (ushort)(pOSwitch.ID ^ SwitchOnBit);
+			UWObjectMechanics.FlipButton(pOSwitch);
+			pIHost.WallControlMoved(pOSwitch);
 
 			pIHost.World.Presentation.PlaySoundAtPlayer(SwitchClickSound);
 

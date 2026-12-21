@@ -120,5 +120,90 @@ namespace UWDataImport.UWData
 			if (pOVitals != null)
 				pOVitals.SetMana(UWGameFlags.OrbManaBackup, UWGameFlags.OrbManaBackup);
 		}
+
+		// ------------------------------------------------- Breaking the orb (G-b2)
+
+		/// <summary>How long the orb's picture stays where it stood (the loader's splash length).</summary>
+		public const float OrbEffectSeconds = 0.6f;
+
+		/// <summary>
+		/// The orb rock from the hand on a thing in the world (TybalsOrb_seg040_A12): UWItemApplications.UseOrbRock; on the
+		/// orb it breaks (BreakOrb) and the rock leaves the inventory; then the line ("The orb is destroyed!" or "It seems to
+		/// have no effect."). The core's since cleanup plan 2 phase G step G-b2 (UWItemTargetUse until then).
+		/// </summary>
+		public static void UseOrbRock(IUWWorld pIWorld, UWObject pOTarget, UWObject pORock, UWInventoryModel pOInventory,
+			IUWItemActionHost pIHost)
+		{
+			UWItemApplications.Result lOResult = UWItemApplications.UseOrbRock(pOTarget);
+
+			if (lOResult.TargetChanged)
+				BreakOrb(pIWorld, pOTarget);
+
+			if (lOResult.ItemUsed && pOInventory != null && pORock != null)
+				pOInventory.RemoveItem(pORock);
+
+			pIHost.Say(lOResult.MessageIndex);
+		}
+
+		/// <summary>
+		/// The orb rock THROWN at Tybal's orb (the collision's object use): the same breaking as from the hand, but the rock
+		/// is not used up - it lies where it fell, as in the original (per user, 2026-09-23). A throw at anything else says
+		/// nothing, and neither does one after the orb is gone.
+		/// </summary>
+		public static void SmashOrb(IUWWorld pIWorld, UWObject pOOrb, IUWItemActionHost pIHost)
+		{
+			if (pOOrb == null || UWGameFlags.OrbDestroyed)
+				return;
+
+			UWItemApplications.Result lOResult = UWItemApplications.UseOrbRock(pOOrb);
+
+			if (!lOResult.TargetChanged)
+				return;
+
+			BreakOrb(pIWorld, pOOrb);
+			pIHost.Say(lOResult.MessageIndex);
+		}
+
+		/// <summary>
+		/// The orb goes, its picture stays for a moment where it stood (its own spot), the bit and the mana follow
+		/// (OnOrbDestroyed with the world's player's vitals), and every Tybal on the level - the session's creature actors -
+		/// loses half his strength for good (WeakenByBrokenOrb). ONCE ONLY: a thrown rock sweeps the orb again in the next
+		/// frames - without the guard Tybal was halved two or three times over and fell to one weak blow (per user,
+		/// 2026-09-24). False when the orb was already broken.
+		/// </summary>
+		public static bool BreakOrb(IUWWorld pIWorld, UWObject pOOrb)
+		{
+			if (UWGameFlags.OrbDestroyed || pIWorld == null || pOOrb == null)
+				return false;
+
+			UWSpot lOWhere = new UWSpot(new UWTilePos(pOOrb.TileX, pOOrb.TileY), pOOrb.XPos, pOOrb.YPos, pOOrb.ZPos);
+
+			pIWorld.Remove(pOOrb);
+
+			if (pIWorld.Presentation != null)
+				pIWorld.Presentation.ShowEffect(UWItemApplications.OrbEffectObjectId, lOWhere, OrbEffectSeconds);
+
+			UWPlayerVitals lOVitals = pIWorld.Player != null ? pIWorld.Player.Vitals : null;
+
+			if (lOVitals != null)
+				OnOrbDestroyed(lOVitals);
+
+			UWLevelActors lOActors = pIWorld.Session != null ? pIWorld.Session.World.Actors : null;
+
+			if (lOActors == null)
+				return true;
+
+			System.Collections.Generic.List<UWCreatureActor> lOFound = new System.Collections.Generic.List<UWCreatureActor>();
+
+			lOActors.FindActors(UWTileArea.WholeLevel, UWCreatureFilter.Any, lOFound);
+
+			for (int liAt = 0; liAt < lOFound.Count; liAt++)
+			{
+				if (lOFound[liAt].IsTybal)
+					lOFound[liAt].WeakenByBrokenOrb();
+			}
+
+			return true;
+		}
 	}
 }

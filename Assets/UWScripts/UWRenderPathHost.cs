@@ -372,11 +372,11 @@ public sealed class UWRenderPathHost : MonoBehaviour
             UWFlicker.RotationStep(Time.time, lfSteps),
             mbInterpolateLevels, mbDither, mbOrderedMatrix,
             mfDitherScale > 0f ? mfDitherScale : UWShadePalette.GetDitherCell(),
-            (FullBright || fIsUnlitLevel()) && lbPaletteOn);
+            (FullBright || IsUnlitLevel) && lbPaletteOn);
 
         // THE VISION GRID'S REACH on an unlit level (UW2 beta gate, 2026-11-25): the original draws nothing beyond the light
         // level's radius there either (preset_grid); the debug brightness keeps showing all.
-        UWShaderGlobals.SetFloat(UWShaderIds.SightCut, fIsUnlitLevel() && lbPaletteOn && !FullBright ? 1f : 0f);
+        UWShaderGlobals.SetFloat(UWShaderIds.SightCut, IsUnlitLevel && lbPaletteOn && !FullBright ? 1f : 0f);
 
         // The polygon corners' shade (UWCornerLevel, UWPaletteLookup.hlsl) of this light level.
         if (lOData != null && lOData.Shades != null && lOData.Shades.TryGet(liLightLevel, out UWShades.Entry lOShade))
@@ -413,8 +413,11 @@ public sealed class UWRenderPathHost : MonoBehaviour
     /// wall, floor, ceiling, model face and sprite takes row 0 of the light table - the full
     /// colours, no distance shading, no shade dither - and the special shading mode is off. The
     /// light table itself stays the one in force (night vision's grey still applies). Until
-    /// 2026-10-11 ours shaded the Void like any level.
+    /// 2026-10-11 ours shaded the Void like any level. Remastered and Palette colours draw it with a bright ambient
+    /// light since 2026-12-17 (UWLighting.fUnlitAsAmbient).
     /// </summary>
+    public static bool IsUnlitLevel => Current != null && Current.fIsUnlitLevel();
+
     private bool fIsUnlitLevel()
     {
         UWLevelLoader lOLoader = LevelLoader;

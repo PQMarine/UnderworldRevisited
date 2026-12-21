@@ -10,6 +10,33 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+### Closer to the original
+
+- A swing at a texture-mapped object (the original's tmap objects) is a hit that does no harm, as in the original. It counted as a miss. Both games.
+- A missile, a shot or a throw needs a free place among the level's moving objects, as in the original. In a level where all are taken none is made. A full list of lying things no longer stops one or clears things away for it. Both games.
+- Missiles, shots and throws start from where the player stands in the game, not from the drawn view, which can lag a little behind while moving. Both games.
+- Classic scheme: aiming shots, throws and spells follows the view you set and no longer the screen shake or the swimming sway. Both games.
+- Fishing, and in Ultima Underworld planting the silver seed, aim at the spot in front of you as the original picks it. Near a square's edge or at a slant the spot can be on another square than before.
+- Putting a thing down in front of you measures from where you stand in the game, as the original does, not from the drawn view.
+- Using, looking at and taking things follow the original's routines in both games, where our two versions answered otherwise. For example, in Ultima Underworld a thing in the world does its own effect before its trigger, wands, food and books lying in the world do nothing until picked up, and the anvil and the oil check the reach first ("You cannot reach that."). In Ultima Underworld II the stoppered bottle and the horn work where they lie, and taking part of a stack counts as a theft like taking a whole thing.
+- A question (yes or no, how many, the mantra) holds the game and its input until the button that answered it is let go, as in the original. The click that answered could also act in the world, differently in the two games.
+- Using a bridge says "You see a bridge." with the floor it is made of, as in the original. Ultima Underworld said nothing, Ultima Underworld II described it in full. Both games.
+- Ultima Underworld: Armageddon is noted in the saved game, as the original notes it. A game saved after it is the same as the original's and loads that way in the original too.
+- Ultima Underworld II: how dark the world is drawn at least follows the square the player stands on, not the square the view is in.
+- Ultima Underworld II: waking in the castle's jail puts a drawn weapon away, as in the original.
+
+### Fixed
+
+- Ultima Underworld II: waking from the Ethereal Void after sleeping on a bridge puts you back on the bridge. The original puts you on the floor under it. With "Fix bugs of the original" off it stays as the original.
+- Remastered: the Ethereal Void of Ultima Underworld II and level 9 of Ultima Underworld are drawn bright in full colour, as the original draws them unlit. They were dark without a light. A carried light, spells and shadows still show.
+
+### Changed
+
+- "Remove exploits of the original" also keeps a thing held on the pointer out of Ultima Underworld II's Ethereal Void. In the original it goes along into the dream and can be put down there, for example a moonstone at the Shrine of Spirituality early on. With the option on, the dream first puts it into the pack, or at the sleeper's feet when the pack is full.
+- The Game window says in one highlighted line that "Fix bugs of the original" and "Remove exploits of the original" take effect only at the next start or load.
+- The ninth part of the second code cleanup: where a thing put into the world lies, missiles, a blast on a square, what is left of a slain creature, the player's strike and shot, fishing, planting and the waking from the Void each run once in the engine-free core for both games. Apart from the entries above nothing plays differently.
+- The tenth part of the second code cleanup: using, taking, dropping and looking, the questions, the command icons, talking, the start of a game and the level's build, the triggers and the travel, the creatures' world, the attack and the health and mana flasks each run in the engine-free core for both games. The whole game can now run without Unity, and an automatic test checks that it plays exactly as with Unity. The music's random choices no longer change the game's random numbers. Apart from the entries above nothing plays differently.
+
 ## [0.32.0] - 2026-12-16
 
 ### Added

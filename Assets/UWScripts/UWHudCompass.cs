@@ -256,15 +256,11 @@ public sealed class UWHudCompass
     /// <summary>The view direction as compass step 0 to 15, as in the reference.</summary>
     private int fGetCompassStepFromView()
     {
-        Camera lOCamera = Camera.main;
+        // The player's heading in 256 steps as the original reads it (PlayerFacing >> 8, the motion core's since G-c3),
+        // then the original's own (v + 8 & 0xFF) >> 4 of display_scr (INTERACT.C).
+        int liHeading = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.HeadingByte : -1;
 
-        if (lOCamera == null)
-            return 0;
-
-        // The view direction in 256 steps as the original reads the player's heading (a
-        // truncation, shared with the throw since 2026-10-12, decision 23), then the original's
-        // own (v + 8 & 0xFF) >> 4 of display_scr (INTERACT.C).
-        return UWHeadings.HeadingByteToCompassStep(UWHeadings.DegreesToHeadingByte(lOCamera.transform.eulerAngles.y));
+        return liHeading >= 0 ? UWHeadings.HeadingByteToCompassStep(liHeading) : 0;
     }
 
     /// <summary>Shows the background and the needle belonging to the view direction (or the
@@ -276,9 +272,6 @@ public sealed class UWHudCompass
         // normal play (per user, 2026-09-07). For the view direction
         // it is not needed anyway.
         if (mCompassNeedles == null || mCompassBackgrounds == null)
-            return;
-
-        if (Camera.main == null)
             return;
 
         // THE COMPASS TURNS TOWARDS ITS GOAL (cleanup plan 2, U10, 2026-11-27; uw1 ui/PANELS.C:608 adjust_compass): the
@@ -321,10 +314,10 @@ public sealed class UWHudCompass
         // First wipe, then the four lines - see Interaction.ClearMessages.
         mOUi.mOInteraction.ClearMessages();
 
-        mOUi.mOInteraction.AddMessage(UWStatusReport.GetConditionLine(mOUi.mOUWData, mOUi.mCharacter.Vitals.Hunger, mOUi.mCharacter.Vitals.Fatigue));
+        mOUi.mOInteraction.AddMessage(UWStatusReport.GetConditionLine(mOUi.mOUWData, UWSessionPlayer.CurrentVitals.Hunger, UWSessionPlayer.CurrentVitals.Fatigue));
         mOUi.mOInteraction.AddMessage(UWStatusReport.GetLevelLine(mOUi.mOUWData, mOUi.Map.mOLevelLoader.CurrentLevelIndex + 1));
-        mOUi.mOInteraction.AddMessage(UWStatusReport.GetDayLine(mOUi.mOUWData, mOUi.mCharacter.Vitals.ClockValue));
-        mOUi.mOInteraction.AddMessage(UWStatusReport.GetTimeLine(mOUi.mOUWData, mOUi.mCharacter.Vitals.ClockValue));
+        mOUi.mOInteraction.AddMessage(UWStatusReport.GetDayLine(mOUi.mOUWData, UWSessionPlayer.CurrentVitals.ClockValue));
+        mOUi.mOInteraction.AddMessage(UWStatusReport.GetTimeLine(mOUi.mOUWData, UWSessionPlayer.CurrentVitals.ClockValue));
     }
 
     /// <summary>

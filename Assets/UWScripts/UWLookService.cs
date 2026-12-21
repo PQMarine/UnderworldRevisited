@@ -45,58 +45,24 @@ public sealed class UWLookService
 
     // ------------------------------------------------- The look in the world
 
-    /// <summary>Look: the description of the thing, or of the wall or floor texture.</summary>
-    public void LookAtTarget(UWEntityInfo pOTarget, string psChunkDescription)
+    /// <summary>
+    /// Look: the description of the thing, or of the wall or floor texture. A thing with its record is looked at by the
+    /// session (UWSessionLook.LookAtWorld, cleanup plan 2 G-f3e-4a): the lines through the seat (SayLook), then - with
+    /// pbSearches, the look mode lit or the modern scheme's deliberate look - the trap search with its question, and the
+    /// look trigger after the answer. Until then this ran the order itself (the first game's host only).
+    /// </summary>
+    public void LookAtTarget(UWEntityInfo pOTarget, string psChunkDescription, bool pbSearches)
     {
         if (pOTarget != null)
         {
-            // UWObjectDescriptionFormatter builds the "You see ..." message from the raw
-            // original string (see there for the "_"/"&" structure) - applies only to
-            // object/door descriptions (string block 4), not to the chunk description (wall/floor
-            // texture, string block 10) - that one gets the same sentence frame below.
-            // Wall inscriptions already carry their finished wording and must not be embedded
-            // in "You see ..." (see UWEntityInfo). A gravestone shows its inscription and its
-            // picture instead of the description (reference look.cs -> gravestone.Use).
-            if (!TryShowGravestone(pOTarget))
-            {
-                // Null where the original's look prints nothing (UWItemDescriptions.LookSaysNothing).
-                string lsLook = fGetLookDescription(pOTarget);
+            UWGameSession lOSession = UWGameSession.Current;
+            UWSessionUse lOSeated = pOTarget.ObjectData == null || lOSession == null ? null
+                : fFirstGame != null ? UWUseSceneUw1.Use : UWUseSceneUw2.Use;
 
-                if (lsLook != null)
-                    mIHost.AddLookLine(lsLook);
-
-                // SpecialLook (LOOK.C) after the look line: a closed door with its spike bit adds
-                // "The door is spiked." (string 0x83) - per user on the original, 2026-10-13, the
-                // door's own sentence comes first.
-                string lsSpecial = fGetSpecialLookLine(pOTarget);
-
-                if (lsSpecial != null)
-                    mIHost.AddLookLine(lsSpecial);
-            }
-
-            // If an a_look trigger hangs on the look target, its trap text belongs directly
-            // after the look message - for the orb on tile 58/13 first "You see an orb.", then
-            // the crystal ball vision (checked by user in the original, 2026-08-28). The orb can
-            // NOT be used, the chain deliberately hangs on looking. Deliberately NOT limited to
-            // mfUseRange: looking has no range limit in the original, and the text belongs to
-            // looking. A HIDDEN trigger additionally requires a Search skill check - the
-            // difficulty is stored in the trigger itself (see UWTriggerSystem).
-            // AFTER THE TRAP SEARCH (player_3dlook, uw1 ui/INTERACT.C:518-530): a trap spotted in the process asks its
-            // question first, and the look trigger fires once it is answered - the original's wyorn stands the game until
-            // then (2026-11-29; until then the trigger fired before the question).
-            UWEntityInfo lOTarget = pOTarget;
-
-            if (!fTryDetectTrap(pOTarget, () => fFireLookTrigger(lOTarget)))
-                fFireLookTrigger(pOTarget);
-
-            // A window additionally shows a picture in the view window - the deeper the level,
-            // the more lava (uw-formats.txt on CS400.N01: "look" graphics for windows to abyss
-            // volcano core). ONLY FROM CLOSE BY: RectLook shows it for a look with detail, which
-            // player_3dlook gives within 0x48 only (UWReachRules.LookDetailDistanceSquared,
-            // 2026-10-15; until then from any distance).
-            if (pOTarget.IsWindow && fUi() != null && fLoader() != null
-                && UWReachMeasure.IsWithinLookDetail(pOTarget))
-                fUi().Pictures.ShowWindowPicture(fLoader().CurrentLevelIndex);
+            if (lOSeated != null)
+                lOSession.Look.LookAtWorld(pOTarget.ObjectData, pbSearches);
+            else
+                SayLook(pOTarget);
         }
         else if (!string.IsNullOrEmpty(psChunkDescription))
         {
@@ -111,6 +77,43 @@ public sealed class UWLookService
             // original has its own sentence for it (per user, 2026-09-18), it does not stay silent.
             mIHost.AddGeneralMessage(UWGameSession.Current.Game.Objects.NothingToSeeString);
         }
+    }
+
+    /// <summary>
+    /// The look's lines at a thing in the world (the seat's part of UWSessionLook.LookAtWorld): a gravestone's inscription
+    /// and picture, else the look sentence (null where the original's look prints nothing) and SpecialLook's line after
+    /// it; a window's picture within the look's detail range.
+    /// </summary>
+    public void SayLook(UWEntityInfo pOTarget)
+    {
+        if (pOTarget == null)
+            return;
+
+        if (!TryShowGravestone(pOTarget))
+        {
+            // Null where the original's look prints nothing (UWItemDescriptions.LookSaysNothing).
+            string lsLook = fGetLookDescription(pOTarget);
+
+            if (lsLook != null)
+                mIHost.AddLookLine(lsLook);
+
+            // SpecialLook (LOOK.C) after the look line: a closed door with its spike bit adds
+            // "The door is spiked." (string 0x83) - per user on the original, 2026-10-13, the
+            // door's own sentence comes first.
+            string lsSpecial = fGetSpecialLookLine(pOTarget);
+
+            if (lsSpecial != null)
+                mIHost.AddLookLine(lsSpecial);
+        }
+
+        // A window additionally shows a picture in the view window - the deeper the level,
+        // the more lava (uw-formats.txt on CS400.N01: "look" graphics for windows to abyss
+        // volcano core). ONLY FROM CLOSE BY: RectLook shows it for a look with detail, which
+        // player_3dlook gives within 0x48 only (UWReachRules.LookDetailDistanceSquared,
+        // 2026-10-15; until then from any distance).
+        if (pOTarget.IsWindow && fUi() != null && fLoader() != null
+            && UWReachMeasure.IsWithinLookDetail(pOTarget))
+            fUi().Pictures.ShowWindowPicture(fLoader().CurrentLevelIndex);
     }
 
     /// <summary>The look sentence for a thing in the world, without the look's triggers and
@@ -374,10 +377,7 @@ public sealed class UWLookService
     /// it is that file's record list, otherwise the level's.</summary>
     private System.Collections.Generic.List<UWObject> fGetItemObjectList()
     {
-        if (UWGameRun.IsSecondGame && UWGameScreenUw2.Current != null)
-            return UWSessionControllerUw2.Current.WorkspaceRecords;
-
-        return UWItemDescriptions.ItemObjectList(fData(),
+        return UWFrontEnd.OfSession.WorkspaceRecords ?? UWItemDescriptions.ItemObjectList(fData(),
             fLoader() != null ? fLoader().CurrentLevel : null);
     }
 
@@ -481,7 +481,7 @@ public sealed class UWLookService
         string lsText = fData().GetBookText(liBookString);
 
         // What a book teaches - a mantra, a spell, Curse's name (GitHub issue 19).
-        UWKnowledge.Current.SawString(UWKnowledgeSources.BookBlock, liBookString, null);
+        UWGameSession.Current.Knowledge.SawString(UWKnowledgeSources.BookBlock, liBookString, null);
 
         // A TEXT NUMBER FROM 0x100 ON (the recipe, looked at) stands alone, without "You read
         // the ..." (BookLook, obj/LOOK.C, 2026-10-15; until then ours put the header before it).
@@ -507,59 +507,5 @@ public sealed class UWLookService
             mIHost.ShowPagedText(lsText, lsPrefix);
 
         return true;
-    }
-
-    // ------------------------------------------------- The trap found on a look
-
-    /// <summary>
-    /// Is a trap noticed when looking?
-    ///
-    /// THE CHECK IS SEARCH against eight (reference: trapdisarming.DetectTrapTrigger and
-    /// DoTrapSkillCheck). If you spot it, the original asks whether you want to disarm it
-    /// - with a pre-typed "Yes".
-    ///
-    /// Detection happens ANEW EACH TIME. Whoever notices nothing can look again; there is no
-    /// memory list.
-    ///
-    /// ONLY WITH THE LOOK ICON LIT (Look_seg024_24DC_D20 calls SearchForTrap_ovr143_1829 only
-    /// while the mode word dseg 268C is 3; the plain right-click look, mode 0, looks and then
-    /// may pick up instead). Per user, 2026-09-30: the poisoned potion on level 2, 14/51, asked
-    /// the trap question now and then in ours, never in 20 right-click looks in the original.
-    ///
-    /// THE MODERN SCHEME has no look icon: its look key (Q) and the context menu's Look do
-    /// nothing but look, the deliberate look of the icon, so they search as it does (per user,
-    /// 2026-10-13: the question never came there).
-    /// </summary>
-    /// <returns>True when the question was asked: pAfter runs once it is answered (Escape answers no), after the
-    /// disarm.</returns>
-    private bool fTryDetectTrap(UWEntityInfo pOTarget, System.Action pAfter)
-    {
-        Interaction lOInteraction = fFirstGame;
-
-        if (lOInteraction == null || pOTarget == null || pOTarget.ObjectData == null || lOInteraction.IsAskingYesNo
-            || (lOInteraction.CommandMode != UWCommandMode.Look && UWControlScheme.Ui.Policy.TrapSearchNeedsLookMode)
-            || fLoader() == null || fLoader().CurrentLevel == null)
-            return false;
-
-        if (!UWTrapDisarming.Detect(pOTarget.ObjectData, fLoader().CurrentLevel.Masterlist, fSkill(UWPlayerData.Skill.Search)))
-            return false;
-
-        // Asked like every yes/no question (per user, 2026-09-30) - see UWPromptController.AskYesNo.
-        lOInteraction.AskYesNo(lOInteraction.GetGeneralMessage(UWTrapDisarming.TrapFoundMessage) + " ", pbYes =>
-        {
-            if (pbYes)
-                UWPlayerUse.Current.DisarmTrap(pOTarget.ObjectData);
-
-            pAfter?.Invoke();
-        });
-
-        return true;
-    }
-
-    /// <summary>The look's a_look trigger (checkTrap with mode 5), the first game's host only.</summary>
-    private void fFireLookTrigger(UWEntityInfo pOTarget)
-    {
-        if (fFirstGame != null && pOTarget != null)
-            UWTriggerSystem.SetOff(UWTriggerKind.Look, pOTarget.ObjectData, fLoader(), UWTrapRules.Setter.Player, fSkill(UWPlayerData.Skill.Search));
     }
 }

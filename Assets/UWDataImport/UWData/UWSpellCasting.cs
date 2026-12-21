@@ -13,7 +13,7 @@ namespace UWDataImport.UWData
 	///   4        Healing, immediate.
 	///   5        Projectiles - Magic Arrow, Electrical Bolt, Fireball, Acid.
 	///   6        Effect on an area in front of the character, see UWAreaSpellRules.
-	///   7        Spells that go to a clicked target, see UWTargetSpell (Unity side).
+	///   7        Spells that go to a clicked target, see UWTargetSpellRules.
 	///   8        Summoning and creating, see UWSummonSpellRules.
 	///   10       Mana restoration, only from items.
 	///   11       The bag of special cases, see UWMiscSpellRules.
@@ -103,7 +103,7 @@ namespace UWDataImport.UWData
 		/// <summary>Area spells - Sheet Lightning, Confusion, Reveal, Flame Wind.</summary>
 		private const int AreaMajorClass = 6;
 
-		/// <summary>Spells that go to a clicked target (UWTargetSpell).</summary>
+		/// <summary>Spells that go to a clicked target (UWTargetSpellRules).</summary>
 		public const int TargetMajorClass = 7;
 
 		/// <summary>Mana restoration - castable only via items, see
@@ -381,8 +381,8 @@ namespace UWDataImport.UWData
 			lIMagic.PlayCastSound(pIHost, lOSpell);
 
 			// A spell that took is one the character knows (GitHub issue 19; the first game's help).
-			if (lOSession.Game.Game == UWGame.Uw1)
-				UWKnowledge.Current.Cast(lOSpell.Index);
+			if (lOSession.Game.Magic.CastSpellsLearned)
+				UWGameSession.Current.Knowledge.Cast(lOSpell.Index);
 
 			return OutcomeEnum.Cast;
 		}

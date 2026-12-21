@@ -52,7 +52,7 @@ public sealed class UWHelpSpellsTab : UWHelpTab
     /// runes known so far; how many are still to find.</summary>
     private void fDrawLearned(IUWHelpFlow pOFlow, DataImport pOData)
     {
-        UWKnowledge lOKnown = UWKnowledge.Current;
+        UWKnowledge lOKnown = UWGameSession.Current.Knowledge;
         UWPlayerData lOBag = pOData != null ? pOData.Session.PlayerState.Record.CharacterUw1 : null;
         int liLearned = 0;
 

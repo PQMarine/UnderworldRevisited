@@ -6,9 +6,9 @@ using UWDataImport.UWData;
 /// The first game's seat of the player's use controller (UWPlayerUse; cleanup plan 2 phase E2, E7c, 2026-12-10): its
 /// lines go to Interaction's scroll, the automatic key unlocks as UseKeyOn's state change, the door's tail is its a_use
 /// trigger, the theft UWWorldPickup's with the knights; E7e: a destroyed thing's use triggers from its chain, the
-/// anvil's picture before the repair, the minutes onto the game clock. AND OF THE USE-ON MODE (UWPlayerUseOn, E7d): the classic
-/// pointer is the item drag's icon, the modern scheme's bag windows show the thing instead; a thing in the world is
-/// Interaction's pick and reach, and the rows are UWItemTargetUse's over UWItemTargetRules.
+/// anvil's picture before the repair, the minutes onto the game clock. AND OF THE USE-ON MODE'S PRESENTATION (UWPlayerUseOn, E7d): the
+/// classic pointer is the item drag's icon, the modern scheme's bag windows show the thing instead; a thing in the world
+/// is Interaction's pick. The rest is the core's since G-f3e-3b (UWSessionUse, UWUseOn.ActOnUw1).
 /// </summary>
 public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
 {
@@ -33,22 +33,12 @@ public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
     {
     }
 
-    /// <summary>
-    /// A DOOR DOES NOT SWALLOW ITS a_use trigger. The reference calls the trigger unconditionally after the door handling
-    /// (use.cs). Of 216 reachable doors in the whole game exactly one has an a_use trigger in its chain - the talking door
-    /// on level 6, tile 4/2 (see UWObjectMechanics.DoTrapConversationAction).
-    /// </summary>
-    public void AfterDoorUse(UWObject pODoor)
-    {
-        UWTriggerSystem.TryFireSwitch(pODoor, UWScene.LevelLoader);
-    }
-
     /// <summary>player_grabbed, the core's for both games (UWTheftRules, E9a); the lines to the first game's scroll.</summary>
     public void ReportGrabbed(UWObject pOItem)
     {
         Interaction lOInteraction = UWScene.Interaction;
 
-        UWTheftRules.ThingGrabbed(UWScene.World, pOItem, lOInteraction != null ? new System.Action<string>(lOInteraction.AddMessage) : null);
+        UWTheftRules.ThingGrabbed(UWGameSession.Current.World.LevelWorld, pOItem, lOInteraction != null ? new System.Action<string>(lOInteraction.AddMessage) : null);
     }
 
     // ------------------------------------------------- Spill and dump, the light, repair (E7e)
@@ -65,7 +55,7 @@ public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
         lOThing.EnsureContentsLoaded(lOLoader.CurrentLevel.Masterlist);
 
         foreach (UWObject lOTrigger in UWSpillRules.UseTriggers(lOThing.Contents))
-            UWTriggerSystem.FireTraps(lOTrigger, lOThing, lOLoader, UWScene.Interaction);
+            UWTriggerSystem.FireTraps(lOTrigger, lOThing);
     }
 
     public void AfterDump(int piOwner)
@@ -131,12 +121,12 @@ public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
 
         if (lOResult.TrapToFire != null)
             UWTriggerSystem.SetOffDisarmableTrap(lOResult.TrapToFire, lOResult.TriggerToFire, pOThing,
-                pOThing.TileX, pOThing.TileY, lOLoader, lOInteraction);
+                pOThing.TileX, pOThing.TileY);
     }
 
     // ------------------------------------------------- The use-on mode (IUWUseOnSeat)
 
-    public DataImport Data => UWScene.Interaction != null ? UWScene.Interaction.GameData : null;
+    public UWSessionUse Use => UWUseSceneUw1.Use;
 
     /// <summary>The scheme without the inventory on the frame is the modern one: its bag windows show the thing.</summary>
     public UWModernBags BagsForUse => UWControlScheme.Ui.Policy.InventoryOnFrame ? null : UWModernBags.Instance;
@@ -153,13 +143,6 @@ public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
             UWScene.ItemDrag.ReleaseUseIcon();
     }
 
-    /// <summary>The anvil and the oil flask act only on a carried thing (UseAnvilOn and UseOilOn return at once without
-    /// one); a click in the view ends their mode and nothing else.</summary>
-    public bool TakesWorldTarget(UWObject pOItem)
-    {
-        return !UWItemTargetRules.TakesCarriedTarget(pOItem.ID);
-    }
-
     public UWEntityInfo TargetAt(Vector2 pOScreenPoint, UWObject pOItem)
     {
         return UWScene.Interaction != null ? UWScene.Interaction.TryGetEntityAt(pOScreenPoint, pOItem) : null;
@@ -168,37 +151,5 @@ public sealed class UWUseSeatUw1 : IUWUseSeat, IUWUseOnSeat
     public UWEntityInfo TargetAtCrosshair(UWObject pOItem)
     {
         return UWScene.Interaction != null ? UWScene.Interaction.TryGetEntityAtCrosshair(pOItem) : null;
-    }
-
-    public bool IsPole(UWObject pOItem)
-    {
-        return pOItem != null && pOItem.ID == UWObjectMechanics.PoleObjectId;
-    }
-
-    /// <summary>
-    /// THE REFUSAL IS THE TARGET MODE'S "You cannot reach that." (mous_in_3d, UnderworldExhumed INTERACT.C: game_sprint
-    /// 0x5E, as for a target spell); until 2026-10-13 ours printed the plain use's "You are unable to use that from here."
-    /// (reference audit, finding of the fix agents).
-    /// </summary>
-    public void SayCannotReach()
-    {
-        if (UWScene.Interaction != null)
-            UWScene.Interaction.AddGeneralMessage(UWReachRules.CannotReachMessage);
-    }
-
-    public void OnWorld(UWObject pOItem, UWEntityInfo pOTarget)
-    {
-        UWItemTargetUse.OnWorld(UWScene.Interaction, pOItem, pOTarget);
-    }
-
-    /// <summary>The pole alone stays after a carried target (UWItemTargetRules.KeepsUseMode, 2026-10-15).</summary>
-    public bool KeepsOnCarried(UWObject pOItem)
-    {
-        return UWItemTargetRules.KeepsUseMode(UWItemTargetRules.OnTarget(pOItem, UWItemTargetRules.TargetSort.Carried));
-    }
-
-    public void OnCarried(UWObject pOItem, UWObject pOTarget)
-    {
-        UWItemTargetUse.OnCarried(UWScene.Interaction, pOItem, pOTarget);
     }
 }

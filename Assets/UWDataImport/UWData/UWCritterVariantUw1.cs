@@ -87,5 +87,7 @@ namespace UWDataImport.UWData
 		public bool TheftClearsContents => false;
 
 		public bool KnightsForgiveTheft => true;
+
+		public bool ResistancesFromCommonTable => true;
 	}
 }

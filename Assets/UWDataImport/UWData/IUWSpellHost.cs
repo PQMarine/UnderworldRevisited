@@ -20,7 +20,7 @@ namespace UWDataImport.UWData
 	/// object lists for the targets itself (UWAreaWalk; a list of physics hits, UWAreaTarget, in
 	/// between).
 	///
-	/// The target spells that go onto a CLICKED creature or item (UWTargetSpell, the target
+	/// The target spells that go onto a CLICKED creature or item (UWTargetSpellRules, the target
 	/// half of UWMiscSpell) stay on the Unity side: they are nothing but component calls.
 	/// </summary>
 	public interface IUWSpellHost

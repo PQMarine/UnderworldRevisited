@@ -10,9 +10,6 @@ public interface IUWMissileHost : IUWMeleeHost
     /// <summary>Where the shot goes: heading in 256ths of a turn, 0 north, and the missile's pitch.</summary>
     void AimMissile(int piSpeedByte, out int piHeading, out int piPitch);
 
-    /// <summary>A line of block 1 in the scroll.</summary>
-    void AddGeneralMessage(int piIndex);
-
     /// <summary>The player's missile has hit (UWHitFeedback.ReportSpellHit).</summary>
     void ReportSpellHit(UWEntityInfo pOTarget, UWDamageable pODamageable, Vector3 pOPoint);
 

@@ -49,6 +49,45 @@ namespace UWDataImport.UWData
 			bool Black(System.Action pOAtBlack);
 		}
 
+		/// <summary>
+		/// A FLIGHT WITHOUT A VIEW (cleanup plan 2, phase G step G-f3d-1, 2026-12-19): the session's victory step launches
+		/// with it where the scene gives no camera (a run without pictures): no camera to take over, the black the session's.
+		/// </summary>
+		public sealed class NoCamera : IHost
+		{
+			private readonly UWGameSession mOSession;
+
+			public NoCamera(UWGameSession pOSession)
+			{
+				mOSession = pOSession;
+			}
+
+			public bool TryGetCamera(out UWVector3 pOPosition, out float pfYaw)
+			{
+				pOPosition = new UWVector3(0f, 0f, 0f);
+				pfYaw = 0f;
+
+				return false;
+			}
+
+			public void BeginCamera(UWMoongateFlight.Pose pOPose)
+			{
+			}
+
+			public void SetCameraPose(UWMoongateFlight.Pose pOPose)
+			{
+			}
+
+			public void EndCamera()
+			{
+			}
+
+			public bool Black(System.Action pOAtBlack)
+			{
+				return mOSession != null && mOSession.Black.Blink(pOAtBlack, null);
+			}
+		}
+
 		/// <summary>String block 1, our export one higher than UW.EXE's numbers (see UWEndgame:
 		/// UW.EXE calls 0x116, 0x117 and 0x118).</summary>
 		public const int RendingSoundMessage = 0x116 + 1;      // A rending sound fills the air.

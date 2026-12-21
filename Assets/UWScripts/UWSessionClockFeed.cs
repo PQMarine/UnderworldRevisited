@@ -46,6 +46,7 @@ public sealed class UWSessionClockFeed : MonoBehaviour
         lOHost.AddComponent<UWGameTickDriver>();
 
         UWProgramRun.Current.TickHost = UWEngineTickHost.Instance;
+        UWProgramRun.Current.BlackPresentation = UWViewBlack.Presentation;
         UWProgramRun.Current.StageMarked = UWFrameOrder.Mark;
         fCombatLogSwitch();
     }
@@ -69,10 +70,8 @@ public sealed class UWSessionClockFeed : MonoBehaviour
         if (lOSession == null)
             return;
 
-        IUWTickHost lOHost = UWProgramRun.Current.TickHost;
-
-        lOSession.BeginFrame(new UWFrameInput(FixedFrameSeconds > 0f ? FixedFrameSeconds : Time.unscaledDeltaTime, lOHost != null && lOHost.IsClockHeld,
-            lOHost != null && lOHost.IsTalking));
+        lOSession.BeginFrame(new UWFrameInput(FixedFrameSeconds > 0f ? FixedFrameSeconds : Time.unscaledDeltaTime, UWClockHolds.IsHeld,
+            UWClockHolds.IsTalking, UWPointer.HasMouse && UWPointer.AnyHeld));
 
         // The program's timer, which outlives the session (step E1b): the same real ticks.
         UWProgramRun.Current.TimerTicks += lOSession.Clock.FrameRawTicks;

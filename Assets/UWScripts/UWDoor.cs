@@ -147,38 +147,3 @@ public class UWDoor : MonoBehaviour
             pOContainerLock = UWLockRules.FindContainerLock(pOTarget.ObjectData, pOLevel.Masterlist);
     }
 }
-
-/// <summary>The engine's side of the doors (IUWDoorHost, phase D step W9): the loader's level, the trap system and the
-/// motion host's doorway test - what UWDoor reached for itself until then.</summary>
-public sealed class UWDoorHost : IUWDoorHost
-{
-    public static readonly UWDoorHost Instance = new UWDoorHost();
-
-    public UWLevel Level => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null;
-
-    public UWGameSession Session => UWGameSession.Current;
-
-    public bool IsSecondGame => UWGameRun.IsSecondGame;
-
-    public void CheckDoorTrap(UWObject pODoor, int piMode, UWTrapRules.Setter peSetter)
-    {
-        UWTriggerSystem.SetOff(UWTrapVariantUw2.KindOfDoorMode(piMode), pODoor, UWScene.LevelLoader, peSetter);
-    }
-
-    public void FireOpenTrigger(UWObject pODoor, UWTrapRules.Setter peOpener)
-    {
-        UWTriggerSystem.SetOff(UWTriggerKind.Open, pODoor, UWScene.LevelLoader, peOpener);
-    }
-
-    public bool ClosedDoorBlocked(UWObject pODoor)
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        if (pODoor == null || lOLoader == null)
-            return false;
-
-        UWMotionHost lOWorld = UWMotionHost.Ensure(lOLoader);
-
-        return lOWorld != null && lOWorld.ClosedDoorBlocked(pODoor);
-    }
-}

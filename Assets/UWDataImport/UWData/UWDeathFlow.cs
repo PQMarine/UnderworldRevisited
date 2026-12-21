@@ -56,6 +56,11 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public interface IUWDeathVariant
 	{
+		/// <summary>Whether the tick may take a due death now (UWGameTick.StepDeathDetection; twins Z1, 2026-12-16, a game
+		/// test in the tick until then): UW1 not while the end plays and only with the world and the character up; UW2 not
+		/// while talking.</summary>
+		bool MayTakeDeath(bool pbTalking, bool pbEnding, bool pbWorldAndCharacter);
+
 		/// <summary>The gates in the original's order: the first game spares the player whose last talisman is gone, the
 		/// second jails a player the castle's people killed on level 1 and wakes one who dies in the Void; then the return
 		/// or the end.</summary>
@@ -84,6 +89,10 @@ namespace UWDataImport.UWData
 		/// <summary>npp_func's place: the first game's silver tree on its level, the second game's square near the gem (its
 		/// roll here). False where there is none (the tree is gone from its level): the end.</summary>
 		bool ReturnPlace(UWDeathFacts pOFacts, out UWTravelTarget pOPlace);
+
+		/// <summary>A creature struck the player: the second game's player object keeps who did (UWDeathRulesUw2.PlayerLastHit,
+		/// the jail); the first game keeps nothing. UWWorld.PlayerStruckBy; per-game ifs I2, 2026-12-17.</summary>
+		void PlayerStruckBy(int piAttacker);
 	}
 
 	/// <summary>
@@ -93,6 +102,11 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public interface IUWDeathSeat
 	{
+		/// <summary>The session's death step took a death and starts the flow with these facts (G-f3d-1): the seat keeps
+		/// the session (a flow cut off with the scene gives the session its mark back) and the facts (the second game's
+		/// stain).</summary>
+		void Dying(UWGameSession pOSession, UWDeathFacts pOFacts);
+
 		void PutInJail(UWDeathFacts pOFacts);
 
 		void WakeFromVoid();
@@ -271,6 +285,8 @@ namespace UWDataImport.UWData
 	/// <summary>The first game's player_is_dead (uw1 game/SKILLS.C:820-879; UWDeathRules).</summary>
 	public sealed class UWDeathVariantUw1 : IUWDeathVariant
 	{
+		public bool MayTakeDeath(bool pbTalking, bool pbEnding, bool pbWorldAndCharacter) => !pbEnding && pbWorldAndCharacter;
+
 		/// <summary>The skulls and the tree (the return's cutscene).</summary>
 		public const int DeathCutscene = 0x102;
 
@@ -340,11 +356,17 @@ namespace UWDataImport.UWData
 
 			return false;
 		}
+
+		public void PlayerStruckBy(int piAttacker)
+		{
+		}
 	}
 
 	/// <summary>The second game's player_is_dead (uw2 game/SKILLS.C:802; UWDeathRulesUw2).</summary>
 	public sealed class UWDeathVariantUw2 : IUWDeathVariant
 	{
+		public bool MayTakeDeath(bool pbTalking, bool pbEnding, bool pbWorldAndCharacter) => !pbTalking;
+
 		/// <summary>Jail first (level 1, the player object's last_hit a castle person not a loner), then the Void, then the
 		/// gem or the end.</summary>
 		public UWDeathOutcome Decide(UWDeathFacts pOFacts)
@@ -403,6 +425,11 @@ namespace UWDataImport.UWData
 			pOPlace = UWTravelTarget.NowTo(UWDeathRulesUw2.GemLevel, lOGemTile.X, lOGemTile.Y);
 
 			return true;
+		}
+
+		public void PlayerStruckBy(int piAttacker)
+		{
+			UWDeathRulesUw2.SetPlayerLastHit(UWPlayerStore.CurrentFileUw2, piAttacker);
 		}
 	}
 }

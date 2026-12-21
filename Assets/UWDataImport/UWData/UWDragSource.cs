@@ -13,7 +13,7 @@ namespace UWDataImport.UWData
 	/// (Return) or used up (Consume) here, against the inventory model and the running trade - one
 	/// order for all of them, which UWItemDrag used to write out four times. The world thing is the
 	/// host's: its picture is an engine object (Entity, opaque here), and taking it goes through
-	/// the world (UWWorldPickup).
+	/// the session's hand (UWSessionHand, UWWorldPickup until G-f3e-1).
 	/// </summary>
 	public readonly struct UWDragSource
 	{

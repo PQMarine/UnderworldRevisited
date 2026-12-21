@@ -19,7 +19,12 @@ The earlier pictures are private baselines kept beside the traces (D102), never 
 THE SOUNDS (T4, 2026-12-16): after each second that heard any, a line "sounds NN:" names what the game asked the sound
 for (UWAudioService.Heard): e<n> an effect, e<n>+<offset> with an offset to its velocity, e<n>@<volume> at a place with
 the volume its distance gave, "water" / "water off", "music <theme>" / "music off"; a repeat as "x<count>". The request,
-not what the mixer took, so the lines repeat at the trace's own rate; they are compared with the rest.
+not what the mixer took, so the lines repeat at the trace's own rate; they are compared with the rest. A music piece
+ends on the trace's clock after as long as it plays on the AdLib (UWAudioService.ScriptedPieceEnds, 2026-12-16): the
+sound thread ended it in real time, and the director's next theme came a second apart from run to run.
+
+THE MESSAGES (2026-12-16): after the sounds, a line "said NN: ... | ..." with the lines the game wrote into its message
+list during that second.
 
 THE TWO SCHEMES (T3): each game is traced in the original control scheme (trace-<game>.txt, the trace compared since E4b)
 and in the modern one (trace-<game>-modern.txt, its pictures with the modern screen); the two traces must be the same,
@@ -27,8 +32,24 @@ a scheme changes no rule. -Schemes original runs the first alone. The player sta
 (-Shown keeps it visible), so keys and clicks made at the computer meanwhile do not reach it. Works in Windows
 PowerShell 5.1.
 
+THE SETTINGS (2026-12-16): the player runs on the settings' defaults, only the installations and the save folder
+come from the player's settings.json (UWUserSettings.UseDefaultsKeepingPlaces), so what was set at play - the minimap's
+zoom, the layout of the game played last, the rules' switches - moves no picture and no line. Two are set apart from
+the defaults: the combat log on (the save's COMBAT.GZ) and the recorded music off (no file of the player's music folder
+decides when a theme changes). graphics.json is not read either (2026-12-17): the pictures are in the palette mode
+of a first start, whatever the player chose last.
+
+THE RUN WITHOUT UNITY (cleanup plan 2 G-f4c-2, 2026-12-20; D178 (a)): -Headless plays the same script once more per game
+over the core alone (Tools\UWTraceRun, the game facade) into trace-<game>-headless.txt and compares it with the player's
+original-scheme trace: the state lines and the lines said must be the same. Left out (D181 (a)): the frames the world
+took to come up, the "sounds NN:" lines, the pictures and UWR.json's hash. The installations are -Uw1Install and
+-Uw2Install (default D:\Ultima Underworld and D:\Ultima Underworld 2).
+
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunTrace.ps1 -Twice
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunTrace.ps1 -Headless
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunTrace.ps1 -Out C:\Temp\after -Against C:\Temp\before
@@ -43,7 +64,10 @@ param(
     [int]$TimeoutSeconds = 300,
     [int]$ShotTolerance = 0,
     [string[]]$Schemes = @("original", "modern"),
-    [switch]$Shown
+    [switch]$Shown,
+    [switch]$Headless,
+    [string]$Uw1Install = "D:\Ultima Underworld",
+    [string]$Uw2Install = "D:\Ultima Underworld 2"
 )
 
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -87,9 +111,13 @@ function Get-TraceBody([string]$File) {
     return @(Get-Content $File | Select-Object -Skip 2)
 }
 
-function Compare-Trace([string]$Game, [string]$A, [string]$B, [string]$What, [string]$Mask = "") {
+function Compare-Trace([string]$Game, [string]$A, [string]$B, [string]$What, [string]$Mask = "", [string]$Drop = "") {
     $LinesA = Get-TraceBody $A
     $LinesB = Get-TraceBody $B
+    if ($Drop -ne "") {
+        $LinesA = @($LinesA | Where-Object { $_ -notmatch $Drop })
+        $LinesB = @($LinesB | Where-Object { $_ -notmatch $Drop })
+    }
     if ($Mask -ne "") {
         $LinesA = @($LinesA | ForEach-Object { $_ -replace $Mask, "" })
         $LinesB = @($LinesB | ForEach-Object { $_ -replace $Mask, "" })
@@ -249,7 +277,7 @@ function Get-ShotDir([string]$Report) {
 
 $AllWell = $true
 
-foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save }, @{ Game = "uw2"; Save = $Uw2Save })) {
+foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save; Install = $Uw1Install }, @{ Game = "uw2"; Save = $Uw2Save; Install = $Uw2Install })) {
     if ($Run.Save -eq "") { Write-Host "$($Run.Game): no save given, skipped."; continue }
 
     $Reports = @{}
@@ -279,6 +307,15 @@ foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save }, @{ Game = "uw2"; Save = $
             }
             else { Write-Host "${Label}: no earlier trace at $Earlier." }
         }
+    }
+
+    if ($Headless -and $Reports.ContainsKey("original")) {
+        $Bare = Join-Path $Out ("trace-" + $Run.Game + "-headless.txt")
+        if (Test-Path $Bare) { Remove-Item $Bare -Force }
+        Write-Host "$($Run.Game)-headless: tracing without Unity..."
+        & dotnet run --project (Join-Path $ProjectRoot "Tools\UWTraceRun") -v q -- "$($Run.Install)" $Run.Game "$($Run.Save)" "$Bare" | Out-Null
+        if (-not (Test-Path $Bare)) { Write-Host "$($Run.Game)-headless: no trace written."; $AllWell = $false }
+        elseif (-not (Compare-Trace $Run.Game $Reports["original"] $Bare "the player's trace and the one without Unity (sounds, world-up frames and UWR.json left out)" "^world up after \d+ frames; | UWR\.json [0-9A-F]+" "^sounds \d+:")) { $AllWell = $false }
     }
 
     if ($Reports.ContainsKey("original") -and $Reports.ContainsKey("modern")) {

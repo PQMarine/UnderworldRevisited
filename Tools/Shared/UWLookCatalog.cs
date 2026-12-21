@@ -505,7 +505,7 @@ namespace UnderworldRevisited.Tools
                 fAdd(pOLines, "message", lsId + " use on", UWItemMessages.UseOnWhat(pOData, liId));
                 fAdd(pOLines, "message", lsId + " read", UWItemMessages.ReadHeader(pOData, liId));
 
-                for (int liStep = 0; liStep <= UWItemUse.LastTasteStep; liStep++)
+                for (int liStep = 0; liStep <= UWEating.LastTasteStep; liStep++)
                     fAdd(pOLines, "message", lsId + " taste " + liStep, UWItemMessages.Taste(pOData, liId, liStep));
 
                 fAdd(pOLines, "message", lsId + " damaged", UWEquipmentWear.Message(pOData, liId, false));

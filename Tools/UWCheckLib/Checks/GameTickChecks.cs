@@ -64,16 +64,201 @@ namespace UnderworldRevisited.Tools
             fCheckActiveListWalk();
             fCheckSchedulerAndVictorySteps();
             fCheckVoidStep();
+            fCheckGdHoldsAndStatus();
+            fCheckGe1BeginAndEnd();
+            fCheckGe3SessionState();
             fCheckOncePerFrameSteps();
         }
 
         /// <summary>E4-7: the steps any picture may call run once a frame - the flights' touch, the rocks, the animations'
         /// expiry - and the expiry ends each animation when the running ticks reach it, in the order they were put in: one
         /// that goes leaves the world, one that stops leaves only the list; none on a held frame.</summary>
+        /// <summary>
+        /// Cleanup plan 2, G-d (2026-12-18): the world's holds are the core's (UWClockHolds), the flights' touch and the
+        /// animations' expiry run with no picture joined, the screen shake's rounds and the second game's paralysis run
+        /// on the session clock's game time.
+        /// </summary>
+        private static void fCheckGdHoldsAndStatus()
+        {
+            // THE HOLDS (G-d1, D126 (a)): one set, named holds, the night's gate, outside the world, talking beside.
+            UWClockHolds.ReleaseAll();
+            UWClockHolds.Hold(UWClockHolds.NightHold);
+            string lsNight = UWClockHolds.IsHeld + " " + UWClockHolds.IsHeldOnlyBy(UWClockHolds.NightHold) + " "
+                + UWClockHolds.IsOutsideTheWorld;
+            UWClockHolds.Hold(UWClockHolds.PagingHold);
+            string lsTwo = UWClockHolds.IsHeldOnlyBy(UWClockHolds.NightHold) + " " + UWClockHolds.IsHeldBy(UWClockHolds.PagingHold);
+            UWClockHolds.Release(UWClockHolds.NightHold);
+            UWClockHolds.Hold(UWClockHolds.MainMenuHold);
+            string lsMenu = UWClockHolds.IsOutsideTheWorld + " " + UWClockHolds.IsHeldBy(UWClockHolds.NightHold);
+            UWClockHolds.ReleaseAll();
+            UWClockHolds.SetTalking(true);
+            string lsTalk = UWClockHolds.IsHeld + " " + UWClockHolds.IsTalking;
+            UWClockHolds.SetTalking(false);
+            Check.Str("holds (G-d1): the night alone, under a page, the main menu, all let go while talking",
+                lsNight + " | " + lsTwo + " | " + lsMenu + " | " + lsTalk + " " + UWClockHolds.IsTalking,
+                "True True False | False True | True False | False True False");
+
+            // THE CORE'S STAGES WITHOUT A PICTURE (G-d1): no loop joined, the touch and the expiry still ran this frame.
+            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
+            TickHostStub lOHost = new TickHostStub { Session = lOSession };
+            NoPictureStages lOStages = new NoPictureStages();
+
+            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
+            lOSession.Tick(lOHost, lOStages);
+            Check.Str("stages (G-d1, G-f3d-1): with no picture joined the touch, the expiry and the rocks ran (a second call is "
+                + "refused), no picture asked before or after",
+                lOSession.StepFlightTouch(lOHost) + "/" + lOSession.StepAnimationExpiry(lOHost) + "/" + lOSession.StepRockGather(lOHost)
+                + " " + lOStages.Asked, "False/False/False 0");
+
+            // THE SHAKE ON THE SESSION CLOCK (G-d2): 20 rounds a second of game time, none while held; a combat shake of
+            // level 1 (duration 5) runs five rounds of strength 1 (the idle tremor's 1, the counter / 8 is 0), then the
+            // counter's wrap is the jolt (255 / 8, at most 3, plus 1) and the view rests. A frame of 0.05 s is 12 or 13
+            // PIT ticks, so one frame of the nine holds the round before it (the jolt shown twice).
+            UWGameSession lOShaken = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWShakeRounds lOShake = lOShaken.PlayerState.Shake;
+            List<string> lOStrengths = new List<string>();
+
+            lOShake.Start(UWShakeRounds.CombatChannel, 5);
+            lOShaken.BeginFrame(new UWFrameInput(0.2, true, false));
+            lOStrengths.Add("held " + lOShake.Strength + " " + lOShake.IsShaking);
+
+            for (int liFrame = 0; liFrame < 9; liFrame++)
+            {
+                lOShaken.BeginFrame(new UWFrameInput(0.05, false, false));
+                lOStrengths.Add(lOShake.Strength.ToString());
+            }
+
+            Check.Str("shake (G-d2): a round each 1/20 second of game time, held nothing; the counter's last round is the jolt",
+                string.Join(" ", lOStrengths) + " " + lOShake.IsShaking, "held 0 True 1 1 1 1 1 4 4 0 0 False");
+
+            // THE SECOND GAME'S PARALYSIS (G-d2): one step down a second of game time.
+            UWPlayerFile lOFile = UWPlayerFile.Create(UWGame.Uw2, new byte[UWPlayerFile.Uw2RecordSize], 1,
+                new byte[UWPlayerFile.WorkspaceHeaderSize]);
+            UWParalysisClockUw2 lOParalysis = new UWParalysisClockUw2();
+            List<string> lOLeft = new List<string>();
+
+            UWPlayerRecordUw2.SetParalysis(lOFile, 3);
+
+            foreach (int liTicks in new[] { 0, 200, 100, 256, 600 })
+            {
+                lOParalysis.Advance(lOFile, liTicks);
+                lOLeft.Add(UWPlayerRecordUw2.Paralysis(lOFile).ToString());
+            }
+
+            Check.Str("paralysis uw2 (G-d2): a step down a second of game time, none in a held frame", string.Join(" ", lOLeft),
+                "3 3 2 1 0");
+        }
+
+        /// <summary>
+        /// Cleanup plan 2, G-e1 (2026-12-18; D128 (a)): Begin makes a session current and begun, End ends it - the old one
+        /// stays Current but is no longer begun, and the holds and the talking flag go with it; MakeCurrent (the checks'
+        /// seam) leaves the begun state as it is.
+        /// </summary>
+        private static void fCheckGe1BeginAndEnd()
+        {
+            UWGameSession lOBefore = UWGameSession.Current;
+            bool lbBefore = UWGameSession.HasBegun;
+
+            try
+            {
+                UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
+                UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw2, 2);
+                List<string> lOSeen = new List<string>();
+
+                UWGameSession.Begin(lOFirst);
+                lOSeen.Add((UWGameSession.Current == lOFirst) + " " + UWGameSession.HasBegun);
+
+                UWClockHolds.Hold(UWClockHolds.ConversationHold);
+                UWClockHolds.SetTalking(true);
+                UWGameSession.End();
+                lOSeen.Add((UWGameSession.Current == lOFirst) + " " + UWGameSession.HasBegun + " " + UWClockHolds.IsHeld + " "
+                    + UWClockHolds.IsTalking);
+
+                UWGameSession.MakeCurrent(lOSecond);
+                lOSeen.Add((UWGameSession.Current == lOSecond) + " " + UWGameSession.HasBegun);
+
+                UWGameSession.Begin(lOSecond);
+                lOSeen.Add(UWGameSession.HasBegun.ToString());
+
+                Check.Str("begin and end (G-e1): begun; ended - the old one current, not begun, holds and talking gone; "
+                    + "MakeCurrent leaves it ended; begun again", string.Join(" | ", lOSeen),
+                    "True True | True False False False | True False | True");
+            }
+            finally
+            {
+                if (lbBefore)
+                    UWGameSession.Begin(lOBefore);
+                else
+                {
+                    UWGameSession.End();
+                    UWGameSession.MakeCurrent(lOBefore);
+                }
+            }
+        }
+
+        /// <summary>
+        /// G-e3: the knowledge, the second game's sleeper's feet, the attack state and the pending spell are a session's - a
+        /// new session has its own (the feet -1); a controller over the session player's state follows the current
+        /// session; the session player's Clear (the scene going) keeps the attack state.
+        /// </summary>
+        private static void fCheckGe3SessionState()
+        {
+            UWGameSession lOBefore = UWGameSession.Current;
+
+            try
+            {
+                UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
+                UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw2, 2);
+                List<string> lOSeen = new List<string>();
+
+                lOSeen.Add((lOFirst.Knowledge != lOSecond.Knowledge) + " " + lOFirst.SleeperFeetZPos + " "
+                    + (lOFirst.PlayerState.Attack != lOSecond.PlayerState.Attack) + " "
+                    + (lOFirst.PlayerState.PendingSpell != lOSecond.PlayerState.PendingSpell));
+
+                UWPlayerAttackController lOController = new UWPlayerAttackController(() => UWSessionPlayer.Current.Attack);
+
+                UWGameSession.MakeCurrent(lOFirst);
+                bool lbFirst = lOController.State == lOFirst.PlayerState.Attack;
+                UWGameSession.MakeCurrent(lOSecond);
+                lOSeen.Add(lbFirst + " " + (lOController.State == lOSecond.PlayerState.Attack));
+
+                UWPlayerAttackState lOAttack = lOSecond.PlayerState.Attack;
+                lOSecond.PlayerState.Clear();
+                lOSeen.Add((lOSecond.PlayerState.Attack == lOAttack).ToString());
+
+                Check.Str("session state (G-e3): knowledge, feet, attack and spell a session's own; the controller follows the "
+                    + "current session; Clear keeps the attack state", string.Join(" | ", lOSeen), "True -1 True True | True True | True");
+            }
+            finally
+            {
+                UWGameSession.MakeCurrent(lOBefore);
+            }
+        }
+
+        /// <summary>A scene with no tick loop joined (G-d1).</summary>
+        private sealed class NoPictureStages : IUWTickStages
+        {
+            public int Asked;
+
+            public bool Has(UWTickStage peStage) => false;
+
+            public bool Before(UWTickStage peStage)
+            {
+                Asked++;
+
+                return false;
+            }
+
+            public void After(UWTickStage peStage, bool pbResult)
+            {
+                Asked++;
+            }
+        }
+
         private static void fCheckOncePerFrameSteps()
         {
             UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
-            TickHostStub lOHost = new TickHostStub();
+            TickHostStub lOHost = new TickHostStub { Session = lOSession };
             List<string> lOSeen = new List<string>();
 
             lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
@@ -130,7 +315,7 @@ namespace UnderworldRevisited.Tools
                 foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
                 {
                     UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                    TickHostStub lOHost = new TickHostStub();
+                    TickHostStub lOHost = new TickHostStub { Session = lOSession };
                     UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
                     List<string> lOSeen = new List<string>();
                     int liEffects = 0;
@@ -202,40 +387,98 @@ namespace UnderworldRevisited.Tools
                 lbRan + ": " + string.Join(", ", lOPolicy.Calls), "True: start, time, clock 0 at 0, counted 0, ran 0 spell 0");
         }
 
-        /// <summary>A tick host with set answers.</summary>
+        /// <summary>A tick host with set answers - and, since G-f3a (D145 (a)), the setter of the session's facts the tick
+        /// reads where they are kept: the clock's hold and the talking (UWClockHolds), the world built, the level and its
+        /// index (UWSessionWorld), the blink (UWSessionBlack). Given a session it starts as the old stub did: a world built
+        /// on level 1.</summary>
         private sealed class TickHostStub : IUWTickHost
         {
-            public bool IsClockHeld { get; set; }
+            private const string CheckHold = "tick check";
 
-            public bool IsTalking { get; set; }
+            private UWGameSession mOSession;
 
-            public bool IsLevelLoaded { get; set; } = true;
+            public UWGameSession Session
+            {
+                get { return mOSession; }
+                set
+                {
+                    mOSession = value;
+                    mOSession.World.HasWorld = true;
+                    mOSession.World.UseWorldForChecks(mIWorld);
 
-            public bool HasWorld { get; set; } = true;
+                    if (mOSession.World.LevelIndex < 0)
+                        mOSession.World.LevelIndex = 0;
+                }
+            }
 
-            public bool HasCharacter { get; set; } = true;
+            public bool IsClockHeld
+            {
+                get { return UWClockHolds.IsHeldBy(CheckHold); }
+                set
+                {
+                    if (value)
+                        UWClockHolds.Hold(CheckHold);
+                    else
+                        UWClockHolds.Release(CheckHold);
+                }
+            }
 
-            public UWMobileWorld Flights { get; set; }
+            public bool IsTalking
+            {
+                get { return UWClockHolds.IsTalking; }
+                set { UWClockHolds.SetTalking(value); }
+            }
 
-            public UWMobileObjectMotion FlightMotion => null;
+            public bool HasWorld
+            {
+                get { return mOSession.World.HasWorld; }
+                set { mOSession.World.HasWorld = value; }
+            }
 
-            public int LevelIndex { get; set; }
+            public int LevelIndex
+            {
+                get { return mOSession.World.LevelIndex; }
+                set { mOSession.World.LevelIndex = value; }
+            }
+
+            public bool IsLevelLoaded
+            {
+                get { return mOSession.World.CurrentLevel != null; }
+                set { mOSession.World.CurrentLevel = value ? mOSession.World.CurrentLevel ?? new UWLevel(0) : null; }
+            }
+
+            /// <summary>A blink of the session's black with nothing to do at its black (no picture: nothing refuses it).</summary>
+            public bool IsBlinking
+            {
+                get { return mOSession.Black.IsBlinking; }
+                set
+                {
+                    if (value)
+                        mOSession.Black.Blink(() => { }, null);
+                    else
+                        mOSession.Black.Drop();
+                }
+            }
 
             public bool IsViewShown { get; set; } = true;
 
-            public IUWWorld World { get; set; }
+            private IUWWorld mIWorld;
+
+            /// <summary>The check's world, put into the session in place of its core world (UWSessionWorld.UseWorldForChecks):
+            /// the tick host answered it until phase G step G-f3c-1.</summary>
+            public IUWWorld World
+            {
+                get { return mIWorld; }
+                set
+                {
+                    mIWorld = value;
+
+                    if (mOSession != null)
+                        mOSession.World.UseWorldForChecks(value);
+                }
+            }
 
             public IUWLateTriggerHost LateTriggers { get; set; }
-
-            public bool IsWorldRunning { get; set; } = true;
-
-            public bool IsBlinking { get; set; }
-
-            public int TeleportCount { get; set; }
-
-            public void FlightStepped(UWFlight pOFlight)
-            {
-            }
         }
 
         /// <summary>E4-5: the scheduler's gate (the talking of the creatures' step, the clock held now) and the first
@@ -250,7 +493,7 @@ namespace UnderworldRevisited.Tools
                 foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
                 {
                     UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                    TickHostStub lOHost = new TickHostStub();
+                    TickHostStub lOHost = new TickHostStub { Session = lOSession };
                     List<string> lOSeen = new List<string>();
 
                     UWGameSession.MakeCurrent(lOSession);
@@ -329,7 +572,7 @@ namespace UnderworldRevisited.Tools
         private static void fCheckCreaturesStep()
         {
             UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
-            TickHostStub lOHost = new TickHostStub();
+            TickHostStub lOHost = new TickHostStub { Session = lOSession };
             List<string> lOSeen = new List<string>();
 
             lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
@@ -381,7 +624,7 @@ namespace UnderworldRevisited.Tools
             foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
             {
                 UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                TickHostStub lOHost = new TickHostStub();
+                TickHostStub lOHost = new TickHostStub { Session = lOSession };
                 UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
                 List<string> lOSeen = new List<string>();
                 int liDue = 0;
@@ -452,7 +695,7 @@ namespace UnderworldRevisited.Tools
         private static void fCheckDoorsStep()
         {
             UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
-            TickHostStub lOHost = new TickHostStub();
+            TickHostStub lOHost = new TickHostStub { Session = lOSession, IsLevelLoaded = true };
             List<string> lOSeen = new List<string>();
 
             lOSession.BeginFrame(new UWFrameInput(0.125, false, false));

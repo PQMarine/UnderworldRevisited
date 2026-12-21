@@ -11,13 +11,23 @@ using UWDataImport.UWData;
 [DefaultExecutionOrder(UWUpdateOrder.Tick)]
 public sealed class UWGameTickDriver : MonoBehaviour
 {
+    // ONLY A BEGUN SESSION TICKS (G-e1, D128 (a)): between a leaving path's End and the new scene's Begin the old session
+    // stays Current but no stage runs it. THE ATTACK'S INPUT GOES IN BEFORE THE TICK (cleanup plan 2 G-f3d-2, D158 (a)):
+    // the game's seat and its devices (UWAttackScene.WriteInput); the session's attack stage reads it.
     private void Update()
     {
+        if (!UWGameSession.HasBegun)
+            return;
+
+        UWAttackScene.WriteInput(UWGameSession.Current);
         UWGameSession.Current.Tick(UWProgramRun.Current.TickHost, UWTickStages.Instance);
     }
 
     private void LateUpdate()
     {
+        if (!UWGameSession.HasBegun)
+            return;
+
         UWGameSession.Current.LateTick(UWProgramRun.Current.TickHost, UWTickStages.Instance);
     }
 }

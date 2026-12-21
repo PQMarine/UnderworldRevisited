@@ -262,7 +262,7 @@ namespace UnderworldRevisited.Tools
             fExpectInt("motion: ... at the lower floor's height", lOWorld.RestZPos, 16);
 
             // The owner byte at the launch (missile_fire, combat/MISSILE.C:290-300): the player's 1;
-            // a source that is no creature - the trap's spot (UWMissiles.LaunchFromSpot) - 0.
+            // a source that is no creature - the trap's spot (UWMissileWorld.LaunchFromSpot) - 0.
             UWMobileRecord lOTrapArrow = new UWMobileRecord { Object = new UWObject(0x12), Index = 1025 };
             UWMobileObjectMotion.Launcher lOSpot = new UWMobileObjectMotion.Launcher
             {

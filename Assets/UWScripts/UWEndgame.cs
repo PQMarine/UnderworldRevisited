@@ -32,25 +32,8 @@ public static class UWEndgame
     /// </summary>
     public const int GaramonBuriedGrave = UWEndgameRules.GaramonBuriedGrave;
 
-    /// <summary>The tile whose first object fires as a trigger after the burial - on
-    /// level 5 an a_move trigger (UW.EXE: GetTile(0x36, 0x34)); the rule set's
-    /// story.burialTrigger (cleanup phase 10), UWQuestPlaces' consts by default.</summary>
-    private static int BurialTriggerTileX => UWRules.Current.Story.BurialTrigger.TileX;
-
-    private static int BurialTriggerTileY => UWRules.Current.Story.BurialTrigger.TileY;
-
-    /// <summary>Conversation with Garamon's ghost.</summary>
-    private const int GaramonConversation = UWEndgameRules.GaramonConversation;
-
-    /// <summary>String block 1. UW.EXE calls 0x84, 0x86, 0x103 and 0x116 - our export is exactly
-    /// one higher for all four (the usual +1 in this project, checked with the removed tool UWGaramonDump:
-    /// at 0x84 we have "The door is spiked."). The three messages of the launch (0x116 to 0x118)
-    /// live in UWEndgameSequence since 2026-10-17.</summary>
-    private const int NoEffectMessage = UWStringIds.NoEffectMessage; // It seems to have no effect.
-
-    private const int FinalRestingPlaceMessage = 0x86 + 1; // You thoughtfully give the bones a final resting place.
-
-    private const int NotAtRestMessage = 0x103 + 1;        // The bones do not seem at rest in the grave, ...
+    // The burial's tile, Garamon's conversation and the bones' lines (UW.EXE 0x84, 0x86, 0x103, one higher in our export)
+    // are UWEndgameRules' since G-b2.
 
     /// <summary>The flame sprite a destroyed talisman turns into (reference 0x1C2).</summary>
     private const int TalismanFlameObjectId = 0x1C2;
@@ -130,100 +113,8 @@ public static class UWEndgame
         return UWEndgameRules.IsBones(piObjectId);
     }
 
-    /// <summary>
-    /// Bones used on a target - UW.EXE UseBones_seg040_719:
-    ///   no gravestone                   "It seems to have no effect."
-    ///   ordinary bones at a grave       "You thoughtfully give the bones a final resting
-    ///                                   place." - the bones are gone
-    ///   Garamon's bones, other grave    "The bones do not seem at rest in the grave, and you
-    ///                                   take them back." - you keep them
-    ///   Garamon's bones, his grave      set both bits, grave to "The grave of Garamon",
-    ///                                   conversation with Garamon's ghost, fire the trigger
-    ///                                   at 54/52, bones gone
-    /// Always returns true - the bones report themselves what happened.
-    /// </summary>
-    public static bool UseBones(UWObject pOBones, UWEntityInfo pOTarget, Interaction pOInteraction,
-        UWInventory pOInventory, UWLevelLoader pOLoader)
-    {
-        UWObject lOTarget = pOTarget != null ? pOTarget.ObjectData : null;
-        bool lbTalismansDestroyable = TalismansDestroyable;
-        bool lbGaramonBuried = GaramonBuried;
-
-        UWEndgameRules.BonesOutcome leOutcome = UWEndgameRules.UseBones(pOBones, lOTarget,
-            ref lbTalismansDestroyable, ref lbGaramonBuried);
-
-        TalismansDestroyable = lbTalismansDestroyable;
-        GaramonBuried = lbGaramonBuried;
-
-        switch (leOutcome)
-        {
-            case UWEndgameRules.BonesOutcome.NoEffect:
-                pOInteraction.AddGeneralMessage(NoEffectMessage);
-                return true;
-
-            case UWEndgameRules.BonesOutcome.RestingPlace:
-                pOInteraction.AddGeneralMessage(FinalRestingPlaceMessage);
-                pOInventory.TryConsumeOne(pOBones);
-                return true;
-
-            case UWEndgameRules.BonesOutcome.NotAtRest:
-                pOInteraction.AddGeneralMessage(NotAtRestMessage);
-                return true;
-        }
-
-        // DELIBERATE DEVIATION FROM THE ORIGINAL (per user, 2026-09-13): the bones vanish
-        // BEFORE the conversation. UW.EXE (UseBones_seg040_719) deletes them only afterwards, via
-        // a pointer to the object in hand (ClearObject with ObjectInHand). That has two
-        // bugs, both found by the user in the original: if you close the container they are
-        // in during the conversation, or put them on the trade area (then they end up on
-        // the floor at the end), they survive - and because the grave is already set to
-        // 0x22, a second attempt only reports "The bones do not seem at rest in the
-        // grave, and you take them back." Removed beforehand, nothing is left during the
-        // conversation that could go wrong.
-        if (pOInventory.CursorItem == pOBones)
-            pOInventory.TakeCursorItem();
-        else
-            pOInventory.RemoveItem(pOBones);
-
-        // The placeholder partner from UseBones (var_22 on the stack): object 0x7E, goal 7,
-        // attitude 3, conversation slot 0x1B - in no tile. The conversation reads its
-        // npc_ values from it and writes back into it at the end; afterwards it is forgotten.
-        UWNpc lOPlaceholder = UWEndgameRules.CreateBurialPlaceholder();
-
-        if (!pOInteraction.TryTalkToNpcData(lOPlaceholder))
-            pOInteraction.BeginConversation(GaramonConversation);
-
-        if (pOLoader != null)
-            UWGameSession.Current.Schedule.AfterConversation(() => fFireBurialTrigger(pOLoader, pOInteraction));
-
-        return true;
-    }
-
-    /// <summary>In the original TalkTo runs to the end before the trigger at 54/52 fires -
-    /// for us the conversation runs alongside, so we wait: on the world's scheduler since
-    /// 2026-10-17 (UWWorldScheduler.AfterConversation, which also covers a conversation that has
-    /// not opened yet); until then a coroutine on the level loader that polled the conversation
-    /// every frame.
-    ///
-    /// BUG OF THE ORIGINAL, DELIBERATELY REPRODUCED (per user, 2026-09-13): the
-    /// burial conversation only has a placeholder partner on the stack (UseBones var_22,
-    /// attitude 3). What it writes back at the end (RetrieveImportedVariablesAfterConversation)
-    /// ends up there and not on the Garamon the trigger then creates from the template.
-    /// Whoever already answers up to "I shall think on it." here has a friendly Garamon; only
-    /// a second conversation with the appeared ghost makes him mellow. So for us the
-    /// burial conversation runs with the same placeholder, which stands in no tile.</summary>
-    private static void fFireBurialTrigger(UWLevelLoader pOLoader, Interaction pOInteraction)
-    {
-        UWLevel lOLevel = pOLoader != null ? pOLoader.CurrentLevel : null;
-
-        if (lOLevel == null)
-            return;
-
-        UWTile lOTile = lOLevel.GetTile(BurialTriggerTileX, BurialTriggerTileY);
-
-        if (lOTile != null && lOTile.ObjectsInTile != null && lOTile.ObjectsInTile.Count > 0)
-            UWTriggerSystem.FireTraps(lOTile.ObjectsInTile[0], null, pOLoader, pOInteraction);
-    }
+    // The bones on a grave and the burial's trigger are the core's since G-b2 (UWEndgameRules.ApplyBones and
+    // FireBurialTrigger, through UWItemTargetUse's host).
 
     // ------------------------------------------------- Talismans in the volcano
 
@@ -243,24 +134,14 @@ public static class UWEndgame
         if (pOLoader == null || pOObject == null)
             return false;
 
-        UWCharacter lOCharacter = UWScene.Character;
-        bool lbAlive = lOCharacter == null || lOCharacter.Vitals.CurrentHP > 0;
-        int liRemaining;
-
-        UWEndgameRules.TalismanOutcome leOutcome = UWEndgameRules.DropTalismanInLava(pOObject.ID,
-            pOLoader.CurrentLevelIndex, piTileX, piTileZ, lbAlive, TalismansDestroyable, out liRemaining);
+        // The outcome, the line and the victory check are the core's (UWEndgameRules.TalismanInLava, G-b2): the player
+        // alive by the world's player's vitals; the flame stays a picture here.
+        UWEndgameRules.TalismanOutcome leOutcome = UWEndgameRules.TalismanInLava(UWGameSession.Current.World.LevelWorld, pOObject, piTileX, piTileZ,
+            out int liRemaining);
 
         switch (leOutcome)
         {
             case UWEndgameRules.TalismanOutcome.Last:
-                UWWorld lOWorld = UWWorld.Of(pOLoader);
-
-                if (lOWorld != null)
-                    lOWorld.Presentation.AddGeneralMessage(UWEndgameSequence.RendingSoundMessage);
-
-                // editchng(0x400): the victory check runs at the next frame's start (phase E step E4b-8).
-                UWGameSession.Current.FlagVictoryCheck();
-
                 return true;
 
             case UWEndgameRules.TalismanOutcome.Flame:
@@ -312,28 +193,25 @@ public static class UWEndgame
         }
     }
 
-    /// <summary>The launch into the void when the victory check found it due (UWGameSession.StepVictory, phase E step E4-5;
-    /// from the loader's victory stage since E4b-8).</summary>
-    public static void LaunchIntoVoid(UWLevelLoader pOLoader)
+    /// <summary>The view the journey into the void takes over, new for each launch (UWGameSession.StepVictoryAndAct through
+    /// the world's seat, cleanup plan 2 G-f3d-1; the loader launched through LaunchIntoVoid until then).</summary>
+    public static UWEndgameSequence.IHost NewLaunchCamera()
     {
-        if (pOLoader != null)
-            fLaunchIntoVoid(pOLoader);
+        return new LaunchHost();
     }
 
-    /// <summary>
-    /// The talisman counter is 0: the sequence (messages, gate, the camera's 64 steps into
-    /// the moongate, the journey to the void) is UWEndgameSequence on the session's scheduler since
-    /// 2026-10-17 (cleanup step 3.4); until then this was a coroutine on the level loader, waiting
-    /// with WaitForSeconds per step and guarded by a static flag. The wait per step is still the
-    /// setting UWSettings.MoongateStepSeconds (0: one step per frame).
-    /// </summary>
-    private static void fLaunchIntoVoid(UWLevelLoader pOLoader)
+    /// <summary>The wait per step of the journey (the setting UWSettings.MoongateStepSeconds; 0: one step per frame).
+    /// The sequence (messages, gate, the camera's 64 steps into the moongate, the journey to the void) is
+    /// UWEndgameSequence on the session's scheduler since 2026-10-17 (cleanup step 3.4); until then this was a coroutine
+    /// on the level loader, waiting with WaitForSeconds per step and guarded by a static flag.</summary>
+    public static float MoongateStepSeconds
     {
-        UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
-        float lfStepSeconds = lOSettings != null ? lOSettings.MoongateStepSeconds : UWMoongateFlight.DefaultStepSeconds;
-        UWGameSession lOSession = UWGameSession.Current;
+        get
+        {
+            UnderworldRevisited.UWSettings lOSettings = UnderworldRevisited.UWSettings.Instance;
 
-        lOSession.Endgame.Launch(UWWorld.Of(pOLoader), new LaunchHost(), lOSession.Schedule, lfStepSeconds);
+            return lOSettings != null ? lOSettings.MoongateStepSeconds : UWMoongateFlight.DefaultStepSeconds;
+        }
     }
 
     /// <summary>What the launch asks of the scene: the main camera through the remote view, with
@@ -389,7 +267,7 @@ public static class UWEndgame
         /// <summary>The flight's fadeout3d through the first game's view black (E10f D57).</summary>
         public bool Black(System.Action pOAtBlack)
         {
-            return UWViewBlack.Current != null && UWViewBlack.Current.Blink(pOAtBlack, null);
+            return UWGameSession.Current.Black.Blink(pOAtBlack, null);
         }
 
         private static Vector3 fToVector(UWVector3 pOPosition)

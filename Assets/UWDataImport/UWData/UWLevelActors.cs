@@ -8,9 +8,11 @@ namespace UWDataImport.UWData
 	/// that takes part in the world, in the order the creatures' tick walks them, and by master-list index - the list the
 	/// scene kept as UWCritter.Active and UWCritter.AtIndex until then (static fields of a MonoBehaviour).
 	///
-	/// THE ORDER IS TODAY'S (decision D7): an actor joins at the end when its view comes into the world (enabled with its
-	/// actor made), leaves when the view goes (disabled or destroyed), and joins at the end again when it comes back - the
-	/// spawn order, as the scene's list had it. The creatures' tick walks the level's ActiveMobiles order since phase E step
+	/// THE ORDER IS THE DATA'S (decision D7; phase G step G-f1a, 2026-12-18): the level build joins every creature in the
+	/// build's walk (BuildFrom), a creature placed later joins at the end (Arrive), and an actor leaves when its death is
+	/// complete, its object leaves the lists or the level goes - never with its picture (a hidden creature stays, decision
+	/// D138). Until G-f1a an actor joined when its view came into the world, left when the view went (disabled or destroyed)
+	/// and joined at the end again when it came back. The creatures' tick walks the level's ActiveMobiles order since phase E step
 	/// E4b-2 (D7 decided anew) and this list only for a creature without a place there; other readers still walk this
 	/// order. The index table keeps the
 	/// newest actor of an index: when a slot is taken again while its former creature is still being destroyed, the new one
@@ -59,6 +61,8 @@ namespace UWDataImport.UWData
 			if (mOInWorld.Add(pOActor))
 				mOActive.Add(pOActor);
 
+			pOActor.Joined = this;
+
 			if (pOActor.Index > PlayerIndex)
 				mOByIndex[pOActor.Index] = pOActor;
 		}
@@ -71,6 +75,12 @@ namespace UWDataImport.UWData
 
 			if (mOInWorld.Remove(pOActor))
 				mOActive.Remove(pOActor);
+
+			if (pOActor.Joined == this)
+				pOActor.Joined = null;
+
+			if (pOActor.HasOwnData && mOOfObject.TryGetValue(pOActor.Npc, out UWCreatureActor lOOfObject) && lOOfObject == pOActor)
+				mOOfObject.Remove(pOActor.Npc);
 
 			UWCreatureActor lOAtIndex;
 
@@ -124,22 +134,38 @@ namespace UWDataImport.UWData
 			return null;
 		}
 
-		// ------------------------------------------------- Made from the level data (phase D step W4)
+		// ------------------------------------------------- Made from the level data (phase D step W4, phase G step G-f1a)
 
-		private readonly Dictionary<UWObject, UWCreatureActor> mOPrepared = new Dictionary<UWObject, UWCreatureActor>();
+		/// <summary>The actor made from each creature object of the level in the list (the views find theirs here).</summary>
+		private readonly Dictionary<UWObject, UWCreatureActor> mOOfObject = new Dictionary<UWObject, UWCreatureActor>();
+
+		private UWObjectClassProperties mOClasses;
+		private UWCommonObjectProperties mOCommon;
+		private UWGame meGame;
+		private ICreatureWorld mIWorld;
+		private ICritterServices mIServices;
 
 		/// <summary>
-		/// THE LEVEL BUILD MAKES THE ACTORS (cleanup plan 2, phase D step W4b, 2026-12-01): every creature of the level that gets
-		/// a body and a brain (UWCreatureMaking.TryGetRow) in the build's order - the tiles row by row, the solid ones left out,
-		/// each tile's list in order - made before the pictures, waiting for its view (TakePrepared). They join the list when the
-		/// view comes into the world, as before (decision D7), and one whose picture the build leaves out never joins
-		/// (DiscardPrepared, decision D8). A creature whose making fails is not prepared; the view's side makes it again, as it
-		/// did. Returns how many were made.
+		/// THE LEVEL BUILD MAKES THE ACTORS AND THEY JOIN (cleanup plan 2, phase G step G-f1a, 2026-12-18): the list is emptied
+		/// and every creature of the level that gets a body and a brain (UWCreatureMaking.TryGetRow) is made and joins, in the
+		/// build's order - the tiles row by row, the solid ones left out, each tile's list in order (the order the spawner drew
+		/// them and the views joined until then, decision D7). Before any picture, and whether a picture comes or not: a
+		/// creature without one keeps the core's view (UWCreatureNoView). Until G-f1a they waited for their view
+		/// (TakePrepared), joined when it came into the world, left when it went (a hidden one too) and were dropped when
+		/// the build drew none (DiscardPrepared, decision D8). A creature whose making fails is left out (the view's side makes
+		/// it, JoinMade). The making's world and services are kept for the creatures placed later (Arrive). Returns how many
+		/// joined.
 		/// </summary>
-		public int PrepareFrom(UWLevel pOLevel, UWObjectClassProperties pOClasses, UWCommonObjectProperties pOCommon, UWGame peGame,
+		public int BuildFrom(UWLevel pOLevel, UWObjectClassProperties pOClasses, UWCommonObjectProperties pOCommon, UWGame peGame,
 			ICreatureWorld pIWorld, ICritterServices pIServices)
 		{
-			mOPrepared.Clear();
+			Clear();
+
+			mOClasses = pOClasses;
+			mOCommon = pOCommon;
+			meGame = peGame;
+			mIWorld = pIWorld;
+			mIServices = pIServices;
 
 			if (pOLevel == null)
 				return 0;
@@ -154,46 +180,74 @@ namespace UWDataImport.UWData
 						continue;
 
 					foreach (UWObject lOObject in lOTile.ObjectsInTile)
-					{
-						if (lOObject == null || !UWObjectIds.IsCreature(lOObject.ID) || mOPrepared.ContainsKey(lOObject)
-							|| !UWCreatureMaking.TryGetRow(pOClasses, lOObject.ID, out UWObjectClassProperties.Critter lORow))
-							continue;
-
-						try
-						{
-							mOPrepared[lOObject] = UWCreatureMaking.Make(lOObject.ID, lOObject as UWNpc, lORow, pOCommon, peGame, pIWorld,
-								pIServices);
-						}
-						catch (Exception)
-						{
-							// Left to the view's side, which made it under its own guard (the second game's spawner).
-						}
-					}
+						Arrive(lOObject);
 				}
 			}
 
-			return mOPrepared.Count;
+			return mOActive.Count;
 		}
 
-		/// <summary>The actor the level build made for this object, taken out of the waiting ones; null when none waits.</summary>
-		public UWCreatureActor TakePrepared(UWObject pOObject)
+		/// <summary>
+		/// A creature object came into the level (the build, UWWorldEdit's placing - a creation trap, a summoning): its actor
+		/// is made and joins at the end of the list, before its picture (UWWorldEdit.ObjectPlaced). Null for an object that is
+		/// no creature with a table row, one that has its actor already, or one whose making fails.
+		/// </summary>
+		public UWCreatureActor Arrive(UWObject pOObject)
 		{
-			if (pOObject == null || !mOPrepared.TryGetValue(pOObject, out UWCreatureActor lOActor))
+			if (pOObject == null || !UWObjectIds.IsCreature(pOObject.ID) || mOOfObject.ContainsKey(pOObject)
+				|| !UWCreatureMaking.TryGetRow(mOClasses, pOObject.ID, out UWObjectClassProperties.Critter lORow))
 				return null;
 
-			mOPrepared.Remove(pOObject);
+			UWCreatureActor lOActor;
+
+			try
+			{
+				lOActor = UWCreatureMaking.Make(pOObject.ID, pOObject as UWNpc, lORow, mOCommon, meGame, mIWorld, mIServices);
+			}
+			catch (Exception)
+			{
+				// Left to the view's side, which makes it under its own guard (the second game's spawner) and joins it (JoinMade).
+				return null;
+			}
+
+			JoinMade(pOObject, lOActor);
 
 			return lOActor;
 		}
 
-		/// <summary>The made actors no view took (their pictures left out by the build, decision D8): dropped. How many.</summary>
-		public int DiscardPrepared()
+		/// <summary>An actor made for this object outside the list (the view's side, when the core's making failed) joins.</summary>
+		public void JoinMade(UWObject pOObject, UWCreatureActor pOActor)
 		{
-			int liCount = mOPrepared.Count;
+			if (pOObject == null || pOActor == null)
+				return;
 
-			mOPrepared.Clear();
+			mOOfObject[pOObject] = pOActor;
+			Join(pOActor);
+		}
 
-			return liCount;
+		/// <summary>The actor made for this creature object and still in the list - the one its picture shows; null when none.</summary>
+		public UWCreatureActor MadeFor(UWObject pOObject)
+		{
+			return pOObject != null && mOOfObject.TryGetValue(pOObject, out UWCreatureActor lOActor) ? lOActor : null;
+		}
+
+		/// <summary>The creature object left the level's lists (UWWorldEdit.Remove): its actor leaves.</summary>
+		public void LeaveObject(UWObject pOObject)
+		{
+			Leave(MadeFor(pOObject));
+		}
+
+		/// <summary>Every actor leaves (every object wiped, Armageddon; a new level built).</summary>
+		public void Clear()
+		{
+			foreach (UWCreatureActor lOActor in mOActive)
+				if (lOActor.Joined == this)
+					lOActor.Joined = null;
+
+			mOActive.Clear();
+			mOInWorld.Clear();
+			mOByIndex.Clear();
+			mOOfObject.Clear();
 		}
 
 		/// <summary>The actor in the world with this master-list index, or null (0 and the player's 1 included).</summary>

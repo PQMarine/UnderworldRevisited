@@ -16,8 +16,8 @@ namespace UWDataImport.UWData
 
 	/// <summary>
 	/// WHAT THE ATTACK BUTTON DID THIS FRAME, the one input both games' attack reads (cleanup plan 2 phase E2, step E5-0,
-	/// D34 per user 2026-12-09). Each game's input layer fills it from the devices (UWPlayerAttackHost.ReadFrame over
-	/// UWAttackUw2's reader) with the answers its attack asked the devices and the scheme for until then, one to one; the
+	/// D34 per user 2026-12-09). Each game's input layer fills it from the devices (UWAttackScene.WriteInput into
+	/// UWSessionAttack since G-f3d-2, over each game's seat) with the answers its attack asked the devices and the scheme for until then, one to one; the
 	/// smoke run and the session trace fill it themselves (UWAttackFrameScript) to strike a real blow - the press, the charge, the
 	/// release and the hit frame - which no automatic run could before. What the frame does with it stays each game's
 	/// state (a conversation, a page of text, the cursor's item, the fight command); E5c gives both one controller over it.

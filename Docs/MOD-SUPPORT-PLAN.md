@@ -240,7 +240,7 @@ game logic, and the item-use and conversation-function dispatch as hard-coded sw
 
 *Since then (cleanup phases 2 to 4), all of that is engine-free:*
 
-- **Pickup**: `UWPickupRules` / `UWWorldPickup`, one road for every site.
+- **Pickup**: `UWPickupRules` / `UWSessionHand` (take and drop for both games), one road for every site.
 - **Damage to the player**: `UWDamagePipeline` with `UWDamageRequest`; every site goes through
   it (through `IUWWorld.Damage` where it has a world). `UWPlayerVitals.Damaged(request,
   outcome)` reports amount, type and source. Damage to creatures and objects goes through
@@ -255,7 +255,7 @@ game logic, and the item-use and conversation-function dispatch as hard-coded sw
   original's rand); the `UnityEngine.Random` calls left are presentation only (screen shake
   jitter, hit sparks, light flicker, the Void creatures' drift).
 - **Dispatch**: registration tables `UWTrapTable`, `UWConversationFunctionTable`,
-  `UWItemUseTable`, `UWFoodTable`, plus `UWItemTargetRules` and `UWWorldUseRules`; a mod row
+  `UWItemUseTable`, `UWFoodTable`, plus `UWItemTargetRules` and `UWUseDispatch`; a mod row
   would be one more registration.
 - **Events** in the layer, about 27: on the vitals (`Damaged`, `Died`, `VitalsChanged`,
   `KillRewarded`, `MessageDue`, the tick events), the world edit (`ObjectPlaced`,
@@ -588,7 +588,7 @@ Left from this phase, for the mod work: language files inside mods (section 3.1)
 
 1. **done** - damage pipeline: `UWDamagePipeline`, every site; `UWPlayerVitals.Damaged`
    carries request and outcome.
-2. **done** - pickup / drop: `UWPickupRules`, `UWWorldPickup`.
+2. **done** - pickup / drop: `UWPickupRules`, `UWSessionHand` (`UWWorldPickup` before).
 3. **done** - door use: `UWDoorRules` for the player and creatures.
 4. **done** - creature casting through the one spell path (0.8.3).
 5. **done, one left** - lava, drowning, swim check in `UWPlayerTerrainRules` on the tick; the

@@ -1,0 +1,4 @@
+uw1 bones burial = grave at 54,54 trigger 0x1A0 at 54,52 [talk 0x7E attitude 3 or conversation 27; fire 0x1A0]
+uw1 key panel = level 8 tile 32,27 texture 47 [set off Open 0x16E] key used
+uw1 orb hand = orb at 54,9 Tybal 120 to 61 [remove 279; effect 452 54/9 at 3/3 z 72; say 134]
+uw1 orb thrown = orb at 54,9 Tybal 120 to 61 [remove 279; effect 452 54/9 at 3/3 z 72; say 134]

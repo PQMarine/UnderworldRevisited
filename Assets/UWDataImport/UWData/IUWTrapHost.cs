@@ -28,11 +28,9 @@ namespace UWDataImport.UWData
 
 		// ------------------------------------------------- Switches and levers
 
-		/// <summary>Advances an eight-position lever by one, if the used object is one.</summary>
-		void AdvanceLever(UWObject pOSwitchObject);
-
-		/// <summary>Flips the pressed image of a switch.</summary>
-		void ToggleSwitchVisual(UWObject pOSwitchObject);
+		/// <summary>A lever stepped or a button flipped in its record (UWObjectMechanics.StepLever / FlipButton, G-c1): the
+		/// host draws what the record says now. Nothing of the state is the host's.</summary>
+		void WallControlMoved(UWObject pOControl);
 
 		// ------------------------------------------------- The terrain change
 
@@ -65,9 +63,10 @@ namespace UWDataImport.UWData
 		/// heading, lit at 6, until a key; pOEnded when it ends.</summary>
 		bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded);
 
-		/// <summary>player_sleep(piHow) set off by a trap (the second game's hack 44): 1 a bedroll, 2 a bed, anything else
-		/// camping on the ground; refused as a chosen sleep is (moving, hostile creatures near).</summary>
-		void SleepByTrap(int piHow);
+		/// <summary>player_sleep set off by a trap (the second game's hack 44), its how mapped by UWSleepRules.TrapSleep:
+		/// in a bedroll, in a bed, or camping on the ground; refused as a chosen sleep is (moving, hostile creatures near).
+		/// The night's own gate (a night already black) stays the host's until phase G-d.</summary>
+		void SleepByTrap(bool pbBedroll, bool pbBed);
 
 		/// <summary>The second game's schedules as the castle hacks reach them (hack 36 move_folks_around, hack 37
 		/// Sched_SetAllClocks; G6 part 1); null where there are none.</summary>

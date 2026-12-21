@@ -181,6 +181,7 @@ namespace UWDataImport
 		public void LoadGame(string psSavegamePath)
 		{
 			Session = UWSaveCodec.Load(GameData, psSavegamePath);
+			Session.World.Data = this;
 		}
 	}
 }

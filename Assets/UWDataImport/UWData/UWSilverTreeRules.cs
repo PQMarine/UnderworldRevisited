@@ -33,10 +33,6 @@ namespace UWDataImport.UWData
 
 		public const int PlantedMessage = 12 + 1;
 
-		/// <summary>Distance of the planting spot ahead of the player: 0x0B eighths of a tile
-		/// (GetCoordinateInDirection with 0x0B). The unit is assumed, not verified.</summary>
-		public const float PlantDistanceTiles = 11f / 8f;
-
 		/// <summary>Dungeon level (1-based) of the planted tree, 0 for none - kept in UWGameFlags
 		/// (PLAYER.DAT 0x5E, upper nibble).</summary>
 		public static int TreeLevel
@@ -67,6 +63,72 @@ namespace UWDataImport.UWData
 			UWTile lOTile = pOLevel?.GetTile(pOTile.X, pOTile.Y);
 
 			return lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.open && IsSoil(lOTile.TextureFloor);
+		}
+
+		/// <summary>plant_seed's three ends: on the Void's level the seed vanishes, else it takes root or stays inert.</summary>
+		public enum PlantOutcome
+		{
+			Vanishes,
+			NoRoots,
+			Planted
+		}
+
+		/// <summary>The line for the outcome (block 1).</summary>
+		public static int MessageOf(PlantOutcome peOutcome)
+		{
+			return peOutcome == PlantOutcome.Vanishes ? VanishesMessage : peOutcome == PlantOutcome.Planted ? PlantedMessage : NoRootsMessage;
+		}
+
+		/// <summary>Whether the seed is used up (vanished or planted).</summary>
+		public static bool UsesUp(PlantOutcome peOutcome)
+		{
+			return peOutcome != PlantOutcome.NoRoots;
+		}
+
+		/// <summary>
+		/// PLANT_SEED IN THE CORE (cleanup plan 2, phase G step G-b7, 2026-12-18; uw1 game/SKILLS.C): on the Void's level the
+		/// seed vanishes; else the spot 0x0B eighths ahead of the player (UWViewerSpotRules, the motion core's eighth and
+		/// facing) on an open tile with soil, can_place for the tree there at the tile's floor (height &lt;&lt; 3), not a
+		/// flier, range 0; then CreateObj's tree (UWWorldPlacement: its animation frame in the owner field) with the
+		/// tenacious bit, at that eighth and z, into the tile's list, and the level stored. Until G-b7 UWSilverTree went 11/8 of
+		/// a tile along the camera transform and placed the tree at the floor under that world point.
+		/// </summary>
+		public static PlantOutcome Plant(IUWWorld pOWorld, UWWorldPlacement pOPlacement)
+		{
+			int liLevelIndex = UWWorldLevels.IndexOr(pOWorld, -1);
+
+			if (liLevelIndex == UWRules.Current.Levels.Void)
+				return PlantOutcome.Vanishes;
+
+			if (pOWorld == null || pOPlacement == null || !UWViewerSpotRules.TryAheadOfSessionPlayer(out UWTilePos lOAt, out _))
+				return PlantOutcome.NoRoots;
+
+			return PlantAt(pOWorld.Level, pOPlacement, lOAt, liLevelIndex + 1);
+		}
+
+		/// <summary>plant_seed from the spot on: the tile, can_place, the tree; piDungeonLevel (1-based) is stored.</summary>
+		public static PlantOutcome PlantAt(UWLevel pOLevel, UWWorldPlacement pOPlacement, UWTilePos pOEighth, int piDungeonLevel)
+		{
+			UWTilePos lOTile = new UWTilePos(pOEighth.X >> 3, pOEighth.Y >> 3);
+
+			if (pOEighth.X < 0 || pOEighth.Y < 0 || !CanTakeRoot(pOLevel, lOTile))
+				return PlantOutcome.NoRoots;
+
+			int liZ = PlantZ(pOLevel.GetTile(lOTile.X, lOTile.Y));
+
+			if (!pOPlacement.ObjectFitsAt(TreeObjectId, pOEighth.X, pOEighth.Y, liZ, false, 0))
+				return PlantOutcome.NoRoots;
+
+			UWObject lOTree = pOPlacement.PrepareNew(TreeObjectId, lOTile.X, lOTile.Y, 1, UWObjectFactory.DefaultQuality,
+				pOTree => { pOTree.DoorDirection = true; });
+
+			if (lOTree == null || !pOPlacement.PlaceAtFloor(lOTree, lOTile.X, lOTile.Y, pOEighth.X & 7, pOEighth.Y & 7, liZ,
+				UWWorldEdit.Arrival.Created))
+				return PlantOutcome.NoRoots;
+
+			TreeLevel = piDungeonLevel;
+
+			return PlantOutcome.Planted;
 		}
 
 		/// <summary>The height plant_seed places the tree at and asks can_place with: the tile's

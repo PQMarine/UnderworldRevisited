@@ -16,6 +16,10 @@ using UWDataImport.UWData;
 /// left click takes one immediately, a right click takes all (per user, 2026-09-01).
 ///
 /// Whether the drag was started with left or right does not matter.
+///
+/// THE QUESTION IS THE SESSION'S since cleanup plan 2 G-f3e-4b (UWSessionPrompt.AskCount, D174 (b)): its number, what
+/// follows the answer, the game's stand and the input held until the press that answered is let go, in both games. This
+/// shows it and reads the keys, the mouse and the pad.
 /// </summary>
 public sealed class UWCountPrompt
 {
@@ -30,7 +34,13 @@ public sealed class UWCountPrompt
         Cancelled
     }
 
-    private readonly UWCountInput mOInput = new UWCountInput(UWCountInput.ClassicPrompt);
+    /// <summary>The session's question, null without a session.</summary>
+    private static UWSessionPrompt fPrompt => UWGameSession.Current != null ? UWGameSession.Current.Prompt : null;
+
+    /// <summary>The session's count (a closed one while there is no session).</summary>
+    private static UWCountInput fInput => fPrompt != null ? fPrompt.Count : msNone;
+
+    private static readonly UWCountInput msNone = new UWCountInput(UWCountInput.ClassicPrompt);
 
     /// <summary>The running line and its end: the first game's message log, or what the second game's
     /// screens make of it (UWCountAskUw2).</summary>
@@ -51,15 +61,18 @@ public sealed class UWCountPrompt
     {
         mFShow = pFShow;
         mFEnd = pFEnd;
-        mODigits = UWTextEntry.Digits(pcDigit => mOInput.TypeDigit(pcDigit - '0'));
+        mODigits = UWTextEntry.Digits(pcDigit => fInput.TypeDigit(pcDigit - '0'));
     }
 
-    /// <summary>The prompt is running (the gamepad's pointer and letter grid stand aside,
+    /// <summary>The prompt is running here (the gamepad's pointer and letter grid stand aside,
     /// UWGamepadPointer, UWTextEntryState.IsTypingText).</summary>
-    public bool IsAsking => mOInput.IsOpen;
+    public bool IsAsking => mbAsking && fInput.IsOpen;
+
+    /// <summary>This prompt asked the session's count.</summary>
+    private bool mbAsking;
 
     /// <summary>The count the prompt took, between 1 and the stack - read after Outcome.Taken.</summary>
-    public int TakenCount => mOInput.TakenCount;
+    public int TakenCount => fInput.TakenCount;
 
     /// <summary>An answer the smoke run gives (UWSmokeRun, 2026-11-29): the next Update ends the prompt with it as a
     /// typed count and Enter would - a negative one cancels as Escape does. The host's flow after the end runs as for a
@@ -71,22 +84,30 @@ public sealed class UWCountPrompt
         miScripted = piCount;
     }
 
-    /// <summary>Opens the prompt on a stack of piMaximum: "Move how many? 1".</summary>
-    public void Begin(int piMaximum)
+    /// <summary>Opens the session's count on a stack of piMaximum: "Move how many? 1"; pFCounted gets the count taken,
+    /// 0 for nothing (the session's AskCount). False when a question stands already.</summary>
+    public bool Begin(int piMaximum, Action<int> pFCounted = null)
     {
-        mOInput.Begin(piMaximum);
+        UWSessionPrompt lOPrompt = fPrompt;
+
+        if (lOPrompt == null || !lOPrompt.AskCount(piMaximum, pFCounted))
+            return false;
+
+        mbAsking = true;
         mODigits.Begin();
 
         // During the prompt the pointer is hidden (per user, 2026-09-01).
         UWPointer.IsShown = false;
 
         fRefresh();
+
+        return true;
     }
 
     private void fRefresh()
     {
         // Without the cursor - UWGameUI appends it to the last line while the prompt is running.
-        mFShow(Question + mOInput.Text);
+        mFShow(Question + fInput.Text);
     }
 
     /// <summary>
@@ -103,13 +124,14 @@ public sealed class UWCountPrompt
     /// in which the drag flow does not run at all - the held drag would then wait for a
     /// release that never comes.
     /// </summary>
-    private Outcome fEnd(int piCount)
+    private Outcome fEnd(int piCount, bool pbByMouse = false)
     {
         mFShow(Question + piCount);
         mFEnd();
 
-        mOInput.Commit(piCount);
+        mbAsking = false;
         mODigits.End();
+        fPrompt?.AnswerCount(Math.Max(1, piCount), pbByMouse);
 
         return Outcome.Taken;
     }
@@ -124,9 +146,10 @@ public sealed class UWCountPrompt
         mFShow(Question + (pbShowDash ? "-" : psTyped ?? string.Empty));
         mFEnd();
 
-        mOInput.Cancel();
+        mbAsking = false;
         mODigits.End();
         UWPointer.IsShown = true;
+        fPrompt?.AnswerCount(0);
 
         return Outcome.Cancelled;
     }
@@ -135,8 +158,12 @@ public sealed class UWCountPrompt
     /// while it goes on - then the rest of the drag flow must not run - else how it ended.</summary>
     public Outcome Update()
     {
-        if (!mOInput.IsOpen)
+        if (!IsAsking)
+        {
+            mbAsking = false;
+
             return Outcome.Cancelled;
+        }
 
         fRefresh();
 
@@ -150,10 +177,10 @@ public sealed class UWCountPrompt
         }
 
         if (UWPointer.HasMouse && UWMouseButtons.LeftPressed)
-            return fEnd(1);
+            return fEnd(1, true);
 
         if (UWPointer.HasMouse && UWMouseButtons.RightPressed)
-            return fEnd(mOInput.Maximum);
+            return fEnd(fInput.Maximum, true);
 
         Outcome leByPad = fUpdatePad();
 
@@ -172,10 +199,10 @@ public sealed class UWCountPrompt
             // taken is clamped (fEnd).
             // A TYPED 0 MOVES NOTHING (both originals' AskHowMany: atoi of the answer, 0 moves nothing; per user
             // 2026-11-25, UW2 beta gate 224.5: ours took one - fEnd's commit takes at least 1). The line keeps the 0.
-            if (!mOInput.HasTypedNumber || mOInput.Value <= 0)
-                return fCancel(false, mOInput.Text);
+            if (!fInput.HasTypedNumber || fInput.Value <= 0)
+                return fCancel(false, fInput.Text);
 
-            return fEnd(mOInput.Value);
+            return fEnd(fInput.Value);
         }
 
         if (UWBack.Takes(UWBackOwner.CountPrompt, UWBackKey.Escape))
@@ -186,10 +213,10 @@ public sealed class UWCountPrompt
         // 2026-09-01). This is also why the first digit replaces the 1 instead of
         // appending to it - it is the same rule, not two.
         if (lOKeyboard.anyKey.wasPressedThisFrame)
-            mOInput.FirstKeyPressed();
+            fInput.FirstKeyPressed();
 
         if (UWTextEntry.BackspacePressed)
-            mOInput.Backspace();
+            fInput.Backspace();
 
         mODigits.ReadKeys();
 
@@ -218,10 +245,10 @@ public sealed class UWCountPrompt
         // RIGHT BUTTON AND BACK as they are bound (PadClick, PadContext, PadBack, their first
         // binding; cleanup step 7.6 - read by their place until then); the d-pad by its place.
         if (UWInput.PadPressed(UWAct.PadClick, 0, "<Gamepad>/buttonSouth"))
-            return fEnd(mOInput.Value > 0 ? mOInput.Value : 1);
+            return fEnd(fInput.Value > 0 ? fInput.Value : 1);
 
         if (UWInput.PadPressed(UWAct.PadContext, 0, "<Gamepad>/buttonWest"))
-            return fEnd(mOInput.Maximum);
+            return fEnd(fInput.Maximum);
 
         // RT AND LT ARE THE MOUSE'S BUTTONS HERE (per user, 2026-10-25): the classic scheme's pad
         // clicks with them, but the pointer has no buttons while the prompt runs - so they answer as
@@ -231,14 +258,14 @@ public sealed class UWCountPrompt
             return fEnd(1);
 
         if (UWInput.PadPressed(UWAct.PadContext, 1, "<Gamepad>/leftTrigger"))
-            return fEnd(mOInput.Maximum);
+            return fEnd(fInput.Maximum);
 
         if (UWBack.Takes(UWBackOwner.CountPrompt, UWBackKey.PadButton))
             return fCancel(true);
 
         int liDirection = (lOPad.dpad.up.isPressed ? 1 : 0) - (lOPad.dpad.down.isPressed ? 1 : 0);
 
-        if (mOInput.HoldDirection(liDirection, Time.unscaledTime))
+        if (fInput.HoldDirection(liDirection, Time.unscaledTime))
             fRefresh();
 
         return Outcome.Running;

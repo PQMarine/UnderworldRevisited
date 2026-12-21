@@ -11,9 +11,6 @@ using UWDataImport.UWData;
 /// </summary>
 public sealed class UWClassicDrop
 {
-    /// <summary>The player camera UWItemDrag sits on - the drop and the throw go from it.</summary>
-    private readonly Transform mOCamera;
-
     private readonly UWInventory mOInventory;
 
     private readonly UWGameUI mOGameUi;
@@ -27,10 +24,9 @@ public sealed class UWClassicDrop
     /// <summary>The item uses' shared parts - the game data and the host of the eating.</summary>
     private readonly UWItemUseHost.Services mOServices;
 
-    public UWClassicDrop(Transform pOCamera, UWInventory pOInventory, UWGameUI pOGameUi, Interaction pOInteraction,
+    public UWClassicDrop(UWInventory pOInventory, UWGameUI pOGameUi, Interaction pOInteraction,
         UWControlScheme pOControlScheme, UWClassicTradeDrag pOTrade, UWItemUseHost.Services pOServices)
     {
-        mOCamera = pOCamera;
         mOInventory = pOInventory;
         mOGameUi = pOGameUi;
         mOInteraction = pOInteraction;
@@ -174,19 +170,22 @@ public sealed class UWClassicDrop
     }
 
     /// <summary>Original: release/sticky right click in the 3D view window drops or throws the
-    /// item - see UWPlayerThrow, which follows DropOrThrowByPlayer_seg025_355 of UW.EXE. A failed
-    /// drop does NOT cancel the drag (see TryPlaceAt), the item stays at the pointer.
-    /// UWItemDrag sits on Camera.main, so its transform is the player camera itself.</summary>
+    /// item - the session's hand (UWSessionHand.DropOrThrow, cleanup plan 2 G-f3e-1) from the
+    /// pointer's place in the view window (UWPlayerThrow.GetPointerInView). A failed drop does NOT
+    /// cancel the drag (see TryPlaceAt), the item stays at the pointer.</summary>
     private bool fTryDropOrThrowInWorld(Vector2 pOMousePos)
     {
-        if (mOLevelLoader == null)
-            mOLevelLoader = UWScene.LevelLoader;
+        UWSessionHand lOHand = UWHandSceneUw1.Hand;
 
-        return UWPlayerThrow.TryDropOrThrow(pOMousePos, mOCamera, mOInventory, mOLevelLoader, mOGameUi,
-            mOInteraction);
+        if (lOHand == null || mOGameUi == null)
+            return false;
+
+        UWPlayerThrow.GetPointerInView(mOGameUi, pOMousePos, out int liX, out int liY);
+
+        UWDropOutcome leOutcome = lOHand.DropOrThrow(liX, liY);
+
+        return leOutcome == UWDropOutcome.Dropped || leOutcome == UWDropOutcome.Thrown;
     }
-
-    private UWLevelLoader mOLevelLoader;
 
     /// <summary>
     /// WHAT LANDS ON THE HEAD IS EATEN. In the original the routine that decides about a drop
@@ -213,7 +212,7 @@ public sealed class UWClassicDrop
 
         // Eaten off the CURSOR (UWItemUseHost.ConsumptionEnum.FromCursor).
         if (!UWItemUse.TryEat(lOItem, mOServices.Data,
-            lOCharacter != null ? lOCharacter.Vitals : null,
+            lOCharacter != null ? UWSessionPlayer.CurrentVitals : null,
             new UWItemUseHost(mOServices, lOItem, UWItemUseHost.ConsumptionEnum.FromCursor, UWDragSource.None)))
             return false;
 

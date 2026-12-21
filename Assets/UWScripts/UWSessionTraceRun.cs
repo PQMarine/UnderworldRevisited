@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -31,8 +30,16 @@ using UWDataImport.UWData;
 /// rule shows from the first second it moves a roll or a place.
 ///
 /// It writes the trace (default: trace-&lt;game&gt;.txt in the user data folder) and quits; the settings are not written.
+/// SINCE 2026-12-16 it runs on the settings' defaults, only the installations and the save folder the player's
+/// (UWUserSettings.UseDefaultsKeepingPlaces): the pictures followed the player's minimap zoom and last played layout. The
+/// graphics too since 2026-12-17 (UWGraphicsDetail.FileIgnored): graphics.json is not read, the palette mode of a first start.
+///
+/// THE SCRIPT IS THE CORE'S SINCE G-f4c-1 (cleanup plan 2, D177 (a), 2026-12-20): UWTraceScript plays the minute over the
+/// session - its input, its actions, its state lines; this run is its Unity part (IUWTraceScene): the start through the
+/// scene, the pictures, the sounds and the lines said, the easy step's body, the second game's fight music, the help's
+/// notes beside the save, and the file.
 /// </summary>
-public sealed class UWSessionTraceRun : MonoBehaviour
+public sealed class UWSessionTraceRun : MonoBehaviour, IUWTraceScene
 {
     private const string Switch = "-trace";
 
@@ -46,51 +53,15 @@ public sealed class UWSessionTraceRun : MonoBehaviour
 
     private bool mbModern;
 
-    /// <summary>The real time of every frame of the run.</summary>
-    public const float FrameSeconds = 1f / 60f;
+    /// <summary>The real time of every frame of the run (the core script's).</summary>
+    public const float FrameSeconds = UWTraceScript.FrameSeconds;
 
-    private const int FramesPerSecond = 60;
+    private const int FramesPerSecond = UWTraceScript.FramesPerSecond;
 
-    private const int Seconds = 90;
+    private const int Seed = UWTraceScript.Seed;
 
-    /// <summary>E10-0 (D58): the night, the tree and the death, after the first minute.</summary>
-    private const int SleepFrame = 3600;
-
-    private const int TreeFrame = 4440;
-
-    private const int DeathFrame = 4500;
-
-    /// <summary>
-    /// ONE PLAYER HOST, STEP H0 (2026-12-15): what the two games' player hosts answer and wire, before they become one - a
-    /// spell into the active spells (Speed, a short stability: it begins here and ends on a later tick), a creature killed
-    /// by the player, and four seconds in the nearest open water and back (the swim check, the noise's motion state).
-    /// The vitals' kill, spell and five-minute events are written as lines when they fire (fWatchVitals).
-    /// </summary>
-    private const int SpellFrame = 3480;
-
-    private const int KillFrame = 3540;
-
-    private const int WaterFrame = 3900;
-
-    private const int WaterBackFrame = 4140;
-
-    /// <summary>The Speed spell's stability: a few player ticks.</summary>
-    private const int SpellStability = 2;
-
-    /// <summary>The vitals whose events are written (fWatchVitals); another when the session's vitals are another.</summary>
-    private UWPlayerVitals mOWatchedVitals;
-
-    /// <summary>Where the player stood before the water (WaterFrame), to be put back at WaterBackFrame.</summary>
-    private int miBeforeWaterX = -1;
-
-    private int miBeforeWaterY = -1;
-
-    /// <summary>A sequence (a dream's, the death's) is ended after this many frames of playing.</summary>
-    private const int SequenceFrames = 60;
-
-    private int miSequenceFrames;
-
-    private const int Seed = 0x5EED;
+    /// <summary>The script on the core (G-f4c-1); made once the world stands.</summary>
+    private UWTraceScript mOScript;
 
     /// <summary>Frames the world may take to come up.</summary>
     private const int ReadyFrameLimit = 6000;
@@ -108,17 +79,25 @@ public sealed class UWSessionTraceRun : MonoBehaviour
 
     private string msRoot;
 
+    /// <summary>The lines before the script begins (a failed start); the script's own lines follow (UWTraceScript.Lines).</summary>
     private readonly List<string> mOLines = new List<string>();
 
     private readonly List<string> mOErrors = new List<string>();
 
-    /// <summary>Every second's whole state as hashed, written beside the trace (.detail) to find where two runs part.</summary>
-    private readonly List<string> mODetail = new List<string>();
-
     /// <summary>The sounds the game asked for since the last second's line (UWAudioService.Heard, T4).</summary>
     private readonly List<string> mOHeard = new List<string>();
 
-    private readonly TraceInput mOInput = new TraceInput();
+    /// <summary>
+    /// THE MESSAGES (2026-12-16): the lines the game wrote into its message list during a second, after the second's
+    /// sounds ("said NN: ... | ..."). One run of the second game's modern scheme showed "You see a strange substance." in
+    /// its pictures and the other did not, with the same lines; the trace now says it. Taken every frame from the running
+    /// game's list (the first game's trims a line a frame), by its count of lines ever written.
+    /// </summary>
+    private readonly List<string> mOSaid = new List<string>();
+
+    private UWMessageLog mOSaidLog;
+
+    private long mlSaidSeen;
 
     /// <summary>
     /// THE PICTURES (fewer hand tests T3, 2026-12-16): the screen at these seconds of the trace, written beside it as
@@ -134,49 +113,6 @@ public sealed class UWSessionTraceRun : MonoBehaviour
 
     private const int ShotHeight = 600;
 
-    /// <summary>The blows that reached their hit frame (a pending blow taken), and the run's fine tick of the last (E5-0).</summary>
-    private int miStrikes;
-
-    private long mlLastStrike = -1;
-
-    private bool mbBlowWasPending;
-
-    /// <summary>The script's input: walk at a run, turn, one jump.</summary>
-    private sealed class TraceInput : IUWMovementInput
-    {
-        public bool Walk;
-
-        public int Turn;
-
-        public bool Jump;
-
-        public bool ReadEasyMovement()
-        {
-            return false;
-        }
-
-        public void BuildCommand(UWPlayerMotion pOMotion, bool pbEasyHeld, UWMotionStepper pOStepper)
-        {
-            if (Jump)
-            {
-                pOStepper.PressJump(UWPlayerMotion.Command.Jump);
-                Jump = false;
-            }
-
-            if (Walk)
-            {
-                pOMotion.MotionCommand = UWPlayerMotion.Command.Walk;
-                pOMotion.Walk = UWPlayerMotion.WalkRun;
-            }
-
-            pOMotion.TurnInput = Turn;
-        }
-
-        public void EndWalk()
-        {
-        }
-    }
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void fAutoStart()
     {
@@ -190,6 +126,17 @@ public sealed class UWSessionTraceRun : MonoBehaviour
             return;
 
         msStarted = true;
+
+        // The settings' defaults, only the installations and the save folder the player's (2026-12-16, per user): the
+        // pictures and the rules' switches no longer follow what the player set last.
+        UWUserSettings.SaveSuspended = true;
+        UWUserSettings.UseDefaultsKeepingPlaces();
+        UWGraphicsDetail.FileIgnored = true;
+
+        // A music piece ends on the trace's clock after as long as it plays (UWAudioService.ScriptedPieceEnds); the clock
+        // runs from the first frame on, so a piece the menu starts before the run takes its start from it too.
+        UWAudioService.ScriptedPieceEnds = true;
+        UWMessageLog.ScriptedNow = 0f;
 
         GameObject lOHost = new GameObject("UWSessionTraceRun");
         DontDestroyOnLoad(lOHost);
@@ -263,7 +210,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
             }
             catch (Exception lOError)
             {
-                mOLines.Add("STOPPED by " + lOError.GetType().Name + ": " + lOError.Message);
+                fAdd("STOPPED by " + lOError.GetType().Name + ": " + lOError.Message);
                 lbMore = false;
             }
 
@@ -274,6 +221,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
         }
 
         UWPlayerMovement.ScriptedInput = null;
+        mOScript?.End();
         fWriteAndQuit();
     }
 
@@ -296,7 +244,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
         // desktop, and the first game's classic screen drew it into the pictures there. The traces of the runs before,
         // with the mouse anywhere, were the same: its place reaches no rule.
         UWPointer.ScriptedPosition = new Vector2(1f, 1f);
-        UWGameClock.ReleaseAll();
+        UWGameStart.EndSession();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 
         yield return fFrames(90);
@@ -356,48 +304,70 @@ public sealed class UWSessionTraceRun : MonoBehaviour
 
         yield return fFrames(SettleFrames);
 
-        UWGameSession lOSession = UWGameSession.Current;
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWPlayerMotion lOStartMotion = lOSession.PlayerState.Motion;
-        int liStartLevel = lOLoader.CurrentLevelIndex;
-        int liStartX = lOStartMotion != null ? lOStartMotion.TileX : 32;
-        int liStartY = lOStartMotion != null ? lOStartMotion.TileY : 32;
-        int liLevels = mbUw2 ? UWLevArkFile.Uw2LevelCount : UWLevArkFile.Uw1.LevelCount;
-        int liNext = liStartLevel + 1 < liLevels && (mbUw2 || liStartLevel + 1 < 8) ? liStartLevel + 1 : liStartLevel - 1;
-
-        mOLines.Add("world up after " + liWaited + " frames; start level " + (liStartLevel + 1) + " tile " + liStartX + "/" + liStartY
-            + "; seed " + Seed.ToString("X") + ", " + FramesPerSecond + " frames a second, Original motion of 16 ticks");
+        mOScript = new UWTraceScript(UWGameSession.Current, mbUw2, msRoot, this);
+        fAdd("world up after " + liWaited + " frames; " + mOScript.Begin());
 
         UWGameClock.ReleaseAll();
-        UWPlayerMovement.ScriptedInput = mOInput;
+        UWPlayerMovement.ScriptedInput = mOScript.Input;
 
         // THE SOUNDS (fewer hand tests T4, 2026-12-16): what the game asks the sound for, a line after each second that
         // heard any (fSounds) - the effects with their volume, the water, the music's pieces.
         mOHeard.Clear();
         UWAudioService.Heard = mOHeard.Add;
 
-        for (int liFrame = 0; liFrame < Seconds * FramesPerSecond; liFrame++)
+        for (int liFrame = 0; liFrame < mOScript.Frames; liFrame++)
         {
             UWMessageLog.ScriptedNow = (float)liFrame / FramesPerSecond;
-            fWatchVitals();
-            fScript(liFrame, liNext, liStartLevel, liStartX, liStartY);
+            mOScript.BeforeFrame(liFrame);
 
             if (liFrame % FramesPerSecond == 0 && Array.IndexOf(ShotSeconds, liFrame / FramesPerSecond) >= 0)
                 StartCoroutine(fShot(liFrame / FramesPerSecond));
-            fEndLongSequence();
 
             yield return null;
 
-            fWatchAttack();
-
-            if ((liFrame + 1) % FramesPerSecond == 0)
-            {
-                mOLines.Add(fSecond((liFrame + 1) / FramesPerSecond));
-                fSounds((liFrame + 1) / FramesPerSecond);
-            }
+            fWatchSaid();
+            mOScript.AfterFrame(liFrame);
         }
 
         UWAudioService.Heard = null;
+    }
+
+    /// <summary>The lines written since the last frame, from the running game's message list (mOSaid).</summary>
+    private void fWatchSaid()
+    {
+        UWMessageLog lOLog = mbUw2 ? UWGameScreenUw2.Scroll : UWScene.Interaction != null ? UWScene.Interaction.Log : null;
+
+        if (lOLog == null)
+            return;
+
+        if (lOLog != mOSaidLog)
+        {
+            mOSaidLog = lOLog;
+            mlSaidSeen = 0;
+        }
+
+        long llNew = lOLog.SaidCount - mlSaidSeen;
+
+        if (llNew <= 0)
+            return;
+
+        IReadOnlyList<string> lOLines = lOLog.Lines;
+        int liFrom = Math.Max(0, lOLines.Count - (int)Math.Min(llNew, lOLines.Count));
+
+        for (int liAt = liFrom; liAt < lOLines.Count; liAt++)
+            mOSaid.Add(lOLines[liAt]);
+
+        mlSaidSeen = lOLog.SaidCount;
+    }
+
+    /// <summary>The second's messages ("said NN: a | b"); nothing when none came.</summary>
+    private void fSaid(int piSecond)
+    {
+        if (mOSaid.Count == 0)
+            return;
+
+        fAdd("said " + piSecond.ToString("D2") + ": " + string.Join(" | ", mOSaid).Replace("\n", " ").Replace("\r", ""));
+        mOSaid.Clear();
     }
 
     /// <summary>The second's sounds in their order, a repeat counted ("e12@90 x3"); nothing when it heard none.</summary>
@@ -423,7 +393,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
             liAt += liRun;
         }
 
-        mOLines.Add(lOText.ToString());
+        fAdd(lOText.ToString());
         mOHeard.Clear();
     }
 
@@ -456,511 +426,48 @@ public sealed class UWSessionTraceRun : MonoBehaviour
         }
     }
 
-    /// <summary>What the script does before frame piFrame (counted from the trace's start).</summary>
-    private void fScript(int piFrame, int piNext, int piStartLevel, int piStartX, int piStartY)
+    /// <summary>A line of the run: the script's list once it is made, before it the run's own.</summary>
+    private void fAdd(string psLine)
     {
-        mOInput.Walk = false;
-        mOInput.Turn = 0;
-
-        if (piFrame >= 600 && piFrame < 1500)
-        {
-            int liInSegment = (piFrame - 600) % 150;
-
-            mOInput.Walk = liInSegment < 120;
-            mOInput.Turn = liInSegment >= 120 ? UWPlayerMotion.TurnInputStep : 0;
-
-            if (piFrame == 900)
-                mOInput.Jump = true;
-        }
-        else if (piFrame >= 1500 && piFrame < 1800 && (piFrame - 1500) % 30 == 0)
-        {
-            UWPlayerMovement lOMovement = UWScene.Player != null ? UWScene.Player.GetComponent<UWPlayerMovement>() : null;
-            int liCommand = ((piFrame - 1500) / 30) % 3 == 2 ? UWEasyMovement.CommandTurnRight : UWEasyMovement.CommandStepForward;
-
-            if (lOMovement != null)
-                lOMovement.TryEasyMovement(liCommand);
-        }
-        else if (piFrame == 1800)
-        {
-            UWTilePos lOThere = fOpenTileNearMiddle(piNext);
-
-            mOLines.Add("travel to level " + (piNext + 1) + " tile " + lOThere.X + "/" + lOThere.Y);
-            fTravel(piNext, lOThere.X, lOThere.Y);
-        }
-        else if (piFrame == 2400)
-        {
-            mOLines.Add("travel back to level " + (piStartLevel + 1) + " tile " + piStartX + "/" + piStartY);
-            fTravel(piStartLevel, piStartX, piStartY);
-        }
-        else if (piFrame == 3000)
-        {
-            mOLines.Add(fSave());
-        }
-        else if (piFrame == 3060 || piFrame == 3420)
-        {
-            // A BLOW INTO THE AIR (E5-0): the weapon drawn at 3060 (51 s), put away at 3420 (57 s).
-            if (piFrame == 3420)
-                UWAttackFrameScript.Scripted = null;
-
-            mOLines.Add(piFrame == 3060 ? "draw the weapon" : "put the weapon away");
-            fToggleWeapon();
-        }
-        else if (piFrame == SleepFrame)
-            mOLines.Add(fSleep());
-        else if (piFrame == TreeFrame && !mbUw2)
-            mOLines.Add("plant a silver tree: " + (UWSilverTree.TreeLevel != 0 ? "one stands on level " + UWSilverTree.TreeLevel
-                : (UWScene.LevelLoader != null ? UWSmokeRun.PlantTree(UWScene.LevelLoader) : "") + " level " + UWSilverTree.TreeLevel));
-        else if (piFrame == SpellFrame)
-            mOLines.Add(fSpell());
-        else if (piFrame == KillFrame)
-            mOLines.Add(fKill());
-        else if (piFrame == WaterFrame)
-            mOLines.Add(fIntoWater());
-        else if (piFrame == WaterBackFrame)
-            mOLines.Add(fOutOfWater());
-        else if (piFrame == DeathFrame)
-        {
-            mOLines.Add("a trap's damage of 0x7FFF to the player");
-
-            if (UWScene.World != null)
-                UWScene.World.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(0x7FFF)));
-        }
-        else if (piFrame >= 3120 && piFrame < 3420)
-        {
-            // Pressed at 3120 (52 s), held two seconds through the wind-up and the hold, let go at 3240, then up.
-            UWAttackFrameInput lOFrame = new UWAttackFrameInput
-            {
-                WentDown = piFrame == 3120,
-                Held = piFrame < 3240,
-                WentUp = piFrame == 3240,
-                AimsAtWorld = piFrame == 3120,
-                PointerAimsAtWorld = true,
-                PointerInWorld = true,
-                Kind = AttackTypes.Slash,
-                Column = UWAttackFrameInput.NoColumn
-            };
-
-            UWAttackFrameScript.Scripted = lOFrame;
-        }
-    }
-
-    /// <summary>A night on the ground through each game's entry (E10-0).</summary>
-    private string fSleep()
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        if (lOLoader == null)
-            return "sleep: no world";
-
-        if (mbUw2)
-        {
-            if (UWSleepUw2.Current == null)
-                return "sleep: no night";
-
-            UWSleepUw2.Current.OnTheGround();
-
-            return "sleep on the ground: " + (UWSleepUw2.Current.Black.IsNight ? "the night" : "refused");
-        }
-
-        return "sleep on the ground: " + (UWSleep.Sleep(lOLoader.UWDataImporter, UWScene.Character, UWScene.Interaction, lOLoader) ? "slept" : "refused");
-    }
-
-    /// <summary>The session's vitals' kill, spell and five-minute events as lines (step H0): watched anew when the vitals
-    /// are another (the second game makes new vitals with a new record).</summary>
-    private void fWatchVitals()
-    {
-        UWGameSession lOSession = UWGameSession.Current;
-        UWPlayerVitals lOVitals = lOSession != null ? lOSession.PlayerState.Vitals : null;
-
-        if (lOVitals == mOWatchedVitals)
-            return;
-
-        if (mOWatchedVitals != null)
-        {
-            mOWatchedVitals.KillRewarded -= fOnKillRewarded;
-            mOWatchedVitals.ActiveSpellsChanged -= fOnActiveSpellsChanged;
-            mOWatchedVitals.FiveMinuteBlockDue -= fOnFiveMinuteBlock;
-        }
-
-        mOWatchedVitals = lOVitals;
-
-        if (lOVitals == null)
-            return;
-
-        lOVitals.KillRewarded += fOnKillRewarded;
-        lOVitals.ActiveSpellsChanged += fOnActiveSpellsChanged;
-        lOVitals.FiveMinuteBlockDue += fOnFiveMinuteBlock;
-    }
-
-    private void fOnKillRewarded(bool pbRewarded)
-    {
-        mOLines.Add("the vitals: a kill" + (pbRewarded ? ", rewarded" : ""));
-    }
-
-    private void fOnActiveSpellsChanged(bool pbHastened, bool pbRoamingSight, bool pbTimeFrozen, bool pbTelekinesis)
-    {
-        mOLines.Add("the vitals: the active spells changed, hastened " + pbHastened + ", roaming " + pbRoamingSight
-            + ", frozen " + pbTimeFrozen + ", telekinesis " + pbTelekinesis);
-    }
-
-    private void fOnFiveMinuteBlock()
-    {
-        mOLines.Add("the vitals: the five-minute block");
-    }
-
-    /// <summary>Speed into the active spells, as a cast puts it there (step H0).</summary>
-    private string fSpell()
-    {
-        UWPlayerVitals lOVitals = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Vitals : null;
-
-        if (lOVitals == null)
-            return "a spell: no vitals";
-
-        return "a spell: Speed " + (lOVitals.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.SpeedEffectMinor,
-            SpellStability) ? "begins" : "refused");
-    }
-
-    /// <summary>The living creature nearest to the player killed by the player's blow (step H0).</summary>
-    private string fKill()
-    {
-        UWCritter lOBest = null;
-        float lfBest = float.MaxValue;
-        Vector3 lOFrom = UWScene.Player != null ? UWScene.Player.transform.position : Vector3.zero;
-
-        foreach (UWCritter lOCritter in UWCritter.Active)
-        {
-            if (lOCritter == null || lOCritter.IsDead)
-                continue;
-
-            float lfDistance = Vector3.Distance(lOFrom, lOCritter.BodyPosition);
-
-            if (lfDistance < lfBest)
-            {
-                lfBest = lfDistance;
-                lOBest = lOCritter;
-            }
-        }
-
-        if (lOBest == null || UWScene.World == null)
-            return "a kill: no living creature";
-
-        string lsName = lOBest.Record != null && lOBest.Record.Npc != null ? "id 0x" + lOBest.Record.Npc.ID.ToString("X") : "?";
-
-        UWScene.World.Damage(lOBest.DamageTarget, UWBlow.PlayerBlow(0x7FFF));
-
-        return "a kill: " + lsName + (lOBest.IsDead ? " dead" : " alive");
-    }
-
-    /// <summary>The player into the nearest open water tile of the level (step H0); nothing when the level has none.</summary>
-    private string fIntoWater()
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWPlayerMotion lOMotion = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Motion : null;
-        UWLevel lOLevel = lOLoader != null ? lOLoader.CurrentLevel : null;
-
-        if (lOLevel == null || lOMotion == null)
-            return "into the water: no level or motion";
-
-        int liBestX = -1;
-        int liBestY = -1;
-        int liBest = int.MaxValue;
-
-        for (int liY = 1; liY < UWWorldScale.TilesPerAxis - 1; liY++)
-        {
-            for (int liX = 1; liX < UWWorldScale.TilesPerAxis - 1; liX++)
-            {
-                UWTile lOTile = lOLevel.GetTile(liX, liY);
-
-                if (lOTile == null || lOTile.TileType != UWTile.TileTypeEnum.open || !lOLoader.IsWaterTile(lOTile))
-                    continue;
-
-                int liDistance = ((liX - lOMotion.TileX) * (liX - lOMotion.TileX)) + ((liY - lOMotion.TileY) * (liY - lOMotion.TileY));
-
-                if (liDistance < liBest)
-                {
-                    liBest = liDistance;
-                    liBestX = liX;
-                    liBestY = liY;
-                }
-            }
-        }
-
-        if (liBestX < 0)
-            return "into the water: none on level " + (lOLoader.CurrentLevelIndex + 1);
-
-        miBeforeWaterX = lOMotion.TileX;
-        miBeforeWaterY = lOMotion.TileY;
-        lOMotion.PlaceInTile(liBestX, liBestY);
-
-        return "into the water at " + liBestX + "/" + liBestY;
-    }
-
-    /// <summary>Back to the tile before the water (step H0).</summary>
-    private string fOutOfWater()
-    {
-        UWPlayerMotion lOMotion = UWGameSession.Current != null ? UWGameSession.Current.PlayerState.Motion : null;
-
-        if (miBeforeWaterX < 0 || lOMotion == null)
-            return "out of the water: was not in it";
-
-        lOMotion.PlaceInTile(miBeforeWaterX, miBeforeWaterY);
-
-        return "out of the water to " + miBeforeWaterX + "/" + miBeforeWaterY
-            + (UWGameSession.Current.Terrain.IsSwimming ? ", still swimming" : "");
-    }
-
-    /// <summary>A sequence that played SequenceFrames frames is ended the regular way, so what waits for it goes on.</summary>
-    private void fEndLongSequence()
-    {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer == null || !lOPlayer.IsPlaying)
-        {
-            miSequenceFrames = 0;
-            return;
-        }
-
-        if (++miSequenceFrames < SequenceFrames)
-            return;
-
-        miSequenceFrames = 0;
-        mOLines.Add("a sequence ended");
-        lOPlayer.Finish();
-    }
-
-    private void fToggleWeapon()
-    {
-        if (mbUw2)
-        {
-            if (UWGameScreenUw2.Current != null)
-                UWGameScreenUw2.Current.ModernToggleFight();
-        }
-        else if (UWScene.Interaction != null)
-            UWScene.Interaction.ToggleCombatMode();
-    }
-
-    /// <summary>The attack's state after a frame: a pending blow taken counts a strike at the run's fine tick.</summary>
-    private void fWatchAttack()
-    {
-        UWPlayerAttackState lOState = fAttackState();
-        bool lbPending = lOState != null && lOState.BlowPending;
-
-        if (mbBlowWasPending && !lbPending)
-        {
-            miStrikes++;
-            mlLastStrike = UWGameSession.Current.Clock.RunFineTicks;
-        }
-
-        mbBlowWasPending = lbPending;
-    }
-
-    private UWPlayerAttackState fAttackState()
-    {
-        if (mbUw2)
-            return UWAttackUw2.Current != null ? UWAttackUw2.Current.AttackState : null;
-
-        return UWScene.Interaction != null ? UWScene.Interaction.AttackState : null;
-    }
-
-    /// <summary>The weapon hand as the line shows it: the first game's swing state and picture count, the second game's
-    /// weapon state and swing step's flag. Empty while nothing is drawn, nothing attacks and nothing struck yet, so the
-    /// lines before the blow keep their hashes.</summary>
-    private string fAttackPart()
-    {
-        UWPlayerAttackState lOState = fAttackState();
-        string lsHand;
-        bool lbAway;
-
-        if (mbUw2)
-        {
-            UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
-
-            lbAway = lOScreen == null || lOScreen.IsWeaponHidden;
-            lsHand = lOScreen == null ? "-" : lOScreen.IsWeaponHidden ? "h" : lOScreen.IsWeaponReady ? "r"
-                : lOScreen.IsSwinging ? "s" + lOScreen.SwingFlag : "m";
-        }
+        if (mOScript != null)
+            mOScript.Lines.Add(psLine);
         else
-        {
-            UWWeaponView lOWeapon = UWScene.Character != null ? UWScene.Character.Weapon : null;
-
-            lbAway = lOWeapon == null || lOWeapon.Swing.State == UWWeaponSwing.AttackStatusEnum.Seathed;
-            lsHand = lOWeapon == null ? "-" : (int)lOWeapon.Swing.State + ":" + lOWeapon.Swing.FrameVersion;
-        }
-
-        if (lbAway && miStrikes == 0 && (lOState == null || !lOState.IsAttacking))
-            return string.Empty;
-
-        return " A" + lsHand + "," + (lOState != null ? lOState.PlayPow + "," + lOState.IsAttacking + "," + lOState.BlowPending : "-")
-            + "," + miStrikes + "," + mlLastStrike;
+            mOLines.Add(psLine);
     }
 
-    /// <summary>The open tile nearest the level's middle whose eight neighbours are open too and none of the nine carries water
-    /// or lava (a closed place would kill the player on arrival, lava a few seconds later, and a death's flow runs on real
-    /// time).</summary>
-    private static UWTilePos fOpenTileNearMiddle(int piLevel)
+    // ------------------------------------------------- IUWTraceScene: the script's Unity part (G-f4c-1)
+
+    /// <summary>The easy step's body at once, as UWPlayerMovement.TryEasyMovement showed it.</summary>
+    void IUWTraceScene.PlayerPlaced()
     {
-        List<UWLevel> lOLevels = UWGameSession.Current.World.Levels;
-        UWLevel lOLevel = lOLevels != null && piLevel >= 0 && piLevel < lOLevels.Count ? lOLevels[piLevel] : null;
-        UWTilePos lOBest = new UWTilePos(32, 32);
-        int liBest = int.MaxValue;
-
-        if (lOLevel == null || lOLevel.TileData == null)
-            return lOBest;
-
-        UWTileQueries lOTiles = new UWTileQueries(lOLevel, UWScene.LevelLoader != null ? UWScene.LevelLoader.UWDataImporter : null);
-
-        for (int liAt = 0; liAt < lOLevel.TileData.Length; liAt++)
-        {
-            int liX = liAt % UWWorldScale.TilesPerAxis;
-            int liY = liAt / UWWorldScale.TilesPerAxis;
-            bool lbSafe = true;
-
-            for (int liDy = -1; liDy <= 1 && lbSafe; liDy++)
-            {
-                for (int liDx = -1; liDx <= 1 && lbSafe; liDx++)
-                {
-                    UWTile lOTile = lOTiles.GetTile(liX + liDx, liY + liDy);
-
-                    lbSafe = lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.open && !lOTiles.IsDestructiveTile(lOTile);
-                }
-            }
-
-            if (!lbSafe)
-                continue;
-
-            int liDistance = (liX - 32) * (liX - 32) + (liY - 32) * (liY - 32);
-
-            if (liDistance < liBest)
-            {
-                liBest = liDistance;
-                lOBest = new UWTilePos(liX, liY);
-            }
-        }
-
-        return lOBest;
+        UWScene.PlayerMovement?.ShowMotionNow();
     }
 
-    private void fTravel(int piLevel, int piTileX, int piTileY)
+    bool IUWTraceScene.WorldInputBlocked => UWScene.PlayerMovement != null && UWScene.PlayerMovement.IsWorldInputBlocked;
+
+    /// <summary>The second game's fight theme follows the drawn weapon (UWSessionControllerUw2.Choose); the first game's weapon
+    /// view hears its swing itself.</summary>
+    void IUWTraceScene.FightChanged(bool pbFight)
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        if (lOLoader == null)
-            return;
-
-        lOLoader.Travel(UWTravelTarget.NowTo(piLevel + 1, piTileX, piTileY));
+        if (mbUw2)
+            UWAudioService.MusicUw2?.WeaponDrawn(pbFight);
     }
 
-    /// <summary>
-    /// The save at 50 s into the scratch slot SAVE2, and the hash of EVERY FILE the save left there, by name (one save path
-    /// for both games, step S0, 2026-12-15: the net before the two games' saves are joined - PLAYER.DAT, LEV.ARK,
-    /// BGLOBALS.DAT, DESC, the second game's SCD.ARK, the first game's .bak copies; until then PLAYER.DAT and LEV.ARK
-    /// alone). The scratch root is made anew for every run, so the slot is empty before.
-    /// </summary>
-    private string fSave()
+    bool IUWTraceScene.SoundEnabled => UWSoundOptions.SoundEnabled;
+
+    bool IUWTraceScene.MusicEnabled => UWSoundOptions.MusicEnabled;
+
+    /// <summary>Our own file beside the original's (the help's notes, UWR.json), as UWSavegameWriter.SaveTo writes it.</summary>
+    void IUWTraceScene.SavedTo(string psFolder)
     {
-        string lsSlot = Path.Combine(msRoot, "SAVE2");
-
-        Directory.CreateDirectory(lsSlot);
-
-        string lsError = UWSavegameWriter.SaveTo(lsSlot, "trace");
-
-        if (lsError != null)
-            return "save FAILED: " + lsError;
-
-        List<string> lsFiles = new List<string>();
-
-        foreach (string lsFile in Directory.GetFiles(lsSlot))
-            lsFiles.Add(Path.GetFileName(lsFile));
-
-        lsFiles.Sort(StringComparer.Ordinal);
-
-        StringBuilder lOLine = new StringBuilder("save");
-
-        foreach (string lsName in lsFiles)
-            lOLine.Append(' ').Append(lsName).Append(' ').Append(fFileHash(Path.Combine(lsSlot, lsName)));
-
-        return lOLine.ToString();
+        UWHelpNotes.SaveTo(psFolder);
     }
 
-    private static string fFileHash(string psFile)
+    /// <summary>After the second's state line: its sounds and its lines said.</summary>
+    void IUWTraceScene.SecondEnded(int piSecond)
     {
-        if (!File.Exists(psFile))
-            return "(none)";
-
-        using (SHA1 lOSha = SHA1.Create())
-            return fHex(lOSha.ComputeHash(File.ReadAllBytes(psFile)));
-    }
-
-    private static string fHex(byte[] pyHash)
-    {
-        StringBuilder lOText = new StringBuilder();
-
-        for (int liAt = 0; liAt < 12; liAt++)
-            lOText.Append(pyHash[liAt].ToString("X2"));
-
-        return lOText.ToString();
-    }
-
-    /// <summary>The second's line: the summary, and the hash of the whole state.</summary>
-    private string fSecond(int piSecond)
-    {
-        UWGameSession lOSession = UWGameSession.Current;
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWPlayerMotion lOMotion = lOSession.PlayerState.Motion;
-        UWPlayerVitals lOVitals = lOSession.PlayerState.Vitals;
-        StringBuilder lOAll = new StringBuilder();
-        int liLevel = lOLoader != null ? lOLoader.CurrentLevelIndex : -1;
-
-        lOAll.Append(lOSession.Schedule.Now).Append(' ').Append(lOSession.Schedule.RunTicks).Append(' ')
-            .Append(lOSession.CritterClock.Clock).Append(' ').Append(lOSession.Random.Draws).Append(" L").Append(liLevel);
-
-        if (lOMotion != null)
-            lOAll.Append(" P").Append(lOMotion.Params.X).Append(',').Append(lOMotion.Params.Y).Append(',').Append(lOMotion.Params.Z)
-                .Append(',').Append(lOMotion.CameraYaw);
-
-        if (lOVitals != null)
-            lOAll.Append(" V").Append(lOVitals.CurrentHP).Append(',').Append(lOVitals.CurrentMana).Append(',').Append(lOVitals.Hunger)
-                .Append(',').Append(lOVitals.Poison).Append(" X").Append(lOVitals.Experience);
-
-        // The player's record as a whole (both games keep it live, E11a): its numbers - experience, skill points, the
-        // counters - moved without the second's line showing it once (E4b-6 found 6 experience that way).
-        UWPlayerFile lOFile = lOSession.PlayerState.Record.File;
-
-        if (lOFile != null && lOFile.Record != null)
-        {
-            using (SHA1 lORecordSha = SHA1.Create())
-                lOAll.Append(" R").Append(fHex(lORecordSha.ComputeHash(lOFile.Record)));
-        }
-
-        lOAll.Append(fAttackPart());
-
-        int liCreatures = 0;
-
-        foreach (UWCreatureActor lOActor in lOSession.World.Actors.Active)
-        {
-            UWCritterRecord lORecord = lOActor != null ? lOActor.Record : null;
-
-            if (lORecord == null)
-                continue;
-
-            liCreatures++;
-            lOAll.Append(" C").Append(lORecord.ItemId).Append(',').Append(lORecord.X).Append(',').Append(lORecord.Y).Append(',')
-                .Append(lORecord.ZPos).Append(',').Append(lORecord.FineHeading).Append(',').Append(lORecord.HitPoints).Append(',')
-                .Append(lORecord.Goal).Append(',').Append(lORecord.GTarg).Append(',').Append(lORecord.Attitude);
-        }
-
-        string lsHash;
-
-        mODetail.Add(piSecond.ToString("D2") + " " + lOAll);
-
-        using (SHA1 lOSha = SHA1.Create())
-            lsHash = fHex(lOSha.ComputeHash(Encoding.ASCII.GetBytes(lOAll.ToString())));
-
-        return string.Format("second {0:D2} level {1} tile {2} hp {3} xp {4} rolls {5} creatures {6} clock {7}{8} = {9}",
-            piSecond, liLevel + 1, lOMotion != null ? lOMotion.TileX + "/" + lOMotion.TileY : "-",
-            lOVitals != null ? lOVitals.CurrentHP.ToString() : "-", lOVitals != null ? lOVitals.Experience.ToString() : "-",
-            lOSession.Random.Draws, liCreatures, lOSession.Schedule.Now, miStrikes > 0 ? " strikes " + miStrikes + " last " + mlLastStrike : "",
-            lsHash);
+        fSounds(piSecond);
+        fSaid(piSecond);
     }
 
     private bool fWorldReady()
@@ -972,7 +479,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
 
         if (mbUw2)
             return UWGameRun.IsSecondGameWorld && UWWorldViewUw2.Current != null && UWGameScreenUw2.Current != null
-                && UWVitalsUw2.Current != null && UWSleepUw2.Current != null;
+                && UWVitalsUw2.IsPresent && UWSleepUw2.Current != null;
 
         return lOLoader.HasWorld && UWScene.Interaction != null && UWScene.Inventory != null;
     }
@@ -990,6 +497,10 @@ public sealed class UWSessionTraceRun : MonoBehaviour
         foreach (string lsLine in mOLines)
             lOText.Append(lsLine).Append('\n');
 
+        if (mOScript != null)
+            foreach (string lsLine in mOScript.Lines)
+                lOText.Append(lsLine).Append('\n');
+
         if (mOErrors.Count > 0)
         {
             lOText.Append("\nErrors in the log:\n");
@@ -1002,7 +513,7 @@ public sealed class UWSessionTraceRun : MonoBehaviour
         {
             Directory.CreateDirectory(Path.GetDirectoryName(msReport));
             File.WriteAllText(msReport, lOText.ToString());
-            File.WriteAllText(msReport + ".detail", string.Join("\n", mODetail) + "\n");
+            File.WriteAllText(msReport + ".detail", string.Join("\n", mOScript != null ? mOScript.Detail : new List<string>()) + "\n");
         }
         catch (Exception lOError)
         {

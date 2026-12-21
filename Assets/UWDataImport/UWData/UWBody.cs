@@ -132,7 +132,9 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// THE THINGS' BODIES OF THE LEVEL IN PLAY (cleanup plan 2, phase D step W8, 2026-12-02): every door, barrel, chest or
 	/// other model a blow can wear, by its object, made by the core's rule (Make) when the level build places the thing
-	/// and looked up by the world's blow routing (UWWorld's Bodies). A creature's body is its actor's (Of falls back to
+	/// and looked up by the world's blow routing (UWWorld's Bodies). WHICH THINGS, AND WHEN, ARE THE CORE'S since phase G
+	/// step G-a1 (2026-12-17): HasBody by the data, MakeAllFor with the level build, Renew as UWWorldEdit places a thing;
+	/// the picture only shows the body it finds (UWDamageable). A creature's body is its actor's (Of falls back to
 	/// UWLevelActors.ActorOf). Emptied with every level build; a thing placed again (the build, a drop) gets a new body,
 	/// as the spawner's UWDamageable started anew until W8 - its hit points come from the quality each time.
 	/// </summary>
@@ -201,6 +203,86 @@ namespace UWDataImport.UWData
 			}
 
 			return lOBody;
+		}
+
+		/// <summary>
+		/// WHICH THINGS HAVE A BODY, by the data alone (cleanup plan 2, phase G step G-a1, 2026-12-17; until then the
+		/// spawner decided it while it built the picture, UWObjectSpawner.fAttachHealth, and a thing without a picture had
+		/// none): every door; no creature (its body is its actor's), no trap and no trigger, not the bridge (its height 2
+		/// lies under the feet, whether a stab meets it in the original was never tested); every other thing that has a
+		/// COMOBJ height and is solid - what resolve_attack's probe meets (ObjectCheck), loose things too. Bolt and arrow
+		/// have no height and so no body. THE WALL THINGS HAVE ONE TOO (G-a1, per user 2026-12-17 after reading the original):
+		/// the levers, switches, buttons and pull chains (0x161, 0x162, 0x170-0x17F), the tmap objects 0x16D (named
+		/// "force field" in the original's list, a real one only in UW2) and 0x16F have a height and the touch bit in both games' COMOBJ and quality class 3 - no blow wears them
+		/// (DamageObjectAndDoors). Whether a blow reaches one is the probe's: ObjectCheck passes over a thing with COMOBJ
+		/// byte 3 bit 2 (IsSwitch) when the mover is a creature, the player too (uw1 motion/COLLIDE.C:501, uw2 the same), so
+		/// a swing at a lever goes on to the wall; a missile meets it; the force field and the tmap object take the swing.
+		/// The spawner drew them as decals without a body until then.
+		/// </summary>
+		public static bool HasBody(UWObject pOObject, UWCommonObjectProperties pOCommon)
+		{
+			if (pOObject == null || UWObjectIds.IsCreature(pOObject.ID))
+				return false;
+
+			if (UWObjectIds.IsDoor(pOObject.ID))
+				return true;
+
+			UWObject.ObjectCategoryEnum leCategory = pOObject.GetCategory();
+
+			if (leCategory == UWObject.ObjectCategoryEnum.Traps || leCategory == UWObject.ObjectCategoryEnum.Triggers
+				|| pOObject.ID == UWObjectIds.Bridge)
+				return false;
+
+
+			return pOCommon != null && pOCommon.TryGet(pOObject.ID, out UWCommonObjectProperties.Entry lOEntry)
+				&& lOEntry.Height != 0 && lOEntry.IsSolid;
+		}
+
+		/// <summary>The thing's body anew when it has one by the data (HasBody), as it is placed (UWWorldEdit, before the
+		/// views hear of it) or its kind changed (a hack trap): a body made for its old kind goes. Null when it has none.</summary>
+		public UWBody Renew(UWObject pOObject, UWCommonObjectProperties pOCommon, UWLevel pOLevel)
+		{
+			if (HasBody(pOObject, pOCommon))
+				return MakeFor(pOObject, pOCommon, pOLevel);
+
+			if (pOObject != null)
+				mOBySlot.Remove(pOLevel, pOObject);
+
+			return null;
+		}
+
+		/// <summary>
+		/// THE LEVEL BUILD'S BODIES (G-a1): the bodies of the level left behind go, and every thing of the level's tile
+		/// lists that has one by the data gets it, in the build's order - the tiles that are not solid, row by row
+		/// (UWObjectSpawner.Spawn walks the same). Returns how many were made.
+		/// </summary>
+		public int MakeAllFor(UWLevel pOLevel, UWCommonObjectProperties pOCommon)
+		{
+			Clear();
+
+			if (pOLevel == null)
+				return 0;
+
+			int liMade = 0;
+
+			for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+			{
+				for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+				{
+					UWTile lOTile = pOLevel.GetTile(liX, liY);
+
+					if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.ObjectsInTile == null)
+						continue;
+
+					for (int liAt = 0; liAt < lOTile.ObjectsInTile.Count; liAt++)
+					{
+						if (Renew(lOTile.ObjectsInTile[liAt], pOCommon, pOLevel) != null)
+							liMade++;
+					}
+				}
+			}
+
+			return liMade;
 		}
 
 		/// <summary>The body of this object of pOLevel: a thing's kept here, else the creature's of its actor (pOActors),

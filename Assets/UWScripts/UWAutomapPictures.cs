@@ -60,8 +60,12 @@ public sealed class UWAutomapPictures : IUWMinimapPictures
         if (!fEnsureLevelLoader())
             return false;
 
-        bool lbMark = pbPlayerMark && mOUi.mCharacter != null && piLevelIndex == mOLevelLoader.CurrentLevelIndex;
-        UWTilePos lOTile = lbMark ? mOLevelLoader.WorldPositionToTile(mOUi.mCharacter.transform.position) : default(UWTilePos);
+        // The player's square in the game (G-c3, D125), not the drawn body's.
+        int liTileX = -1;
+        int liTileY = -1;
+        bool lbMark = pbPlayerMark && piLevelIndex == mOLevelLoader.CurrentLevelIndex && UWSessionPlayer.Current != null
+            && UWSessionPlayer.Current.TryGetSquare(out liTileX, out liTileY);
+        UWTilePos lOTile = lbMark ? new UWTilePos(liTileX, liTileY) : default(UWTilePos);
 
         UWAutomapView.Compose(pyRgba, mOUi.mOUWData, piLevelIndex, UWAutomapView.RunSeed, UWColourVision.Filter, lbMark, lOTile.X, lOTile.Y);
 
@@ -194,12 +198,11 @@ public sealed class UWAutomapPictures : IUWMinimapPictures
     {
         pOPixel = Vector2.zero;
 
-        if (!fEnsureLevelLoader() || mOUi.mCharacter == null)
+        // The player's square in the game (G-c3, D125), not the drawn body's.
+        if (!fEnsureLevelLoader() || UWSessionPlayer.Current == null || !UWSessionPlayer.Current.TryGetSquare(out int liTileX, out int liTileY))
             return false;
 
-        UWTilePos lOTile = mOLevelLoader.WorldPositionToTile(mOUi.mCharacter.transform.position);
-
-        UWAutomapView.PlayerPixel(lOTile.X, lOTile.Y, out float lfX, out float lfY);
+        UWAutomapView.PlayerPixel(liTileX, liTileY, out float lfX, out float lfY);
         pOPixel = new Vector2(lfX, lfY);
 
         return true;

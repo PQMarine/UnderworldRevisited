@@ -20,34 +20,31 @@ public class UWLighting : MonoBehaviour
     /// <summary>Name of the existing light object at the player in the scene.</summary>
     private const string PlayerLightName = "PlayerLight";
 
-    [Header("Carried light source")]
-    [SerializeField]
-    [UnityEngine.Serialization.FormerlySerializedAs("miCarriedLightObjectId")]
-    [Tooltip("Object id of the carried light source. 0x0095 is the lit torch, 0x0094 the lit lantern, 0 means no light.")]
-    // Default is NO light. Until 2026-09-03 this held the lit torch as a
-    // placeholder while carried light sources were not built - but it has the same
-    // brightness as the light spell and thereby made the spell mathematically ineffective.
-    // THE START VALUE since phase E step E2a: the light's state is the core's (fLight), which takes this id when it
-    // is made.
-    private int miStartCarriedLightObjectId = 0;
-
     /// <summary>
-    /// THE PLAYER'S LIGHT, the core's (UWPlayerLight; phase E step E2a, 2026-12-04): the carried source, the spell's
-    /// brightness, the place's minimum, Roaming Sight, the crystal ball's visions and the debug's full brightness, and
-    /// the one rule that makes a level of them. This component writes what the game tells it and draws from it; the
-    /// session's player holds the same object (HandToSession), where the rules read the level. THE STATUS'S PART - the
-    /// spell's brightness and Roaming Sight - is the session's player's to write (step E3g); its Changed sets the light
-    /// up here.
+    /// THE PLAYER'S LIGHT, the session player's (UWPlayerLight, UWSessionPlayer.Light; cleanup plan 2, G-f2, 2026-12-18 -
+    /// this component made it, with a start id from the scene, and handed it over until then): the carried source from
+    /// the session's inventory, the spell's brightness and Roaming Sight from the player's status, and the one rule that
+    /// makes a level of them. This component writes what only the scene knows - the place's minimum, the crystal ball's
+    /// visions, the debug's full brightness - and draws from it; its Changed sets the light up here. A new session or a
+    /// new scene brings another light: this listens to whichever is the current session's (fLight).
     /// </summary>
     private UWPlayerLight mOLight;
+
+    /// <summary>The light without a session (none has begun yet).</summary>
+    private readonly UWPlayerLight mOIdleLight = new UWPlayerLight();
 
     private UWPlayerLight fLight
     {
         get
         {
-            if (mOLight == null)
+            UWPlayerLight lOLight = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Light : mOIdleLight;
+
+            if (!ReferenceEquals(lOLight, mOLight))
             {
-                mOLight = new UWPlayerLight { CarriedLightObjectId = miStartCarriedLightObjectId };
+                if (mOLight != null)
+                    mOLight.Changed -= fApplyPlayerLight;
+
+                mOLight = lOLight;
                 mOLight.Changed += fApplyPlayerLight;
             }
 
@@ -57,13 +54,6 @@ public class UWLighting : MonoBehaviour
 
     /// <summary>The light's state itself, for the smoke run's comparison with the session's player.</summary>
     public UWPlayerLight PlayerLightState => fLight;
-
-    /// <summary>The light to the current session's player: when the loader hands this component the data
-    /// (Init, after the session became current).</summary>
-    public void HandToSession()
-    {
-        UWGameSession.Current.PlayerState.TakeLight(fLight);
-    }
 
     [Header("Player lamp")]
     [SerializeField]
@@ -134,6 +124,25 @@ public class UWLighting : MonoBehaviour
     [SerializeField]
     [Tooltip("Remastered: the colour of the second game's minimum light as ambient light.")]
     private Color mOMinimumAmbientColor = new Color(1f, 0.95f, 0.85f);
+
+    /// <summary>
+    /// THE UNLIT LEVEL IN REMASTERED AND PALETTE COLOURS (per user 2026-12-17, "Hell, Licht bleibt"; the same day for
+    /// Palette colours): the original draws the Void (UW2: levels 65 to 72 but 68) without light, every surface in
+    /// its full colours (process_grid, UWRenderPathHost.IsUnlitLevel), and the palette mode does so since 2026-10-11.
+    /// The URP path left it dark without a light until then. There it is an even ambient light of this colour, scaled
+    /// by the viewer's ambient light, in place of the dungeon's dim one; the player's light, spells and shadows still
+    /// act on top, and the fog stays (the palette mode draws nothing beyond the light's reach there either).
+    /// </summary>
+    [SerializeField]
+    [Tooltip("Remastered and Palette colours: ambient light on an unlit level (the Void). White is the full colours.")]
+    private Color mOUnlitAmbientColor = new Color(1f, 1f, 1f);
+
+    /// <summary>Whether the environment was last set up for an unlit level (Update follows a level change).</summary>
+    private bool mbAppliedUnlit;
+
+    /// <summary>Whether this level is drawn unlit through the ambient light: the URP path on an unlit level.</summary>
+    private static bool fUnlitAsAmbient => UWRenderPathHost.IsUnlitLevel
+        && UWRenderPathHost.Mode == UnderworldRevisited.UWSettings.RenderModeEnum.Remastered;
 
     [SerializeField]
     private bool mbFogEnabled = true;
@@ -207,9 +216,10 @@ public class UWLighting : MonoBehaviour
             ? fLight.CarriedLightObjectId - UWDataImport.UWData.UWObjectMechanics.LitLightOffset
             : fLight.CarriedLightObjectId;
 
-        bool lbLeft = !lbFromItem ? !mOCarriedLight.IsLeftHanded
-            : mOCarriedLight.IsOnPointer ? mOCarriedLight.IsLeftHanded
-            : mOCarriedLight.IsInLeftPlace;
+        UWInventoryModel.CarriedLight lOCarried = fLight.Carried;
+        bool lbLeft = !lbFromItem ? !lOCarried.IsLeftHanded
+            : lOCarried.IsOnPointer ? lOCarried.IsLeftHanded
+            : lOCarried.IsInLeftPlace;
 
         Vector3 lOOffset = fOnSide(!lbFromItem ? lOSettings.RemasterMagicLightOffset
             : liBaseId == LanternObjectId ? lOSettings.RemasterBeltLightOffset
@@ -370,23 +380,24 @@ public class UWLighting : MonoBehaviour
     private bool fMinimumAsAmbient => mfMinimumAmbientPerLevel > 0f
         && UWRenderPathHost.Mode == UnderworldRevisited.UWSettings.RenderModeEnum.Remastered;
 
-    /// <summary>The second game's minimum light where the view is (UWDarknessUw2.TileMinimum, DL.DAT;
-    /// UW2 plan phase 2 step 3) - set by its session (UWWorldViewUw2); -1, none, in the first game, which
-    /// has no such light. A change sets the light up anew.</summary>
-    public int LevelMinimum
+    /// <summary>The second game's minimum light of the player's tile (UWDarknessUw2.TileMinimum, DL.DAT; UW2 plan phase 2
+    /// step 3) - the session's (UWGameSession.StepLightMinimumUw2 since cleanup plan 2 G-f4c-2, UWWorldViewUw2 set it here
+    /// until then); -1, none, in the first game, which has no such light.</summary>
+    public int LevelMinimum => fLight.LevelMinimum;
+
+    /// <summary>The minimum the light was last set up with; a change the session made sets it up anew (Update).</summary>
+    private int miAppliedMinimum = UWDarknessUw2.NoMinimum;
+
+    private void fFollowMinimum()
     {
-        get => fLight.LevelMinimum;
-        set
-        {
-            if (fLight.LevelMinimum == value)
-                return;
+        if (fLight.LevelMinimum == miAppliedMinimum)
+            return;
 
-            fLight.LevelMinimum = value;
-            fApplyPlayerLight();
+        miAppliedMinimum = fLight.LevelMinimum;
+        fApplyPlayerLight();
 
-            if (!fLight.FullBrightness)
-                fApplyEnvironment();
-        }
+        if (!fLight.FullBrightness)
+            fApplyEnvironment();
     }
 
     /// <summary>
@@ -487,24 +498,10 @@ public class UWLighting : MonoBehaviour
     public void Init(DataImport pOData)
     {
         mOData = pOData;
-        fLight.ObjectProperties = pOData != null ? pOData.ObjectProperties : null;
-        HandToSession();
 
         fApplyEnvironment();
         fApplyPlayerLight();
     }
-
-    /// <summary>Changes the carried light source, e.g. when lighting a torch, or its place (the inventory's
-    /// CarriedLightChanged, both games).</summary>
-    public void SetCarriedLight(UWInventoryModel.CarriedLight pOLight)
-    {
-        fLight.CarriedLightObjectId = pOLight.ObjectId;
-        mOCarriedLight = pOLight;
-        fApplyPlayerLight();
-    }
-
-    /// <summary>Where the carried light burns and the handedness, as the inventory last told it (SetCarriedLight).</summary>
-    private UWInventoryModel.CarriedLight mOCarriedLight;
 
     /// <summary>An offset on one side of the body: its x to the right, or mirrored to the left. The settings' offsets are
     /// taken by their size across, whichever side they were given on.</summary>
@@ -540,7 +537,8 @@ public class UWLighting : MonoBehaviour
         // The viewer's ambient light scales it (UWUserSettings.AmbientLight, with the materials' floor,
         // UWLevelLoader.RefreshAmbientFloor).
         mfAppliedAmbient = UWUserSettings.AmbientLight;
-        RenderSettings.ambientLight = mOAmbientColor * mfAppliedAmbient;
+        mbAppliedUnlit = fUnlitAsAmbient;
+        RenderSettings.ambientLight = (mbAppliedUnlit ? mOUnlitAmbientColor : mOAmbientColor) * mfAppliedAmbient;
 
         // The second game's minimum light, even all through in Remastered (mfMinimumAmbientPerLevel).
         if (fMinimumAsAmbient && LevelMinimum > 0)
@@ -757,8 +755,13 @@ public class UWLighting : MonoBehaviour
         // anew for a new light source.
         fRefreshOnRemasterChange();
 
+        // The second game's minimum light, which the session's step sets as the player enters a tile.
+        fFollowMinimum();
+
         // THE VIEWER'S AMBIENT LIGHT AND LIGHT COLOUR (effects window) take effect while it is moved.
-        if (!fLight.FullBrightness && !Mathf.Approximately(mfAppliedAmbient, UWUserSettings.AmbientLight))
+        // An unlit level (the Void) comes and goes with the level and the render mode.
+        if (!fLight.FullBrightness && (!Mathf.Approximately(mfAppliedAmbient, UWUserSettings.AmbientLight)
+            || mbAppliedUnlit != fUnlitAsAmbient))
         {
             fApplyEnvironment();
 

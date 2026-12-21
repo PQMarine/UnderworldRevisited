@@ -53,10 +53,10 @@ public sealed class UWSpellSeatUw1 : IUWSpellSeat
     {
         UWGameUI lOUi = mOInteraction.GameUi;
 
-        if (UWControlScheme.Ui.Policy.AimSource == UWAimSource.PointerInView && lOUi != null && Camera.main != null)
+        if (UWControlScheme.Ui.Policy.AimSource == UWAimSource.PointerInView && lOUi != null)
         {
             UWPlayerThrow.GetPointerInView(lOUi, UWPointer.Position, out int liX, out int liY);
-            UWPlayerThrow.GetMissileAim(liX, liY, Camera.main.transform, out piHeading, out piPitch);
+            UWPlayerThrow.GetMissileAim(liX, liY, out piHeading, out piPitch);
 
             return;
         }
@@ -78,7 +78,7 @@ public sealed class UWSpellSeatUw1 : IUWSpellSeat
     }
 
     /// <summary>
-    /// Class 11 (UWMiscSpell) on a thing in the world or carried; class 7 (UWTargetSpell) on a creature in the world, "The
+    /// Class 11 (UWMiscSpell) on a thing in the world or carried; class 7 (UWTargetSpellRules) on a creature in the world, "The
     /// spell has no discernable effect." when it missed. A carried thing takes class 11 alone: any other waiting spell is
     /// used up on it without a word (per user 2026-09-10: no message on a miss in the inventory).
     /// </summary>
@@ -95,7 +95,20 @@ public sealed class UWSpellSeatUw1 : IUWSpellSeat
 
         if (piMajor == UWMiscSpell.MajorClass)
             UWMiscSpell.CastOnTarget(piMinor, pOEntity, mOInteraction, mOInteraction.LevelLoader);
-        else if (UWTargetSpell.Cast(piMinor, pOEntity) == UWTargetSpellRules.Result.Missed)
+        else if (fCastOnCreature(piMinor, pIHost, pOEntity) == UWTargetSpellRules.Result.Missed)
             mOInteraction.AddGeneralMessage(NothingHappensMessage);
+    }
+
+    /// <summary>Class 7 on the clicked thing: a creature by its index through the world (UWTargetSpellRules.Cast, the
+    /// core's since G-b1); anything else is missed.</summary>
+    private static UWTargetSpellRules.Result fCastOnCreature(int piMinor, IUWSpellHost pIHost, UWEntityInfo pOEntity)
+    {
+        UWObject lOObject = pOEntity != null ? pOEntity.ObjectData : null;
+        IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+
+        if (lOObject == null || lIWorld == null || UWObjectIds.Major(lOObject.ID) != UWObjectIds.CreatureMajorClass)
+            return UWTargetSpellRules.Result.Missed;
+
+        return lIWorld.CastTargetSpellOnCreature(UWWorldCreatures.IndexOf(lIWorld, lOObject), piMinor);
     }
 }

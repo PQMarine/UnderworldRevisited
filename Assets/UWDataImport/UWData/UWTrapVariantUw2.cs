@@ -85,7 +85,7 @@ namespace UWDataImport.UWData
 			switch (peKind)
 			{
 				case UWTriggerKind.Move:
-					return UWTrapRulesUw2.UseTrigger(null, pOThing, UWTrapRulesUw2.MoveMode, lIHost);
+					return FireMoveTrigger(pOThing, lIHost);
 				case UWTriggerKind.RevealLook:
 					return UWTrapRulesUw2.RevealLook(pOThing, lIHost, piSearchSkill);
 			}
@@ -123,5 +123,67 @@ namespace UWDataImport.UWData
 		{
 			return piMode == UWTrapRulesUw2.CloseMode ? UWTriggerKind.Close : UWTriggerKind.Open;
 		}
-	}
+	
+		public bool DetectsTrap(UWGameSession pOSession, UWObject pOThing, int piSearchSkill)
+		{
+			UWLevel lOLevel = pOSession.World.CurrentLevel;
+			UWSkillCheck.ResultEnum? leFound = lOLevel != null
+				? UWTrapRulesUw2.DetectTrap(pOThing, lOLevel.Masterlist, piSearchSkill, lOLevel.LevelNumber) : null;
+
+			return leFound.HasValue && UWSkillCheck.IsSuccess(leFound.Value);
+		}
+
+		public string TrapFoundQuestion(DataImport pOData)
+		{
+			return UWText.General(pOData, UWTrapRulesUw2.TrapFoundString);
+		}
+
+		public bool FireMoveTrigger(UWObject pOTrigger, IUWTrapHost pIHost)
+		{
+			return UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode, pIHost);
+		}
+
+		/// <summary>The plates of the movers' changes of square and the timers (IUWTrapVariant.StepPlatesAndTimers; the
+		/// player's floor tile and Roaming Sight's eye the places to be near).</summary>
+		public void StepPlatesAndTimers(UWMobileWorld pOMobile, IUWWorld pIWorld, UWLevel pOLevel, IUWLateTriggerHost pITriggers,
+			long plNow, bool pbTimeFrozen, ref UWLateTriggerReport pOReport)
+		{
+			pOReport.Plates = true;
+			pOMobile.FollowPlates(pIWorld.Player.FeetSpot,
+				(pOWas, pONow, pOActor) =>
+				{
+					UWTile lOFrom = pOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
+					UWTile lOTo = pOLevel.GetTile(pONow.Tile.X, pONow.Tile.Y);
+
+					if (lOFrom == null || lOTo == null)
+						return;
+
+					IUWTrapHost lITrap = pOActor != null ? pITriggers.ByCreature(pOActor) : null;
+
+					UWTrapRulesUw2.MoverMoved(lOFrom, pOWas.ZPos, lOTo, pONow.ZPos, lITrap ?? pITriggers.ByPlayer());
+				},
+				pOWas =>
+				{
+					UWTile lOFrom = pOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
+
+					if (lOFrom != null)
+						UWTrapRulesUw2.PlayerSetUp(lOFrom, pOWas.ZPos, pITriggers.ByPlayer());
+				});
+
+			pOReport.TimerSteps = pOMobile.TimerStepsDue(plNow);
+
+			if (pOReport.TimerSteps > 0 && !pbTimeFrozen)
+			{
+				pOReport.TimersRan = true;
+				pOMobile.TimerTick = UWTrapRulesUw2.TickTimers(pOMobile.TimerTick, System.Math.Min(pOReport.TimerSteps, 8),
+					pIWorld.Player.FloorSpot.Tile, pITriggers.RoamingEyeTile, pITriggers.ByPlayer());
+			}
+		}
+
+		public bool OpenTriggerOnDoorOpen => false;
+
+		public bool NightDoorsQuiet => true;
+
+		public bool RunesOnContact => true;
+}
 }

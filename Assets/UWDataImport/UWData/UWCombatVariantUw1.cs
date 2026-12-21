@@ -87,6 +87,8 @@ namespace UWDataImport.UWData
 
 		public bool MissSoundsAtWall => true;
 
+		public bool PuntForgetsTheSwing => true;
+
 		public int BlockedSound(int piWeaponKind, bool pbArmourMetal)
 		{
 			return UWCritterCombat.GetBlockedSound(piWeaponKind, pbArmourMetal);
@@ -120,5 +122,9 @@ namespace UWDataImport.UWData
 		public int MissileLaunchVolume(int piLaunchSound, int piProjectileId) => 0;
 
 		public int CriticalFlashColour => UWCritterCombat.CriticalFlashColour;
+
+		public bool HasSatellites => false;
+
+		public int AltarasDaggerId => -1;
 	}
 }

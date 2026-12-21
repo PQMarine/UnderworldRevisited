@@ -20,6 +20,11 @@ namespace UnderworldRevisited.Tools
 
             public bool CanBlack = true;
 
+            /// <summary>The session's death step's facts (G-f3d-1), apart from the calls.</summary>
+            public string DyingAt;
+
+            public void Dying(UWGameSession pOSession, UWDeathFacts pOFacts) => DyingAt = "level " + pOFacts.Level + " of " + pOFacts.LevelCount;
+
             public void PutInJail(UWDeathFacts pOFacts) => Calls.Add("jail");
 
             public void WakeFromVoid() => Calls.Add("wake from the Void");
@@ -153,6 +158,11 @@ namespace UnderworldRevisited.Tools
             Check.Str("death flow, UW1: without a menu the world goes on, the clock let go, no longer dying",
                 fRunDeath(UWGameProfiles.Uw1, Facts(lOBareLevel, fWoundedVitals(new FakeVitalsHost())), lOSeat),
                 "Return: music, fight off, cursor down, bones 0xC2-0xC6, hold, black, cutscene 0x103, no menu, release");
+
+            // Armageddon takes the first game's tree (MajorSpellClassB; UWMagicVariantUw1.AfterArmageddon since per-game ifs I2).
+            UWSilverTreeRules.TreeLevel = 2;
+            UWGameProfiles.Uw1.Magic.AfterArmageddon(null);
+            Check.Int("death flow, UW1: Armageddon clears the planted tree", UWSilverTreeRules.TreeLevel, 0);
 
             // No tree planted: real_death(1).
             UWSilverTreeRules.TreeLevel = 0;

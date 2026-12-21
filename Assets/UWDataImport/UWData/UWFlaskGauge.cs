@@ -1,3 +1,5 @@
+using System;
+
 namespace UWDataImport.UWData
 {
 	/// <summary>
@@ -94,6 +96,63 @@ namespace UWDataImport.UWData
 			}
 
 			return lbChanged;
+		}
+
+		/// <summary>The resurrection's fill: seconds per level (UWSettings.FlaskFillStepSeconds until G-f4c-2, 0.25 s as observed in the
+		/// original, per user 2026-09-14).</summary>
+		public const float FillStepSeconds = 0.25f;
+
+		/// <summary>The fill's game seconds since it began; -1 while none runs.</summary>
+		private float mfFillSeconds = -1f;
+
+		/// <summary>The fill began in this frame's tick: its first step counts no time (Time.time minus the start, 0 there).</summary>
+		private bool mbFillJustBegun;
+
+		/// <summary>The first game's resurrection fill runs (StartFill): the flasks rise from empty, nothing bubbles.</summary>
+		public bool IsFilling => mfFillSeconds >= 0f;
+
+		/// <summary>
+		/// THE RESURRECTION'S FILL (cleanup plan 2 G-f4c-2, 2026-12-20; UWFlaskView's on the engine's clock until then): both
+		/// flasks fill from empty, a level per FillStepSeconds of game time, while vitality and mana are already set - the
+		/// pictures show FillShown at most until it reaches what they show.
+		/// </summary>
+		public void StartFill()
+		{
+			mfFillSeconds = 0f;
+			mbFillJustBegun = true;
+		}
+
+		/// <summary>The fill's level as a fraction, 0 to 1 (1 without a fill).</summary>
+		public float FillShown => !IsFilling ? 1f : (float)Math.Floor(mfFillSeconds / FillStepSeconds) / UWFlasks.FillLevels;
+
+		/// <summary>
+		/// THE FLASKS' FRAME (cleanup plan 2 G-f4c-2: the session's, UWGameSession.StepFlasks; the pictures' until then, on the
+		/// engine's frame time): the fill's time counted and the fill ended once its level reached both flasks' (shown, or the
+		/// real fraction before the first pass), then the slow update (Advance) with the fill's flag. Returns whether a level
+		/// or a bubble changed.
+		/// </summary>
+		public bool Step(float pfElapsedSeconds, int piHealth, int piMaxHealth, int piMana, int piMaxMana)
+		{
+			bool lbChanged = false;
+
+			if (IsFilling)
+			{
+				if (mbFillJustBegun)
+					mbFillJustBegun = false;
+				else
+					mfFillSeconds += pfElapsedSeconds;
+
+				float lfHealth = miShownHealthLevel >= 0 ? GetShownFill(miShownHealthLevel) : (piMaxHealth <= 0 ? 0f : (float)piHealth / piMaxHealth);
+				float lfMana = miShownManaLevel >= 0 ? GetShownFill(miShownManaLevel) : (piMaxMana <= 0 ? 0f : (float)piMana / piMaxMana);
+				float lfShown = FillShown;
+
+				if (lfShown >= lfHealth && lfShown >= lfMana)
+					mfFillSeconds = -1f;
+
+				lbChanged = true;
+			}
+
+			return Advance(pfElapsedSeconds, piHealth, piMaxHealth, piMana, piMaxMana, IsFilling) || lbChanged;
 		}
 
 		/// <summary>The level shown as a fill fraction - half a step into its band, so the rounding

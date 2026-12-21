@@ -300,10 +300,12 @@ public class UWInstrumentPlayer : MonoBehaviour
     {
         if (miInstrument != FluteObjectId - MandolinObjectId || UWEndgame.CupOfWonderFound
             || mOLevelLoader == null || mOLevelLoader.CurrentLevelIndex != CupLevelIndex
-            || Camera.main == null)
+            || UWSessionPlayer.Current == null || UWSessionPlayer.Current.Motion == null)
             return false;
 
-        UWTilePos lOTile = mOLevelLoader.WorldPositionToTile(Camera.main.transform.position);
+        // The player's square in the game (G-c3, the motion core's params), not the camera's.
+        UWPlayerMotion lOMotion = UWSessionPlayer.Current.Motion;
+        UWTilePos lOTile = new UWTilePos(lOMotion.Params.X >> 8, lOMotion.Params.Y >> 8);
 
         if (Mathf.Abs(lOTile.X - CupTileX) > CupRange || Mathf.Abs(lOTile.Y - CupTileY) > CupRange)
             return false;

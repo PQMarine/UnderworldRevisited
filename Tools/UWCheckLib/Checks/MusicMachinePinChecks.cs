@@ -8,7 +8,8 @@ namespace UnderworldRevisited.Tools
     /// THE MUSIC'S CHANGE MACHINE, PINNED (cleanup plan 2 phase B step 11, its sixth cluster, 2026-11-29): both games'
     /// selectors through the same scripted run - requests, blows, the weapon drawn and sheathed, pieces ending, the map,
     /// a damage - on five seeds, every frame's theme and request kept in Pins/music-machine.txt. Recorded before the two
-    /// change/loop machines became one.
+    /// change/loop machines became one. Since G-f4c-2 (2026-12-20) the selectors draw from the presentation's generator,
+    /// seeded with the rules' one; the run's last number "r" is the rules' generator, which the music no longer moves.
     /// </summary>
     public static partial class SelfChecks
     {
@@ -74,6 +75,7 @@ namespace UnderworldRevisited.Tools
             bool lbDrawn = false;
 
             UWRandom.UseSeed(piSeed);
+            UWGameSession.Current.PresentationRandom.Reseed(piSeed);
 
             foreach ((float lfTime, string lsWhat) in msMusicScript)
             {
@@ -109,6 +111,7 @@ namespace UnderworldRevisited.Tools
             int liLevel = 10;
 
             UWRandom.UseSeed(piSeed);
+            UWGameSession.Current.PresentationRandom.Reseed(piSeed);
 
             foreach ((float lfTime, string lsWhat) in msMusicScript)
             {

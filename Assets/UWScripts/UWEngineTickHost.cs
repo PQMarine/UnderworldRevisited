@@ -2,46 +2,17 @@ using UWDataImport.UWData;
 
 /// <summary>
 /// THE GAME TICK'S HOST IN UNITY (cleanup plan 2, phase E step E4-0, 2026-12-06): answers IUWTickHost live from the
-/// scene, as the rule loops asked before (decision D28) - the held game clock (UWGameClock) and an open conversation of
-/// either game. Put into UWProgramRun.Current.TickHost, and the stage hook to UWFrameOrder, by UWSessionClockFeed
+/// scene, as the rule loops asked before (decision D28). Since G-f3a (D145 (a)) only the scene's hosts and the view's
+/// being shown: the facts are the session's. The flights, their motion and their picture's step time are the session's motion's
+/// since G-f3b (UWSessionWorld.Motion). Put into UWProgramRun.Current.TickHost, and the stage hook to UWFrameOrder, by UWSessionClockFeed
 /// before the first scene loads.
 /// </summary>
 public sealed class UWEngineTickHost : IUWTickHost
 {
     public static readonly UWEngineTickHost Instance = new UWEngineTickHost();
 
-    public bool IsClockHeld => UWGameClock.IsHeld;
-
-    public bool IsTalking => UWConversationController.IsAnyOpen || UWConversationScreenUw2.IsOpen;
-
-    public bool IsLevelLoaded => UWScene.LevelLoader != null && UWScene.LevelLoader.CurrentLevel != null;
-
-    public bool HasWorld => UWScene.LevelLoader != null && UWScene.LevelLoader.HasWorld;
-
-    public bool HasCharacter => UWScene.Character != null;
-
-    public UWMobileWorld Flights => UWMotionHost.Instance != null ? UWMotionHost.Instance.Mobile : null;
-
-    public UWMobileObjectMotion FlightMotion => UWMotionHost.Instance != null ? UWMotionHost.Instance.ObjectMotion : null;
-
-    public int LevelIndex => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevelIndex : -1;
-
     /// <summary>The game's UI is up and active (the view and the panel hang off the main camera; off in noclip).</summary>
     public bool IsViewShown => UWScene.GameUi != null && UWScene.GameUi.isActiveAndEnabled;
 
-    public IUWWorld World => UWScene.World;
-
-    public IUWLateTriggerHost LateTriggers => UWTriggerSystem.LateTriggersOf(UWScene.LevelLoader);
-
-    public bool IsWorldRunning => UWGameRun.IsWorldRunning;
-
-    public bool IsBlinking => UWViewBlack.Current != null && UWViewBlack.Current.IsBlinking;
-
-    public int TeleportCount => UWGameSession.Current != null ? UWGameSession.Current.Travel.Count : 0;
-
-    public void FlightStepped(UWFlight pOFlight)
-    {
-        if (UWMotionHost.Instance != null)
-            UWMotionHost.Instance.OnFlightStepped(pOFlight);
-    }
+    public IUWLateTriggerHost LateTriggers => UWGameSession.Current != null ? UWGameSession.Current.World.Traps.LateTriggers : null;
 }

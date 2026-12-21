@@ -89,21 +89,32 @@ namespace UnderworldRevisited.Tools
                 if (lOText.Length > 0)
                     pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = liLevelMade + " made, " + fGoldenHash(lOText.ToString());
 
-                // The level build's making (UWLevelActors.PrepareFrom, phase D step W4b): the same creatures, each waiting
-                // once for its view, the rest dropped.
+                // The level build's making (UWLevelActors.BuildFrom, phase D step W4b; joined by the data since phase G step
+                // G-f1a): the same creatures, all in the world without a picture, each found by its object, leaving with it.
                 UWLevelActors lOActors = new UWLevelActors();
-                int liPrepared = lOActors.PrepareFrom(lOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, null,
+                int liPrepared = lOActors.BuildFrom(lOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, null,
                     lOServices);
 
-                if (liPrepared != liLevelMade)
+                if (liPrepared != liLevelMade || lOActors.Count != liLevelMade)
                     liPrepareWrong++;
+
+                for (int liAt = 0; liAt < lOActors.Count; liAt++)
+                    if (lOActors.Active[liAt].HasPicture || lOActors.Active[liAt].Joined != lOActors)
+                        liPrepareWrong++;
 
                 if (lOFirst.TryGetValue(liLevel, out UWObject lOFirstMade))
                 {
-                    UWCreatureActor lOTaken = lOActors.TakePrepared(lOFirstMade);
+                    UWCreatureActor lOTaken = lOActors.MadeFor(lOFirstMade);
 
-                    if (lOTaken == null || lOTaken.Npc != lOFirstMade || lOActors.TakePrepared(lOFirstMade) != null
-                        || lOActors.DiscardPrepared() != liPrepared - 1 || lOActors.Count != 0)
+                    lOActors.LeaveObject(lOFirstMade);
+
+                    if (lOTaken == null || lOTaken.Npc != lOFirstMade || lOActors.MadeFor(lOFirstMade) != null || lOTaken.Joined != null
+                        || lOActors.Count != liPrepared - 1)
+                        liPrepareWrong++;
+
+                    lOActors.Clear();
+
+                    if (lOActors.Count != 0 || lOActors.AtIndex(lOTaken != null ? lOTaken.Index : 0) != null)
                         liPrepareWrong++;
                 }
             }

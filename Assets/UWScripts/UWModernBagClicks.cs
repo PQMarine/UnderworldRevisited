@@ -398,17 +398,8 @@ internal sealed class UWModernBagClicks
         // IN A CONVERSATION the look goes to the answer scroll as everything said there: the first game's message box
         // routes it (UWMessageLog.fToConversation), the second game's Say (cleanup plan 2, U8, per user 2026-11-27: the
         // modern look in a conversation gave "You see ..." alone, never a book's text). Until then it took the
-        // description by itself here (UWModernBagTrade.ShowTalkText).
-        if (lOGame.TryRead(pOItem, true))
-            return;
-
-        try
-        {
-            lOGame.SayLook(pOItem);
-        }
-        catch
-        {
-            // As UWItemDrag: a missing string is no message, not an error.
-        }
+        // description by itself here (UWModernBagTrade.ShowTalkText). The look is the session's (inv_look, G-f3e-4a): the
+        // look triggers, then the description or a book's text.
+        lOGame.SayLook(pOItem);
     }
 }

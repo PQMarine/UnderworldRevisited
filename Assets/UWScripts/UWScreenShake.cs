@@ -42,23 +42,19 @@ public sealed class UWScreenShake : MonoBehaviour
     /// <summary>The large channel - in the original bit 0x40.</summary>
     public const int LargeChannel = 1;
 
-    /// <summary>
-    /// How often the counter goes down. Once per tick each running channel counts down by one,
-    /// and the duration is given in ticks - so the tick alone decides how long
-    /// a shake lasts in seconds. It has no influence on the STRENGTH, which is computed
-    /// from the counter value.
-    ///
-    /// TWENTY PER SECOND, MEASURED AGAINST THE ORIGINAL: a melee hit shakes very briefly there,
-    /// about a quarter of a second (per user, 2026-09-09). A hit of damage level one
-    /// has duration five, which at twenty ticks makes exactly these 0.25 seconds.
-    ///
-    /// The reference ticks its main loop at 0.097659 seconds, i.e. 10.24 times per second -
-    /// that would make it half a second, twice as long. But its own source code describes
-    /// this tick as an estimate from breakpoints, and the observation wins.
-    /// </summary>
-    [SerializeField]
-    [Tooltip("Ticks per second at which the shake counts down. 20 gives a quarter second for a light hit - measured against the original.")]
-    private float mfTicksPerSecond = 20f;
+    // How often the counter goes down. Once per tick each running channel counts down by one,
+    // and the duration is given in ticks - so the tick alone decides how long
+    // a shake lasts in seconds. It has no influence on the STRENGTH, which is computed
+    // from the counter value.
+    //
+    // TWENTY PER SECOND, MEASURED AGAINST THE ORIGINAL: a melee hit shakes very briefly there,
+    // about a quarter of a second (per user, 2026-09-09). A hit of damage level one
+    // has duration five, which at twenty ticks makes exactly these 0.25 seconds.
+    //
+    // The reference ticks its main loop at 0.097659 seconds, i.e. 10.24 times per second -
+    // that would make it half a second, twice as long. But its own source code describes
+    // this tick as an estimate from breakpoints, and the observation wins.
+    // THE TICK RATE is the core's since G-d2 (UWShakeRounds.RoundsPerSecond, on the session clock).
 
     /// <summary>
     /// The three amplitudes per strength level, in original angle units - as given in the
@@ -98,13 +94,9 @@ public sealed class UWScreenShake : MonoBehaviour
     [Tooltip("Does the screen pitch while shaking? Not confirmed in the original - turn on for testing.")]
     private bool mbApplyPitch;
 
-    /// <summary>The two channels' counters and the original's round (UWShakeRounds).</summary>
-    private readonly UWShakeRounds mORounds = new UWShakeRounds();
-
-    /// <summary>The strength of the round now shown, 0 for none; held until the next tick.</summary>
-    private int miRoundStrength;
-
-    private float mfNextTick;
+    /// <summary>The two channels' counters and the original's round: the session player's since G-d2 (cleanup plan 2,
+    /// 2026-12-18), stepped on the session clock; this component draws their strength. Null without a session.</summary>
+    private static UWShakeRounds fRounds => UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Shake : null;
 
     /// <summary>The additional angle we added in the last frame - exactly this one
     /// is subtracted again. See LateUpdate.</summary>
@@ -120,7 +112,7 @@ public sealed class UWScreenShake : MonoBehaviour
     /// <summary>Is a shake currently running?</summary>
     public bool IsShaking
     {
-        get { return mORounds.AnyRunning || miRoundStrength > 0; }
+        get { return fRounds != null && fRounds.IsShaking; }
     }
 
     /// <summary>Finds the shaker on the player camera or attaches one.</summary>
@@ -148,7 +140,7 @@ public sealed class UWScreenShake : MonoBehaviour
             return;
 
         // set_effect: also 0 starts the channel - its last round is the jolt.
-        mORounds.Start(piChannel == SmallChannel ? UWShakeRounds.CombatChannel : UWShakeRounds.TremorChannel,
+        fRounds?.Start(piChannel == SmallChannel ? UWShakeRounds.CombatChannel : UWShakeRounds.TremorChannel,
             Mathf.Max(0, piDuration));
     }
 
@@ -208,9 +200,7 @@ public sealed class UWScreenShake : MonoBehaviour
             mbApplied = false;
         }
 
-        fTick();
-
-        int liStrength = miRoundStrength;
+        int liStrength = fRounds != null ? fRounds.Strength : 0;
 
         if (liStrength <= 0)
             return;
@@ -226,17 +216,6 @@ public sealed class UWScreenShake : MonoBehaviour
         mOWrittenEuler = transform.localEulerAngles;
 
         mbApplied = true;
-    }
-
-    /// <summary>One round of the original per tick, regardless of whether the character is
-    /// moving: its strength is shown until the next tick (UWShakeRounds).</summary>
-    private void fTick()
-    {
-        if (mfTicksPerSecond <= 0f || Time.time < mfNextTick)
-            return;
-
-        mfNextTick = Time.time + (1f / mfTicksPerSecond);
-        miRoundStrength = mORounds.Round();
     }
 
     /// <summary>Takes our offset back from an axis that still holds what we wrote; an axis

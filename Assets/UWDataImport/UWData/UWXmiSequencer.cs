@@ -84,6 +84,47 @@ namespace UWDataImport.Audio
 
 		public bool IsFinished { get; private set; }
 
+		/// <summary>
+		/// HOW LONG A PIECE PLAYS (the session trace, 2026-12-16): the piece run through a driver that plays nothing, in
+		/// steps of a hundredth of a second, until it ends - its loops and breaks as the sound thread takes them, without
+		/// Loop. pdCapSeconds when it has not ended by then (an endless FOR). The trace lets a piece end on its own clock
+		/// after these seconds: the sound thread ends it in real time, and the director's next theme (with a roll of the
+		/// game's generator) came a second apart from run to run.
+		/// </summary>
+		public static double PlayedSeconds(UWXmi.Sequence pOSequence, double pdCapSeconds)
+		{
+			const int SampleRate = 100;
+
+			UWXmiSequencer lOSequencer = new UWXmiSequencer(pOSequence, SampleRate);
+			SilentDriver lODriver = new SilentDriver();
+			int liSteps = 0;
+			int liCap = (int)(pdCapSeconds * SampleRate);
+
+			while (!lOSequencer.IsFinished && liSteps < liCap)
+			{
+				lOSequencer.Advance(1, lODriver);
+				liSteps++;
+			}
+
+			return lOSequencer.IsFinished ? (double)liSteps / SampleRate : pdCapSeconds;
+		}
+
+		/// <summary>A driver that plays nothing (PlayedSeconds).</summary>
+		private sealed class SilentDriver : IUWMidiDriver
+		{
+			public void Handle(int piStatus, int piData1, int piData2)
+			{
+			}
+
+			public void AllNotesOff()
+			{
+			}
+
+			public void Reset()
+			{
+			}
+		}
+
 		public UWXmiSequencer(UWXmi.Sequence pOSequence, int piSampleRate)
 		{
 			miSampleRate = piSampleRate;

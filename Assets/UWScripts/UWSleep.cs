@@ -28,12 +28,8 @@ public static class UWSleep
         // The night's presentation writes to the Interaction Sleep was handed. That one is never
         // null here (Sleep refuses without it), which is why the night's AddGeneralMessage, alone
         // of the five copies the hosts had, never had a null check - never the silent scope.
-        IUWWorld lONight = UWScopedWorld.With(lOWorld, UWPresentation.For(lOWorld, pOInteraction));
-
-        // 1-based (the dungeon level the dreams are chosen by); the loader is there, so is the world.
-        // The night for both games (UWSleepRules.Night, cleanup plan 2 step E10d): the ambush's line and passing out's black
-        // (the first game's row: a hard black two fades long) are its own since then.
-        return UWSleepRules.Night(pOCharacter.Vitals, UWWorldLevels.NumberOr(lOWorld, 1), lONight, UWSleepSeat.Instance,
-            pbPassedOut, pbBedroll, false);
+        // The night for both games (UWSleepRules.Night, cleanup plan 2 step E10d) over the session's world and seat
+        // (UWSessionSleep, G-f4c-1).
+        return UWSessionSleep.Night(UWGameSession.Current, UWPresentation.For(lOWorld, pOInteraction), pbPassedOut, pbBedroll, false);
     }
 }

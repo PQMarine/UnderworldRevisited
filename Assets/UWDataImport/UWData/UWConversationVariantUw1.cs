@@ -37,6 +37,22 @@ namespace UWDataImport.UWData
 
 		public bool XObjStuffLinkSpecial => true;
 
+		public int BarterSlots => UWConversationTrade.SlotCount;
+
+		public bool DemandsNothingRefused => false;
+
+		public bool FirstOfferAnswered => false;
+
+		public bool DemandHardOn(int piLevelNumber) => false;
+
+		/// <summary>The original's gold coin (ITEM_GOLD_COIN) - the one kind npc_inv_add puts onto a pile the partner
+		/// already has.</summary>
+		public int PiledCoinId => GoldCoinId;
+
+		public const int GoldCoinId = 0xA1;
+
+		public bool ValuesInThirtyTwoBits => false;
+
 		/// <summary>x_skills's raise (10000).</summary>
 		private const int SkillIncrease = 10000;
 
@@ -74,5 +90,41 @@ namespace UWDataImport.UWData
 
 			return pOGame.Variables.Get(piVariable);
 		}
+	
+		/// <summary>The shrine chants the mantra (mantra_advance); the texture map object 0x16E says "There is no reaction from
+		/// the princess." on the princess's wall texture and nothing on any other (UWClickRules.TalkToThing).</summary>
+		public UWObject TalkBefore(UWGameSession pOSession, IUWUseScene pIScene, UWObject pOThing, out bool pbDone)
+		{
+			pbDone = false;
+
+			if (pOThing.ID != UWShrineRules.ShrineObjectId && pOThing.ID != UWClickRules.SpecialDecorationObjectId)
+				return pOThing;
+
+			pbDone = true;
+
+			switch (UWClickRules.TalkToThing(pOThing.ID, IsPrincess(pOSession.World.Data, pOThing)))
+			{
+				case UWClickRules.ThingTalkAnswer.ChantMantra:
+					pOSession.Use.AskMantra();
+					break;
+
+				case UWClickRules.ThingTalkAnswer.NoReactionFromPrincess:
+					pIScene.Say(UWClickRules.NoReactionFromPrincessMessage);
+					break;
+			}
+
+			return pOThing;
+		}
+
+		/// <summary>Whether the decal's wall texture is the chained princess (w64_types 8, TERRAIN.DAT).</summary>
+		public static bool IsPrincess(DataImport pOData, UWObject pOThing)
+		{
+			return pOData != null && pOData.Terrain != null && pOData.Terrain.IsLoaded && pOThing != null && pOThing.Texture != null
+				&& pOData.Terrain.GetWallTerrain(pOThing.Texture.Index) == UWTerrain.TerrainType.ChainedPrincess;
+		}
+
+		public bool StillnessSilences => false;
+
+		public int NothingToTalkString => 0;
 	}
 }

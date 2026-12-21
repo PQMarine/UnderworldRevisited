@@ -33,7 +33,7 @@ namespace UWDataImport.UWData
 			int liHitPoints = pONpc != null && pONpc.HitPoints > 0 ? pONpc.HitPoints : pORow.Vitality;
 			int liResistances = 0;
 
-			if (peGame != UWGame.Uw2 && pOCommon != null && pOCommon.TryGet(piObjectId, out UWCommonObjectProperties.Entry lOCommon))
+			if (UWGameProfiles.Of(peGame).Critter.ResistancesFromCommonTable && pOCommon != null && pOCommon.TryGet(piObjectId, out UWCommonObjectProperties.Entry lOCommon))
 				liResistances = lOCommon.Resistances;
 
 			UWHealth lOHealth = new UWHealth();

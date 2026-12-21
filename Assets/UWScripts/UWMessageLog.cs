@@ -632,13 +632,5 @@ public sealed class UWMessageLogHostUw1 : IUWMessageLogHost
     }
 
     /// <summary>The first game's conversation that is open and not closing, else null.</summary>
-    private static UWConversationController fOpenConversation()
-    {
-        if (!UWConversationController.IsAnyOpen || UWGameRun.IsSecondGame)
-            return null;
-
-        UWConversationController lOConversation = UWScene.ConversationController;
-
-        return lOConversation != null && !lOConversation.IsClosing ? lOConversation : null;
-    }
+    private static UWConversationController fOpenConversation() => UWFrontEnd.OfSession.OpenScrollConversation;
 }

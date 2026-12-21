@@ -107,6 +107,10 @@ namespace UWDataImport.UWData
 		}
 
 		private UWWeaponAnimations mOWeapons;
+
+		/// <summary>Init gave the hand its pictures' steps; before, no step runs (UWSessionPlayer.HasSwing).</summary>
+		public bool IsInitialised => mOWeapons != null && mPowerGem != null;
+
 		private AttackStatusEnum meAttackStatus;
 
 		public AttackStatusEnum State => meAttackStatus;

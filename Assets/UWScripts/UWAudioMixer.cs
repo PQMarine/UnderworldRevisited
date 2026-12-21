@@ -320,8 +320,14 @@ public class UWAudioMixer : MonoBehaviour
     /// recordings are on and it has one (UWMusicRecordings), else the device's version
     /// (UWAudioMixCore.SelectPiece chooses the file, outside the lock); without one the music
     /// stops.</summary>
+    /// <summary>How long the piece started last plays on the device, in seconds (UWXmiSequencer.PlayedSeconds); worked
+    /// out only for the session trace (UWAudioService.ScriptedPieceEnds), 0 otherwise and when none started.</summary>
+    public double LastPieceSeconds { get; private set; }
+
     public void PlayPiece(UWSound pOSound, string psNumber)
     {
+        LastPieceSeconds = 0;
+
         if (!mbReady)
             return;
 
@@ -366,11 +372,17 @@ public class UWAudioMixer : MonoBehaviour
             return;
         }
 
+        if (UWAudioService.ScriptedPieceEnds)
+            LastPieceSeconds = UWXmiSequencer.PlayedSeconds(lOSequence, PieceCapSeconds);
+
         lock (mOLock)
         {
             mOCore.PlayMusic(lOSequence, false, leVersion);
         }
     }
+
+    /// <summary>A piece that has not ended by then is taken as endless (PlayedSeconds).</summary>
+    private const double PieceCapSeconds = 3600;
 
     public void StopMusic()
     {

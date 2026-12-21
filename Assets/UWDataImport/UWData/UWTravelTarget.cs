@@ -46,6 +46,12 @@ namespace UWDataImport.UWData
 		/// search (the second game's waking from the Void asks for its theme there, do_dreamret). Null for none.</summary>
 		public System.Action AfterLevel;
 
+		/// <summary>Ours: the player stands at this height (zpos) when he arrives on the square asked for, if it is above its
+		/// floor (the Void's return to a bridge, UWVoidRulesUw2.WakesAtSleepHeightApplied); with nothing to stand on he falls.</summary>
+		public bool HasArrivalZPos;
+
+		public int ArrivalZPos;
+
 		/// <summary>A trap's or a spell's move: recorded, faded.</summary>
 		public static UWTravelTarget Faded(int piLevel, int piTileX, int piTileY)
 		{
@@ -122,6 +128,10 @@ namespace UWDataImport.UWData
 		/// where he stands.</summary>
 		void DropFromCeiling(int piTileX, int piTileY);
 
+		/// <summary>The player at the tile's centre at this height (zpos) when it is above the floor there, then falling
+		/// onto what holds him (UWTravelTarget.HasArrivalZPos).</summary>
+		void RaisePlayerTo(int piTileX, int piTileY, int piZPos);
+
 		/// <summary>ChangeLevel's Sched_SetAllClocks: the new level catches up on its schedules (the second game's).</summary>
 		void CatchUpSchedules();
 
@@ -166,6 +176,15 @@ namespace UWDataImport.UWData
 		/// <summary>Whether the request is refused before anything else (UW2: asleep in the Void, out of its world).</summary>
 		bool Refuses(UWGameSession pOSession, UWTravelTarget pOTarget);
 
+		/// <summary>The night's black fades out and in (UWSessionBlack.FadeSeconds each), its time between; the first game's is
+		/// a hard black (G-f3a, the view black's style row until then).</summary>
+		bool NightFades { get; }
+
+		/// <summary>A blink asked for while the night is black takes the night's black (its action at the night's middle, its
+		/// end at the night's end); otherwise the night and a flash make a move wait and refuse a blink. The second game's
+		/// (hand test 374).</summary>
+		bool BlinkRidesNight { get; }
+
 		/// <summary>The request's effects before the room test (UW2: out of the cell is an escape).</summary>
 		void BeforeRoomTest(UWGameSession pOSession, UWTravelTarget pOTarget);
 
@@ -199,6 +218,10 @@ namespace UWDataImport.UWData
 
 	public sealed class UWTravelVariantUw1 : IUWTravelVariant
 	{
+		public bool NightFades => false;
+
+		public bool BlinkRidesNight => false;
+
 		/// <summary>Nothing: the first game's teleport has no bits beside its place.</summary>
 		public void Starting(UWGameSession pOSession, UWTravelTarget pOTarget, int piFromLevel)
 		{
@@ -237,6 +260,10 @@ namespace UWDataImport.UWData
 
 	public sealed class UWTravelVariantUw2 : IUWTravelVariant
 	{
+		public bool NightFades => true;
+
+		public bool BlinkRidesNight => true;
+
 		/// <summary>The teleport trap's bit: the automap stops on the level left (UWAutomapStateUw2.StopByTrap).</summary>
 		public void Starting(UWGameSession pOSession, UWTravelTarget pOTarget, int piFromLevel)
 		{

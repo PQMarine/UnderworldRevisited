@@ -11,13 +11,14 @@ using UWDataImport.UWData;
 /// The night's music comes from UWAudioService (phase 5 part A); the dreams are cutscenes of phase 5 part D, until then
 /// the night shows its black.
 /// </summary>
-public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
+public sealed class UWSleepUw2 : MonoBehaviour
 {
     public static UWSleepUw2 Current { get; private set; }
 
-    /// <summary>The view's black (UWViewBlack, E10a): the night's, the move's blink and the flashes over the second game's
-    /// view, drawn on this component's canvas. The second game's look: the night fades out and in, and a move asked for in
-    /// the night takes its black (hand test 374).</summary>
+    /// <summary>The surface of the view's black (UWViewBlack, E10a): the night's, the move's blink and the flashes over the
+    /// second game's view, drawn on this component's canvas. The black is the session's since G-f3a (UWSessionBlack, stepped
+    /// by the core at the stage this loop stepped it; the look - the night's fades, a move taking the night's black - is
+    /// the game's travel variant).</summary>
     public UWViewBlack Black { get; private set; }
 
     private GameObject mOBlack;
@@ -27,24 +28,17 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
     private void Awake()
     {
         Current = this;
-        Black = new UWViewBlack(new ViewSurface(this), new UWViewBlack.StyleRow { NightFades = true, BlinkRidesNight = true });
+        Black = new UWViewBlack(new ViewSurface(this), null);
     }
 
     private void OnDestroy()
     {
-        Black.Drop();
-
         if (Current == this)
             Current = null;
     }
 
-    /// <summary>player_key_sleep: in the bedroll when one is carried, else on the ground.</summary>
-    public void Camp(UWInventoryModel pOInventory)
-    {
-        fSleep(false, pOInventory != null && pOInventory.FindCarried(pOItem => pOItem.ID == UWSleepRules.BedrollObjectId) != null, false);
-    }
-
-    /// <summary>player_sleep(0): camping on the ground, whatever is carried (the sleep trap, hack 44).</summary>
+    /// <summary>player_sleep(0): camping on the ground (player_key_sleep without a bedroll, UWSessionUse.Camp; the sleep
+    /// trap, hack 44).</summary>
     public void OnTheGround()
     {
         fSleep(false, false, false);
@@ -60,6 +54,12 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
         fSleep(false, true, true);
     }
 
+    /// <summary>player_sleep set off by the sleep trap (hack 44), its how mapped by the core (UWSleepRules.TrapSleep).</summary>
+    public void ByTrap(bool pbBedroll, bool pbBed)
+    {
+        fSleep(false, pbBedroll, pbBed);
+    }
+
     /// <summary>player_sleep(-2): the alcohol asks nobody.</summary>
     public void PassOut()
     {
@@ -71,71 +71,53 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
     /// the second game's scroll, its black to the view (NightPresentation).</summary>
     private void fSleep(bool pbPassedOut, bool pbBedroll, bool pbBed)
     {
-        UWVitalsUw2 lOPlayer = UWVitalsUw2.Current;
-        UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
+        UWPlayerPolicyUw2 lOPlayer = UWPlayerPolicyUw2.Current;
 
-        if (lOPlayer == null || lOPlayer.Vitals == null || lOWorld == null || Black.IsNight)
+        if (lOPlayer == null || lOPlayer.Vitals == null || UWWorld.Of(UWScene.LevelLoader) == null)
             return;
 
-        IUWWorld lONight = UWScopedWorld.With(lOWorld, new NightPresentation(this, lOWorld.Presentation, lOWorld.Data));
+        // The session's night (UWSessionSleep, G-f4c-1; the held night refuses there): its lines to this scroll.
+        UWSessionSleep.Night(UWGameSession.Current, NightLines, pbPassedOut, pbBedroll, pbBed);
+    }
 
-        UWSleepRules.Night(lOPlayer.Vitals, UWWorldLevels.NumberOr(lOWorld, 1), lONight, UWSleepSeat.Instance, pbPassedOut, pbBedroll, pbBed);
+    /// <summary>The night's lines and black: the sleep scroll (IUWNightScene.NightLines).</summary>
+    internal IUWPresentation NightLines
+    {
+        get
+        {
+            UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
+
+            return lOWorld != null ? new NightPresentation(this, lOWorld.Presentation, lOWorld.Data) : null;
+        }
     }
 
     /// <summary>
-    /// punt_void (uw2 game/SKILLS.C:747): out of the Void and sleepbits 0, the pointer's thing dropped, back to the
-    /// square, level and heading go_void stored (do_dreamret, with its theme 10), "You awaken after a night of
-    /// extremely lifelike dreams...". From the countdown of sleepbits, sleeping in the Void and dying there.
+    /// punt_void (UWVoidRulesUw2.PuntVoid, the core's since phase G step G-b7): the record, the pointer's thing dropped, the
+    /// move back as a faded request with do_dreamret's theme, the line. From the countdown of sleepbits, sleeping in the
+    /// Void and dying there.
     /// </summary>
     public static void WakeFromVoid()
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
-
-        if (lOLoader == null || lOFile == null)
-            return;
-
-        int liLevel = UWVoidRulesUw2.DreamLevel(lOFile);
-        int liX = UWVoidRulesUw2.DreamX(lOFile);
-        int liY = UWVoidRulesUw2.DreamY(lOFile);
-        int liHeading = UWVoidRulesUw2.DreamHeadingByte(lOFile);
-
-        UWVoidRulesUw2.Wake(lOFile);
-
-        if (UWWorldViewUw2.Current != null)
-            UWWorldViewUw2.Current.DropCursorItem();
-
-        Debug.Log("[Session] Awake from the Void: back to level " + liLevel + ", " + liX + "/" + liY + ".");
-        // punt_void: do_teleport with the coordinates 0x3F (no room test) and do_dreamret as its npp_func - the move
-        // waits for the next pass and fades (D43; at once until E8c), and do_dreamret's set_new_music(10) (SKILLS.C:717)
-        // comes inside it, after the level's walking choice (UW2 plan phase 5 part B).
-        lOLoader.Travel(new UWTravelTarget { Level = liLevel, TileX = liX, TileY = liY, HasHeading = true, Heading = liHeading << 8,
-            Fade = true, NoRoomTest = true, AfterLevel = () => UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme) });
-
-        UWGameScreenUw2.Say(UWText.Block(lOLoader.UWDataImporter, 1, UWVoidRulesUw2.AwakenString + 1, string.Empty));
+        UWVoidRulesUw2.PuntVoid(UWPlayerStore.CurrentFileUw2, UWGameSession.Current.World.LevelWorld, VoidHost.Instance, out _);
     }
 
-    /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
-    private void Start()
+    /// <summary>What punt_void asks of the engine: the second game's pointer, scroll and music director.</summary>
+    private sealed class VoidHost : IUWVoidHost
     {
-        UWTickStages.Join(this, UWTickStage.SleepUw2);
-    }
+        public static readonly VoidHost Instance = new VoidHost();
 
-    /// <summary>The loop's stage of the game tick (phase E step E4-11): all of it the engine's until it moves.</summary>
-    bool IUWTickLoop.BeforeRule(UWTickStage peStage)
-    {
-        fRunLoop();
+        public void DropCursorThing()
+        {
+            if (UWWorldViewUw2.Current != null)
+                UWWorldViewUw2.Current.DropCursorItem();
+        }
 
-        return false;
-    }
+        public void Say(string psLine)
+        {
+            UWGameScreenUw2.Say(psLine);
+        }
 
-    void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbResult)
-    {
-    }
-
-    private void fRunLoop()
-    {
-        Black.Step();
+        public IUWMusicDirector Music => UWAudioService.MusicUw2;
     }
 
     /// <summary>The second game's surface for the view's black: a canvas of its own over the view window - the whole screen in
@@ -273,12 +255,12 @@ public sealed class UWSleepUw2 : MonoBehaviour, IUWTickLoop
 
         public void FlashWindow(int piPaletteColour, float pfSeconds)
         {
-            mOOwner.Black.Flash(piPaletteColour, pfSeconds);
+            UWGameSession.Current.Black.Flash(piPaletteColour, pfSeconds);
         }
 
         public void ShowNightBlack(float pfSeconds)
         {
-            mOOwner.Black.Night(pfSeconds);
+            UWGameSession.Current.Black.Night(pfSeconds);
         }
 
         /// <summary>

@@ -107,10 +107,7 @@ namespace UnderworldRevisited.Tools
             fExpectBool("right click over the UI uses in use mode", UWClickRules.IsUseClick(true, UWCommandMode.Use, false), true);
             fExpectBool("right click in a conversation looks even in use mode", UWClickRules.IsUseClick(true, UWCommandMode.Use, true), false);
 
-            // The icons: the lit one switches off, another replaces it.
-            fExpectBool("clicking the lit icon switches the mode off", UWClickRules.NextMode(UWCommandMode.Talk, UWCommandMode.Talk) == UWCommandMode.None, true);
-            fExpectBool("clicking another icon replaces the mode", UWClickRules.NextMode(UWCommandMode.Talk, UWCommandMode.Look) == UWCommandMode.Look, true);
-            fExpectBool("fight is not a mode here", UWClickRules.NextMode(UWCommandMode.Talk, UWCommandMode.Fight) == UWCommandMode.Talk, true);
+            // The icons' click is the session's (UWSessionCommand.Choose, checked in SessionUse since G-f3e-4b).
 
             // The panel's areas (seg024_24DC_26F and the handlers, read 2026-09-26).
             fExpectBool("command column: the bottom 16 rows are use", UWClickRules.CommandIconAt(15) == UWCommandMode.Use, true);

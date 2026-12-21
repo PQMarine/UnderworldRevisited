@@ -74,19 +74,11 @@ namespace UnderworldRevisited.Tools
 
         // ------------------------------------------------- items applied to things
 
-        /// <summary>UWItemApplications: the oil flask, the spike, the rock hammer and the orb rock,
-        /// with the message numbers of string block 1 (our numbering).</summary>
+        /// <summary>UWItemApplications: the spike and the orb rock, with the message numbers of string
+        /// block 1 (our numbering). The oil flask and the rock hammer are the group Tools since twins Z4.</summary>
         private static void fCheckItemApplications(DataImport pOData)
         {
-            Check.Group("Item applications (UWItemApplications: oil, spike, hammer, orb rock)");
-
-            UWObject lOWood = new UWObject((ushort)UWObjectMechanics.FirstWoodObjectId) { Quality = 17 };
-            UWItemApplications.Result lOResult = UWItemApplications.ApplyOil(lOWood, pOData);
-
-            Check.Bool("oil: wood is handled", lOResult.Handled, true);
-            Check.Int("oil: wood becomes a torch", lOWood.ID, UWObjectMechanics.TorchObjectId);
-            Check.Int("oil: ... which keeps the wood's quality (UseOilOn)", lOWood.Quality, 17);
-            Check.Int("oil: ... with message 182", lOResult.MessageIndex, 182);
+            Check.Group("Item applications (UWItemApplications: spike, orb rock)");
 
             // The seed from the tree carries word 0 bit 13 (UseObj, A42), and no liquid takes such
             // a thing, nor a bag holding it (chkTenacious, 2026-10-15).
@@ -107,36 +99,8 @@ namespace UnderworldRevisited.Tools
             Check.Bool("fishing: water of height 0 is refused from above (unsigned 0 - 1)", UWFishingRules.WaterLowEnough(1, 0), false);
             Check.Bool("fishing: ... and swimming in it", UWFishingRules.WaterLowEnough(0, 0), false);
             Check.Bool("fishing: swimming in water of height 1 works", UWFishingRules.WaterLowEnough(1, 1), true);
-            Check.Bool("oil: ... and the flask is used up", lOResult.ItemUsed, true);
-
-            UWObject lOLitTorch = new UWObject((ushort)(UWObjectMechanics.TorchObjectId + UWObjectMechanics.LitLightOffset));
-            lOResult = UWItemApplications.ApplyOil(lOLitTorch, pOData);
-
-            Check.Bool("oil: a burning torch refuses, message 183", lOResult.Handled && lOResult.MessageIndex == 183, true);
-            Check.Bool("oil: ... and keeps the flask", lOResult.ItemUsed, false);
-
-            UWObject lOTorch = new UWObject((ushort)UWObjectMechanics.TorchObjectId) { Quality = 20 };
-            lOResult = UWItemApplications.ApplyOil(lOTorch, pOData);
-
-            Check.Int("oil: an unlit torch of 20 fills by 32", lOTorch.Quality, 52);
-            Check.Int("oil: ... with message 184", lOResult.MessageIndex, 184);
-            Check.Bool("oil: ... the flask used up", lOResult.ItemUsed && lOResult.TargetChanged, true);
-
-            lOTorch.Quality = (ushort)UWObjectMechanics.FullLightQuality;
-            lOResult = UWItemApplications.ApplyOil(lOTorch, pOData);
-
-            Check.Int("oil: a full torch says so, message 185", lOResult.MessageIndex, 185);
-            Check.Bool("oil: ... and keeps the flask", lOResult.ItemUsed, false);
-
-            UWObject lOLantern = new UWObject((ushort)UWObjectMechanics.LanternObjectId) { Quality = 40 };
-            lOResult = UWItemApplications.ApplyOil(lOLantern, pOData);
-
-            Check.Int("oil: a lantern of 40 fills to 63, not beyond", lOLantern.Quality, UWObjectMechanics.FullLightQuality);
-            Check.Int("oil: ... with the lantern's message 180", lOResult.MessageIndex, 180);
-            Check.Bool("oil: a dagger is not handled", UWItemApplications.ApplyOil(new UWObject(1), pOData).Handled, false);
-
             UWObject lODoor = new UWObject((ushort)UWObjectIds.FirstClosedDoor);
-            lOResult = UWItemApplications.SpikeDoor(lODoor, false);
+            UWItemApplications.Result lOResult = UWItemApplications.SpikeDoor(lODoor, false);
 
             Check.Int("spike: an open door only takes a closed one, message 129", lOResult.MessageIndex, 129);
             Check.Bool("spike: ... and keeps the spike", lOResult.ItemUsed, false);
@@ -166,20 +130,6 @@ namespace UnderworldRevisited.Tools
             lODoorHealth.Initialise(40, 0, 0, 0, 0, -1, 3);
             Check.Bool("spike: a class 3 door takes no blow at all", lODoorHealth.CanTakeDamage, false);
 
-            // UseRockHammerOn (USEITEMS.C): rand(0..1) + (0x155 - id) + 1 pieces, each id + 1 or
-            // id + 2, a sling-stone pile of 3..8 above the small boulder (2026-10-15).
-            fCheckBrokenBoulder(UWObjectIds.LargeBoulderA, 3, 4);
-            fCheckBrokenBoulder(UWObjectIds.LargeBoulderB, 2, 3);
-            fCheckBrokenBoulder(UWObjectIds.MediumBoulder, 1, 2);
-            fCheckBrokenBoulder(UWObjectIds.SmallBoulder, 0, 1);
-
-            UWItemApplications.RockResult lORock = UWItemApplications.BreakRock(UWObjectIds.FirstBoulder);
-
-            Check.Int("hammer: a boulder breaks with message 136", lORock.MessageIndex, 136);
-            Check.Int("hammer: anything else has no effect", UWItemApplications.BreakRock(100).MessageIndex, UWStringIds.NoEffectMessage);
-            Check.Bool("hammer: ... breaks nothing", UWItemApplications.BreakRock(100).Broken, false);
-            Check.Int("hammer: ... and spawns nothing", UWItemApplications.BreakRock(100).Pieces.Length, 0);
-
             lOResult = UWItemApplications.UseOrbRock(new UWObject((ushort)UWObjectMechanics.TyballOrbObjectId));
 
             Check.Int("orb rock: on the orb, message 134", lOResult.MessageIndex, 134);
@@ -189,41 +139,6 @@ namespace UnderworldRevisited.Tools
 
             Check.Int("orb rock: on anything else no effect", lOResult.MessageIndex, UWStringIds.NoEffectMessage);
             Check.Bool("orb rock: ... and the rock survives", lOResult.ItemUsed, false);
-        }
-
-        /// <summary>A boulder broken 400 times: the piece count stays within its range and reaches
-        /// both ends, every piece is one or two sizes smaller, and a stone pile holds 3 to 8.</summary>
-        private static void fCheckBrokenBoulder(int piBoulder, int piFewest, int piMost)
-        {
-            bool lbInRange = true;
-            bool lbPiecesFit = true;
-            bool lbSawFewest = false;
-            bool lbSawMost = false;
-
-            for (int liAt = 0; liAt < 400; liAt++)
-            {
-                UWItemApplications.RockResult lORock = UWItemApplications.BreakRock(piBoulder);
-                int liCount = lORock.Pieces.Length;
-
-                lbInRange &= lORock.Broken && liCount >= piFewest && liCount <= piMost;
-                lbSawFewest |= liCount == piFewest;
-                lbSawMost |= liCount == piMost;
-
-                foreach (UWItemApplications.RockPiece lOPiece in lORock.Pieces)
-                {
-                    if (lOPiece.ObjectId == UWObjectMechanics.SlingStoneObjectId)
-                        lbPiecesFit &= piBoulder >= UWObjectIds.MediumBoulder && lOPiece.Quantity >= 3 && lOPiece.Quantity <= 8;
-                    else
-                        lbPiecesFit &= (lOPiece.ObjectId == piBoulder + 1 || lOPiece.ObjectId == piBoulder + 2)
-                            && lOPiece.ObjectId <= UWObjectIds.SmallBoulder && lOPiece.Quantity == 0;
-                }
-            }
-
-            string lsName = "hammer: boulder 0x" + piBoulder.ToString("X");
-
-            Check.Bool(lsName + " breaks into " + piFewest + " to " + piMost + " pieces", lbInRange, true);
-            Check.Bool(lsName + " ... both ends occur", lbSawFewest && lbSawMost, true);
-            Check.Bool(lsName + " ... each one or two sizes smaller, stones 3 to 8", lbPiecesFit, true);
         }
 
         // ------------------------------------------------- locks

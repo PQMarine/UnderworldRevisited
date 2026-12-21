@@ -124,11 +124,17 @@ public class UWControlScheme : MonoBehaviour
     /// </summary>
     private readonly HashSet<string> mOInputHolds = new HashSet<string>();
 
-    public bool IsInputHeld => mOInputHolds.Count > 0;
+    /// <summary>Named holds, or the session's question (UWSessionPrompt.HoldsInput: while one stands, through its answer's
+    /// frame, and until the buttons that answered are up - both games, G-f3e-4b; the second game's count and question held
+    /// the input under their own names until then, the first game's not).</summary>
+    public bool IsInputHeld => mOInputHolds.Count > 0 || IsQuestionHoldingInput;
+
+    /// <summary>The session's question has the input (UWSessionPrompt.HoldsInput).</summary>
+    public static bool IsQuestionHoldingInput => UWGameSession.Current != null && UWGameSession.Current.Prompt.HoldsInput;
 
     /// <summary>The holds standing, for a report (the smoke run's 'modern' step, 2026-12-12): the modal ones, the input
     /// ones, the detached view, the conversation.</summary>
-    internal string HoldsText => "modal [" + string.Join(", ", mOUiModalHolds) + "], input [" + string.Join(", ", mOInputHolds) + "]"
+    internal string HoldsText => "modal [" + string.Join(", ", mOUiModalHolds) + "], input [" + string.Join(", ", mOInputHolds) + (IsQuestionHoldingInput ? ", the question" : "") + "]"
         + (IsRemoteCameraActive ? ", the view detached" : "") + (mbIsConversationOpen ? ", a conversation" : "");
 
     public void HoldInput(string psReason)

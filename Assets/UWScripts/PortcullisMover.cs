@@ -16,7 +16,7 @@ using UWDataImport.UWData;
 public class PortcullisMover : UWDoorLeafView
 {
     /// <summary>Distance the grate travels upwards when opening (90% of the grate's own height, see
-    /// UWObjectSpawner.fSpawnPortcullis) - set on creation, the measure of its motion.</summary>
+    /// UWObjectSpawner.fSpawnPortcullis) - set on creation; the core's motion counts in parts of it.</summary>
     public float LiftHeight { get; set; }
 
     private Vector3 mvClosedPosition;
@@ -26,9 +26,11 @@ public class PortcullisMover : UWDoorLeafView
         mvClosedPosition = transform.position;
     }
 
+    /// <summary>The core's motion counts the grate's lift in parts of it (UWDoorMotion.Portcullis, phase G step G-f1c); the
+    /// picture rises by its own height's part.</summary>
     protected override void ShowOpenChange(float pfChange)
     {
-        transform.Translate(0f, pfChange, 0f, Space.World);
+        transform.Translate(0f, pfChange * LiftHeight, 0f, Space.World);
     }
 
     /// <summary>A grate that is down stands exactly where it started, as a shut door does (DoorMover.ShowShut).</summary>
@@ -41,5 +43,5 @@ public class PortcullisMover : UWDoorLeafView
 
     /// <summary>The grate has come to rest down: the second game's own sound for a portcullis, the first game's door
     /// sound (UWSoundEffectId.DoorShut).</summary>
-    protected override int ShutSound => UWGameRun.IsSecondGame ? UWSoundEffectId.PortcullisShutUw2 : UWSoundEffectId.DoorShut;
+    protected override int ShutSound => UWGameSession.Current.Game.Sound.PortcullisShutSound;
 }

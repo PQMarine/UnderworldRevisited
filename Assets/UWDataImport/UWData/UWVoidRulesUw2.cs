@@ -17,9 +17,20 @@ namespace UWDataImport.UWData
 	/// shakes the screen (do_sfx(4, 0x2C)) and, time running, counts quest byte 6 down; past 0 the keep crashes
 	/// (Killorn_just_crashed(0)) and the player takes 0xFF.
 	///
-	/// NOT HERE: do_dreamret's music (10, UWSleepUw2.WakeFromVoid); the Void's motion state (motionbits 0x10, the physics' frame-rate
+	/// NOT HERE: the Void's motion state (motionbits 0x10, the physics' frame-rate
 	/// state 5).
 	/// </summary>
+	/// <summary>What punt_void asks of the engine (phase G step G-b7): the pointer's thing dropped (punt_mouse_obj), the
+	/// line on the second game's scroll, the music director for do_dreamret's theme.</summary>
+	public interface IUWVoidHost
+	{
+		void DropCursorThing();
+
+		void Say(string psLine);
+
+		IUWMusicDirector Music { get; }
+	}
+
 	public static class UWVoidRulesUw2
 	{
 		public const int VoidLevel = 0x45;
@@ -156,6 +167,108 @@ namespace UWDataImport.UWData
 			SetInVoid(pOFile, false);
 			SetSleepBits(pOFile, 0);
 		}
+
+		/// <summary>
+		/// PUNT_VOID IN THE CORE (cleanup plan 2, phase G step G-b7, 2026-12-18; uw2 game/SKILLS.C:747), in its order: out of
+		/// the Void and sleepbits 0 (Wake), the pointer's thing dropped (punt_mouse_obj), the move back to the stored level,
+		/// square and heading as a request - do_teleport with the coordinates 0x3F (no room test), faded, do_dreamret as its
+		/// npp_func (set_new_music(10) after the level's change) -, "You awaken after a night of extremely lifelike
+		/// dreams...". pOTarget is the request made. Until G-b7 UWSleepUw2.WakeFromVoid did it on the engine's side. With the
+		/// bridge's fix (WakesAtSleepHeightApplied) the request carries the sleeper's feet.
+		/// </summary>
+		public static bool PuntVoid(UWPlayerFile pOFile, IUWWorld pOWorld, IUWVoidHost pIHost, out UWTravelTarget pOTarget)
+		{
+			pOTarget = default;
+
+			if (pOFile == null || pOWorld == null || pIHost == null)
+				return false;
+
+			int liLevel = DreamLevel(pOFile);
+			int liX = DreamX(pOFile);
+			int liY = DreamY(pOFile);
+			int liHeading = DreamHeadingByte(pOFile);
+
+			Wake(pOFile);
+			pIHost.DropCursorThing();
+
+			UWLog.Info("[Session] Awake from the Void: back to level " + liLevel + ", " + liX + "/" + liY + ".");
+
+			pOTarget = new UWTravelTarget
+			{
+				Level = liLevel,
+				TileX = liX,
+				TileY = liY,
+				HasHeading = true,
+				Heading = liHeading << 8,
+				Fade = true,
+				NoRoomTest = true,
+				AfterLevel = () => pIHost.Music?.Request(DreamReturnTheme),
+				HasArrivalZPos = WakesAtSleepHeight && pOWorld.Session.SleeperFeetZPos >= 0,
+				ArrivalZPos = pOWorld.Session.SleeperFeetZPos
+			};
+
+			pOWorld.Session.SleeperFeetZPos = -1;
+
+			pOWorld.Travel(pOTarget);
+			pIHost.Say(UWText.Block(pOWorld.Data, 1, AwakenString + 1, string.Empty));
+
+			return true;
+		}
+
+		/// <summary>
+		/// THE THING ON THE POINTER INTO THE VOID, AN EXPLOIT OF THE ORIGINAL (per user 2026-12-18, seen in the original): player_sleep
+		/// leaves the pointer's thing where it is (F10 with something held), go_void takes the sleeper to the Void with it, and
+		/// there it can be let go and stays - a moonstone put down at the Shrine of Spirituality long before the game means
+		/// it to be. Only punt_void's punt_mouse_obj drops what is still held on waking. A DEVIATION, set by the Game option
+		/// "Remove exploits of the original" (off by default, the game plays as the original): the dream's go_void first puts
+		/// the held thing into the pack, else at the sleeper's feet (StowCursorThing), so nothing held reaches the Void.
+		/// </summary>
+		public const bool DreamStowsCursorThingApplied = false;
+
+		/// <summary>Whether the deviation of DreamStowsCursorThingApplied holds now; without a rule set the original's branch.</summary>
+		public static bool DreamStowsCursorThing => UWRules.Current != null && UWRules.Current.Deviations.DreamStowsCursorThing;
+
+		/// <summary>
+		/// The deviation's step, before go_void's move: the pointer's thing into the first free place of the pack, else down
+		/// at the player's feet (place_object's never culled drop, IUWWorld.DropAtPlayer; a moonstone so put down takes its
+		/// place in the moonstone list). False when nothing was held.
+		/// </summary>
+		public static bool StowCursorThing(IUWWorld pOWorld, UWInventoryModel pOInventory, UWPlayerFile pOFile, int piDungeonLevel)
+		{
+			UWObject lOItem = pOInventory != null ? pOInventory.CursorItem : null;
+
+			if (lOItem == null || pOWorld == null)
+				return false;
+
+			pOInventory.ReleaseCursorItem();
+
+			if (!pOInventory.TryAddToBackpack(lOItem))
+			{
+				pOWorld.DropAtPlayer(lOItem);
+				UWMoonstoneRulesUw2.OnPutIntoWorld(pOFile, lOItem, piDungeonLevel);
+			}
+
+			pOInventory.ApplyCarriedLight();
+
+			return true;
+		}
+
+		/// <summary>
+		/// WAKING UNDER THE BRIDGE, A BUG OF THE ORIGINAL (per user 2026-12-18, seen in the original): go_void keeps only the
+		/// square and the heading (dream_x, dream_y, dream_pos), and punt_void's move ends in player_setup, which stands the
+		/// player on the tile's floor (uw2 motion/PHYSICS.C, hgt_val of its height) - one who fell asleep on a bridge wakes
+		/// under it. A DEVIATION, set by the Game option "Fix bugs of the original" (on by default): go_void keeps the
+		/// sleeper's feet as well (UWGameSession.SleeperFeetZPos, in the save's UWR.json, the original's record untouched) and the
+		/// return stands him at that height when he arrives on his own square (UWTravelTarget.HasArrivalZPos); with nothing
+		/// there any more he falls. Off: as the original.
+		/// </summary>
+		public const bool WakesAtSleepHeightApplied = true;
+
+		/// <summary>Whether the deviation of WakesAtSleepHeightApplied holds now; without a rule set the original's branch.</summary>
+		public static bool WakesAtSleepHeight => UWRules.Current != null && UWRules.Current.Deviations.VoidWakesAtSleepHeight;
+
+		/// <summary>do_dreamret's set_new_music(10).</summary>
+		public const int DreamReturnTheme = UWMusicSelectorUw2.FollowTheme;
 
 		/// <summary>do_teleport: asleep in the Void, a teleport of the player to a level outside the Void's world is refused
 		/// (a destination 0, this level, is not).</summary>

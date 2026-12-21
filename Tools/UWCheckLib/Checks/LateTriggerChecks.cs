@@ -20,8 +20,6 @@ namespace UnderworldRevisited.Tools
 
             public IUWSpellHost RuneSpells => null;
 
-            public UWObject CreatureOf(UWCreatureActor pOActor) => null;
-
             public IUWTrapHost ByPlayer()
             {
                 Log.Add("by player");
@@ -76,8 +74,7 @@ namespace UnderworldRevisited.Tools
                     lOWorld.Body.Feet = new UWSpot(new UWTilePos(20, 20), 4, 4, 16);
                     lOWorld.Body.Floor = lOWorld.Body.Feet;
 
-                    MobileFixture lOFixture = new MobileFixture(pOData, lOLevel, lOSession, lOGame.Game == UWGame.Uw2);
-                    TickHostStub lOHost = new TickHostStub { World = lOWorld };
+                    TickHostStub lOHost = new TickHostStub { World = lOWorld, Session = lOSession };
 
                     void Frame(string psWhat)
                     {
@@ -93,7 +90,9 @@ namespace UnderworldRevisited.Tools
                     }
 
                     Frame("no-flights");
-                    lOHost.Flights = lOFixture.Mobile;
+                    // The session's motion on the level (G-f3b; the scene's mobile world through the tick host until then).
+                    lOSession.World.EnterLevel(lOSession.World.LevelIndex, lOLevel);
+                    lOSession.World.MakeMotion(lOSession, pOData);
                     Frame("no-hosts");
                     lOHost.LateTriggers = lOTriggers;
                     Frame("first");

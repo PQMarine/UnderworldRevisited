@@ -45,16 +45,20 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        /// <summary>The blow from an eighth with the player's probe as UWPlayerMelee builds it (the low swing): its centre
-        /// moved weapon size + 3 along the heading, height (2 * size + 1) * 4.</summary>
+        /// <summary>The blow from an eighth with the player's probe as the core builds it (UWPlayerStrikeRules.ProbeAt, the
+        /// low swing, level; hand-built here until phase G step G-b6): its centre moved weapon size + 3 along the heading,
+        /// height (2 * size + 1) * 4.</summary>
         private static bool fWallImpactAt(UWMobileWorld pOMobile, int piX8, int piY8, int piZ, int piSize, int piHeading,
             out int piSparkX8, out int piSparkY8, out int piSparkZ)
         {
-            UWTilePos lOAt = UWAreaSpellRules.MoveAlong(new UWTilePos(piX8, piY8), piHeading, piSize + 3);
+            UWStrikeProbe lOProbe = UWPlayerStrikeRules.ProbeAt(new UWTilePos(piX8, piY8), piHeading, piZ, piSize,
+                UWPlayerStrikeRules.FallbackAvatarHeight, LowSwingNinth, 0);
 
-            return pOMobile.FindWallImpact(lOAt.X, lOAt.Y, piZ, piSize, ((piSize * 2) + 1) * 4, piX8, piY8, piHeading,
-                out piSparkX8, out piSparkY8, out piSparkZ);
+            return UWPlayerStrikeRules.FindWall(pOMobile, lOProbe, out piSparkX8, out piSparkY8, out piSparkZ);
         }
+
+        /// <summary>A ninth of the bottom row: towhere / 3 is 0, the probe's bottom at the feet.</summary>
+        private const int LowSwingNinth = 1;
 
         private static int fFloorZ(UWTile pOTile)
         {

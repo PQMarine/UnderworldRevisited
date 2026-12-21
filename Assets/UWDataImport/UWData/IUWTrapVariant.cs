@@ -78,6 +78,41 @@ namespace UWDataImport.UWData
 		/// </summary>
 		bool SetOff(UWTriggerKind peKind, UWObject pOThing, int piTileX, int piTileY, UWTrapRules.Setter peSetter,
 			int piSearchSkill, IUWTrapHosts pIHosts);
+
+		/// <summary>
+		/// A MOVE TRIGGER A MOVER TOUCHED, into the host the caller made for it (twins Z1, 2026-12-16; until then the same
+		/// game test in UWGameTick.StepLateTriggers and UWSessionMovement.StepTriggers): UW1 UWTrapRules.TryFireMoveTrigger,
+		/// UW2 UseTrigger with the move mode. SetOff's Move kind comes here too.
+		/// </summary>
+		bool FireMoveTrigger(UWObject pOTrigger, IUWTrapHost pIHost);
+
+		/// <summary>The look's trap search (player_3dlook's DetectedTrap with the Search skill, cleanup plan 2 G-f3e-4a): a
+		/// trap in the thing's chain that the roll finds (UW1 UWTrapDisarming.Detect, UW2 UWTrapRulesUw2.DetectTrap).</summary>
+		bool DetectsTrap(UWGameSession pOSession, UWObject pOThing, int piSearchSkill);
+
+		/// <summary>wyorn's question for a trap found (UW1 string 99 with its space, UW2 0x103).</summary>
+		string TrapFoundQuestion(DataImport pOData);
+
+		/// <summary>
+		/// THE PLATES AND TIMERS AFTER THE FRAME (twins Z1, 2026-12-16; the game test in UWGameTick.StepLateTriggers until
+		/// then): UW2 the plates of the movers' changes of square (UWTrapRulesUw2.MoverMoved, PlayerSetUp) and the timers on
+		/// the game clock (TickTimers, none while time is frozen), into the frame's report; UW1 has neither.
+		/// </summary>
+		void StepPlatesAndTimers(UWMobileWorld pOMobile, IUWWorld pIWorld, UWLevel pOLevel, IUWLateTriggerHost pITriggers,
+			long plNow, bool pbTimeFrozen, ref UWLateTriggerReport pOReport);
+
+		/// <summary>Whether a door opened from rest offers its own chain the open event (the first game's OpenDoor: an
+		/// an_open trigger in the door's chain); the second game's doors set their chain off by DoorTriggerMode instead
+		/// (UWDoorActor.Toggle; per-game ifs I1, 2026-12-16, a host's IsSecondGame until then).</summary>
+		bool OpenTriggerOnDoorOpen { get; }
+
+		/// <summary>Whether the night's closing doors make no sound (the second game's quick_time, uw2 event/TRIGGER.C:1054-1077;
+		/// UWSleepRules.CloseDoorsAtNight; per-game ifs I1, 2026-12-16).</summary>
+		bool NightDoorsQuiet { get; }
+
+		/// <summary>Whether a body running into a flam or tym rune uses it (the second game's OBJPHYS.C UseObj -> UseRune;
+		/// UWMobileWorld.QueueRune; per-game ifs I1, 2026-12-16, a host's IsSecondGame until then).</summary>
+		bool RunesOnContact { get; }
 	}
 
 	/// <summary>What set a trigger off (IUWTrapVariant.SetOff, D50).</summary>

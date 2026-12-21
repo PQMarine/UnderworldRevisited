@@ -65,6 +65,11 @@ namespace UWDataImport.UWData
 		/// <summary>Whether the swing's sound follows a blow that met a wall (UW2's do_miss skips it).</summary>
 		bool MissSoundsAtWall { get; }
 
+		/// <summary>punt_fightmode's clear_fight_state (UWGameSession.PuntFight): true forgets the swing without telling the
+		/// weapon (UW1, Interaction's LeaveCombatMode until cleanup plan 2 G-f5), false ends a blow under way with the
+		/// weapon ready (UW2, UWAttackUw2.ClearFight).</summary>
+		bool PuntForgetsTheSwing { get; }
+
 		/// <summary>The blocked blow's sound (do_miss; UW2 sounds a blunt weapon as metal on anything).</summary>
 		int BlockedSound(int piWeaponKind, bool pbArmourMetal);
 
@@ -110,5 +115,13 @@ namespace UWDataImport.UWData
 		/// <summary>The view's flash when a creature's critical hit lands on the player (UW1: 0xB8; UW2: fill_FB(0x23),
 		/// combat/COMBAT.C:332).</summary>
 		int CriticalFlashColour { get; }
+
+		/// <summary>Whether the game has the magic satellite, item 0x1E circling its source (UWSatelliteRulesUw2; in the
+		/// first game that id is another thing; per-game ifs I1, 2026-12-16, a game test and a host's IsSecondGame until then).</summary>
+		bool HasSatellites { get; }
+
+		/// <summary>The jewelled dagger whose blow the Listener's death_check may break (the second game's using_altaras_dagger,
+		/// uw2 combat/COMBAT.C:625; UWSpecialDeathsUw2), -1 for none (the first game); UWPlayerMelee; per-game ifs I2, 2026-12-17.</summary>
+		int AltarasDaggerId { get; }
 	}
 }

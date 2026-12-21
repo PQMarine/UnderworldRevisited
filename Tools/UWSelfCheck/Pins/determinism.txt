@@ -24,3 +24,6 @@ Assets/UWDataImport/UWData/UWSleepRules.cs | sort comparer = 1
 Assets/UWDataImport/UWData/UWSummonSpellRules.cs | float math = 2
 Assets/UWDataImport/UWData/UWSweepMask.cs | float math = 1
 Assets/UWDataImport/UWData/UWTextures.cs | dictionary = 1
+Assets/UWDataImport/UWData/UWTraceScript.cs | float math = 1
+Assets/UWDataImport/UWData/UWTraceScript.cs | sort comparer = 1
+Assets/UWDataImport/UWData/UWWorldPlacement.cs | float math = 1

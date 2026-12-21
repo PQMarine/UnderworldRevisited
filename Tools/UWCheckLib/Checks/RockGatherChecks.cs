@@ -30,10 +30,13 @@ namespace UnderworldRevisited.Tools
                 FakeWorld lOWorld = new FakeWorld { Level = new UWLevel(0) { TileData = fOpenMap() }, Data = pOData, RemovesFromTiles = true };
                 UWInventoryModel lOInventory = new UWInventoryModel(() => pOData, () => null);
                 UWObject lOCarried = new UWObject(UWGlowingRockRules.GlowingRockId) { Quantity = 3 };
-                TickHostStub lOHost = new TickHostStub { World = lOWorld };
+                TickHostStub lOHost = new TickHostStub { World = lOWorld, Session = lOSession };
                 List<string> lOSeen = new List<string>();
 
+                UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
+
                 UWGameSession.MakeCurrent(lOSession);
+                lOSession.PlayerState.TakeVitals(lOVitals, null);
                 lOSession.PlayerState.TakeMotion(lOMotion);
                 lOSession.PlayerState.TakeInventory(lOInventory);
                 lOInventory.Backpack[0] = lOCarried;
@@ -77,10 +80,11 @@ namespace UnderworldRevisited.Tools
                 Nudge();
                 Frame("none-carried");
                 lOInventory.Backpack[0] = lOCarried;
-                lOHost.HasCharacter = false;
+                // No player in the session (G-f3a: its vitals; the scene's UWCharacter until then).
+                lOSession.PlayerState.TakeVitals(null, null);
                 Nudge();
                 Frame("no-character");
-                lOHost.HasCharacter = true;
+                lOSession.PlayerState.TakeVitals(lOVitals, null);
                 Nudge();
                 Frame("character-back");
                 Rock(10, 10, 40, 32);

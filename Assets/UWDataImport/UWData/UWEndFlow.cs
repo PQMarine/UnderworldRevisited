@@ -20,19 +20,24 @@ namespace UWDataImport.UWData
 		/// <summary>The menu's theme starts with the end.</summary>
 		public bool StartsMenuTheme { get; }
 
-		public UWEndRows(int piEndCutscene, int piCreditsCutscene, bool pbStartsMenuTheme)
+		/// <summary>The tick's victory check runs (UWGameTick.StepVictory: the end trap's mode, the talisman counter): the
+		/// first game's; the second game ends by cs_check (twins Z1, 2026-12-16; a game test in the tick until then).</summary>
+		public bool ChecksVictory { get; }
+
+		public UWEndRows(int piEndCutscene, int piCreditsCutscene, bool pbStartsMenuTheme, bool pbChecksVictory)
 		{
 			EndCutscene = piEndCutscene;
 			CreditsCutscene = piCreditsCutscene;
 			StartsMenuTheme = pbStartsMenuTheme;
+			ChecksVictory = pbChecksVictory;
 		}
 
-		/// <summary>The first game's: cutscene 1, no credits, no theme of its own.</summary>
-		public static readonly UWEndRows Uw1 = new UWEndRows(UWObjectMechanics.EndgameCutscene, -1, false);
+		/// <summary>The first game's: cutscene 1, no credits, no theme of its own, the tick's victory check.</summary>
+		public static readonly UWEndRows Uw1 = new UWEndRows(UWObjectMechanics.EndgameCutscene, -1, false, true);
 
 		/// <summary>The second game's: cutscene 2 (Escape does not end it, UWCutsceneRunnerUw2), the credits (10), the menu's
 		/// theme; then real_death(0), no final death cutscene.</summary>
-		public static readonly UWEndRows Uw2 = new UWEndRows(UWStoryRulesUw2.EndingCutscene, UWStoryRulesUw2.CreditsCutscene, true);
+		public static readonly UWEndRows Uw2 = new UWEndRows(UWStoryRulesUw2.EndingCutscene, UWStoryRulesUw2.CreditsCutscene, true, false);
 	}
 
 	/// <summary>What the end asks of the scene (UWEndFlow). The engine's one implementation is UWEndSeat.</summary>

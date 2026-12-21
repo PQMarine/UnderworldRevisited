@@ -357,7 +357,6 @@ namespace UnderworldRevisited.Tools
             Check.Bool("remove: ... out of the chain", lOSecond.ObjectsInTile.Contains(lODagger), false);
             Check.Str("remove: ... ObjectRemoved for the picture", string.Join("; ", pOEvents), "removed 1");
             Check.Bool("remove: a second time it is in no list", pOEdit.Remove(lODagger), false);
-            Check.Bool("remove: ... unless the picture still held it", pOEdit.Remove(lODagger, true), true);
 
             UWObject lORock = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
 

@@ -9,15 +9,8 @@ namespace UWDataImport.UWData
 	///
 	///   - LEECHES from the pack: "The leeches remove the poison as well as some of your skin and blood." only when poisoned
 	///     (0xEF), the poison gone, backfire(2): 2d8, never below 3 hit points; then used up.
-	///   - THE OIL FLASK asks for a target, and only a carried one counts (UseOilOn returns at once on a thing in the
-	///     world). A piece of wood (0xCC, 0xCD) becomes a torch of quality 0x28 with 0xC4; an unlit lantern or torch takes
-	///     0x20 more quality, to 0x3F, with 0xC2 (the torch's lines four higher), or says it is full (0xC3) and keeps the
-	///     flask; a lit one says 0xC1 and keeps it; anything else "You cannot use oil on that." (0xC0). From a stack one is
-	///     taken off onto the pointer first and changed. The flask is used up when it changed something.
-	///   - THE ROCK HAMMER asks for a target, and only a boulder in the world counts: "The rock breaks into smaller pieces."
-	///     (0x95), the boulder goes first, then rand(0..1) + (0x155 - id) + 1 new pieces, each one or two sizes smaller, one
-	///     below the small boulder a pile of 3 to 8 sling stones, put down around its spot (put_at, range 6). Another thing
-	///     in the world "It seems to have no effect." (0x92); a carried one nothing.
+	///   - THE OIL FLASK and THE ROCK HAMMER ask for a target; their rules are both games' since twins Z4 (UWToolRules,
+	///     with this game's lines and ways in UWToolRows.Uw2).
 	///   - THE FOUNTAIN in the world: quality 0 "The fountain is dry." (0x93); else its spell, if it carries one, with
 	///     "The waters of the fountain renew your strength." (0x108) for class 4, else "The water refreshes you." (0xFC).
 	///     None of the shipped fountains carries a spell (all twelve: quantity 1, no enchantment).
@@ -38,59 +31,14 @@ namespace UWDataImport.UWData
 
 		public const int Fountain = 0x12E;
 
-		private const int FirstWood = 0xCC;
-
-		private const int LastWood = 0xCD;
-
-		private const int Lantern = 0x90;
-
-		private const int Torch = 0x91;
-
-		private const int LitLantern = 0x94;
-
-		private const int LitTorch = 0x95;
-
-		private const int FirstBoulder = 0x153;
-
-		private const int MediumBoulder = 0x155;
-
-		private const int SmallBoulder = 0x156;
-
-		private const int SlingStone = 0x10;
-
-		/// <summary>The torch made of wood: quality 0x28.</summary>
-		public const int WoodTorchQuality = 0x28;
-
-		private const int OilFill = 0x20;
-
-		private const int FullQuality = 0x3F;
-
 		/// <summary>The fountain's spell that renews strength: class 4.</summary>
 		private const int StrengthClass = 4;
 
 		/// <summary>backfire(ThePlayer, 2): two eight-sided dice.</summary>
 		public const int LeechDice = 2;
 
-		/// <summary>put_at's range for the pieces, in eighths.</summary>
-		public const int PieceRange = 6;
-
 		// The game's lines; our block counts one higher.
 		public const int LeechesString = 0xEF + 1;
-
-		public const int CannotOilString = 0xC0 + 1;
-
-		private const int LitString = 0xC1 + 1;
-
-		private const int RefuelledString = 0xC2 + 1;
-
-		private const int FullString = 0xC3 + 1;
-
-		private const int WoodTorchString = 0xC4 + 1;
-
-		/// <summary>The torch's lines are four after the lantern's.</summary>
-		private const int TorchLines = 4;
-
-		public const int RockBreaksString = 0x95 + 1;
 
 		public const int NoEffectString = 0x92 + 1;
 
@@ -165,6 +113,16 @@ namespace UWDataImport.UWData
 		public const int KeyGemAfterSoundVolume = 0x14;
 
 		public static bool IsKeyGem(int piId) => piId >= FirstKeyGem && piId <= LastKeyGem;
+
+		/// <summary>The first key (0x100); the lock (ITEM_LOCK) ends the range.</summary>
+		private const int FirstKeysId = 0x100;
+
+		/// <summary>A key or a lockpick, the things UseKey sends to a lock (0x100 to 0x10E; UWCarriedUseRulesUw2 until
+		/// G-f3e-3a).</summary>
+		public static bool IsKeyOrLockpick(UWObject pOItem)
+		{
+			return pOItem != null && pOItem.ID >= FirstKeysId && pOItem.ID < UWObjectMechanics.LockObjectId;
+		}
 
 		// ------------------------------------------------- UseUtil (uw2 obj/USEITEMS.C:1055; 2026-11-18, uses part 2)
 
@@ -272,85 +230,6 @@ namespace UWDataImport.UWData
 
 		/// <summary>An animation object of class 9 stands over a fountain and uses it (UseObj's MAJOR_ANIMOBJ case).</summary>
 		public static bool IsFountainAnimation(int piId) => (piId & 0x1C0) == 0x1C0 && (piId & 0xF) == 9;
-
-		public static bool IsBoulder(int piId) => piId >= FirstBoulder && piId <= SmallBoulder;
-
-		/// <summary>What UseOilOn does to a carried thing.</summary>
-		public struct OilResult
-		{
-			/// <summary>The line (our numbering).</summary>
-			public int Message;
-
-			/// <summary>The thing changes: one is taken off a stack first.</summary>
-			public bool Changes;
-
-			/// <summary>The id it gets (its own when only the quality changes).</summary>
-			public int NewId;
-
-			public int NewQuality;
-
-			/// <summary>The flask is used up.</summary>
-			public bool FlaskUsed;
-		}
-
-		/// <summary>UseOilOn on a carried thing of this id and quality.</summary>
-		public static OilResult Oil(int piId, int piQuality)
-		{
-			int liOff = piId == Lantern || piId == LitLantern ? 0 : TorchLines;
-
-			if (piId >= FirstWood && piId <= LastWood)
-				return new OilResult { Message = WoodTorchString, Changes = true, NewId = Torch, NewQuality = WoodTorchQuality, FlaskUsed = true };
-
-			if (piId == Lantern || piId == Torch)
-			{
-				if (piQuality == FullQuality)
-					return new OilResult { Message = liOff + FullString };
-
-				return new OilResult
-				{
-					Message = liOff + RefuelledString,
-					Changes = true,
-					NewId = piId,
-					NewQuality = piQuality < OilFill ? piQuality + OilFill : FullQuality,
-					FlaskUsed = true
-				};
-			}
-
-			if (piId == LitLantern || piId == LitTorch)
-				return new OilResult { Message = liOff + LitString };
-
-			return new OilResult { Message = CannotOilString };
-		}
-
-		/// <summary>One piece of a broken boulder: its id, and the count of a sling stone pile (0 for none).</summary>
-		public struct RockPiece
-		{
-			public int ObjectId;
-
-			public int Quantity;
-		}
-
-		/// <summary>UseRockHammerOn on a thing of this id in the world: the pieces, none for no boulder (then pbBroken false).</summary>
-		public static List<RockPiece> BreakRock(int piId, out bool pbBroken)
-		{
-			List<RockPiece> lOPieces = new List<RockPiece>();
-
-			pbBroken = IsBoulder(piId);
-
-			if (!pbBroken)
-				return lOPieces;
-
-			for (int liCount = UWRandom.Next(2) + (MediumBoulder - piId) + 1; liCount > 0; liCount--)
-			{
-				int liPiece = piId + UWRandom.Next(2) + 1;
-
-				lOPieces.Add(liPiece > SmallBoulder
-					? new RockPiece { ObjectId = SlingStone, Quantity = (UWRandom.Next(0x8000) % 6) + 3 }
-					: new RockPiece { ObjectId = liPiece });
-			}
-
-			return lOPieces;
-		}
 
 		/// <summary>The fountain's line, and its spell to cast (piMajor -1 and false for none).</summary>
 		public static int FountainLine(UWObject pOFountain, IList<UWObject> pORecords, out bool pbSpell, out int piMajor, out int piEffect)

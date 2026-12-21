@@ -42,5 +42,42 @@ namespace UWDataImport.UWData
 		/// <summary>x_traps(variable, value): the game's variable store (UW1: the game variables, written for 0 to 0x3F,
 		/// BABLHACK.C:119-128; UW2: the record's numbered variables, written for 0 to 0x3FF); its value back.</summary>
 		int XTraps(UWGameSession pOGame, int piVariable, int piValue);
+
+		// THE BARTER'S STEPS WHERE THE GAMES PART (twins Z1, 2026-12-16; a field 'the second game' in UWConversationTrade
+		// until then, uw2 conv/BARTER.C against uw1's).
+
+		/// <summary>The trade's slots a side (UW1 4, UW2 6).</summary>
+		int BarterSlots { get; }
+
+		/// <summary>Whether do_demand with nothing of the partner's selected is turned down at once (UW2; UW1 demands on).</summary>
+		bool DemandsNothingRefused { get; }
+
+		/// <summary>Whether the first offer at half the threshold or more gets an answer (UW2 judges it as the later ones;
+		/// UW1 says nothing and it costs no patience, do_offer_ovr095_110F).</summary>
+		bool FirstOfferAnswered { get; }
+
+		/// <summary>Whether the partner's demand score counts half again on this level (UW2 levels 9 and 0x11; UW1 never).</summary>
+		bool DemandHardOn(int piLevelNumber);
+
+		/// <summary>The coin npc_inv_add piles onto a like pile of the partner's (UW1 the gold coin 0xA1, UW2 ITEM_COIN 0xA0).</summary>
+		int PiledCoinId { get; }
+
+		/// <summary>Whether assess_value takes the coins at full quality and its product in 32 bits (UW2); UW1 the quality as
+		/// it is and the product in 16 bits, unsigned.</summary>
+		bool ValuesInThirtyTwoBits { get; }
+
+		// TALKTO'S STEPS WHERE THE GAMES PART (cleanup plan 2 G-f3e-4a, UWSessionTalk; uw1 conv/CONVERSE.C:117, uw2 :95).
+
+		/// <summary>The game's own things before the creature test: the partner to go on with, or pbDone when the talk ended
+		/// here (UW1: the shrine chants the mantra, the texture map object 0x16E names the princess or says nothing; UW2: a
+		/// wisp speaks through its stand-in, talk_to_disembodied(0x30)).</summary>
+		UWObject TalkBefore(UWGameSession pOSession, IUWUseScene pIScene, UWObject pOThing, out bool pbDone);
+
+		/// <summary>Whether a critter with goal 15 and every critter while time stands give no response (UW2).</summary>
+		bool StillnessSilences { get; }
+
+		/// <summary>The general line for a talk at nothing (UW2: look_nothing's 0xA6 + 4, ours one higher); 0 says the
+		/// conversation block's "You cannot talk to that!" (UW1, as ours did).</summary>
+		int NothingToTalkString { get; }
 	}
 }

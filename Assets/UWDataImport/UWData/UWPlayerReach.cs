@@ -169,13 +169,13 @@ namespace UWDataImport.UWData
 		/// eighth once it passes 0x50 (InPickRange, uw2 ui/INTERACT.C:154-155), nothing in the first.</summary>
 		public static int SwimLowering(UWGameSession pOSession)
 		{
-			return pOSession != null ? SwimLoweringOf(pOSession.Game.Game, pOSession.Terrain.SwimCounter) : 0;
+			return pOSession != null ? SwimLoweringOf(pOSession.Game.Player, pOSession.Terrain.SwimCounter) : 0;
 		}
 
 		/// <summary>The game's swimming term of InPickRange for a swim counter.</summary>
-		public static int SwimLoweringOf(UWGame peGame, int piSwimCount)
+		public static int SwimLoweringOf(IUWPlayerVariant pIPlayer, int piSwimCount)
 		{
-			return peGame == UWGame.Uw2 ? UWReachRules.SwimLowering(piSwimCount) : 0;
+			return pIPlayer.SwimLowersReach ? UWReachRules.SwimLowering(piSwimCount) : 0;
 		}
 
 		/// <summary>BlockingTerrain over a level (UWReachRules.IsBlockedByTerrain): a tile's floor height, its terrain

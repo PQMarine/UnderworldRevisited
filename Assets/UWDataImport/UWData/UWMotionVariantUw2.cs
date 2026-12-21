@@ -72,6 +72,8 @@ namespace UWDataImport.UWData
 
 		public bool NothingRestsInVoid => false;
 
+		public bool BlinkHoldsMovement => true;
+
 		/// <summary>The fireball do_objhit lets strike again (ITEM_FIREBALL_1D).</summary>
 		public const int RepeatingFireballId = 0x1D;
 

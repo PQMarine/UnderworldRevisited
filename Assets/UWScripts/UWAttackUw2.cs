@@ -17,15 +17,14 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
 {
     public static UWAttackUw2 Current { get; private set; }
 
-    private readonly UWPlayerAttackState mOState = new UWPlayerAttackState();
+    /// <summary>This game's seat at the session's attack (UWAttackScene over this class's Seat; cleanup plan 2 G-f3d-2 - the
+    /// attack itself, UWSessionAttack, and its hand, UWSessionPlayer.StepsUw2, are the session's; UWPlayerAttackHost ran it
+    /// here since E5d, this class's loop before).</summary>
+    private UWAttackScene mOAttack;
 
-    /// <summary>The attack, both games' (UWPlayerAttackHost over the core's UWPlayerAttackController; cleanup plan 2 phase E2
-    /// steps E5c and E5d, 2026-12-09 - this class's loop until then). This class's Seat is the game's side, the screen's
-    /// hand its swing.</summary>
-    private UWPlayerAttackHost mOAttack;
-
-    /// <summary>The attack's state (press, kind, charge, the pending blow) - read by the smoke run's swing (E5-0).</summary>
-    public UWPlayerAttackState AttackState => mOState;
+    /// <summary>The attack's state (press, kind, charge, the pending blow): the current session player's
+    /// (UWSessionPlayer.Attack, G-e3; this component's own until then). Read by the smoke run's swing (E5-0).</summary>
+    public UWPlayerAttackState AttackState => UWSessionPlayer.Current.Attack;
 
     private UWPlayerMelee mOMelee;
 
@@ -40,15 +39,17 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     {
         Current = this;
         mOFeedback = new UWHitFeedback(this);
-        mOMelee = new UWPlayerMelee(this, mOState, mOFeedback);
+        mOMelee = new UWPlayerMelee(this, mOFeedback);
         mOMissiles = new UWPlayerMissiles(this);
-        mOAttack = new UWPlayerAttackHost(new Seat(this), mOState, mOMelee, mOMissiles);
+        mOAttack = new UWAttackScene(new Seat(this), mOMelee, this);
         mOPending = new UWPendingSpell(new SpellSeat(this));
         Look = new UWLookService(this);
     }
 
     private void OnDestroy()
     {
+        mOAttack?.Leave();
+
         if (Current == this)
             Current = null;
     }
@@ -73,9 +74,9 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
 
     public UWInventoryModel MeleeInventory => UWSessionControllerUw2.Current.Inventory;
 
-    public int MeleeAttackBonus => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Valor : 0;
+    public int MeleeAttackBonus => UWPlayerPolicyUw2.Current != null ? UWPlayerPolicyUw2.Current.Valor : 0;
 
-    public int PoisonWeaponShare => UWVitalsUw2.Current != null ? UWVitalsUw2.Current.PoisonWeaponShare : 0;
+    public int PoisonWeaponShare => UWPlayerPolicyUw2.Current != null ? UWPlayerPolicyUw2.Current.PoisonWeaponShare : 0;
 
     public void AddMessage(string psMessage)
     {
@@ -181,7 +182,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         if (!UWGameScreenUw2.IsModernScheme && lOScreen != null)
         {
             lOScreen.PointerInMissileWindow(UWPointer.Position, out int liX, out int liY);
-            UWPlayerThrow.GetMissileAimUw2(liX, liY, Camera.main.transform, out piHeading, out piPitch);
+            UWPlayerThrow.GetMissileAimUw2(liX, liY, out piHeading, out piPitch);
 
             return;
         }
@@ -454,7 +455,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     }
 
     /// <summary>The bow is drawn: the aiming pointer, and a release shoots.</summary>
-    public bool IsAiming => mOAttack != null && mOAttack.IsAiming;
+    public bool IsAiming => mOAttack != null && UWGameSession.Current.Attack.IsAiming;
 
     private static bool fModal => UWGameScreenUw2.IsModalOpen;
 
@@ -463,7 +464,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     private static bool fBusy => UWConversationScreenUw2.IsOpen || UWMapScreenUw2.IsOpen || UWGameScreenUw2.IsOptionsOpen || UWGameScreenUw2.IsAskingCount
         || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsWorldInputBlocked)
         || UWGameScreenUw2.IsAskingYesNo || UWGameScreenUw2.IsWaitingForPage
-        || UWRoamingSight.IsAnyRunning || UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid;
+        || UWRoamingSight.IsAnyRunning || UWSessionPlayer.CurrentParalysedUw2 || UWSessionPlayer.CurrentAsleepInVoidUw2;
 
     /// <summary>The game tick runs this loop's stages (phase E step E4-11).</summary>
     private void Start()
@@ -471,9 +472,8 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
         UWTickStages.Join(this, UWTickStage.AttackUw2);
     }
 
-    /// <summary>player_attack, over the step flags of the weapon's animation: the lead-in gives way when the button
-    /// comes up, the hold charges while it stays down, and the strike's step lands the blow.</summary>
-    /// <summary>The loop's stage of the game tick (phase E step E4-11): all of it the engine's until it moves.</summary>
+    /// <summary>The attack's stage of the game tick (phase E step E4-11): before the session's attack (UWSessionAttack.Run,
+    /// cleanup plan 2 G-f3d-2 - this loop ran it until then) the waiting spell's or use's click, under the same holds.</summary>
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
         fRunLoop();
@@ -488,7 +488,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     private void fRunLoop()
     {
         UWGameScreenUw2 lOScreen = UWGameScreenUw2.Current;
-        UWVitalsUw2 lOVitals = UWVitalsUw2.Current;
+        UWPlayerPolicyUw2 lOVitals = UWPlayerPolicyUw2.Current;
 
         if (lOScreen == null || lOVitals == null || lOVitals.Vitals == null)
             return;
@@ -501,8 +501,17 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
             return;
 
         fUpdateSpellAim();
+    }
 
-        mOAttack.Run(lOScreen);
+    /// <summary>The attack's holds (Seat.HoldsAttack): a screen of its own, and no screen or no vitals yet.</summary>
+    private static bool fHoldsAttack
+    {
+        get
+        {
+            UWPlayerPolicyUw2 lOVitals = UWPlayerPolicyUw2.Current;
+
+            return fModal || UWGameScreenUw2.Current == null || lOVitals == null || lOVitals.Vitals == null;
+        }
     }
 
     // ------------------------------------------------- The seat at the waiting spell (IUWSpellSeat, E6b)
@@ -562,7 +571,8 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     /// THE SECOND GAME'S SEAT AT THE ATTACK (cleanup plan 2 E5d; this class's IUWAttackHost in E5c): the fight button -
     /// the modern attack action, the classic right button -, where its press aims, the pointer in the classic view, the
     /// screens that keep the button up (fBusy), what else may take the press (a waiting spell, a drop, the fight command
-    /// off), player_weapon's kind at the begin and the status before the blow.
+    /// off), the hand's fight command and modal screens. player_weapon's kind at the begin and the status before the blow
+    /// are the session's attack's since G-f3d-2.
     /// </summary>
     private sealed class Seat : IUWAttackSeat
     {
@@ -573,7 +583,18 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
             mOOwner = pOOwner;
         }
 
-        public bool HoldsAttack => fModal;
+        public bool HoldsWeapon => false;
+
+        /// <summary>A screen of its own stops the blow where it is (fRunLoop); without the screen or the vitals the attack
+        /// does not run.</summary>
+        public bool HoldsAttack => fHoldsAttack;
+
+        /// <summary>The hand's fight command: the modern scheme has no fight icon (R chooses the command there); a modern
+        /// conversation puts the weapon away while it is open (the screen's fUpdateWeapon until G-f3d-2).</summary>
+        public bool FightCommand => UWSessionControllerUw2.Current.Command == UWCommandMode.Fight
+            && !(UWGameScreenUw2.IsModernScheme && UWConversationScreenUw2.IsOpen);
+
+        public bool IsModal => UWGameScreenUw2.IsModalOpen;
 
         public bool IsBusy => fBusy;
 
@@ -607,31 +628,6 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
             return UWGameScreenUw2.Current != null && fCanAim(UWGameScreenUw2.Current);
         }
 
-        /// <summary>player_weapon: the kind GetPlayerWeapon found, the session player's (UWSessionPlayer.LastWeaponKind,
-        /// phase E step E5e).</summary>
-        public void OnBegin(bool pbFireMode, bool pbRefused)
-        {
-            UWSessionPlayer lOPlayer = UWGameSession.Current.PlayerState;
-
-            if (pbRefused)
-            {
-                lOPlayer.TakeWeaponKind(UWCombatVariantUw2.LauncherWithoutAmmunition);
-
-                return;
-            }
-
-            UWObject lOSwung = mOOwner.mOMissiles.WeaponInHand();
-
-            lOPlayer.TakeWeaponKind(pbFireMode ? UWCombatVariantUw2.LauncherWeapon
-                : UWGameSession.Current.Game.Combat.PlayerWeaponKind(lOSwung != null ? lOSwung.ID : UWCombat.FistObjectId));
-        }
-
-        /// <summary>The status as it is at the blow (the worn and the cast).</summary>
-        public void BeforeStrike()
-        {
-            UWSessionPlayer.Current?.Host?.RefreshStatus();
-        }
-
         public void OnLetGo()
         {
         }
@@ -640,7 +636,7 @@ public sealed class UWAttackUw2 : MonoBehaviour, IUWLookHost, IUWTickLoop
     /// <summary>clear_fight_state: a blow under way ends here.</summary>
     public void ClearFight()
     {
-        mOAttack.Clear(UWGameScreenUw2.Current);
+        UWGameSession.Current.Attack.Clear();
     }
 
     private static bool fCanAim(UWGameScreenUw2 pOScreen)

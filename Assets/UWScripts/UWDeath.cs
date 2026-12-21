@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UWDataImport.UWData;
 using UnderworldRevisited.Build;
@@ -63,8 +62,9 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         UWTickStages.Join(this, UWTickStage.Death);
     }
 
-    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) - a pending death
-    /// where the world is there and no victory runs, due if the hit points are still at zero; the flow is the core's.</summary>
+    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) and, since cleanup
+    /// plan 2 G-f3d-1, the start of the core's flow over this seat (UWGameSession.StepDeath; this loop gathered the facts
+    /// from the loader and started it until then). Here only what the seat's rows read.</summary>
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
         if (mOLoader == null)
@@ -73,30 +73,25 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         if (mOCharacter == null)
             mOCharacter = UWScene.Character;
 
-        return true;
+        return false;
     }
 
     void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbDue)
     {
-        if (!pbDue)
-            return;
-
-        UWGameSession lOSession = UWGameSession.Current;
-        UWLevelLoader lOLoader = mOLoader;
-
-        mODyingIn = lOSession;
-
-        new UWDeathFlow(lOSession, lOSession.Game.Death, this, new UWDeathFacts
-        {
-            Level = lOLoader.CurrentLevelIndex + 1,
-            LevelCount = lOLoader.LevelCount,
-            CurrentLevel = lOLoader.CurrentLevel,
-            LevelAt = piIndex => lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.Levels[piIndex] : null,
-            Vitals = mOCharacter.Vitals
-        }).Run();
     }
 
     // ------------------------------------------------- IUWDeathSeat
+
+    void IUWDeathSeat.Dying(UWGameSession pOSession, UWDeathFacts pOFacts)
+    {
+        if (mOLoader == null)
+            mOLoader = GetComponent<UWLevelLoader>();
+
+        if (mOCharacter == null)
+            mOCharacter = UWScene.Character;
+
+        mODyingIn = pOSession;
+    }
 
     void IUWDeathSeat.PutInJail(UWDeathFacts pOFacts)
     {
@@ -118,7 +113,7 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         Interaction lOInteraction = UWScene.Interaction;
 
         if (lOInteraction != null)
-            lOInteraction.IsCombatModeActive = false;
+            lOInteraction.LeaveCombatMode();
     }
 
     void IUWDeathSeat.DropCursorThing()
@@ -136,7 +131,7 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
     void IUWDeathSeat.LeaveBones(int piObjectId)
     {
         Vector3 lOFloor = fFloorUnderThePlayer();
-        UWTilePos lOTile = mOLoader.WorldPositionToTile(mOCharacter.transform.position);
+        UWTilePos lOTile = mOLoader.WorldPositionToTile(lOFloor);
         UWObject lOBones = null;
 
         if (!mOLoader.SpawnObjectById(piObjectId, lOTile.X, lOTile.Y, 0, -1, lOFloor, UWWorldEdit.Arrival.PutDown, o => lOBones = o)
@@ -157,9 +152,14 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         mOLoader.RedrawObject(lOBones);
     }
 
+    /// <summary>The floor under the player's place in the game (G-c3: the motion core's params; until then the drawn
+    /// camera's place).</summary>
     private Vector3 fFloorUnderThePlayer()
     {
-        Vector3 lOPlace = mOCharacter.transform.position;
+        UWPlayerMotion lOMotion = UWGameSession.Current.PlayerState.Motion;
+        Vector3 lOPlace = lOMotion != null
+            ? new Vector3(UWUnits.OriginalToWorldAxis(lOMotion.Params.X), 0f, UWUnits.OriginalToWorldAxis(lOMotion.Params.Y))
+            : mOCharacter.transform.position;
 
         return new Vector3(lOPlace.x, mOLoader.GetFloorHeightAt(lOPlace), lOPlace.z);
     }
@@ -175,37 +175,17 @@ public class UWDeath : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         UWGameClock.Release(UWGameClock.DeathHold);
     }
 
-    /// <summary>Waited for frame by frame on this seat, the flow goes on in the frame after its end (as fDie's coroutine
-    /// did until E10c); without a cutscene player at once.</summary>
+    /// <summary>The session's sequence (UWSequencePresenter, G-f4c-1): the flow goes on at its end, in the same frame as the
+    /// core's seat does (cleanup plan 2 G-f4c-2; a coroutine waited for it and went on in the frame after until then);
+    /// without a cutscene player at once.</summary>
     void IUWDeathSeat.PlayCutscene(int piCutscene, System.Action pfThen)
     {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
-
-        if (lOPlayer == null)
-        {
-            pfThen();
-
-            return;
-        }
-
-        StartCoroutine(fWaitForCutscene(lOPlayer, piCutscene, pfThen));
-    }
-
-    private IEnumerator fWaitForCutscene(UWIntroPlayer pOPlayer, int piCutscene, System.Action pfThen)
-    {
-        bool lbDone = false;
-
-        pOPlayer.PlayCutscene(piCutscene, () => lbDone = true);
-
-        while (!lbDone)
-            yield return null;
-
-        pfThen();
+        UWSequencePresenter.Play(piCutscene, pfThen);
     }
 
     bool IUWDeathSeat.Black(System.Action pfAtBlack)
     {
-        return UWViewBlack.Current != null && UWViewBlack.Current.Blink(pfAtBlack, null);
+        return UWGameSession.Current.Black.Blink(pfAtBlack, null);
     }
 
     void IUWDeathSeat.Travel(UWTravelTarget pOPlace)

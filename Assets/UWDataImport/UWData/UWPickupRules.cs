@@ -7,7 +7,7 @@ namespace UWDataImport.UWData
 	/// 2026-10-12; until then Interaction.TakeOntoPointer, Interaction.fTryPickUp and
 	/// UWItemDrag.fTakeFromSource each had the checks, and the pack-full refusal was an English
 	/// literal). What happens once the answer is yes - the theft, the moonstone, the removal
-	/// from the world - is UWWorldPickup on the Unity side.
+	/// from the world - is the session's hand (UWSessionHand; UWWorldPickup on the Unity side until G-f3e-1).
 	///
 	/// THE ORIGINAL (ui/INTERACT.C player_3dget, UnderworldExhumed, read 2026-10-12): an object
 	/// is "releaseable" when its COMOBJ entry says pickable and it is no mobile object (a

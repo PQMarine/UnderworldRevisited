@@ -125,8 +125,9 @@ namespace UWDataImport.UWData
 			else if (piPick == PickKeep)
 				return;
 
+			// From the presentation's generator, as the first game's level theme (UWMusicSelector.PickLevelTheme; cleanup plan 2 G-f4c-2, 2026-12-20, per user).
 			if (piPick == PickRandom)
-				piPick = UWRandom.Next(3);
+				piPick = UWPresentationRandom.Next(3);
 
 			NewTheme = miWalkingMusic[liWorld, piPick];
 		}

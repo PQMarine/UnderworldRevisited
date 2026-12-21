@@ -39,6 +39,10 @@ namespace UWDataImport.UWData
 			"The debris of a destroyed potion or scroll drops the spell it carried (false: as the original, the pile casts it for ever). Set by the Game option Remove exploits of the original.")]
 		public bool DebrisLosesSpell = UWObjectDamageRules.DebrisLosesSpellApplied;
 
+		[UWRule(typeof(UWVoidRulesUw2), nameof(UWVoidRulesUw2.DreamStowsCursorThingApplied),
+			"A thing held on the pointer when the dream takes the sleeper to the second game's Ethereal Void goes into the pack or down at his feet first (false: as the original, it comes along and can be put down in the Void). Set by the Game option Remove exploits of the original.")]
+		public bool DreamStowsCursorThing = UWVoidRulesUw2.DreamStowsCursorThingApplied;
+
 		[UWRule(typeof(UWPlayerMotion), nameof(UWPlayerMotion.GroundedFlightBouncesOnIceApplied),
 			"Standing on the second game's ice under Levitate or Fly the player bounces off walls as without the spell (false: as the original, he slides along them and sticks head-on). Set by the Game option Fix bugs of the original.")]
 		public bool GroundedFlightBouncesOnIce = UWPlayerMotion.GroundedFlightBouncesOnIceApplied;
@@ -46,6 +50,10 @@ namespace UWDataImport.UWData
 		[UWRule(typeof(UWTrapRulesUw2), nameof(UWTrapRulesUw2.EveryEnterExitTriggerApplied),
 			"Every enter or exit trigger of a square goes off in the second game, not only the first of its list (false: as the original, the Guardian's speech in Killorn Keep and a meeting place of Miranda's never come). Set by the Game option Fix bugs of the original.")]
 		public bool EveryEnterExitTrigger = UWTrapRulesUw2.EveryEnterExitTriggerApplied;
+
+		[UWRule(typeof(UWVoidRulesUw2), nameof(UWVoidRulesUw2.WakesAtSleepHeightApplied),
+			"Waking from the second game's Ethereal Void the player stands at the height he fell asleep at, on the bridge he slept on (false: as the original, on the square's floor, under the bridge). Set by the Game option Fix bugs of the original.")]
+		public bool VoidWakesAtSleepHeight = UWVoidRulesUw2.WakesAtSleepHeightApplied;
 
 		[UWRule(typeof(UWPlacementFixes), nameof(UWPlacementFixes.MisplacedObjectsMovedApplied),
 			"Things the level data puts in the wrong place are drawn where they were meant to be, the second game's writing over the door on level 12 (false: as the original). Set by the Game option Fix bugs of the original.")]
@@ -64,17 +72,19 @@ namespace UWDataImport.UWData
 			GroundedFlightBouncesOnIce = pbOn;
 			EveryEnterExitTrigger = pbOn;
 			MisplacedObjectsMoved = pbOn;
+			VoidWakesAtSleepHeight = pbOn;
 		}
 
 		/// <summary>
 		/// THE GAME WINDOW'S "REMOVE EXPLOITS OF THE ORIGINAL" (per user 2026-11-07: a harmless exploit is no bug that
 		/// costs the game, so an option of its own, OFF by default - the game plays as the original): the switches of the
-		/// original's exploits, set before a rules.json is read like SetOriginalBugFixes. Only the debris that keeps a
-		/// potion's spell so far.
+		/// original's exploits, set before a rules.json is read like SetOriginalBugFixes: the debris that keeps a potion's
+		/// spell, the thing held into the second game's Void (per user 2026-12-18).
 		/// </summary>
 		public void SetExploitFixes(bool pbOn)
 		{
 			DebrisLosesSpell = pbOn;
+			DreamStowsCursorThing = pbOn;
 		}
 	}
 }

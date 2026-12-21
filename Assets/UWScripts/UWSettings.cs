@@ -393,14 +393,8 @@ namespace UnderworldRevisited
         [Tooltip("Tilts per second. Considerably faster than the up and down.")]
         public float SwimRollFrequency = 2.5f;
 
-        [Tooltip("Classic scheme: keys 1 (down) and 3 (up) tilt the view by this many degrees per step, 2 levels it again. The original's 0x400 of 0x10000, 5.625 degrees (Underworld Exhumed uw1 game/PLAYER.C chg_plys, mvcheck's step; per user 2026-10-29, after 15 since 2026-09-13).")]
-        [Range(1f, 30f)]
-        public float ClassicLookStepDegrees = 5.625f;
-
-        [Tooltip("Classic scheme: this many steps per direction. The original's four, up to its bound 0x1000, 22.5 degrees (chg_plyp; per user 2026-10-29, after three since 2026-09-13).")]
-        [Range(1, 6)]
-        public int ClassicLookSteps = 4;
-
+        // The classic look's step and count (ClassicLookStepDegrees, ClassicLookSteps) went with cleanup plan 2 G-f2
+        // (2026-12-18): the original's 0x400 and four steps are the session's (UWViewPitch).
 
         [Tooltip("How fast the view follows the target height, in units per second. Mainly affects the transition when entering and leaving.")]
         public float SwimViewFollowSpeed = 60f;
@@ -434,10 +428,6 @@ namespace UnderworldRevisited
 
         [Tooltip("Distance a creature keeps from solid tiles (world units, 64 = one tile). Its image turns to face the camera and would otherwise partly stick into the wall. 0 switches the distance off.")]
         public float CritterWallClearance = 16f;
-
-        [Tooltip("Health and mana flask fill animation after the resurrection: seconds per flask level (12 levels). 0.25 s as observed in the original (per user, 2026-09-14).")]
-        [Range(0f, 0.5f)]
-        public float FlaskFillStepSeconds = 0.25f;
 
         [Tooltip("Pull into the moongate at the end: seconds per step (64 steps). UW.EXE draws one frame per step without a wait; the original's frame rate is taken as 15 frames per second (per user, 2026-09-14: 0.1 too slow, one step per frame at 60 fps far too fast). 0 = one step per frame.")]
         [Range(0f, 0.2f)]

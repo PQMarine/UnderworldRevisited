@@ -21,6 +21,10 @@ namespace UWDataImport.UWData
 	///
 	/// The effect is not saved: after loading, the next update rolls anew, as the original's
 	/// status update after a load does.
+	///
+	/// ITS ROLLS ARE THE PRESENTATION'S (UWPresentationRandom; cleanup plan 2 G-f4c-2, 2026-12-20, per user): the original draws them from its one
+	/// rand() in the status update, ours when the picture follows (UWPaletteCommon.FollowHallucination), so the rules'
+	/// sequence depended on the drawing.
 	/// </summary>
 	public sealed class UWHallucinationState
 	{
@@ -85,8 +89,8 @@ namespace UWDataImport.UWData
 					Effect = ScrambleEffect;
 				}
 				else
-					Effect = UWRandom.Next(EffectCount);
-				Palette = Effect == PaletteEffect ? UWRandom.Next(PaletteCount) : 0;
+					Effect = UWPresentationRandom.Next(EffectCount);
+				Palette = Effect == PaletteEffect ? UWPresentationRandom.Next(PaletteCount) : 0;
 
 				if (Effect == ScrambleEffect)
 					fRollMasks();
@@ -106,12 +110,12 @@ namespace UWDataImport.UWData
 
 		private void fRollMasks()
 		{
-			ScrambleMasks[0] = UWRandom.Next(0x8000) & 0xFF;
-			ScrambleMasks[1] = UWRandom.Next(0x8000) & 0xFF;
-			ScrambleMasks[2] = UWRandom.Next(0x8000) & 0x3FF;
-			ScrambleMasks[3] = UWRandom.Next(0x8000) & 0x3FF;
-			ScrambleMasks[4] = UWRandom.Next(0x8000) & 0xFFF;
-			ScrambleMasks[5] = UWRandom.Next(0x8000) & 0xFFF;
+			ScrambleMasks[0] = UWPresentationRandom.Next(0x8000) & 0xFF;
+			ScrambleMasks[1] = UWPresentationRandom.Next(0x8000) & 0xFF;
+			ScrambleMasks[2] = UWPresentationRandom.Next(0x8000) & 0x3FF;
+			ScrambleMasks[3] = UWPresentationRandom.Next(0x8000) & 0x3FF;
+			ScrambleMasks[4] = UWPresentationRandom.Next(0x8000) & 0xFFF;
+			ScrambleMasks[5] = UWPresentationRandom.Next(0x8000) & 0xFFF;
 		}
 
 		private void fResetMasks()

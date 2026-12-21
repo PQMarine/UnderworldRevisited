@@ -5,9 +5,10 @@ using UWDataImport.UWData;
 /// <summary>
 /// WHO STRIKES: what the player's blow (UWPlayerMelee) and what it looks like (UWHitFeedback) ask of the game
 /// around them. Interaction answers for the first game, UWAttackUw2 for the second, where Interaction and
-/// UWCharacter stand idle (UW2 plan phase 4, list item 2).
+/// UWCharacter stand idle (UW2 plan phase 4, list item 2). What the core's blow asks (the lines, the bonus, the
+/// poison share, the status pass after wear) is IUWStrikeHost's since phase G step G-b6.
 /// </summary>
-public interface IUWMeleeHost
+public interface IUWMeleeHost : IUWStrikeHost
 {
     UWDataImport.DataImport GameData { get; }
 
@@ -20,16 +21,7 @@ public interface IUWMeleeHost
 
     UWInventoryModel MeleeInventory { get; }
 
-    /// <summary>What the attack score gains besides skill and weapon (Valor).</summary>
-    int MeleeAttackBonus { get; }
 
-    /// <summary>Poison Weapon's share of the damage, in fortieths; 0 without it.</summary>
-    int PoisonWeaponShare { get; }
-
-    void AddMessage(string psMessage);
-
-    /// <summary>A piece of equipment wore: the status pass runs again.</summary>
-    void EquipmentWorn();
 
     Coroutine StartCoroutine(IEnumerator pOWork);
 

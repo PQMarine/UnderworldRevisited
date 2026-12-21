@@ -86,10 +86,39 @@ namespace UWDataImport.UWData
 				case UWTriggerKind.Open:
 					return UWTrapRules.TryFireOpenTrigger(pOThing, lIHost, peSetter);
 				case UWTriggerKind.Move:
-					return UWTrapRules.TryFireMoveTrigger(pOThing, lIHost);
+					return FireMoveTrigger(pOThing, lIHost);
 				default:
 					return false;
 			}
 		}
-	}
+	
+		public bool DetectsTrap(UWGameSession pOSession, UWObject pOThing, int piSearchSkill)
+		{
+			UWLevel lOLevel = pOSession.World.CurrentLevel;
+
+			return lOLevel != null && UWTrapDisarming.Detect(pOThing, lOLevel.Masterlist, piSearchSkill);
+		}
+
+		public string TrapFoundQuestion(DataImport pOData)
+		{
+			return UWText.General(pOData, UWTrapDisarming.TrapFoundMessage) + " ";
+		}
+
+		public bool FireMoveTrigger(UWObject pOTrigger, IUWTrapHost pIHost)
+		{
+			return UWTrapRules.TryFireMoveTrigger(pOTrigger, pIHost);
+		}
+
+		/// <summary>The first game has neither plates nor timers.</summary>
+		public void StepPlatesAndTimers(UWMobileWorld pOMobile, IUWWorld pIWorld, UWLevel pOLevel, IUWLateTriggerHost pITriggers,
+			long plNow, bool pbTimeFrozen, ref UWLateTriggerReport pOReport)
+		{
+		}
+
+		public bool OpenTriggerOnDoorOpen => true;
+
+		public bool NightDoorsQuiet => false;
+
+		public bool RunesOnContact => false;
+}
 }

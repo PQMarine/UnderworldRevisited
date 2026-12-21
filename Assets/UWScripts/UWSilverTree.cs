@@ -26,57 +26,22 @@ public static class UWSilverTree
     }
 
     /// <summary>
-    /// Uses a silver seed. Returns true if the seed is used up (planted or vanished); the
-    /// caller removes it then. The message is added in any case.
+    /// Uses a silver seed (UWSilverTreeRules.Plant, the core's since phase G step G-b7: the spot ahead of the motion core's
+    /// player, the soil, can_place, the tree). Returns true if the seed is used up (planted or vanished); the caller
+    /// removes it then. The line is said in any case.
     /// </summary>
-    public static bool TryPlant(UWLevelLoader pOLoader, Transform pOViewer, Interaction pOInteraction)
+    public static bool TryPlant(UWLevelLoader pOLoader, Interaction pOInteraction)
     {
-        if (pOLoader == null || pOLoader.CurrentLevel == null || pOViewer == null)
+        IUWWorld lOWorld = UWGameSession.Current.World.LevelWorld;
+
+        if (lOWorld == null || pOLoader.CurrentLevel == null)
             return false;
 
-        if (pOLoader.CurrentLevelIndex == UWEndgame.VoidLevelIndex)
-        {
-            fMessage(pOInteraction, UWSilverTreeRules.VanishesMessage);
-            return true;
-        }
+        UWSilverTreeRules.PlantOutcome leOutcome = UWSilverTreeRules.Plant(lOWorld, pOLoader.LevelPlacement);
 
-        Vector3 lOForward = pOViewer.forward;
-        lOForward.y = 0f;
+        fMessage(pOInteraction, UWSilverTreeRules.MessageOf(leOutcome));
 
-        if (lOForward.sqrMagnitude < 0.0001f)
-            lOForward = Vector3.forward;
-
-        Vector3 lOSpot = pOViewer.position + (lOForward.normalized * UWSilverTreeRules.PlantDistanceTiles * UWWorldScale.TileSize);
-        UWTilePos lOTile = pOLoader.WorldPositionToTile(lOSpot);
-
-        // AS plant_seed MAKES IT (read in the decompilation 2026-10-11, after the user compared
-        // our SAVE4 with the original's SAVE3): CreateObj's fresh object (UWObjectFactory: quality
-        // 0x28, the quantity bit with a quantity of 1 for the tree's stack class), its tenacious
-        // bit (word 0 bit 13, our DoorDirection: the spawner reads it as "protected") set, and
-        // the animation started on it (the frame in the owner field, UWLevelLoader.fBuildObject).
-        // The quantity is named here so that the saved tree stays what SAVE3 showed whatever
-        // COMOBJ says.
-        // can_place for the tree at the spot in eighths, at the tile's floor, not a flier,
-        // range 0 (plant_seed, SKILLS.C) - furniture, boulders, creatures and the player count.
-        UWTile lOGround = pOLoader.CurrentLevel.GetTile(lOTile.X, lOTile.Y);
-        int liX8 = (lOTile.X << 3) + UWTileQueries.WorldToEighthFloor(lOSpot.x);
-        int liY8 = (lOTile.Y << 3) + UWTileQueries.WorldToEighthFloor(lOSpot.z);
-
-        if (!UWSilverTreeRules.CanTakeRoot(pOLoader.CurrentLevel, lOTile)
-            || !pOLoader.ObjectFitsAt(TreeObjectId, liX8, liY8, UWSilverTreeRules.PlantZ(lOGround), false, 0)
-            || !pOLoader.SpawnObjectById(TreeObjectId, lOTile.X, lOTile.Y, 1, UWObjectFactory.DefaultQuality,
-                new Vector3(lOSpot.x, pOLoader.GetFloorHeightAt(lOSpot), lOSpot.z), UWWorldEdit.Arrival.Created,
-                pOTree => { pOTree.DoorDirection = true; }))
-        {
-            fMessage(pOInteraction, UWSilverTreeRules.NoRootsMessage);
-            return false;
-        }
-
-        TreeLevel = pOLoader.CurrentLevelIndex + 1;
-
-        fMessage(pOInteraction, UWSilverTreeRules.PlantedMessage);
-
-        return true;
+        return UWSilverTreeRules.UsesUp(leOutcome);
     }
 
     /// <summary>
@@ -97,7 +62,7 @@ public static class UWSilverTree
 
         UWObject lOSeed = fCreateSeed(pOLoader);
 
-        // THE MODERN SCHEME puts what it picks up into the bags (UWWorldPickup.Take), the
+        // THE MODERN SCHEME puts what it picks up into the bags (UWSessionHand.Take), the
         // seed as well - it stayed on the pointer (per user, 2026-10-07). Only without room it
         // goes onto the pointer, as in the original; else the backpack, else the feet
         // (UWInventoryModel.GiveToPlayer, one behaviour for the four gifts since 2026-10-12;

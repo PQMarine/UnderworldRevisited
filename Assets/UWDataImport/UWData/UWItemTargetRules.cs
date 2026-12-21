@@ -137,14 +137,6 @@ namespace UWDataImport.UWData
 				: TargetKind.None;
 		}
 
-		/// <summary>Whether an item IN THE USE MODE takes a carried target: the oil flask and
-		/// the anvil (UseOilOn and UseAnvilOn return at once without "other", the carried
-		/// target); every other item takes a world target.</summary>
-		public static bool TakesCarriedTarget(int piItemId)
-		{
-			return piItemId == UWObjectMechanics.OilFlaskObjectId || piItemId == UWObjectMechanics.AnvilObjectId;
-		}
-
 		/// <summary>The sort of a thing in the world.</summary>
 		public static TargetSort SortOf(int piTargetId, bool pbIsDoor)
 		{
@@ -212,14 +204,6 @@ namespace UWDataImport.UWData
 				return Action.ToggleLock;
 
 			return lbCarried ? Action.Ignore : Action.NotApplicable;
-		}
-
-		/// <summary>Whether the use mode stays after the action: only the pole on a carried thing
-		/// (UsePoleOn clears neither the pointer nor the input mode, and mous_in_inv does not
-		/// either, unlike mous_in_3d after a world target).</summary>
-		public static bool KeepsUseMode(Action peAction)
-		{
-			return peAction == Action.PoleOnCarried;
 		}
 	}
 }

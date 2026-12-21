@@ -765,7 +765,7 @@ public sealed class UWCinematicCamera : MonoBehaviour
             return;
         }
 
-        UWWorld lOWorld = UWWorld.Of(UWScene.LevelLoader);
+        UWDataImport.UWData.IUWWorld lOWorld = UWDataImport.UWData.UWGameSession.Current.World.LevelWorld;
 
         if (lOWorld != null && lOWorld.Presentation != null)
             lOWorld.Presentation.AddMessage(psLine);

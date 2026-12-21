@@ -366,7 +366,7 @@ public partial class UWSetupMenu
     private static void fRestartWithNewFolder()
     {
         UWGameStart.ForgetStart();
-        UWGameClock.ReleaseAll();
+        UWGameStart.EndSession();
         // The busy line: a new installation may mean a new extraction (UWBusy, 2026-12-06).
         UWScreenUi.ShowLoadingCover(true);
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);

@@ -53,6 +53,157 @@ namespace UnderworldRevisited.Tools
             }
         }
 
+        /// <summary>
+        /// FLIGHTS WITHOUT PICTURES (cleanup plan 2, phase G step G-a2, 2026-12-17): a flight is the core's. With a view that
+        /// makes no picture a flight is launched, found, flown to its end, forgotten at a level change and resumed, and ended
+        /// with the rest; a new one is refused in a solid tile and in a level without a free mobile slot (after one tidying,
+        /// Obj_GarbageCollect(3, 5)) and made again once a slot is free.
+        /// </summary>
+        private static void fCheckFlightsWithoutPictures(CheckContext pOContext)
+        {
+            Check.Group("Flights without pictures (G-a2: a flight is the core's; the room for a new one)");
+
+            UWGameSession lOBefore = UWGameSession.Current;
+
+            try
+            {
+                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                    fFlightsWithoutPictures("uw1", pOContext.Data, UWGame.Uw1);
+
+                if (pOContext.Uw2DataPath != null)
+                    fFlightsWithoutPictures("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2);
+                else
+                    Check.Pass("flights without pictures: uw2", "no second game here: skipped");
+            }
+            finally
+            {
+                UWGameSession.MakeCurrent(lOBefore);
+            }
+        }
+
+        private static void fFlightsWithoutPictures(string psGame, DataImport pOData, UWGame peGame)
+        {
+            UWLevel lOLevel = pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+
+            if (lOLevel == null)
+                return;
+
+            int liTileX = peGame == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileX : fGoldenMiddleOpenTile(lOLevel) % UWWorldScale.TilesPerAxis;
+            int liTileY = peGame == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileY : fGoldenMiddleOpenTile(lOLevel) / UWWorldScale.TilesPerAxis;
+            UWTile lOStart = lOLevel.GetTile(liTileX, liTileY);
+            int liFloorZ = lOStart != null ? ((lOStart.FloorHeight >> 4) & 0xF) * 8 : 0;
+            int liSpeed = pOData.ObjectProperties.GetRangedSpeed(MissileArrow);
+            string lsName = "flights without pictures: " + psGame + " ";
+            MissileFixture lOFixture = fMissileFixture(pOData, lOLevel, peGame);
+            UWCritterClock lOClock = new UWCritterClock();
+            UWMobileWorld lOMobile = lOFixture.MobileWorld;
+
+            lOFixture.NoPictures = true;
+
+            UWFlight fLaunch(int piTileX, int piTileY)
+            {
+                return lOFixture.Missiles.LaunchFromSpot(MissileArrow, piTileX, piTileY, 4, 4, liFloorZ + 8, 0x40, 0, liSpeed, 5,
+                    UWDamageTypes.Missile, -1);
+            }
+
+            // LAUNCHED AND FLOWN TO ITS END without a picture.
+            UWFlight lOArrow = fLaunch(liTileX, liTileY);
+
+            fMissileCheck(lsName + "a trap's arrow flies with no picture: on the list, in the level's flights, in its slot",
+                lOArrow != null && lOArrow.View == null && lOMobile.FlightAt(lOArrow.Record.Index) == lOArrow
+                && lOLevel.InFlight.Contains(lOArrow.Record) && UWMobileWorld.HoldsSlot(lOLevel, lOArrow.Record), true);
+
+            if (lOArrow != null)
+            {
+                int liFrames = fMissileFly(lOFixture, lOClock);
+
+                fMissileCheck(lsName + "it flies to its end: off the list and the level's flights, its end told",
+                    lOMobile.FlightCount == 0 && !lOLevel.InFlight.Contains(lOArrow.Record)
+                    && lOFixture.Log.Contains("end " + lOArrow.Record.Index), true, liFrames + " frames");
+            }
+
+            // A LEVEL CHANGE: forgotten, kept in the level's data, resumed without a picture, ended with the rest.
+            UWFlight lOKept = fLaunch(liTileX, liTileY);
+
+            if (lOKept != null)
+            {
+                UWMobileRecord lOKeptRecord = lOKept.Record;
+
+                lOMobile.ForgetFlights();
+
+                bool lbForgotten = lOMobile.FlightCount == 0 && lOLevel.InFlight.Contains(lOKeptRecord);
+
+                lOFixture.Missiles.ResumeFlights(lOLevel);
+
+                bool lbResumed = lOMobile.FlightCount == 1 && lOMobile.FlightAt(lOKeptRecord.Index) != null
+                    && lOMobile.FlightAt(lOKeptRecord.Index).View == null;
+
+                lOFixture.Log.Clear();
+                lOMobile.EndAllFlights(lOFixture.EndView);
+
+                fMissileCheck(lsName + "a level change forgets it, the level keeps it, it resumes and ends with the rest",
+                    lbForgotten && lbResumed && lOMobile.FlightCount == 0 && lOFixture.Log.Contains("end " + lOKeptRecord.Index), true);
+
+                lOLevel.InFlight.Remove(lOKeptRecord);
+                lOLevel.ReleaseMobileSlotAt(lOKeptRecord.Slot);
+                lOKeptRecord.Slot = 0;
+            }
+
+            // NO ROOM IN A SOLID TILE.
+            int liSolid = -1;
+
+            for (int liAt = 0; liAt < UWWorldScale.TilesPerAxis * UWWorldScale.TilesPerAxis && liSolid < 0; liAt++)
+            {
+                UWTile lOTile = lOLevel.GetTile(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+
+                if (lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.solid)
+                    liSolid = liAt;
+            }
+
+            lOFixture.Log.Clear();
+
+            fMissileCheck(lsName + "no flight starts in a solid tile", liSolid >= 0
+                && fLaunch(liSolid % UWWorldScale.TilesPerAxis, liSolid / UWWorldScale.TilesPerAxis) == null
+                && !lOFixture.Log.Exists(s => s.StartsWith("show ", StringComparison.Ordinal)), true);
+
+            // NO ROOM IN A LEVEL WITHOUT A FREE MOBILE SLOT: one tidying (range 3, five at most), refused; a slot freed, made.
+            List<int> lOTaken = new List<int>();
+
+            while (lOLevel.FreeMobileSlots != null && lOLevel.FreeMobileSlots.Count > 0 && lOTaken.Count < UWLevArkLayout.MobileCount)
+            {
+                if (lOLevel.TryPlaceInFreeMobileSlot(new UWObject(MissileArrow), out int liSlot))
+                    lOTaken.Add(liSlot);
+            }
+
+            lOFixture.Log.Clear();
+
+            UWFlight lOInFull = fLaunch(liTileX, liTileY);
+            bool lbTidied = lOFixture.Log.Contains("cull " + UWObjectLimitRules.CullRange + "/" + UWObjectLimitRules.MobileCullLimit);
+
+            fMissileCheck(lsName + "a full level: tidied once, then the missile is refused",
+                lOTaken.Count > 0 && lOInFull == null && lbTidied && !lOFixture.Log.Exists(s => s.StartsWith("show ", StringComparison.Ordinal)),
+                true, lOTaken.Count + " slots taken");
+
+            if (lOTaken.Count > 0)
+            {
+                lOLevel.ReleaseMobileSlotAt(lOTaken[lOTaken.Count - 1]);
+                lOTaken.RemoveAt(lOTaken.Count - 1);
+                lOFixture.Log.Clear();
+
+                UWFlight lOOneFree = fLaunch(liTileX, liTileY);
+
+                fMissileCheck(lsName + "one slot free: the missile is made in it, nothing tidied",
+                    lOOneFree != null && UWMobileWorld.HoldsSlot(lOLevel, lOOneFree.Record)
+                    && !lOFixture.Log.Exists(s => s.StartsWith("cull ", StringComparison.Ordinal)), true);
+
+                if (lOOneFree != null)
+                    lOMobile.EndFlight(lOOneFree.Record, false, null);
+            }
+
+            foreach (int liSlot in lOTaken)
+                lOLevel.ReleaseMobileSlotAt(liSlot);
+        }
+
         /// <summary>The engine's side of the missiles for the checks: a level with its creatures joined, the mobile world and
         /// the object motion on it, a FakeWorld for the blows and the presentation, and a view that writes every call down
         /// (one log with the presentation's). A flight's picture is a marker; an ended one has none.</summary>
@@ -73,6 +224,9 @@ namespace UnderworldRevisited.Tools
             private UWOriginalRandom mORandom = new UWOriginalRandom(0x1234);
 
             public bool HasPlayer;
+
+            /// <summary>The view makes no picture (G-a2's group): the flights must live without one.</summary>
+            public bool NoPictures;
 
             public int PlayerX8;
 
@@ -96,7 +250,7 @@ namespace UnderworldRevisited.Tools
                 Properties = pOData.CommonObjectProperties;
                 Terrain = pOData.Terrain;
                 IsSecondGame = pbSecondGame;
-                MobileWorld = new UWMobileWorld(this, this) { IsShown = pOFlight => pOFlight != null && pOFlight.View != null };
+                MobileWorld = new UWMobileWorld(this, this);
                 Motion = new UWMobileObjectMotion(this, this, pOData.CommonObjectProperties);
                 Missiles = new UWMissileWorld(this);
                 Fake = new FakeWorld(Log) { Data = pOData, Level = pOLevel, SessionOf = pOSession };
@@ -277,16 +431,16 @@ namespace UnderworldRevisited.Tools
                 return HasPlayer;
             }
 
-            public bool ShowFlight(UWFlight pOFlight)
+            public void ShowFlight(UWFlight pOFlight)
             {
                 UWMobileRecord lORecord = pOFlight.Record;
 
-                pOFlight.View = pOFlight;
+                if (!NoPictures)
+                    pOFlight.View = pOFlight;
+
                 Log.Add("show " + lORecord.Index + " 0x" + lORecord.ItemId.ToString("X") + " at " + lORecord.TileX + "/" + lORecord.TileY
                     + " eighth " + lORecord.XPos + "/" + lORecord.YPos + " z" + lORecord.ZPos + " heading " + lORecord.HeadingByte
                     + " speed " + lORecord.SpeedByte + " hp " + lORecord.Hp + " owner " + lORecord.Owner);
-
-                return true;
             }
 
             public void EndView(UWFlight pOFlight)
@@ -374,27 +528,9 @@ namespace UnderworldRevisited.Tools
 
             UWLevelActors lOActors = lOSession.World.Actors;
 
-            lOActors.PrepareFrom(pOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, fActorWorld(pOData, pOLevel),
+            // The level build joins them in its walk (UWLevelActors.BuildFrom, phase G step G-f1a).
+            lOActors.BuildFrom(pOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, fActorWorld(pOData, pOLevel),
                 lOSession);
-
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
-            {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
-                {
-                    UWTile lOTile = pOLevel.GetTile(liX, liY);
-
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
-                        continue;
-
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                    {
-                        UWCreatureActor lOActor = lOActors.TakePrepared(lOObject);
-
-                        if (lOActor != null)
-                            lOActors.Join(lOActor);
-                    }
-                }
-            }
 
             return new MissileFixture(pOData, pOLevel, lOSession, peGame == UWGame.Uw2);
         }

@@ -10,9 +10,9 @@ namespace UWDataImport.UWData
 	/// What differs between the games is the game's policy (IUWPlayerHostPolicy); where the status's motion goes is the
 	/// game's around it, told by StatusRefreshed, and its light is the session's player's (UWSessionPlayer, step E3g).
 	///
-	/// MADE BY THE GAME'S COMPONENT, like the vitals, and handed to the session's player with them
-	/// (UWSessionPlayer.TakeHost): one per scene, as the component that runs it. The session making it is phase E's
-	/// one game tick (E4).
+	/// MADE BY THE SESSION'S PLAYER with the vitals and the game's policy (UWSessionPlayer.BeginFirstGame, BeginSecondGame;
+	/// cleanup plan 2, phase G step G-f2, 2026-12-18): one for each start of the vitals. Until G-f2 the game's component
+	/// made it, one per scene.
 	/// </summary>
 	public sealed class UWPlayerHost : IUWVitalsHost
 	{
@@ -121,10 +121,8 @@ namespace UWDataImport.UWData
 		/// DayStepDue. The hand-over first, then the events - the second game's order; the first game subscribed at the
 		/// vitals' making and handed over in Init, before the vitals were initialised either way.
 		/// </summary>
-		public void Attach(UWPlayerVitals pOVitals)
+		public void Attach(UWSessionPlayer lOPlayer, UWPlayerVitals pOVitals)
 		{
-			UWSessionPlayer lOPlayer = UWGameSession.Current.PlayerState;
-
 			lOPlayer.TakeVitals(pOVitals, Status);
 			lOPlayer.TakeHost(this);
 			lOPlayer.Defender.WearOnCriticalHit = mIPolicy.WearOnCriticalHit;
@@ -213,7 +211,7 @@ namespace UWDataImport.UWData
 					|| lOMotion.CurrentState == UWPlayerMotion.State.Levitating || lOMotion.CurrentState == UWPlayerMotion.State.Flying))
 					return true;
 
-				return mIPolicy != null && mIPolicy.IsViewShaking;
+				return UWGameSession.Current != null && UWGameSession.Current.PlayerState.Shake.IsShaking;
 			}
 		}
 
@@ -325,9 +323,6 @@ namespace UWDataImport.UWData
 
 		/// <summary>The world the player is in, null without one (the vitals' level, step H1).</summary>
 		IUWWorld World { get; }
-
-		/// <summary>The view shakes (the combat shake or the tremor): the motion state's last part (step H1).</summary>
-		bool IsViewShaking { get; }
 
 		// The game's rows of the vitals' events (step H2, UWPlayerHost.Attach).
 

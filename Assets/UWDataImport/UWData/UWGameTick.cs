@@ -20,11 +20,16 @@ namespace UWDataImport.UWData
 		/// <summary>A conversation is open at the frame's start.</summary>
 		public readonly bool IsTalking;
 
-		public UWFrameInput(double pdRealSeconds, bool pbHeld, bool pbTalking)
+		/// <summary>A mouse button is held at the frame's start (the session's question waits for the buttons that answered
+		/// it, UWSessionPrompt; G-f3e-4b).</summary>
+		public readonly bool ButtonsHeld;
+
+		public UWFrameInput(double pdRealSeconds, bool pbHeld, bool pbTalking, bool pbButtonsHeld = false)
 		{
 			RealSeconds = pdRealSeconds;
 			IsHeld = pbHeld;
 			IsTalking = pbTalking;
+			ButtonsHeld = pbButtonsHeld;
 		}
 	}
 
@@ -34,55 +39,21 @@ namespace UWDataImport.UWData
 	/// opens in a frame closes the gate for the stages after it in the same frame). The Unity side's is UWEngineTickHost,
 	/// put into UWProgramRun.Current.TickHost before the first scene; without one both gates read open. The steps of E4
 	/// add the scene's answers they need, each with its first caller.
+	///
+	/// THE FACTS ARE THE SESSION'S SINCE G-f3a (cleanup plan 2, D145 (a), 2026-12-18): the held clock and the open
+	/// conversation (UWClockHolds), the level loaded, its index, the world built and running (UWSessionWorld), the player
+	/// there (the session player's vitals), the blink (UWSessionBlack) and the teleports (UWLevelTravel) are read where
+	/// they are kept; what stays here is the scene's until G-f3c - the level's world, the late triggers - and the picture's
+	/// one fact, whether the view is shown. The flights, their motion and their picture's step time are the session's
+	/// motion's since G-f3b (UWSessionWorld.Motion).
 	/// </summary>
 	public interface IUWTickHost
 	{
-		/// <summary>The game clock is held now (UWGameClock: a menu, the map, a death).</summary>
-		bool IsClockHeld { get; }
-
-		/// <summary>A conversation is open now, in either game.</summary>
-		bool IsTalking { get; }
-
-		/// <summary>A level is built in the scene (the doors' step, E4-1; the level loader holds its data).</summary>
-		bool IsLevelLoaded { get; }
-
-		/// <summary>The level's world is built (the first game's death and victory wait for it, E4-3, E4-5).</summary>
-		bool HasWorld { get; }
-
-		/// <summary>The first game's character is in the scene (its death waits for it, E4-3).</summary>
-		bool HasCharacter { get; }
-
-		/// <summary>The level's things in flight (the creatures' step walks them after the creatures, E4-4); null before
-		/// the scene's motion host is there.</summary>
-		UWMobileWorld Flights { get; }
-
-		/// <summary>The flights' motion on the level's data; null before the data is there.</summary>
-		UWMobileObjectMotion FlightMotion { get; }
-
-		/// <summary>The current level, zero-based (the Void's step, E4-6); -1 without one.</summary>
-		int LevelIndex { get; }
-
 		/// <summary>The game's view and panel are shown (the Void's effects rest while they are off: noclip, a cutscene, E4-6).</summary>
 		bool IsViewShown { get; }
 
-		/// <summary>The level's world (the glowing rocks' step finds, gathers and removes through it, E4-7b); null before a
-		/// level is there.</summary>
-		IUWWorld World { get; }
-
 		/// <summary>What the late triggers fire through (E4-8); null before a level is there.</summary>
 		IUWLateTriggerHost LateTriggers { get; }
-
-		/// <summary>A world of either game runs (the terrain's band, E4-9): the first game's world, the second game's session.</summary>
-		bool IsWorldRunning { get; }
-
-		/// <summary>The second game's teleport blink holds the player where the trigger stopped him (E4-10).</summary>
-		bool IsBlinking { get; }
-
-		/// <summary>How many teleports the level has carried out: a fall that ended on one hurts not (E4-10).</summary>
-		int TeleportCount { get; }
-
-		/// <summary>A flight took a step of its motion (its phase changed): the picture's step time (E4-4).</summary>
-		void FlightStepped(UWFlight pOFlight);
 	}
 
 	/// <summary>
@@ -94,9 +65,6 @@ namespace UWDataImport.UWData
 		/// <summary>The second game's spell host a rune's touch casts through; null without the second game's vitals (the
 		/// queued runes then go unfired, as before).</summary>
 		IUWSpellHost RuneSpells { get; }
-
-		/// <summary>The creature object a rune's mover stands for; null when its picture holds none.</summary>
-		UWObject CreatureOf(UWCreatureActor pOActor);
 
 		/// <summary>A firing of the second game as by the player, its lines to the second game's scroll.</summary>
 		IUWTrapHost ByPlayer();
@@ -228,9 +196,16 @@ namespace UWDataImport.UWData
 		/// conversation gives the frame none (UWSessionClock.FrameFineTicks), and without a level nothing is fed. Returns
 		/// the fine ticks fed.
 		/// </summary>
+		/// <summary>The world the tick's steps ask (UWSessionWorld.LevelWorld: the core world since phase G step G-f3c-1, the
+		/// host's UWWorld until then); null without a host or before a level is entered.</summary>
+		private IUWWorld fTickWorld(IUWTickHost pIHost)
+		{
+			return pIHost != null ? World.LevelWorld : null;
+		}
+
 		public int StepDoors(IUWTickHost pIHost)
 		{
-			if (pIHost != null && !pIHost.IsLevelLoaded)
+			if (World.CurrentLevel == null)
 				return 0;
 
 			int liFine = Clock.FrameFineTicks;
@@ -247,6 +222,102 @@ namespace UWDataImport.UWData
 		/// not yet set up, the second game's record and level not there yet - stay with the loops until the tick (E4-11).
 		/// Returns whether a host ran.
 		/// </summary>
+		/// <summary>
+		/// THE FLASKS' STEP (cleanup plan 2 G-f4c-2, 2026-12-20; the first game's UWFlaskView after the player's step and the
+		/// second game's screen in its late frame until then, on the engine's scaled frame time): the session's gauge
+		/// (UWSessionPlayer.Flasks) moves by the frame's time while the world runs (none while held or talking, the engine's
+		/// time scale 0), from the first game's vitals or the second game's record. Its rolls are the game's: a run without
+		/// pictures draws them as the game does. Returns whether the gauge stepped.
+		/// </summary>
+		public bool StepFlasks()
+		{
+			UWSessionPlayer lOPlayer = PlayerState;
+			float lfSeconds = Clock.FrameRuns ? (float)FrameRealSeconds : 0f;
+
+			lOPlayer.FlasksMoved = false;
+
+			if (Game.Game == UWGame.Uw2)
+			{
+				UWPlayerFile lOFile = lOPlayer.Record.FileUw2;
+
+				if (lOFile == null)
+					return false;
+
+				lOPlayer.FlasksMoved = lOPlayer.Flasks.Step(lfSeconds, UWPlayerRecordUw2.Vitality(lOFile), UWPlayerRecordUw2.MaxVitality(lOFile),
+					UWPlayerRecordUw2.Mana(lOFile), UWPlayerRecordUw2.MaxMana(lOFile));
+
+				return true;
+			}
+
+			UWPlayerVitals lOVitals = lOPlayer.Vitals;
+
+			if (lOVitals == null)
+				return false;
+
+			lOPlayer.FlasksMoved = lOPlayer.Flasks.Step(lfSeconds, lOVitals.CurrentHP, lOVitals.MaxHP, lOVitals.CurrentMana, lOVitals.MaxMana);
+
+			return true;
+		}
+
+		/// <summary>
+		/// THE SECOND GAME'S MINIMUM LIGHT OF THE PLAYER'S TILE (cleanup plan 2 G-f4c-2, 2026-12-20; UWWorldViewUw2's after
+		/// the movement until then, from the camera's place): change_GrSq on every new square (uw2 motion/PHYSICS.C:801-808)
+		/// sets the level's minimum from DL.DAT and the tile's light bit (UWDarknessUw2.TileMinimum) into the session's
+		/// light, which the rules read (UWPlayerLight.RuleLevel: the exploration's band) and the picture follows. Without
+		/// DL.DAT the levels have no minimum.
+		/// </summary>
+		public bool StepLightMinimumUw2()
+		{
+			UWLevel lOLevel = World.CurrentLevel;
+			UWPlayerMotion lOMotion = PlayerState.Motion;
+
+			if (Game.Game != UWGame.Uw2 || lOLevel == null || lOMotion == null || fDarknessUw2() == null)
+				return false;
+
+			UWTilePos lOAt = new UWTilePos(lOMotion.TileX, lOMotion.TileY);
+			int liTile = lOAt.IsOnMap ? lOAt.Index : -1;
+
+			if (World.LevelIndex == miLightLevel && liTile == miLightTile)
+				return true;
+
+			miLightLevel = World.LevelIndex;
+			miLightTile = liTile;
+
+			UWTile lOTile = lOAt.IsOnMap ? lOLevel.GetTile(lOAt.X, lOAt.Y) : null;
+			bool lbBit = lOTile != null && UWDarknessUw2.TileLightBit(lOTile.RawTileData);
+
+			PlayerState.Light.LevelMinimum = mODarknessUw2.TileMinimum(World.LevelIndex, lbBit);
+
+			return true;
+		}
+
+		private int miLightLevel = -1;
+
+		private int miLightTile = -1;
+
+		private UWDarknessUw2 mODarknessUw2;
+
+		private bool mbDarknessRead;
+
+		/// <summary>DL.DAT of the session's data, read once; null without it.</summary>
+		private UWDarknessUw2 fDarknessUw2()
+		{
+			if (mbDarknessRead)
+				return mODarknessUw2;
+
+			mbDarknessRead = true;
+
+			string lsData = World.Data != null ? World.Data.DataPath : null;
+			string lsFile = lsData != null ? System.IO.Path.Combine(lsData, UWDarknessUw2.FileName) : null;
+
+			if (lsFile != null && System.IO.File.Exists(lsFile))
+				mODarknessUw2 = new UWDarknessUw2(System.IO.File.ReadAllBytes(lsFile));
+			else
+				UWLog.Warning("[Session] No " + UWDarknessUw2.FileName + " - the levels have no minimum light.");
+
+			return mODarknessUw2;
+		}
+
 		public bool StepPlayer()
 		{
 			UWPlayerHost lOHost = PlayerState.Host;
@@ -255,6 +326,149 @@ namespace UWDataImport.UWData
 				return false;
 
 			lOHost.RunFrame(Clock);
+
+			return true;
+		}
+
+		/// <summary>
+		/// THE FIRST GAME'S WEAPON HAND, a step of the frame (cleanup plan 2 phase G step G-f3d-2, 2026-12-19; UWCharacter's
+		/// weapon stage over UWWeaponView until then): drawing, sheathing and the swing's steps on the session clock's fine
+		/// ticks, after the player's step (update_screen's adjust_weapon; D31), the fight mode the session player's drawn
+		/// weapon. Not while the scene's seat holds the weapon (a conversation, a modal screen), nor before the hand has its
+		/// steps.
+		/// </summary>
+		public bool StepWeaponSteps()
+		{
+			IUWAttackScene lIScene = Attack.Scene;
+
+			if (!PlayerState.HasSwing || (lIScene != null && lIScene.HoldsWeapon))
+				return false;
+
+			PlayerState.Swing.Tick(Clock.FrameFineTicks, mOWeaponHand ?? (mOWeaponHand = new SessionWeaponHand(PlayerState)));
+
+			return true;
+		}
+
+		private SessionWeaponHand mOWeaponHand;
+
+		/// <summary>
+		/// THE FIRST GAME'S WEAPON IN HAND FOLLOWS THE EQUIPMENT (cleanup plan 2 G-f4c-2, 2026-12-20; the attack seat's
+		/// UpdateWeaponInHand in Interaction's frame until then): every frame with the weapon drawn, because the weapon can
+		/// change in the middle of combat mode in the original (first the old one sheathed, then the new one drawn,
+		/// UWWeaponSwing.SetWeaponType). A bow or a sling shows nothing (HasRangedWeapon); else the melee table's skill
+		/// type picks the animation, an empty hand the fist of the main hand. Cheap: the swing only acts on a change.
+		/// </summary>
+		public bool StepWeaponInHand()
+		{
+			DataImport lOData = World.Data;
+
+			if (Game.Game == UWGame.Uw2 || lOData == null || !PlayerState.HasSwing || !Command.IsFight)
+				return false;
+
+			UWInventoryModel lOInventory = PlayerState.Inventory;
+			UWObject lOWeapon = lOInventory == null ? null : lOInventory.GetEquipped(lOInventory.MainHandSlot);
+			int liWeaponId = lOWeapon == null ? UWCombat.FistObjectId : lOWeapon.ID;
+			UWWeaponSwing lOSwing = PlayerState.Swing;
+
+			// What was in view a moment ago decides whether the change needs the two motions; with a bow nothing was.
+			bool lbNothingWasVisible = lOSwing.HasRangedWeapon;
+
+			lOSwing.HasRangedWeapon = UWPlayerRangedRules.TryGetAmmunitionId(lOData, liWeaponId, out _);
+
+			if (lOSwing.HasRangedWeapon)
+				return true;
+
+			WeaponTypes leType = WeaponTypes.RightHandFist;
+			bool lbLeftHanded = lOInventory != null && lOInventory.IsLeftHanded;
+
+			if (lOData.ObjectClassProperties.TryGetMeleeWeapon(liWeaponId, out UWObjectClassProperties.MeleeWeapon lOMelee))
+				leType = UWCombat.GetWeaponTypeForWeapon(lOMelee, lbLeftHanded);
+			else if (lbLeftHanded)
+				leType = WeaponTypes.LeftHandFist;
+
+			// An empty hand is the fist, not whatever was held before (per user, 2026-09-20).
+			lOSwing.SetWeaponType(leType, lbNothingWasVisible);
+
+			return true;
+		}
+
+		/// <summary>The first game's hand asks for the fight mode: the session player's drawn weapon.</summary>
+		private sealed class SessionWeaponHand : IUWWeaponHand
+		{
+			private readonly UWSessionPlayer mOPlayer;
+
+			public SessionWeaponHand(UWSessionPlayer pOPlayer)
+			{
+				mOPlayer = pOPlayer;
+			}
+
+			public bool IsCombatModeActive => mOPlayer.IsWeaponDrawn;
+		}
+
+		/// <summary>
+		/// THE SECOND GAME'S WEAPON HAND, a step of the frame (G-f3d-2; the screen's late loop until then, adjust_weapon a
+		/// step each eighth of a second): the fight command draws it, leaving it sheathes it, the kind in the hand taken
+		/// where adjust_weapon asks (UWSessionPlayer.KindInHandUw2); a modal screen of the seat stands the swing. The fight
+		/// command is the session's (UWSessionCommand, the drawn weapon); a seat may still put it away (the modern
+		/// conversation) - without a seat it is the session's alone (cleanup plan 2 G-f4c-2: the hand stayed put away
+		/// without a seat until then, and the run without Unity never drew the weapon).
+		/// </summary>
+		public bool StepWeaponUw2()
+		{
+			if (World.Data == null)
+				return false;
+
+			IUWAttackScene lIScene = Attack.Scene;
+			UWObjectClassProperties lOClasses = World.Data.ObjectClassProperties;
+			bool lbFight = Command.IsFight && (lIScene == null || lIScene.FightCommand);
+
+			PlayerState.StepsUw2.Tick(Clock.FrameFineTicks, lbFight, lIScene != null && lIScene.IsModal,
+				(out bool pbLefty) => PlayerState.KindInHandUw2(lOClasses, out pbLefty));
+
+			return true;
+		}
+
+		/// <summary>
+		/// THE SECOND GAME'S PLAYER STEP (cleanup plan 2, phase G step G-f3d-1, 2026-12-19; UWVitalsUw2's part before the rule
+		/// until then): with the record and the game's data there, the vitals begin when the record is another or the player
+		/// has none yet (UWSessionPlayer.BeginSecondGame from the session's data - the loader's until then), then the player's
+		/// step. False while the record or the data is missing.
+		/// </summary>
+		public bool StepVitalsUw2()
+		{
+			if (PlayerState.Record.FileUw2 == null || World.Data == null)
+				return false;
+
+			if (PlayerState.IsSecondGameStartDue)
+				PlayerState.BeginSecondGame(World.Data);
+
+			return StepPlayer();
+		}
+
+		/// <summary>
+		/// THE PENDING MOVE CARRIED OUT (new_player_pos, the pass's first handler; cleanup plan 2 phase E step E4b-7, both
+		/// games' since E8c; the session's step since G-f3d-1, the level loader's part before the rule until then): a
+		/// teleport recorded a move (UWLevelTravel.Request), the rest of its frame ran on the old place, and the move is made
+		/// at the next frame's start. Only in a frame whose world runs (a conversation, a menu or a prompt keep it waiting;
+		/// the night's black holds the clock but carries the move the night asked for, E10f D53) and not while a death runs
+		/// (its return moves the player). The carrying out is the scene's travel seat (IUWWorldScene.TravelSeat: the level
+		/// loader builds the level); without one the move stays pending. Returns whether a move was started.
+		/// </summary>
+		public bool StepNewPlayerPos()
+		{
+			if (!Travel.HasPending)
+				return false;
+
+			if ((!Clock.FrameRuns && !UWClockHolds.IsHeldOnlyBy(UWClockHolds.NightHold)) || Flow.IsDying)
+				return false;
+
+			// The session's seat, with or without a scene (G-f4c-1); a world to travel from.
+			IUWTravelSeat lISeat = World.LevelWorld != null ? World.TravelSeat : null;
+
+			if (lISeat == null)
+				return false;
+
+			Travel.RunPending(this, lISeat);
 
 			return true;
 		}
@@ -289,7 +503,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public int StepCreatures(IUWTickHost pIHost)
 		{
-			mbTalkingAtWalk = pIHost != null && pIHost.IsTalking;
+			mbTalkingAtWalk = UWClockHolds.IsTalking;
 
 			if (mbTalkingAtWalk)
 				return 0;
@@ -309,7 +523,7 @@ namespace UWDataImport.UWData
 		/// </summary>
 		public bool StepScheduler(IUWTickHost pIHost)
 		{
-			bool lbWorldRuns = !mbTalkingAtWalk && (pIHost == null || !pIHost.IsClockHeld);
+			bool lbWorldRuns = !mbTalkingAtWalk && !UWClockHolds.IsHeld;
 
 			Schedule.Run(lbWorldRuns);
 
@@ -360,14 +574,14 @@ namespace UWDataImport.UWData
 			if (!VictoryCheckDue)
 				return LastVictory;
 
-			if (Game != null && Game.Game == UWGame.Uw2)
+			if (!Game.End.ChecksVictory)
 			{
 				VictoryCheckDue = false;
 
 				return LastVictory;
 			}
 
-			if (!Clock.FrameRuns || (pIHost != null && (pIHost.IsClockHeld || pIHost.IsTalking || !pIHost.HasWorld)))
+			if (!Clock.FrameRuns || UWClockHolds.IsHeld || UWClockHolds.IsTalking || !World.HasWorld)
 				return LastVictory;
 
 			VictoryCheckDue = false;
@@ -384,6 +598,33 @@ namespace UWDataImport.UWData
 				LastVictory = UWVictoryOutcome.Launch;
 
 			return LastVictory;
+		}
+
+		/// <summary>
+		/// THE VICTORY CHECK AND WHAT IT FOUND (cleanup plan 2, phase G step G-f3d-1, 2026-12-19; the level loader's part after
+		/// the rule until then): the end trap's victory is the scene's end (IUWWorldScene.PlayEnd: the cutscene and the
+		/// screens); the journey into the void is the session's sequence (Endgame.Launch) on the session's world and
+		/// scheduler, the view taken through the scene's camera (IUWWorldScene.EndgameCamera) at its step time - without a
+		/// scene the flight runs without a camera and goes to black through the session's black.
+		/// </summary>
+		public UWVictoryOutcome StepVictoryAndAct(IUWTickHost pIHost)
+		{
+			UWVictoryOutcome leFound = StepVictory(pIHost);
+			IUWWorldScene lIScene = World.Scene;
+
+			if (leFound == UWVictoryOutcome.Win)
+			{
+				lIScene?.PlayEnd();
+			}
+			else if (leFound == UWVictoryOutcome.Launch)
+			{
+				UWEndgameSequence.IHost lICamera = lIScene != null ? lIScene.EndgameCamera() : null;
+				float lfStepSeconds = lIScene != null ? lIScene.MoongateStepSeconds : UWMoongateFlight.DefaultStepSeconds;
+
+				Endgame.Launch(World.LevelWorld, lICamera ?? new UWEndgameSequence.NoCamera(this), Schedule, lfStepSeconds);
+			}
+
+			return leFound;
 		}
 
 		/// <summary>THE EASY MOVE'S STEP (seg034_2F89_334): 64 ticks, four units, halved under Speed. Its gate (the first
@@ -409,8 +650,9 @@ namespace UWDataImport.UWData
 				return 0;
 
 			UWLevelActors lOActors = World.Actors;
-			UWMobileWorld lOFlights = pIHost != null ? pIHost.Flights : null;
-			UWLevel lOLevel = pIHost != null && pIHost.World != null ? pIHost.World.Level : null;
+			UWMobileWorld lOFlights = World.Motion != null ? World.Motion.Mobile : null;
+			IUWWorld lIWalkWorld = fTickWorld(pIHost);
+			UWLevel lOLevel = lIWalkWorld != null ? lIWalkWorld.Level : null;
 			IReadOnlyList<int> lOActive = lOLevel != null ? lOLevel.ActiveMobiles : null;
 
 			mOWalkedCreatures.Clear();
@@ -430,7 +672,7 @@ namespace UWDataImport.UWData
 			}
 
 			if (lOFlights != null)
-				lOFlights.RunDue(pIHost.FlightMotion, lOClock, pIHost.FlightStepped, mOWalkedFlights);
+				lOFlights.RunDue(World.Motion.ObjectMotion, lOClock, World.Motion.FlightStepped, mOWalkedFlights);
 
 			return liUnits;
 		}
@@ -480,7 +722,7 @@ namespace UWDataImport.UWData
 			UWFlight lOFlight = pOFlights != null ? pOFlights.FlightInSlot(piIndex) : null;
 
 			if (lOFlight != null && mOWalkedFlights.Add(lOFlight))
-				pOFlights.RunDueOne(lOFlight, pIHost.FlightMotion, pOClock, pIHost.FlightStepped);
+				pOFlights.RunDueOne(lOFlight, World.Motion.ObjectMotion, pOClock, World.Motion.FlightStepped);
 		}
 
 		/// <summary>The Speed effect among the player's active spells (class 11; UWMiscSpellRules.SpeedEffectMinor).</summary>
@@ -519,12 +761,48 @@ namespace UWDataImport.UWData
 
 			bool lbMay = !Flow.IsDying && !Travel.IsFading && !(Travel.HasPending && Travel.Pending.Fade);
 
-			if (Game != null && Game.Game == UWGame.Uw2)
-				lbMay &= pIHost == null || !pIHost.IsTalking;
-			else
-				lbMay &= !Flow.IsEnding && (pIHost == null || (pIHost.HasWorld && pIHost.HasCharacter));
+			lbMay &= Game.Death.MayTakeDeath(UWClockHolds.IsTalking, Flow.IsEnding, World.HasWorld && PlayerState.Vitals != null);
 
 			return DeathWatch.Take(lbMay);
+		}
+
+		/// <summary>
+		/// THE DEATH'S STEP (cleanup plan 2, phase G step G-f3d-1, 2026-12-19; UWDeath's and UWDeathUw2's parts after the rule
+		/// until then): the detection, and a death due starts the core's flow (UWDeathFlow with the game's rows) with its facts
+		/// from the session - the level and its number, the level count and the levels from the session's data, the second
+		/// game's record, the vitals - over the scene's death seat (IUWDeathSeat: the music, the jail, the bones, the
+		/// cutscene, the move, the menu). A SCENE WITHOUT A SEAT LEAVES THE DEATH WAITING: it is not taken, as nothing could
+		/// carry it out. WITHOUT A SCENE the session's own seat takes it (UWSessionDeathSeat, G-f4c-2; the death waited too
+		/// until then). Returns whether a death was taken.
+		/// </summary>
+		public bool StepDeath(IUWTickHost pIHost)
+		{
+			IUWDeathSeat lISeat = World.Scene != null ? World.Scene.DeathSeat : World.LevelWorld != null ? World.OwnDeathSeat : null;
+
+			DeathWatch.Watch(PlayerState.Vitals);
+
+			if (lISeat == null)
+				return false;
+
+			if (!StepDeathDetection(pIHost))
+				return false;
+
+			DataImport lOData = World.Data;
+			UWDeathFacts lOFacts = new UWDeathFacts
+			{
+				Level = World.LevelIndex + 1,
+				LevelCount = lOData != null && lOData.Levels != null ? lOData.Levels.Count : 0,
+				CurrentLevel = World.CurrentLevel,
+				LevelAt = piIndex => lOData != null && lOData.Levels != null && piIndex >= 0 && piIndex < lOData.Levels.Count
+					? lOData.Levels[piIndex] : null,
+				FileUw2 = PlayerState.Record.FileUw2,
+				Vitals = PlayerState.Vitals
+			};
+
+			lISeat.Dying(this, lOFacts);
+			new UWDeathFlow(this, Game.Death, lISeat, lOFacts).Run();
+
+			return true;
 		}
 
 		/// <summary>The frame the flights' touch step last ran in.</summary>
@@ -543,7 +821,7 @@ namespace UWDataImport.UWData
 
 			miFlightTouchFrame = Frame;
 
-			UWMobileWorld lOFlights = pIHost != null ? pIHost.Flights : null;
+			UWMobileWorld lOFlights = World.Motion != null ? World.Motion.Mobile : null;
 
 			if (lOFlights != null)
 				lOFlights.UpdatePlayerTouches();
@@ -592,15 +870,15 @@ namespace UWDataImport.UWData
 			miRockFrame = Frame;
 			RocksGathered.Clear();
 
-			if (Game != null && Game.Game == UWGame.Uw2)
+			if (!Game.Objects.GathersGlowingRocks)
 				return true;
 
-			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+			IUWWorld lIWorld = fTickWorld(pIHost);
 			UWPlayerMotion lOMotion = PlayerState.Motion;
 			UWInventoryModel lOInventory = PlayerState.Inventory;
 			UWLevel lOLevel = lIWorld != null ? lIWorld.Level : null;
 
-			if (lOLevel == null || lOLevel.TileData == null || !pIHost.HasCharacter || lOMotion == null || lOInventory == null)
+			if (lOLevel == null || lOLevel.TileData == null || PlayerState.Vitals == null || lOMotion == null || lOInventory == null)
 				return true;
 
 			float lfX = (lOMotion.FineX * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize;
@@ -692,7 +970,7 @@ namespace UWDataImport.UWData
 				return false;
 
 			miExpiryFrame = Frame;
-			Expiries.RunDue(Clock.RunTicks, pIHost != null ? pIHost.World : null);
+			Expiries.RunDue(Clock.RunTicks, fTickWorld(pIHost));
 
 			return true;
 		}
@@ -711,16 +989,16 @@ namespace UWDataImport.UWData
 		public void StepLateTriggers(IUWTickHost pIHost)
 		{
 			UWLateTriggerReport lOReport = default;
-			UWMobileWorld lOMobile = pIHost != null ? pIHost.Flights : null;
+			UWMobileWorld lOMobile = World.Motion != null ? World.Motion.Mobile : null;
 
 			LastLateTriggers = lOReport;
 
 			if (lOMobile == null)
 				return;
 
-			IUWLateTriggerHost lITriggers = pIHost.LateTriggers;
-			IUWWorld lIWorld = pIHost.World;
-			bool lbUw2 = Game != null && Game.Game == UWGame.Uw2;
+			IUWLateTriggerHost lITriggers = pIHost != null ? pIHost.LateTriggers : null;
+			IUWWorld lIWorld = fTickWorld(pIHost);
+			IUWTrapVariant lITraps = Game.Traps;
 
 			// The runes.
 			if (lOMobile.PendingRunes > 0 && lITriggers != null)
@@ -738,7 +1016,8 @@ namespace UWDataImport.UWData
 				{
 					lOMobile.FireRunes((pORune, pOActor, pbCreature) =>
 					{
-						UWObject lOCreature = pOActor != null ? lITriggers.CreatureOf(pOActor) : null;
+						// The actor's own creature object (G-f3c-2; the late trigger host's CreatureOf until then).
+						UWObject lOCreature = pOActor != null && pOActor.HasOwnData ? pOActor.Npc : null;
 
 						if (pbCreature && lOCreature == null)
 							return;
@@ -750,52 +1029,17 @@ namespace UWDataImport.UWData
 
 			UWLevel lOLevel = lIWorld != null ? lIWorld.Level : null;
 
-			// The second game's plates and timers.
-			if (lbUw2 && lITriggers != null && lOLevel != null)
-			{
-				lOReport.Plates = true;
-				lOMobile.FollowPlates(lIWorld.Player.FeetSpot,
-					(pOWas, pONow, pOActor) =>
-					{
-						UWTile lOFrom = lOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
-						UWTile lOTo = lOLevel.GetTile(pONow.Tile.X, pONow.Tile.Y);
-
-						if (lOFrom == null || lOTo == null)
-							return;
-
-						IUWTrapHost lITrap = pOActor != null ? lITriggers.ByCreature(pOActor) : null;
-
-						UWTrapRulesUw2.MoverMoved(lOFrom, pOWas.ZPos, lOTo, pONow.ZPos, lITrap ?? lITriggers.ByPlayer());
-					},
-					pOWas =>
-					{
-						UWTile lOFrom = lOLevel.GetTile(pOWas.Tile.X, pOWas.Tile.Y);
-
-						if (lOFrom != null)
-							UWTrapRulesUw2.PlayerSetUp(lOFrom, pOWas.ZPos, lITriggers.ByPlayer());
-					});
-
-				lOReport.TimerSteps = lOMobile.TimerStepsDue(Schedule.Now);
-
-				if (lOReport.TimerSteps > 0 && !(PlayerState.Vitals != null && PlayerState.Vitals.TimeIsFrozen))
-				{
-					lOReport.TimersRan = true;
-					lOMobile.TimerTick = UWTrapRulesUw2.TickTimers(lOMobile.TimerTick, Math.Min(lOReport.TimerSteps, 8),
-						lIWorld.Player.FloorSpot.Tile, lITriggers.RoamingEyeTile, lITriggers.ByPlayer());
-				}
-			}
+			// The plates and timers (the second game's; IUWTrapVariant.StepPlatesAndTimers since twins Z1).
+			if (lITriggers != null && lOLevel != null)
+				lITraps.StepPlatesAndTimers(lOMobile, lIWorld, lOLevel, lITriggers, Schedule.Now,
+					PlayerState.Vitals != null && PlayerState.Vitals.TimeIsFrozen, ref lOReport);
 
 			// The move triggers creatures and things met.
 			if (lOMobile.PendingOtherTriggers > 0 && lITriggers != null)
 			{
 				lOReport.Triggers = lOMobile.PendingOtherTriggers;
 				lOMobile.FireOtherTriggers((pOTrigger, pOActor, piThing) =>
-				{
-					if (lbUw2)
-						UWTrapRulesUw2.UseTrigger(null, pOTrigger, UWTrapRulesUw2.MoveMode, lITriggers.ByMover(pOActor, piThing));
-					else
-						UWTrapRules.TryFireMoveTrigger(pOTrigger, lITriggers.ByMover(pOActor, piThing));
-				});
+					lITraps.FireMoveTrigger(pOTrigger, lITriggers.ByMover(pOActor, piThing)));
 			}
 
 			LastLateTriggers = lOReport;
@@ -861,7 +1105,7 @@ namespace UWDataImport.UWData
 		/// <summary>The vitals' SwimCheckDue on the player tick: the swim check and the drowning (UWSessionTerrain.RunSwimCheck).</summary>
 		public void RunSwimCheck(IUWTickHost pIHost)
 		{
-			Terrain.RunSwimCheck(this, pIHost != null ? pIHost.World : null);
+			Terrain.RunSwimCheck(this, fTickWorld(pIHost));
 		}
 
 		/// <summary>duration_check's Killorn countdown on the session's record (the second game, G6; phase E2 step E10d - a
@@ -910,10 +1154,10 @@ namespace UWDataImport.UWData
 			mlVoidLastRunTicks = llNow;
 			VoidTicks = 0;
 
-			if (Game != null && Game.Game == UWGame.Uw2)
+			if (!Game.Player.HasVoidDrain)
 				return false;
 
-			bool lbInVoid = pIHost != null && pIHost.LevelIndex == Rules.Levels.Void;
+			bool lbInVoid = World.LevelIndex == Rules.Levels.Void;
 			bool lbShown = pIHost == null || pIHost.IsViewShown;
 
 			if (!lbInVoid || liPitTicks <= 0 || !lbShown)

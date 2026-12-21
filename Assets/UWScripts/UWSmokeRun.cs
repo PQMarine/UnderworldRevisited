@@ -153,6 +153,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         // focus); the player must not pause for it. Not stored: the settings are not written while it runs.
         Application.runInBackground = true;
         Application.logMessageReceived += fOnLog;
+        Application.focusChanged += fOnFocus;
         mfStartedAt = Time.realtimeSinceStartup;
         StartCoroutine(fWatchOpening());
         StartCoroutine(fRun());
@@ -161,6 +162,21 @@ public sealed class UWSmokeRun : MonoBehaviour
     private void OnDestroy()
     {
         Application.logMessageReceived -= fOnLog;
+        Application.focusChanged -= fOnFocus;
+    }
+
+    /// <summary>
+    /// THE FOCUS AND THE KEYS (2026-12-16): one UW2 run of about six missed presses in four steps (menu load, paging talk,
+    /// count, options), with nothing in the log. The report's head says how often the window's focus changed and how
+    /// many presses fPress had to repeat, so the next such run says whether the focus was the cause.
+    /// </summary>
+    private static int msiFocusChanges;
+
+    private static int msiPressesRepeated;
+
+    private static void fOnFocus(bool pbFocused)
+    {
+        msiFocusChanges++;
     }
 
     private void fOnLog(string psText, string psStack, LogType peType)
@@ -205,6 +221,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         lOText.Append("Underworld Revisited smoke run, ").Append(mbUw2 ? "UW2" : "UW1").Append(", ")
             .Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append(", version ").Append(Application.version).Append('\n');
         lOText.Append("Save: ").Append(msSource ?? "(none)").Append('\n');
+        lOText.Append("Focus changes: ").Append(msiFocusChanges).Append(", presses repeated: ").Append(msiPressesRepeated).Append('\n');
         lOText.Append(string.Format("Result: {0} ({1} step(s) failed, {2} error(s) in the log, {3:F0} s)\n\n",
             miFailures == 0 && liErrors == 0 ? "PASSED" : "FAILED", miFailures, liErrors, Time.realtimeSinceStartup - mfStartedAt));
 
@@ -283,7 +300,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         if (UnderworldRevisited.UWSettings.Game == null || (UnderworldRevisited.UWSettings.Game.Game == UWGame.Uw2) != mbUw2)
         {
             UWUserSettings.Game = mbUw2 ? "Uw2" : string.Empty;
-            UWGameClock.ReleaseAll();
+            UWGameStart.EndSession();
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 
             // The other game's opening seen so far does not count (fWatchOpening).
@@ -542,7 +559,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         if (mbUw2)
             return UWGameRun.IsSecondGameWorld && UWWorldViewUw2.Current != null && UWGameScreenUw2.Current != null
-                && UWVitalsUw2.Current != null && UWSleepUw2.Current != null;
+                && UWPlayerPolicyUw2.Current != null && UWSleepUw2.Current != null;
 
         return lOLoader.HasWorld && UWScene.Interaction != null && UWScene.Inventory != null;
     }
@@ -885,16 +902,18 @@ public sealed class UWSmokeRun : MonoBehaviour
         if (mbUw2)
             return UWPlayerStore.CurrentFileUw2 != null ? UWPlayerRecordUw2.GameClock(UWPlayerStore.CurrentFileUw2) : -1;
 
-        return UWScene.Character != null ? UWScene.Character.Vitals.ClockValue : -1;
+        return UWScene.Character != null && UWSessionPlayer.CurrentVitals != null ? UWSessionPlayer.CurrentVitals.ClockValue : -1;
     }
 
     /// <summary>The PIT ticks handed to the game's player tick so far (-1: no player).</summary>
     private long fPlayerTickFed()
     {
         if (mbUw2)
-            return UWVitalsUw2.Current != null ? UWVitalsUw2.Current.PlayerTickFed : -1;
+            return UWPlayerPolicyUw2.Current != null ? UWPlayerPolicyUw2.Current.PlayerTickFed : -1;
 
-        return UWScene.Character != null ? UWScene.Character.GameTickFed : -1;
+        UWPlayerHost lOHost = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Host : null;
+
+        return UWScene.Character != null && lOHost != null ? lOHost.TicksFed : -1;
     }
 
     /// <summary>
@@ -1319,7 +1338,7 @@ public sealed class UWSmokeRun : MonoBehaviour
             lOLook.Swing(liSwing);
 
             int liLook = -Mathf.RoundToInt(lOLook.Pitch * UWWorldScale.FullCircleUnits / 360f);
-            int liPart = fAimFromTheMiddle(lOCamera.transform, out _);
+            int liPart = fAimFromTheMiddle(out _);
 
             liLowest = Mathf.Min(liLowest, liLook);
             liHighest = Mathf.Max(liHighest, liLook);
@@ -1332,16 +1351,24 @@ public sealed class UWSmokeRun : MonoBehaviour
             }
         }
 
-        // The aim's heading at the eight eighths, the body turned and turned back within the frame.
-        Transform lOBody = lOLook.transform;
-        Quaternion lOFacing = lOBody.rotation;
+        // The aim's heading at the eight eighths, the body turned through the motion core (the aim's yaw since G-b5) and
+        // turned back within the frame.
+        UWPlayerMovement lOBody = lOLook.GetComponent<UWPlayerMovement>();
+        int liCameraYaw = lOBody != null && lOBody.Motion != null ? lOBody.Motion.CameraYaw : 0;
+        int liMotionYaw = lOBody != null && lOBody.Motion != null ? lOBody.Motion.MotionYaw : 0;
         int liShort = 0;
         string lsHeadings = "";
 
+        if (lOBody == null || lOBody.Motion == null)
+        {
+            fFail("throw aim", "no motion core to turn");
+            return;
+        }
+
         for (int liEighth = 0; liEighth < 8; liEighth++)
         {
-            lOBody.rotation = Quaternion.Euler(0f, liEighth * 45f, 0f);
-            fAimFromTheMiddle(lOCamera.transform, out int liHeading);
+            lOBody.SetHeading(liEighth * 0x2000);
+            fAimFromTheMiddle(out int liHeading);
 
             // The middle of the view aims one 256th to the right (1 + (X - 86) * 5 / 13).
             int liFacing = (liHeading - 1) & 0xFF;
@@ -1352,7 +1379,8 @@ public sealed class UWSmokeRun : MonoBehaviour
                 liShort++;
         }
 
-        lOBody.rotation = lOFacing;
+        lOBody.SetHeading(liCameraYaw);
+        lOBody.Motion.MotionYaw = liMotionYaw;
 
         string lsText = "the look's pitch and the aim's part at every step: " + lsSeen + "; the aim's heading at the eight eighths " + lsHeadings
             + ", " + liShort + " not on the eighth";
@@ -1366,28 +1394,27 @@ public sealed class UWSmokeRun : MonoBehaviour
     }
 
     /// <summary>The aim of a missile from the middle of the game's view: its pitch part, and its heading.</summary>
-    private int fAimFromTheMiddle(Transform pOCamera, out int piHeading)
+    private int fAimFromTheMiddle(out int piHeading)
     {
         int liPitch;
 
         if (mbUw2)
-            UWPlayerThrow.GetMissileAimUw2(UWClassicLayoutUw2.MissileAim.CentreX, UWClassicLayoutUw2.MissileAim.CentreY, pOCamera, out piHeading, out liPitch);
+            UWPlayerThrow.GetMissileAimUw2(UWClassicLayoutUw2.MissileAim.CentreX, UWClassicLayoutUw2.MissileAim.CentreY, out piHeading, out liPitch);
         else
-            UWPlayerThrow.GetMissileAim(0x56, 0x38, pOCamera, out piHeading, out liPitch);
+            UWPlayerThrow.GetMissileAim(UWPlayerRangedRules.ViewCentreX, UWPlayerRangedRules.ViewCentreY, out piHeading, out liPitch);
 
         return liPitch;
     }
 
     /// <summary>
     /// THE PLAYER AS A BLOW'S DEFENDER IS THE SESSION'S (phase E step E3a, 2026-12-04): what a flight is handed for the
-    /// player (UWMissiles.TryGetPlayerDefender, as a creature's blow gets it) is the session's player's one defender,
+    /// player (UWSessionMotion.TryGetPlayerDefender, as a creature's blow gets it) is the session's player's one defender,
     /// its check value is Defence and half the skill of the weapon in hand from the session's vitals and status, its
     /// armour of every part the status's, and the game has given it the wear of a critical hit.
     /// </summary>
     private void fDefender()
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWMissiles lOMissiles = lOLoader != null ? UWMissiles.Ensure(lOLoader) : null;
+        UWSessionMotion lOMissiles = UWMotionHost.Motion;
         UWSessionPlayer lOState = UWGameSession.Current.PlayerState;
 
         if (lOMissiles == null || lOState.Vitals == null || lOState.Status == null)
@@ -1433,7 +1460,7 @@ public sealed class UWSmokeRun : MonoBehaviour
             yield break;
         }
 
-        UWPlayerVitals lOVitals = UWScene.World != null ? UWScene.World.Player.Vitals : null;
+        UWPlayerVitals lOVitals = UWScene.World != null ? UWGameSession.Current.World.LevelWorld.Player.Vitals : null;
         int liExperienceBefore = lOVitals != null ? lOVitals.Experience : 0;
         string lsName = lOTarget.Record != null && lOTarget.Record.Npc != null ? "id 0x" + lOTarget.Record.Npc.ID.ToString("X") : "?";
 
@@ -1443,7 +1470,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         for (int liBlow = 0; liBlow < 8 && !lOTarget.IsDead; liBlow++)
         {
-            UWScene.World.Damage(lOTarget.DamageTarget, UWBlow.PlayerBlow(60));
+            UWGameSession.Current.World.LevelWorld.Damage(lOTarget.DamageTarget, UWBlow.PlayerBlow(60));
 
             yield return new WaitForSecondsRealtime(0.3f);
         }
@@ -1530,9 +1557,10 @@ public sealed class UWSmokeRun : MonoBehaviour
     {
         UWPlayerMovement lOMovement = UWScene.PlayerMovement;
         UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWMissiles lOMissiles = lOLoader != null ? UWMissiles.Ensure(lOLoader) : null;
+        UWSessionMotion lOMotionWorld = UWMotionHost.Motion;
+        UWMissileWorld lOMissiles = lOMotionWorld != null ? lOMotionWorld.Missiles : null;
 
-        if (lOMovement == null || !lOMovement.UsesMotionCore || lOMissiles == null || UWMotionHost.Instance == null)
+        if (lOMovement == null || !lOMovement.UsesMotionCore || lOMissiles == null)
         {
             fFail("flight", "no player motion or no missiles");
             yield break;
@@ -1545,27 +1573,27 @@ public sealed class UWSmokeRun : MonoBehaviour
         int liY8 = lOMotion.Params.Y >> 5;
         int liHeading = (lOMotion.MotionYaw >> 8) & 0xFF;
         int liSpeed = lOLoader.UWDataImporter.ObjectProperties.GetRangedSpeed(Arrow);
-        UWProjectileFlight lOFlight = lOMissiles.LaunchFromSpot(Arrow, liX8 >> 3, liY8 >> 3, liX8 & 7, liY8 & 7, lOMotion.FeetZPos + 8,
+        UWFlight lOFlight = lOMissiles.LaunchFromSpot(Arrow, liX8 >> 3, liY8 >> 3, liX8 & 7, liY8 & 7, lOMotion.FeetZPos + 8,
             liHeading, 0, liSpeed, 0, UWDamageTypes.Physical, -1);
 
         if (lOFlight == null)
         {
-            fFail("flight", "the arrow was not launched (no picture or no room)");
+            fFail("flight", "the arrow was not launched (no room)");
             yield break;
         }
 
         int liIndex = lOFlight.Record.Index;
-        bool lbListed = UWMotionHost.Instance.FlightAt(liIndex) != null;
+        bool lbListed = lOMotionWorld.Mobile.FlightAt(liIndex) != null;
         float lfStarted = Time.realtimeSinceStartup;
 
-        while (UWMotionHost.Instance.FlightAt(liIndex) != null && Time.realtimeSinceStartup - lfStarted < 10f)
+        while (lOMotionWorld.Mobile.FlightAt(liIndex) != null && Time.realtimeSinceStartup - lfStarted < 10f)
             yield return new WaitForSecondsRealtime(0.1f);
 
         float lfSeconds = Time.realtimeSinceStartup - lfStarted;
 
         if (!lbListed)
             fFail("flight", "the arrow was launched but is not on the flights' list");
-        else if (UWMotionHost.Instance.FlightAt(liIndex) != null)
+        else if (lOMotionWorld.Mobile.FlightAt(liIndex) != null)
             fFail("flight", "the arrow still flies after 10 s");
         else
             fOk("flight", "an arrow from " + (liX8 >> 3) + "/" + (liY8 >> 3) + " heading " + liHeading + " ended after "
@@ -1583,7 +1611,7 @@ public sealed class UWSmokeRun : MonoBehaviour
     private IEnumerator fCreate()
     {
         UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWMotionHost lOHost = lOLoader != null ? UWMotionHost.Ensure(lOLoader) : null;
+        UWSessionMotion lOHost = lOLoader != null ? UWMotionHost.Motion : null;
         UWCritter lOTemplate = fNearestCreature(c => !c.IsDead && c.Record != null && c.Record.Npc != null);
 
         if (lOTemplate == null || lOHost == null || lOLoader.CurrentLevel == null)
@@ -2121,12 +2149,15 @@ public sealed class UWSmokeRun : MonoBehaviour
         return mbUw2 ? (UWGameScreenUw2.Current != null ? UWGameScreenUw2.Current.ModernYesNoQuestion : null) : UWScene.Interaction.YesNoQuestion;
     }
 
+    /// <summary>The no as a key gives it (G-f5, D185): a mouse answer waits for every real button to be up, and one held
+    /// down at that moment (or let go while the window was out of focus) kept the question's hold and failed every later
+    /// step. The buttons' rule is the self-check's (SessionUseChecks).</summary>
     private void fSmokeAnswerNo()
     {
         if (mbUw2)
-            UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+            UWGameScreenUw2.Current.ModernAnswerYesNo(false, false);
         else
-            UWScene.Interaction.AnswerYesNo(false);
+            UWScene.Interaction.AnswerYesNo(false, false);
     }
 
     /// <summary>The game's carried use of today: the first game's from the classic panel or the modern bags by the scheme,
@@ -2207,19 +2238,34 @@ public sealed class UWSmokeRun : MonoBehaviour
             yield break;
         }
 
-        Interaction lOInteraction = UWScene.Interaction;
         UWInventory lOPack = UWScene.Inventory;
 
-        if (!UWWorldPickup.Take(lOInteraction, lOThing, UWWorldPickup.WholeStack, UWWorldPickup.Destination.Pointer, true))
+        // The session's hand measures the reach (UWSessionHand.Take, G-f3e-1): out of it, the player goes to the thing's
+        // tile first, as the second game's.
+        bool lbTakenUw1 = UWHandSceneUw1.TakeWithoutAsking(lOThing, UWSessionHand.WholeStack, UWTakeDestination.Pointer);
+
+        if (!lbTakenUw1)
         {
-            fFail("take", lsName + " was not taken");
+            UWTilePos lOAt = UWScene.LevelLoader.WorldPositionToTile(lOThing.transform.position);
+
+            UWScene.LevelLoader.Travel(UWTravelTarget.NowTo(0, lOAt.X, lOAt.Y));
+            yield return new WaitForSecondsRealtime(1f);
+
+            lbTakenUw1 = lOThing != null && UWHandSceneUw1.TakeWithoutAsking(lOThing, UWSessionHand.WholeStack, UWTakeDestination.Pointer);
+        }
+
+        if (!lbTakenUw1)
+        {
+            fFail("take", lsName + " was not taken, also from its own tile");
             yield break;
         }
 
         yield return new WaitForSecondsRealtime(0.3f);
 
-        bool lbDropped = lOPack.CursorItem != null
-            && UWPlayerThrow.TryDropOrThrowAtView(86, 0, Camera.main.transform, lOPack, UWScene.LevelLoader, lOInteraction);
+        // Put down from the bottom of the view window's middle (UWSessionHand.DropOrThrow: below the throw row).
+        UWDropOutcome leDropped = lOPack.CursorItem != null && UWHandSceneUw1.Hand != null
+            ? UWHandSceneUw1.Hand.DropOrThrow(86, 0) : UWDropOutcome.Nothing;
+        bool lbDropped = leDropped == UWDropOutcome.Dropped || leDropped == UWDropOutcome.Thrown;
 
         if (lbDropped)
         {
@@ -2318,7 +2364,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         }
 
         // player_did_bad: the player is the stolen thing, seen at his spot.
-        UWSpot lOPlayer = UWScene.World != null ? UWScene.World.Player.FloorSpot : UWSpot.Nowhere;
+        UWSpot lOPlayer = UWScene.World != null ? UWGameSession.Current.World.LevelWorld.Player.FloorSpot : UWSpot.Nowhere;
         UWCommonObjectProperties.Entry lOAdventurer;
         int liPlayerHeight = lOData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out lOAdventurer) ? lOAdventurer.Height : 0;
         int liPlayerRace = 0;
@@ -2334,7 +2380,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         lOAttitudes = fAttitudes();
         liWitnessBefore = lOSeesPlayer.Actor.Attitude;
-        UWTheftRules.PlayerDidBad(UWScene.World, liPlayerRace, UWGameScreenUw2.Say);
+        UWTheftRules.PlayerDidBad(UWGameSession.Current.World.LevelWorld, liPlayerRace, UWGameScreenUw2.Say);
         yield return null;
         liWitnessAfter = lOSeesPlayer.Actor.Attitude;
         liLowered = fLowered(lOAttitudes);
@@ -2712,7 +2758,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         yield return fYesNoHold();
         yield return fLook();
         yield return fPaging("paging");
-        yield return fCount();
+        yield return fBackToTileAfter(fCount());
         yield return fMap();
         yield return fOptions();
         yield return fSaveName();
@@ -2974,11 +3020,11 @@ public sealed class UWSmokeRun : MonoBehaviour
             fFail("compass", "shows " + liShown + ", goal " + liGoal);
     }
 
-    /// <summary>A yes/no question holds the clock (wyorn) and lets it go after the answer.</summary>
+    /// <summary>A yes/no question holds the clock (wyorn, the session's question since G-f3e-4a) and lets it go after the
+    /// answer.</summary>
     private IEnumerator fYesNoHold()
     {
         bool? lbAnswer = null;
-        string lsHold;
 
         if (mbUw2)
         {
@@ -2989,8 +3035,6 @@ public sealed class UWSmokeRun : MonoBehaviour
                 fFail("yes/no", "the question was refused");
                 yield break;
             }
-
-            lsHold = UWGameScreenUw2.YesNoHoldName;
         }
         else
         {
@@ -3001,19 +3045,18 @@ public sealed class UWSmokeRun : MonoBehaviour
             }
 
             UWScene.Interaction.AskYesNo("Smoke run?", b => lbAnswer = b);
-            lsHold = UWGameClock.PromptHold;
         }
 
         for (int liFrame = 0; liFrame < 3; liFrame++)
             yield return null;
 
-        bool lbHeld = UWGameClock.IsHeldBy(lsHold);
+        bool lbHeld = UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
         bool lbInputHeld = !mbUw2 || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsInputHeld);
 
         if (mbUw2)
-            UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+            UWGameScreenUw2.Current.ModernAnswerYesNo(false, false);
         else
-            UWScene.Interaction.AnswerYesNo(false);
+            UWScene.Interaction.AnswerYesNo(false, false);
 
         for (int liFrame = 0; liFrame < 4; liFrame++)
             yield return null;
@@ -3050,9 +3093,9 @@ public sealed class UWSmokeRun : MonoBehaviour
         if (mbUw2 ? UWGameScreenUw2.IsAskingYesNo : UWScene.Interaction.IsAskingYesNo)
         {
             if (mbUw2)
-                UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+                UWGameScreenUw2.Current.ModernAnswerYesNo(false, false);
             else
-                UWScene.Interaction.AnswerYesNo(false);
+                UWScene.Interaction.AnswerYesNo(false, false);
 
             yield return new WaitForSecondsRealtime(0.3f);
         }
@@ -3063,6 +3106,25 @@ public sealed class UWSmokeRun : MonoBehaviour
             fFail("look", lsName + ": nothing was said");
         else if (fClockFree("look"))
             fOk("look", lsName + ", " + (llAfter - llBefore) + " line(s) said");
+    }
+
+    /// <summary>A step that may walk the player elsewhere, and back to the tile it began on (the first game's count step
+    /// walks to its stack since G-f3e-1: the steps after it then stood elsewhere, and the door step took door 54/40
+    /// beside a creature, two smoke failures 2026-12-19).</summary>
+    private IEnumerator fBackToTileAfter(IEnumerator pOStep)
+    {
+        UWPlayerMotion lOMotion = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Motion : null;
+        int liFromX = lOMotion != null ? lOMotion.Params.X >> 8 : -1;
+        int liFromY = lOMotion != null ? lOMotion.Params.Y >> 8 : -1;
+
+        yield return pOStep;
+
+        if (lOMotion == null || UWScene.LevelLoader == null
+            || ((lOMotion.Params.X >> 8) == liFromX && (lOMotion.Params.Y >> 8) == liFromY))
+            yield break;
+
+        UWScene.LevelLoader.Travel(UWTravelTarget.NowTo(0, liFromX, liFromY));
+        yield return new WaitForSecondsRealtime(1f);
     }
 
     /// <summary>A stack split through the count prompt: it holds the clock (the second game's the input too), the
@@ -3115,7 +3177,7 @@ public sealed class UWSmokeRun : MonoBehaviour
                 yield break;
             }
 
-            lsHold = UWCountAskUw2.HoldNameForSmoke;
+            lsHold = UWClockHolds.QuestionHold;
             lsWhat = "id 0x" + lOStack.ID.ToString("X") + " x" + UWStackRules.Count(lOStack);
         }
         else
@@ -3146,22 +3208,34 @@ public sealed class UWSmokeRun : MonoBehaviour
 
             lsWhat = "id 0x" + lOStackThing.ObjectData.ID.ToString("X") + " x" + UWStackRules.Count(lOStackThing.ObjectData);
 
+            // The hand measures the reach before it asks (UWSessionHand.Take, player_3dget's InPickRange before AskHowMany;
+            // G-f3e-1): out of it, the player goes to the stack's tile first, as the take step does.
+            if (UWReachMeasure.TakeRefusal(lOStackThing) >= 0)
+            {
+                UWTilePos lOAt = UWScene.LevelLoader.WorldPositionToTile(lOStackThing.transform.position);
+
+                UWScene.LevelLoader.Travel(UWTravelTarget.NowTo(0, lOAt.X, lOAt.Y));
+                yield return new WaitForSecondsRealtime(1f);
+            }
+
             string lsRefused = UWScene.ItemDrag != null ? UWScene.ItemDrag.WorldDragRefusal() : "no item drag";
 
             if (UWScene.ItemDrag == null || !UWScene.ItemDrag.TryBeginWorldDrag(lOStackThing) || !UWScene.ItemDrag.IsAskingCount)
             {
-                fFail("count", lsWhat + ": the prompt did not come (" + (lsRefused ?? "the drag began without asking") + ")");
+                fFail("count", lsWhat + ": the prompt did not come (" + (lsRefused ?? (UWScene.ItemDrag.IsDragging
+                    ? "the drag began without asking" : "the take was refused")) + ")");
                 yield break;
             }
 
-            lsHold = UWGameClock.PromptHold;
+            lsHold = UWClockHolds.QuestionHold;
         }
 
         for (int liFrame = 0; liFrame < 3; liFrame++)
             yield return null;
 
         bool lbHeld = UWGameClock.IsHeldBy(lsHold);
-        bool lbInputHeld = !mbUw2 || (UWControlScheme.Shared != null && UWControlScheme.Shared.IsInputHeld);
+        // The session's question holds the input of both games (G-f3e-4b).
+        bool lbInputHeld = UWControlScheme.Shared != null && UWControlScheme.Shared.IsInputHeld;
 
         if (mbUw2)
             UWGameScreenUw2.Current.ScriptCountAnswer(1);
@@ -3191,7 +3265,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         else if (lsAfter.Length > 0)
             fFail("count", lsWhat + lsAfter);
         else if (fClockFree("count"))
-            fOk("count", lsWhat + ", held the clock" + (mbUw2 ? " and the input" : "") + ", one taken" + (mbUw2 ? "" : " into the pack"));
+            fOk("count", lsWhat + ", held the clock and the input, one taken" + (mbUw2 ? "" : " into the pack"));
     }
 
     /// <summary>The save name typed in the classic options and aborted as Escape does: the slot's name first, the first
@@ -4112,9 +4186,9 @@ public sealed class UWSmokeRun : MonoBehaviour
         if (mbUw2 ? UWGameScreenUw2.IsAskingYesNo : UWScene.Interaction.IsAskingYesNo)
         {
             if (mbUw2)
-                UWGameScreenUw2.Current.ModernAnswerYesNo(false);
+                UWGameScreenUw2.Current.ModernAnswerYesNo(false, false);
             else
-                UWScene.Interaction.AnswerYesNo(false);
+                UWScene.Interaction.AnswerYesNo(false, false);
 
             yield return new WaitForSecondsRealtime(0.3f);
         }
@@ -4499,7 +4573,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         {
             yield return null;
 
-            UWCreatureWorld lOCreatures = lOWorld.Creatures;
+            ICreatureWorld lOCreatures = UWGameSession.Current.World.Creatures;
             CritterTarget lOSeen = lOCreatures.SnapshotPlayer();
             int liCoreX = (lOMotion.TileX << 3) | ((lOMotion.Params.X >> 5) & 7);
             int liCoreY = (lOMotion.TileY << 3) | ((lOMotion.Params.Y >> 5) & 7);
@@ -4565,7 +4639,7 @@ public sealed class UWSmokeRun : MonoBehaviour
     private IEnumerator fFlashThroughNoclip()
     {
         DebugFunctions lODebug = FindAnyObjectByType<DebugFunctions>();
-        UWViewBlack lOBlack = UWViewBlack.Current;
+        UWSessionBlack lOBlack = UWGameSession.Current.Black;
         GameObject lOBody = UWScene.Player;
 
         // A black or flash left from the step before ends first.
@@ -5124,8 +5198,8 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         // The second game's vitals can be made a frame after the clock was first fed; they take that frame's time with
         // their first (UWRunTicksReader). Told, no check: until 2026-12-04 this was the 4 ticks the step failed by.
-        if (mbUw2 && UWVitalsUw2.Current != null)
-            lsRoundTrip += "; of it the vitals took " + UWVitalsUw2.Current.FrameTimeCaughtUp + " from frames before their first";
+        if (mbUw2 && UWPlayerPolicyUw2.Current != null)
+            lsRoundTrip += "; of it the vitals took " + UWPlayerPolicyUw2.Current.FrameTimeCaughtUp + " from frames before their first";
 
         if (llSavedAt >= 0 && llLoadedTime - llSavedAt == llSinceLoad)
             fOk("saved time after the load", lsRoundTrip);
@@ -5190,10 +5264,27 @@ public sealed class UWSmokeRun : MonoBehaviour
         int liLevels = mbUw2 ? UWLevArkFile.Uw2LevelCount : UWLevArkFile.Uw1.LevelCount;
         int liNext = piLevel + 1 < liLevels && (mbUw2 || piLevel + 1 < 8) ? piLevel + 1 : piLevel - 1;
 
+        // THE SECOND SAVE ON LEVEL 5 (2026-12-16): one UW2 run saved on level 34 and loaded on 5, where the second game
+        // wakes after a death; the step now waits for the arrival instead of two seconds and says on a failure what
+        // the slot's PLAYER.DAT holds, the deaths since the travel and the hit points.
+        int liDeathsBefore = miDeathsLogged;
+        UWPlayerVitals lOVitals = fVitalsOfPlayer();
+        int liHitPointsBefore = lOVitals != null ? lOVitals.CurrentHP : -1;
+
         UWGameClock.ReleaseAll();
         fTravel(liNext, 32, 32);
-        yield return new WaitForSecondsRealtime(2f);
 
+        float lfArriveBy = Time.realtimeSinceStartup + 10f;
+
+        while (Time.realtimeSinceStartup < lfArriveBy && !(fWorldReady() && UWScene.LevelLoader.CurrentLevelIndex == liNext))
+            yield return null;
+
+        yield return new WaitForSecondsRealtime(0.25f);
+
+        lOVitals = fVitalsOfPlayer();
+
+        string lsFacts = (miDeathsLogged - liDeathsBefore) + " death(s) since the travel, hit points " + liHitPointsBefore + " before it and "
+            + (lOVitals != null ? lOVitals.CurrentHP : -1) + " at the save";
         int liThere = UWScene.LevelLoader.CurrentLevelIndex;
         List<string> lOWrong = new List<string>();
 
@@ -5240,7 +5331,8 @@ public sealed class UWSmokeRun : MonoBehaviour
         if (liLoaded == liThere)
             fOk("load the second save", "on level " + (liLoaded + 1) + " as saved");
         else
-            fFail("load the second save", "saved on level " + (liThere + 1) + ", loaded on " + (liLoaded + 1));
+            fFail("load the second save", "saved on level " + (liThere + 1) + ", loaded on " + (liLoaded + 1) + "; the slot's PLAYER.DAT says level "
+                + fSavedLevel(psSlot) + "; " + lsFacts);
 
         yield return fLoad(lsFirst, 3, "back to the first save");
 
@@ -5254,6 +5346,24 @@ public sealed class UWSmokeRun : MonoBehaviour
         else
             fFail("back to the first save", "wanted level " + (piLevel + 1) + " " + pOTile.X + "/" + pOTile.Y + ", is on level "
                 + (UWScene.LevelLoader.CurrentLevelIndex + 1) + " " + lOBack.X + "/" + lOBack.Y);
+    }
+
+    /// <summary>The dungeon level a slot's PLAYER.DAT holds, as the save wrote it (-1 unread).</summary>
+    private int fSavedLevel(string psSlot)
+    {
+        try
+        {
+            if (!mbUw2)
+                return new UWPlayerData(psSlot).DungeonLevel;
+
+            UWPlayerFile lOFile = UWPlayerFile.Read(File.ReadAllBytes(Path.Combine(psSlot, "PLAYER.DAT")), UWGame.Uw2);
+
+            return lOFile != null ? UWPlayerRecordUw2.Level(lOFile) : -1;
+        }
+        catch (Exception)
+        {
+            return -1;
+        }
     }
 
     // ------------------------------------------------- The wear of a thing (2026-12-02)
@@ -5307,7 +5417,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         int liBefore = mOWorn.Quality;
 
-        UWScene.World.Damage(UWWorld.TargetOf(lOBody), UWBlow.PlayerBlow(2 << lOBody.QualityClass));
+        UWGameSession.Current.World.LevelWorld.Damage(UWWorld.TargetOf(lOBody), UWBlow.PlayerBlow(2 << lOBody.QualityClass));
 
         yield return new WaitForSecondsRealtime(0.3f);
 
@@ -5642,7 +5752,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         }
 
         UWGameClock.ReleaseAll();
-        UWScene.World.Travel(UWTravelTarget.Faded(liLower, 35, 20));
+        UWGameSession.Current.World.LevelWorld.Travel(UWTravelTarget.Faded(liLower, 35, 20));
 
         float lfUntil = Time.realtimeSinceStartup + 5f;
 
@@ -5746,7 +5856,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         int liClosingsBefore = UWScheduleRulesUw2.ClosingDoorsRuns;
 
-        if (!UWScene.World.Travel(UWTravelTarget.Faded(1, liX, liY)))
+        if (!UWGameSession.Current.World.LevelWorld.Travel(UWTravelTarget.Faded(1, liX, liY)))
         {
             fFail("door arrival", "the request to level 1 " + liX + "/" + liY + " was not taken");
             yield break;
@@ -5848,7 +5958,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         UWVoidRulesUw2.SetSleepBits(lOFile, 2);
         UWSleepUw2.Current.OnTheGround();
 
-        if (!UWSleepUw2.Current.Black.IsNight && !lOTravel.HasPending)
+        if (!UWGameSession.Current.Black.IsNight && !lOTravel.HasPending)
         {
             UWVoidRulesUw2.SetSleepBits(lOFile, 0);
             fSkip("dream", "the night was refused");
@@ -5915,7 +6025,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
             // One black up to the move: once full, the view must not show again before it (hand test 374, per user: in
             // the original after the dream plant one black alone leads from the night into the Void).
-            float lfAlpha = UWSleepUw2.Current != null ? UWSleepUw2.Current.Black.Alpha : 0f;
+            float lfAlpha = UWGameSession.Current.Black.Alpha;
 
             if (lfAlpha >= 0.999f)
                 lbFull = true;
@@ -5980,7 +6090,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         yield return new WaitForSecondsRealtime(1f);
 
-        while (Time.realtimeSinceStartup < lfUntil && ((mbUw2 && UWSleepUw2.Current != null && UWSleepUw2.Current.Black.IsNight)
+        while (Time.realtimeSinceStartup < lfUntil && ((mbUw2 && UWGameSession.Current.Black.IsNight)
             || (UWScene.IntroPlayer != null && UWScene.IntroPlayer.IsPlaying)))
         {
             if (fEndSequence())
@@ -6183,14 +6293,14 @@ public sealed class UWSmokeRun : MonoBehaviour
     /// <summary>The running game's black over the view (UWViewBlack, E10a), the flash aside.</summary>
     private float fViewBlack()
     {
-        return UWViewBlack.Current != null ? UWViewBlack.Current.Alpha : 0f;
+        return UWGameSession.Current.Black.Alpha;
     }
 
     /// <summary>The player stands again after a flow: no death, night or blink running, hit points above zero, no sequence.</summary>
     private bool fBackOnTheFeet()
     {
         UWPlayerVitals lOVitals = fVitalsOfPlayer();
-        bool lbBusy = mbUw2 ? (UWSleepUw2.Current != null && (UWSleepUw2.Current.Black.IsBlinking || UWSleepUw2.Current.Black.IsNight)) || UWGameSession.Current.Flow.IsDying
+        bool lbBusy = mbUw2 ? (UWGameSession.Current.Black.IsBlinking || UWGameSession.Current.Black.IsNight) || UWGameSession.Current.Flow.IsDying
             : UWGameSession.Current.Flow.IsDying;
         UWLevelTravel lOTravel = UWGameSession.Current != null ? UWGameSession.Current.Travel : null;
 
@@ -6351,7 +6461,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         UWVoidRulesUw2.SetSleepBits(lOFile, 2);
         UWSleepUw2.Current.OnTheGround();
 
-        if (!UWSleepUw2.Current.Black.IsNight && !lOTravel.HasPending)
+        if (!UWGameSession.Current.Black.IsNight && !lOTravel.HasPending)
         {
             UWVoidRulesUw2.SetSleepBits(lOFile, 0);
             fSkip("void death", "the night was refused");
@@ -6361,7 +6471,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         float lfUntil = Time.realtimeSinceStartup + 15f;
 
         while (Time.realtimeSinceStartup < lfUntil && (lOLoader.CurrentLevelIndex + 1 != UWVoidRulesUw2.VoidLevel
-            || lOTravel.IsFading || lOTravel.HasPending || UWSleepUw2.Current.Black.IsNight))
+            || lOTravel.IsFading || lOTravel.HasPending || UWGameSession.Current.Black.IsNight))
         {
             fEndSequence();
             yield return null;
@@ -6378,7 +6488,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         int liDeaths = miDeathsLogged;
 
-        UWScene.World.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(0x7FFF)));
+        UWGameSession.Current.World.LevelWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(0x7FFF)));
 
         FlowWatch lOWatch = new FlowWatch();
 
@@ -6432,7 +6542,7 @@ public sealed class UWSmokeRun : MonoBehaviour
 
         // The crash comes right after the first hours since E10f D54 and ends the night before its black: a death pending is
         // the night's too.
-        if (!UWSleepUw2.Current.Black.IsNight && miDeathsLogged == liDeaths && !UWGameSession.Current.DeathWatch.IsPending)
+        if (!UWGameSession.Current.Black.IsNight && miDeathsLogged == liDeaths && !UWGameSession.Current.DeathWatch.IsPending)
         {
             UWPlayerRecordUw2.SetQuest(lOFile, UWLevelHacksUw2.KeepFallsQuest, liFalls);
             UWPlayerRecordUw2.SetQuest(lOFile, UWLevelHacksUw2.KeepCrashedQuest, liCrashed);
@@ -6499,7 +6609,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         string lsCursor = fCursorText();
 
         UWDeathRulesUw2.SetPlayerLastHit(lOFile, liKiller);
-        UWScene.World.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(0x7FFF)));
+        UWGameSession.Current.World.LevelWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(0x7FFF)));
 
         FlowWatch lOWatch = new FlowWatch();
 
@@ -6523,20 +6633,21 @@ public sealed class UWSmokeRun : MonoBehaviour
     }
 
     /// <summary>
-    /// A SILVER TREE FOR THE DEATH STEP, by the seed's own rule (UWSilverTree.TryPlant, which plants a step ahead of a
-    /// viewer): a stand-in viewer is set that step before the centre of a soil tile, for the level's first
-    /// soil tiles until one takes the tree. Tells where it stands, or nothing when the level has no soil that takes it.
+    /// A SILVER TREE FOR THE DEATH STEP, by the seed's own rule from its spot on (UWSilverTreeRules.PlantAt, the core's
+    /// plant_seed after the spot ahead): the spot is the centre eighth of a soil tile, for the level's first soil tiles
+    /// until one takes the tree, each try's line said as the seed says it. Tells where it stands, or nothing when the level
+    /// has no soil that takes it. Until phase G step G-b7 a stand-in viewer stood 11/8 of a tile south of the centre.
     /// </summary>
     internal static string PlantTree(UWLevelLoader pOLoader)
     {
         const int MaxTries = 8;
 
         UWLevel lOLevel = pOLoader.CurrentLevel;
+        UWWorldPlacement lOPlacement = pOLoader.LevelPlacement;
 
-        if (lOLevel == null || Camera.main == null)
+        if (lOLevel == null || lOPlacement == null)
             return "";
 
-        GameObject lOViewer = new GameObject("SmokeTreeViewer");
         int liTries = 0;
         string lsPlanted = "";
 
@@ -6549,15 +6660,16 @@ public sealed class UWSmokeRun : MonoBehaviour
 
                 liTries++;
 
-                lOViewer.transform.SetPositionAndRotation(new Vector3(UWUnits.TileCentreToWorldAxis(liX), Camera.main.transform.position.y,
-                    UWUnits.TileCentreToWorldAxis(liY) - (UWSilverTreeRules.PlantDistanceTiles * UWWorldScale.TileSize)), Quaternion.identity);
+                UWSilverTreeRules.PlantOutcome leOutcome = UWSilverTreeRules.PlantAt(lOLevel, lOPlacement,
+                    new UWTilePos((liX << 3) + 4, (liY << 3) + 4), pOLoader.CurrentLevelIndex + 1);
 
-                if (UWSilverTree.TryPlant(pOLoader, lOViewer.transform, UWScene.Interaction) && UWSilverTree.TreeLevel != 0)
+                if (UWScene.Interaction != null)
+                    UWScene.Interaction.AddGeneralMessage(UWSilverTreeRules.MessageOf(leOutcome));
+
+                if (leOutcome == UWSilverTreeRules.PlantOutcome.Planted && UWSilverTree.TreeLevel != 0)
                     lsPlanted = " (planted at " + liX + "/" + liY + ")";
             }
         }
-
-        UnityEngine.Object.Destroy(lOViewer);
 
         return lsPlanted;
     }
@@ -6591,9 +6703,11 @@ public sealed class UWSmokeRun : MonoBehaviour
     // component on the player, where it stays as after a first Roaming Sight in play.
 
     /// <summary>The second game's order. Hand test 374 (2026-12-11): the step 'dream' visits the Void (level 69), whose
-    /// things 0x129 carry the rock gather (UWTouchGather, stage RockGather after the flights) - seen in those frames only.</summary>
+    /// things 0x129 carry the rock gather (UWTouchGather, stage RockGather after the flights) - seen in those frames only.
+    /// G-f3a (2026-12-18): UWSleepUw2.Update is gone - its stage only stepped the view's black, which is the core's stage
+    /// Black now, for both games and without a loop.</summary>
     private const string FrameOrderUw2 = "UWSessionClockFeed.Update, UWLevelLoader.NewPlayerPos, UWLevelLoader.Victory, UWLevelLoader.Doors, UWPlayerMovement.Update, UWWorldViewUw2.Update, "
-        + "UWSleepUw2.Update, UWCritterDriver.Update, "
+        + "UWCritterDriver.Update, "
         + "UWProjectileFlight.Update, UWTouchGather.Update, UWPlayerTerrain.Update, UWAttackUw2.Update, UWDeathUw2.Update, UWVitalsUw2.Update, "
         + "Interaction.Update, UWWorldViewUw2.Input, UWGameScreenUw2.Update, UWRoamingSight.Update, UWPlayerMovement.LateUpdate, "
         + "UWMotionHost.LateUpdate, UWGameScreenUw2.LateUpdate, UWPlayerTerrain.LateUpdate, UWScreenShake.LateUpdate";
@@ -6919,7 +7033,7 @@ public sealed class UWSmokeRun : MonoBehaviour
     /// (UWPlayerRecordVitals.Difference; E12a, D65).</summary>
     private void fRecordFrame()
     {
-        UWVitalsUw2 lOVitals = UWVitalsUw2.Current;
+        UWPlayerPolicyUw2 lOVitals = UWPlayerPolicyUw2.Current;
         UWPlayerFile lOFile = UWPlayerStore.CurrentFileUw2;
 
         if (!mbUw2 || !UWGameRun.IsWorldRunning || lOVitals == null || lOVitals.Vitals == null || lOFile == null)
@@ -7005,7 +7119,9 @@ public sealed class UWSmokeRun : MonoBehaviour
     /// <summary>
     /// THE SESSION'S PLAYER (phase E step E2a): in every frame of a running world the session holds the very objects
     /// the scene's components run - the vitals with the worn status, the inventory, the motion core and the light -
-    /// and its light's rule level is the lighting's.
+    /// and its light's rule level is the lighting's. The second game's session controller reads the session's inventory
+    /// itself since 2026-12-21; here it must listen to it once its screen has followed the record (the frame of a load,
+    /// before the screen's update, is not counted: a reference kept there stood apart for that frame, the flake).
     /// </summary>
     private void fSessionPlayerFrame(UWPlayerMovement pOMovement)
     {
@@ -7013,15 +7129,15 @@ public sealed class UWSmokeRun : MonoBehaviour
             return;
 
         UWSessionPlayer lOState = UWGameSession.Current.PlayerState;
-        UWCharacter lOCharacter = mbUw2 ? null : UWScene.Character;
         UWInventory lOInventory = UWScene.Inventory;
         UWLighting lOLighting = UWScene.Lighting;
-        UWPlayerVitals lOVitals = mbUw2 ? (UWVitalsUw2.Current != null ? UWVitalsUw2.Current.Vitals : null)
-            : (lOCharacter != null ? lOCharacter.Vitals : null);
-        UWArmourProtection.Status lOStatus = mbUw2 ? (UWVitalsUw2.Current != null && lOVitals != null ? UWVitalsUw2.Current.WornStatus : null)
-            : (lOCharacter != null ? lOCharacter.WornStatus : null);
-        UWInventoryModel lOCarried = mbUw2 ? (UWSessionControllerUw2.Current.Inventory)
-            : (lOInventory != null ? lOInventory.Model : null);
+        // The vitals and the status are the session's own since G-f2: its policy's vitals and its host's status.
+        UWPlayerVitals lOVitals = lOState.Policy != null ? lOState.Policy.Vitals : null;
+        UWArmourProtection.Status lOStatus = lOState.Host != null && lOVitals != null ? lOState.Host.Status : null;
+        UWSessionControllerUw2 lOController = mbUw2 ? UWSessionControllerUw2.Current : null;
+        bool lbFollowed = lOController == null || lOController.Player == lOState.Record.FileUw2;
+        UWInventoryModel lOCarried = !mbUw2 ? (lOInventory != null ? lOInventory.Model : null)
+            : lbFollowed ? lOController.ListenedInventory : lOState.Inventory;
         string lsOff = "";
 
         if (!ReferenceEquals(lOState.Vitals, lOVitals))
@@ -7629,13 +7745,28 @@ public sealed class UWSmokeRun : MonoBehaviour
         return lOOn.ToString();
     }
 
-    /// <summary>One key down for a frame, then up: the frame after the press reads it as pressed this frame.</summary>
+    /// <summary>
+    /// One key down for a frame, then up: the frame after the press reads it as pressed this frame. A press the keyboard
+    /// does not hold in that frame (its state reset between the event and the frame, the way the Input System resets a
+    /// device on a change of the focus) is queued again, up to three times (msiPressesRepeated; 2026-12-16). Checked
+    /// after the frame's updates, where the game has read its keys: down then means the game saw the press.
+    /// </summary>
     private static IEnumerator fPress(UnityEngine.InputSystem.Key peKey)
     {
         UnityEngine.InputSystem.Keyboard lOKeys = fKeys();
 
-        UnityEngine.InputSystem.InputSystem.QueueStateEvent(lOKeys, new UnityEngine.InputSystem.LowLevel.KeyboardState(peKey));
-        yield return null;
+        for (int liTry = 0; ; liTry++)
+        {
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(lOKeys, new UnityEngine.InputSystem.LowLevel.KeyboardState(peKey));
+            yield return null;
+
+            if (lOKeys[peKey].isPressed || liTry >= 3)
+                break;
+
+            msiPressesRepeated++;
+            lOKeys = fKeys();
+        }
+
         UnityEngine.InputSystem.InputSystem.QueueStateEvent(lOKeys, new UnityEngine.InputSystem.LowLevel.KeyboardState());
         yield return null;
         yield return null;
@@ -7670,8 +7801,7 @@ public sealed class UWSmokeRun : MonoBehaviour
         UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
 
         return UWMainMenu.IsOpen && UWMainMenu.AcceptsMenuBar && !UWMainMenu.IsScreenOnly && !UWScreenUi.IsLoadingCoverShown
-            && (lOPlayer == null || !lOPlayer.IsPlaying) && !UWCharacterCreationScreen.IsAnyOpen
-            && !UWCharacterCreationScreenUw2.IsAnyOpen;
+            && (lOPlayer == null || !lOPlayer.IsPlaying) && !UWCharacterCreationScreenBase.IsAnyOpen;
     }
 
     /// <summary>Up to five seconds for the menu's buttons (a switch of game or a sequence may still be settling); the state
@@ -7700,6 +7830,9 @@ public sealed class UWSmokeRun : MonoBehaviour
     {
         public readonly List<UWTexture.TextureTypes> Logos = new List<UWTexture.TextureTypes>();
 
+        /// <summary>The frames each of Logos was seen in (2026-12-16: one UW2 run saw no PRES1).</summary>
+        public readonly List<int> LogoFrames = new List<int>();
+
         public int ThemeUnderLogos = -1;
 
         public int TitleFrames;
@@ -7721,7 +7854,12 @@ public sealed class UWSmokeRun : MonoBehaviour
             if (leLogo.HasValue)
             {
                 if (lOWatch.Logos.Count == 0 || lOWatch.Logos[lOWatch.Logos.Count - 1] != leLogo.Value)
+                {
                     lOWatch.Logos.Add(leLogo.Value);
+                    lOWatch.LogoFrames.Add(0);
+                }
+
+                lOWatch.LogoFrames[lOWatch.LogoFrames.Count - 1]++;
 
                 if (UWAudioService.IsMusicPlaying)
                     lOWatch.ThemeUnderLogos = UWAudioService.CurrentTheme;
@@ -7763,7 +7901,8 @@ public sealed class UWSmokeRun : MonoBehaviour
             && lOWatch.Logos[1] == UWTexture.TextureTypes.PRES2;
         bool lbMusic = mbUw2 || lOWatch.ThemeUnderLogos == UWMusicSelector.IntroTheme;
         bool lbMenuMusic = UWAudioService.IsMusicPlaying;
-        string lsText = "logos " + (lOWatch.Logos.Count > 0 ? string.Join(", ", lOWatch.Logos) : "none")
+        string lsText = "logos " + (lOWatch.Logos.Count > 0
+                ? string.Join(", ", lOWatch.Logos.Select((peLogo, piAt) => peLogo + " (" + lOWatch.LogoFrames[piAt] + " frames)")) : "none")
             + ", music under them " + (lOWatch.ThemeUnderLogos >= 0 ? "theme " + lOWatch.ThemeUnderLogos : "none")
             + ", the title " + lOWatch.TitleFrames + " frames, "
             + (lbMenu ? "the main menu " + lfMenuAt.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after the step began"
@@ -7930,9 +8069,9 @@ public sealed class UWSmokeRun : MonoBehaviour
     /// <summary>The name the run gives its new character.</summary>
     private const string NewCharacterName = "Smoke";
 
-    private static bool fCreationOpen() => UWCharacterCreationScreen.IsAnyOpen || UWCharacterCreationScreenUw2.IsAnyOpen;
+    private static bool fCreationOpen() => UWCharacterCreationScreenBase.IsAnyOpen;
 
-    private static bool fTypingName() => UWCharacterCreationScreen.IsTypingName || UWCharacterCreationScreenUw2.IsTypingName;
+    private static bool fTypingName() => UWCharacterCreationScreenBase.IsTypingName;
 
     /// <summary>
     /// A NEW CHARACTER TO THE ENTRY (T2; S2 by hand until then): Create Character by the keys, every question answered

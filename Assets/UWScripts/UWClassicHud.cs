@@ -296,13 +296,13 @@ public sealed class UWClassicHud
         if (Conversation.mbConversationFrame || Map.IsMapVisible)
             return;
 
-        UWCharacter lOCharacter = mOUi.mCharacter;
+        UWPlayerVitals lOVitals = mOUi.mCharacter != null ? UWSessionPlayer.CurrentVitals : null;
 
-        if (lOCharacter != null)
+        if (lOVitals != null)
         {
-            int liDamage = lOCharacter.Vitals.TakeDamageThisTick();
+            int liDamage = lOVitals.TakeDamageThisTick();
 
-            if (liDamage > 0 && ((liDamage * 4) > lOCharacter.Vitals.MaxHP || lOCharacter.Vitals.CurrentHP < CoverVitality))
+            if (liDamage > 0 && ((liDamage * 4) > lOVitals.MaxHP || lOVitals.CurrentHP < CoverVitality))
                 UWHudDragons.Request(UWHudDragons.CoverAnimation);
         }
 

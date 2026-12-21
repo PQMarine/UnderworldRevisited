@@ -91,6 +91,27 @@ namespace UWDataImport.UWData
 		/// undocumented LIGHTS.DAT and CHRGEN.DAT as raw bytes.</summary>
 		public UWMiscDataFiles MiscDataFiles { get; }
 
+		/// <summary>GRAVE.DAT: one byte per grave number, its picture in CS401.N01 plus one (UWEndgameRules.GetGraveFrame);
+		/// empty where the folder has none. Read on first use, once per data folder (cleanup plan 2 G-e3, D134 (a): a static
+		/// of UWEndgameRules until then, read from the first data folder asked and kept for good - another installation
+		/// still showed the first one's pictures).</summary>
+		public byte[] Graves
+		{
+			get
+			{
+				if (myGraves == null)
+				{
+					string lsPath = Path.Combine(DataPath, "GRAVE.DAT");
+
+					myGraves = File.Exists(lsPath) ? File.ReadAllBytes(lsPath) : new byte[0];
+				}
+
+				return myGraves;
+			}
+		}
+
+		private byte[] myGraves;
+
 		private int miStartX = -1;
 
 		private int miStartY = -1;

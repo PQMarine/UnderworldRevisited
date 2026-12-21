@@ -86,7 +86,7 @@ public sealed class UWHelpMantrasTab : UWHelpTab
     /// player's to find).</summary>
     private static void fDrawLearned(IUWHelpFlow pOFlow, DataImport pOData)
     {
-        UWKnowledge lOKnown = UWKnowledge.Current;
+        UWKnowledge lOKnown = UWGameSession.Current.Knowledge;
         int liLearned = 0;
         int liHidden = 0;
 
@@ -177,7 +177,7 @@ public sealed class UWHelpMantrasTab : UWHelpTab
         pOFlow.Space(16f);
 
         Dictionary<int, List<int>> lOAll = UWTrainersUw2.All(pOData != null ? pOData.Conversations : null);
-        UWKnowledge lOKnown = UWKnowledge.Current;
+        UWKnowledge lOKnown = UWGameSession.Current.Knowledge;
         bool lbAll = UWUserSettings.KnowledgeShowAll;
         List<KeyValuePair<int, UWKnowledge.Met>> lOMet = new List<KeyValuePair<int, UWKnowledge.Met>>();
         List<int> lOUnmet = new List<int>();
@@ -266,7 +266,7 @@ public sealed class UWHelpMantrasTab : UWHelpTab
         if (UWLizardWords.Mode != UWLizardWordsEnum.Learned)
             return;
 
-        UWKnowledge lOKnown = UWKnowledge.Current;
+        UWKnowledge lOKnown = UWGameSession.Current.Knowledge;
         bool lbAny = false;
 
         pOFlow.Space(16f);

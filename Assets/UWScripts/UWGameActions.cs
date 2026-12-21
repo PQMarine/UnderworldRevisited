@@ -22,19 +22,17 @@ public sealed class UWGameActions
 
     /// <summary>Whether camp can be made here at all: the item drag that makes it is in the scene
     /// (the triggers' own test before Camp, kept as each wrote it).</summary>
-    public static bool CanCamp => UWScene.ItemDrag != null && !UWGameRun.IsSecondGameWorld;
+    public static bool CanCamp => UWScene.ItemDrag != null && UWFrontEnd.OfWorld.CampsByItemDrag;
 
     /// <summary>
     /// MAKE CAMP: F10 in both schemes (UWGameUI's key routing) and the Sleep button beside the
-    /// modern paperdoll's feet (UWModernPanel) - with a bedroll carried, else on the ground
-    /// (UWItemDrag.CampByKey, UWSleep).
+    /// modern paperdoll's feet (UWModernPanel) - with a bedroll carried, else on the ground: the
+    /// session's player_key_sleep (UWSessionUse.Camp, G-f3e-4b) through the first game's seat
+    /// (UWUseSceneUw1.Camp, UWItemDrag.CampIn, UWSleep).
     /// </summary>
     public void Camp()
     {
-        UWItemDrag lODrag = UWScene.ItemDrag;
-
-        if (lODrag != null)
-            lODrag.CampByKey();
+        UWUseSceneUw1.Use?.Camp();
     }
 
     /// <summary>

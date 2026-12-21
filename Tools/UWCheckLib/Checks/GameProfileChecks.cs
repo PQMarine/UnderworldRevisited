@@ -1042,6 +1042,10 @@ namespace UnderworldRevisited.Tools
 
             public IUWSoundVariant Sound => mOUw2.Sound;
 
+            public IUWHandVariant Hand => mOUw2.Hand;
+
+            public IUWUseVariant Use => mOUw2.Use;
+
             public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost) => mOUw2.CreateMusicDirector(pIOutput, pIHost);
 
             public UWTrapTable TrapKinds => mOUw2.TrapKinds;
@@ -1423,6 +1427,10 @@ namespace UnderworldRevisited.Tools
 
             public IUWSoundVariant Sound => UWGameProfiles.Of(meGame).Sound;
 
+            public IUWHandVariant Hand => UWGameProfiles.Of(meGame).Hand;
+
+            public IUWUseVariant Use => UWGameProfiles.Of(meGame).Use;
+
             public IUWMusicDirector CreateMusicDirector(IUWMusicOutput pIOutput, IUWMusicHost pIHost)
                 => UWGameProfiles.Of(meGame).CreateMusicDirector(pIOutput, pIHost);
 
@@ -1436,6 +1444,25 @@ namespace UnderworldRevisited.Tools
         /// <summary>A conversation variant whose steps give themselves away: everyone answers.</summary>
         private sealed class SpyConversation : IUWConversationVariant
         {
+            public int BarterSlots => UWGameProfiles.Uw1.Conversation.BarterSlots;
+
+            public bool DemandsNothingRefused => UWGameProfiles.Uw1.Conversation.DemandsNothingRefused;
+
+            public bool FirstOfferAnswered => UWGameProfiles.Uw1.Conversation.FirstOfferAnswered;
+
+            public bool DemandHardOn(int piLevelNumber) => UWGameProfiles.Uw1.Conversation.DemandHardOn(piLevelNumber);
+
+            public int PiledCoinId => UWGameProfiles.Uw1.Conversation.PiledCoinId;
+
+            public bool ValuesInThirtyTwoBits => UWGameProfiles.Uw1.Conversation.ValuesInThirtyTwoBits;
+
+            public UWObject TalkBefore(UWGameSession pOSession, IUWUseScene pIScene, UWObject pOThing, out bool pbDone)
+                => UWGameProfiles.Uw1.Conversation.TalkBefore(pOSession, pIScene, pOThing, out pbDone);
+
+            public bool StillnessSilences => UWGameProfiles.Uw1.Conversation.StillnessSilences;
+
+            public int NothingToTalkString => UWGameProfiles.Uw1.Conversation.NothingToTalkString;
+
             public int XSkills(IUWConversationHost pIHost, int piSkill, int piValue) => UWGameProfiles.Uw1.Conversation.XSkills(pIHost, piSkill, piValue);
 
             public int XTraps(UWGameSession pOGame, int piVariable, int piValue) => UWGameProfiles.Uw1.Conversation.XTraps(pOGame, piVariable, piValue);
@@ -1454,6 +1481,8 @@ namespace UnderworldRevisited.Tools
         /// <summary>A motion variant whose steps give themselves away: the lava spares nobody.</summary>
         private sealed class SpyMotion : IUWMotionVariant
         {
+            public bool BlinkHoldsMovement => false;
+
             public int ScaleSpeed(UWRulesMotion.SpeedRules pORules, int piBase, int piState, int piSwimmingSkill) => piBase;
 
             public int ScaleTurn(int piTurnStep, int piState) => piTurnStep;
@@ -1487,6 +1516,16 @@ namespace UnderworldRevisited.Tools
         /// valuable is always the third, every pick succeeds.</summary>
         private sealed class SpyObjects : IUWObjectVariant
         {
+            public bool HidesInvisibleThings => false;
+
+            public bool LocksFreedOnSpill => false;
+
+            public bool SaysEmptied => false;
+
+            public bool MarkedChestOnlyBreaks => false;
+
+            public bool GathersGlowingRocks => true;
+
             public UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty) => null;
 
             public int Asked;
@@ -1541,6 +1580,23 @@ namespace UnderworldRevisited.Tools
         /// <summary>A trap variant whose steps give themselves away.</summary>
         private sealed class SpyTraps : IUWTrapVariant
         {
+            public bool OpenTriggerOnDoorOpen => false;
+
+            public bool NightDoorsQuiet => false;
+
+            public bool RunesOnContact => false;
+
+            public bool FireMoveTrigger(UWObject pOTrigger, IUWTrapHost pIHost) => false;
+
+            public bool DetectsTrap(UWGameSession pOSession, UWObject pOThing, int piSearchSkill) => false;
+
+            public string TrapFoundQuestion(UWDataImport.DataImport pOData) => string.Empty;
+
+            public void StepPlatesAndTimers(UWMobileWorld pOMobile, IUWWorld pIWorld, UWLevel pOLevel, IUWLateTriggerHost pITriggers,
+                long plNow, bool pbTimeFrozen, ref UWLateTriggerReport pOReport)
+            {
+            }
+
             public bool Bites(int piTrackSkill) => piTrackSkill > 10;
 
             public bool SwapsLock(int piTrapOwner) => false;
@@ -1574,6 +1630,8 @@ namespace UnderworldRevisited.Tools
         /// <summary>A creature variant whose death cry gives itself away.</summary>
         private sealed class SpyCritter : IUWCritterVariant
         {
+            public bool ResistancesFromCommonTable => false;
+
             public bool TimePassKeepsTalkerFacing => false;
 
             public int TheftClearOwnerLimit => 0x1B;
@@ -1619,6 +1677,21 @@ namespace UnderworldRevisited.Tools
         /// <summary>A player variant whose steps give themselves away.</summary>
         private sealed class SpyPlayer : IUWPlayerVariant
         {
+            public bool SwimLowersReach => false;
+
+            public bool RefusesFight(UWSessionPlayer pOPlayer) => false;
+
+            public bool HasVoidDrain => UWGameProfiles.Uw1.Player.HasVoidDrain;
+
+            public bool IsParalysed(UWPlayerStore pORecord) => UWGameProfiles.Uw1.Player.IsParalysed(pORecord);
+
+            public bool MotionSkills(UWPlayerStore pORecord, out int piSwimming, out int piAcrobat)
+                => UWGameProfiles.Uw1.Player.MotionSkills(pORecord, out piSwimming, out piAcrobat);
+
+            public int MotionMaxWeight(UWPlayerStore pORecord) => UWGameProfiles.Uw1.Player.MotionMaxWeight(pORecord);
+
+            public void EasyStepTaken(UWPlayerStore pORecord, UWPlayerVitals pOVitals) => UWGameProfiles.Uw1.Player.EasyStepTaken(pORecord, pOVitals);
+
             public int LevelUpString => 148;
 
             public int TickSeconds => 21;
@@ -1683,6 +1756,10 @@ namespace UnderworldRevisited.Tools
 
         private sealed class SpyCombat : IUWCombatVariant
         {
+            public int AltarasDaggerId => -1;
+
+            public bool HasSatellites => false;
+
             public int OtherHitSound(int piPlayersLastWeaponKind) => 0;
 
             public int SpecialWeapon(int piMajor, int piMinor) => 0;
@@ -1715,6 +1792,8 @@ namespace UnderworldRevisited.Tools
 
             public bool MissSoundsAtWall => true;
 
+            public bool PuntForgetsTheSwing => true;
+
             public int BlockedSound(int piWeaponKind, bool pbArmourMetal) => 0;
 
             public int ThrowSound => 0;
@@ -1740,6 +1819,8 @@ namespace UnderworldRevisited.Tools
 
         private sealed class SpyMagic : IUWMagicVariant
         {
+            public bool CastSpellsLearned => false;
+
             public bool Allow;
 
             public int Asked;

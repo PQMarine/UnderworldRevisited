@@ -245,6 +245,15 @@ public static class UWGraphicsDetail
 
     private const string FileName = "graphics.json";
 
+    /// <summary>
+    /// THE SESSION TRACE'S GRAPHICS (per user 2026-12-17, "Trace auf Standard"): the file is neither read nor written,
+    /// so the level is what a first start without a file gets, from the settings asset (the palette mode). Until then the
+    /// trace drew in the mode the player chose last: a switch to Remastered for a look at the Void changed all 28 pictures
+    /// against the baseline T6 while every line stayed the same. Set by UWSessionTraceRun before the level loader's Start
+    /// reads the file (EnsureApplied).
+    /// </summary>
+    public static bool FileIgnored { get; set; }
+
     private static Profile msProfile;
 
     private static EffectValues msShipped;
@@ -541,7 +550,7 @@ public static class UWGraphicsDetail
 
     public static void Save()
     {
-        if (msProfile == null)
+        if (msProfile == null || FileIgnored)
             return;
 
         try
@@ -591,7 +600,7 @@ public static class UWGraphicsDetail
         {
             string lsPath = fGetPath();
 
-            if (!File.Exists(lsPath))
+            if (FileIgnored || !File.Exists(lsPath))
                 return null;
 
             Profile lOProfile = JsonUtility.FromJson<Profile>(File.ReadAllText(lsPath));

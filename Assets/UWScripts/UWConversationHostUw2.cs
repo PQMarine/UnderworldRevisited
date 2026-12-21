@@ -10,7 +10,7 @@ public sealed class UWConversationHostUw2 : IUWConversationHost
 {
     private static UWPlayerFile fFile => UWPlayerStore.CurrentFileUw2;
 
-    public IUWWorld World => UWWorld.Of(UWScene.LevelLoader);
+    public IUWWorld World => UWGameSession.Current.World.LevelWorld;
 
     public bool HasPlayer => fFile != null;
 
@@ -89,7 +89,7 @@ public sealed class UWConversationHostUw2 : IUWConversationHost
         return lbRose;
     }
 
-    private static UWVitalsUw2 fVitals => UWSessionPlayer.CurrentVitals != null ? UWVitalsUw2.Current : null;
+    private static UWPlayerPolicyUw2 fVitals => UWSessionPlayer.CurrentVitals != null ? UWPlayerPolicyUw2.Current : null;
 
     /// <summary>update_converse_data: the record takes what the conversation hands back, and the vitals take it from the
     /// record at once - a named moment of the record (cleanup plan 2, phase E step E3d, 2026-12-04; until then the
@@ -98,8 +98,8 @@ public sealed class UWConversationHostUw2 : IUWConversationHost
     {
         UWPlayerRecordUw2.SetConversationValues(fFile, piHunger, piHitPoints, piMana, piPoison);
 
-        if (UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.TakeFromRecord();
+        if (UWPlayerPolicyUw2.Current != null)
+            UWPlayerPolicyUw2.Current.TakeFromRecord();
     }
 
     public void ChangeExperience(int piAmount, int piDungeonLevel)

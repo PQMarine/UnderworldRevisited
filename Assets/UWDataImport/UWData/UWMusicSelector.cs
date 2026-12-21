@@ -111,10 +111,13 @@ namespace UWDataImport.UWData
 			NewTheme = 0;
 		}
 
-		/// <summary>One of the three level themes, at random.</summary>
+		/// <summary>One of the three level themes, at random - FROM THE PRESENTATION'S GENERATOR (UWPresentationRandom; cleanup plan 2 G-f4c-2, 2026-12-20, per user):
+		/// the original draws it from its one rand(), but when the music picks depends on the playback (a piece's end) and
+		/// on the screens, so the rules' sequence depended on the sound. Since then the game's dice are the rules' alone, and a
+		/// run without pictures and sound draws as the game does.</summary>
 		public void PickLevelTheme()
 		{
-			NewTheme = FirstLevelTheme + UWRandom.Next(3);
+			NewTheme = FirstLevelTheme + UWPresentationRandom.Next(3);
 		}
 
 		/// <summary>After map, conversation or weapon put away: Armed with a drawn weapon, otherwise

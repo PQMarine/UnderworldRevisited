@@ -27,10 +27,6 @@ public interface IUWUseSeat
     /// game none (uw1 USEITEMS.C:966-973).</summary>
     void AfterLockedLine(UWDoor pODoor);
 
-    /// <summary>UseObj's tail after the door's handler: the first game's a_use trigger in the door's chain
-    /// (UWTriggerSystem.TryFireSwitch, the talking door), the second game's checkTrap with mode 4 and checkSpell.</summary>
-    void AfterDoorUse(UWObject pODoor);
-
     /// <summary>player_grabbed: the core's UWTheftRules.ThingGrabbed for both games since E9a; the seat gives the lines'
     /// channel.</summary>
     void ReportGrabbed(UWObject pOItem);
@@ -130,21 +126,14 @@ public sealed class UWPlayerUse
     /// locked, "The &lt;name&gt; is locked." (the second game with the rattle), else it opens; an open one closes, whatever
     /// its lock (UWDoorRules.Use; the second game asked the lock of an open door too until E7c, which its UseRect does
     /// not). THE MODERN SCHEME'S AUTOMATIC KEY (UWWorldUse.KeyUsedAutomatically) comes first: a carried key that fits
-    /// unlocks the closed door and names itself (GitHub issue 30), then the door opens. UseObj's tail runs after every
-    /// outcome (the seat's AfterDoorUse). pODoor null: only the tail, as the first game's use did for a door object
-    /// without its mover.
+    /// unlocks the closed door and names itself (GitHub issue 30), then the door opens. UseObj's tail after every outcome
+    /// is the session's (UWSessionUse, G-f3e-2; until then the seat's AfterDoorUse).
     /// </summary>
-    public void UseDoor(UWDoor pODoor, UWObject pODoorObject)
+    public void UseDoor(UWDoor pODoor)
     {
-        if (pODoor != null)
-            fUseDoor(pODoor);
+        if (pODoor == null)
+            return;
 
-        if (pODoorObject != null)
-            mISeat.AfterDoorUse(pODoorObject);
-    }
-
-    private void fUseDoor(UWDoor pODoor)
-    {
         DataImport lOData = fData;
         UWObject lOKey = UWWorldUse.KeyUsedAutomatically ? KeyAtHand(pODoor, mISeat.Inventory, fLoader) : null;
 
@@ -188,7 +177,8 @@ public sealed class UWPlayerUse
         mISeat.ReportGrabbed(pOItem);
     }
 
-    private static UWGame fGame => UWGameSession.Current != null ? UWGameSession.Current.Game.Game : UWGame.Uw1;
+    /// <summary>The session's game's steps of the items' rules (the first game's without a session).</summary>
+    private static IUWObjectVariant fObjects => (UWGameSession.Current != null ? UWGameSession.Current.Game : UWGameProfiles.Uw1).Objects;
 
     // ------------------------------------------------- Spill and dump (E7e)
 
@@ -222,7 +212,7 @@ public sealed class UWPlayerUse
     /// DumpTheBag (uw1 obj/USEITEMS.C:1198, uw2 :816; no lock test, that is UseCont's): the whole chain goes down around
     /// the bag (drop_link_chain: 6 eighths each way, which can reach the next tile, and not onto the containers standing
     /// there - per user 2026-09-16; UWSpill, UWScatterRules), the lock and the triggers too in the first game, the locks
-    /// freed first in the second (UWSpillRules.LocksFreedOnSpill). The second game then counts it as a bad deed with the
+    /// freed first in the second (IUWObjectVariant.LocksFreedOnSpill). The second game then counts it as a bad deed with the
     /// owner of a container that can have one (the seat's AfterDump). With pbToPlayer the line: "The &lt;name&gt; is
     /// empty." when nothing came out (per user 2026-09-16: using an empty chest or barrel prints it in the original), and
     /// the second game's "You empty the &lt;name&gt;." when something did. Without pbToPlayer nothing is said: a bag
@@ -237,15 +227,15 @@ public sealed class UWPlayerUse
 
         UWLevelLoader lOLoader = fLoader;
         DataImport lOData = fData;
-        UWGame leGame = fGame;
+        IUWObjectVariant lIObjects = fObjects;
         int liOwner = lOData.CommonObjectProperties != null && lOData.CommonObjectProperties.TryGet(lOBag.ID, out UWCommonObjectProperties.Entry lOEntry)
             && lOEntry.CanHaveOwner ? lOBag.Owner : 0;
-        int liDumped = UWSpill.Apply(lOLoader, lOBag, UWSpillRules.Partition(lOBag.Contents, UWSpillRules.LocksFreedOnSpill(leGame)),
+        int liDumped = UWSpill.Apply(lOLoader, lOBag, UWSpillRules.Partition(lOBag.Contents, lIObjects.LocksFreedOnSpill),
             pOEntity.transform.position, lOLoader.WorldPositionToTile(pOEntity.transform.position), true);
 
         mISeat.AfterDump(liOwner);
 
-        if (UWSpillRules.AnnouncesEmptied(leGame, liDumped, pbToPlayer))
+        if (UWSpillRules.AnnouncesEmptied(lIObjects, liDumped, pbToPlayer))
             mISeat.Say(UWItemMessages.Emptied(lOData, lOBag.ID));
         else if (UWSpillRules.AnnouncesEmpty(liDumped, pbToPlayer))
             mISeat.Say(UWItemMessages.IsEmpty(lOData, lOBag.ID));
@@ -269,7 +259,7 @@ public sealed class UWPlayerUse
 
         mISeat.FireDestroyedUseTriggers(pOEntity);
 
-        if (UWSpillRules.DestroyedChestOnlyBreaks(fGame, lOBag.DoorDirection))
+        if (UWSpillRules.DestroyedChestOnlyBreaks(fObjects, lOBag.DoorDirection))
             return;
 
         UWSpillRules.TakeFirstLock(lOBag.Contents);

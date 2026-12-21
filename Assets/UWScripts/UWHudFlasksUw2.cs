@@ -50,9 +50,10 @@ internal sealed class UWHudFlasksUw2
     /// modern scheme reads the same gauge (FlaskGauge).</summary>
     internal void Follow()
     {
+        // The session's tick stepped the gauge (UWGameSession.StepFlasks, cleanup plan 2 G-f4c-2; here on the engine's frame
+        // time until then).
         UWPlayerFile lOPlayer = msOSession.Player;
-        bool lbMoved = lOPlayer != null && msOSession.FlaskGauge.Advance(Time.deltaTime, UWPlayerRecordUw2.Vitality(lOPlayer),
-            UWPlayerRecordUw2.MaxVitality(lOPlayer), UWPlayerRecordUw2.Mana(lOPlayer), UWPlayerRecordUw2.MaxMana(lOPlayer), false);
+        bool lbMoved = lOPlayer != null && UWSessionPlayer.Current != null && UWSessionPlayer.Current.FlasksMoved;
 
         if (lbMoved || fFlaskState() != mlFlasksShown)
             Show();

@@ -348,5 +348,7 @@ namespace UWDataImport.UWData
 			UWPlayerRecord.ClearRuneBag(lIPlayer.Record);
 			UWPlayerRecordUw2.SetArmageddon(lIPlayer.Record);
 		}
+
+		public bool CastSpellsLearned => false;
 	}
 }

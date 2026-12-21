@@ -151,40 +151,28 @@ public sealed class UWClassicPanelClick
         // deal, exactly like its cross (per user on the original, 2026-09-18).
         if (lOPendingTrade != null)
             lOPendingTrade.TogglePlayerSelected(pOSource.Index);
-        // The rune bag is a container, but does not behave like one:
-        // instead of a container window the panel flips to the rune shelf
-        // (per user, 2026-09-03). That is why this check comes BEFORE the
-        // container check.
-        else if (lOPendingItem != null && lOPendingItem.ID == UWObjectMechanics.RuneBagId)
-        {
-            // Flipping to the rune shelf is a use, and in a conversation the left
-            // click uses nothing (per user, 2026-09-18) - it must not fall through to
-            // the container branch either, the bag is a container by category.
-            if (mOTrade.Trade == null)
-                mOGameUi.Panel.ToggleRunePanel();
-        }
-        else if (lOPendingItem != null && lOPendingItem.GetCategory() == UWObject.ObjectCategoryEnum.Containers)
-        {
-            mOInventory.TryOpenContainer(lOPendingItem);
-            mODrag.AfterContainerUse(lOPendingItem);
-        }
-        // In a conversation the left click does not use anything (per user, 2026-09-11);
-        // opening containers and dragging still work - trading needs that. THE ONE
-        // EXCEPTION is the combat mode from the weapon hand: the original flips it at
-        // once, the Fight icon lights up, and the weapon is drawn only once the
-        // conversation has returned to the game loop (per user on the original,
-        // 2026-09-18). UWCharacter holds the weapon state machine while a conversation
-        // is open, so the draw starts when the parchment is gone, as there.
-        else if (mOTrade.Trade != null)
-        {
-            ToggleCombatFromClick(pOSource);
-        }
-        // The rest is the chain every scheme shares (UWCarriedItemUse): the map opens on
-        // the LEFT click (the right click still shows its text), a book is read, what
-        // works at once is used, a key or tool starts the use mode - and a click that used
-        // nothing toggles the combat mode on the weapon hand.
-        else
+        // THE WEAPON HAND (DoInventoryMouse's case 8 and 9): a weapon, a launcher or the empty hand draws or sheathes
+        // before any use - also in a conversation, where the original flips the mode at once and the weapon is drawn
+        // only once the conversation has returned to the game loop (per user on the original, 2026-09-18; UWCharacter
+        // holds the weapon state machine while a conversation is open). An empty hand starts unarmed combat (per user,
+        // 2026-08-30). Until G-f3e-3a only a click that used nothing toggled.
+        else if (fTogglesFight(pOSource, lOPendingItem))
+            mOInteraction.ToggleCombatMode();
+        // The rest is the session's use (UWCarriedItemUse, UWSessionUse.UseCarried): in a conversation only a container
+        // opens (UseObj's mode 4; the left click uses nothing else, per user 2026-09-11, the rune bag's shelf neither,
+        // 2026-09-18), the rune bag flips the panel to its shelf (per user, 2026-09-03), a container opens, the map opens on
+        // the LEFT click (the right click still shows its text), a book is read, what works at once is used, a key or tool
+        // starts the use mode.
+        else if (lOPendingItem != null)
             UWCarriedItemUse.Use(mODrag, lOPendingItem, UWCarriedItemUse.Context.ClassicPanel);
+    }
+
+    /// <summary>The click on the weapon hand toggles the fight mode instead of a use: the hand empty, or a weapon or a
+    /// launcher in it (UWClickRules.WeaponHandTogglesFight).</summary>
+    private bool fTogglesFight(UWDragSource pOSource, UWObject pOItem)
+    {
+        return mOInteraction != null && pOSource.IsEquip(mOInventory.MainHandSlot)
+            && (pOItem == null || UWClickRules.WeaponHandTogglesFight(pOItem.ID));
     }
 
     /// <summary>Opens the overview map of the current level.</summary>
@@ -220,43 +208,13 @@ public sealed class UWClassicPanelClick
         // IN A CONVERSATION the look goes onto the parchment: what the look says - "You see ...", a book's text with its
         // [MORE] - is written into the answer scroll by the message box (UWMessageLog.fToConversation; cleanup plan 2, U8,
         // 2026-11-27). Until then UWClassicTradeDrag.TryLook gave the description alone, never the text.
-        // A text scroll is also read on right click (per user, 2026-09-03).
-        // The look message is not lost - it is the first line of what is
-        // read. Scrolls without text (picture parchment, map) fall through and are
-        // only described, as before.
-        if (mOInteraction.TryReadBook(lOItem, true))
-            return;
+        // A text scroll is also read on right click (per user, 2026-09-03): the look message is the first line of what is
+        // read; scrolls without text (picture parchment, map) are only described (UWUseSceneUw1.SayCarriedLook).
+        // inv_look is the session's since G-f3e-4a (UWSessionLook.LookAtCarried): the thing's look triggers first.
+        UWGameSession lOSession = UWGameSession.Current;
 
-        try
-        {
-            mOInteraction.AddItemLookMessages(lOItem);
-        }
-        catch
-        {
-            // Like fGetDescription in UWObjectSpawner: a missing string block entry is not an
-            // error, simply no message.
-        }
-    }
-
-    /// <summary>Original: simple left click (no drag) on the hand slot that is currently
-    /// the active combat hand (UWInventory.MainHandSlot) - toggles combat mode, exactly
-    /// like Interaction.ToggleCombatMode, but only if the hand is empty or holds
-    /// a weapon. Every other left click (other slot, backpack, world) has
-    /// no effect here.</summary>
-    public void ToggleCombatFromClick(UWDragSource pOSource)
-    {
-        if (mOInteraction == null || !pOSource.IsEquip(mOInventory.MainHandSlot))
-            return;
-
-        UWObject lOItem = mOInventory.GetEquipped(pOSource.Slot);
-
-        // An empty hand also starts combat mode - unarmed then (per user,
-        // 2026-08-30). Before, a click on the empty hand had no effect, so unarmed combat
-        // was not reachable at all.
-        if (lOItem != null && lOItem.GetCategory() != UWObject.ObjectCategoryEnum.WeaponsAndMissiles)
-            return;
-
-        mOInteraction.ToggleCombatMode();
+        if (lOSession != null && UWUseSceneUw1.Use != null)
+            lOSession.Look.LookAtCarried(lOItem);
     }
 
     /// <summary>Right click on the empty weapon hand: unarmed combat mode. Returns false

@@ -25,8 +25,6 @@ namespace UnderworldRevisited.Tools
 
             public UWGameSession Session { get; set; }
 
-            public bool IsSecondGame { get; set; }
-
             public bool Blocked { get; set; }
 
             public readonly List<string> Log = new List<string>();
@@ -112,7 +110,7 @@ namespace UnderworldRevisited.Tools
             {
                 string lsKind = lbPortcullis ? "motion portcullis " : "motion door ";
                 List<string> lOEvents = new List<string>();
-                UWDoorMotion lOMotion = fWatchedMotion(lbPortcullis ? UWDoorMotion.Portcullis(1.8f) : UWDoorMotion.Door(), lOEvents);
+                UWDoorMotion lOMotion = fWatchedMotion(lbPortcullis ? new UWDoorMotion(1.8f, UWDoorMotion.PortcullisFrames) : UWDoorMotion.Door(), lOEvents);
                 int liFrames = lOMotion.Frames;
 
                 lOMotion.Begin(false);
@@ -151,7 +149,7 @@ namespace UnderworldRevisited.Tools
                 lOMotion.Use();
                 pONow[lsKind + "8 turned round before its first step"] = fRunDoorMotion(lOMotion, lOEvents, null, 100);
 
-                UWDoorMotion lOOpen = fWatchedMotion(lbPortcullis ? UWDoorMotion.Portcullis(1.8f) : UWDoorMotion.Door(), lOEvents);
+                UWDoorMotion lOOpen = fWatchedMotion(lbPortcullis ? new UWDoorMotion(1.8f, UWDoorMotion.PortcullisFrames) : UWDoorMotion.Door(), lOEvents);
 
                 lOOpen.Begin(true);
                 pONow[lsKind + "9 begun open"] = fRunDoorMotion(lOOpen, lOEvents, null, 100);
@@ -169,7 +167,7 @@ namespace UnderworldRevisited.Tools
             UWDoorActors lODoors = new UWDoorActors();
             FakeDoorHost lOHost = new FakeDoorHost { Session = new UWGameSession(UWGameProfiles.Uw1, 1) };
             UWDoorActor lODoor = new UWDoorActor(null, UWDoorMotion.Door(), null, lOHost);
-            UWDoorActor lOGrate = new UWDoorActor(null, UWDoorMotion.Portcullis(1.8f), null, lOHost);
+            UWDoorActor lOGrate = new UWDoorActor(null, new UWDoorMotion(1.8f, UWDoorMotion.PortcullisFrames), null, lOHost);
 
             lODoors.Add(lODoor);
             lODoors.Add(lOGrate);
@@ -248,6 +246,7 @@ namespace UnderworldRevisited.Tools
             int liDoors = 0;
             int liWrongBegin = 0;
             int liDataChanged = 0;
+            int liBuildWrong = 0;
             UWGameSession lOSession = new UWGameSession(psGame == "uw2" ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1, 1);
 
             for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
@@ -257,7 +256,7 @@ namespace UnderworldRevisited.Tools
                 if (lOLevel == null)
                     continue;
 
-                FakeDoorHost lOHost = new FakeDoorHost { Level = lOLevel, Session = lOSession, IsSecondGame = psGame == "uw2" };
+                FakeDoorHost lOHost = new FakeDoorHost { Level = lOLevel, Session = lOSession };
                 UWDoorActors lODoors = new UWDoorActors();
                 StringBuilder lOText = new StringBuilder();
                 int liLevelDoors = 0;
@@ -279,7 +278,7 @@ namespace UnderworldRevisited.Tools
                             string lsBefore = fDoorWords(lOObject);
                             bool lbOpenById = UWObjectIds.IsOpenDoor(lOObject.ID);
                             UWDoorMotion lOMotion = UWObjectIds.IsPortcullis(lOObject.ID)
-                                ? UWDoorMotion.Portcullis(1f) : UWDoorMotion.Door();
+                                ? UWDoorMotion.Portcullis() : UWDoorMotion.Door();
                             UWDoorActor lODoor = new UWDoorActor(lOObject, lOMotion, null, lOHost);
 
                             lODoors.Add(lODoor);
@@ -300,10 +299,28 @@ namespace UnderworldRevisited.Tools
                     }
                 }
 
+                // THE LEVEL BUILD MAKES THEM (UWDoorActors.BuildFrom, phase G step G-f1c): the same doors in the same order, each
+                // found by its object, a portcullis counting its lift in parts of it.
+                UWDoorActors lOBuilt = new UWDoorActors();
+
+                if (lOBuilt.BuildFrom(lOLevel, null, lOHost) != lODoors.All.Count)
+                    liBuildWrong++;
+                else
+                    for (int liAt = 0; liAt < lOBuilt.All.Count; liAt++)
+                    {
+                        UWDoorActor lOMade = lOBuilt.ActorOf(lODoors.All[liAt].Data);
+
+                        if (lOBuilt.All[liAt].Data != lODoors.All[liAt].Data || lOMade != lOBuilt.All[liAt]
+                            || lOMade.Motion.Full != (UWObjectIds.IsPortcullis(lOMade.Data.ID) ? 1f : UWDoorMotion.DoorOpenAngle)
+                            || lOBuilt.Arrive(lOMade.Data, lOLevel) != lOMade)
+                            liBuildWrong++;
+                    }
+
                 if (lOText.Length > 0)
                     pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = liLevelDoors + " doors, " + fGoldenHash(lOText.ToString());
             }
 
+            Check.Int("doors: " + psGame + " doors the level build makes otherwise than the walk", liBuildWrong, 0);
             Check.Int("doors: " + psGame + " doors begun against their id, moving or not found again", liWrongBegin, 0);
             Check.Int("doors: " + psGame + " doors whose data the begin changed", liDataChanged, 0);
             Check.Pass("doors: " + psGame, liDoors + " doors begun by the data");
@@ -393,7 +410,7 @@ namespace UnderworldRevisited.Tools
             fExpectBool("door: CloseDoor on a shut door does nothing", lOHost.Log.Count == 0 && !lODoor.IsMoving, true);
 
             // The second game: the door trap by the way the leaf goes, a turn-round by a thing, no an_open trigger.
-            FakeDoorHost lOHost2 = new FakeDoorHost { Level = lOLevel, Session = new UWGameSession(UWGameProfiles.Uw2, 1), IsSecondGame = true };
+            FakeDoorHost lOHost2 = new FakeDoorHost { Level = lOLevel, Session = new UWGameSession(UWGameProfiles.Uw2, 1) };
             UWDoorActor lODoor2 = new UWDoorActor(lOPlain, UWDoorMotion.Door(), null, lOHost2);
 
             lODoor2.Toggle(UWTrapRules.Setter.Player);

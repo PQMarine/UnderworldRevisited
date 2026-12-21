@@ -26,7 +26,7 @@ public static class UWShrine
         if (pOCharacter == null || pOInteraction == null || pOData == null)
             return;
 
-        UWShrineRules.Chant(psMantra, pOCharacter.Vitals, pOData,
-            pOInteraction.AddGeneralMessage, pOInteraction.AddMessage, UWScene.World);
+        UWShrineRules.Chant(psMantra, UWSessionPlayer.CurrentVitals, pOData,
+            pOInteraction.AddGeneralMessage, pOInteraction.AddMessage, UWGameSession.Current.World.LevelWorld);
     }
 }

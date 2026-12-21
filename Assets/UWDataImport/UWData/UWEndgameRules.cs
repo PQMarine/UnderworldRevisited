@@ -82,8 +82,6 @@ namespace UWDataImport.UWData
 
 		public const int VoidTileY = UWQuestPlaces.VoidTileY;
 
-		private static byte[] myGraves;
-
 		// ------------------------------------------------- Magic
 
 		/// <summary>
@@ -141,17 +139,12 @@ namespace UWDataImport.UWData
 		/// picture plus one; zero means no picture.</summary>
 		public static int GetGraveFrame(DataImport pOData, int piGrave)
 		{
-			if (pOData == null || piGrave < 0)
+			if (pOData == null || pOData.GameData == null || piGrave < 0)
 				return -1;
 
-			if (myGraves == null)
-			{
-				string lsPath = Path.Combine(pOData.DataPath, "GRAVE.DAT");
+			byte[] lyGraves = pOData.GameData.Graves;
 
-				myGraves = File.Exists(lsPath) ? File.ReadAllBytes(lsPath) : new byte[0];
-			}
-
-			return piGrave < myGraves.Length ? myGraves[piGrave] - 1 : -1;
+			return piGrave < lyGraves.Length ? lyGraves[piGrave] - 1 : -1;
 		}
 
 		/// <summary>The inscription: string block 8 at grave number plus one (grave 33 "The empty grave
@@ -233,6 +226,117 @@ namespace UWDataImport.UWData
 				NPCAttitude = PlaceholderTalkerAttitude,
 				NPCwhoami = GaramonConversation
 			};
+		}
+
+		/// <summary>String block 1, our numbering (UW.EXE 0x86 and 0x103, one higher in our export).</summary>
+		public const int FinalRestingPlaceMessage = 0x86 + 1;
+
+		public const int NotAtRestMessage = 0x103 + 1;
+
+		/// <summary>
+		/// Bones applied to a thing in the world, carried out (cleanup plan 2 phase G step G-b2; UWEndgame.UseBones until
+		/// then): UseBones with the game's flags, the line, ordinary bones used up at a grave. Garamon's bones at his grave:
+		/// the bones leave the inventory BEFORE the conversation - A DELIBERATE DEVIATION (per user, 2026-09-13): UW.EXE
+		/// deletes them afterwards through a pointer to the object in hand, and a container closed during the talk or the
+		/// trade area kept them alive, with the grave already set -, then the talk with the placeholder partner (Garamon's
+		/// conversation when it cannot talk), and when the conversation is over the burial trigger (FireBurialTrigger).
+		/// </summary>
+		public static void ApplyBones(UWObject pOBones, UWObject pOTarget, IUWWorld pIWorld, UWInventoryModel pOInventory,
+			IUWItemActionHost pIHost)
+		{
+			bool lbTalismansDestroyable = UWGameFlags.TalismansDestroyable;
+			bool lbGaramonBuried = UWGameFlags.GaramonBuried;
+
+			BonesOutcome leOutcome = UseBones(pOBones, pOTarget, ref lbTalismansDestroyable, ref lbGaramonBuried);
+
+			UWGameFlags.TalismansDestroyable = lbTalismansDestroyable;
+			UWGameFlags.GaramonBuried = lbGaramonBuried;
+
+			switch (leOutcome)
+			{
+				case BonesOutcome.NoEffect:
+					pIHost.Say(UWStringIds.NoEffectMessage);
+					return;
+
+				case BonesOutcome.RestingPlace:
+					pIHost.Say(FinalRestingPlaceMessage);
+
+					if (pOInventory != null)
+						pOInventory.TryConsumeOne(pOBones);
+
+					return;
+
+				case BonesOutcome.NotAtRest:
+					pIHost.Say(NotAtRestMessage);
+					return;
+			}
+
+			if (pOInventory != null)
+			{
+				if (pOInventory.CursorItem == pOBones)
+					pOInventory.TakeCursorItem();
+				else
+					pOInventory.RemoveItem(pOBones);
+			}
+
+			pIHost.TalkTo(CreateBurialPlaceholder(), GaramonConversation);
+
+			UWGameSession lOSession = pIWorld != null ? pIWorld.Session : null;
+
+			if (lOSession != null)
+				lOSession.Schedule.AfterConversation(() => FireBurialTrigger(pIWorld, pIHost));
+		}
+
+		/// <summary>
+		/// The burial's trigger after the conversation: the first object of the tile story.burialTrigger (54/52 on level 5,
+		/// an a_move trigger; UW.EXE GetTile(0x36, 0x34)) fired with its trap chain. In the original TalkTo runs to its
+		/// end first; ours waits on the world's scheduler (UWWorldScheduler.AfterConversation).
+		///
+		/// BUG OF THE ORIGINAL, DELIBERATELY REPRODUCED (per user, 2026-09-13): the burial conversation has only the
+		/// placeholder partner (attitude 3); what it writes back lands there and not on the Garamon the trigger then creates.
+		/// </summary>
+		public static void FireBurialTrigger(IUWWorld pIWorld, IUWItemActionHost pIHost)
+		{
+			UWLevel lOLevel = pIWorld != null ? pIWorld.Level : null;
+
+			if (lOLevel == null)
+				return;
+
+			UWTile lOTile = lOLevel.GetTile(UWRules.Current.Story.BurialTrigger.TileX, UWRules.Current.Story.BurialTrigger.TileY);
+
+			if (lOTile != null && lOTile.ObjectsInTile != null && lOTile.ObjectsInTile.Count > 0)
+				pIHost.FireTrigger(lOTile.ObjectsInTile[0]);
+		}
+
+		/// <summary>
+		/// A talisman landing in the volcano's lava, with what follows (G-b2; UWEndgame.TryDestroyTalismanInLava until then):
+		/// the player alive by the world's player's vitals (no vitals counts as alive), DropTalismanInLava with the game's
+		/// flag; the last one: "A rending sound fills the air." and the victory check flagged for the next frame's start
+		/// (editchng(0x400)). The flame of the others is the host's picture (piRemaining for it).
+		/// </summary>
+		public static TalismanOutcome TalismanInLava(IUWWorld pIWorld, UWObject pOObject, int piTileX, int piTileY, out int piRemaining)
+		{
+			piRemaining = 0;
+
+			if (pIWorld == null || pOObject == null)
+				return TalismanOutcome.NotApplicable;
+
+			UWPlayerVitals lOVitals = pIWorld.Player != null ? pIWorld.Player.Vitals : null;
+			bool lbAlive = lOVitals == null || lOVitals.CurrentHP > 0;
+
+			TalismanOutcome leOutcome = DropTalismanInLava(pOObject.ID, pIWorld.LevelIndex, piTileX, piTileY, lbAlive,
+				UWGameFlags.TalismansDestroyable, out piRemaining);
+
+			if (leOutcome == TalismanOutcome.Last)
+			{
+				if (pIWorld.Presentation != null)
+					pIWorld.Presentation.AddGeneralMessage(UWEndgameSequence.RendingSoundMessage);
+
+				if (pIWorld.Session != null)
+					pIWorld.Session.FlagVictoryCheck();
+			}
+
+			return leOutcome;
 		}
 
 		// ------------------------------------------------- Talismans in the volcano

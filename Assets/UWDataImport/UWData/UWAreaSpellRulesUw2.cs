@@ -137,7 +137,7 @@ namespace UWDataImport.UWData
 		/// <summary>The goal of a fleeing creature (Cause Fear, hit_critter_goal(6, ...)).</summary>
 		private const int FleeingGoal = 6;
 
-		/// <summary>The first game's class 7 minor 1, Cause Fear (UWTargetSpell): goal 6 against the player after the
+		/// <summary>The first game's class 7 minor 1, Cause Fear (UWTargetSpellRules): goal 6 against the player after the
 		/// resistance check, the attitude kept - what hit_critter_goal(6, -1, 1) does in the second game.</summary>
 		private const int CauseFearTargetMinor = 1;
 

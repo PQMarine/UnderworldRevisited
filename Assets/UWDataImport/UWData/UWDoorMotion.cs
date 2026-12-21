@@ -63,8 +63,9 @@ namespace UWDataImport.UWData
 		/// <summary>A door's leaf, in degrees.</summary>
 		public static UWDoorMotion Door() => new UWDoorMotion(DoorOpenAngle, DoorFrames);
 
-		/// <summary>A portcullis, in the lift its picture rises (the view's measure until the geometry is the core's, W12).</summary>
-		public static UWDoorMotion Portcullis(float pfLift) => new UWDoorMotion(pfLift, PortcullisFrames);
+		/// <summary>A portcullis, in parts of its lift: 0 down to 1 up (phase G step G-f1c, 2026-12-18) - its picture scales
+		/// that by the height its grate rises (PortcullisMover.LiftHeight). The picture's lift was the measure until then.</summary>
+		public static UWDoorMotion Portcullis() => new UWDoorMotion(1f, PortcullisFrames);
 
 		/// <summary>Fully open, in the motion's measure (degrees or lift).</summary>
 		public float Full => mfFull;

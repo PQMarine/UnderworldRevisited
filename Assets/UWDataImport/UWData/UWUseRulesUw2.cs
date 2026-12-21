@@ -19,8 +19,6 @@ namespace UWDataImport.UWData
 
 		private const int SwitchClassBase = 0x170;
 
-		private const int FlagsSteps = 7;
-
 		/// <summary>flip_switch's state that always flips (UseRect's minor 3).</summary>
 		private const int AlwaysFlip = 3;
 
@@ -32,8 +30,8 @@ namespace UWDataImport.UWData
 
 		/// <summary>
 		/// UseRect on a wall control, then UseObj's checkTrap(who, obj, 4) with the same host: a switch flips (flip_switch
-		/// with 3, its click and its picture through IUWTrapHost.ToggleSwitchVisual), the lever and the switch picture take
-		/// (flags + 1) &amp; 7 (the lever's eight pictures through IUWTrapHost.AdvanceLever, the record alone without one).
+		/// with 3, its click; the record flips, the picture follows through IUWTrapHost.WallControlMoved), the lever and the switch picture take
+		/// (flags + 1) &amp; 7 in the record (UWObjectMechanics.StepLever), the picture after it (IUWTrapHost.WallControlMoved).
 		/// False when the thing is none of them.
 		/// </summary>
 		public static bool UseWallControl(UWObject pOThing, IUWTrapHost pIHost)
@@ -45,14 +43,10 @@ namespace UWDataImport.UWData
 				UWTrapRulesUw2.FlipSwitch(pOThing, AlwaysFlip, pIHost);
 			else
 			{
-				int liStepped = (pOThing.Flags + 1) & FlagsSteps;
+				UWObjectMechanics.StepLever(pOThing);
+				pIHost.WallControlMoved(pOThing);
 
-				pIHost.AdvanceLever(pOThing);
-
-				if (pOThing.Flags != liStepped)
-					pOThing.Flags = (ushort)liStepped;
-
-				UWTrapLog.Detail = string.Format("-> 0x{0:X} flags {1}", pOThing.ID, liStepped);
+				UWTrapLog.Detail = string.Format("-> 0x{0:X} flags {1}", pOThing.ID, pOThing.Flags);
 			}
 
 			UWTrapRulesUw2.CheckTrap(pOThing, UWTrapRulesUw2.UseMode, pOThing.TileX, pOThing.TileY, pIHost);

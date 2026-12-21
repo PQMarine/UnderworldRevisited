@@ -32,9 +32,6 @@ namespace UWDataImport.UWData
 		/// <summary>The creatures' clock phase (0..15), 0 without a clock.</summary>
 		int ClockPhase { get; }
 
-		/// <summary>The second game's world is running (the magic satellite's own source).</summary>
-		bool IsSecondGame { get; }
-
 		// ------------------------------------------------- The player
 
 		/// <summary>Who the player is as a shooter (his flights report to it), null without one.</summary>
@@ -48,8 +45,10 @@ namespace UWDataImport.UWData
 
 		// ------------------------------------------------- The flight's picture
 
-		/// <summary>The picture of a new flight at its record (View set); false when it has none - then there is no flight.</summary>
-		bool ShowFlight(UWFlight pOFlight);
+		/// <summary>The picture of a new flight at its record (View set where it has one). A notice since phase G step G-a2
+		/// (2026-12-17): the flight exists in the core whether a picture comes or not (UWMobileWorld.HasRoomForFlight
+		/// decides); until then no picture meant no flight.</summary>
+		void ShowFlight(UWFlight pOFlight);
 
 		/// <summary>A shown flight's picture goes.</summary>
 		void EndView(UWFlight pOFlight);
@@ -175,6 +174,34 @@ namespace UWDataImport.UWData
 
 			return fLaunch(pOItem, piItemId, lOLauncher, 0, piPitch, piSpeedByte, piBaseDamage, piDamageType, piImpactId,
 				pOShooter, null, piHp, piLaunchSound);
+		}
+
+		/// <summary>
+		/// The session player's missile (shot, throw, spell projectile): LaunchFromPlayer from the feet of the player's motion
+		/// core and the session's swim counter - the player object's own place, as the original's launches read it. Since
+		/// cleanup plan 2 phase G step G-b1 (2026-12-17, decision D121 (b)); until then the Unity side measured the feet from
+		/// the main camera's body, which is drawn between two motion ticks. Null without a session player.
+		/// </summary>
+		public UWFlight LaunchFromSessionPlayer(UWObject pOItem, int piItemId, int piHeading, int piPitch, int piSpeedByte,
+			int piBaseDamage, int piDamageType, int piImpactId, object pOShooter, int piHp, int piLaunchSound = UWSoundEffectId.Miss)
+		{
+			UWSessionPlayer lOPlayer = UWSessionPlayer.Current;
+			UWPlayerMotion lOMotion = lOPlayer != null ? lOPlayer.Motion : null;
+
+			if (lOMotion == null)
+				return null;
+
+			UWSessionTerrain lOTerrain = UWGameSession.Current != null ? UWGameSession.Current.Terrain : null;
+
+			return LaunchFromPlayer(pOItem, piItemId, FeetOf(lOMotion), lOTerrain != null ? lOTerrain.SwimCounter : 0, piHeading,
+				piPitch, piSpeedByte, piBaseDamage, piDamageType, piImpactId, pOShooter, piHp, piLaunchSound);
+		}
+
+		/// <summary>The player's feet as a spot: the motion's fine position (256 to a tile) in eighths and its coarse height
+		/// (UWPlayerMotion.FeetZPos, what phys_affect_player writes into the player object).</summary>
+		public static UWSpot FeetOf(UWPlayerMotion pOMotion)
+		{
+			return UWSpot.FromEighths(pOMotion.Params.X >> 5, pOMotion.Params.Y >> 5, pOMotion.FeetZPos);
 		}
 
 		/// <summary>A creature's missile or spell projectile along its facing, at the pitch of its aim (GetPitchToGTarg). Null
@@ -454,12 +481,15 @@ namespace UWDataImport.UWData
 			UWCreatureActor pOLaunchingActor, bool pbLaunchSound = true, bool pbFromLevelData = false,
 			int piLaunchSound = UWSoundEffectId.Miss)
 		{
+			// A new flight needs room (a tile that is not solid, a mobile slot); one read from the level data flies on as it
+			// is (G-a2, 2026-12-17).
+			if (!pbFromLevelData && !fMobile.HasRoomForFlight(pORecord, fCollectGarbage))
+				return null;
+
 			UWFlight lOFlight = new UWFlight(pORecord, piBaseDamage, piDamageType, piImpactId, pOShooter, pOLaunchingActor,
 				pbFromLevelData);
 
-			if (!mIHost.ShowFlight(lOFlight))
-				return null;
-
+			mIHost.ShowFlight(lOFlight);
 			fMobile.AddFlight(lOFlight);
 
 			// A contact at the start does not strike (HitPlayerWalkingIn, 2026-10-19).
@@ -477,6 +507,15 @@ namespace UWDataImport.UWData
 			return lOFlight;
 		}
 
+		/// <summary>Obj_GarbageCollect for a flight's slot: the world's tidying of far things (UWWorldEdit.CollectGarbage);
+		/// none without a world.</summary>
+		private int fCollectGarbage(int piRange, int piLimit)
+		{
+			IUWWorld lIWorld = mIHost.World;
+
+			return lIWorld != null ? lIWorld.CollectGarbage(piRange, piLimit) : 0;
+		}
+
 		/// <summary>The flight of this record is over: out of the list, its picture gone.</summary>
 		private void fEndFlight(UWMobileRecord pORecord)
 		{
@@ -490,7 +529,7 @@ namespace UWDataImport.UWData
 		private bool fIsOwnSatellite(UWFlight pOFlight, int piOtherIndex)
 		{
 			if (pOFlight == null || pOFlight.Record == null || pOFlight.Record.ItemId != UWSatelliteRulesUw2.ItemId
-				|| !mIHost.IsSecondGame || pOFlight.Record.Owner != piOtherIndex)
+				|| mIHost.Session == null || !mIHost.Session.Game.Combat.HasSatellites || pOFlight.Record.Owner != piOtherIndex)
 				return false;
 
 			pOFlight.Record.CollidedWithMobile = false;

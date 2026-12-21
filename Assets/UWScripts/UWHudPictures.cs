@@ -18,13 +18,7 @@ public sealed class UWHudPictures
     internal UWHudPictures(UWGameUI pOUi)
     {
         mOUi = pOUi;
-        Black = new UWViewBlack(new WindowSurface(this), new UWViewBlack.StyleRow
-        {
-            NightFades = false,
-            BlinkRidesNight = false,
-            NightHoldsModal = () => !UWControlScheme.Ui.Policy.FlashFillsScreen
-        });
-        Black.Started += fStartBlackDriver;
+        Black = new UWViewBlack(new WindowSurface(this), () => !UWControlScheme.Ui.Policy.FlashFillsScreen);
     }
 
     internal Image mWindowPictureImage;
@@ -447,7 +441,8 @@ public sealed class UWHudPictures
     // ------------------------------------------------- The view's black (cleanup plan 2 E10a)
 
     /// <summary>
-    /// The first game's view black (UWViewBlack, E10a): the night's (UWSleepRules' ShowNightBlack: "when sleeping if no
+    /// The first game's surface of the view's black (UWViewBlack, E10a; the session's black since G-f3a, which the core
+    /// steps - the UI's coroutine did until then, and stopped with noclip): the night's (UWSleepRules' ShowNightBlack: "when sleeping if no
     /// dream comes: two seconds of black in the viewport", only the window - the frame with backpack and compass stays),
     /// the move's blink (new_player_pos with NewPlyFade 3: the stairs, the teleport trap, Gate Travel; D45) and the
     /// palette flashes (a cursed thing's 0xA8, the Void's), in the frame's hole in the classic scheme and over the whole
@@ -456,42 +451,6 @@ public sealed class UWHudPictures
     /// shows, as for the conversation and the cutscene).
     /// </summary>
     public UWViewBlack Black { get; }
-
-    private Coroutine mOBlackDriver;
-
-    /// <summary>The black's frames on a coroutine of the UI, where the first game's blink and night ran before E10a.</summary>
-    private void fStartBlackDriver()
-    {
-        if (mOBlackDriver == null && mOUi != null && mOUi.isActiveAndEnabled)
-            mOBlackDriver = mOUi.StartCoroutine(fRunBlackDriver());
-    }
-
-    /// <summary>The UI goes off (noclip turns the body's object off): Unity stops its coroutines, so the driver is gone. Until
-    /// 2026-12-13 the dead driver's reference stayed, no black started it again, and a flash caught by noclip stayed red
-    /// on the screen until a load (per user).</summary>
-    internal void OnUiDisabled()
-    {
-        mOBlackDriver = null;
-    }
-
-    /// <summary>The UI is back: a black or a flash it left goes on to its end.</summary>
-    internal void OnUiEnabled()
-    {
-        if (Black.IsActive)
-            fStartBlackDriver();
-    }
-
-    private System.Collections.IEnumerator fRunBlackDriver()
-    {
-        while (Black.IsActive)
-        {
-            yield return null;
-
-            Black.Step();
-        }
-
-        mOBlackDriver = null;
-    }
 
     private Image mOModernFlashImage;
 

@@ -52,7 +52,7 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// THE GAME AROUND THE ATTACK (E5c): what decides whether a press is meant as a blow and may begin one, the weapon in
 	/// the hand (a launcher, its ammunition, the charge's speed), and what the attack does to the world - the noise, the
-	/// blow, the shot. Both games' host is UWPlayerAttackHost (E5d; each game's in E5c), over the game's seat.
+	/// blow, the shot. Both games' host is the session's attack (UWSessionAttack, G-f3d-2; UWPlayerAttackHost in E5d, each game's in E5c), over the scene's seat.
 	/// </summary>
 	public interface IUWAttackHost
 	{
@@ -116,13 +116,24 @@ namespace UWDataImport.UWData
 			Struck
 		}
 
+		/// <summary>Over a fixed state (the checks).</summary>
 		public UWPlayerAttackController(UWPlayerAttackState pOState)
 		{
-			State = pOState ?? new UWPlayerAttackState();
+			UWPlayerAttackState lOState = pOState ?? new UWPlayerAttackState();
+
+			mfState = () => lOState;
 		}
 
+		/// <summary>Over the state pfState gives each time it is asked (the game: the current session player's, G-e3).</summary>
+		public UWPlayerAttackController(System.Func<UWPlayerAttackState> pfState)
+		{
+			mfState = pfState;
+		}
+
+		private readonly System.Func<UWPlayerAttackState> mfState;
+
 		/// <summary>The press, the kind, the charge and what the release kept.</summary>
-		public UWPlayerAttackState State { get; }
+		public UWPlayerAttackState State => mfState();
 
 		public PhaseEnum Phase { get; private set; } = PhaseEnum.None;
 

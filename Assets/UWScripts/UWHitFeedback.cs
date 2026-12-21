@@ -42,15 +42,6 @@ public sealed class UWHitFeedback
             lOSettings != null ? lOSettings.HitEffectSeconds : 0.6f));
     }
 
-    /// <summary>Whether a struck creature bleeds (its table's blood bits, Critter.BleedsOnHit).</summary>
-    public bool Bleeds(UWEntityInfo pOTarget)
-    {
-        return pOTarget != null && pOTarget.ObjectData != null && fData() != null
-            && fData().ObjectClassProperties != null
-            && fData().ObjectClassProperties.TryGetCritter(pOTarget.ObjectData.ID, out UWObjectClassProperties.Critter lOCritter)
-            && lOCritter.BleedsOnHit;
-    }
-
     /// <summary>do_damage's second splat on a player critical: (rand &amp; 1) * 5 - 2 more steps of
     /// put_effect's height unit, the creature's height &gt;&gt; 3 (at least 1), in world units.</summary>
     public float SecondSplatOffset(UWEntityInfo pOTarget)
@@ -271,11 +262,27 @@ public sealed class UWHitFeedback
     private System.Collections.IEnumerator fShowHitEffectDelayed(int piObjectId, Vector3 pOHitPoint,
         float pfDelay, float pfSeconds, float pfDepthBias = 0f)
     {
-        if (pfDelay > 0f)
-            yield return new WaitForSeconds(pfDelay);
+        UWLevelLoader lOLoader = fLoader();
 
-        if (fLoader() != null)
-            fLoader().SpawnEffectAt(piObjectId, pOHitPoint, pfSeconds, pfDepthBias);
+        if (pfDelay <= 0f)
+        {
+            if (lOLoader != null)
+                lOLoader.SpawnEffectAt(piObjectId, pOHitPoint, pfSeconds, pfDepthBias);
+
+            yield break;
+        }
+
+        // THE SLOT AT THE BLOW (G-d3): put_effect takes its object as the blow lands, only the picture waits - none free,
+        // no effect, whatever frees up during the swing.
+        if (lOLoader == null || !lOLoader.TryTakeEffectSlot(out int liToken))
+            yield break;
+
+        yield return new WaitForSeconds(pfDelay);
+
+        lOLoader = fLoader();
+
+        if (lOLoader != null)
+            lOLoader.SpawnEffectWithSlot(liToken, piObjectId, pOHitPoint, pfSeconds, pfDepthBias);
     }
     /// <summary>The player's missile has hit: an object's flash, a creature's eyes at the top
     /// edge as in melee. A CREATURE'S BLOOD comes from UWCritter.ShowMissileHitEffect alone, which the

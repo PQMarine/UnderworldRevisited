@@ -104,13 +104,12 @@ public static class UWGameStart
     /// THE GAME IS LEFT FOR THE MAIN MENU (the options' Quit, the victory, the final death, the second game's ending):
     /// the scene starts again without a game, as at launch, and the menu gets a session of its own (UWLevelLoader.Start).
     /// The request is cleared, so the restart loads nothing, and the opening (logos, title) is left out once. The held
-    /// water voice outlives the scene (UWAudioMixer), so it is stopped first. One body for both games since step 1b.
+    /// water voice outlives the scene (UWAudioMixer); it is stopped at the one leaving point (EndSession). One body for both games since step 1b.
     /// </summary>
     public static void LeaveToMainMenu()
     {
         Debug.Log("[Session] Leaving the game for the main menu.");
 
-        UWAudioService.StopWaterLoop();
         ForgetStart();
         UWSplashSequence.SkipOpeningOnce();
         fRestart();
@@ -144,8 +143,27 @@ public static class UWGameStart
     {
         // With the busy line (UWBusy, 2026-12-06): this frame shows it before the new start stops to load.
         UWScreenUi.ShowLoadingCover(true);
-        UWGameClock.ReleaseAll();
+        EndSession();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    /// <summary>
+    /// THE ONE LEAVING POINT (cleanup plan 2, G-e1, 2026-12-18; D128 (a)): every path that leaves the running game for a
+    /// new start goes through here right before the scene is loaded again - a load, a new character, the main menu (the
+    /// final death and the ending too), a switch of game (UWGameSwitch), a new installation (UWSetupMenu), the test
+    /// runners. The session ends (UWGameSession.End: no tick runs it any more, the core's holds and talking flag go), and
+    /// the scene's statics of a game are reset here, at one point: the held time (Time.timeScale follows the empty holds),
+    /// the first game's talk flags (its screen has no OnDestroy), the water's held voice (it outlives the scene in the
+    /// mixer - stopped only on the way to the main menu until G-e1, so it rushed on into a loaded save or the other game
+    /// until the new scene's water check). The second game's running flag stays the loader's (reset at its Start): the old
+    /// scene's components still run the rest of this frame. Until G-e1 each path reset its own part.
+    /// </summary>
+    public static void EndSession()
+    {
+        UWGameSession.End();
+        UWGameClock.ReleaseAll();
+        UWConversationController.ForgetOpen();
+        UWAudioService.StopWaterLoop();
     }
 
     // ------------------------------------------------- Taken by the level loader

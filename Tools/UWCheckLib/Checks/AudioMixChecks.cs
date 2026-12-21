@@ -96,6 +96,26 @@ namespace UnderworldRevisited.Tools
             lOSequence.Events[5] = new UWXmi.Event { Tick = 0, Status = 0xB1, Data1 = 116, Data2 = 0 };
             Check.Str("xmidi: a NEXT of 0 breaks even an endless FOR, the note once (issue 34)",
                 fRunXmi(lOSequence), "B1 7 100, B1 121 0, 91 60 127, 81 60 0, notes off");
+
+            // HOW LONG A PIECE PLAYS (the session trace's piece ends, 2026-12-16): 120 ticks a second, its loops taken.
+            UWXmi.Sequence lOTwoSeconds = new UWXmi.Sequence();
+
+            lOTwoSeconds.Events.Add(new UWXmi.Event { Tick = 0, Status = 0x91, Data1 = 60, Data2 = 127 });
+            lOTwoSeconds.Events.Add(new UWXmi.Event { Tick = 120, Status = 0x81, Data1 = 60, Data2 = 0 });
+            lOTwoSeconds.Events.Add(new UWXmi.Event { Tick = 240, Status = 0xFF, Data1 = 0x2F });
+            // 2.01: the sum of 200 steps of 1.2 ticks falls a hair short of 240, so the end is taken a step later.
+            Check.Str("xmidi: a piece ending at tick 240 plays 2 seconds (and a step)",
+                UWXmiSequencer.PlayedSeconds(lOTwoSeconds, 60).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), "2.01");
+
+            UWXmi.Sequence lOEndless = new UWXmi.Sequence();
+
+            lOEndless.Events.Add(new UWXmi.Event { Tick = 0, Status = 0xB1, Data1 = 116, Data2 = 0 });
+            lOEndless.Events.Add(new UWXmi.Event { Tick = 1, Status = 0x91, Data1 = 60, Data2 = 127 });
+            lOEndless.Events.Add(new UWXmi.Event { Tick = 60, Status = 0x81, Data1 = 60, Data2 = 0 });
+            lOEndless.Events.Add(new UWXmi.Event { Tick = 120, Status = 0xB1, Data1 = 117, Data2 = 127 });
+            lOEndless.Events.Add(new UWXmi.Event { Tick = 121, Status = 0xFF, Data1 = 0x2F });
+            Check.Str("xmidi: an endless FOR plays up to the cap",
+                UWXmiSequencer.PlayedSeconds(lOEndless, 30).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), "30.00");
         }
 
         /// <summary>The events a recording driver hears from the sequence, at one tick a sample, up to 40 ticks.</summary>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The session trace without Unity (cleanup plan 2, phase G step G-f4c-2): plays the core's trace script
+    (UWTraceScript) through the game facade (UWGameFacade) on the engine-free layer and writes trace-<game>.txt in the
+    form the player's run writes it - see Program.cs. Tools/Smoke/RunTrace.ps1 -Headless compares the two.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>uwtracerun</AssemblyName>
+    <RootNamespace>UnderworldRevisited.Tools</RootNamespace>
+    <Nullable>disable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\DataPath.cs" />
+    <ProjectReference Include="..\..\Core\UWDataImport.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -33,9 +33,7 @@ namespace UWDataImport.UWData
 
 		public bool AlwaysFireCreateObjectTraps => mIInner.AlwaysFireCreateObjectTraps;
 
-		public void AdvanceLever(UWObject pOSwitchObject) => mIInner.AdvanceLever(pOSwitchObject);
-
-		public void ToggleSwitchVisual(UWObject pOSwitchObject) => mIInner.ToggleSwitchVisual(pOSwitchObject);
+		public void WallControlMoved(UWObject pOControl) => mIInner.WallControlMoved(pOControl);
 
 		public void RebuildGeometry() => mIInner.RebuildGeometry();
 
@@ -55,7 +53,7 @@ namespace UWDataImport.UWData
 		public bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded)
 			=> mIInner.ShowVision(pOTrap, piTileX, piTileY, pOEnded);
 
-		public void SleepByTrap(int piHow) => mIInner.SleepByTrap(piHow);
+		public void SleepByTrap(bool pbBedroll, bool pbBed) => mIInner.SleepByTrap(pbBedroll, pbBed);
 
 		public IUWScheduleHost Schedules => mIInner.Schedules;
 

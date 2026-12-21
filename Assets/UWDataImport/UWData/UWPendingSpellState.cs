@@ -3,15 +3,15 @@ namespace UWDataImport.UWData
 	/// <summary>
 	/// A SPELL WAITING FOR ITS TARGET (cleanup step 5.14, 2026-10-22: the fields were Interaction's
 	/// until then). A cast projectile waits for the click that gives its DIRECTION, a target spell
-	/// for the clicked OBJECT - major class 7 targets creatures (UWTargetSpell), 11 items and doors
+	/// for the clicked OBJECT - major class 7 targets creatures (UWTargetSpellRules), 11 items and doors
 	/// (UWMiscSpell). The original sets its own mouse cursor for both and acts on the next click.
 	///
 	/// This is the state and the rules on it: what waits, the mana a released projectile pays,
 	/// Escape letting the spell go, and what a click into the inventory does to a waiting target
 	/// spell - B17, DECIDED 2026-10-22 per user: both schemes keep their behaviour, so the one rule
 	/// carries a per-scheme policy (InventoryPolicy) instead of the two code paths of UWItemDrag and
-	/// UWModernBags. The aim, the reach, the launch and the cast are the Unity side's
-	/// (UWPendingSpell); nothing here reads the engine.
+	/// UWModernBags. The aim (the click's ray) and the reach are the Unity side's
+	/// (UWPendingSpell); the release (Release) is here since G-b1; nothing here reads the engine.
 	/// </summary>
 	public sealed class UWPendingSpellState
 	{
@@ -124,6 +124,45 @@ namespace UWDataImport.UWData
 			TargetManaCost = piManaCost;
 			TargetHost = pIHost;
 		}
+
+		/// <summary>
+		/// release_missile for the player (both games' MISSILE.C spell_fire), the rule part: the waiting projectile leaves at
+		/// the heading and pitch the aim gave, from the player's feet (UWMissileWorld.LaunchFromSessionPlayer) with the game's
+		/// launch sound; either way it no longer waits; only a missile that flies pays the mana the cast held
+		/// (Class5ProjectileSpells keeps it in SpellManaCost) from pOVitals. No room means no spell and nothing paid - null,
+		/// the caller says its string (per user 2026-09-24: in a narrow corridor one has to aim nearer the middle in the
+		/// original). The core's since cleanup plan 2 phase G step G-b1 (2026-12-17; UWPendingSpell.fRelease until then).
+		/// </summary>
+		public UWFlight Release(UWMissileWorld pOMissiles, int piHeading, int piPitch, object pOShooter,
+			UWObjectProperties pOProperties, IUWCombatVariant pICombat, UWPlayerVitals pOVitals)
+		{
+			int liProjectile = ProjectileId;
+			UWFlight lOFlight = null;
+
+			if (pOMissiles != null)
+			{
+				int liSound = pICombat != null ? pICombat.SpellMissileLaunchSound(liProjectile) : UWSoundEffectId.Miss;
+
+				lOFlight = pOMissiles.LaunchFromSessionPlayer(null, liProjectile, piHeading, piPitch, ProjectileSpeedByte,
+					ProjectileBaseDamage, UWRunicMagic.GetProjectileDamageType(liProjectile, pOProperties),
+					UWRunicMagic.GetProjectileImpactId(liProjectile), pOShooter, SpellMissileHp, liSound);
+			}
+
+			ForgetProjectile();
+
+			if (lOFlight == null)
+				return null;
+
+			int liManaCost = TakeManaCost();
+
+			if (liManaCost > 0 && pOVitals != null)
+				pOVitals.SpendMana(liManaCost);
+
+			return lOFlight;
+		}
+
+		/// <summary>A spell projectile's hit points (piHp of the launch): 0x3F.</summary>
+		public const int SpellMissileHp = 0x3F;
 
 		/// <summary>The projectile no longer waits - it flew, found no room, or a spell trap's
 		/// could not take off. Its mana stays as it is (paid by TakeManaCost on a launch).</summary>

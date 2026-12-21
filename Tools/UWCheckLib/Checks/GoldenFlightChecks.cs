@@ -151,7 +151,7 @@ namespace UnderworldRevisited.Tools
             Launch("arrow", GoldenArrow, 0, pOData.ObjectProperties.GetRangedSpeed(GoldenArrow), 0x28);
             Launch("fireball", GoldenFireball, 0, pOData.ObjectProperties.GetRangedSpeed(GoldenFireball), 0x3F);
 
-            // The quake's boulders (UWMissiles.DropBoulder): sub-position 3/3 just below the ceiling, a random heading, speed,
+            // The quake's boulders (UWMissileWorld.DropBoulder): sub-position 3/3 just below the ceiling, a random heading, speed,
             // period and phase from the world's generator.
             for (int liDrop = 0; liDrop < 4; liDrop++)
             {
@@ -184,7 +184,7 @@ namespace UnderworldRevisited.Tools
             }
 
             // The lying thing nearest the start (a plain object, no creature, door or trap), knocked loose as
-            // UWMotionHost.PushObject does it.
+            // UWSessionMotion.PushObject does it.
             UWObject lOLying = fGoldenNearestLyingThing(lOWorld, pOLevel, piTileX, piTileY);
 
             if (lOLying == null)

@@ -55,8 +55,8 @@ namespace UWDataImport.UWData
 		/// <summary>This trade's slots a side.</summary>
 		public int Slots { get; }
 
-		/// <summary>The second game's barter, where it parts from the first's (uw2 conv/BARTER.C).</summary>
-		private readonly bool mbUw2;
+		/// <summary>The game's barter, where the two part (IUWConversationVariant; a field 'the second game' until twins Z1).</summary>
+		private readonly IUWConversationVariant mIBarter;
 
 		/// <summary>babl_hack 9: added to the partner's side in do_judgement.</summary>
 		private int miFudge;
@@ -157,8 +157,8 @@ namespace UWDataImport.UWData
 			mONpc = pONpc;
 			mIHost = pIHost;
 			mOGame = pOGame;
-			mbUw2 = pOGame.Game.Game == UWGame.Uw2;
-			Slots = mbUw2 ? SlotCountUw2 : SlotCount;
+			mIBarter = pOGame.Game.Conversation;
+			Slots = mIBarter.BarterSlots;
 			PlayerItems = new UWObject[Slots];
 			PlayerSelected = new bool[Slots];
 			NpcItems = new UWObject[Slots];
@@ -342,7 +342,7 @@ namespace UWDataImport.UWData
 
 			fRegister(pOTable, "do_offer", (pOTrade, pOCall) => pOTrade.fDoOffer(fLastArguments(pOCall.Arguments, OfferArgumentCount)));
 
-			fRegister(pOTable, "do_demand", (pOTrade, pOCall) => pOTrade.mbUw2 && !fAnySelected(pOTrade.NpcItems, pOTrade.NpcSelected)
+			fRegister(pOTable, "do_demand", (pOTrade, pOCall) => pOTrade.mIBarter.DemandsNothingRefused && !fAnySelected(pOTrade.NpcItems, pOTrade.NpcSelected)
 				? pOTrade.fDemandNothing(pOCall.Argument(0))
 				: pOTrade.fDoDemand(fLastArguments(pOCall.Arguments, DemandArgumentCount)));
 
@@ -502,14 +502,6 @@ namespace UWDataImport.UWData
 
 			return 0;
 		}
-
-		/// <summary>do_demand's levels where the partner's score counts half again (uw2 conv/BARTER.C).</summary>
-		private const int DemandHardLevelOne = 9;
-
-		private const int DemandHardLevelTwo = 0x11;
-
-		/// <summary>ITEM_COIN, valued at full quality (assess_value) and the one kind npc_inv_add piles.</summary>
-		private const int CoinIdUw2 = 0xA0;
 
 		/// <summary>x_obj_pos(handle, mode, x, y, z): mode 1 sets the fine position and height (a z above 0x7F the
 		/// floor of the tile), 2 reads the tile and height, anything else the fine position and height; a variable
@@ -1026,7 +1018,7 @@ namespace UWDataImport.UWData
 
 			if (miPreviousEvaluation == 0 && liEvaluation * 2 < miThreshold)
 				liVerdict = 1;
-			else if (miPreviousEvaluation == 0 && !mbUw2)
+			else if (miPreviousEvaluation == 0 && !mIBarter.FirstOfferAnswered)
 				liVerdict = 0;
 			else if (liEvaluation < miPreviousEvaluation)
 				liVerdict = 2;
@@ -1119,7 +1111,7 @@ namespace UWDataImport.UWData
 			liNpcScore += (fGetSideValue(NpcItems, NpcSelected, false, miAccuracy) / lORules.GoodsDivisor)
 				+ (mbHasStats ? mOStats.ConversationLevel : 0) + liMood;
 
-			if (mbUw2 && fLevel != null && (fLevel.LevelNumber == DemandHardLevelOne || fLevel.LevelNumber == DemandHardLevelTwo))
+			if (fLevel != null && mIBarter.DemandHardOn(fLevel.LevelNumber))
 				liNpcScore = liNpcScore * 3 / 2;
 
 			// Who gives in, and how far the attitude falls, is the game's (IUWConversationVariant).
@@ -1800,11 +1792,13 @@ namespace UWDataImport.UWData
 			int liQuality = pOItem.Quality & UWObjectMechanics.MaxQuality;
 
 			// The second game computes in 32 bits and takes coins at full quality (assess_value).
-			if (mbUw2 && pOItem.ID == CoinIdUw2)
+			bool lbWide = mIBarter.ValuesInThirtyTwoBits;
+
+			if (lbWide && pOItem.ID == mIBarter.PiledCoinId)
 				liQuality = UWObjectMechanics.MaxQuality;
 
 			if (liValue > 0)
-				liValue = liQuality > 0 ? Math.Max(1, mbUw2 ? (liValue * liQuality) >> 6 : (ushort)(liValue * liQuality) >> 6) : 0;
+				liValue = liQuality > 0 ? Math.Max(1, lbWide ? (liValue * liQuality) >> 6 : (ushort)(liValue * liQuality) >> 6) : 0;
 
 			return new UWOriginalRandom(fObjectNumber(pOItem)).Noise(liValue, -piAccuracy, piAccuracy);
 		}
@@ -2001,9 +1995,6 @@ namespace UWDataImport.UWData
 			return lOItem;
 		}
 
-		/// <summary>The original's gold coin (ITEM_GOLD_COIN, 0xA1) - the one kind npc_inv_add puts
-		/// onto a pile the partner already has.</summary>
-		private const int GoldCoinId = 0xA1;
 
 		/// <summary>
 		/// npc_inv_add (BARTER.C): an item goes to the partner, at the head of his chain - gold coins
@@ -2022,7 +2013,7 @@ namespace UWDataImport.UWData
 				return;
 			}
 
-			if (pOItem.ID == (mbUw2 ? CoinIdUw2 : GoldCoinId) && fTryJoinNpcStack(lOInventory, pOItem))
+			if (pOItem.ID == mIBarter.PiledCoinId && fTryJoinNpcStack(lOInventory, pOItem))
 				return;
 
 			pOItem.Link = 0;

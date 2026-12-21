@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UWDataImport.UWData;
 
 /// <summary>
 /// STARTING AND LEAVING A GAME OF THE SECOND GAME (Docs/UW2-PLAN.md phase 2 step 3, 2026-10-29; named
@@ -15,7 +16,12 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public static class UWGameStartUw2
 {
-    /// <summary>Whether the running scene is a session of the second game (set by the level loader when it builds one).</summary>
-    public static bool IsRunning { get; set; }
+    /// <summary>Whether the running scene is a session of the second game (set by the level loader when it builds one). The
+    /// current session's since G-f3a (UWSessionWorld.IsSecondGameRunning).</summary>
+    public static bool IsRunning
+    {
+        get { return UWGameSession.Current.World.IsSecondGameRunning; }
+        set { UWGameSession.Current.World.IsSecondGameRunning = value; }
+    }
 
 }

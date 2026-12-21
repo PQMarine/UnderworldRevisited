@@ -11,6 +11,48 @@ namespace UWDataImport.UWData
 	/// </summary>
 	public static class UWObjectMechanics
 	{
+		// ------------------------------------------------- The wall controls' state (G-c1)
+
+		/// <summary>The lever with eight positions (a_lever, 353), both games.</summary>
+		public const int LeverId = 0x161;
+
+		/// <summary>The buttons and switches, class 0x17 (0x170-0x17F): bit 8 of the id is the pressed image.</summary>
+		private const int ButtonClassMask = 0x1F0;
+
+		private const int ButtonClassBase = 0x170;
+
+		private const int ButtonPressedBit = 0x8;
+
+		/// <summary>The lever's three position bits; UseRect writes (flags + 1) &amp; 7 into the four-bit field, so bit 3
+		/// goes with the first use.</summary>
+		private const int LeverPositions = 0x7;
+
+		public static bool IsButton(int piObjectId)
+		{
+			return (piObjectId & ButtonClassMask) == ButtonClassBase;
+		}
+
+		/// <summary>
+		/// THE WALL CONTROL'S STATE IS THE RECORD'S (cleanup plan 2, G-c1, 2026-12-18): a use steps the lever's flags
+		/// ((flags + 1) &amp; 7, UseRect, uw1/uw2 obj/USEITEMS.C) - the caller decides which thing steps (uw1 0x161 only, uw2
+		/// 0x161 and 0x162). Until G-c1 the first game's lever picture (UWHeightLever) wrote it, so without a drawn picture
+		/// it stood still. The host then draws the record (IUWTrapHost.WallControlMoved).
+		/// </summary>
+		public static void StepLever(UWObject pOLever)
+		{
+			if (pOLever != null)
+				pOLever.Flags = (ushort)((pOLever.Flags + 1) & LeverPositions);
+		}
+
+		/// <summary>A button's or switch's use flips its id between the image of the lower and the upper half (the
+		/// switch case of the use routine writes (index + 8) &amp; 0xF, flip_switch the same). Until G-c1 the first game's
+		/// picture (UWSwitchVisual) kept the state and wrote it back.</summary>
+		public static void FlipButton(UWObject pOButton)
+		{
+			if (pOButton != null && IsButton(pOButton.ID))
+				pOButton.ID = (ushort)(pOButton.ID ^ ButtonPressedBit);
+		}
+
 		/// <summary>a_rune bag (143, category Containers). It is an exception: clicking
 		/// it opens NO container window but turns the panel to the rune shelf
 		/// (per user, 2026-09-03). The ID comes from string block 4, entry 144 - with the

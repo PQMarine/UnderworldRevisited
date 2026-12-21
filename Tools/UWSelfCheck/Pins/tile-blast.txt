@@ -1,0 +1,8 @@
+uw1 first Creature = 58/2 [Creature 222 takes 14 type 11 by 0] []
+uw1 first object = 9/2 [object takes 12 type 11] []
+uw1 first remove = 18/10 [] [smoke 0x4 8.5; remove 4; 0xD5 18/10 1/1 z96 #0]
+uw1 first smoke = 18/10 [] [smoke 0x4 8.5; remove 4; 0xD5 18/10 1/1 z96 #0]
+uw1 level digest = 130 squares, digest A8F82288
+uw2 first Creature = 33/34 [Creature 251 takes 13 type 11 by 0] []
+uw2 first object = 28/31 [object takes 13 type 11] []
+uw2 level digest = 98 squares, digest BB64274D

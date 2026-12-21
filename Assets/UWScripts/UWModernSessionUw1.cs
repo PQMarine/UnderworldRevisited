@@ -69,13 +69,16 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     // ------------------------------------------------- IUWModernCharacter
 
-    public int HitPoints => mOCharacter.Vitals.CurrentHP;
+    /// <summary>The session's vitals (G-f2: UWCharacter.Vitals until then), null before the character's Init.</summary>
+    private static UWPlayerVitals fVitals => UWSessionPlayer.CurrentVitals;
 
-    public int MaxHitPoints => mOCharacter.Vitals.MaxHP;
+    public int HitPoints => fVitals != null ? fVitals.CurrentHP : 0;
 
-    public int Mana => mOCharacter.Vitals.CurrentMana;
+    public int MaxHitPoints => fVitals != null ? fVitals.MaxHP : 0;
 
-    public int MaxMana => mOCharacter.Vitals.MaxMana;
+    public int Mana => fVitals != null ? fVitals.CurrentMana : 0;
+
+    public int MaxMana => fVitals != null ? fVitals.MaxMana : 0;
 
     /// <summary>The classic path itself (UWHudRunes.DescribeFlask), which Classic Wide uses too.</summary>
     public void DescribeFlask(UWClickRules.FlaskPart pePart)
@@ -95,7 +98,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     public UWCharacterSheet BindSheet(UWCharacterSheet pOSheet)
     {
-        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1, mOCharacter.Vitals, UWGame.Uw1);
+        return pOSheet.Bind(mOUi.mOUWData.Strings, mOUi.mOUWData.Session.PlayerState.Record.CharacterUw1, fVitals, UWGame.Uw1);
     }
 
     // ------------------------------------------------- IUWModernInventory
@@ -105,14 +108,12 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     public bool CanUse => UWScene.ItemDrag != null;
 
-    /// <summary>Opening a container: UseObj's checkTrap with mode 4 and checkSpell, as the classic panel's click
-    /// (UWItemDrag.AfterContainerUse; cleanup plan 2, G16, 2026-11-27 - until then nothing on the first game).</summary>
+    /// <summary>Opening a container: UseObj's tail, checkTrap with mode 4 and checkSpell, as the classic panel's click
+    /// (UWSessionUse.CarriedTail through the first game's seat since G-f3e-3a; cleanup plan 2, G16, 2026-11-27 - until
+    /// then nothing on the first game).</summary>
     public void ContainerOpened(UWObject pOContainer)
     {
-        UWItemDrag lODrag = UWScene.ItemDrag;
-
-        if (lODrag != null)
-            lODrag.AfterContainerUse(pOContainer);
+        UWUseSceneUw1.CarriedTail(pOContainer);
     }
 
     public bool Use(UWObject pOItem, UWCarriedItemUse.Context peContext)
@@ -128,15 +129,20 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         return lODrag != null && lODrag.TryConsumeCursorItemOnHead();
     }
 
-    /// <summary>The classic view's drop or throw at the pointer's place in the full-screen view (UWPlayerThrow).</summary>
+    /// <summary>The classic view's drop or throw at the pointer's place in the full-screen view (UWPlayerThrow's mapping,
+    /// the session's hand).</summary>
     public bool DropOrThrowPointerItem(Vector2 pOScreenPoint)
     {
+        UWSessionHand lOHand = UWHandSceneUw1.Hand;
+
+        if (lOHand == null)
+            return false;
+
         UWPlayerThrow.GetPointerInFullScreenView(pOScreenPoint, out int liX, out int liY);
 
-        Camera lOCamera = Camera.main;
+        UWDropOutcome leOutcome = lOHand.DropOrThrow(liX, liY);
 
-        return lOCamera != null && UWPlayerThrow.TryDropOrThrowAtView(liX, liY, lOCamera.transform, mOUi.mOInventory, UWScene.LevelLoader,
-            mOInteraction);
+        return leOutcome == UWDropOutcome.Dropped || leOutcome == UWDropOutcome.Thrown;
     }
 
     public string Describe(UWObject pOItem)
@@ -147,14 +153,12 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
     public System.Collections.Generic.List<UWObject> ItemRecords => UWItemDescriptions.ItemObjectList(Data,
         UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null);
 
-    public bool TryRead(UWObject pOItem, bool pbLooking)
-    {
-        return mOInteraction.TryReadBook(pOItem, pbLooking);
-    }
-
     public void SayLook(UWObject pOItem)
     {
-        mOInteraction.AddItemLookMessages(pOItem);
+        UWGameSession lOSession = UWGameSession.Current;
+
+        if (pOItem != null && lOSession != null && UWUseSceneUw1.Use != null)
+            lOSession.Look.LookAtCarried(pOItem);
     }
 
     public bool IsItemSpellPending => mOInteraction.PendingSpell?.IsTargetSpellPending == true;
@@ -166,14 +170,14 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
     // ------------------------------------------------- IUWModernMagic
 
-    public int ActiveSpellVersion => mOCharacter.Vitals.ActiveSpellVersion;
+    public int ActiveSpellVersion => fVitals != null ? fVitals.ActiveSpellVersion : 0;
 
-    public int ActiveSpellCount => mOCharacter.Vitals.ActiveSpells.Count;
+    public int ActiveSpellCount => fVitals != null ? fVitals.ActiveSpells.Count : 0;
 
     /// <summary>The icon the classic shelf shows for the effect (UWRunicMagic.GetIconIndex), none from NoIcon on.</summary>
     public int ActiveSpellPicture(int piSlot)
     {
-        IReadOnlyList<UWActiveSpellEffect> lOSpells = mOCharacter.Vitals.ActiveSpells;
+        IReadOnlyList<UWActiveSpellEffect> lOSpells = fVitals.ActiveSpells;
 
         if (piSlot < 0 || piSlot >= lOSpells.Count)
             return -1;
@@ -231,7 +235,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
     }
 
     /// <summary>The character's level halved, rounded up (UWSpellCasting.CircleOf).</summary>
-    public int Circle => UWSpellCasting.CircleOf(mOCharacter.Vitals.Level);
+    public int Circle => fVitals != null ? UWSpellCasting.CircleOf(fVitals.Level) : 0;
 
     /// <summary>UWSpellCasting.CanCast with the character's bag, level and whole mana; without the game's data a
     /// rune counts as missing.</summary>
@@ -242,7 +246,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
         if (lOBag == null)
             return UWSpellCasting.CastCheckEnum.RuneMissing;
 
-        return UWSpellCasting.CanCast(piSequence, mOCharacter.Vitals.Level, mOCharacter.Vitals.CurrentMana, lOBag);
+        return UWSpellCasting.CanCast(piSequence, fVitals.Level, fVitals.CurrentMana, lOBag);
     }
 
     public IReadOnlyList<int> Shelf => mOUi.Runes != null ? mOUi.Runes.Shelf.Selected : null;
@@ -259,10 +263,14 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
             mOUi.Runes.PutOnShelf(pORunes);
     }
 
+    /// <summary>The modern panel's clear: the session's shelf emptied (G-b1), the HUD redraws it.</summary>
     public void ClearShelf()
     {
+        if (UWSessionPlayer.Current != null)
+            UWSessionPlayer.Current.RuneShelf.Clear();
+
         if (mOUi.Runes != null)
-            mOUi.Runes.ClearRuneShelf();
+            mOUi.Runes.RedrawRuneShelf();
     }
 
     public void LookAtRune(int piRune)
@@ -348,7 +356,7 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
 
             for (int liAt = 0; liAt < laHidden.Length; liAt++)
             {
-                if (UWKnowledge.Current.SpellState(laHidden[liAt], lOBag, out UWKnowledge.Entry _) == UWKnowledge.SpellStateEnum.Known)
+                if (UWGameSession.Current.Knowledge.SpellState(laHidden[liAt], lOBag, out UWKnowledge.Entry _) == UWKnowledge.SpellStateEnum.Known)
                     liShown |= 1 << liAt;
             }
 
@@ -458,11 +466,9 @@ public sealed class UWModernSessionUw1 : IUWModernSession, IUWModernCharacter, I
             mOInteraction.LookAtTarget(lOTarget, null);
     }
 
-    public bool TakeToPointer(UWObject pOTarget, int piCount = UWWorldPickup.WholeStack)
+    public bool TakeToPointer(UWObject pOTarget, int piCount = UWSessionHand.WholeStack)
     {
-        UWEntityInfo lOTarget = UWWorldThings.PictureOf(pOTarget);
-
-        return lOTarget != null && UWWorldPickup.Take(mOInteraction, lOTarget, piCount, UWWorldPickup.Destination.Pointer);
+        return UWHandSceneUw1.TakeWithoutAsking(UWWorldThings.PictureOf(pOTarget), piCount, UWTakeDestination.Pointer);
     }
 
     public bool CarriesMap => mOUi.IsCarryingMap;

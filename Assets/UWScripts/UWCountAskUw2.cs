@@ -3,22 +3,17 @@ using UnityEngine;
 
 /// <summary>
 /// AskHowMany IN THE SECOND GAME (uw2 inv/INVPANEL.C:436, per user 2026-10-31: stacks could not be split): the
-/// first game's prompt (UWCountPrompt) with its line where the host puts it, the game standing meanwhile as it
-/// does in wdialog. The count taken goes to what asked; Escape takes nothing.
+/// first game's prompt (UWCountPrompt) with its line where the host puts it. The count taken goes to what asked;
+/// Escape takes nothing. THE QUESTION IS THE SESSION'S since cleanup plan 2 G-f3e-4b (UWSessionPrompt.AskCount,
+/// D174 (b)): the game and the input stand under it, as for the first game; this kept its own hold ("uw2 count",
+/// UWPromptHold) until then.
 /// </summary>
 public sealed class UWCountAskUw2
 {
-    private const string HoldName = "uw2 count";
-
     private readonly UWCountPrompt mOPrompt;
-
-    private Action<int> mFTaken;
 
     /// <summary>The frame the prompt ended: the click that answered it does nothing else.</summary>
     private int miEndedFrame = -1;
-
-    /// <summary>The game and the input standing while the prompt runs (UWPromptHold).</summary>
-    private readonly UWPromptHold mOHold = new UWPromptHold(HoldName);
 
     public UWCountAskUw2(Action<string> pFShow, Action pFEnd)
     {
@@ -33,25 +28,23 @@ public sealed class UWCountAskUw2
         mOPrompt.ScriptAnswer(piCount);
     }
 
-    /// <summary>The hold's name on the clock.</summary>
-    internal const string HoldNameForSmoke = HoldName;
-
     /// <summary>The prompt runs, or ended in this very frame.</summary>
     public bool IsBusy => mOPrompt.IsAsking || miEndedFrame == Time.frameCount;
 
-    public void Begin(int piMaximum, Action<int> pFTaken)
+    /// <summary>Asks the session's count; pFTaken gets a count taken (a cancelled line answers nothing). False when a
+    /// question stands already.</summary>
+    public bool Begin(int piMaximum, Action<int> pFTaken)
     {
-        mFTaken = pFTaken;
-        mOHold.Begin();
-
-        mOPrompt.Begin(piMaximum);
+        return mOPrompt.Begin(piMaximum, piTaken =>
+        {
+            if (piTaken > 0)
+                pFTaken?.Invoke(piTaken);
+        });
     }
 
-    /// <summary>Once a frame; the hold goes a frame after the prompt, with the click that answered it.</summary>
+    /// <summary>Once a frame.</summary>
     public void Update()
     {
-        mOHold.ReleaseAfter(mOPrompt.IsAsking, miEndedFrame);
-
         if (!mOPrompt.IsAsking)
             return;
 
@@ -62,12 +55,5 @@ public sealed class UWCountAskUw2
 
         miEndedFrame = Time.frameCount;
         UWPointer.IsShown = true;
-
-        Action<int> lFTaken = mFTaken;
-
-        mFTaken = null;
-
-        if (leOutcome == UWCountPrompt.Outcome.Taken)
-            lFTaken?.Invoke(mOPrompt.TakenCount);
     }
 }

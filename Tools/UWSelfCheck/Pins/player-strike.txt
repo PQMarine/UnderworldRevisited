@@ -1,0 +1,10 @@
+uw1 case door = 0x147 at 38/5: Hit 0x147 part -1 damage 8 sound 4@32 [object takes 8 type 4]
+uw1 case wall = Wall spark 103,28,23 sound 7 miss []
+uw1 case wear = part 0:  | part 1:  | part 2: message Your leather leggings were damaged.; worn | part 3: message Your leather cap was damaged.; worn | Helmet 1 Chest 3 Gloves 3 Legs 1 Boots 3
+uw1 creatures = 43 blows, digest 3206CA03
+uw1 first Blocked = #252 0x40 at 5/6: Blocked 0x40 part 3 sound 8 [Creature 252 takes 0 type 4 by 1]
+uw1 first Hit = #240 0x5A at 17/7: Hit 0x5A part 0 damage 0 bleeds sound 4@20 [Creature 240 takes 0 type 4 by 1]
+uw1 first StruckNothing = #229 0x42 at 45/6: StruckNothing miss []
+uw2 creatures = 19 blows, digest B1EBF6FC
+uw2 first Blocked = #246 0x70 at 18/35: Blocked 0x70 part 0 sound 8 [Creature 246 takes 0 type 4 by 1]
+uw2 first Hit = #245 0x7E at 44/48: Hit 0x7E part 0 damage 2 bleeds sound 4@12 [Creature 245 takes 2 type 4 by 1]

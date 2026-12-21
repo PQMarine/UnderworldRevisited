@@ -13,17 +13,18 @@ using UWDataImport.UWData;
 /// </summary>
 public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
 {
-    /// <summary>The commands of the bar, by icon (button_to_mode: icon 0 fight, 1 use, 2 get, 3 talk, 4 look; 5 the
-    /// options, no command). Kept apart from the first game's UWCommandMode (phase B cluster 16).</summary>
-    public enum CommandEnum
+    /// <summary>The bar's icons in their order (button_to_mode: icon 0 fight, 1 use, 2 get, 3 talk, 4 look; 5 the options, no
+    /// command). The command itself is the session's UWCommandMode since cleanup plan 2 G-f3e-4b (D175 (a)); this game
+    /// kept its own CommandEnum, numbered by these icons, until then.</summary>
+    public static readonly UWCommandMode[] Icons =
     {
-        None = -1,
-        Fight = 0,
-        Use = 1,
-        Get = 2,
-        Talk = 3,
-        Look = 4,
-        Options = 5
+        UWCommandMode.Fight, UWCommandMode.Use, UWCommandMode.Get, UWCommandMode.Talk, UWCommandMode.Look, UWCommandMode.Options
+    };
+
+    /// <summary>The icon of a command, -1 for none.</summary>
+    public static int IconOf(UWCommandMode peCommand)
+    {
+        return System.Array.IndexOf(Icons, peCommand);
     }
 
     /// <summary>The session's controller.</summary>
@@ -34,33 +35,25 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
         Runes = new UWRuneShelfModel(this);
     }
 
-    private CommandEnum meCommand = CommandEnum.None;
+    /// <summary>The session's command mode, null without a session.</summary>
+    private static UWSessionCommand fCommand => UWGameSession.Current != null ? UWGameSession.Current.Command : null;
 
-    /// <summary>The command the bar has chosen; None is the default, a look (mous_in_3d). The fight command is
-    /// player->drawn: choosing it asks for the armed theme, leaving it for a walking one (pick_fightmode and
-    /// punt_fightmode, INTERACT.C:683, :713, :726; UW2 plan phase 5 part A). THE DRAWN WEAPON ITSELF IS THE SESSION
-    /// PLAYER'S since cleanup plan 2 phase E step E5e (UWSessionPlayer.IsWeaponDrawn, the record's bit): choosing or
-    /// leaving the fight command writes it there, and the creatures, the conversations and the music read it.</summary>
-    public CommandEnum Command
+    /// <summary>The command the bar has chosen; None is the default, a look (mous_in_3d). The session's (UWSessionCommand,
+    /// one for both games since cleanup plan 2 G-f3e-4b): the fight command is player->drawn, the record's bit since phase E
+    /// step E5e. Choosing or leaving the fight command asks for the armed theme or a walking one here (pick_fightmode and
+    /// punt_fightmode, INTERACT.C:683, :713, :726; UW2 plan phase 5 part A).</summary>
+    public UWCommandMode Command => fCommand != null ? fCommand.Mode : UWCommandMode.None;
+
+    /// <summary>The fight's theme follows a change of the drawn weapon.</summary>
+    private static void fFollowFight(bool pbWasFight)
     {
-        get
-        {
-            return meCommand;
-        }
+        bool lbFight = fCommand != null && fCommand.IsFight;
 
-        private set
-        {
-            bool lbWasDrawn = meCommand == CommandEnum.Fight;
-
-            meCommand = value;
-            UWSessionPlayer.Current?.DrawWeapon(value == CommandEnum.Fight);
-
-            if (lbWasDrawn != (value == CommandEnum.Fight))
-                UWAudioService.MusicUw2?.WeaponDrawn(!lbWasDrawn);
-        }
+        if (pbWasFight != lbFight)
+            UWAudioService.MusicUw2?.WeaponDrawn(lbFight);
     }
 
-    public bool IsFightMode => meCommand == CommandEnum.Fight;
+    public bool IsFightMode => fCommand != null && fCommand.IsFight;
 
     /// <summary>A new session starts with no command - directly: the session's start picks its own theme
     /// (UWWorldViewUw2), no sheathing's - and with no character until its record is followed (FollowRecord), the shelf
@@ -68,8 +61,7 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
     /// restore, as the screen's static was).</summary>
     public void BeginSession(IUWSessionViewUw2 pOView, DataImport pOData)
     {
-        meCommand = CommandEnum.None;
-        UWSessionPlayer.Current?.DrawWeapon(false);
+        fCommand?.Reset();
 
         View = pOView;
         Data = pOData;
@@ -77,9 +69,7 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
         mbMapHeld = false;
         Player = null;
         HasCharacter = false;
-        Inventory = null;
-        WorkspaceRecords = null;
-        FlaskGauge = new UWFlaskGauge();
+        fStopListening();
 
         Runes.LoadRunes(null);
     }
@@ -100,8 +90,7 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
         View = null;
         Player = null;
         HasCharacter = false;
-        Inventory = null;
-        WorkspaceRecords = null;
+        fStopListening();
     }
 
     // ------------------------------------------------- Save, restore and quit (F-b4)
@@ -134,27 +123,6 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
     public bool HasSave(int piSlot)
     {
         return UWSavegameSlots.Exists(SavegameRoot, piSlot);
-    }
-
-    /// <summary>
-    /// THE INVENTORY INTO THE SESSION'S PLAYER.DAT before a save (step 3 part D): the object on the pointer into the
-    /// pack's first free place first - the original keeps no held object in a save (UE docs/FORMATS.md "PLAYER.DAT": the
-    /// flag is not in the file) -, then the places, the pack and what hangs off them, and the running weight
-    /// (UWInventoryWorkspace.WriteInto). The runes and the shelf are in the record already. Null, or what failed.
-    /// </summary>
-    public string WriteInventoryInto(UWPlayerFile pOFile)
-    {
-        if (Inventory == null || pOFile == null || pOFile != Player)
-            return null;
-
-        if (Inventory.CursorItem != null && !Inventory.DropCursorItemInFirstFreeBackpackSlot())
-            UnityEngine.Debug.LogWarning("[Session] The object on the pointer is not saved: the pack is full.");
-
-        UWLevel lOLevel = UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null;
-
-        return UWInventoryWorkspace.WriteInto(pOFile, Inventory.GetSavegameEquipment(), Inventory.Backpack,
-            lOLevel != null ? lOLevel.Masterlist : null, WorkspaceRecords,
-            Data.CommonObjectProperties != null ? Inventory.GetCarriedTenthStones(Data.CommonObjectProperties) : UWPlayerRecordUw2.Weight(pOFile));
     }
 
     /// <summary>SaveGame into the slot: an empty description becomes " ", one too long is cut to the panel's; null when
@@ -207,39 +175,26 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
 
     private bool mbMapHeld;
 
-    /// <summary>TalkTo (phase 3 step 7): the thing pointed at answers, or the scroll says why not; the screen opens the
-    /// conversation (IUWSessionViewUw2.OpenConversation) and the game holds for it.</summary>
+    /// <summary>TalkTo: the session's (UWSessionTalk, both games since cleanup plan 2 G-f3e-4a; phase 3 step 7 had it here) -
+    /// the wisp, the refusals and their lines, the slot; the conversation opens through the seat (OpenConversation).</summary>
     public void TalkTo(UWEntityInfo pOEntity)
     {
-        DataImport lOData = Data;
+        UWGameSession lOSession = UWGameSession.Current;
 
-        if (pOEntity == null || pOEntity.ObjectData == null)
-        {
-            UWGameScreenUw2.Say(UWText.Block(lOData, 1, UWTalkRulesUw2.NothingFirstString + UWTalkRulesUw2.NothingTalk + 1, string.Empty));
+        if (lOSession != null && UWUseSceneUw2.Use != null)
+            lOSession.Talk.TalkTo(pOEntity != null ? pOEntity.ObjectData : null);
+    }
 
-            return;
-        }
+    /// <summary>newscr(4): the screen opens the conversation (IUWSessionViewUw2.OpenConversation) and the game holds for
+    /// it. False when the screen did not open it.</summary>
+    public bool OpenConversation(UWNpc pOPartner, int piSlot)
+    {
+        if (View == null || !View.OpenConversation(pOPartner, piSlot))
+            return false;
 
-        UWObject lOThing = pOEntity.ObjectData;
+        HoldForConversation(true);
 
-        if (UWTalkRulesUw2.IsWisp(lOThing))
-            lOThing = UWTalkRulesUw2.WispSpeaker();
-
-        // TimeStop: no one answers while time stands (uw2 conv/CONVERSE.C:114; duplication audit K16, 2026-11-26 - it passed
-        // false, so Freeze Time never kept a talk off).
-        UWTalkRulesUw2.AnswerEnum leAnswer = UWTalkRulesUw2.Answer(lOThing, lOData.Conversations, UWSessionPlayer.IsTimeFrozen,
-            UWGameProfiles.Uw2.Conversation, out int liSlot);
-
-        if (leAnswer == UWTalkRulesUw2.AnswerEnum.NotACreature || leAnswer == UWTalkRulesUw2.AnswerEnum.NoResponse)
-        {
-            UWGameScreenUw2.Say(UWText.Block(lOData, UWTalkRulesUw2.RefusalBlock, (leAnswer == UWTalkRulesUw2.AnswerEnum.NotACreature
-                ? UWTalkRulesUw2.NotACreatureString : UWTalkRulesUw2.NoResponseString) + 1, string.Empty));
-
-            return;
-        }
-
-        if (View != null && View.OpenConversation((UWNpc)lOThing, liSlot))
-            HoldForConversation(true);
+        return true;
     }
 
     /// <summary>The game and the input stand while a conversation runs (the screen keeps its panel's page meanwhile,
@@ -301,16 +256,37 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
     /// <summary>A character was followed (the record stood when last looked at).</summary>
     public bool HasCharacter { get; private set; }
 
-    /// <summary>The session's inventory (step 3), null without a character.</summary>
-    public UWInventoryModel Inventory { get; private set; }
+    /// <summary>The session's inventory (step 3), null without a screen or a character. THE SESSION PLAYER'S ITSELF, read
+    /// when asked (2026-12-21, the smoke run's one-frame flake): this side kept its own reference until then, taken in the
+    /// game screen's update (FollowRecord), so in the frame of a load the session's new inventory and this side's old one
+    /// (or none) could stand apart.</summary>
+    public UWInventoryModel Inventory => View != null && UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Inventory : null;
 
     /// <summary>The workspace's records as read: what a link not yet resolved into contents points into (an enchanted
-    /// thing's spell).</summary>
-    public List<UWObject> WorkspaceRecords { get; private set; }
+    /// thing's spell). The session player's workspace, as the inventory.</summary>
+    public List<UWObject> WorkspaceRecords => Inventory != null && UWSessionPlayer.Current.Workspace != null
+        ? UWSessionPlayer.Current.Workspace.Records : null;
 
-    /// <summary>The flasks' shown levels and bubbles, both schemes; anew for each character, so a loaded one starts at its
-    /// real level.</summary>
-    public UWFlaskGauge FlaskGauge { get; private set; } = new UWFlaskGauge();
+    /// <summary>The inventory this side listens to (the panel's redraw, the status pass, the runestone): the session's
+    /// once FollowRecord has seen its record.</summary>
+    public UWInventoryModel ListenedInventory { get; private set; }
+
+    private void fStopListening()
+    {
+        if (ListenedInventory != null)
+        {
+            ListenedInventory.InventoryChanged -= OnInventoryChanged;
+            ListenedInventory.LearnRuneStone = null;
+        }
+
+        ListenedInventory = null;
+    }
+
+    /// <summary>The flasks' shown levels and bubbles, both schemes: the session's (UWSessionPlayer.Flasks, cleanup plan 2
+    /// G-f4c-2), anew with each session, so a loaded character starts at its real level.</summary>
+    public UWFlaskGauge FlaskGauge => UWSessionPlayer.Current != null ? UWSessionPlayer.Current.Flasks : msNoGauge;
+
+    private static readonly UWFlaskGauge msNoGauge = new UWFlaskGauge();
 
     /// <summary>
     /// The character of the session's save followed when its record changes (a session loaded, saved): the workspace read,
@@ -331,38 +307,32 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
         Player = lOPlayer;
         HasCharacter = lOPlayer != null;
 
-        // The inventory replaced within the same session gives its numbers back first (ArriveWithCarried).
-        UWInventoryModel lOReplaced = Inventory != null && lOSession != null && lOSession.PlayerState.Inventory == Inventory ? Inventory : null;
+        // The inventory replaced within the same session gives its numbers back first (UWSessionInventoryUw2.Load).
+        UWInventoryModel lOReplaced = ListenedInventory != null && lOSession != null && lOSession.PlayerState.Inventory == ListenedInventory
+            ? ListenedInventory : null;
 
-        Inventory = null;
-        FlaskGauge = new UWFlaskGauge();
+        fStopListening();
 
         if (lOPlayer == null)
             return true;
 
-        UWInventoryWorkspace lOWorkspace = UWInventoryWorkspace.Read(lOPlayer);
+        // THE INVENTORY IS THE SESSION'S (cleanup plan 2 G-f4a, 2026-12-20): the game's start made it from this record
+        // (UWSessionStart.StartSecondGame) - taken here; a record replaced within the session makes it anew. The workspace,
+        // the model, its load, the carried things' numbers (RESTOREPLAYERINV, E8e) and the carried light were made here until
+        // then. This side listens: the panel and the status pass on a change, the rune bag's runestone.
+        UWSessionPlayer lOSessionPlayer = lOSession.PlayerState;
+        UWInventoryModel lOInventory = lOSessionPlayer.WorkspaceFile == lOPlayer && lOSessionPlayer.Inventory != null
+            ? lOSessionPlayer.Inventory : UWSessionInventoryUw2.Load(lOSession, pOData, lOReplaced);
 
-        lOWorkspace.AssignPictures(pOData.Textures);
-        WorkspaceRecords = lOWorkspace.Records;
+        if (lOInventory == null)
+            return true;
 
-        UWInventoryModel lOInventory = new UWInventoryModel(() => UWScene.LevelLoader != null ? UWScene.LevelLoader.UWDataImporter : null,
-            () => UWScene.LevelLoader != null ? UWScene.LevelLoader.CurrentLevel : null);
-
-        Inventory = lOInventory;
-        lOInventory.LoadFromSlots(UWPlayerRecordUw2.IsLeftHanded(lOPlayer), lOWorkspace.Equipment, lOWorkspace.Backpack,
-            UWPlayerRecordUw2.Weight(lOPlayer));
+        ListenedInventory = lOInventory;
         lOInventory.InventoryChanged += OnInventoryChanged;
         lOInventory.LearnRuneStone = fLearnRune;
-        lOInventory.CarriedLightChanged += fSetCarriedLight;
-        lOInventory.LightBurnedOut += pOLight => UWObjectMechanics.Extinguish(pOLight, pOData.Textures);
 
-        // The second game's inventory to the session (phase E step E2a): a new model whenever the record is another.
-        lOSession.PlayerState.TakeInventory(lOInventory);
-
-        // RESTOREPLAYERINV (E8e, D46): the carried things take their numbers in the level, in the save's chain.
-        if (UWScene.LevelLoader != null)
-            UWScene.LevelLoader.ArriveWithCarried(lOWorkspace.Chain, lOReplaced);
-        lOInventory.ApplyCarriedLight();
+        // The load's change came before this listened (the panel, the status pass).
+        lOInventory.NotifyChanged();
 
         // The record's shelf: its first nrunes places (the original's places past the count are always RUNE_NONE).
         int liCount = UWPlayerRecordUw2.ShelfCount(lOPlayer);
@@ -387,13 +357,6 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
 
         if (Inventory != null && !Inventory.IsQuietChange)
             UWSessionPlayer.Current?.Host?.RequestStatusPass();
-    }
-
-    /// <summary>The inventory's burning light reaches the view (as UWInventory's on the first game).</summary>
-    private static void fSetCarriedLight(UWInventoryModel.CarriedLight pOLight)
-    {
-        if (UWScene.Lighting != null)
-            UWScene.Lighting.SetCarriedLight(pOLight);
     }
 
     /// <summary>A rune into the bag (add_rune: the runestone is gone, its bit set) - the model's hook for a runestone put
@@ -489,27 +452,28 @@ public sealed class UWSessionControllerUw2 : IUWRuneShelfStore
     /// punt_fightmode (water_set, G2): the fight command ends.</summary>
     public void LeaveFight()
     {
-        if (meCommand == CommandEnum.Fight)
-            Command = CommandEnum.None;
+        if (!IsFightMode)
+            return;
+
+        fCommand.LeaveFight();
+        fFollowFight(true);
     }
 
     /// <summary>
-    /// A command chosen at the bar (deal_with_icons; not the options icon, which the screen opens): the same again leaves
-    /// it. Paralysed, asleep in the Void or swimming, fight is not chosen and NO command stays lit: the old one was
-    /// unselected before the test sets the mode to none (deal_with_icons, uw2 ui/INTERACT.C:668-678; duplication audit
-    /// U14, 2026-11-26 - ours returned and left the old command lit).
+    /// A command chosen at the bar (deal_with_icons; not the options icon, which the screen opens): the session's
+    /// (UWSessionCommand.Choose, G-f3e-4b) - the same again leaves it. Paralysed, asleep in the Void or swimming, fight is
+    /// not chosen and NO command stays lit: the old one was unselected before the test sets the mode to none
+    /// (deal_with_icons, uw2 ui/INTERACT.C:668-678; duplication audit U14, 2026-11-26).
     /// </summary>
-    public void Choose(CommandEnum peCommand)
+    public void Choose(UWCommandMode peCommand)
     {
-        if (peCommand == CommandEnum.Fight && (UWVitalsUw2.PlayerParalysed || UWVitalsUw2.PlayerAsleepInVoid
-            || (UWScene.PlayerTerrain != null && UWScene.PlayerTerrain.IsSwimming)))
-        {
-            Command = CommandEnum.None;
-
+        if (fCommand == null)
             return;
-        }
 
-        Command = meCommand == peCommand ? CommandEnum.None : peCommand;
+        bool lbWasFight = IsFightMode;
+
+        fCommand.Choose(peCommand);
+        fFollowFight(lbWasFight);
     }
 }
 

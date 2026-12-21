@@ -161,6 +161,39 @@ namespace UWDataImport.UWData
 		/// placed.</summary>
 		public event Action<UWObject, int, int> ObjectPlaced;
 
+		/// <summary>The session world's bodies (phase G step G-a1, 2026-12-17): a thing placed gets its body by the data
+		/// here (UWBodies.Renew), before the views hear of it (ObjectPlaced) - the spawner made it with the picture until
+		/// then. Null: no bodies kept (a tool, a check without a session).</summary>
+		public UWBodies Bodies { get; set; }
+
+		/// <summary>The session world's creatures (phase G step G-f1a, 2026-12-18): a creature placed joins the world by the
+		/// data here (UWLevelActors.Arrive), and leaves when it is removed or everything is wiped - its picture made and joined
+		/// it until then. Null: no creatures kept (a tool, a check without a session).</summary>
+		public UWLevelActors Actors { get; set; }
+
+		/// <summary>The session world's doors (phase G step G-f1c): a door placed gets its actor by the data here
+		/// (UWDoorActors.Arrive) - its picture made it until then. Null: no doors kept.</summary>
+		public UWDoorActors Doors { get; set; }
+
+		/// <summary>A thing just placed, before ObjectPlaced: its body, a creature's actor, a door's actor - by the data.</summary>
+		private void fArrive(UWObject pOObject)
+		{
+			fGiveBody(pOObject);
+
+			if (Actors != null)
+				Actors.Arrive(pOObject);
+
+			if (Doors != null)
+				Doors.Arrive(pOObject, Level);
+		}
+
+		/// <summary>The body of a thing just placed, before ObjectPlaced.</summary>
+		private void fGiveBody(UWObject pOObject)
+		{
+			if (Bodies != null)
+				Bodies.Renew(pOObject, Queries != null && Queries.Data != null ? Queries.Data.CommonObjectProperties : null, Level);
+		}
+
 		/// <summary>An object left the world for good (or was asked to - the view may hold a
 		/// picture of something the lists no longer had).</summary>
 		public event Action<UWObject> ObjectRemoved;
@@ -526,6 +559,13 @@ namespace UWDataImport.UWData
 			return true;
 		}
 
+		/// <summary>Whether this effect's slot is still held (not given back, not wiped with the level): a slot taken at the
+		/// blow for a picture that comes later (G-d3).</summary>
+		public bool HoldsEffectSlot(int piToken)
+		{
+			return mOEffectSlots.FindIndex(pOEntry => pOEntry.Key == piToken) >= 0;
+		}
+
 		/// <summary>The effect ended (its picture is gone): its slot goes back onto the top of the
 		/// static free list, as Obj_Free does. A token given back already is ignored.</summary>
 		public void ReleaseEffectSlot(int piToken)
@@ -696,6 +736,7 @@ namespace UWDataImport.UWData
 			if (UWObjectIds.IsAnimated(pOObject.ID))
 				Level.Animations.Add(pOObject, UWAnimationOverlay.Forever, piTileX, piTileY);
 
+			fArrive(pOObject);
 			ObjectPlaced?.Invoke(pOObject, piTileX, piTileY);
 
 			if (!lbSinks)
@@ -772,6 +813,7 @@ namespace UWDataImport.UWData
 
 			fLink(lOTile, pOObject, Arrival.Created, -1);
 
+			fArrive(pOObject);
 			ObjectPlaced?.Invoke(pOObject, piTileX, piTileY);
 
 			return true;
@@ -785,11 +827,11 @@ namespace UWDataImport.UWData
 		/// in the inventory, in an NPC's after a conversation - so its static slot is only noted
 		/// (fNoteLeft) and goes back once nothing holds it (SettleLeftSlots, since 2026-12-03).
 		///
-		/// pbHeldElsewhere: the picture still held the object although its tile list did not
-		/// (the caller asks the view) - it counts as removed then, as it did when the loader
-		/// did this itself. False for an object off the map.
+		/// WHAT THE TILE LIST HELD DECIDES (cleanup plan 2, phase G step G-f3c-1, decision D150 (a)): until then the caller
+		/// could add that the picture still held the object although its tile list did not, and it counted as removed.
+		/// False for an object off the map.
 		/// </summary>
-		public bool Remove(UWObject pOObject, bool pbHeldElsewhere = false)
+		public bool Remove(UWObject pOObject)
 		{
 			if (pOObject == null || Level == null || Level.TileData == null
 				|| !new UWTilePos(pOObject.TileX, pOObject.TileY).IsOnMap)
@@ -803,9 +845,11 @@ namespace UWDataImport.UWData
 
 			Level.Animations.Remove(pOObject);
 
-			ObjectRemoved?.Invoke(pOObject);
+			// A creature removed leaves the world with its object (phase G step G-f1a; with its picture until then).
+			if (Actors != null)
+				Actors.LeaveObject(pOObject);
 
-			lbRemoved |= pbHeldElsewhere;
+			ObjectRemoved?.Invoke(pOObject);
 
 			if (lbRemoved && pOObject is UWNpc)
 				Level.ReleaseMobileSlot(pOObject);
@@ -953,6 +997,10 @@ namespace UWDataImport.UWData
 
 			if (Level != null)
 				Level.ResetObjectStore();
+
+			// Every creature leaves with its object (phase G step G-f1a; with its picture until then).
+			if (Actors != null)
+				Actors.Clear();
 
 			LevelCleared?.Invoke();
 		}

@@ -701,7 +701,8 @@ namespace UWDataImport.Presentation
 					break;
 
 				case UWCutsceneScript.Command.OpenFile:
-					miNameFile = liArg[0] == RandomPictureFile ? FirstRandomPicture + UWRandom.Next(4) : liArg[0];
+					// The random picture from the presentation's generator (the playback's timing; cleanup plan 2 G-f4c-2, 2026-12-20, per user).
+					miNameFile = liArg[0] == RandomPictureFile ? FirstRandomPicture + UWPresentationRandom.Next(4) : liArg[0];
 					miNameExt = liArg[1];
 					miFile4B = liArg[1];
 					break;

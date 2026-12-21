@@ -29,10 +29,6 @@ namespace UWDataImport.UWData
 		/// <summary>PLAYER.DAT 0xB9 (the second game's 0x307): the view's dip, the missiles' launch height, the save.</summary>
 		public int SwimCounter => Rules.SwimCounter;
 
-		/// <summary>Entering the water puts the weapon away where the game does (IUWTerrainVariant.EnteringWaterPutsWeaponAway:
-		/// the second game's water_set, punt_fightmode).</summary>
-		public event Action SwimmingStarted;
-
 		/// <summary>make_noise chose a sound, in both games since phase E2 step E9d: the effect and its volume.</summary>
 		public event Action<int, int> NoiseDue;
 
@@ -92,7 +88,7 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>
-		/// ONE STEP: the contact, the swim counter, the second game's fight mode on entering water, the lava, the noise
+		/// ONE STEP: the contact, the swim counter, the weapon put away on entering water, the lava, the noise
 		/// (both games since E9d), the automap and the band - in the order the component ran them.
 		/// </summary>
 		public void Step(UWGameSession pOSession, IUWTickHost pIHost)
@@ -100,7 +96,7 @@ namespace UWDataImport.UWData
 			IUWTerrainVariant lIGame = pOSession.Game.Terrain;
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
 			UWPlayerMotion lOMotion = lOPlayer.Motion;
-			IUWWorld lIWorld = pIHost != null ? pIHost.World : null;
+			IUWWorld lIWorld = pIHost != null ? pOSession.World.LevelWorld : null;
 			bool lbWasSwimming = IsSwimming;
 
 			// The core decides (2026-10-06, per user: on a water slope one stood on its upper edge and did not swim): water
@@ -110,8 +106,11 @@ namespace UWDataImport.UWData
 
 			fSwimCounter(lOPlayer.Record, lIGame);
 
-			if (lIGame.EnteringWaterPutsWeaponAway && IsSwimming && !lbWasSwimming)
-				SwimmingStarted?.Invoke();
+			// water_set's punt_fightmode in both games (motion/PHYSICS.C): entering the water puts the weapon away (cleanup
+			// plan 2 G-f5, D183; the second game's through an event to its controller and the first game's every frame in
+			// Interaction until then).
+			if (IsSwimming && !lbWasSwimming)
+				pOSession.PuntFight();
 
 			fLava(pOSession, lIWorld, lIGame);
 
@@ -254,7 +253,7 @@ namespace UWDataImport.UWData
 			if (lOLevel == null || lOMotion == null)
 				return;
 
-			if (!pIGame.MapsLevel(pOSession.Rules, pIHost.LevelIndex))
+			if (!pIGame.MapsLevel(pOSession.Rules, pOSession.World.LevelIndex))
 				return;
 
 			UWPlayerFile lOFileUw2 = pOSession.PlayerState.Record.FileUw2;
@@ -309,14 +308,14 @@ namespace UWDataImport.UWData
 		{
 			DataImport lOData = pIWorld.Data;
 
-			if (lOData == null || !pIHost.IsWorldRunning)
+			if (lOData == null || !pOSession.World.IsRunning)
 				return;
 
 			UWSessionPlayer lOPlayer = pOSession.PlayerState;
 			int liX = pOMotion.Params.X;
 			int liY = pOMotion.Params.Y;
 			int liHeading = pOMotion.CameraYaw & 0xFFFF;
-			int liLight = lOPlayer.Light != null ? lOPlayer.Light.RuleLevel : -1;
+			int liLight = lOPlayer.Light.RuleLevel;
 
 			if (liX == miLastBandX && liY == miLastBandY && liHeading == miLastBandHeading && liLight == miLastBandLight)
 				return;
@@ -343,7 +342,7 @@ namespace UWDataImport.UWData
 			if (lOVitals == null)
 				return;
 
-			int liDungeonLevel = pIHost.LevelIndex + 1;
+			int liDungeonLevel = pOSession.World.LevelIndex + 1;
 			int liWeight = pOSession.Game.Player.ExplorationWeight(liDungeonLevel);
 			int liExperience = UWExplorationRules.GetExperience(liCounter, liWeight, lOVitals.Level);
 

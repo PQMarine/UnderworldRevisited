@@ -29,6 +29,10 @@ namespace UWDataImport.UWData
 		/// LookAtTalisman_ovr122_CC3 - the second game's LookAt has no such call, and its ids are other things there).</summary>
 		bool HasTalismans { get; }
 
+		/// <summary>Whether the moving player gathers the glowing rocks he touches (UWGameTick.StepRockGather; UW1 only; twins
+		/// Z1, 2026-12-16, a game test in the tick until then).</summary>
+		bool GathersGlowingRocks { get; }
+
 		/// <summary>The kind CritterLook names for a creature whose own name (block 4) is empty, in our block 1, -1 for none
 		/// (UW1: none, LOOK.C; UW2: with goal 11 the string 0x115 plus its animation sequence, LOOK.C CritterLook - the
 		/// Void's creatures: "an eyeball", "a bolt of lightning", ...).</summary>
@@ -78,5 +82,21 @@ namespace UWDataImport.UWData
 		/// switch of UWLockRules.Unlock until then): Failed or Fumbled, null when it opens. UW1: the plain pick
 		/// (UWLockRules.PlainPick); UW2: checkLock, the roll first on every lock.</summary>
 		UWLockRules.Outcome? PickLock(int piSkill, int piDifficulty);
+
+		/// <summary>Whether a spill frees the container's locks first (the second game's drop_link_chain; UWSpillRules.Partition;
+		/// per-game ifs I1, 2026-12-16, UWSpillRules.LocksFreedOnSpill until then).</summary>
+		bool LocksFreedOnSpill { get; }
+
+		/// <summary>Whether DumpTheBag says "You empty the ..." when something came out and the player did the using (uw2
+		/// obj/USEITEMS.C:816; the first game says nothing then, uw1 obj/USEITEMS.C:1198; UWSpillRules.AnnouncesEmptied).</summary>
+		bool SaysEmptied { get; }
+
+		/// <summary>Whether remove_object's chest or barrel with word 0 bit 13 only breaks, its contents gone with it (uw2
+		/// combat/DAMAGE.C:104; the first game has no such test; UWSpillRules.DestroyedChestOnlyBreaks).</summary>
+		bool MarkedChestOnlyBreaks { get; }
+
+		/// <summary>Whether a thing marked invisible is built but hidden until a hack shows it (the second game's do_obj, 3d/DRAWOBJ.C:
+		/// ID_INVIS - the switches in the walls, the book and the sword a puzzle brings out; UWLevelLoader; per-game ifs I2, 2026-12-17).</summary>
+		bool HidesInvisibleThings { get; }
 	}
 }

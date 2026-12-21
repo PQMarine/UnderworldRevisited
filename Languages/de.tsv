@@ -19,7 +19,7 @@ setting.CheckForUpdates	Nach neuen Versionen suchen
 setting.CheckForUpdates.hint	Höchstens einmal am Tag fragt das Hauptmenü bei GitHub nach dem neuesten Release und nennt ein neueres neben der Version, mit einem Klick zu seiner Seite. Gesendet wird nur diese Anfrage, heruntergeladen wird nichts.
 setting.ManualAttributes	Attribute bei der Erschaffung wählen
 setting.FixOriginalBugs	Fehler des Originals beheben
-setting.FixOriginalBugs.hint	Behebt Fehler des Originals, die das Spiel kosten können: Goldthirsts Geschenke, Judy in der Lava, das Objekt, das ein zu schwerer Stapel im Spielstand zurücklässt, das Festkleben an Wänden auf Eis unter Levitation oder Flug. Aus spielt sie wie das Original. Wirkt beim nächsten Start oder Laden. Docs/DEVIATIONS.md zählt sie auf.
+setting.FixOriginalBugs.hint	Behebt Fehler des Originals, die das Spiel kosten können: Goldthirsts Geschenke, Judy in der Lava, das Objekt, das ein zu schwerer Stapel im Spielstand zurücklässt, das Festkleben an Wänden auf Eis unter Levitation oder Flug. Aus spielt sie wie das Original. Docs/DEVIATIONS.md zählt sie auf.
 setting.KnowledgeShowAll	Alle Mantras und Zauber in der Hilfe zeigen
 setting.KnowledgeShowAll.hint	Aus zeigen die Tabs Mantras und Zauber der Hilfe die, die das Handbuch nennt, und die, die dein Charakter im Spiel gelernt hat, aus Büchern, Inschriften, Gesprächen oder durch Beten und Wirken. An zeigen sie alle auf einmal.
 setting.LizardWords	Echsenwörter
@@ -43,7 +43,7 @@ setting.IceGrip.choice.off	Aus
 setting.IceGrip.choice.half	Halb
 setting.IceGrip.choice.full	Voll
 setting.RemoveExploits	Exploits des Originals entfernen
-setting.RemoveExploits.hint	Entfernt harmlose Exploits des Originals: den Schutt eines zerbrochenen Tranks oder einer Schriftrolle, der seinen Zauber ewig wirkt. Aus lässt sie wie im Original. Wirkt beim nächsten Start oder Laden. Docs/DEVIATIONS.md zählt sie auf.
+setting.RemoveExploits.hint	Entfernt harmlose Exploits des Originals: den Schutt eines zerbrochenen Tranks oder einer Schriftrolle, der seinen Zauber ewig wirkt, und im zweiten Spiel ein Ding am Zeiger, das der Traum mit in die Ätherische Leere nimmt. Aus lässt sie wie im Original. Docs/DEVIATIONS.md zählt sie auf.
 setting.Language	Sprache
 setting.Language.hint	Wirkt sofort; Zeilen, die schon in der Nachrichtenrolle stehen, bleiben, wie sie waren. Eine Sprache besteht aus zwei Dateien im Ordner Languages neben dem Spiel: xx.tsv für die Texte von Underworld Revisited, xx.strings.tsv für die des Spiels; was fehlt, bleibt Englisch.
 setting.Language.name	Deutsch
@@ -300,6 +300,7 @@ setup.bar.mods	Mods
 setup.gameplay.title	Spielweise
 setup.gameplay.intro	Diese Optionen ändern, wie sich das Spiel spielt. Aus ist immer wie im Original.
 setup.gameplay.original	Wie das Original
+setup.gameplay.next_load	Beide Schalter wirken erst beim nächsten Start oder Laden.
 setup.gameplay.aids	Hilfen
 setup.game.installation	Installation
 setup.game.other_folder	Anderer Ordner...

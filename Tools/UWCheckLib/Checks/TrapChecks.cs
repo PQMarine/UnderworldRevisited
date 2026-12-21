@@ -481,10 +481,25 @@ namespace UnderworldRevisited.Tools
             FakeTrapHost lOOff = new FakeTrapHost(pOData, 0);
             FakeTrapHost lOOn = new FakeTrapHost(pOData, 0);
 
-            UWTrapRules.TryFireSwitch(new UWObject(0x170) { Quantity = (ushort)(liBase + 2) }, lOOff);
-            UWTrapRules.TryFireSwitch(new UWObject(0x178) { Quantity = (ushort)(liBase + 2) }, lOOn);
+            UWObject lOOffButton = new UWObject(0x170) { Quantity = (ushort)(liBase + 2) };
+            UWObject lOOnButton = new UWObject(0x178) { Quantity = (ushort)(liBase + 2) };
+
+            UWTrapRules.TryFireSwitch(lOOffButton, lOOff);
+            UWTrapRules.TryFireSwitch(lOOnButton, lOOn);
+
+            // THE STATE IS THE RECORD'S (G-c1): the button's id and the lever's flags move in the core, with no picture
+            // to carry them (the fake host draws nothing, it counts the redraws asked for).
+            FakeTrapHost lOLeverHost = new FakeTrapHost(pOData, 0);
+            UWObject lOLever = new UWObject((ushort)UWObjectMechanics.LeverId) { Quantity = (ushort)(liBase + 3), Flags = 7 };
+
+            UWTrapRules.TryFireSwitch(lOLever, lOLeverHost);
 
             lOMaster.RemoveRange(liBase, 4);
+
+            Check.Str("switch: uw1 the record moves without a picture (G-c1): a button off and on, the lever from 7, the redraws asked",
+                string.Format("0x{0:X} 0x{1:X} {2} | flags {3}, {4}", lOOffButton.ID, lOOnButton.ID, lOOff.Toggles + lOOn.Toggles,
+                    lOLever.Flags, lOLeverHost.Toggles),
+                "0x178 0x170 2 | flags 0, 1");
 
             fExpectInt("switch: pressed from off it is on - the second trigger fires", lOOff.PlayerDamage, 7);
             fExpectInt("switch: pressed from on it is off - the first trigger fires", lOOn.PlayerDamage, 3);

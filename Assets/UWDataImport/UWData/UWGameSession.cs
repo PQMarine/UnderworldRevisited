@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace UWDataImport.UWData
@@ -30,23 +31,52 @@ namespace UWDataImport.UWData
 		/// The session the forwarding statics read. Never null: without a started game (a tool, a
 		/// self-check group that needs no data) it is an empty session of its own - THE FIRST GAME'S,
 		/// named here, the one place that picks a game nobody asked for (phase B step 2, 2026-11-28).
-		/// The game sets its own before anything reads it (UWLevelLoader.Start, MakeCurrent).
+		/// The game sets its own with Begin (UWLevelLoader.Start, UWFrontEndUw2.TryStart).
 		/// </summary>
 		public static UWGameSession Current
 		{
 			get { return msCurrent ?? (msCurrent = new UWGameSession(UWGameProfiles.Uw1)); }
 		}
 
-		/// <summary>A new game or a loaded one: a fresh session becomes the current one.</summary>
+		/// <summary>
+		/// ONE START, ONE END (cleanup plan 2, G-e1, 2026-12-18; D128 (a)): a game's session begins with Begin - the only
+		/// way the game makes one current - and ends with End, called at the one point every leaving path goes through
+		/// (UWGameStart.EndSession: a load, a new character, the main menu, a switch of game, a new installation, the test
+		/// runners). Between the two the session is begun: the game tick runs it (UWGameTickDriver asks HasBegun). After
+		/// End the old session stays Current for whatever still reads it until the next Begin, but no tick runs it - until
+		/// G-e1 it ticked on in the new scene's preparation frames, with the clock released and the new scene's loops
+		/// joined. Until G-e1 the game made its sessions current with MakeCurrent and had no end.
+		/// </summary>
+		public static bool HasBegun { get; private set; }
+
+		/// <summary>A new game or a loaded one: a fresh session on pOData begins (the self-check's start).</summary>
 		public static UWGameSession Begin(UWGameData pOData)
 		{
-			msCurrent = new UWGameSession(pOData);
-
-			return msCurrent;
+			return Begin(new UWGameSession(pOData));
 		}
 
-		/// <summary>Makes an existing session the current one (null starts an empty one on the
-		/// next read) - for a host that keeps several, such as the self-check.</summary>
+		/// <summary>A session made by the save codec (DataImport.LoadGame) begins: it becomes the current one and the tick
+		/// runs it.</summary>
+		public static UWGameSession Begin(UWGameSession pOSession)
+		{
+			msCurrent = pOSession;
+			HasBegun = pOSession != null;
+
+			return pOSession;
+		}
+
+		/// <summary>The game is left (a load, a new character, the main menu, a switch, a new folder): the session ends -
+		/// no tick runs it any more - and the core's statics of a game go with it: the world's holds and the talking flag
+		/// (UWClockHolds; the engine's time scale follows on the Unity side).</summary>
+		public static void End()
+		{
+			HasBegun = false;
+			UWClockHolds.ReleaseAll();
+			UWClockHolds.SetTalking(false);
+		}
+
+		/// <summary>Makes an existing session the current one (null starts an empty one on the next read) - for a host that
+		/// keeps several, such as the self-check. Not the game's way to start one (Begin); it leaves HasBegun as it is.</summary>
 		public static void MakeCurrent(UWGameSession pOSession)
 		{
 			msCurrent = pOSession;
@@ -86,6 +116,16 @@ namespace UWDataImport.UWData
 		{
 			Data = pOData;
 			Game = pOGame;
+			World = new UWSessionWorld(this);
+			Attack = new UWSessionAttack(this);
+			Hand = new UWSessionHand(this);
+			Use = new UWSessionUse(this);
+			Prompt = new UWSessionPrompt(this);
+			Command = new UWSessionCommand(this);
+			Look = new UWSessionLook(this);
+			Talk = new UWSessionTalk(this);
+			PlayerState.UseWorld(World);
+			PlayerState.UseGameData(pOData);
 			Random = new UWSessionRandom(piSeed);
 			Schedule = new UWWorldScheduler(Clock);
 			Quests = new UWSessionNumbers(UWSessionNumbers.NoMask, fFirstGameRecord, UWPlayerRecordUw1.QuestCount,
@@ -162,7 +202,41 @@ namespace UWDataImport.UWData
 		}
 
 		/// <summary>The world of this game: levels, LEV.ARK, map notes, the level the player is on.</summary>
-		public UWSessionWorld World { get; } = new UWSessionWorld();
+		public UWSessionWorld World { get; }
+
+		/// <summary>THE PLAYER'S ATTACK (cleanup plan 2 phase G step G-f3d-2): player_attack over the input the front end
+		/// writes before the tick, the session player's hand and the session's world; the scene is its seat.</summary>
+		public UWSessionAttack Attack { get; }
+
+		/// <summary>The player's hand in the world: taking a thing and putting the pointer's thing down or throwing it, one
+		/// path for both games (cleanup plan 2 G-f3e-1; UWWorldPickup, UWPlayerThrow and the second game's copies until
+		/// then).</summary>
+		public UWSessionHand Hand { get; }
+
+		/// <summary>The player's use of a thing in the world: player_3duse and UseObj's dispatch, one path for both games
+		/// (cleanup plan 2 G-f3e-2; UWWorldUse.UseTarget and the second game's UWWorldViewUw2.fUseAt until then).</summary>
+		public UWSessionUse Use { get; }
+
+		/// <summary>The yes or no question with the game's stand (G-f3e-4a, D174 (a)).</summary>
+		public UWSessionPrompt Prompt { get; }
+
+		/// <summary>The lit icon of the command bar, the fight the drawn weapon (G-f3e-4b, D175 (a)).</summary>
+		public UWSessionCommand Command { get; }
+
+		/// <summary>The look in the world and in the pack (G-f3e-4a).</summary>
+		public UWSessionLook Look { get; }
+
+		/// <summary>TalkTo, both games (G-f3e-4a).</summary>
+		public UWSessionTalk Talk { get; }
+
+		/// <summary>The view's black: the move's blink, the night's black, the colour flash (G-f3a, D144 (a); UWViewBlack's
+		/// until then). Stepped at its stage of the tick (UWTickStage.Black).</summary>
+		public UWSessionBlack Black => mOBlack ?? (mOBlack = new UWSessionBlack(this));
+
+		private UWSessionBlack mOBlack;
+
+		/// <summary>The real seconds of the frame begun last (BeginFrame): what the view's black counts.</summary>
+		public double FrameRealSeconds { get; private set; }
 
 		/// <summary>The character as PLAYER.DAT holds it (a loaded save game's, the data folder's
 		/// template, or a newly created one) - the former DataImport.Session.PlayerState.Record.CharacterUw1. Still mutated as
@@ -256,7 +330,13 @@ namespace UWDataImport.UWData
 		public void BeginFrame(UWFrameInput pOInput)
 		{
 			Frame++;
+			FrameRealSeconds = pOInput.RealSeconds;
+			// A question answered in an earlier frame lets the game go (G-f3e-4a), its buttons up (G-f3e-4b).
+			Prompt.FrameBegins(pOInput.ButtonsHeld);
 			Clock.BeginFrame(pOInput.RealSeconds, pOInput.IsHeld, pOInput.IsTalking);
+
+			// The screen shake's rounds on the frame's game time (G-d2).
+			PlayerState.Shake.Advance(Clock.FrameTicks);
 		}
 
 		/// <summary>The frames begun in this session (BeginFrame): a step that its callers may ask more than once a frame
@@ -284,12 +364,47 @@ namespace UWDataImport.UWData
 		/// <summary>What the original keeps for a whole run and we keep for a session.</summary>
 		public UWSessionQuirks Quirks { get; } = new UWSessionQuirks();
 
+		/// <summary>What the character has learned of the mantras and the hidden spells (UWKnowledge): ours, kept in the save's
+		/// UWR.json (UWHelpNotes loads it into the session the loader made). A new session knows nothing. A static of
+		/// UWKnowledge (Current) until cleanup plan 2 G-e3.</summary>
+		public UWKnowledge Knowledge { get; set; } = new UWKnowledge();
+
+		/// <summary>The second game's sleeper's feet (zpos) when the dream took him to the Void, -1 for none: ours, kept in the
+		/// save's UWR.json as the knowledge is (UWVoidRulesUw2.WakesAtSleepHeightApplied); go_void sets it, punt_void takes it.
+		/// A static of UWVoidRulesUw2 until G-e3.</summary>
+		public int SleeperFeetZPos { get; set; } = -1;
+
 		/// <summary>Records for the debug overlay and the save writer's report.</summary>
 		public UWSessionDiagnostics Diagnostics { get; } = new UWSessionDiagnostics();
 
 		/// <summary>The light colours worked out from the object images so far (UWObjectLightColour).
 		/// Kept with the session so a new game starts with an empty cache, as phase 1 decided (B21).</summary>
 		public UWObjectLightColour.Cache LightColours { get; } = new UWObjectLightColour.Cache();
+
+		/// <summary>The weapon was put away by punt_fightmode (entering water, the jail): the presentation's music follows
+		/// (the first game's level theme, the second's walking music).</summary>
+		public event Action FightPunted;
+
+		/// <summary>
+		/// punt_fightmode (ui/INTERACT.C of both games), one for both since cleanup plan 2 G-f5 (D183): with the weapon
+		/// drawn the command goes back to none, clear_fight_state per game (IUWCombatVariant.PuntForgetsTheSwing) and
+		/// FightPunted for the music. Nothing without a drawn weapon. Called by the water's edge (UWSessionTerrain, water_set)
+		/// and the jail (UWDeathRulesUw2.PutInJail).
+		/// </summary>
+		public void PuntFight()
+		{
+			if (!Command.IsFight)
+				return;
+
+			Command.LeaveFight();
+
+			if (Game.Combat.PuntForgetsTheSwing)
+				Attack.Reset();
+			else
+				Attack.Clear();
+
+			FightPunted?.Invoke();
+		}
 
 		/// <summary>A fresh clock and alarm for a newly built level, as init_level_creature_stuff
 		/// clears crithit and typehit on entering one. Loading a save then brings the save's alarm

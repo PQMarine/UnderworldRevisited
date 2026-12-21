@@ -165,13 +165,16 @@ public sealed class UWItemUseHost : IUWItemUseHost
     /// (2026-10-17).</summary>
     public void CursePlayer(int piDice)
     {
-        UWWorld lOWorld = UWScene.World;
+        IUWWorld lOWorld = UWGameSession.Current.World.LevelWorld;
 
         if (lOWorld != null)
             lOWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Curse(piDice)));
     }
 
-    public int PlayerDamageTypeProof => UWScene.Character != null ? UWScene.Character.DamageTypeProof : 0;
+    /// <summary>The worn immunities, the session player's host's (G-f2; the first game's character until then) - the first
+    /// game's alone, as before.</summary>
+    public int PlayerDamageTypeProof => UWScene.Character != null && UWSessionPlayer.Current != null && UWSessionPlayer.Current.Host != null
+        ? UWSessionPlayer.Current.Host.DamageTypeProof : 0;
 
     public void FlashWindow(int piPaletteColour, float pfSeconds)
     {
@@ -227,7 +230,7 @@ public sealed class UWItemUseHost : IUWItemUseHost
 
     public bool TryPlantSeed()
     {
-        return UWSilverTree.TryPlant(UWScene.LevelLoader, mOServices.Owner.transform, fInteraction);
+        return UWSilverTree.TryPlant(UWScene.LevelLoader, fInteraction);
     }
 
     public bool IsInstrument(int piObjectId)
@@ -242,7 +245,7 @@ public sealed class UWItemUseHost : IUWItemUseHost
 
     public bool TryFish()
     {
-        return UWFishing.TryFish(UWScene.LevelLoader, mOServices.Owner.transform, fInventory, fInteraction,
+        return UWFishing.TryFish(UWScene.LevelLoader, fInventory, fInteraction,
             UWSessionPlayer.CurrentVitals != null ? UWSessionPlayer.CurrentVitals.GetSkill(UWPlayerData.Skill.Track) : 0);
     }
 

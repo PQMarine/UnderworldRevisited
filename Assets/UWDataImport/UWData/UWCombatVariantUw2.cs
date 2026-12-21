@@ -124,7 +124,7 @@ namespace UWDataImport.UWData
 		/// <summary>rand() % (poison + 6) must beat twice the armour at the hit (COMBAT.C:911).</summary>
 		public bool PoisonGetsThrough(in UWAttackerStats pOAttacker, in UWAttackOutcome pOOutcome)
 		{
-			// The armour on the part hit, from the engine's host (UWVitalsUw2 through UWEngineGameHost).
+			// The armour on the part hit, from the engine's host (the session player's host through UWEngineGameHost).
 			IUWGameHost lIHost = UWProgramRun.Current.Host;
 			int liArmour = lIHost != null ? lIHost.ArmourAt(pOOutcome.Part) : 0;
 
@@ -267,10 +267,16 @@ namespace UWDataImport.UWData
 
 		public bool MissSoundsAtWall => false;
 
+		public bool PuntForgetsTheSwing => false;
+
 		public int BlockedSound(int piWeaponKind, bool pbArmourMetal)
 		{
 			return piWeaponKind == BluntWeapon || (piWeaponKind == SharpWeapon && pbArmourMetal)
 				? UWCritterCombat.BlockedMetalSound : UWCritterCombat.BlockedSound;
 		}
+
+		public bool HasSatellites => true;
+
+		public int AltarasDaggerId => UWSpecialDeathsUw2.JewelledDaggerId;
 	}
 }

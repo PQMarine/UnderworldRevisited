@@ -3,54 +3,13 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    /// <summary>The second game's oil flask, rock hammer and fountain (UWToolRulesUw2, G4 rest part 2, 2026-11-16) against
-    /// UseOilOn, UseRockHammerOn and UseMagic (uw2 obj/USEITEMS.C).</summary>
+    /// <summary>The second game's key gem and fountain (UWToolRulesUw2, G4 rest part 2, 2026-11-16) against UseKeyGem and
+    /// UseMagic (uw2 obj/USEITEMS.C). The oil flask and the rock hammer are the group Tools since twins Z4.</summary>
     public static partial class SelfChecks
     {
         private static void fCheckUw2Tools()
         {
-            Check.Group("UW2 oil flask, rock hammer, key gem and fountain: UseOilOn, UseRockHammerOn, UseKeyGem, UseMagic");
-
-            string fOil(int piId, int piQuality)
-            {
-                UWToolRulesUw2.OilResult lOResult = UWToolRulesUw2.Oil(piId, piQuality);
-
-                return string.Format("{0:X}:{1}{2}", lOResult.Message - 1, lOResult.Changes ? string.Format("->{0:X}/{1:X}", lOResult.NewId, lOResult.NewQuality) : "",
-                    lOResult.FlaskUsed ? "+" : "");
-            }
-
-            Check.Str("oil: wood -> torch 0x28, lantern +0x20, torch capped at 0x3F, full, lit, other",
-                string.Join(" ", fOil(0xCC, 10), fOil(0x90, 0x10), fOil(0x91, 0x30), fOil(0x90, 0x3F), fOil(0x95, 5), fOil(0x10, 40)),
-                "C4:->91/28+ C2:->90/30+ C6:->91/3F+ C3: C5: C0:");
-
-            UWRandom.Use(new ScriptedAreaRandom(1, 0, 1, 1, 0, 1, 0, 2));
-
-            try
-            {
-                // Large 0x153: draw 1 + 2 + 1 = 4 pieces, sizes by draws 0, 1, 1, 0 -> 0x154, 0x155, 0x155, 0x154.
-                List<UWToolRulesUw2.RockPiece> lOLarge = UWToolRulesUw2.BreakRock(0x153, out bool lbLarge);
-                // Small 0x156: draw 1 - 1 + 1 = 1 piece, size draw 0 -> 0x157, below the small boulder: a pile of 2 % 6 + 3 = 5 sling stones.
-                List<UWToolRulesUw2.RockPiece> lOSmall = UWToolRulesUw2.BreakRock(0x156, out bool lbSmall);
-
-                string fPieces(List<UWToolRulesUw2.RockPiece> pOPieces)
-                {
-                    List<string> lOText = new List<string>();
-
-                    foreach (UWToolRulesUw2.RockPiece lOPiece in pOPieces)
-                        lOText.Add(lOPiece.ObjectId.ToString("X") + (lOPiece.Quantity > 0 ? "x" + lOPiece.Quantity : ""));
-
-                    return string.Join(",", lOText);
-                }
-
-                UWToolRulesUw2.BreakRock(0x10, out bool lbOther);
-                Check.Str("rock hammer: large boulder in 4, small boulder a pile of sling stones, else nothing",
-                    lbLarge + " " + fPieces(lOLarge) + " | " + lbSmall + " " + fPieces(lOSmall) + " | " + lbOther,
-                    "True 154,155,155,154 | True 10x5 | False");
-            }
-            finally
-            {
-                UWRandom.Use(null);
-            }
+            Check.Group("UW2 key gem and fountain: UseKeyGem, UseMagic");
 
             // UseKeyGem: gem 7 (0x11E) treated, on the large gem in the world: the castle clock stays, the gems' clock 1 and its
             // line, gem 7's bit is bit 5 (6 and 7 swap), vars[6] 5. Untreated, carried or on anything else: inert.

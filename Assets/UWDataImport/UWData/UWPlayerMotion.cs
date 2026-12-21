@@ -150,6 +150,9 @@ namespace UWDataImport.UWData
 
 		private readonly IUWMotionWorld mOWorld;
 
+		/// <summary>The world the motion runs on: a level build on another makes a new motion (UWSessionPlayer.MakeMotion).</summary>
+		public IUWMotionWorld World => mOWorld;
+
 		/// <summary>The params block 0x2780.</summary>
 		public readonly UWMotionParams Params;
 

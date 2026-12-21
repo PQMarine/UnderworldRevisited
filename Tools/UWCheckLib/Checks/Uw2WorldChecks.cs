@@ -217,7 +217,7 @@ namespace UnderworldRevisited.Tools
 
         private static string fTalk(UWObject pOThing, IUWConversationVariant pIVariant)
         {
-            UWTalkRulesUw2.AnswerEnum leAnswer = UWTalkRulesUw2.Answer(pOThing, null, false, pIVariant, out int liSlot);
+            UWTalkRules.AnswerEnum leAnswer = UWTalkRules.Answer(pOThing, null, false, pIVariant, out int liSlot);
 
             return leAnswer + " " + liSlot;
         }
@@ -245,7 +245,7 @@ namespace UnderworldRevisited.Tools
             {
                 foreach (UWObject lOObject in lOLevel.Masterlist)
                 {
-                    if (lOObject != null && lOObject.ID == UWClassicLayoutUw2.Inventory.BitOfMapObject)
+                    if (lOObject != null && lOObject.ID == UWReadRulesUw2.BitOfAMap)
                         lsScraps += lOLevel.LevelNumber + ":" + lOObject.Quality + ":" + lOObject.Owner + ":" + lOObject.Quantity + (lOObject.HasQuantity ? " " : "! ");
                 }
             }
@@ -254,7 +254,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("scraps: level, quality, level covered, link", lsScraps.Trim(),
                 "25:8:25:767 49:3:51:520 49:3:51:528 49:3:51:516 49:3:51:513 49:3:51:576 49:3:51:514 49:3:51:544");
 
-            int[] liPages = { UWClassicLayoutUw2.Inventory.ScrapFirstLevel + 3, UWClassicLayoutUw2.Inventory.ScrapFirstLevel + 8 };
+            int[] liPages = { UWReadRulesUw2.ScrapFirstLevel + 3, UWReadRulesUw2.ScrapFirstLevel + 8 };
             int[] liNotes = { 51, 30 };
 
             for (int liAt = 0; liAt < liPages.Length; liAt++)

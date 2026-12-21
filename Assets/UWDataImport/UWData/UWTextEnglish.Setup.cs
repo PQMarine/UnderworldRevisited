@@ -36,6 +36,7 @@ namespace UWDataImport.UWData
 			fAdd("setup.gameplay.title", "Gameplay");
 			fAdd("setup.gameplay.intro", "These options change how the game plays. Off is always as in the original.");
 			fAdd("setup.gameplay.original", "As the original");
+			fAdd("setup.gameplay.next_load", "Both switches take effect only at the next start or load.");
 			fAdd("setup.gameplay.aids", "Aids");
 			fAdd("setup.game.installation", "Installation");
 			fAdd("setup.game.other_folder", "Other folder...");

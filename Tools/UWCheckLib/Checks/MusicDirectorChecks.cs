@@ -65,12 +65,14 @@ namespace UnderworldRevisited.Tools
 
 		/// <summary>The menu, the session's first walking theme on level 9, the weapon drawn, a hurt, a level change in the world,
 		/// the death theme, the music off and on again - what the output played and the themes after each step. The weapon put
-		/// away picks a walking theme by chance: both runs on the same seed.</summary>
+		/// away picks a walking theme by chance: both runs on the same seed (the presentation's generator since G-f4c-2, the
+		/// music being no rule).</summary>
 		private static string fUw2MusicRun(bool pbDirector)
 		{
 			IUWRandom lIRandomBefore = UWRandom.Source;
 
 			UWRandom.UseSeed(1234);
+			UWGameSession.Current.PresentationRandom.Reseed(1234);
 
 			try
 			{

@@ -51,7 +51,7 @@ public sealed class UWTextEntryState
             if (UWConversationController.IsTypingAnswer)
                 leSources |= UWTypingSource.ConversationAnswer;
 
-            if (UWCharacterCreationScreen.IsTypingName)
+            if (UWCharacterCreationScreenBase.IsTypingName)
                 leSources |= UWTypingSource.CharacterName;
 
             // A text field of the windows on the kit (UWKitRows, cleanup 8b.1, 2026-10-24): the save

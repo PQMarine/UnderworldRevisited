@@ -440,6 +440,8 @@ namespace UnderworldRevisited.Build
 
             // Where the object stands in its tile's chain, and whether a model of the tile is
             // sorted with it - see UWOwnTile.RegisterModelTile.
+            mbSpawnAppended = pbAsAppended;
+
             if (pbAsAppended)
             {
                 miSpawnChainIndex = pOTile != null && pOTile.ObjectsInTile != null ? pOTile.ObjectsInTile.Count : -1;
@@ -463,6 +465,7 @@ namespace UnderworldRevisited.Build
 
             miSpawnChainIndex = -1;
             mbSpawnTileHasModel = false;
+            mbSpawnAppended = false;
         }
 
         /// <summary>The place in the tile's chain of the object being spawned, -1 outside
@@ -470,6 +473,9 @@ namespace UnderworldRevisited.Build
         private int miSpawnChainIndex = -1;
 
         private bool mbSpawnTileHasModel;
+
+        /// <summary>Whether the object being spawned is in no tile list (SpawnUnlistedObject): a flight's picture.</summary>
+        private bool mbSpawnAppended;
 
         private bool fHasModel(UWTile pOTile)
         {
@@ -531,17 +537,24 @@ namespace UnderworldRevisited.Build
 
         /// <summary>
         /// THE CREATURE'S GAME SIDE IS THE CORE'S (cleanup plan 2, phase D step W4, 2026-12-01): the actor the level build made
-        /// from the level data (UWLevelActors.PrepareFrom) - or, for a creature that comes later (a creation trap, a
-        /// summon), UWCreatureMaking makes it now by the same rules this spawner applied until then; here only the views
-        /// attach - the UWDamageable showing its body's hit points, the UWCritter showing the actor.
+        /// from the level data (UWLevelActors.BuildFrom) or the placing of a creature that comes later (a creation trap, a
+        /// summon: UWLevelActors.Arrive, phase G step G-f1a) - in the world already; here only the views attach - the
+        /// UWDamageable showing its body's hit points, the UWCritter showing the actor.
         /// </summary>
         private void fAttachCritterViews(GameObject pOGameObject, UWObject pOObject, UWObjectClassProperties.Critter pORow)
         {
-            UWCreatureActor lOActor = UWGameSession.Current != null ? UWGameSession.Current.World.Actors.TakePrepared(pOObject) : null;
+            UWLevelActors lOActors = UWGameSession.Current != null ? UWGameSession.Current.World.Actors : null;
+            UWCreatureActor lOActor = lOActors != null ? lOActors.MadeFor(pOObject) : null;
 
+            // The core made none (its making failed, or no session): made here and joined, as the view did until G-f1a.
             if (lOActor == null)
+            {
                 lOActor = UWCreatureMaking.Make(pOObject.ID, pOObject as UWNpc, pORow, mOData.CommonObjectProperties,
                     fIsUw2 ? UWGame.Uw2 : UWGame.Uw1, UWCritter.CreatureWorldOf(mOLevelLoader), UWGameSession.Current);
+
+                if (lOActors != null)
+                    lOActors.JoinMade(pOObject, lOActor);
+            }
 
             pOGameObject.AddComponent<UWDamageable>().Use(lOActor.Body);
             pOGameObject.AddComponent<UWCritter>().Attach(lOActor, mOLevelLoader);
@@ -617,18 +630,38 @@ namespace UnderworldRevisited.Build
         /// <summary>
         /// Attaches the view of a thing's body (a door, a barrel, a chest, a bench). The body is the core's: the session
         /// world makes it by the data and keeps it under the object's slot in the level's list (UWBodies.MakeFor - the quality as hit points, COMOBJ's
-        /// quality type and class, word 0 bit 13; the rules were here until phase D step W8, 2026-12-02).
+        /// quality type and class, word 0 bit 13; the rules were here until phase D step W8, 2026-12-02). WHICH THINGS HAVE
+        /// ONE AND WHEN IT IS MADE are the core's since phase G step G-a1 (2026-12-17; decided here, by the kind of picture,
+        /// until then): UWBodies.HasBody, made with the level build (MakeAllFor) and as a thing is placed (UWWorldEdit). Here
+        /// the picture finds it. Only a thing drawn outside the tile lists (a flight's picture) still gets it here, by the
+        /// same rule; a LISTED thing found without one is a placement that went past UWWorldEdit, and is reported.
         /// </summary>
-        /// <returns>False if the thing cannot be damaged at all. It still gets a
+        /// <returns>False if the thing has no body or cannot be damaged at all. One that cannot be damaged still gets a
         /// UWDamageable - its condition is part of the look message - but no behaviour
         /// that only matters when something breaks.</returns>
         private bool fAttachHealth(GameObject pOGameObject, UWObject pOObject)
         {
             UWCommonObjectProperties lOCommon = mOData != null ? mOData.CommonObjectProperties : null;
             UWBodies lOBodies = UWGameSession.Current != null ? UWGameSession.Current.World.Bodies : null;
-            UWBody lOBody = lOBodies != null
-                ? lOBodies.MakeFor(pOObject, lOCommon, mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null)
-                : UWBodies.Make(pOObject, lOCommon);
+            UWLevel lOLevel = mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null;
+            UWBody lOBody = lOBodies != null ? lOBodies.Of(pOObject, null, lOLevel) : null;
+
+            if (lOBody == null)
+            {
+                if (!UWBodies.HasBody(pOObject, lOCommon))
+                    return false;
+
+                if (lOBodies == null)
+                    lOBody = UWBodies.Make(pOObject, lOCommon);
+                else
+                {
+                    if (!mbSpawnAppended)
+                        Debug.LogWarning(string.Format("[Bodies] 0x{0:X3} at {1}/{2} was drawn without the body the data gives it: a placement past UWWorldEdit (made here)",
+                            pOObject.ID, pOObject.TileX, pOObject.TileY));
+
+                    lOBody = lOBodies.MakeFor(pOObject, lOCommon, lOLevel);
+                }
+            }
 
             pOGameObject.AddComponent<UWDamageable>().Use(lOBody);
 
@@ -648,14 +681,20 @@ namespace UnderworldRevisited.Build
         {
             fAttachHealth(pOGameObject, pOObject);
 
-            UWDamageable lODamageable = pOGameObject.GetComponent<UWDamageable>();
-            PortcullisMover lOPortcullis = pOLeaf as PortcullisMover;
-            UWDoorMotion lOMotion = lOPortcullis != null ? UWDoorMotion.Portcullis(lOPortcullis.LiftHeight) : UWDoorMotion.Door();
+            // THE DOOR IS THE CORE'S (phase G step G-f1c, 2026-12-18): the level build or the placing made its actor
+            // (UWDoorActors.Arrive); a door drawn past both gets it here. Made here, with its picture's lift, until then.
+            UWDoorActors lODoors = UWGameSession.Current != null ? UWGameSession.Current.World.Doors : null;
+            UWDoorActor lOActor = lODoors != null
+                ? lODoors.ActorOf(pOObject) ?? lODoors.Arrive(pOObject, mOLevelLoader != null ? mOLevelLoader.CurrentLevel : null)
+                : null;
 
-            UWDoorActor lOActor = new UWDoorActor(pOObject, lOMotion, lODamageable != null ? lODamageable.Body : null, UWDoorHost.Instance);
+            if (lOActor == null)
+            {
+                UWDamageable lODamageable = pOGameObject.GetComponent<UWDamageable>();
 
-            if (UWGameSession.Current != null)
-                UWGameSession.Current.World.Doors.Add(lOActor);
+                lOActor = new UWDoorActor(pOObject, pOLeaf is PortcullisMover ? UWDoorMotion.Portcullis() : UWDoorMotion.Door(),
+                    lODamageable != null ? lODamageable.Body : null, UWGameSession.Current.World.DoorHost);
+            }
 
             UWDoor lODoor = pOGameObject.GetComponent<UWDoor>();
 
@@ -1177,7 +1216,8 @@ namespace UnderworldRevisited.Build
             // below. In the second game's data the bottle 0x116 is the only loose thing with a height (per user on the
             // original 2026-11-14: it is hit, with the flash, and breaks - its own branch is UWDjinnUw2); the fountain 0x12E
             // has one in both games, the first game's 0x117 too, both class 3. Until then every loose thing let the blow through.
-            if (!UWObjectIds.IsCreature(pOObject.ID) && !fHasNoCollision(pOObject.ID) && fAttachHealth(lOObject, pOObject))
+            // Which things have a body is the core's since phase G step G-a1 (UWBodies.HasBody): no creature, a height.
+            if (fAttachHealth(lOObject, pOObject))
                 lOObject.AddComponent<UWContainerDamage>();
 
             lOInfo.ObjectData = pOObject;
@@ -1787,7 +1827,7 @@ namespace UnderworldRevisited.Build
                 UWTexture lOPartnerTexture = fGetTexture(UWTexture.TextureTypes.TMFLAT, liIndex ^ 8);
 
                 // BOTH IMAGES FROM THE ID, not the own one from pOObject.Texture: a used switch
-                // gets a new ID when the level is left (UWWorldCapture.CaptureSwitch), but its
+                // gets a new ID on every use (UWObjectMechanics.FlipButton), but its
                 // Texture stays the one it was loaded with. On the way back both quads were then
                 // the same image, and the lever on level 1, 9/36 no longer changed its image
                 // (per user, 2026-09-18).
@@ -1808,8 +1848,7 @@ namespace UnderworldRevisited.Build
                     lOObject.AddComponent<UWSwitchVisual>().Initialise(
                         lOObject.GetComponent<MeshFilter>(),
                         lbOwnImageIsPressed ? lOPartnerMesh : lOMesh,
-                        lbOwnImageIsPressed ? lOMesh : lOPartnerMesh,
-                        lbOwnImageIsPressed);
+                        lbOwnImageIsPressed ? lOMesh : lOPartnerMesh);
                 }
             }
 
@@ -1832,6 +1871,10 @@ namespace UnderworldRevisited.Build
                 // handed the object itself - see UWHeightLever.
                 lOObject.AddComponent<UWHeightLever>().Initialise(lOObject.GetComponent<MeshFilter>(), lyPositionMeshes, pOObject);
             }
+
+            // A WALL THING'S BODY (a lever, a button, the force field): the core's, by the data (UWBodies.HasBody, phase G
+            // step G-a1); class 3, so it only takes a blow. The decals had none until then.
+            fAttachHealth(lOObject, pOObject);
 
             SpawnedCount++;
         }
@@ -1972,7 +2015,17 @@ namespace UnderworldRevisited.Build
         public GameObject SpawnModelAt(UWObject pOObject, int piModelIndex, Vector3 pOPosition,
             Quaternion pORotation, Transform pOParent)
         {
-            return fSpawn3DModel(0, 0, pOObject, pOParent, piModelIndex, pOPosition, pORotation);
+            // A flight's picture: in no tile list (fAttachHealth).
+            mbSpawnAppended = true;
+
+            try
+            {
+                return fSpawn3DModel(0, 0, pOObject, pOParent, piModelIndex, pOPosition, pORotation);
+            }
+            finally
+            {
+                mbSpawnAppended = false;
+            }
         }
 
         /// <summary>How many bridges this build has spawned in the tile before this one (the chain's order), counting it.</summary>
@@ -2199,11 +2252,10 @@ namespace UnderworldRevisited.Build
             // original: both are hit, at the spot of the blow). Class 3 (pillar, shrine, boulders,
             // gravestone) takes the blow and no harm. THE BRIDGE stays out: height 2 under the
             // feet, and whether a stab on it meets it in the original was not tested.
-            if (!lOInfo.CanBePickedUp && !fHasNoCollision(pOObject.ID) && pOObject.ID != BridgeObjectId)
-            {
-                if (fAttachHealth(lOObj, pOObject))
-                    lOObj.AddComponent<UWContainerDamage>();
-            }
+            // Which models have a body is the core's since phase G step G-a1 (UWBodies.HasBody: a height, not the bridge;
+            // the arrow and the bolt have none).
+            if (fAttachHealth(lOObj, pOObject))
+                lOObj.AddComponent<UWContainerDamage>();
 
             SpawnedCount++;
 
@@ -3363,7 +3415,7 @@ namespace UnderworldRevisited.Build
                 string lsText = mOData.GetReadableText(piTextIndex) ?? string.Empty;
 
                 // Built only to be shown (looked at or used): what the writing teaches (GitHub issue 19).
-                UWKnowledge.Current.SawString(UWKnowledgeSources.WritingBlock, piTextIndex, null);
+                UWGameSession.Current.Knowledge.SawString(UWKnowledgeSources.WritingBlock, piTextIndex, null);
 
                 return (lsPrefix.TrimEnd('\r', '\n') + lsText).TrimEnd('\r', '\n');
             }

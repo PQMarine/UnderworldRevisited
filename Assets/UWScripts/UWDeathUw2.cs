@@ -24,9 +24,6 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
     /// back there.</summary>
     private UWGameSession mODyingIn;
 
-    /// <summary>The session player's vitals, the ones the session's detection listens to (the flow's).</summary>
-    private UWPlayerVitals mOVitals;
-
     private void OnDestroy()
     {
         if (mODyingIn != null && mODyingIn.Flow.IsDying)
@@ -41,43 +38,16 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
         UWTickStages.Join(this, UWTickStage.DeathUw2);
     }
 
-    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) - a pending death
-    /// outside a conversation, due if the hit points are still at zero; the flow is this one's.</summary>
+    /// <summary>The death's stage of the game tick (phase E step E4-11): the session's detection (E4-3) and, since cleanup
+    /// plan 2 G-f3d-1, the start of the core's flow over this seat (UWGameSession.StepDeath; this loop gathered the facts
+    /// from the loader and started it until then).</summary>
     bool IUWTickLoop.BeforeRule(UWTickStage peStage)
     {
-        mOVitals = UWSessionPlayer.CurrentVitals;
-
-        return true;
+        return false;
     }
 
     void IUWTickLoop.AfterRule(UWTickStage peStage, bool pbDue)
     {
-        if (pbDue)
-            fDie();
-    }
-
-    private void fDie()
-    {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-        UWGameSession lOSession = UWGameSession.Current;
-
-        if (lOLoader == null || lOSession == null)
-            return;
-
-        Debug.Log("[Session] The player dies on level " + (lOLoader.CurrentLevelIndex + 1) + ".");
-
-        mODyingIn = lOSession;
-
-        mOFacts = new UWDeathFacts
-        {
-            Level = lOLoader.CurrentLevelIndex + 1,
-            LevelCount = lOLoader.LevelCount,
-            CurrentLevel = lOLoader.CurrentLevel,
-            LevelAt = piIndex => lOLoader.UWDataImporter != null ? lOLoader.UWDataImporter.Levels[piIndex] : null,
-            FileUw2 = lOSession.PlayerState.Record.FileUw2,
-            Vitals = mOVitals
-        };
-        new UWDeathFlow(lOSession, lOSession.Game.Death, this, mOFacts).Run();
     }
 
     /// <summary>The death's facts while its flow runs (the waking stain's place is the return's, E10f D59).</summary>
@@ -85,11 +55,17 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
 
     // ------------------------------------------------- IUWDeathSeat
 
+    void IUWDeathSeat.Dying(UWGameSession pOSession, UWDeathFacts pOFacts)
+    {
+        Debug.Log("[Session] The player dies on level " + pOFacts.Level + ".");
+
+        mODyingIn = pOSession;
+        mOFacts = pOFacts;
+    }
+
     void IUWDeathSeat.PutInJail(UWDeathFacts pOFacts)
     {
-        UWLevelLoader lOLoader = UWScene.LevelLoader;
-
-        fPutInJail(lOLoader, UWGameSession.Current, pOFacts.Level);
+        fPutInJail(UWGameSession.Current, pOFacts);
     }
 
     /// <summary>punt_void.</summary>
@@ -142,15 +118,18 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
 
     private IEnumerator fWaitForCutscene(int piCutscene, System.Action pfThen)
     {
-        UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
         bool lbDone = false;
+        UWSessionSequence lOSequence = UWGameSession.Current.Sequence;
 
-        if (lOPlayer != null)
-            lOPlayer.PlayCutscene(piCutscene, () => lbDone = true);
-
-        if (lOPlayer != null && lOPlayer.IsPlaying)
+        // The session's sequence (UWSequencePresenter, G-f4c-1); another taking its place ends the wait as the player's
+        // Stop did.
+        if (UWSequencePresenter.Play(piCutscene, () => lbDone = true))
         {
-            while (!lbDone && lOPlayer.IsPlaying)
+            int liSerial = lOSequence.Serial;
+
+            UWIntroPlayer lOPlayer = UWScene.IntroPlayer;
+
+            while (!lbDone && lOSequence.IsPlaying && lOSequence.Serial == liSerial && lOPlayer != null && lOPlayer.IsPlaying)
                 yield return null;
         }
         else
@@ -162,7 +141,7 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
     /// <summary>player_is_dead's fadeout3d(5) on the view's black.</summary>
     bool IUWDeathSeat.Black(System.Action pfAtBlack)
     {
-        return UWViewBlack.Current != null && UWViewBlack.Current.Blink(pfAtBlack, null);
+        return UWGameSession.Current.Black.Blink(pfAtBlack, null);
     }
 
     void IUWDeathSeat.Travel(UWTravelTarget pOPlace)
@@ -216,74 +195,20 @@ public sealed class UWDeathUw2 : MonoBehaviour, IUWTickLoop, IUWDeathSeat
     }
 
     /// <summary>
-    /// put_player_in_jail (uw2 event/WORLDEV.C:2283): the hit points set to the strength, a ninth of the experience gone,
-    /// up to forty minutes passed (the schedules catch up), the cell at 0x2A/0x26, the guards calmed (attitude 2, goal 1)
-    /// and quest 112, the level's creatures moved on as by a night, Lord British outside the cell, the cell's trigger,
-    /// the fight left, theme 10. Not here: the door hack at the cell, which finds no door in the
-    /// shipped level.
+    /// put_player_in_jail (uw2 event/WORLDEV.C:2283): the scene's part. The rules are the session's since cleanup plan 2
+    /// G-f5 (UWDeathRulesUw2.PutInJail, D184); here set_new_music(10) first, as the original asks for it before the rest
+    /// (a drawn weapon's punt_fightmode then picks the walking music over it, UWPlayerTerrain), and FixBagArea.
     /// </summary>
-    private void fPutInJail(UWLevelLoader pOLoader, UWGameSession pOSession, int piLevel)
+    private void fPutInJail(UWGameSession pOSession, UWDeathFacts pOFacts)
     {
-        UWPlayerFile lOFile = pOSession.PlayerState.Record.FileUw2;
-        UWWorld lOWorld = UWWorld.Of(pOLoader);
-
-        Debug.Log("[Session] Killed by the castle's people: the player wakes in jail.");
-
-        mOVitals.ApplyConversationValues(mOVitals.Hunger, mOVitals.Strength, mOVitals.CurrentMana, mOVitals.Poison);
-        mOVitals.ChangeExperience(-UWDeathRulesUw2.ExperienceLoss(mOVitals.Experience), piLevel);
-        // At once: pass_time reads the record next (the day clock), and the record is what comes back on the next tick.
-        if (UWVitalsUw2.Current != null)
-            UWVitalsUw2.Current.WriteToRecord();
+        // put_player_in_jail's set_new_music(10) (WORLDEV.C:2291; UW2 plan phase 5 part B).
+        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
 
         // FixBagArea (E10f D60): the classic panel's open bag closes, the backpack's rows come back. The modern scheme's bag
         // windows are a convenience and stay as they are.
         if (UWGameScreenUw2.IsClassicActive && UWSessionControllerUw2.Current.Inventory != null)
             UWSessionControllerUw2.Current.Inventory.CloseAllContainers();
 
-        UWDeathRulesUw2.PassTime(lOFile, UWDeathRulesUw2.JailSeconds(UWPlayerRecordUw2.GameClock(lOFile), UWRandom.Next(UWOriginalRandom.Range)));
-
-        // The vitals keep the clock and write it back on every tick: they take the new one.
-        mOVitals.TakeClock(UWPlayerRecordUw2.GameClock(lOFile));
-        UWScheduleHostUw2.RunAll();
-
-        // No cursor drop: put_player_in_jail keeps what the pointer holds (no punt_mouse_obj; ours dropped it until E10f D56).
-        UWLevel lOLevel = pOLoader.CurrentLevel;
-        UWObjectClassProperties lOProperties = pOLoader.UWDataImporter != null ? pOLoader.UWDataImporter.ObjectClassProperties : null;
-
-        UWDeathRulesUw2.CalmTheGuards(lOLevel, lOProperties, lOFile);
-
-        if (lOWorld != null)
-            lOWorld.LetTimePassForCreatures();
-
-        UWNpc lOBritish = UWDeathRulesUw2.FindBritish(lOLevel);
-
-        if (lOBritish != null && lOWorld != null)
-        {
-            bool lbFlier = lOProperties != null && lOProperties.TryGetCritter(lOBritish.ID, out UWObjectClassProperties.Critter lORow) && lORow.IsFlier;
-
-            UWConversationRulesUw2.TeleportCritter(lOWorld, lOBritish, UWDeathRulesUw2.BritishTileX, UWDeathRulesUw2.BritishTileY, lbFlier);
-            UWDeathRulesUw2.SendBritishHome(lOBritish);
-        }
-
-        IUWScheduleHost lOHost = UWScheduleHostUw2.ForTraps(pOLoader);
-
-        if (lOHost != null && lOHost.Traps != null)
-            UWTrapRulesUw2.FireTriggerAt(UWDeathRulesUw2.JailTriggerX, UWDeathRulesUw2.JailTriggerY, lOHost.Traps);
-
-        UWAttackUw2 lOAttack = GetComponent<UWAttackUw2>();
-
-        if (lOAttack != null)
-            lOAttack.ClearFight();
-
-        // put_player_in_jail's set_new_music(10) (WORLDEV.C:2291; UW2 plan phase 5 part B).
-        UWAudioService.MusicUw2?.Request(UWMusicSelectorUw2.FollowTheme);
-
-        // gruesome_door_hack(0x2A, 0x26) (E10f D61): the cell's square holds no door in the game's data, a mod's would open.
-        if (UWLevelHacksUw2.GruesomeDoorHack(lOWorld, UWDeathRulesUw2.JailTileX, UWDeathRulesUw2.JailTileY))
-            Debug.Log("[Session] A door on the cell's square: it opens.");
-
-        // The move last, with its fade (E10f D56): do_teleport to the cell, then new_player_pos with NewPlyFade 3 after the
-        // guards, the trigger and punt_fightmode (WORLDEV.C:2296-2314). Ours moved first, at once, until then.
-        pOLoader.Travel(UWTravelTarget.Faded(UWDeathRulesUw2.JailLevel, UWDeathRulesUw2.JailTileX, UWDeathRulesUw2.JailTileY));
+        UWDeathRulesUw2.PutInJail(pOSession, pOFacts.Vitals, pOFacts.Level);
     }
 }

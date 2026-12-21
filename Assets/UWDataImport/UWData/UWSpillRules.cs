@@ -42,7 +42,7 @@ namespace UWDataImport.UWData
 		/// down - for a container used in the world (DumpTheBag), a smashed one and a dead creature's pack alike. The first
 		/// game's drop_link_chain has no such call: there the lock goes down with the rest (decision 25).
 		/// </summary>
-		/// <param name="pbFreeLocks">The locks stay out of what goes down (LocksFreedOnSpill).</param>
+		/// <param name="pbFreeLocks">The locks stay out of what goes down (IUWObjectVariant.LocksFreedOnSpill).</param>
 		public static List<UWObject> Partition(IEnumerable<UWObject> pOContents, bool pbFreeLocks)
 		{
 			List<UWObject> lOSpilled = new List<UWObject>();
@@ -59,8 +59,6 @@ namespace UWDataImport.UWData
 			return lOSpilled;
 		}
 
-		/// <summary>Whether a spill frees the container's locks first (the second game's drop_link_chain).</summary>
-		public static bool LocksFreedOnSpill(UWGame peGame) => peGame == UWGame.Uw2;
 
 		/// <summary>The use triggers of a container's chain, in order - what damage_object sets
 		/// off (checkTrap kind 4) before a smashed or burnt container spills.</summary>
@@ -138,17 +136,58 @@ namespace UWDataImport.UWData
 		/// <summary>Whether "You empty the ..." is due: the second game's DumpTheBag says it when
 		/// something came out and the player did the using (uw2 obj/USEITEMS.C:816); the first
 		/// game's says nothing then (uw1 obj/USEITEMS.C:1198).</summary>
-		public static bool AnnouncesEmptied(UWGame peGame, int piSpilled, bool pbPlayerUsed)
+		public static bool AnnouncesEmptied(IUWObjectVariant pIObjects, int piSpilled, bool pbPlayerUsed)
 		{
-			return peGame == UWGame.Uw2 && piSpilled > 0 && pbPlayerUsed;
+			return pIObjects.SaysEmptied && piSpilled > 0 && pbPlayerUsed;
 		}
 
 		/// <summary>remove_object's chest or barrel with word 0 bit 13 set: the second game's only
 		/// breaks, its contents gone with it (uw2 combat/DAMAGE.C:104); the first game's
 		/// remove_object has no such test (uw1 combat/DAMAGE.C).</summary>
-		public static bool DestroyedChestOnlyBreaks(UWGame peGame, bool pbDoorDirection)
+		public static bool DestroyedChestOnlyBreaks(IUWObjectVariant pIObjects, bool pbDoorDirection)
 		{
-			return peGame == UWGame.Uw2 && pbDoorDirection;
+			return pIObjects.MarkedChestOnlyBreaks && pbDoorDirection;
+		}
+
+		/// <summary>
+		/// THE ONE SCATTER OF A CHAIN (drop_link_chain), a container's contents and a dead creature's pack alike (the core's
+		/// since cleanup plan 2 phase G step G-b3, 2026-12-17; the Unity UWSpill.Apply since cleanup step 2.6 until then): every
+		/// object of pOSpilled loses its link and goes down within 6 eighths around the point (put_at,
+		/// UWWorldPlacement.ScatterAround with UWScatterRules.LootRadius; pfPointHeight in world units, pOFallbackTile when
+		/// even the point is refused); the chain is cut. Returns how many went down.
+		///
+		/// THE OWNER STAYS: the reference clears it, but in the original the spilled contents still read "belonging to a
+		/// green goblin" (per user with a screenshot, 2026-09-16) - taking them is still a theft.
+		/// AN INVISIBLE THING FALLS OUT UNSEEN (do_obj, 3d/DRAWOBJ.C of both games, skips ID_INVIS; per user 2026-11-20: the
+		/// first game's emptied goblin chest on level 1, 3/50, shows no lock): pOUnseen hears of each (not a creature), the
+		/// pictures' side hides it.
+		/// THE CHAIN IS CUT (cont->ol.f.link = 0) - the head in the container's own link field too: the pick-up trigger is
+		/// found through it, and leaving it made the emptied pouch of level 3 still send its headless (per user, 2026-10-12).
+		/// pbAvoidWorldContainers: a spot keeps clear of the barrels and chests of its tile (per user, 2026-09-16); a
+		/// creature's pack is not held to that.
+		/// </summary>
+		public static int Spill(UWWorldPlacement pOPlacement, UWObject pOContainer, List<UWObject> pOSpilled, int piCentreX8,
+			int piCentreY8, float pfPointHeight, UWTilePos pOFallbackTile, bool pbAvoidWorldContainers, System.Action<UWObject> pOUnseen)
+		{
+			if (pOPlacement == null || pOContainer == null || pOContainer.Contents == null || pOSpilled == null)
+				return 0;
+
+			foreach (UWObject lOItem in pOSpilled)
+			{
+				lOItem.Link = 0;
+				pOPlacement.ScatterAround(lOItem, piCentreX8, piCentreY8, pfPointHeight, UWScatterRules.LootRadius, pOFallbackTile,
+					pbAvoidWorldContainers);
+
+				if (lOItem.IsHidden && !(lOItem is UWNpc) && pOUnseen != null)
+					pOUnseen(lOItem);
+			}
+
+			pOContainer.Contents.Clear();
+
+			if (!pOContainer.HasQuantity)
+				pOContainer.Quantity = 0;
+
+			return pOSpilled.Count;
 		}
 	}
 }

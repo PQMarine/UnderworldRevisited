@@ -58,8 +58,6 @@ public sealed class UWPendingSpell
 {
     private readonly IUWSpellSeat mISeat;
 
-    private readonly UWPendingSpellState mOState = new UWPendingSpellState();
-
     /// <summary>The frame a spell began to wait: the click that cast it does not release it too.</summary>
     private int miBeganFrame = -1;
 
@@ -86,25 +84,26 @@ public sealed class UWPendingSpell
         }
     }
 
-    /// <summary>The waiting state, for the self-checks' view of it.</summary>
-    public UWPendingSpellState State => mOState;
+    /// <summary>The waiting state: the current session player's (UWSessionPlayer.PendingSpell, G-e3; this object's own
+    /// until then), asked each time.</summary>
+    public UWPendingSpellState State => UWSessionPlayer.Current.PendingSpell;
 
     /// <summary>Is a spell currently waiting for its target? This applies to both kinds: a projectile waits for the
     /// DIRECTION, a target spell for a clicked OBJECT.</summary>
-    public bool IsTargeting => mOState.IsTargeting;
+    public bool IsTargeting => State.IsTargeting;
 
     /// <summary>A missile waits for its aim (do_spell's GameInputMode 3 with the aiming pointer).</summary>
-    public bool IsProjectileWaiting => mOState.ProjectileId >= 0;
+    public bool IsProjectileWaiting => State.ProjectileId >= 0;
 
     /// <summary>Is a spell waiting for an object instead of a direction? The cursor is a different one then.</summary>
-    public bool IsTargetSpellPending => mOState.IsTargetSpellPending;
+    public bool IsTargetSpellPending => State.IsTargetSpellPending;
 
     /// <summary>The click belongs to the waiting spell: while one waits, and in the frame a click released or spent it.</summary>
     public bool TookClick => IsTargeting || miClickFrame == Time.frameCount;
 
     /// <summary>The original's pointer while a spell waits: the target pointer for an object, the aiming pointer for a
     /// direction. A drawn launcher shows the aiming one too, which is the callers' business.</summary>
-    public int Cursor => mOState.IsTargetSpellPending ? UWHudRunes.TargetSpellCursor : UWHudRunes.SpellTargetCursor;
+    public int Cursor => State.IsTargetSpellPending ? UWHudRunes.TargetSpellCursor : UWHudRunes.SpellTargetCursor;
 
     /// <summary>
     /// Remembers the spell until the player clicks the direction.
@@ -116,7 +115,7 @@ public sealed class UWPendingSpell
     /// </summary>
     public void BeginProjectile(int piProjectileId, int piBaseDamage, int piSpeedByte, int piManaCost)
     {
-        mOState.BeginProjectile(piProjectileId, piBaseDamage, piSpeedByte, piManaCost);
+        State.BeginProjectile(piProjectileId, piBaseDamage, piSpeedByte, piManaCost);
         miBeganFrame = Time.frameCount;
     }
 
@@ -124,7 +123,7 @@ public sealed class UWPendingSpell
     /// and doors; the second game's holds its mana (nail_1area, mspell_mused) and the host that casts it.</summary>
     public void BeginTarget(int piMajorClass, int piMinorClass, int piHeldMana = 0, IUWSpellHost pIHost = null)
     {
-        mOState.BeginTarget(piMajorClass, piMinorClass, piHeldMana, pIHost);
+        State.BeginTarget(piMajorClass, piMinorClass, piHeldMana, pIHost);
         miBeganFrame = Time.frameCount;
     }
 
@@ -162,19 +161,19 @@ public sealed class UWPendingSpell
     /// first game's target spell paid at its cast).</summary>
     public void Cancel()
     {
-        mOState.Cancel();
+        State.Cancel();
     }
 
     /// <summary>The waiting missile alone is let go, its mana unpaid - Escape on the second game's missile.</summary>
     public void CancelProjectile()
     {
-        mOState.CancelProjectile();
+        State.CancelProjectile();
     }
 
     /// <summary>The waiting target spell alone is let go, its held mana unpaid.</summary>
     public void CancelTarget()
     {
-        mOState.CancelTarget();
+        State.CancelTarget();
     }
 
     /// <summary>The OBJECTS.DAT tables, for a spell projectile's damage type.</summary>
@@ -193,7 +192,7 @@ public sealed class UWPendingSpell
         if (mISeat.IsBusy || miBeganFrame == Time.frameCount || !mISeat.TryReadClick(out Ray lORay))
             return true;
 
-        if (mOState.IsTargetSpellPending)
+        if (State.IsTargetSpellPending)
             fApplyTargetAlong(lORay);
         else
             fRelease(lORay);
@@ -225,7 +224,7 @@ public sealed class UWPendingSpell
         }
 
         miClickFrame = Time.frameCount;
-        mOState.TakeTarget(out int liMinor, out int liMajor, out int liHeld, out IUWSpellHost lIHost);
+        State.TakeTarget(out int liMinor, out int liMajor, out int liHeld, out IUWSpellHost lIHost);
         mISeat.CastOnTarget(liMinor, liMajor, liHeld, lIHost, lOTarget.ObjectData, lOTarget, false);
     }
 
@@ -239,14 +238,14 @@ public sealed class UWPendingSpell
     public UWPendingSpellState.InventoryClickOutcome ResolveInInventory(UWObject pOItem, UWPendingSpellState.InventoryPolicy pePolicy)
     {
         UWPendingSpellState.InventoryClickOutcome leOutcome = UWPendingSpellState.DecideInventoryClick(pePolicy,
-            mOState.IsTargetSpellPending, pOItem != null);
+            State.IsTargetSpellPending, pOItem != null);
 
         if (leOutcome == UWPendingSpellState.InventoryClickOutcome.Lost)
-            mOState.CancelTarget();
+            State.CancelTarget();
         else if (leOutcome == UWPendingSpellState.InventoryClickOutcome.CastOnItem)
         {
             miClickFrame = Time.frameCount;
-            mOState.TakeTarget(out int liMinor, out int liMajor, out int liHeld, out IUWSpellHost lIHost);
+            State.TakeTarget(out int liMinor, out int liMajor, out int liHeld, out IUWSpellHost lIHost);
             mISeat.CastOnTarget(liMinor, liMajor, liHeld, lIHost, pOItem, null, true);
         }
 
@@ -265,40 +264,23 @@ public sealed class UWPendingSpell
     {
         IUWMissileHost lIShooter = mISeat.Shooter;
         UWLevelLoader lOLoader = lIShooter.LevelLoader;
-        int liProjectile = mOState.ProjectileId;
 
         miClickFrame = Time.frameCount;
 
         if (lOLoader == null || lIShooter.GameData == null)
         {
-            mOState.ForgetProjectile();
+            State.ForgetProjectile();
 
             return;
         }
 
-        mISeat.AimMissile(pOAim, mOState.ProjectileSpeedByte, out int liHeading, out int liPitch);
+        mISeat.AimMissile(pOAim, State.ProjectileSpeedByte, out int liHeading, out int liPitch);
 
-        int liSound = UWGameSession.Current != null ? UWGameSession.Current.Game.Combat.SpellMissileLaunchSound(liProjectile)
-            : UWSoundEffectId.Miss;
-
-        UWProjectileFlight lOFlight = UWMissiles.Ensure(lOLoader).LaunchFromPlayer(null, liProjectile, liHeading, liPitch,
-            mOState.ProjectileSpeedByte, mOState.ProjectileBaseDamage,
-            UWRunicMagic.GetProjectileDamageType(liProjectile, fObjectProperties), UWRunicMagic.GetProjectileImpactId(liProjectile),
-            lIShooter, 0x3F, liSound);
-
-        mOState.ForgetProjectile();
+        // The release is the core's (UWPendingSpellState.Release, G-b1): the launch from the player's feet, the mana.
+        UWFlight lOFlight = State.Release(UWMissiles.Session, liHeading, liPitch, lIShooter, fObjectProperties,
+            UWGameSession.Current != null ? UWGameSession.Current.Game.Combat : null, lIShooter.MeleeVitals);
 
         if (lOFlight == null)
-        {
             lIShooter.AddGeneralMessage(mISeat.NoRoomString);
-
-            return;
-        }
-
-        int liManaCost = mOState.TakeManaCost();
-        UWPlayerVitals lOVitals = lIShooter.MeleeVitals;
-
-        if (liManaCost > 0 && lOVitals != null)
-            lOVitals.SpendMana(liManaCost);
     }
 }

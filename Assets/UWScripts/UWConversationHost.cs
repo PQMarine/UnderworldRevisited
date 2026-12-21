@@ -35,21 +35,12 @@ public sealed class UWConversationHost : IUWConversationHost
         mOInteraction = UWScene.Interaction;
         mOScreen = UWScene.ConversationController;
 
-        mOWorld = UWWorld.Of(UWScene.LevelLoader);
     }
 
-    /// <summary>The world on the loader's object (cleanup step 3.1, 2026-10-17), looked up with the
-    /// rest when first needed. Null without a loader.</summary>
-    public IUWWorld World
-    {
-        get
-        {
-            fLookUp();
-            return mOWorld;
-        }
-    }
+    /// <summary>The session's core world (cleanup plan 2 G-f4b, D152; the scene's world on the loader's object, looked up
+    /// with the rest, from cleanup step 3.1 until then). Null without a level.</summary>
+    public IUWWorld World => UWGameSession.Current.World.LevelWorld;
 
-    private UWWorld mOWorld;
 
     private UWCharacter fCharacter
     {
@@ -65,48 +56,48 @@ public sealed class UWConversationHost : IUWConversationHost
 
     public bool HasPlayer => fCharacter != null;
 
-    public int PlayerHunger => fCharacter != null ? fCharacter.Vitals.Hunger : 0;
+    public int PlayerHunger => fCharacter != null ? UWSessionPlayer.CurrentVitals.Hunger : 0;
 
-    public int PlayerHitPoints => fCharacter != null ? fCharacter.Vitals.CurrentHP : 0;
+    public int PlayerHitPoints => fCharacter != null ? UWSessionPlayer.CurrentVitals.CurrentHP : 0;
 
-    public int PlayerMaxHitPoints => fCharacter != null ? fCharacter.Vitals.MaxHP : 0;
+    public int PlayerMaxHitPoints => fCharacter != null ? UWSessionPlayer.CurrentVitals.MaxHP : 0;
 
     /// <summary>Mana ROUNDED TO THE NEAREST, as the flasks show it - the spell host rounds down
     /// (IUWSpellHost.PlayerMana); two conventions on purpose, kept apart by cleanup step 3.1
     /// (2026-10-17).</summary>
-    public int PlayerMana => fCharacter != null ? fCharacter.Vitals.CurrentMana : 0;
+    public int PlayerMana => fCharacter != null ? UWSessionPlayer.CurrentVitals.CurrentMana : 0;
 
-    public int PlayerAttack => fCharacter != null ? fCharacter.Vitals.Attack : 0;
+    public int PlayerAttack => fCharacter != null ? UWSessionPlayer.CurrentVitals.Attack : 0;
 
-    public int PlayerStrength => fCharacter != null ? fCharacter.Vitals.Strength : 0;
+    public int PlayerStrength => fCharacter != null ? UWSessionPlayer.CurrentVitals.Strength : 0;
 
-    public int PlayerDexterity => fCharacter != null ? fCharacter.Vitals.Dexterity : 0;
+    public int PlayerDexterity => fCharacter != null ? UWSessionPlayer.CurrentVitals.Dexterity : 0;
 
-    public int PlayerLevel => fCharacter != null ? fCharacter.Vitals.Level : 0;
+    public int PlayerLevel => fCharacter != null ? UWSessionPlayer.CurrentVitals.Level : 0;
 
-    public int PlayerClock => fCharacter != null ? fCharacter.Vitals.ClockValue : 0;
+    public int PlayerClock => fCharacter != null ? UWSessionPlayer.CurrentVitals.ClockValue : 0;
 
-    public int PlayerPoison => fCharacter != null ? fCharacter.Vitals.Poison : 0;
+    public int PlayerPoison => fCharacter != null ? UWSessionPlayer.CurrentVitals.Poison : 0;
 
     public int GetPlayerSkill(UWPlayerData.Skill peSkill)
     {
-        return fCharacter != null ? fCharacter.Vitals.GetSkill(peSkill) : 0;
+        return fCharacter != null ? UWSessionPlayer.CurrentVitals.GetSkill(peSkill) : 0;
     }
 
     public int GetPlayerSkillByNumber(int piSkillNumber)
     {
-        return fCharacter != null ? fCharacter.Vitals.GetSkillByNumber(piSkillNumber) : 0;
+        return fCharacter != null ? UWSessionPlayer.CurrentVitals.GetSkillByNumber(piSkillNumber) : 0;
     }
 
     public void SetPlayerSkillByNumber(int piSkillNumber, int piValue)
     {
         if (fCharacter != null)
-            fCharacter.Vitals.SetSkillByNumber(piSkillNumber, piValue);
+            UWSessionPlayer.CurrentVitals.SetSkillByNumber(piSkillNumber, piValue);
     }
 
     public bool TryIncreasePlayerSkill(int piSkillNumber)
     {
-        return fCharacter != null && fCharacter.Vitals.TryIncreaseSkill(piSkillNumber);
+        return fCharacter != null && UWSessionPlayer.CurrentVitals.TryIncreaseSkill(piSkillNumber);
     }
 
     /// <summary>The second game's; the first game's conversations never spend a point this way.</summary>
@@ -118,13 +109,13 @@ public sealed class UWConversationHost : IUWConversationHost
     public void ApplyConversationValues(int piHunger, int piHitPoints, int piMana, int piPoison)
     {
         if (fCharacter != null)
-            fCharacter.Vitals.ApplyConversationValues(piHunger, piHitPoints, piMana, piPoison);
+            UWSessionPlayer.CurrentVitals.ApplyConversationValues(piHunger, piHitPoints, piMana, piPoison);
     }
 
     public void ChangeExperience(int piAmount, int piDungeonLevel)
     {
         if (fCharacter != null)
-            fCharacter.Vitals.ChangeExperience(piAmount, piDungeonLevel);
+            UWSessionPlayer.CurrentVitals.ChangeExperience(piAmount, piDungeonLevel);
     }
 
     // ------------------------------------------------- Text

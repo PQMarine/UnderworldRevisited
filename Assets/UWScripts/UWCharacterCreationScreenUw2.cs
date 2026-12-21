@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using UWDataImport;
 using UWDataImport.Presentation;
@@ -24,16 +23,12 @@ using UWDataImport.UWData;
 /// they fit the box, no leading space, Backspace, Enter with a name - no Escape, no cursor (pickopt
 /// draws none). "Yes" to keeping the character shows its name and "awakens . . ." on the book and starts
 /// the session with that character (part B: UWSaveCodec.StartNewCharacterUw2 builds its PLAYER.DAT).
+///
+/// The input, the name's typing, showing and hiding are UWCharacterCreationScreenBase's, shared with the first game
+/// (twins Z2, 2026-12-16); this class draws the book, lights the answers by drawopt's layout and shows the end.
 /// </summary>
-public class UWCharacterCreationScreenUw2 : MonoBehaviour
+public class UWCharacterCreationScreenUw2 : UWCharacterCreationScreenBase
 {
-    public static bool IsAnyOpen { get; private set; }
-
-    /// <summary>The name is typed: Escape and the letter keys are the name's (UWBack, UWLetterGrid).</summary>
-    public static bool IsTypingName { get; private set; }
-
-    public bool IsOpen { get; private set; }
-
     /// <summary>How long the book shows the name and "awakens . . ." before the session loads - the original
     /// shows it while it loads the level.</summary>
     public const float AwakensSeconds = 1.5f;
@@ -46,14 +41,6 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         public RawImage Portrait;
     }
-
-    private DataImport mOData;
-
-    private UWCharacterGeneration mOGeneration;
-
-    private Canvas mOCanvas;
-
-    private RectTransform mOFrame;
 
     private RawImage mOBackground;
 
@@ -89,264 +76,62 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
     private readonly Dictionary<int, Texture2D> mOImages = new Dictionary<int, Texture2D>();
 
-    private UWFont mOFont;
-
-    private Color32 mOTextColour;
-
-    private FilterMode meFilter = FilterMode.Point;
-
     private UWChargenLayoutUw2.Arrangement mOArrangement;
-
-    /// <summary>The lit answer, and the stage it belongs to (a new stage lights its first).</summary>
-    private int miSelected;
-
-    private bool mbPress;
-
-    private string msTyped = string.Empty;
-
-    private UWTextEntry mONameEntry;
 
     private float mfAwakensTime = -1f;
 
-    private UWControlScheme mOControls;
+    protected override int TextPalette => UWClassicLayoutUw2.Chargen.Palette;
 
-    public void Init(DataImport pOData)
+    protected override int TextColourIndex => UWClassicLayoutUw2.Chargen.TextColour;
+
+    protected override string CanvasName => "UW2 Character Creation";
+
+    protected override string MissingDataWarning => "[Creation] CHRGEN.DAT or SKILLS.DAT of the second game is missing.";
+
+    protected override int AnswerCount => mOAnswers.Count;
+
+    protected override RawImage AnswerImage(int piAnswer) => mOAnswers[piAnswer].Image;
+
+    protected override int Columns => mOArrangement.Columns;
+
+    /// <summary>pickopt reads no Escape in the name: the press is the name's and goes nowhere.</summary>
+    protected override bool EscapeEndsName => false;
+
+    /// <summary>No space before the first character (pickopt).</summary>
+    protected override bool TakesLeadingSpace => false;
+
+    protected override void OnOpening()
     {
-        IsAnyOpen = false;
-        IsTypingName = false;
-
-        mOData = pOData;
-        mOGeneration = new UWCharacterGeneration(pOData.Strings, pOData.MiscDataFiles);
-        mOTextColour = UWScreenUi.GetColour(pOData.Palettes, UWClassicLayoutUw2.Chargen.Palette, UWClassicLayoutUw2.Chargen.TextColour);
-
-        if (UnderworldRevisited.UWSettings.Instance != null)
-            meFilter = UnderworldRevisited.UWSettings.Instance.TextureFilterMode;
-    }
-
-    public void Show()
-    {
-        if (mOData == null || mOGeneration == null || !mOGeneration.IsLoaded)
-        {
-            Debug.LogWarning("[Creation] CHRGEN.DAT or SKILLS.DAT of the second game is missing.");
-            return;
-        }
-
-        fEnsureCanvas();
-
-        UWGameStart.CreationOpened();
         mfAwakensTime = -1f;
-
-        // The first game's deviation (per user, 2026-10-01): the bonus points dealt by hand when chosen.
-        mOGeneration.ManualAttributes = UWUserSettings.ManualAttributes;
-        mOGeneration.Begin();
-        mOCanvas.gameObject.SetActive(true);
-        IsOpen = true;
-        IsAnyOpen = true;
-
-        fSetModal(true);
-        UWGameClock.Hold(UWGameClock.CharacterCreationHold);
-
-        fRefresh();
     }
 
-    public void Hide()
+    /// <summary>The name and "awakens . . ." stand for AwakensSeconds, then the game starts.</summary>
+    protected override bool UpdateView()
     {
-        fEndTyping();
-
-        IsOpen = false;
-        IsAnyOpen = false;
-
-        if (mOCanvas != null)
-            mOCanvas.gameObject.SetActive(false);
-
-        fSetModal(false);
-        UWGameClock.Release(UWGameClock.CharacterCreationHold);
-    }
-
-    private void Update()
-    {
-        if (!IsOpen)
-            return;
-
-        if (mfAwakensTime >= 0f)
-        {
-            if (Time.unscaledTime - mfAwakensTime >= AwakensSeconds)
-                fStartGame();
-
-            return;
-        }
-
-        if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Name)
-        {
-            fUpdateTyping();
-
-            return;
-        }
-
-        if (IsTypingName)
-            fEndTyping();
-
-        Keyboard lOKeys = UWInput.Keyboard;
-
-        if (UWBack.Takes(UWBackOwner.CharacterCreation) || (lOKeys != null && lOKeys.altKey.isPressed && lOKeys.xKey.wasPressedThisFrame))
-        {
-            fBack();
-
-            return;
-        }
-
-        fStepByPad();
-
-        if (fFollowPress())
-            return;
-
-        if (lOKeys == null || mOArrangement.Count == 0)
-            return;
-
-        int liColumns = mOArrangement.Columns;
-        int liSelected = miSelected;
-
-        if (lOKeys.downArrowKey.wasPressedThisFrame)
-            liSelected = UWChargenLayoutUw2.Move(mOArrangement, miSelected, liColumns);
-        else if (lOKeys.upArrowKey.wasPressedThisFrame)
-            liSelected = UWChargenLayoutUw2.Move(mOArrangement, miSelected, -liColumns);
-        else if (lOKeys.rightArrowKey.wasPressedThisFrame)
-            liSelected = UWChargenLayoutUw2.Move(mOArrangement, miSelected, 1);
-        else if (lOKeys.leftArrowKey.wasPressedThisFrame)
-            liSelected = UWChargenLayoutUw2.Move(mOArrangement, miSelected, -1);
-        else if (lOKeys.homeKey.wasPressedThisFrame || lOKeys.pageUpKey.wasPressedThisFrame)
-            liSelected = 0;
-        else if (lOKeys.endKey.wasPressedThisFrame || lOKeys.pageDownKey.wasPressedThisFrame)
-            liSelected = mOArrangement.Count - 1;
-        else if (UWTextEntry.EnterPressed)
-        {
-            fChoose(miSelected);
-
-            return;
-        }
-
-        fLight(liSelected);
-    }
-
-    /// <summary>Escape (gen_char's choice -1): from the first question back to the main menu, from any
-    /// other the creation starts again with the left page cleared.</summary>
-    private void fBack()
-    {
-        if (mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Sex)
-        {
-            Hide();
-
-            return;
-        }
-
-        mOGeneration.Begin();
-        fRefresh();
-    }
-
-    /// <summary>
-    /// mousopt: a press lights the answer under the pointer while it is held (the last one lit stays lit
-    /// off the answers), and letting go over an answer chooses it. True while a press is followed.
-    /// </summary>
-    private bool fFollowPress()
-    {
-        // The system mouse's buttons and the gamepad's (A) through UWPointer (per user 2026-11-19).
-        if (!UWPointer.HasMouse)
+        if (mfAwakensTime < 0f)
             return false;
 
-        if (!mbPress && UWPointer.AnyPressed)
-            mbPress = true;
-
-        if (!mbPress)
-            return false;
-
-        int liAnswer = fAnswerUnderPointer();
-
-        if (liAnswer >= 0)
-            fLight(liAnswer);
-
-        if (UWPointer.AnyHeld)
-            return true;
-
-        mbPress = false;
-
-        if (liAnswer >= 0)
-            fChoose(liAnswer);
+        if (Time.unscaledTime - mfAwakensTime >= AwakensSeconds)
+            fStartGame();
 
         return true;
     }
 
-    /// <summary>
-    /// THE GAMEPAD (per user 2026-11-19: it did nothing in the second game's creation): the d-pad and the walk stick
-    /// put the pointer onto the answers and A chooses (UWPadEntryStepper, as the second game's main menu and the first
-    /// game's creation do). A new question snaps onto its first answer - not the manual dealing of the points, whose
-    /// plus and minus are pressed again and again. While the pad drives the pointer the lit answer follows it.
-    /// </summary>
-    private readonly UWPadEntryStepper mOPadStepper = new UWPadEntryStepper();
-
-    private readonly List<Rect> mOPadRects = new List<Rect>();
-
-    private string msSteppedStage;
-
-    private void fStepByPad()
+    protected override void Finish()
     {
-        mOPadRects.Clear();
-
-        foreach (Answer lOAnswer in mOAnswers)
-        {
-            Rect lORect = UWScreenUi.ScreenRectOf(lOAnswer.Image);
-
-            if (lORect.width > 0f)
-                mOPadRects.Add(lORect);
-        }
-
-        string lsStage = mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Attributes
-            ? mOGeneration.CurrentStage.ToString()
-            : mOGeneration.CurrentStage + "|" + string.Join("|", mOGeneration.Choices);
-
-        if (lsStage != msSteppedStage)
-        {
-            msSteppedStage = lsStage;
-            mOPadStepper.Opened();
-
-            return;
-        }
-
-        mOPadStepper.Update(mOPadRects);
-
-        if (UWGamepad.IsActive && !mbPress)
-        {
-            int liUnder = fAnswerUnderPointer();
-
-            if (liUnder >= 0)
-                fLight(liUnder);
-        }
+        fShowAwakens();
     }
 
-    private int fAnswerUnderPointer()
+    /// <summary>The answer under the pointer by drawopt's layout.</summary>
+    protected override int AnswerUnderPointer()
     {
-        if (mOArrangement.Count == 0 || !UWUiFit.TryGetFramePoint(mOFrame, UWPointer.Position, out float lfColumn, out float lfRow))
+        if (mOArrangement.Count == 0 || !UWUiFit.TryGetFramePoint(Frame, UWPointer.Position, out float lfColumn, out float lfRow))
             return -1;
 
         int liX = Mathf.FloorToInt(lfColumn);
         int liRow = Mathf.FloorToInt(lfRow);
 
         return UWChargenLayoutUw2.AnswerAt(mOArrangement, liX, UWScreenUi.ScreenHeight - 1 - liRow);
-    }
-
-    private void fChoose(int piChoice)
-    {
-        UWCharacterGeneration.Stage leBefore = mOGeneration.CurrentStage;
-
-        mOGeneration.Choose(piChoice);
-
-        if (leBefore == UWCharacterGeneration.Stage.Confirm && mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Done)
-        {
-            fShowAwakens();
-
-            return;
-        }
-
-        fRefresh();
     }
 
     /// <summary>The book alone, the name and "awakens . . ." centred on the right page (gen_char's end),
@@ -360,11 +145,11 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         UWTextLabel.Hide(mONamePrompt);
         UWTextLabel.Hide(mONameTyped);
 
-        string lsAwakens = UWText.Block(mOData, 1, UWClassicLayoutUw2.Chargen.AwakensString + 1, string.Empty);
+        string lsAwakens = UWText.Block(Data, 1, UWClassicLayoutUw2.Chargen.AwakensString + 1, string.Empty);
         int liRightCentre = UWClassicLayoutUw2.Chargen.RightPage + (UWClassicLayoutUw2.Chargen.RightPage / 2);
 
-        fText(mOAwakensName, mOGeneration.Name, liRightCentre - (fWidth(mOGeneration.Name) / 2), UWClassicLayoutUw2.Chargen.AwakensY + mOFont.Height);
-        fText(mOAwakens, lsAwakens, liRightCentre - (fWidth(lsAwakens) / 2), UWClassicLayoutUw2.Chargen.AwakensY);
+        fText(mOAwakensName, Generation.Name, liRightCentre - (Width(Generation.Name) / 2), UWClassicLayoutUw2.Chargen.AwakensY + Font.Height);
+        fText(mOAwakens, lsAwakens, liRightCentre - (Width(lsAwakens) / 2), UWClassicLayoutUw2.Chargen.AwakensY);
 
         mfAwakensTime = Time.unscaledTime;
     }
@@ -372,10 +157,10 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     private void fStartGame()
     {
         Debug.Log(string.Format("[Creation] {0}, {1} {2}, Str {3} Dex {4} Int {5}, vitality {6}, mana {7} - starting the game.",
-            mOGeneration.Name, mOGeneration.SexName, mOGeneration.ClassName,
-            mOGeneration.Strength, mOGeneration.Dexterity, mOGeneration.Intelligence, mOGeneration.MaxVitality, mOGeneration.MaxMana));
+            Generation.Name, Generation.SexName, Generation.ClassName,
+            Generation.Strength, Generation.Dexterity, Generation.Intelligence, Generation.MaxVitality, Generation.MaxMana));
 
-        UWPlayerData.NewCharacter lOCharacter = mOGeneration.Result();
+        UWPlayerData.NewCharacter lOCharacter = Generation.Result();
         mfAwakensTime = -1f;
 
         Hide();
@@ -384,83 +169,11 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
     // ------------------------------------------------- The name
 
-    private void fUpdateTyping()
-    {
-        if (!IsTypingName)
-        {
-            IsTypingName = true;
-            msTyped = string.Empty;
-            fNameEntry().Begin();
-            fShowTyped();
-        }
-
-        // The letter grid shown or gone: the box moves above it or back (fNameBoxY).
-        if (UWLetterGrid.IsShown != mbNameAboveGrid)
-        {
-            fPlaceNameBox();
-            fShowTyped();
-        }
-
-        // pickopt reads no Escape in the name: the press is the name's and goes nowhere.
-        UWBack.Takes(UWBackOwner.CharacterName);
-
-        if (UWTextEntry.EnterPressed)
-        {
-            if (msTyped.Length == 0)
-                return;
-
-            fEndTyping();
-            mOGeneration.SetName(msTyped);
-            fRefresh();
-
-            return;
-        }
-
-        if (UWTextEntry.BackspacePressed && msTyped.Length > 0)
-        {
-            msTyped = msTyped.Substring(0, msTyped.Length - 1);
-            fShowTyped();
-        }
-
-        // Where no text events arrive (Linux), the keys themselves (UWTypedKeys).
-        fNameEntry().ReadKeys();
-    }
-
-    private UWTextEntry fNameEntry()
-    {
-        if (mONameEntry == null)
-            mONameEntry = new UWTextEntry(fOnTyped, UWTextEntry.IsTypeableAndStorable);
-
-        return mONameEntry;
-    }
-
-    /// <summary>A typed character (pickopt): no space before the first, up to 29 while the pen stays left of
-    /// 0x12E (UWCharacterGeneration.AcceptsNameCharacter).</summary>
-    private void fOnTyped(char pcChar)
-    {
-        if (!IsTypingName || (msTyped.Length == 0 && char.IsWhiteSpace(pcChar)))
-            return;
-
-        if (!UWCharacterGeneration.AcceptsNameCharacter(msTyped.Length, fWidth(mOGeneration.QuestionText + msTyped)))
-            return;
-
-        msTyped += pcChar;
-        fShowTyped();
-    }
-
-    private void fShowTyped()
+    protected override void ShowTyped()
     {
         int liY = fNameBoxY() - UWClassicLayoutUw2.Chargen.TextDrop;
 
-        fText(mONameTyped, msTyped, UWCharacterGeneration.NameInputLeftX + fWidth(mOGeneration.QuestionText), liY);
-    }
-
-    private void fEndTyping()
-    {
-        IsTypingName = false;
-
-        if (mONameEntry != null)
-            mONameEntry.End();
+        fText(mONameTyped, Typed, UWCharacterGeneration.NameInputLeftX + Width(Generation.QuestionText), liY);
     }
 
     /// <summary>
@@ -468,9 +181,9 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     /// gamepad's letter grid stands. While the grid is shown the box goes up to the page's top, as the first game's
     /// name box stands (per user 2026-11-19: the grid covered the name); without the grid it is the original's.
     /// </summary>
-    private static int fNameBoxY()
+    private int fNameBoxY()
     {
-        if (UWLetterGrid.IsShown)
+        if (NameAboveGrid)
             return NameBoxTopAboveGrid;
 
         return UWChargenLayoutUw2.Arrange(0, 1, UWClassicLayoutUw2.Chargen.AnswerHeight, true).QuestionY;
@@ -481,29 +194,28 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     /// box at the bottom, under the grid (per user 2026-11-19, with a picture).</summary>
     private const int NameBoxTopAboveGrid = UWScreenUi.ScreenHeight - 1 - 25;
 
-    /// <summary>Whether the name box was last placed above the grid: a change moves it (fUpdateTyping).</summary>
-    private bool mbNameAboveGrid;
-
     /// <summary>The name box and its prompt at fNameBoxY.</summary>
-    private void fPlaceNameBox()
+    protected override void PlaceNameBox()
     {
         int liY = fNameBoxY();
 
-        mbNameAboveGrid = UWLetterGrid.IsShown;
         fPicture(mONameBox, UWClassicLayoutUw2.Chargen.NameBoxPicture, false, UWClassicLayoutUw2.Chargen.QuestionLeft, liY);
-        fText(mONamePrompt, mOGeneration.QuestionText, UWClassicLayoutUw2.Chargen.QuestionLeft + UWClassicLayoutUw2.Chargen.NamePromptIndent,
+        fText(mONamePrompt, Generation.QuestionText, UWClassicLayoutUw2.Chargen.QuestionLeft + UWClassicLayoutUw2.Chargen.NamePromptIndent,
             liY - UWClassicLayoutUw2.Chargen.TextDrop);
     }
 
     // ------------------------------------------------- Drawing
 
-    /// <summary>The left page as chosen so far and the right page's question (gen_char's loop).</summary>
-    private void fRefresh()
+    // ------------------------------------------------- Drawing
+
+    /// <summary>The left page as chosen so far and the right page's question (gen_char's loop; the light is the
+    /// base's, UWCharacterCreationScreenBase.Refresh).</summary>
+    protected override void Draw()
     {
         fClearAnswers();
         fShowLeftPage();
 
-        UWCharacterGeneration.Stage leStage = mOGeneration.CurrentStage;
+        UWCharacterGeneration.Stage leStage = Generation.CurrentStage;
 
         mONameBox.enabled = false;
         UWTextLabel.Hide(mONamePrompt);
@@ -514,7 +226,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         if (leStage == UWCharacterGeneration.Stage.Name)
         {
             // The name box (CHRBTNS.GR 6) where the question stands, "Name:" four columns in.
-            fPlaceNameBox();
+            PlaceNameBox();
 
             return;
         }
@@ -529,22 +241,22 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         if (lOPlain == null)
             return;
 
-        bool lbQuestion = !string.IsNullOrEmpty(mOGeneration.QuestionText);
+        bool lbQuestion = !string.IsNullOrEmpty(Generation.QuestionText);
 
-        mOArrangement = UWChargenLayoutUw2.Arrange(mOGeneration.Choices.Count, lOPlain.width, lOPlain.height, lbQuestion);
+        mOArrangement = UWChargenLayoutUw2.Arrange(Generation.Choices.Count, lOPlain.width, lOPlain.height, lbQuestion);
 
         if (lbQuestion)
-            fText(mOQuestion, mOGeneration.QuestionText,
-                UWClassicLayoutUw2.Chargen.QuestionLeft + ((UWClassicLayoutUw2.Chargen.QuestionWidth - fWidth(mOGeneration.QuestionText)) / 2),
+            fText(mOQuestion, Generation.QuestionText,
+                UWClassicLayoutUw2.Chargen.QuestionLeft + ((UWClassicLayoutUw2.Chargen.QuestionWidth - Width(Generation.QuestionText)) / 2),
                 mOArrangement.QuestionY - UWClassicLayoutUw2.Chargen.TextDrop);
 
-        int liFirstPortrait = mOGeneration.IsFemale ? UWClassicLayoutUw2.Chargen.FemalePortraits : UWClassicLayoutUw2.Chargen.MalePortraits;
+        int liFirstPortrait = Generation.IsFemale ? UWClassicLayoutUw2.Chargen.FemalePortraits : UWClassicLayoutUw2.Chargen.MalePortraits;
 
         for (int liAt = 0; liAt < mOArrangement.Count; liAt++)
         {
             UWChargenLayoutUw2.Place(mOArrangement, liAt, out int liX, out int liY);
 
-            Answer lOAnswer = new Answer { Image = UWUiKit.CreateRawImageAt(mOFrame, "Answer", liX, fRow(liY)) };
+            Answer lOAnswer = new Answer { Image = UWUiKit.CreateRawImageAt(Frame, "Answer", liX, fRow(liY)) };
 
             UWScreenUi.SetTexture(lOAnswer.Image, lOPlain);
 
@@ -555,36 +267,27 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             }
             else
             {
-                string lsText = mOGeneration.Choices[liAt];
+                string lsText = Generation.Choices[liAt];
 
                 lOAnswer.Label = UWUiKit.CreateRawImageAt(lOAnswer.Image.transform, "Text",
-                    (mOArrangement.Width - fWidth(lsText)) / 2, UWClassicLayoutUw2.Chargen.TextDrop);
-                UWScreenUi.SetText(lOAnswer.Label, mOFont, lsText, mOTextColour, mOArrangement.Width, false);
+                    (mOArrangement.Width - Width(lsText)) / 2, UWClassicLayoutUw2.Chargen.TextDrop);
+                UWScreenUi.SetText(lOAnswer.Label, Font, lsText, TextColour, mOArrangement.Width, false);
             }
 
             mOAnswers.Add(lOAnswer);
         }
-
-        // A new question lights its first answer (gen_char's selopt(&opts[stage], 0, 0xFF)); the manual
-        // dealing keeps its light while its points change.
-        miSelected = leStage == UWCharacterGeneration.Stage.Attributes ? Mathf.Clamp(miSelected, 0, mOArrangement.Count - 1) : 0;
-        fLight(miSelected, true);
     }
 
     /// <summary>selopt: the old answer back to its plain picture, the new one lit.</summary>
-    private void fLight(int piAnswer, bool pbForce = false)
+    protected override void ShowLight(int piOld, int piNew)
     {
-        if (piAnswer < 0 || piAnswer >= mOAnswers.Count || (piAnswer == miSelected && !pbForce))
-            return;
-
-        bool lbPortraits = mOGeneration.CurrentStage == UWCharacterGeneration.Stage.Portrait;
+        bool lbPortraits = Generation.CurrentStage == UWCharacterGeneration.Stage.Portrait;
         int liPicture = lbPortraits ? UWClassicLayoutUw2.Chargen.PortraitFrame : UWClassicLayoutUw2.Chargen.AnswerPicture;
 
-        if (miSelected >= 0 && miSelected < mOAnswers.Count)
-            UWScreenUi.SetTexture(mOAnswers[miSelected].Image, fImage(liPicture, false));
+        if (piOld >= 0 && piOld < mOAnswers.Count)
+            UWScreenUi.SetTexture(mOAnswers[piOld].Image, fImage(liPicture, false));
 
-        miSelected = piAnswer;
-        UWScreenUi.SetTexture(mOAnswers[miSelected].Image, fImage(liPicture + UWClassicLayoutUw2.Chargen.LitPicture, false));
+        UWScreenUi.SetTexture(mOAnswers[piNew].Image, fImage(liPicture + UWClassicLayoutUw2.Chargen.LitPicture, false));
     }
 
     /// <summary>
@@ -596,33 +299,33 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     {
         fClearLeftPage();
 
-        UWCharacterGeneration.Stage leStage = mOGeneration.CurrentStage;
+        UWCharacterGeneration.Stage leStage = Generation.CurrentStage;
 
         if (leStage > UWCharacterGeneration.Stage.Sex)
-            fText(mOSex, mOGeneration.SexName, UWClassicLayoutUw2.Chargen.SexLeft, UWClassicLayoutUw2.Chargen.SexClassY);
+            fText(mOSex, Generation.SexName, UWClassicLayoutUw2.Chargen.SexLeft, UWClassicLayoutUw2.Chargen.SexClassY);
 
-        if (mOGeneration.CharacterClass >= 0)
+        if (Generation.CharacterClass >= 0)
         {
-            string lsClass = mOGeneration.ClassName;
+            string lsClass = Generation.ClassName;
 
-            fText(mOClass, lsClass, UWClassicLayoutUw2.Chargen.ClassRight - fWidth(lsClass), UWClassicLayoutUw2.Chargen.SexClassY);
+            fText(mOClass, lsClass, UWClassicLayoutUw2.Chargen.ClassRight - Width(lsClass), UWClassicLayoutUw2.Chargen.SexClassY);
 
-            int[] liValues = { mOGeneration.Strength, mOGeneration.Dexterity, mOGeneration.Intelligence, mOGeneration.MaxVitality };
+            int[] liValues = { Generation.Strength, Generation.Dexterity, Generation.Intelligence, Generation.MaxVitality };
 
             for (int liAt = 0; liAt < liValues.Length; liAt++)
             {
                 int liY = UWClassicLayoutUw2.Chargen.AttributeY - (liAt * UWClassicLayoutUw2.Chargen.AttributeStep);
                 string lsValue = liValues[liAt].ToString();
 
-                fText(mOAttributeLabels[liAt], mOGeneration.GetAttributeLabel(liAt), UWClassicLayoutUw2.Chargen.AttributeLeft, liY);
-                fText(mOAttributeValues[liAt], lsValue, UWClassicLayoutUw2.Chargen.AttributeRight - fWidth(lsValue), liY);
+                fText(mOAttributeLabels[liAt], Generation.GetAttributeLabel(liAt), UWClassicLayoutUw2.Chargen.AttributeLeft, liY);
+                fText(mOAttributeValues[liAt], lsValue, UWClassicLayoutUw2.Chargen.AttributeRight - Width(lsValue), liY);
             }
 
             int liRow = 0;
 
             for (int liSkill = 0; liSkill < UWCharacterGeneration.SkillNumberCount && liRow < UWClassicLayoutUw2.Chargen.SkillRows; liSkill++)
             {
-                int liValue = mOGeneration.GetSkill(liSkill);
+                int liValue = Generation.GetSkill(liSkill);
 
                 if (liValue == 0)
                     continue;
@@ -630,16 +333,16 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
                 int liY = UWClassicLayoutUw2.Chargen.SkillY - (liRow * UWClassicLayoutUw2.Chargen.SkillStep);
                 string lsValue = liValue.ToString();
 
-                fText(mOSkillLabels[liRow], mOGeneration.GetSkillName(liSkill), UWClassicLayoutUw2.Chargen.SkillLeft, liY);
-                fText(mOSkillValues[liRow], lsValue, UWClassicLayoutUw2.Chargen.SkillRight - fWidth(lsValue), liY);
+                fText(mOSkillLabels[liRow], Generation.GetSkillName(liSkill), UWClassicLayoutUw2.Chargen.SkillLeft, liY);
+                fText(mOSkillValues[liRow], lsValue, UWClassicLayoutUw2.Chargen.SkillRight - Width(lsValue), liY);
                 liRow++;
             }
         }
 
         if (leStage > UWCharacterGeneration.Stage.Portrait)
         {
-            Texture2D lOBody = fImage(UWClassicLayoutUw2.Chargen.FirstBody + ((mOGeneration.IsFemale ? 1 : 0) * UWCharacterGeneration.PortraitCount)
-                + mOGeneration.Body, true);
+            Texture2D lOBody = fImage(UWClassicLayoutUw2.Chargen.FirstBody + ((Generation.IsFemale ? 1 : 0) * UWCharacterGeneration.PortraitCount)
+                + Generation.Body, true);
 
             if (lOBody != null)
             {
@@ -649,9 +352,9 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             }
         }
 
-        if (!string.IsNullOrEmpty(mOGeneration.Name))
-            fText(mOName, mOGeneration.Name,
-                UWClassicLayoutUw2.Chargen.NameLeft + ((UWClassicLayoutUw2.Chargen.NameWidth - fWidth(mOGeneration.Name)) / 2), UWClassicLayoutUw2.Chargen.NameY);
+        if (!string.IsNullOrEmpty(Generation.Name))
+            fText(mOName, Generation.Name,
+                UWClassicLayoutUw2.Chargen.NameLeft + ((UWClassicLayoutUw2.Chargen.NameWidth - Width(Generation.Name)) / 2), UWClassicLayoutUw2.Chargen.NameY);
     }
 
     private void fClearLeftPage()
@@ -683,7 +386,6 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             Destroy(lOAnswer.Image.gameObject);
 
         mOAnswers.Clear();
-        mbPress = false;
     }
 
     /// <summary>A text with its top left at x and y counted up (string_to_screen).</summary>
@@ -697,7 +399,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
         }
 
         UWScreenUi.Place(pOImage, piX, fRow(piY));
-        UWScreenUi.SetText(pOImage, mOFont, psText, mOTextColour, fWidth(psText) + 1, false);
+        UWScreenUi.SetText(pOImage, Font, psText, TextColour, Width(psText) + 1, false);
     }
 
     private void fPicture(RawImage pOImage, int piIndex, bool pbTransparent, int piX, int piY)
@@ -710,11 +412,6 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
     private static int fRow(int piY)
     {
         return UWScreenUi.ScreenHeight - 1 - piY;
-    }
-
-    private int fWidth(string psText)
-    {
-        return mOFont != null && !string.IsNullOrEmpty(psText) ? mOFont.MeasureText(psText, 0, UWFontRenderer.CharacterSpacing) : 0;
     }
 
     /// <summary>A CHRBTNS.GR picture, built once per picture and mode: the buttons opaque (show with
@@ -745,7 +442,7 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
 
         try
         {
-            lOPicture = mOData.Textures != null ? mOData.Textures.GetTextureByType(peType, piIndex) : null;
+            lOPicture = Data.Textures != null ? Data.Textures.GetTextureByType(peType, piIndex) : null;
         }
         catch (System.ArgumentOutOfRangeException)
         {
@@ -771,59 +468,39 @@ public class UWCharacterCreationScreenUw2 : MonoBehaviour
             }
         }
 
-        return UWTextureFactory.Upload(lyRgba, liWidth, liHeight, meFilter, TextureWrapMode.Clamp, "UW2 creation " + peType + " " + piIndex);
+        return UWTextureFactory.Upload(lyRgba, liWidth, liHeight, Filter, TextureWrapMode.Clamp, "UW2 creation " + peType + " " + piIndex);
     }
 
-    private void fSetModal(bool pbModal)
+    protected override void BuildScreen()
     {
-        if (mOControls == null)
-            mOControls = UWScene.ControlScheme;
-
-        if (mOControls != null)
-            mOControls.SetUiModal("character creation", pbModal);
-
-        if (pbModal)
-            UWPointer.IsShown = true;
-    }
-
-    private void fEnsureCanvas()
-    {
-        if (mOCanvas != null)
-            return;
-
-        mOFont = mOData.Fonts.Get(UWFonts.FontType.CharacterGeneration);
-        mOCanvas = UWScreenUi.CreateCanvas(transform, "UW2 Character Creation", UWUiSorting.CharacterCreation, out mOFrame);
-
-        mOBackground = UWUiKit.CreateRawImageAt(mOFrame, "Book", 0, 0);
+        mOBackground = UWUiKit.CreateRawImageAt(Frame, "Book", 0, 0);
         UWScreenUi.SetTexture(mOBackground, fBuild(UWTexture.TextureTypes.CHARGEN, 0, false));
 
-        mOBody = UWUiKit.CreateRawImageAt(mOFrame, "Body", 0, 0);
-        mOSex = UWUiKit.CreateRawImageAt(mOFrame, "Sex", 0, 0);
-        mOClass = UWUiKit.CreateRawImageAt(mOFrame, "Class", 0, 0);
-        mOName = UWUiKit.CreateRawImageAt(mOFrame, "Name", 0, 0);
+        mOBody = UWUiKit.CreateRawImageAt(Frame, "Body", 0, 0);
+        mOSex = UWUiKit.CreateRawImageAt(Frame, "Sex", 0, 0);
+        mOClass = UWUiKit.CreateRawImageAt(Frame, "Class", 0, 0);
+        mOName = UWUiKit.CreateRawImageAt(Frame, "Name", 0, 0);
 
         for (int liAt = 0; liAt < mOAttributeLabels.Length; liAt++)
         {
-            mOAttributeLabels[liAt] = UWUiKit.CreateRawImageAt(mOFrame, "Attribute", 0, 0);
-            mOAttributeValues[liAt] = UWUiKit.CreateRawImageAt(mOFrame, "AttributeValue", 0, 0);
+            mOAttributeLabels[liAt] = UWUiKit.CreateRawImageAt(Frame, "Attribute", 0, 0);
+            mOAttributeValues[liAt] = UWUiKit.CreateRawImageAt(Frame, "AttributeValue", 0, 0);
         }
 
         for (int liAt = 0; liAt < mOSkillLabels.Length; liAt++)
         {
-            mOSkillLabels[liAt] = UWUiKit.CreateRawImageAt(mOFrame, "Skill", 0, 0);
-            mOSkillValues[liAt] = UWUiKit.CreateRawImageAt(mOFrame, "SkillValue", 0, 0);
+            mOSkillLabels[liAt] = UWUiKit.CreateRawImageAt(Frame, "Skill", 0, 0);
+            mOSkillValues[liAt] = UWUiKit.CreateRawImageAt(Frame, "SkillValue", 0, 0);
         }
 
-        mOQuestion = UWUiKit.CreateRawImageAt(mOFrame, "Question", 0, 0);
-        mONameBox = UWUiKit.CreateRawImageAt(mOFrame, "NameBox", 0, 0);
-        mONamePrompt = UWUiKit.CreateRawImageAt(mOFrame, "NamePrompt", 0, 0);
-        mONameTyped = UWUiKit.CreateRawImageAt(mOFrame, "NameTyped", 0, 0);
-        mOAwakensName = UWUiKit.CreateRawImageAt(mOFrame, "AwakensName", 0, 0);
-        mOAwakens = UWUiKit.CreateRawImageAt(mOFrame, "Awakens", 0, 0);
+        mOQuestion = UWUiKit.CreateRawImageAt(Frame, "Question", 0, 0);
+        mONameBox = UWUiKit.CreateRawImageAt(Frame, "NameBox", 0, 0);
+        mONamePrompt = UWUiKit.CreateRawImageAt(Frame, "NamePrompt", 0, 0);
+        mONameTyped = UWUiKit.CreateRawImageAt(Frame, "NameTyped", 0, 0);
+        mOAwakensName = UWUiKit.CreateRawImageAt(Frame, "AwakensName", 0, 0);
+        mOAwakens = UWUiKit.CreateRawImageAt(Frame, "Awakens", 0, 0);
 
         mONameBox.enabled = false;
         mOBody.enabled = false;
-        mOCanvas.gameObject.SetActive(false);
     }
 }
-

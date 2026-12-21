@@ -5,15 +5,15 @@ namespace UnderworldRevisited.Tools
 {
     /// <summary>
     /// Cleanup step 2.4 (2026-10-12): UWItemTargetRules (which carried item asks for which
-    /// target and what it does there) and UWWorldUseRules (the own effect of a thing used in the
-    /// world), pinned with the answers the four id lists of UWItemDrag and Interaction gave
+    /// target and what it does there) and the own effect of a thing used in the world (UWWorldUseRules
+    /// until G-f3e-2, now UseObj's dispatch UWUseDispatch), pinned with the answers the four id lists of UWItemDrag and Interaction gave
     /// before they were folded into the two tables, and the wording of the messages they print.
     /// </summary>
     public static partial class SelfChecks
     {
         private static void fCheckItemTargetRules(DataImport pOData)
         {
-            Check.Group("Item target rules (UWItemTargetRules, UWWorldUseRules)");
+            Check.Group("Item target rules (UWItemTargetRules, UWUseDispatch)");
 
             fCheckItemTargetClassify(pOData);
             fCheckItemTargetTable();
@@ -22,7 +22,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("message 158", UWText.General(pOData, UWItemTargetRules.PoleTriggersSwitchMessage),
                 "Using the pole you trigger the switch.");
             Check.Str("message 153", UWText.General(pOData, UWClickRules.CannotUseThatMessage), "You cannot use that.");
-            Check.Str("message 124", UWText.General(pOData, UWWorldUseRules.LightsOnlyEquippedMessage),
+            Check.Str("message 124", UWText.General(pOData, UWGameProfiles.Uw1.Use.LightsOnlyEquippedString),
                 "Lights may only be used if equipped.");
             Check.Str("message 275", UWText.General(pOData, UWObjectMechanics.CauldronMessageIndex), "The cauldron is empty.");
             Check.Str("refusal with the item's name", UWItemMessages.CannotBeUsedOnThat(pOData, UWObjectMechanics.SpikeObjectId),
@@ -40,12 +40,6 @@ namespace UnderworldRevisited.Tools
                 new UWObject(ItemTargetKeyId)), 4);
             Check.Str("message 133, bones, orb rock, Key of Infinity", UWText.General(pOData, UWStringIds.NoEffectMessage),
                 "It seems to have no effect.");
-            fExpectBool("use mode: the pole on a carried thing stays",
-                UWItemTargetRules.KeepsUseMode(UWItemTargetRules.Action.PoleOnCarried), true);
-            fExpectBool("use mode: the spike on a carried thing ends it",
-                UWItemTargetRules.KeepsUseMode(UWItemTargetRules.Action.Spike), false);
-            fExpectBool("use mode: the pole on a world thing ends it",
-                UWItemTargetRules.KeepsUseMode(UWItemTargetRules.Action.FireSwitch), false);
         }
 
         private const int ItemTargetKeyId = 0x102;
@@ -69,11 +63,6 @@ namespace UnderworldRevisited.Tools
             fExpectClassify(pOData, "a sword", ItemTargetSwordId, UWItemTargetRules.TargetKind.None);
             fExpectInt("classify: nothing asks for nothing", (int)UWItemTargetRules.Classify(null, pOData),
                 (int)UWItemTargetRules.TargetKind.None);
-
-            fExpectBool("use mode: the oil flask takes a carried target",
-                UWItemTargetRules.TakesCarriedTarget(UWObjectMechanics.OilFlaskObjectId), true);
-            fExpectBool("use mode: the anvil too", UWItemTargetRules.TakesCarriedTarget(UWObjectMechanics.AnvilObjectId), true);
-            fExpectBool("use mode: the pole does not", UWItemTargetRules.TakesCarriedTarget(UWObjectMechanics.PoleObjectId), false);
 
             fExpectInt("sort: a door", (int)UWItemTargetRules.SortOf(0x140, true), (int)UWItemTargetRules.TargetSort.Door);
             fExpectInt("sort: a chest", (int)UWItemTargetRules.SortOf(UWObjectMechanics.ChestObjectId, false),
@@ -137,48 +126,44 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        /// <summary>The cases of the former Interaction.fTryUseObjectEffect, and the use trigger
-        /// that a container leaves to its spill.</summary>
+        /// <summary>The cases of the former Interaction.fTryUseObjectEffect through UseObj's dispatch (UWUseDispatch with the
+        /// first game's variant, G-f3e-2), and the tail: the use trigger and the spell after every handler but food's,
+        /// the book's and the wand's.</summary>
         private static void fCheckWorldUseTable()
         {
-            fExpectWorldUse("gravestone", UWEndgameRules.GravestoneObjectId, UWWorldUseRules.Effect.Gravestone);
-            fExpectWorldUse("fountain", UWObjectMechanics.FountainObjectId, UWWorldUseRules.Effect.Fountain);
-            fExpectWorldUse("fountain water", UWObjectMechanics.FountainWaterObjectId, UWWorldUseRules.Effect.Fountain);
-            fExpectWorldUse("silver tree", UWSilverTreeRules.TreeObjectId, UWWorldUseRules.Effect.SilverTree);
-            fExpectWorldUse("cauldron", UWObjectMechanics.CauldronObjectId, UWWorldUseRules.Effect.Cauldron);
-            fExpectWorldUse("shrine", UWShrineRules.ShrineObjectId, UWWorldUseRules.Effect.Shrine);
-            fExpectWorldUse("anvil", UWObjectMechanics.AnvilObjectId, UWWorldUseRules.Effect.UseModeFromWorld);
-            fExpectWorldUse("pole on the floor", UWObjectMechanics.PoleObjectId, UWWorldUseRules.Effect.UseModeFromWorld);
-            fExpectWorldUse("barrel", UWObjectMechanics.BarrelObjectId, UWWorldUseRules.Effect.Spill);
-            fExpectWorldUse("chest", UWObjectMechanics.ChestObjectId, UWWorldUseRules.Effect.Spill);
-            fExpectWorldUse("nightstand (does nothing)", UWObjectMechanics.NightstandObjectId, UWWorldUseRules.Effect.None);
-            fExpectWorldUse("a sack", 0x80, UWWorldUseRules.Effect.Spill);
-            fExpectWorldUse("a container of major class 2 (0x8B)", 0x8B, UWWorldUseRules.Effect.Spill);
-            fExpectWorldUse("an unlit torch", UWObjectMechanics.TorchObjectId, UWWorldUseRules.Effect.LightsOnlyEquipped);
-            fExpectWorldUse("a lit torch", UWObjectMechanics.TorchObjectId + UWObjectMechanics.LitLightOffset,
-                UWWorldUseRules.Effect.LightsOnlyEquipped);
-            fExpectWorldUse("a sword", ItemTargetSwordId, UWWorldUseRules.Effect.None);
-            fExpectWorldUse("the bedroll (does nothing)", UWItemUse.BedrollObjectId, UWWorldUseRules.Effect.None);
-            fExpectWorldUse("a glowing rock (gathered, A48)", UWGlowingRockRules.GlowingRockId, UWWorldUseRules.Effect.GlowingRock);
-            fExpectWorldUse("burning incense (its vision, A48)", UWItemUse.BurningIncenseObjectId,
-                UWWorldUseRules.Effect.BurningIncense);
-
-            fExpectBool("use trigger: a switch's (0x170) fires first",
-                UWWorldUseRules.UseTriggerFiresFirst(0x170, new UWObject(0x170).GetCategory()), true);
-            fExpectBool("use trigger: a chest's waits for the spill",
-                UWWorldUseRules.UseTriggerFiresFirst(UWObjectMechanics.ChestObjectId,
-                    new UWObject((ushort)UWObjectMechanics.ChestObjectId).GetCategory()), false);
-            fExpectBool("use trigger: so does a sack's",
-                UWWorldUseRules.UseTriggerFiresFirst(0x80, new UWObject(0x80).GetCategory()), false);
-            fExpectBool("use trigger: and the nightstand's",
-                UWWorldUseRules.UseTriggerFiresFirst(UWObjectMechanics.NightstandObjectId,
-                    new UWObject((ushort)UWObjectMechanics.NightstandObjectId).GetCategory()), false);
+            fExpectWorldUse("gravestone", UWEndgameRules.GravestoneObjectId, UWUseBranch.RectLook, true);
+            fExpectWorldUse("fountain", UWObjectMechanics.FountainObjectId, UWUseBranch.Fountain, true);
+            fExpectWorldUse("fountain water", UWObjectMechanics.FountainWaterObjectId, UWUseBranch.Fountain, true);
+            fExpectWorldUse("silver tree", UWSilverTreeRules.TreeObjectId, UWUseBranch.SilverTree, true);
+            fExpectWorldUse("cauldron", UWObjectMechanics.CauldronObjectId, UWUseBranch.Cauldron, true);
+            fExpectWorldUse("shrine", UWShrineRules.ShrineObjectId, UWUseBranch.Shrine, true);
+            fExpectWorldUse("anvil", UWObjectMechanics.AnvilObjectId, UWUseBranch.UseOn, true);
+            fExpectWorldUse("pole on the floor", UWObjectMechanics.PoleObjectId, UWUseBranch.UseOn, true);
+            fExpectWorldUse("barrel", UWObjectMechanics.BarrelObjectId, UWUseBranch.BarrelOrChest, true);
+            fExpectWorldUse("chest", UWObjectMechanics.ChestObjectId, UWUseBranch.BarrelOrChest, true);
+            fExpectWorldUse("nightstand (does nothing)", UWObjectMechanics.NightstandObjectId, UWUseBranch.Nothing, true);
+            fExpectWorldUse("a sack", 0x80, UWUseBranch.Container, true);
+            fExpectWorldUse("a container of major class 2 (0x8B)", 0x8B, UWUseBranch.Container, true);
+            fExpectWorldUse("an unlit torch", UWObjectMechanics.TorchObjectId, UWUseBranch.LightLine, true);
+            fExpectWorldUse("a lit torch", UWObjectMechanics.TorchObjectId + UWObjectMechanics.LitLightOffset, UWUseBranch.LightLine, true);
+            fExpectWorldUse("a wand (no tail)", 0x98, UWUseBranch.Nothing, false);
+            fExpectWorldUse("food (no tail)", 0xB0, UWUseBranch.Nothing, false);
+            fExpectWorldUse("a book (no tail)", 0x130, UWUseBranch.Nothing, false);
+            fExpectWorldUse("a sword", ItemTargetSwordId, UWUseBranch.Nothing, true);
+            fExpectWorldUse("the bedroll (does nothing)", UWItemUse.BedrollObjectId, UWUseBranch.Nothing, true);
+            fExpectWorldUse("a glowing rock (gathered, A48)", UWGlowingRockRules.GlowingRockId, UWUseBranch.GlowingRock, true);
+            fExpectWorldUse("burning incense (its vision, A48)", UWItemUse.BurningIncenseObjectId, UWUseBranch.Incense, true);
+            fExpectWorldUse("a door", 0x140, UWUseBranch.Door, true);
+            fExpectWorldUse("a button (0x170)", 0x170, UWUseBranch.WallControl, true);
+            fExpectWorldUse("a wall inscription", UWObjectMechanics.WritingObjectId, UWUseBranch.RectLook, true);
         }
 
-        private static void fExpectWorldUse(string psName, int piId, UWWorldUseRules.Effect peExpected)
+        private static void fExpectWorldUse(string psName, int piId, UWUseBranch peExpected, bool pbTail)
         {
-            fExpectInt("world use: " + psName + " -> " + peExpected,
-                (int)UWWorldUseRules.Classify(piId, new UWObject((ushort)piId).GetCategory()), (int)peExpected);
+            UWUseBranch leBranch = UWUseDispatch.Classify(new UWObject((ushort)piId), UWGameProfiles.Uw1.Use, out bool lbTail);
+
+            Check.Str("world use: " + psName + " -> " + peExpected + (pbTail ? "" : ", no tail"),
+                leBranch + " " + lbTail, peExpected + " " + pbTail);
         }
     }
 }

@@ -182,7 +182,7 @@ namespace UnderworldRevisited.Tools
 
             // Gone through 2026-09-21, nothing missing. The spell effects: the projectile,
             // area and target classes 5 to 8 (UWRunicMagic, UWAreaSpellRules, UWSpellCasting),
-            // the attitude spells cause fear, confusion and paralysis (UWTargetSpell,
+            // the attitude spells cause fear, confusion and paralysis (UWTargetSpellRules,
             // UWAreaSpellRules), poison, smite undead, sheet lightning, the tremor, reveal,
             // detect monster, the cursed objects, the no-magic bit of a tile, and the helpers
             // that run something over an area or over the whoami list. THE ONE DEVIATION is
@@ -307,7 +307,7 @@ namespace UnderworldRevisited.Tools
             { "seg038_4EE", "class 5 projectile spells - built (UWSpellCasting and the class rules), the name is simply not quoted" },
             { "seg040_1FF6", "firing an object's trigger link - built in UWTrapRules as the trigger chain" },
             { "seg024_24DC_109B", "the inventory action behind it (skill check plus trigger link) - reached through ovr121, which is built" },
-            { "seg040_352B_254B", "the click path into the projectile spells - built through UWCommandMode and UWTargetSpell" },
+            { "seg040_352B_254B", "the click path into the projectile spells - built through UWCommandMode and UWTargetSpellRules" },
             { "seg040_352B_16C4", "using a class 4/2 object - bedroll, musical instrument, silver seed, spike, cursed items: all built in UWItemUse and its host (checked 2026-09-21 during the ovr143 pass)" },
 
             // The two routines the disassembler named without a segment, judged in the final

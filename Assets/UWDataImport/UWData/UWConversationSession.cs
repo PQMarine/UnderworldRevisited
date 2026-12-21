@@ -97,11 +97,11 @@ namespace UWDataImport.UWData
 				// clears and refills ONE list for every menu, so the answers themselves are compared: a next menu
 				// with as many answers showed the last one's (Sseetharee, user test 2026-11-08: 4 chosen from a
 				// stale list gave "Why not?").
-				if (!fSameChoices() || miChoicesVersion != UWKnowledge.Current.Version || meChoicesMode != UWLizardWords.Mode)
+				if (!fSameChoices() || miChoicesVersion != UWGameSession.Current.Knowledge.Version || meChoicesMode != UWLizardWords.Mode)
 				{
 					mOChoicesSource.Clear();
 					mOChoicesSource.AddRange(mOVm.PendingChoices);
-					miChoicesVersion = UWKnowledge.Current.Version;
+					miChoicesVersion = UWGameSession.Current.Knowledge.Version;
 					meChoicesMode = UWLizardWords.Mode;
 					mOChoicesShown.Clear();
 
@@ -148,7 +148,7 @@ namespace UWDataImport.UWData
 		/// <summary>A line as shown: in a lizardman's conversation with the words' meanings.</summary>
 		private string fShown(string psText)
 		{
-			return mbLizard ? UWLizardWords.Shown(psText, UWKnowledge.Current) : psText;
+			return mbLizard ? UWLizardWords.Shown(psText, UWGameSession.Current.Knowledge) : psText;
 		}
 
 		public string PartnerName { get; private set; }
@@ -204,13 +204,13 @@ namespace UWDataImport.UWData
 			// What the partner says can teach a mantra or a spell (GitHub issue 19) - the first game's
 			// conversations; their strings stand one higher in our numbering.
 			if (fFileUw2 == null)
-				mOVm.Said = piIndex => UWKnowledge.Current.SawString(mOConversation.StringBlock, piIndex + 1,
+				mOVm.Said = piIndex => UWGameSession.Current.Knowledge.SawString(mOConversation.StringBlock, piIndex + 1,
 					mOConversation.StringBlock == UWKnowledgeSources.DoorStringBlock ? UWKnowledgeSources.DoorWho : PartnerName);
 
 			// THE SECOND GAME'S TEACHERS for the help (UWTrainersUw2): a conversation that can advance a skill is
 			// remembered as met, with its level and the name shown.
 			if (fFileUw2 != null && pONpc != null && UWTrainersUw2.Teaches(pOData.Conversations, piSlot))
-				UWKnowledge.Current.MetTeacher(piSlot, fDungeonLevel, PartnerName);
+				UWGameSession.Current.Knowledge.MetTeacher(piSlot, fDungeonLevel, PartnerName);
 
 			// First the memory, then the globals on top - like the reference.
 			miMemoryWords = pOData.ConversationGlobals != null ? pOData.ConversationGlobals.GetWords(piSlot) : null;
