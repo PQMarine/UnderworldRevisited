@@ -4,146 +4,144 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 4.4 (2026-10-17): UWPlayerTerrainRules. Pinned: one swim counter (0x60 on
-    /// entering, 0 on leaving, a loaded one kept), the swim check as sink_sink_sink (nothing at or
-    /// below 0x50, the rise capped at 0x8C), and the lava on the game's PIT ticks - the same rolls
-    /// at any frame length, the first on the step onto the lava, none in the boots, a long pause
-    /// dropped (Docs/DEVIATIONS.md, Rules: no rule hangs on the frame rate).
+    /// UWPlayerTerrainRules. Pinned: one swim counter (0x60 on entering, 0 on leaving, a loaded one kept), the swim check
+    /// as sink_sink_sink (nothing at or below 0x50, the rise capped at 0x8C), and the lava on the game's PIT ticks - the
+    /// same rolls at any frame length, the first on the step onto the lava, none in the boots, a long pause dropped
+    /// (Docs/DEVIATIONS.md, Rules: no rule hangs on the frame rate).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckTerrainRules()
+        private void CheckTerrainRules()
         {
             Check.Group("Player terrain (UWPlayerTerrainRules - cleanup step 4.4)");
 
-            fCheckSwimCounter();
-            fCheckLavaRolls();
+            CheckSwimCounter();
+            CheckLavaRolls();
         }
 
-        private static void fCheckSwimCounter()
+        private void CheckSwimCounter()
         {
-            UWPlayerTerrainRules lORules = new UWPlayerTerrainRules();
+            UWPlayerTerrainRules rules = new UWPlayerTerrainRules(Session);
 
-            lORules.UpdateSwimming(true);
-            fExpectInt("swim: entering the water sets 0x60 (water_set)", lORules.SwimCounter, 0x60);
+            rules.UpdateSwimming(true);
+            ExpectInt("swim: entering the water sets 0x60 (water_set)", rules.SwimCounter, 0x60);
 
-            lORules.UpdateSwimming(false);
-            fExpectInt("swim: leaving it sets 0", lORules.SwimCounter, 0);
+            rules.UpdateSwimming(false);
+            ExpectInt("swim: leaving it sets 0", rules.SwimCounter, 0);
 
-            lORules.LoadSwimCounter(0x74);
-            lORules.UpdateSwimming(true);
-            fExpectInt("swim: a counter loaded while swimming is kept (the sunken view)", lORules.SwimCounter, 0x74);
+            rules.LoadSwimCounter(0x74);
+            rules.UpdateSwimming(true);
+            ExpectInt("swim: a counter loaded while swimming is kept (the sunken view)", rules.SwimCounter, 0x74);
 
-            RecordingRandom lORandom = new RecordingRandom();
-            UWPlayerTerrainRules lOShallow = new UWPlayerTerrainRules();
+            RecordingRandom random = new RecordingRandom();
+            UWPlayerTerrainRules shallow = new UWPlayerTerrainRules(Session);
 
-            lOShallow.LoadSwimCounter(0x50);
-            UWRandom.Use(lORandom);
+            shallow.LoadSwimCounter(0x50);
+            Session.Random.Use(random);
 
             try
             {
-                fExpectInt("swim: at 0x50 the tick's check does nothing", lOShallow.SwimCheck(0, 32), 0);
-                fExpectInt("swim: ... and draws nothing", lORandom.Ranges.Count, 0);
+                ExpectInt("swim: at 0x50 the tick's check does nothing", shallow.SwimCheck(0, 32), 0);
+                ExpectInt("swim: ... and draws nothing", random.Ranges.Count, 0);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            UWRandom.UseSeed(31);
+            Session.Random.Reseed(31);
 
-            bool lbCapped = true;
-            bool lbDamageInRange = true;
-            bool lbDrowned = false;
+            bool capped = true;
+            bool damageInRange = true;
+            bool drowned = false;
 
-            for (int liTry = 0; liTry < 200; liTry++)
+            for (int attempt = 0; attempt < 200; attempt++)
             {
-                UWPlayerTerrainRules lODeep = new UWPlayerTerrainRules();
+                UWPlayerTerrainRules deep = new UWPlayerTerrainRules(Session);
 
-                lODeep.LoadSwimCounter(0x8C);
+                deep.LoadSwimCounter(0x8C);
 
-                int liDamage = lODeep.SwimCheck(0, 32);
+                int damage = deep.SwimCheck(0, 32);
 
-                lbCapped &= lODeep.SwimCounter == 0x8C;
-                lbDamageInRange &= liDamage == 0 || (liDamage >= 2 && liDamage <= 2 + (2 * 4));
-                lbDrowned |= liDamage > 0;
+                capped &= deep.SwimCounter == 0x8C;
+                damageInRange &= damage == 0 || (damage >= 2 && damage <= 2 + (2 * 4));
+                drowned |= damage > 0;
             }
 
-            fExpectBool("swim: at 0x8C a failed check no longer sinks the view", lbCapped, true);
-            fExpectBool("swim: above 0x78 the damage is two dice of 3 to 5 sides, or none", lbDamageInRange, true);
-            fExpectBool("swim: an unpractised, loaded swimmer drowns", lbDrowned, true);
+            ExpectBool("swim: at 0x8C a failed check no longer sinks the view", capped, true);
+            ExpectBool("swim: above 0x78 the damage is two dice of 3 to 5 sides, or none", damageInRange, true);
+            ExpectBool("swim: an unpractised, loaded swimmer drowns", drowned, true);
         }
 
-        /// <summary>The lava's rolls over 10 s of game time in frames of piFrameTicks.</summary>
-        private static int fLavaRolls(int piFrameTicks, bool pbBoots)
+        /// <summary>The lava's rolls over 10 s of game time in frames of frameTicks.</summary>
+        private int LavaRolls(int frameTicks, bool boots)
         {
-            UWPlayerTerrainRules lORules = new UWPlayerTerrainRules();
-            RecordingRandom lORandom = new RecordingRandom();
+            UWPlayerTerrainRules rules = new UWPlayerTerrainRules(Session);
+            RecordingRandom random = new RecordingRandom();
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
             try
             {
-                lORules.TickLava(0, true, pbBoots, 8, 0.2);
+                rules.TickLava(0, true, boots, 8, 0.2);
 
-                for (int liTicks = 0; liTicks < 2560; liTicks += piFrameTicks)
-                    lORules.TickLava(piFrameTicks, true, pbBoots, 8, 0.2);
+                for (int ticks = 0; ticks < 2560; ticks += frameTicks)
+                    rules.TickLava(frameTicks, true, boots, 8, 0.2);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            return lORandom.Ranges.Count;
+            return random.Ranges.Count;
         }
 
-        private static void fCheckLavaRolls()
+        private void CheckLavaRolls()
         {
-            fExpectInt("lava: 1/32 s is 8 PIT ticks", UWPlayerTerrainRules.SecondsToTicks(1f / 32f), 8);
-            fExpectInt("lava: 10 s at 144 frames (about 2 ticks a frame): the first roll and one every 8 ticks",
-                fLavaRolls(2, false), 1 + (2560 / 8));
-            fExpectInt("lava: ... the same at 60 frames (4 ticks)", fLavaRolls(4, false), 1 + (2560 / 8));
-            fExpectInt("lava: ... and at an original frame of 16 ticks", fLavaRolls(16, false), 1 + (2560 / 8));
-            fExpectInt("lava: the dragon skin boots: no roll at all", fLavaRolls(4, true), 0);
+            ExpectInt("lava: 1/32 s is 8 PIT ticks", UWPlayerTerrainRules.SecondsToTicks(1f / 32f), 8);
+            ExpectInt("lava: 10 s at 144 frames (about 2 ticks a frame): the first roll and one every 8 ticks",
+                LavaRolls(2, false), 1 + (2560 / 8));
+            ExpectInt("lava: ... the same at 60 frames (4 ticks)", LavaRolls(4, false), 1 + (2560 / 8));
+            ExpectInt("lava: ... and at an original frame of 16 ticks", LavaRolls(16, false), 1 + (2560 / 8));
+            ExpectInt("lava: the dragon skin boots: no roll at all", LavaRolls(4, true), 0);
 
-            UWPlayerTerrainRules lORules = new UWPlayerTerrainRules();
-            RecordingRandom lORandom = new RecordingRandom();
+            UWPlayerTerrainRules rules = new UWPlayerTerrainRules(Session);
+            RecordingRandom random = new RecordingRandom();
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
             try
             {
-                fExpectInt("lava: the step onto it rolls at once (a sure roll hits)", lORules.TickLava(0, true, false, 8, 1.0), 1);
-                lORules.TickLava(1000, true, false, 8, 1.0);
-                fExpectInt("lava: a pause of 1000 ticks rolls once, the backlog dropped", lORandom.Ranges.Count, 2);
+                ExpectInt("lava: the step onto it rolls at once (a sure roll hits)", rules.TickLava(0, true, false, 8, 1.0), 1);
+                rules.TickLava(1000, true, false, 8, 1.0);
+                ExpectInt("lava: a pause of 1000 ticks rolls once, the backlog dropped", random.Ranges.Count, 2);
 
-                lORules.TickLava(4, false, false, 8, 1.0);
-                lORules.TickLava(4, true, false, 8, 1.0);
-                fExpectInt("lava: off it and back, the first roll comes at once again", lORandom.Ranges.Count, 3);
-                fExpectInt("lava: never hits at chance 0", lORules.TickLava(64, true, false, 8, 0.0), 0);
+                rules.TickLava(4, false, false, 8, 1.0);
+                rules.TickLava(4, true, false, 8, 1.0);
+                ExpectInt("lava: off it and back, the first roll comes at once again", random.Ranges.Count, 3);
+                ExpectInt("lava: never hits at chance 0", rules.TickLava(64, true, false, 8, 0.0), 0);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            // THE ROLL IN WHOLE NUMBERS (phase C step 3): for every roll of the original's range and a spread of chances
-            // (the game's 1/5 as the float it is, thirds, the ends, beyond them) the integer threshold hits exactly the
-            // rolls the old double comparison hit.
-            double[] ldChances = { 0.0, 1e-9, 1f / 5f, 0.2, 1.0 / 3.0, 0.5, 6553.5 / 32768.0, 0.999, 1.0, 1.5, -0.1 };
-            int liWrong = 0;
+            // THE ROLL IN WHOLE NUMBERS: for every roll of the original's range and a spread of chances (the game's 1/5 as the
+            // float it is, thirds, the ends, beyond them) the integer threshold hits exactly the rolls a comparison in doubles hits.
+            double[] chances = { 0.0, 1e-9, 1f / 5f, 0.2, 1.0 / 3.0, 0.5, 6553.5 / 32768.0, 0.999, 1.0, 1.5, -0.1 };
+            int wrong = 0;
 
-            foreach (double ldChance in ldChances)
+            foreach (double chance in chances)
             {
-                int liThreshold = UWPlayerTerrainRules.RollThreshold(ldChance);
+                int threshold = UWPlayerTerrainRules.RollThreshold(chance);
 
-                for (int liRoll = 0; liRoll < UWOriginalRandom.Range; liRoll++)
-                    if ((liRoll / (double)UWOriginalRandom.Range < ldChance) != (liRoll < liThreshold))
-                        liWrong++;
+                for (int roll = 0; roll < UWOriginalRandom.Range; roll++)
+                    if ((roll / (double)UWOriginalRandom.Range < chance) != (roll < threshold))
+                        wrong++;
             }
 
-            fExpectInt("lava: the integer threshold hits the same rolls as rand() / 0x8000 < chance (every roll, "
-                + ldChances.Length + " chances)", liWrong, 0);
+            ExpectInt("lava: the integer threshold hits the same rolls as rand() / 0x8000 < chance (every roll, "
+                + chances.Length + " chances)", wrong, 0);
         }
     }
 }

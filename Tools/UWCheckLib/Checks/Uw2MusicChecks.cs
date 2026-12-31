@@ -11,10 +11,10 @@ namespace UnderworldRevisited.Tools
     /// the victory theme holding off requests, the combat timeout and the eight seconds between combat themes; with
     /// the data, every theme's two pieces.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A music output that writes down what it plays; a piece plays until the check ends it.</summary>
-        private sealed class LoggingMusicOutput : IUWMusicOutput
+        private sealed class LoggingMusicOutput : IUWMusicOutputPort
         {
             public readonly List<string> Log = new List<string>();
 
@@ -22,9 +22,9 @@ namespace UnderworldRevisited.Tools
 
             public bool IsPlaying { get; set; }
 
-            public void Play(int piTheme)
+            public void Play(int theme)
             {
-                Log.Add(piTheme.ToString());
+                Log.Add(theme.ToString());
                 IsPlaying = true;
             }
 
@@ -36,15 +36,15 @@ namespace UnderworldRevisited.Tools
 
             public string Take()
             {
-                string lsLog = string.Join(" ", Log);
+                string log = string.Join(" ", Log);
 
                 Log.Clear();
 
-                return lsLog;
+                return log;
             }
         }
 
-        private static void fCheckUw2Music(CheckContext pOContext)
+        private void CheckUw2Music(CheckContext context)
         {
             Check.Group("UW2 music: walking themes by world, the menu, the session, the armed and victory themes, combat");
 
@@ -57,117 +57,119 @@ namespace UnderworldRevisited.Tools
                 "0 0 1 2 8 8 | 10 12 14 8 12 9");
 
             // The menu: theme 1, then 10 when it ends, and 10 again.
-            LoggingMusicOutput lOOut = new LoggingMusicOutput();
-            UWMusicSelectorUw2 lOMusic = new UWMusicSelectorUw2(lOOut);
+            LoggingMusicOutput output = new LoggingMusicOutput();
+            UWMusicSelectorUw2 music = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
 
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.MenuTheme);
-            lOMusic.ChangeMusicMaybe(false, false, 1, 0f);
-            lOMusic.LoopMusicMaybe();
-            string lsMenu = lOOut.Take();
-            lOOut.IsPlaying = false;
-            lOMusic.LoopMusicMaybe();
-            lOOut.IsPlaying = false;
-            lOMusic.LoopMusicMaybe();
-            lsMenu += " | " + lOOut.Take();
+            music.SetNewMusic(UWMusicSelectorUw2.MenuTheme);
+            music.ChangeMusicMaybe(false, false, 1, 0f);
+            music.LoopMusicMaybe();
+            string menu = output.Take();
+            output.IsPlaying = false;
+            music.LoopMusicMaybe();
+            output.IsPlaying = false;
+            music.LoopMusicMaybe();
+            menu += " | " + output.Take();
 
-            Check.Str("the menu: theme 1 (a piece playing stays) | over: 10, and 10 again", lsMenu, "1 | 10 10");
+            Check.Str("the menu: theme 1 (a piece playing stays) | over: 10, and 10 again", menu, "1 | 10 10");
 
             // The session on level 1: the world's first theme at once, over the menu's; a level within the world keeps it,
             // the next world (level 9) its first; the weapon drawn: 5; sheathed: one of the world's three.
-            lOMusic = new UWMusicSelectorUw2(lOOut);
-            lOMusic.LoadNewMusic(UWMusicSelectorUw2.MenuTheme);
-            lOOut.Take();
-            lOMusic.SetRandomWalkingMusic(UWMusicSelectorUw2.PickFirst, 1);
-            lOMusic.ChangeMusicMaybe(false, true, 1, 0f);
-            lOMusic.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 3);
-            lOMusic.ChangeMusicMaybe(false, true, 3, 1f);
-            lOMusic.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 9);
-            lOMusic.ChangeMusicMaybe(false, true, 9, 2f);
-            lOMusic.OnWeaponDrawn();
-            lOMusic.ChangeMusicMaybe(true, true, 9, 3f);
-            string lsWalk = lOOut.Take();
-            lOMusic.OnWeaponSheathed(9);
-            lOMusic.ChangeMusicMaybe(false, true, 9, 4f);
-            int liSheathed = lOMusic.CurrentTheme;
+            music = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            music.LoadNewMusic(UWMusicSelectorUw2.MenuTheme);
+            output.Take();
+            music.SetRandomWalkingMusic(UWMusicSelectorUw2.PickFirst, 1);
+            music.ChangeMusicMaybe(false, true, 1, 0f);
+            music.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 3);
+            music.ChangeMusicMaybe(false, true, 3, 1f);
+            music.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 9);
+            music.ChangeMusicMaybe(false, true, 9, 2f);
+            music.OnWeaponDrawn();
+            music.ChangeMusicMaybe(true, true, 9, 3f);
+            string walk = output.Take();
+            music.OnWeaponPutAway(9);
+            music.ChangeMusicMaybe(false, true, 9, 4f);
+            int sheathed = music.CurrentTheme;
 
             Check.Str("the session: the world's first (10), kept on level 3, level 9's first (9), drawn 5 | sheathed: one of 9 10 15",
-                lsWalk + " | " + (liSheathed == 9 || liSheathed == 10 || liSheathed == 15), "10 9 5 | True");
+                walk + " | " + (sheathed == 9 || sheathed == 10 || sheathed == 15), "10 9 5 | True");
 
             // A piece over in the session: a walking theme repeats or another of the world; the weapon drawn after a walking
             // theme: 5; the armed theme over, weapon still drawn: 5 again.
-            lOOut.IsPlaying = false;
-            lOMusic.ChangeMusicMaybe(true, true, 9, 5f);
-            lOOut.IsPlaying = false;
-            lOMusic.ChangeMusicMaybe(true, true, 9, 6f);
-            string lsOver = lOOut.Take();
+            output.IsPlaying = false;
+            music.ChangeMusicMaybe(true, true, 9, 5f);
+            output.IsPlaying = false;
+            music.ChangeMusicMaybe(true, true, 9, 6f);
+            string over = output.Take();
 
-            Check.Str("a piece over with the weapon drawn: the armed theme, and again", lsOver.Substring(lsOver.IndexOf(' ') + 1), "5 5");
+            Check.Str("a piece over with the weapon drawn: the armed theme, and again", over.Substring(over.IndexOf(' ') + 1), "5 5");
 
             // The victory theme: a request is dropped while it plays (set_new_music), the walking choice is not; over: on
             // the game screen a walking theme follows.
-            lOMusic = new UWMusicSelectorUw2(lOOut);
-            lOMusic.LoadNewMusic(UWMusicSelectorUw2.VictoryTheme);
-            lOOut.Take();
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.CombatTheme);
-            int liAsked = lOMusic.NewTheme;
-            lOMusic.ChangeMusicMaybe(false, true, 1, 0f);
-            string lsVictory = liAsked + " " + lOOut.Take();
-            lOOut.IsPlaying = false;
-            lOMusic.ChangeMusicMaybe(false, true, 1, 1f);
-            int liAfter = lOMusic.CurrentTheme;
+            music = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            music.LoadNewMusic(UWMusicSelectorUw2.VictoryTheme);
+            output.Take();
+            music.SetNewMusic(UWMusicSelectorUw2.CombatTheme);
+            int asked = music.NewTheme;
+            music.ChangeMusicMaybe(false, true, 1, 0f);
+            string victory = asked + " " + output.Take();
+            output.IsPlaying = false;
+            music.ChangeMusicMaybe(false, true, 1, 1f);
+            int after = music.CurrentTheme;
 
             Check.Str("victory playing: a request dropped (0), nothing loads | over: a walking theme of world 0",
-                lsVictory + " | " + (liAfter == 10 || liAfter == 12 || liAfter == 14), "0  | True");
+                victory + " | " + (after == 10 || after == 12 || after == 14), "0  | True");
 
             // Combat: ten seconds after the last blow the theme gives way (drawn: 5); one combat theme replaces another
             // at most every eight seconds, and a refused one counts as a change (theme_changed set again).
-            lOMusic = new UWMusicSelectorUw2(lOOut);
-            lOOut.IsPlaying = true;
-            lOMusic.LoadNewMusic(UWMusicSelectorUw2.ArmedTheme);
-            lOOut.Take();
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.CombatTheme);
-            lOMusic.MarkCombat(100f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 100f);
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.DangerTheme);
-            lOMusic.MarkCombat(101f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 101f);
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
-            lOMusic.MarkCombat(105f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 105f);
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
-            lOMusic.MarkCombat(112f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 112f);
-            string lsCombat = lOOut.Take();
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
-            lOMusic.MarkCombat(114f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 114f);
-            lsCombat += " | " + lOOut.Take();
-            lOMusic.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
-            lOMusic.MarkCombat(123f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 123f);
-            lsCombat += " | " + lOOut.Take();
-            lOMusic.ChangeMusicMaybe(true, true, 1, 130f);
-            lOMusic.ChangeMusicMaybe(true, true, 1, 133.5f);
-            lsCombat += " | " + lOOut.Take();
+            music = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            output.IsPlaying = true;
+            music.LoadNewMusic(UWMusicSelectorUw2.ArmedTheme);
+            output.Take();
+            music.SetNewMusic(UWMusicSelectorUw2.CombatTheme);
+            music.MarkCombat(100f);
+            music.ChangeMusicMaybe(true, true, 1, 100f);
+            music.SetNewMusic(UWMusicSelectorUw2.DangerTheme);
+            music.MarkCombat(101f);
+            music.ChangeMusicMaybe(true, true, 1, 101f);
+            music.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
+            music.MarkCombat(105f);
+            music.ChangeMusicMaybe(true, true, 1, 105f);
+            music.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
+            music.MarkCombat(112f);
+            music.ChangeMusicMaybe(true, true, 1, 112f);
+            string combat = output.Take();
+            music.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
+            music.MarkCombat(114f);
+            music.ChangeMusicMaybe(true, true, 1, 114f);
+            combat += " | " + output.Take();
+            music.SetNewMusic(UWMusicSelectorUw2.FoeHurtTheme);
+            music.MarkCombat(123f);
+            music.ChangeMusicMaybe(true, true, 1, 123f);
+            combat += " | " + output.Take();
+            music.ChangeMusicMaybe(true, true, 1, 130f);
+            music.ChangeMusicMaybe(true, true, 1, 133.5f);
+            combat += " | " + output.Take();
 
             Check.Str("combat: 3 over armed, 4 (8 s after none) | 2 refused at 105, 112, 114 (each refusal a change) | 2 at 123 | 10 s after: drawn 5",
-                lsCombat, "3 4 |  | 2 | 5");
+                combat, "3 4 |  | 2 | 5");
 
             // Switched on with nothing loaded: a walking theme of the world.
-            lOMusic = new UWMusicSelectorUw2(lOOut);
-            lOMusic.TurnOn(17);
-            int liOn = lOMusic.CurrentTheme;
+            music = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            music.TurnOn(17);
+            int on = music.CurrentTheme;
 
-            Check.Str("turned on with nothing loaded on level 17: world 2's first", liOn.ToString(), "11");
+            Check.Str("turned on with nothing loaded on level 17: world 2's first", on.ToString(), "11");
 
             // Part B: the creatures' numbers by game, the swing that leaves a combat theme alone, the player's damage.
-            IUWCritterVariant lIOne = UWGameProfiles.Uw1.Critter;
-            IUWCritterVariant lITwo = UWGameProfiles.Uw2.Critter;
+            IUWCritterVariant one = UWGameProfiles.Uw1.Critter;
+            UWCritterFacts oneFacts = UWGameProfiles.Uw1.Facts.Critter;
+            IUWCritterVariant two = UWGameProfiles.Uw2.Critter;
+            UWCritterFacts twoFacts = UWGameProfiles.Uw2.Facts.Critter;
 
             Check.Str("combat and foe-hurt themes UW1 | UW2; keeps: UW1 6 over 5, UW2 a swing over 2, UW2 a blow's 3 over 2, UW2 a swing over 5",
-                lIOne.CombatTheme + " " + lIOne.FoeHurtTheme + " | " + lITwo.CombatTheme + " " + lITwo.FoeHurtTheme + "; "
-                + lIOne.KeepsPlayingTheme(6, 5, false) + " " + lITwo.KeepsPlayingTheme(3, 2, true) + " " + lITwo.KeepsPlayingTheme(3, 2, false)
-                + " " + lITwo.KeepsPlayingTheme(3, 5, true),
+                oneFacts.CombatTheme + " " + oneFacts.FoeHurtTheme + " | " + twoFacts.CombatTheme + " " + twoFacts.FoeHurtTheme + "; "
+                + one.KeepsPlayingTheme(6, 5, false) + " " + two.KeepsPlayingTheme(3, 2, true) + " " + two.KeepsPlayingTheme(3, 2, false)
+                + " " + two.KeepsPlayingTheme(3, 5, true),
                 "6 5 | 3 2; True True False False");
 
             Check.Str("the player damaged: 31 of 120 -> combat, 30 -> danger (30 * 64 / 121 is 15), 0 of 1 -> danger",
@@ -175,99 +177,99 @@ namespace UnderworldRevisited.Tools
                 + UWMusicSelectorUw2.PlayerDamagedTheme(0, 1), "3 4 4");
 
             // The death cries by kind (crit_die): 0 none, 2/3/4 their effects, the rest 6.
-            UWObjectClassProperties.Critter lORow = new UWObjectClassProperties.Critter();
-            string lsCries = string.Empty;
+            UWObjectClassProperties.Critter row = new UWObjectClassProperties.Critter();
+            string cries = string.Empty;
 
-            for (byte lyKind = 0; lyKind < 8; lyKind++)
+            for (byte kind = 0; kind < 8; kind++)
             {
-                lORow.DeathSound = lyKind;
-                lsCries += (lsCries.Length > 0 ? " " : string.Empty) + lITwo.DeathCry(lORow);
+                row.DeathSound = kind;
+                cries += (cries.Length > 0 ? " " : string.Empty) + two.DeathCry(row);
             }
 
-            Check.Str("UW2 death cries for kinds 0-7", lsCries, "-1 6 34 35 36 6 6 6");
+            Check.Str("UW2 death cries for kinds 0-7", cries, "-1 6 34 35 36 6 6 6");
 
             // The footsteps by category on frames 1 and 3 (AI.C:1179): the first game's table, the second game's.
-            string lsSteps = string.Empty;
+            string steps = string.Empty;
 
-            for (int liCategory = 1; liCategory <= 7; liCategory++)
-                lsSteps += (liCategory > 1 ? " " : string.Empty) + lIOne.FootstepSound(liCategory, 1) + "/" + lIOne.FootstepSound(liCategory, 3)
-                    + ":" + lITwo.FootstepSound(liCategory, 1) + "/" + lITwo.FootstepSound(liCategory, 3);
+            for (int category = 1; category <= 7; category++)
+                steps += (category > 1 ? " " : string.Empty) + one.FootstepSound(category, 1) + "/" + one.FootstepSound(category, 3)
+                    + ":" + two.FootstepSound(category, 1) + "/" + two.FootstepSound(category, 3);
 
             Check.Str("footsteps by category, UW1:UW2 on frames 1/3 (the lurker's 3: 5 a splash sample in UW1's table, 0x27 in UW2's)",
-                lsSteps, "1/2:90/91 23/23:23/23 5/5:39/39 14/14:14/14 13/13:13/13 -1/-1:47/48 -1/-1:29/29");
+                steps, "1/2:90/91 23/23:23/23 5/5:39/39 14/14:14/14 13/13:13/13 -1/-1:47/48 -1/-1:29/29");
 
             // The save's switches (word 0x302): written as 1 or 0 beside the detail bits, read back.
-            UWPlayerFile lOFile = UWPlayerRecordUw2.NewWithoutSave();
-            int liDetail = lOFile.Record[UWPlayerRecordUw2.DetailByteOffset] >> UWPlayerRecordUw2.DetailShift;
-            UWPlayerRecordUw2.WriteSoundAndMusic(lOFile, false, true);
-            string lsSwitches = UWPlayerRecordUw2.SoundOn(lOFile) + " " + UWPlayerRecordUw2.MusicOn(lOFile) + " "
-                + lOFile.Record[UWPlayerRecordUw2.DetailByteOffset].ToString("X2");
-            UWPlayerRecordUw2.WriteSoundAndMusic(lOFile, true, false);
-            lsSwitches += " | " + UWPlayerRecordUw2.SoundOn(lOFile) + " " + UWPlayerRecordUw2.MusicOn(lOFile) + " "
-                + (lOFile.Record[UWPlayerRecordUw2.DetailByteOffset] >> UWPlayerRecordUw2.DetailShift == liDetail);
+            UWPlayerRecordUw2 file = UWPlayerRecordUw2.NewWithoutSave();
+            int detail = file.Record[UWPlayerRecordUw2.DetailByteOffset] >> UWPlayerRecordUw2.DetailShift;
+            file.WriteSoundAndMusic(false, true);
+            string switches = file.SoundOn + " " + file.MusicOn + " "
+                + file.Record[UWPlayerRecordUw2.DetailByteOffset].ToString("X2");
+            file.WriteSoundAndMusic(true, false);
+            switches += " | " + file.SoundOn + " " + file.MusicOn + " "
+                + (file.Record[UWPlayerRecordUw2.DetailByteOffset] >> UWPlayerRecordUw2.DetailShift == detail);
 
             Check.Str("the save's sound and music switches: sound off, music on (byte) | sound on, music off, detail kept",
-                lsSwitches, "False True " + ((liDetail << 4) | 4).ToString("X2") + " | True False True");
+                switches, "False True " + ((detail << 4) | 4).ToString("X2") + " | True False True");
 
-            fCheckUw2MusicPieces(pOContext);
+            CheckUw2MusicPieces(context);
         }
 
         /// <summary>Every theme the second game asks for has its AdLib and MT-32 piece (UWAnn, UWRnn).</summary>
-        private static void fCheckUw2MusicPieces(CheckContext pOContext)
+        private static void CheckUw2MusicPieces(CheckContext context)
         {
-            string lsData = pOContext.Uw2DataPath;
+            string data = context.Uw2DataPath;
 
-            if (lsData == null)
+            if (data == null)
                 return;
 
-            DataImport lOImport = new DataImport(lsData, null, null, UWGameProfiles.Uw2);
-            UWSound lOSound = UWSoundFolders.Of(lOImport);
-            List<string> lsMissing = new List<string>();
-            int liFound = 0;
+            DataImport import = new DataImport(data, null, null, UWGameProfiles.Uw2);
+            UWSound sound = UWSoundFolders.Of(import.GameData);
+            List<string> missing = new List<string>();
+            int found = 0;
 
-            for (int liTheme = 1; liTheme <= 0x19; liTheme++)
+            for (int theme = 1; theme <= 0x19; theme++)
             {
-                if (liTheme > UWMusicSelectorUw2.LastWalkingTheme && liTheme < UWMusicSelectorUw2.IntroTheme)
+                if (theme > UWMusicSelectorUw2.LastWalkingTheme && theme < UWMusicSelectorUw2.IntroTheme)
                     continue;
 
-                foreach (bool lbAdlib in new[] { true, false })
+                foreach (bool adlib in new[] { true, false })
                 {
-                    UWXmi lOXmi = lOSound != null ? lOSound.GetMusic(UWMusicSelector.GetFileNumber(liTheme), lbAdlib) : null;
+                    UWXmi xmi = sound != null ? sound.GetMusic(UWMusicSelector.GetFileNumber(theme), adlib) : null;
 
-                    if (lOXmi != null && lOXmi.IsLoaded && lOXmi.Sequences.Count > 0)
-                        liFound++;
+                    if (xmi != null && xmi.IsLoaded && xmi.Sequences.Count > 0)
+                        found++;
                     else
-                        lsMissing.Add(UWSoundsDat.MusicName(UWGame.Uw2, liTheme, !lbAdlib));
+                        missing.Add(UWSoundsDat.MusicName(UWGame.Uw2, theme, !adlib));
                 }
             }
 
-            Check.Str("the pieces of themes 1-15, 0x18, 0x19, UWA and UWR: found | missing", liFound + " | " + string.Join(" ", lsMissing), "34 | ");
+            Check.Str("the pieces of themes 1-15, 0x18, 0x19, UWA and UWR: found | missing", found + " | " + string.Join(" ", missing), "34 | ");
 
             // The death kinds the shipped creatures carry, and that every cry is in SOUNDS.DAT.
-            SortedDictionary<int, int> lOKinds = new SortedDictionary<int, int>();
-            bool lbCriesKnown = true;
+            SortedDictionary<int, int> kindCounts = new SortedDictionary<int, int>();
+            bool criesKnown = true;
 
-            for (int liId = 0x40; liId < 0x80; liId++)
+            for (int id = 0x40; id < 0x80; id++)
             {
-                if (!lOImport.ObjectClassProperties.TryGetCritter(liId, out UWObjectClassProperties.Critter lORow))
+                if (!import.GameData.ObjectClassProperties.TryGetCritter(id, out UWObjectClassProperties.Critter row))
                     continue;
 
-                lOKinds.TryGetValue(lORow.DeathSound, out int liCount);
-                lOKinds[lORow.DeathSound] = liCount + 1;
+                kindCounts.TryGetValue(row.DeathSound, out int count);
+                kindCounts[row.DeathSound] = count + 1;
 
-                int liCry = UWGameProfiles.Uw2.Critter.DeathCry(lORow);
+                int cry = UWGameProfiles.Uw2.Critter.DeathCry(row);
 
-                if (liCry >= 0 && (lOSound == null || liCry >= lOSound.Effects.Count))
-                    lbCriesKnown = false;
+                if (cry >= 0 && (sound == null || cry >= sound.Effects.Count))
+                    criesKnown = false;
             }
 
-            string lsKinds = string.Empty;
+            string kinds = string.Empty;
 
-            foreach (KeyValuePair<int, int> lOKind in lOKinds)
-                lsKinds += (lsKinds.Length > 0 ? " " : string.Empty) + lOKind.Key + ":" + lOKind.Value;
+            foreach (KeyValuePair<int, int> kind in kindCounts)
+                kinds += (kinds.Length > 0 ? " " : string.Empty) + kind.Key + ":" + kind.Value;
 
-            Check.Str("UW2 creatures by death kind (kind:count)", lsKinds, "0:13 1:24 2:16 3:7 4:4");
-            Check.Str("every UW2 death cry has a SOUNDS.DAT entry", lbCriesKnown.ToString(), "True");
+            Check.Str("UW2 creatures by death kind (kind:count)", kinds, "0:13 1:24 2:16 3:7 4:4");
+            Check.Str("every UW2 death cry has a SOUNDS.DAT entry", criesKnown.ToString(), "True");
         }
     }
 }

@@ -6,255 +6,319 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE TRAVEL, THE TRAPS AND THE SCHEDULES ON THE SESSION (cleanup plan 2, phase G step G-f4b, 2026-12-20): a new
+    /// THE TRAVEL, THE TRAPS AND THE SCHEDULES ON THE SESSION: a new
     /// character of the first game changes level at once over the session's travel seat (UWSessionTravelSeat) with no
     /// picture - built, placed on the arrival tile, carrying as many things - and back; a teleport trap of the real level
     /// fired through the session's trap host (UWSessionTraps) asks for a faded move, which the next frame starts and the
     /// view's black, stepped by hand, carries out with the clock held only meanwhile. The second game's schedules run over
-    /// the session's host (UWSessionScheduleHost). The scene is the world check's log (WorldSceneLog): no pictures.
+    /// the session's host (UWSessionScheduleHost). No port is registered but where the travel's pictures are checked.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSessionTravel(CheckContext pOContext)
+        private void CheckSessionTravel(CheckContext context)
         {
             Check.Group("Session travel (G-f4b: the travel seat, the trap hosts and the schedules on the session; G-f4c-1: the "
                 + "sequence, the night and the seats without a scene)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                fCheckSequence();
+                CheckSequence();
 
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fCheckTravelUw1(pOContext.DataPath);
-                    fCheckNightUw1(pOContext.DataPath);
+                    CheckTravelUw1(context.DataPath);
+                    CheckNightUw1(context.DataPath);
                 }
                 else
                     Check.Pass("session travel: the first game", "no data here: skipped");
 
-                if (pOContext.Uw2DataPath != null)
-                    fCheckSchedulesUw2(pOContext.Uw2DataPath);
+                if (context.Uw2DataPath != null)
+                    CheckSchedulesUw2(context.Uw2DataPath);
                 else
                     Check.Pass("session travel: the second game's schedules", "no second game here: skipped");
             }
             finally
             {
-                UWClockHolds.Release(UWClockHolds.TravelHold);
-                UWClockHolds.Release(UWClockHolds.NightHold);
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        /// <summary>The session's sequence (G-f4c-1, D180 (a)): playing until ended, its continuation once, the presenter told
-        /// first; a sequence asked while one plays takes its place and the one before is forgotten.</summary>
-        private static void fCheckSequence()
+        /// <summary>The session's sequence: playing until ended, its continuation once, the port's picture gone first; a
+        /// sequence asked while one plays takes its place, and the end of the picture before is no longer heard.</summary>
+        private static void CheckSequence()
         {
-            UWSessionSequence lOSequence = new UWSessionSequence();
-            List<string> lOSeen = new List<string>();
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWSessionSequence sequence = session.Sequence;
+            List<string> seen = new List<string>();
+            HeldSequencePort port = new HeldSequencePort(seen);
 
-            lOSequence.Ended += piSerial => lOSeen.Add("ended " + piSerial);
+            session.Ports.Sequence = port;
+            sequence.Play(0x102, () => seen.Add("first's then"));
 
-            int liFirst = lOSequence.Play(0x102, () => lOSeen.Add("first's then"));
+            Action firstsEnd = port.Ended;
 
-            lOSeen.Add("playing " + lOSequence.IsPlaying + " " + lOSequence.Cutscene);
+            sequence.Play(0x103, () => seen.Add("second's then"));
+            firstsEnd();
+            seen.Add("playing " + sequence.IsPlaying + " " + sequence.Cutscene);
+            port.Ended();
+            port.Ended();
+            sequence.End();
+            seen.Add("playing " + sequence.IsPlaying);
 
-            int liSecond = lOSequence.Play(0x103, () => lOSeen.Add("second's then"));
+            Check.Str("session travel: the session's sequence plays until its picture ends, the picture gone before the "
+                + "continuation, once; a second takes the first's place", string.Join(" | ", seen),
+                "show 258 | show 259 | playing True 259 | stop 259 | second's then | playing False");
 
-            lOSequence.End();
-            lOSequence.End();
-            lOSeen.Add("playing " + lOSequence.IsPlaying + " serials " + liFirst + "," + liSecond);
-
-            Check.Str("session travel: the session's sequence plays until ended, the presenter told before the continuation, once; "
-                + "a second takes the first's place", string.Join(" | ", lOSeen),
-                "playing True 258 | ended 2 | second's then | playing False serials 1,2");
+            port.CanShow = false;
+            session.Ports.Presentation = new LoggingPresentation();
+            Check.Str("session travel: a trap's cutscene is not played where none can be shown, and is the session's without a port",
+                session.Presentation.PlayCutscene(5) + " " + sequence.IsPlaying + " | " + WithoutSequencePort(session), "False False | True True 5");
         }
 
-        /// <summary>A night on the ground without a scene (G-f4c-1): the session's seat and lines, silent; the night runs.</summary>
-        private static void fCheckNightUw1(string psData)
+        private static string WithoutSequencePort(UWGameSession session)
         {
-            DataImport lOData = new DataImport(psData, null, null, UWGameProfiles.Uw1);
-            UWGameSession lOSession = lOData.Session;
+            session.Ports.Sequence = null;
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.ReplacePlayer(UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = "Night" })));
-            UWSessionStart.StartFirstGame(lOSession, lOData, true, 0, null);
+            return session.Presentation.PlayCutscene(5) + " " + session.Sequence.IsPlaying + " " + session.Sequence.Cutscene;
+        }
 
-            bool lbSlept = UWSessionSleep.Night(lOSession, null, false, false, false);
+        /// <summary>The cutscene's port that writes each call; the check ends the picture.</summary>
+        private sealed class HeldSequencePort : IUWSequencePort
+        {
+            private readonly List<string> _log;
+
+            public HeldSequencePort(List<string> log)
+            {
+                _log = log;
+            }
+
+            public bool CanShow { get; set; } = true;
+
+            public Action Ended { get; private set; }
+
+            public void Show(int cutscene, Action ended)
+            {
+                _log.Add("show " + cutscene);
+                Ended = ended;
+            }
+
+            public void Stop(int cutscene) => _log.Add("stop " + cutscene);
+        }
+
+        /// <summary>The level's port that writes down what it was asked.</summary>
+        private sealed class LevelPortLog : IUWLevelPort
+        {
+            private readonly List<string> _log;
+
+            public LevelPortLog(List<string> log)
+            {
+                _log = log;
+            }
+
+            public void Entered() => _log.Add("entered");
+
+            public void Draw() => _log.Add("draw");
+
+            public void LevelBuilt() => _log.Add("built");
+
+            public void PlayerMoved() => _log.Add("player");
+
+            public void LevelMusic() => _log.Add("music");
+
+            public void NightMusic() => _log.Add("night music");
+
+            public void EndUseOn() => _log.Add("end use-on");
+        }
+
+        /// <summary>A night on the ground without a scene: the session's seat and lines, silent; the night runs.</summary>
+        private void CheckNightUw1(string data)
+        {
+            DataImport dataImport = new DataImport(data, null, null, UWGameProfiles.Uw1);
+            UWGameSession session = dataImport.Session;
+
+            Session = session;
+            session.PlayerState.Record.Replace(UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Night" }), true);
+            session.Start.StartFirstGame(dataImport);
+
+            bool slept = session.Sleep.Night(false, false, false);
 
             Check.Str("session travel: uw1 a night on the ground without a scene runs on the session's seat",
-                (lOSession.World.Scene == null) + " " + (lOSession.World.SleepSeat is UWSessionSleepSeat) + " " + lbSlept, "True True True");
+                (session.World.SleepSeat is UWSessionSleepSeat) + " " + slept, "True True");
         }
 
-        private static void fCheckTravelUw1(string psData)
+        private void CheckTravelUw1(string data)
         {
-            DataImport lOData = new DataImport(psData, null, null, UWGameProfiles.Uw1);
-            UWGameSession lOSession = lOData.Session;
+            DataImport dataImport = new DataImport(data, null, null, UWGameProfiles.Uw1);
+            UWGameSession session = dataImport.Session;
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.ReplacePlayer(UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = "Travel" })));
-            UWSessionStart.StartFirstGame(lOSession, lOData, true, 0, null);
-            lOSession.World.Scene = new WorldSceneLog();
+            Session = session;
+            session.PlayerState.Record.Replace(UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Travel" }), true);
+            session.Start.StartFirstGame(dataImport);
 
-            UWTilePos lOStart = fPlayerTile(lOSession);
+            List<string> pictures = new List<string>();
+
+            session.Ports.Level = new LevelPortLog(pictures);
+
+            UWTilePos start = PlayerTile(session);
 
             // Something to carry: a weapon lying on level 1 handed to him (the backpack).
-            UWObject lOWeapon = fFirstLying(lOSession.World.CurrentLevel, piId => piId < 0x40);
+            UWObject weapon = FirstLying(session.World.CurrentLevel, id => id < 0x40);
 
-            if (lOWeapon != null && lOSession.PlayerState.Inventory != null)
-                lOSession.PlayerState.Inventory.GiveToPlayer(lOWeapon, true);
+            if (weapon != null && session.PlayerState.Inventory != null)
+                session.PlayerState.Inventory.GiveToPlayer(weapon, true);
 
-            int liCarried = lOSession.World.CarriedObjectCount();
-            int liRoots = lOSession.PlayerState.Inventory != null ? lOSession.PlayerState.Inventory.CarriedRoots().Count : -1;
+            int carried = session.World.CarriedObjectCount();
+            int roots = session.PlayerState.Inventory != null ? session.PlayerState.Inventory.CarriedRoots().Count : -1;
 
             // The stairs of level 1 to level 2 (35/20), at once.
-            bool lbMoved = lOSession.World.LevelWorld.Travel(UWTravelTarget.Now(2, 35, 20));
-            UWTilePos lOThere = fPlayerTile(lOSession);
+            bool moved = session.World.LevelWorld.Travel(UWTravelTarget.Now(2, 35, 20));
+            UWTilePos there = PlayerTile(session);
 
             Check.Str("session travel: uw1 a move at once to level 2 without a picture: moved, level, built",
-                lbMoved + " " + (lOSession.World.LevelIndex + 1) + " " + lOSession.World.IsLevelBuilt, "True 2 True");
+                moved + " " + (session.World.LevelIndex + 1) + " " + session.World.IsLevelBuilt, "True 2 True");
             Check.Bool("session travel: uw1 the player stands on the arrival tile (35/20, or the nearest with room) of level 2",
-                Math.Abs(lOThere.X - 35) <= 4 && Math.Abs(lOThere.Y - 20) <= 4
-                && lOSession.World.CurrentLevel.GetTile(lOThere.X, lOThere.Y).TileType != UWTile.TileTypeEnum.solid, true);
+                Math.Abs(there.X - 35) <= 4 && Math.Abs(there.Y - 20) <= 4
+                && session.World.CurrentLevel.GetTile(there.X, there.Y).TileType != UWTile.TileTypeEnum.solid, true);
             Check.Str("session travel: uw1 he carries as many things (roots, objects with contents)",
-                (lOSession.PlayerState.Inventory != null ? lOSession.PlayerState.Inventory.CarriedRoots().Count : -1) + " "
-                + lOSession.World.CarriedObjectCount(), liRoots + " " + liCarried);
+                (session.PlayerState.Inventory != null ? session.PlayerState.Inventory.CarriedRoots().Count : -1) + " "
+                + session.World.CarriedObjectCount(), roots + " " + carried);
 
-            lOSession.World.LevelWorld.Travel(UWTravelTarget.Now(1, lOStart.X, lOStart.Y));
+            session.World.LevelWorld.Travel(UWTravelTarget.Now(1, start.X, start.Y));
 
             Check.Str("session travel: uw1 and back to level 1 on his start tile",
-                (lOSession.World.LevelIndex + 1) + " " + fPlayerTile(lOSession).X + "/" + fPlayerTile(lOSession).Y,
-                "1 " + lOStart.X + "/" + lOStart.Y);
+                (session.World.LevelIndex + 1) + " " + PlayerTile(session).X + "/" + PlayerTile(session).Y,
+                "1 " + start.X + "/" + start.Y);
 
             // A teleport of the real data (the first level that has one behind a move trigger), set off by the player
             // through the session's host on its level.
-            UWObject lOTrap = null;
-            UWObject lOTrigger = null;
-            int liTrapLevel = -1;
+            UWObject trap = null;
+            UWObject trigger = null;
+            int trapLevel = -1;
 
-            for (int liLevel = 0; liLevel < lOData.Levels.Count && lOTrap == null; liLevel++)
+            for (int level = 0; level < dataImport.Session.World.Levels.Count && trap == null; level++)
             {
-                List<UWObject> lOList = lOData.Levels[liLevel] != null ? lOData.Levels[liLevel].Masterlist : null;
+                List<UWObject> list = dataImport.Session.World.Levels[level] != null ? dataImport.Session.World.Levels[level].Masterlist : null;
 
-                for (int i = 0; lOList != null && i < lOList.Count && lOTrap == null; i++)
+                for (int i = 0; list != null && i < list.Count && trap == null; i++)
                 {
-                    UWObject lOObject = lOList[i];
-                    UWObject lOLinked = lOObject != null && lOSession.Game.Traps.IsMoveTrigger(lOObject.ID) && lOObject.Link != 0
-                        && lOObject.Link < lOList.Count ? lOList[lOObject.Link] : null;
+                    UWObject obj = list[i];
+                    UWObject linked = obj != null && session.Game.Traps.IsMoveTrigger(obj.ID) && obj.Link != 0
+                        && obj.Link < list.Count ? list[obj.Link] : null;
 
-                    if (lOLinked != null && lOLinked.ID == UWTrapRules.TeleportTrapId && fIsLying(lOData.Levels[liLevel], lOObject))
+                    if (linked != null && linked.ID == UWTrapRules.TeleportTrapId && IsLying(dataImport.Session.World.Levels[level], obj))
                     {
-                        lOTrigger = lOObject;
-                        lOTrap = lOLinked;
-                        liTrapLevel = liLevel;
+                        trigger = obj;
+                        trap = linked;
+                        trapLevel = level;
                     }
                 }
             }
 
-            if (lOTrap == null)
+            if (trap == null)
             {
                 Check.Pass("session travel: uw1 a teleport trap", "none found: skipped");
 
                 return;
             }
 
-            int liTargetLevel = lOTrap.ZPos == 0 ? liTrapLevel : lOTrap.ZPos - 1;
+            int targetLevel = trap.ZPos == 0 ? trapLevel : trap.ZPos - 1;
 
-            if (liTrapLevel != lOSession.World.LevelIndex)
-                lOSession.World.LevelWorld.Travel(UWTravelTarget.Now(liTrapLevel + 1, lOTrigger.TileX, lOTrigger.TileY));
+            if (trapLevel != session.World.LevelIndex)
+                session.World.LevelWorld.Travel(UWTravelTarget.Now(trapLevel + 1, trigger.TileX, trigger.TileY));
 
-            IUWTrapHost lIHost = lOSession.World.Traps.ThroughChannel();
-            bool lbFired = lOSession.Game.Traps.FireMoveTrigger(lOTrigger, lIHost);
+            IUWTrapHost host = session.World.Traps.ThroughChannel();
+            bool fired = session.Game.Traps.FireMoveTrigger(session, trigger, host);
 
             Check.Str("session travel: uw1 a teleport trap fired through the session's host asks for a faded move",
-                lbFired + " " + lOSession.Travel.HasPending, "True True");
+                fired + " " + session.Travel.HasPending, "True True");
 
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            bool lbStarted = lOSession.StepNewPlayerPos();
-            bool lbHeld = UWClockHolds.IsHeldBy(UWClockHolds.TravelHold);
-            int liSteps = 0;
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            bool started = session.StepNewPlayerPos();
+            bool held = session.Program.ClockHolds.IsHeldBy(UWClockHolds.TravelHold);
+            int steps = 0;
 
-            while ((lOSession.Black.IsBusy || UWClockHolds.IsHeldBy(UWClockHolds.TravelHold)) && liSteps < 400)
+            while ((session.Black.IsBusy || session.Program.ClockHolds.IsHeldBy(UWClockHolds.TravelHold)) && steps < 400)
             {
-                lOSession.Black.Step(0.05);
-                liSteps++;
+                session.Black.Step(0.05);
+                steps++;
             }
 
-            UWTilePos lOArrived = fPlayerTile(lOSession);
+            UWTilePos arrived = PlayerTile(session);
 
             Check.Str("session travel: uw1 the next frame starts it, the clock held through the black, released at its end",
-                lbStarted + " " + lbHeld + " " + UWClockHolds.IsHeldBy(UWClockHolds.TravelHold) + " " + lOSession.Travel.HasPending,
+                started + " " + held + " " + session.Program.ClockHolds.IsHeldBy(UWClockHolds.TravelHold) + " " + session.Travel.HasPending,
                 "True True False False");
-            Check.Bool("session travel: uw1 the teleport of level " + (liTrapLevel + 1) + " puts him at the trap's tile ("
-                + lOTrap.Quality + "/" + lOTrap.Owner + ", or the nearest with room) on level " + (liTargetLevel + 1) + ": "
-                + (lOSession.World.LevelIndex + 1) + " " + lOArrived.X + "/" + lOArrived.Y,
-                lOSession.World.LevelIndex == liTargetLevel && Math.Abs(lOArrived.X - lOTrap.Quality) <= 4 && Math.Abs(lOArrived.Y - lOTrap.Owner) <= 4, true);
+            Check.Bool("session travel: uw1 the teleport of level " + (trapLevel + 1) + " puts him at the trap's tile ("
+                + trap.Quality + "/" + trap.Owner + ", or the nearest with room) on level " + (targetLevel + 1) + ": "
+                + (session.World.LevelIndex + 1) + " " + arrived.X + "/" + arrived.Y,
+                session.World.LevelIndex == targetLevel && Math.Abs(arrived.X - trap.Quality) <= 4 && Math.Abs(arrived.Y - trap.Owner) <= 4, true);
 
-            lOSession.World.Scene = null;
+            Check.Bool("session travel: uw1 the port draws each level change once: the use-on mode ended, the level entered and drawn, "
+                + "refreshed, the player in his place, the music (" + string.Join(", ", pictures) + ")",
+                string.Join(" ", pictures).Contains("entered draw built") && pictures.Contains("end use-on") && pictures.Contains("player")
+                && pictures.FindAll(line => line == "entered").Count == pictures.FindAll(line => line == "built").Count, true);
+            session.Ports.Level = null;
 
-            int liBefore = lOSession.World.LevelIndex;
-            bool lbHosts = lOSession.World.Traps.Hosts != null && lOSession.World.Traps.IntoScroll(UWTrapRules.Setter.Player) != null;
-            bool lbMovedUnseated = lOSession.World.LevelWorld.Travel(UWTravelTarget.Now(2, 35, 20));
+            int before = session.World.LevelIndex;
+            bool hosts = session.World.Traps.Hosts != null && session.World.Traps.IntoScroll(UWTrapRules.Setter.Player) != null;
+            bool movedUnseated = session.World.LevelWorld.Travel(UWTravelTarget.Now(2, 35, 20));
 
-            Check.Str("session travel: uw1 without a scene the session makes its trap hosts (silent lines) and carries a move "
-                + "out (G-f4c-1)", lbHosts + " " + lbMovedUnseated + " level " + (lOSession.World.LevelIndex + 1),
+            Check.Str("session travel: uw1 without a port the session makes its trap hosts (silent lines) and carries a move "
+                + "out (G-f4c-1)", hosts + " " + movedUnseated + " level " + (session.World.LevelIndex + 1),
                 "True True level 2");
 
-            lOSession.World.LevelWorld.Travel(UWTravelTarget.Now(liBefore + 1, 35, 20));
+            session.World.LevelWorld.Travel(UWTravelTarget.Now(before + 1, 35, 20));
         }
 
-        private static void fCheckSchedulesUw2(string psData)
+        private void CheckSchedulesUw2(string data)
         {
-            DataImport lOData = new DataImport(psData, null, null, UWGameProfiles.Uw2);
-            UWGameSession lOSession = lOData.Session;
+            DataImport dataImport = new DataImport(data, null, null, UWGameProfiles.Uw2);
+            UWGameSession session = dataImport.Session;
 
-            UWGameSession.MakeCurrent(lOSession);
-            UWSaveCodec.StartNewCharacterUw2(lOSession, new UWPlayerData.NewCharacter { Name = "Schedules" });
-            UWSessionStart.StartSecondGame(lOSession, lOData, null, out bool _);
+            Session = session;
+            session.Start.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Schedules" });
+            session.Start.StartSecondGame(dataImport);
 
-            UWSessionScheduleHost lOHost = UWSessionScheduleHost.For(lOSession);
-            UWScheduleBookUw2 lOBook = UWScheduleBookUw2.Of(lOSession);
+            UWSessionScheduleHost host = session.SchedulesUw2.Host();
+            UWScheduleBookUw2 book = session.SchedulesUw2.Book();
 
-            Check.Str("session travel: uw2 the session's schedule host: made, its level, its trap host without a scene too "
-                + "(G-f4c-1)", (lOHost != null) + " " + (lOHost != null ? lOHost.LevelNumber : -1) + " " + (lOHost != null && lOHost.Traps != null),
-                "True " + (lOSession.World.LevelIndex + 1) + " True");
+            Check.Str("session travel: uw2 the session's schedule host: made, its level, its trap host without a port too "
+                + "(G-f4c-1)", (host != null) + " " + (host != null ? host.LevelNumber : -1) + " " + (host != null && host.Traps != null),
+                "True " + (session.World.LevelIndex + 1) + " True");
 
-            if (lOBook == null || lOHost == null)
+            if (book == null || host == null)
             {
                 Check.Pass("session travel: uw2 the schedules", "no schedule file: skipped");
 
                 return;
             }
 
-            lOSession.World.Scene = new WorldSceneLog();
-
             Check.Int("session travel: uw2 every schedule runs over the session's host (Sched_SetAllClocks, no error)",
-                UWScheduleRulesUw2.SetAllClocks(lOBook, UWSessionScheduleHost.For(lOSession)), 0);
-            Check.Bool("session travel: uw2 with a scene the schedules' trap host is the session's, by nobody",
-                UWSessionScheduleHost.For(lOSession).Traps is UWSessionTrapHost && UWSessionScheduleHost.For(lOSession).Traps.Firing.ByThing, true);
+                Session.ScheduleRulesUw2.SetAllClocks(book, session.SchedulesUw2.Host()), 0);
+            Check.Bool("session travel: uw2 the schedules' trap host is the session's, by nobody",
+                session.SchedulesUw2.Host().Traps is UWSessionTrapHost && session.SchedulesUw2.Host().Traps.Firing.ByThing, true);
 
-            lOSession.World.Scene = null;
-
-            Check.Bool("session travel: uw2 no host in the first game", UWSessionScheduleHost.For(new UWGameSession(UWGameProfiles.Uw1, 1)) == null, true);
+            Check.Bool("session travel: uw2 no host in the first game", new UWGameSession(UWGameProfiles.Uw1, 1).SchedulesUw2.Host() == null, true);
         }
 
         /// <summary>The first object lying on a tile of the level whose id passes the test.</summary>
-        private static UWObject fFirstLying(UWLevel pOLevel, Func<int, bool> pfId)
+        private static UWObject FirstLying(UWLevel level, Func<int, bool> id)
         {
-            for (int liY = 0; pOLevel != null && liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; level != null && y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOTile = pOLevel.GetTile(liX, liY);
+                    UWTile tile = level.GetTile(x, y);
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                    if (tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject != null && pfId(lOObject.ID))
-                            return lOObject;
+                        if (obj != null && id(obj.ID))
+                            return obj;
                     }
                 }
             }
@@ -263,18 +327,18 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>Whether the object lies in its tile's list (not in a container or a chain).</summary>
-        private static bool fIsLying(UWLevel pOLevel, UWObject pOObject)
+        private static bool IsLying(UWLevel level, UWObject obj)
         {
-            UWTile lOTile = pOLevel.GetTile(pOObject.TileX, pOObject.TileY);
+            UWTile tile = level.GetTile(obj.TileX, obj.TileY);
 
-            return lOTile != null && lOTile.ObjectsInTile != null && lOTile.ObjectsInTile.Contains(pOObject);
+            return tile != null && tile.ObjectsInTile != null && tile.ObjectsInTile.Contains(obj);
         }
 
-        private static UWTilePos fPlayerTile(UWGameSession pOSession)
+        private static UWTilePos PlayerTile(UWGameSession session)
         {
-            UWPlayerMotion lOMotion = pOSession.PlayerState.Motion;
+            UWPlayerMotion motion = session.PlayerState.Motion;
 
-            return lOMotion != null ? new UWTilePos((lOMotion.Params.X >> 8) & 0x3F, (lOMotion.Params.Y >> 8) & 0x3F) : new UWTilePos(-1, -1);
+            return motion != null ? new UWTilePos((motion.Params.X >> 8) & 0x3F, (motion.Params.Y >> 8) & 0x3F) : new UWTilePos(-1, -1);
         }
     }
 }

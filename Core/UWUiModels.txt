@@ -22,6 +22,8 @@ UWCompassGeometry.cs
 UWConversationLayout.cs
 UWConversationHistory.cs
 UWConversationLook.cs
+UWConversationMeasures.cs
+UWConversationScroll.cs
 UWConversationView.cs
 UWCutsceneSubtitles.cs
 UWDebugPanelState.cs
@@ -51,9 +53,11 @@ UWSetupPage.cs
 UWSpellList.cs
 UWStatsPageGeometry.cs
 UWSwimViewRules.cs
+UWTextPager.cs
 UWUiSchemePolicy.cs
 UWUserData.cs
 UWUserSettingsTable.Rows.cs
+UWUserSettings.cs
 UWUserSettingsTable.cs
 UWViewGammaCurve.cs
 UWCharacterMotor.cs

@@ -21,7 +21,7 @@ Shader "UW/ModelPalette"
     Properties
     {
         // Which side is culled: 0 none, 1 the front, 2 the back.
-        // See UW/Decal - the portcullis material uses 2 (CullMode.Back, see UWLevelLoader).
+        // See UW/Decal - the portcullis material uses 2 (CullMode.Back, see UWLevelMaterials).
         [HideInInspector] _Cull ("Culling", Float) = 0
 
         // The floor of the model's own tile, per renderer (UWObjectSpawner) - its origin may lie

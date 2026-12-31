@@ -1,30 +1,36 @@
-using System.IO;
+using UnderworldRevisited.Shared;
+using UnderworldRevisited.World;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UWDataImport;
+using UWDataImport.Install;
 using UWDataImport.UWData;
-using UnderworldRevisited;
-using UnderworldRevisited.Build;
 
 /// <summary>
-/// Tool window for the level geometry: preview in the editor and baking into prefabs.
-///
-/// Previously the entire architecture was only created at runtime in Start(), so it was
-/// invisible in the editor and not accessible for NavMesh, light or occlusion baking.
+/// Tool window for the level geometry: a preview in the editor, as the game builds its levels at runtime only.
 /// </summary>
 public sealed class UWLevelWindow : EditorWindow
 {
     private const string PreviewRootName = "UW Level Preview";
-    private const string BakeFolder = "Assets/UWBaked";
 
-    private static DataImport mOCachedData;
-    private static string msCachedDataPath;
+    private static DataImport s_cachedData;
+    private static string s_cachedDataPath;
 
-    private UWSettings mOSettings;
-    private int miLevelIndex;
-    private string msStatus = string.Empty;
-    private bool mbAddPickBodies = true;
+    private UWSettings _settings;
+
+    /// <summary>The window's own: outside play mode there is no program that holds one.</summary>
+    private readonly UWInstallation _installation = MakeInstallation();
+
+    private static UWInstallation MakeInstallation()
+    {
+        UWUserFolder folder = new UWUserFolder();
+
+        return new UWInstallation(new UWInstallationPort(folder, new UWMods(folder), UWSettings.Load, new UWBusy()), new UWUserSettings(new UWUserSettingsPort(folder)));
+    }
+
+    private int _levelIndex;
+    private string _status = string.Empty;
+    private bool _addPickBodies = true;
 
     [MenuItem("Underworld Revisited/Level Tools")]
     public static void ShowWindow()
@@ -34,52 +40,37 @@ public sealed class UWLevelWindow : EditorWindow
 
     private void OnEnable()
     {
-        fFindSettings();
+        FindSettings();
     }
 
     private void OnGUI()
     {
         EditorGUILayout.LabelField("Data source", EditorStyles.boldLabel);
 
-        mOSettings = (UWSettings)EditorGUILayout.ObjectField("Settings", mOSettings, typeof(UWSettings), false);
+        _settings = (UWSettings)EditorGUILayout.ObjectField("Settings", _settings, typeof(UWSettings), false);
 
-        if (mOSettings == null)
+        if (_settings == null)
         {
             EditorGUILayout.HelpBox("No UWSettings found. One will be created under Assets/Resources.", MessageType.Info);
 
             if (GUILayout.Button("Create UWSettings"))
-                fCreateSettings();
+                CreateSettings();
 
             return;
         }
 
         EditorGUI.BeginChangeCheck();
-        string lsPath = EditorGUILayout.TextField("Data directory", mOSettings.DataPath);
+        string path = EditorGUILayout.TextField("Data directory", _installation.DataPath ?? _settings.DataFolder);
         if (EditorGUI.EndChangeCheck())
         {
-            Undo.RecordObject(mOSettings, "Change data directory");
-            mOSettings.DataPath = lsPath;
-            EditorUtility.SetDirty(mOSettings);
+            Undo.RecordObject(_settings, "Change data directory");
+            _settings.DataFolder = path;
+            EditorUtility.SetDirty(_settings);
         }
 
-        if (!mOSettings.IsDataPathValid)
+        if (!UWInstallation.IsDataFolder(_installation.DataPath))
         {
-            EditorGUILayout.HelpBox("There is no LEV.ARK in the given directory.", MessageType.Error);
-
-            if (GUILayout.Button("Search automatically"))
-            {
-                string lsFound = UWSettings.AutoDetectDataPath();
-
-                if (lsFound != null)
-                {
-                    Undo.RecordObject(mOSettings, "Data directory detected");
-                    mOSettings.DataPath = lsFound;
-                    EditorUtility.SetDirty(mOSettings);
-                    msStatus = "Found: " + lsFound;
-                }
-                else
-                    msStatus = "Nothing found in the usual locations.";
-            }
+            EditorGUILayout.HelpBox("There is no LEV.ARK in the given directory, and no game in the usual locations.", MessageType.Error);
 
             return;
         }
@@ -87,12 +78,12 @@ public sealed class UWLevelWindow : EditorWindow
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Level", EditorStyles.boldLabel);
 
-        string[] lsLevelNames = new string[9];
+        string[] levelNames = new string[9];
         for (int i = 0; i < 9; i++)
-            lsLevelNames[i] = "Level " + (i + 1);
+            levelNames[i] = "Level " + (i + 1);
 
-        miLevelIndex = EditorGUILayout.Popup("Level", miLevelIndex, lsLevelNames);
-        mbAddPickBodies = EditorGUILayout.Toggle("Create pick bodies", mbAddPickBodies);
+        _levelIndex = EditorGUILayout.Popup("Level", _levelIndex, levelNames);
+        _addPickBodies = EditorGUILayout.Toggle("Create pick bodies", _addPickBodies);
 
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Preview", EditorStyles.boldLabel);
@@ -101,331 +92,141 @@ public sealed class UWLevelWindow : EditorWindow
         using (new EditorGUILayout.HorizontalScope())
         {
             if (GUILayout.Button("Create preview"))
-                fBuildPreview();
+                BuildPreview();
 
             if (GUILayout.Button("Remove preview"))
-                fClearPreview();
+                ClearPreview();
         }
 
-        EditorGUILayout.Space();
-        EditorGUILayout.LabelField("Bake", EditorStyles.boldLabel);
-
-        using (new EditorGUILayout.HorizontalScope())
-        {
-            if (GUILayout.Button("Bake this level"))
-                fBakeLevel(miLevelIndex);
-
-            if (GUILayout.Button("Bake all 9 levels"))
-                fBakeAll();
-        }
-
-        EditorGUILayout.Space();
-        EditorGUILayout.HelpBox("Without an assignment the loader recomputes the geometry on every level change (about half a second).", MessageType.None);
-
-        if (GUILayout.Button("Connect baked levels to the loader in the scene"))
-            fAssignBakedLevels();
-
-        if (!string.IsNullOrEmpty(msStatus))
+        if (!string.IsNullOrEmpty(_status))
         {
             EditorGUILayout.Space();
-            EditorGUILayout.HelpBox(msStatus, MessageType.Info);
+            EditorGUILayout.HelpBox(_status, MessageType.Info);
         }
     }
 
-    private void fFindSettings()
+    private void FindSettings()
     {
-        if (mOSettings != null)
+        if (_settings != null)
             return;
 
-        string[] lsGuids = AssetDatabase.FindAssets("t:UWSettings");
+        string[] guids = AssetDatabase.FindAssets("t:UWSettings");
 
-        if (lsGuids.Length > 0)
-            mOSettings = AssetDatabase.LoadAssetAtPath<UWSettings>(AssetDatabase.GUIDToAssetPath(lsGuids[0]));
+        if (guids.Length > 0)
+            _settings = AssetDatabase.LoadAssetAtPath<UWSettings>(AssetDatabase.GUIDToAssetPath(guids[0]));
     }
 
-    private void fCreateSettings()
+    private void CreateSettings()
     {
         if (!AssetDatabase.IsValidFolder("Assets/Resources"))
             AssetDatabase.CreateFolder("Assets", "Resources");
 
-        UWSettings lOSettings = CreateInstance<UWSettings>();
+        UWSettings settings = CreateInstance<UWSettings>();
 
-        string lsDetected = UWSettings.AutoDetectDataPath();
-        if (lsDetected != null)
-            lOSettings.DataPath = lsDetected;
-
-        AssetDatabase.CreateAsset(lOSettings, "Assets/Resources/" + UWSettings.ResourceName + ".asset");
+        AssetDatabase.CreateAsset(settings, "Assets/Resources/" + UWSettings.ResourceName + ".asset");
         AssetDatabase.SaveAssets();
 
-        mOSettings = lOSettings;
-        msStatus = "UWSettings created.";
+        _settings = settings;
+        _status = "UWSettings created.";
     }
 
     /// <summary>
     /// Reading the original files takes noticeably long because all textures are
     /// unpacked. Within one editor session a single pass is enough.
     /// </summary>
-    private DataImport fGetData()
+    private DataImport GetData()
     {
-        if (mOCachedData != null && msCachedDataPath == mOSettings.DataPath)
-            return mOCachedData;
+        if (s_cachedData != null && s_cachedDataPath == _installation.DataPath)
+            return s_cachedData;
 
         try
         {
             EditorUtility.DisplayProgressBar("UW data", "Reading original files...", 0.5f);
-            mOCachedData = new DataImport(mOSettings.DataPath, null, null, UWSettings.Game);
-            msCachedDataPath = mOSettings.DataPath;
+            s_cachedData = new DataImport(_installation.DataPath, null, null, _installation.Game);
+            s_cachedDataPath = _installation.DataPath;
         }
-        catch (System.Exception lOError)
+        catch (System.Exception error)
         {
-            mOCachedData = null;
-            msStatus = "Data could not be read: " + lOError.Message;
-            Debug.LogException(lOError);
+            s_cachedData = null;
+            _status = "Data could not be read: " + error.Message;
+            Debug.LogException(error);
         }
         finally
         {
             EditorUtility.ClearProgressBar();
         }
 
-        return mOCachedData;
+        return s_cachedData;
     }
 
-    private void fClearPreview()
+    private void ClearPreview()
     {
-        GameObject lOExisting = GameObject.Find(PreviewRootName);
+        GameObject existing = GameObject.Find(PreviewRootName);
 
-        while (lOExisting != null)
+        while (existing != null)
         {
-            DestroyImmediate(lOExisting);
-            lOExisting = GameObject.Find(PreviewRootName);
+            DestroyImmediate(existing);
+            existing = GameObject.Find(PreviewRootName);
         }
 
-        msStatus = "Preview removed.";
+        _status = "Preview removed.";
     }
 
-    private void fBuildPreview()
+    private void BuildPreview()
     {
-        DataImport lOData = fGetData();
+        DataImport data = GetData();
 
-        if (lOData == null)
+        if (data == null)
             return;
 
-        fClearPreview();
+        ClearPreview();
 
-        System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
 
-        int liFloorOffset = UWTextureArrayBuilder.GetFloorSliceOffset(lOData);
+        int floorOffset = UWTextureArrayBuilder.GetFloorSliceOffset(data);
 
-        UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(lOData.Levels[miLevelIndex], liFloorOffset);
-        Texture2DArray lOTextures = UWTextureArrayBuilder.Build(lOData, mOSettings.TextureFilterMode);
-        Material lOMaterial = UWLevelAssembler.CreateMaterial(lOTextures, "UW Preview");
+        UWChunkGeometry[] chunks = UWLevelMeshBuilder.Build(data.Session.Game, data.Session.World.Levels[_levelIndex], floorOffset);
+        Texture2DArray textures = UWTextureArrayBuilder.Build(data, _settings.TextureFilterMode);
+        Material material = UWLevelAssembler.CreateMaterial(textures, "UW Preview");
 
-        if (lOMaterial == null)
+        if (material == null)
             return;
 
-        fMarkAsPreview(UWTextureArrayBuilder.AttachSwatches(lOMaterial, lOData));
-        lOMaterial.SetFloat(UWShaderIds.AmbientFloor, mOSettings.AmbientFloor);
+        MarkAsPreview(UWTextureArrayBuilder.AttachSwatches(material, data));
+        material.SetFloat(UWShaderIds.AmbientFloor, _settings.AmbientFloor);
 
-        GameObject lORoot = UWLevelAssembler.CreateLevelRoot(PreviewRootName, lOChunks, lOMaterial, miLevelIndex, mbAddPickBodies);
+        GameObject root = UWLevelAssembler.CreateLevelRoot(PreviewRootName, chunks, material, _levelIndex, _addPickBodies);
 
         // So that the preview does not end up in the scene and disappears
         // without a trace on the next load.
-        fMarkAsPreview(lORoot);
-        fMarkAsPreview(lOTextures);
-        fMarkAsPreview(lOMaterial);
+        MarkAsPreview(root);
+        MarkAsPreview(textures);
+        MarkAsPreview(material);
 
-        lOWatch.Stop();
+        watch.Stop();
 
-        msStatus = string.Format("Level {0}: {1} chunks, {2} triangles, {3} ms.",
-            miLevelIndex + 1, lORoot.transform.childCount, UWLevelAssembler.CountTriangles(lOChunks), lOWatch.ElapsedMilliseconds);
+        _status = string.Format("Level {0}: {1} chunks, {2} triangles, {3} ms.",
+            _levelIndex + 1, root.transform.childCount, UWLevelAssembler.CountTriangles(chunks), watch.ElapsedMilliseconds);
 
-        Selection.activeGameObject = lORoot;
+        Selection.activeGameObject = root;
         SceneView.FrameLastActiveSceneView();
     }
 
-    private static void fMarkAsPreview(Object pOObject)
+    private static void MarkAsPreview(Object preview)
     {
-        pOObject.hideFlags = HideFlags.DontSave;
+        preview.hideFlags = HideFlags.DontSave;
 
-        GameObject lOGameObject = pOObject as GameObject;
+        GameObject gameObject = preview as GameObject;
 
-        if (lOGameObject == null)
+        if (gameObject == null)
             return;
 
-        foreach (Transform lOChild in lOGameObject.transform)
-            fMarkAsPreview(lOChild.gameObject);
+        foreach (Transform child in gameObject.transform)
+            MarkAsPreview(child.gameObject);
 
-        MeshFilter lOFilter = lOGameObject.GetComponent<MeshFilter>();
+        MeshFilter filter = gameObject.GetComponent<MeshFilter>();
 
-        if (lOFilter != null && lOFilter.sharedMesh != null)
-            lOFilter.sharedMesh.hideFlags = HideFlags.DontSave;
-    }
-
-    /// <summary>
-    /// Texture array and material are shared by all nine levels. The texture pool
-    /// is global, one set per level would be nine nearly identical copies - on the first
-    /// attempt that was 2.7 MB per level instead of once for all.
-    /// </summary>
-    private Material fGetOrCreateSharedMaterial(DataImport pOData)
-    {
-        string lsMaterialPath = BakeFolder + "/Material.mat";
-        Material lOExisting = AssetDatabase.LoadAssetAtPath<Material>(lsMaterialPath);
-
-        if (lOExisting != null)
-            return lOExisting;
-
-        Texture2DArray lOTextures = UWTextureArrayBuilder.Build(pOData, mOSettings.TextureFilterMode);
-        AssetDatabase.CreateAsset(lOTextures, BakeFolder + "/Textures.asset");
-
-        Material lOMaterial = UWLevelAssembler.CreateMaterial(lOTextures, "UW Dungeon");
-
-        if (lOMaterial == null)
-            return null;
-
-        AssetDatabase.CreateAsset(UWTextureArrayBuilder.AttachSwatches(lOMaterial, pOData), BakeFolder + "/Swatches.asset");
-        lOMaterial.SetFloat(UWShaderIds.AmbientFloor, mOSettings.AmbientFloor);
-        AssetDatabase.CreateAsset(lOMaterial, lsMaterialPath);
-
-        return lOMaterial;
-    }
-
-    private void fBakeAll()
-    {
-        for (int i = 0; i < 9; i++)
-        {
-            if (!fBakeLevel(i, false))
-                break;
-        }
-
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-    }
-
-    private bool fBakeLevel(int piLevelIndex, bool pbRefresh = true)
-    {
-        DataImport lOData = fGetData();
-
-        if (lOData == null)
-            return false;
-
-        fClearPreview();
-
-        if (!AssetDatabase.IsValidFolder(BakeFolder))
-            AssetDatabase.CreateFolder("Assets", "UWBaked");
-
-        Material lOMaterial = fGetOrCreateSharedMaterial(lOData);
-
-        if (lOMaterial == null)
-            return false;
-
-        string lsLevelFolder = string.Format("{0}/Level{1}", BakeFolder, piLevelIndex + 1);
-
-        if (AssetDatabase.IsValidFolder(lsLevelFolder))
-            AssetDatabase.DeleteAsset(lsLevelFolder);
-
-        AssetDatabase.CreateFolder(BakeFolder, "Level" + (piLevelIndex + 1));
-
-        System.Diagnostics.Stopwatch lOWatch = System.Diagnostics.Stopwatch.StartNew();
-
-        UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(lOData.Levels[piLevelIndex], UWTextureArrayBuilder.GetFloorSliceOffset(lOData));
-
-        GameObject lORoot = UWLevelAssembler.CreateLevelRoot("Level" + (piLevelIndex + 1), lOChunks, lOMaterial, piLevelIndex, mbAddPickBodies);
-
-        // The meshes must exist as assets before the prefab is created - otherwise
-        // the prefab points to objects that exist only in memory.
-        MeshFilter[] lOFilters = lORoot.GetComponentsInChildren<MeshFilter>();
-
-        for (int i = 0; i < lOFilters.Length; i++)
-        {
-            Mesh lOMesh = lOFilters[i].sharedMesh;
-
-            if (lOMesh == null)
-                continue;
-
-            AssetDatabase.CreateAsset(lOMesh, string.Format("{0}/{1}.asset", lsLevelFolder, lOMesh.name));
-        }
-
-        string lsPrefabPath = string.Format("{0}/Level{1}.prefab", lsLevelFolder, piLevelIndex + 1);
-        PrefabUtility.SaveAsPrefabAsset(lORoot, lsPrefabPath);
-        DestroyImmediate(lORoot);
-
-        lOWatch.Stop();
-
-        if (pbRefresh)
-        {
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-        }
-
-        msStatus = string.Format("Level {0} baked: {1} chunks, {2} triangles, {3} ms.\n{4}",
-            piLevelIndex + 1, lOFilters.Length, UWLevelAssembler.CountTriangles(lOChunks), lOWatch.ElapsedMilliseconds, lsPrefabPath);
-
-        Debug.Log("UWBAKE: " + msStatus);
-
-        return true;
-    }
-    public static void BakeAllFromCommandLine()
-    {
-        UWLevelWindow lOWindow = CreateInstance<UWLevelWindow>();
-
-        lOWindow.fFindSettings();
-
-        if (lOWindow.mOSettings == null)
-            lOWindow.fCreateSettings();
-
-        if (lOWindow.mOSettings == null || !lOWindow.mOSettings.IsDataPathValid)
-        {
-            Debug.LogError("UWBAKE: no valid data directory.");
-            return;
-        }
-
-        lOWindow.fBakeAll();
-        DestroyImmediate(lOWindow);
-    }
-
-    /// <summary>
-    /// Enters the baked prefabs and the dungeon material into the
-    /// UWLevelLoader of the open scene. Without this the loader recomputes the geometry
-    /// on every level change.
-    /// </summary>
-    private void fAssignBakedLevels()
-    {
-        UWLevelLoader lOLoader = Object.FindAnyObjectByType<UWLevelLoader>();
-
-        if (lOLoader == null)
-        {
-            msStatus = "There is no UWLevelLoader in the open scene.";
-            return;
-        }
-
-        SerializedObject lOSerialised = new SerializedObject(lOLoader);
-        SerializedProperty lOLevels = lOSerialised.FindProperty("mOBakedLevels");
-
-        lOLevels.arraySize = 9;
-
-        int liFound = 0;
-
-        for (int i = 0; i < 9; i++)
-        {
-            string lsPath = string.Format("{0}/Level{1}/Level{1}.prefab", BakeFolder, i + 1);
-            GameObject lOPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(lsPath);
-
-            lOLevels.GetArrayElementAtIndex(i).objectReferenceValue = lOPrefab;
-
-            if (lOPrefab != null)
-                liFound++;
-        }
-
-        Material lOMaterial = AssetDatabase.LoadAssetAtPath<Material>(BakeFolder + "/Material.mat");
-
-        if (lOMaterial != null)
-            lOSerialised.FindProperty("mODungeonMaterial").objectReferenceValue = lOMaterial;
-
-        lOSerialised.ApplyModifiedProperties();
-
-        EditorSceneManager.MarkSceneDirty(lOLoader.gameObject.scene);
-
-        msStatus = string.Format("{0} of 9 baked levels assigned.{1}",
-            liFound, lOMaterial == null ? " Material not found - bake first." : string.Empty);
+        if (filter != null && filter.sharedMesh != null)
+            filter.sharedMesh.hideFlags = HideFlags.DontSave;
     }
 }

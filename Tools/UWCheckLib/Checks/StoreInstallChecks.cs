@@ -5,99 +5,99 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>The folders, counting each one handed out.</summary>
-        private static System.Collections.Generic.IEnumerable<string> fCountWalked(string[] psFolders, System.Action pCounted)
+        private static System.Collections.Generic.IEnumerable<string> CountWalked(string[] folders, System.Action counted)
         {
-            foreach (string lsFolder in psFolders)
+            foreach (string folder in folders)
             {
-                pCounted();
+                counted();
 
-                yield return lsFolder;
+                yield return folder;
             }
         }
 
         /// <summary>
-        /// THE EA APP AND THE STORES' REGISTRY (2026-11-12, per user: the EA release in D:\EA Games, GOG Galaxy in a library
-        /// of its own): the EA layout on a made-up folder - the image as DATA\game.bin with the saves in DATA\UNDEROM1, found
-        /// from the installation folder and from DATA; and the folders the registry names come first in the search.
+        /// THE EA APP AND THE STORES' REGISTRY: the EA release in D:\EA Games and GOG Galaxy in a library of its own. The EA
+        /// layout on a made-up folder: the image as DATA\game.bin with the saves in DATA\UNDEROM1, found from the installation
+        /// folder and from DATA; and the folders the registry names come first in the search.
         /// </summary>
-        private static void fCheckStoreInstalls()
+        private static void CheckStoreInstalls()
         {
             Check.Group("Store installations (EA app, registry)");
 
-            string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckEa_" + System.Guid.NewGuid().ToString("N"));
-            string lsInstall = Path.Combine(lsRoot, "Ultima Underworld 1");
-            string lsData = Path.Combine(lsInstall, UWInstallRegistry.EaDataFolder);
-            IUWGameProfile lOUw1 = UWGameProfiles.Uw1;
+            string root = Path.Combine(Path.GetTempPath(), "UWCheckEa_" + System.Guid.NewGuid().ToString("N"));
+            string install = Path.Combine(root, "Ultima Underworld 1");
+            string data = Path.Combine(install, UWInstallRegistry.EaDataFolder);
+            IUWGameProfile uw1 = UWGameProfiles.Uw1;
 
             try
             {
-                Directory.CreateDirectory(Path.Combine(lsData, lOUw1.SaveFolder, "SAVE1"));
-                File.WriteAllBytes(Path.Combine(lsData, UWGogInstall.SteamImageFileName), new byte[0]);
+                Directory.CreateDirectory(Path.Combine(data, uw1.SaveFolder, "SAVE1"));
+                File.WriteAllBytes(Path.Combine(data, UWGogInstall.SteamImageFileName), new byte[0]);
 
-                string lsFromInstall = UWGogInstall.FindImage(lsInstall);
-                string lsFromData = UWGogInstall.FindImage(lsData);
+                string fromInstall = UWGogInstall.FindImage(install);
+                string fromData = UWGogInstall.FindImage(data);
 
                 Check.Str("ea: DATA\\game.bin found from the installation folder and from DATA",
-                    fRelative(lsRoot, lsFromInstall) + " " + fRelative(lsRoot, lsFromData),
+                    Relative(root, fromInstall) + " " + Relative(root, fromData),
                     "Ultima Underworld 1/DATA/game.bin Ultima Underworld 1/DATA/game.bin");
                 Check.Str("ea: the saves in DATA\\UNDEROM1, where its DOSBox mounts DATA as C:",
-                    fRelative(lsRoot, UWGogInstall.GetSavegameFolder(lsFromInstall, lOUw1)), "Ultima Underworld 1/DATA/UNDEROM1");
+                    Relative(root, UWGogInstall.GetSavegameFolder(fromInstall, uw1)), "Ultima Underworld 1/DATA/UNDEROM1");
 
-                // THE GAME WINDOW'S LIST (2026-11-12): a GOG, a Steam and the EA installation beside each other, found once
-                // each from any folder that leads to them, by store; a folder without the game's UNDEROMn is none of the
-                // game's; the installation a save folder belongs to, cloud_saves stepped over.
-                string lsGog = Path.Combine(lsRoot, "Ultima Underworld");
-                string lsSteam = Path.Combine(lsRoot, "steamapps", "common", "Ultima Underworld I");
-                string lsBare = Path.Combine(lsRoot, "Bare");
+                // THE GAME WINDOW'S LIST: a GOG, a Steam and the EA installation beside each other, found once each from any folder
+                // that leads to them, by store; a folder without the game's UNDEROMn is none of the game's; the installation a save
+                // folder belongs to, cloud_saves stepped over.
+                string gog = Path.Combine(root, "Ultima Underworld");
+                string steam = Path.Combine(root, "steamapps", "common", "Ultima Underworld I");
+                string bare = Path.Combine(root, "Bare");
 
-                Directory.CreateDirectory(Path.Combine(lsGog, lOUw1.SaveFolder));
-                File.WriteAllBytes(Path.Combine(lsGog, UWGogInstall.ImageFileName), new byte[0]);
-                Directory.CreateDirectory(Path.Combine(lsSteam, lOUw1.SaveFolder));
-                File.WriteAllBytes(Path.Combine(lsSteam, UWGogInstall.SteamImageFileName), new byte[0]);
-                Directory.CreateDirectory(lsBare);
-                File.WriteAllBytes(Path.Combine(lsBare, UWGogInstall.ImageFileName), new byte[0]);
+                Directory.CreateDirectory(Path.Combine(gog, uw1.SaveFolder));
+                File.WriteAllBytes(Path.Combine(gog, UWGogInstall.ImageFileName), new byte[0]);
+                Directory.CreateDirectory(Path.Combine(steam, uw1.SaveFolder));
+                File.WriteAllBytes(Path.Combine(steam, UWGogInstall.SteamImageFileName), new byte[0]);
+                Directory.CreateDirectory(bare);
+                File.WriteAllBytes(Path.Combine(bare, UWGogInstall.ImageFileName), new byte[0]);
 
-                System.Collections.Generic.List<UWInstallations.Installation> lOFound = UWInstallations.Find(lOUw1, new[]
+                System.Collections.Generic.List<UWInstallations.Installation> found = UWInstallations.Find(uw1, new[]
                 {
-                    lsGog, Path.Combine(lsGog, lOUw1.SaveFolder), lsInstall, lsData, lsSteam + "\\", lsBare, Path.Combine(lsRoot, "Nowhere"), null
+                    gog, Path.Combine(gog, uw1.SaveFolder), install, data, steam + "\\", bare, Path.Combine(root, "Nowhere"), null
                 });
-                string lsList = string.Join(" ", lOFound.ConvertAll(pOAt => pOAt.Store + ":" + fRelative(lsRoot, pOAt.Folder)));
+                string list = string.Join(" ", found.ConvertAll(at => at.Store + ":" + Relative(root, at.Folder)));
 
                 Check.Str("installations: GOG, the EA app, Steam once each by store, a bare image and a missing folder none",
-                    lsList, "Gog:Ultima Underworld EaApp:Ultima Underworld 1/DATA Steam:steamapps/common/Ultima Underworld I");
+                    list, "Gog:Ultima Underworld EaApp:Ultima Underworld 1/DATA Steam:steamapps/common/Ultima Underworld I");
                 Check.Str("installations: none of the second game's (no UNDEROM2); the installation of a save folder, cloud_saves stepped over",
-                    UWInstallations.Find(UWGameProfiles.Uw2, new[] { lsGog, lsInstall, lsSteam }).Count + " "
-                    + fRelative(lsRoot, UWInstallations.InstallationOfSaves(Path.Combine(lsGog, UWGogInstall.CloudSavesFolderName, lOUw1.SaveFolder))) + " "
-                    + fRelative(lsRoot, UWInstallations.InstallationOfSaves(Path.Combine(lsData, lOUw1.SaveFolder))) + " "
-                    + fRelative(lsRoot, UWInstallations.InstallationOfSaves(null)),
+                    UWInstallations.Find(UWGameProfiles.Uw2, new[] { gog, install, steam }).Count + " "
+                    + Relative(root, UWInstallations.InstallationOfSaves(Path.Combine(gog, UWGogInstall.CloudSavesFolderName, uw1.SaveFolder))) + " "
+                    + Relative(root, UWInstallations.InstallationOfSaves(Path.Combine(data, uw1.SaveFolder))) + " "
+                    + Relative(root, UWInstallations.InstallationOfSaves(null)),
                     "0 Ultima Underworld Ultima Underworld 1/DATA none");
 
-                // ISSUE 49 (2026-12-05): the other installations are walked only when the image's own has no save folder.
-                int liWalked = 0;
-                string lsOwnSaves = UWGogInstall.GetSavegameFolder(Path.Combine(lsGog, UWGogInstall.ImageFileName), lOUw1,
-                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, fCountWalked(new[] { lsSteam }, () => liWalked++));
-                int liWalkedOwn = liWalked;
+                // GitHub issue 49: the other installations are walked only when the image's own has no save folder.
+                int walked = 0;
+                string ownSaves = UWGogInstall.GetSavegameFolder(Path.Combine(gog, UWGogInstall.ImageFileName), uw1,
+                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, CountWalked(new[] { steam }, () => walked++));
+                int walkedOwn = walked;
                 // An image with no game folder beside it either (the search's last resort).
-                string lsLonely = Path.Combine(lsRoot, "Deep", "Lonely");
+                string lonely = Path.Combine(root, "Deep", "Lonely");
 
-                Directory.CreateDirectory(lsLonely);
-                File.WriteAllBytes(Path.Combine(lsLonely, UWGogInstall.ImageFileName), new byte[0]);
+                Directory.CreateDirectory(lonely);
+                File.WriteAllBytes(Path.Combine(lonely, UWGogInstall.ImageFileName), new byte[0]);
 
-                string lsElsewhere = UWGogInstall.GetSavegameFolder(Path.Combine(lsLonely, UWGogInstall.ImageFileName), lOUw1,
-                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, fCountWalked(new[] { lsSteam }, () => liWalked++));
+                string elsewhere = UWGogInstall.GetSavegameFolder(Path.Combine(lonely, UWGogInstall.ImageFileName), uw1,
+                    UWGogInstall.SaveFolderModeEnum.Automatic, string.Empty, CountWalked(new[] { steam }, () => walked++));
 
                 Check.Str("save folder: the other installations not walked when the image's own has the saves, walked when not",
-                    fRelative(lsRoot, lsOwnSaves) + " " + liWalkedOwn + " " + fRelative(lsRoot, lsElsewhere) + " " + liWalked,
+                    Relative(root, ownSaves) + " " + walkedOwn + " " + Relative(root, elsewhere) + " " + walked,
                     "Ultima Underworld/UNDEROM1 0 steamapps/common/Ultima Underworld I/UNDEROM1 1");
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsRoot, true);
+                    Directory.Delete(root, true);
                 }
                 catch (IOException)
                 {
@@ -105,41 +105,41 @@ namespace UnderworldRevisited.Tools
             }
 
             // Whatever this machine's registry holds: its folders stand before the usual ones of each game.
-            string[] lsCandidates = UWGogInstall.GetCandidateFolders(false);
-            int liUsualFirst = System.Array.IndexOf(lsCandidates, @"C:\GOG Games\Ultima Underworld");
-            int liUsualSecond = System.Array.IndexOf(lsCandidates, @"C:\GOG Games\Ultima Underworld 2");
-            bool lbOrder = liUsualFirst >= 0 && liUsualSecond > liUsualFirst;
+            string[] candidates = UWGogInstall.GetCandidateFolders(false);
+            int usualFirst = System.Array.IndexOf(candidates, @"C:\GOG Games\Ultima Underworld");
+            int usualSecond = System.Array.IndexOf(candidates, @"C:\GOG Games\Ultima Underworld 2");
+            bool order = usualFirst >= 0 && usualSecond > usualFirst;
 
-            foreach (string lsFolder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1))
-                lbOrder &= System.Array.IndexOf(lsCandidates, lsFolder) >= 0 && System.Array.IndexOf(lsCandidates, lsFolder) < liUsualFirst;
+            foreach (string folder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1))
+                order &= System.Array.IndexOf(candidates, folder) >= 0 && System.Array.IndexOf(candidates, folder) < usualFirst;
 
-            foreach (string lsFolder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2))
+            foreach (string folder in UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2))
             {
-                int liAt = System.Array.IndexOf(lsCandidates, lsFolder);
+                int at = System.Array.IndexOf(candidates, folder);
 
-                lbOrder &= liAt > liUsualFirst && liAt < liUsualSecond;
+                order &= at > usualFirst && at < usualSecond;
             }
 
-            Check.Bool("registry: GOG's and the EA app's folders before the usual ones, each game's in its group", lbOrder, true);
+            Check.Bool("registry: GOG's and the EA app's folders before the usual ones, each game's in its group", order, true);
 
             // ISSUE 49: the drives are searched for Steam's libraries once in a run, however often the list is asked for.
             UWGogInstall.GetSteamLibraries(false);
 
-            int liSearches = UWGogInstall.SteamLibrarySearches;
-            System.Collections.Generic.List<string> lOAgain = UWGogInstall.GetSteamLibraries(false);
+            int searches = UWGogInstall.SteamLibrarySearches;
+            System.Collections.Generic.List<string> again = UWGogInstall.GetSteamLibraries(false);
 
             UWGogInstall.GetCandidateFolders(false);
-            lOAgain.Add("changed by the caller");
+            again.Add("changed by the caller");
             Check.Str("steam: the libraries searched once in a run, a caller's change not kept",
-                (UWGogInstall.SteamLibrarySearches - liSearches) + " " + UWGogInstall.GetSteamLibraries(false).Contains("changed by the caller"), "0 False");
+                (UWGogInstall.SteamLibrarySearches - searches) + " " + UWGogInstall.GetSteamLibraries(false).Contains("changed by the caller"), "0 False");
 
             // What the Game window would list on this machine, with no folder chosen (the search's folders alone).
-            foreach (IUWGameProfile lOGame in new[] { lOUw1, UWGameProfiles.Uw2 })
+            foreach (IUWGameProfile game in new[] { uw1, UWGameProfiles.Uw2 })
             {
-                System.Collections.Generic.List<UWInstallations.Installation> lOHere = UWInstallations.Find(lOGame, lsCandidates);
+                System.Collections.Generic.List<UWInstallations.Installation> here = UWInstallations.Find(game, candidates);
 
-                Check.Pass("installations here of " + lOGame.Game, lOHere.Count == 0 ? "none"
-                    : string.Join(" | ", lOHere.ConvertAll(pOAt => pOAt.Store + " " + pOAt.Folder)));
+                Check.Pass("installations here of " + game.Game, here.Count == 0 ? "none"
+                    : string.Join(" | ", here.ConvertAll(at => at.Store + " " + at.Folder)));
             }
             System.Console.WriteLine("         (this machine's registry: " + string.Join(", ", UWInstallRegistry.FoldersOf(UWGameProfiles.Uw1)) + " | "
                 + string.Join(", ", UWInstallRegistry.FoldersOf(UWGameProfiles.Uw2)) + ")");

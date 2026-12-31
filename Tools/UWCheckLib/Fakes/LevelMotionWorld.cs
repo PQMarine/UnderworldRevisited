@@ -4,30 +4,31 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The motion world of a REAL level (the motor plan's test bench, M0, 2026-10-27): the tiles,
+    /// The motion world of a REAL level (the motor's test bench): the tiles,
     /// the objects lying in them and the creatures standing in them, as the game's motion host
-    /// (UWMotionHost) hands them to the core - the type, the floor nibble and the floor's terrain
+    /// (UWSessionMotion) hands them to the core - the type, the floor nibble and the floor's terrain
     /// class of a tile; the lying things by their master-list index; a creature by its own record's
     /// place. Nothing moves but the mover under test: the creatures stand, a pushed object stays,
     /// a move trigger is only written down (Triggers), so a run can be compared with another.
     ///
-    /// THE OBJECT MOTION'S HOST TOO (cleanup plan 2, phase D step W0, 2026-12-01): a flight on the real level asks
-    /// it what the game's UWMotionHost answers - here every call is only written down in Log (a hit, a push, a
+    /// THE OBJECT MOTION'S HOST TOO: a flight on the real level asks
+    /// it what the game's UWSessionMotion answers - here every call is only written down in Log (a hit, a push, a
     /// sound, the damage, the splash, the detonation, the removal, the rest) and changes nothing, so the golden
-    /// flight trace pins the core's motion alone. The game's answers (a hit that lands, a thing knocked loose) join it
-    /// when phase D brings them into the core.
+    /// flight trace pins the core's motion alone.
     /// </summary>
     public sealed class LevelMotionWorld : IUWMotionWorld, IUWMobileObjectHost
     {
-            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties properties) => new UWCharacterMotor(this, properties);
 
-        private readonly UWLevel mOLevel;
+        private readonly CheckContext _context;
 
-        private readonly UWTerrain mOTerrain;
+        private readonly UWLevel _level;
 
-        private readonly Dictionary<UWObject, int> mOIndex = new Dictionary<UWObject, int>();
+        private readonly UWTerrain _terrain;
 
-        private UWOriginalRandom mORandom;
+        private readonly Dictionary<UWObject, int> _index = new Dictionary<UWObject, int>();
+
+        private UWOriginalRandom _random;
 
         /// <summary>The move triggers met since the last Reset, by master-list index, in order.</summary>
         public readonly List<int> Triggers = new List<int>();
@@ -36,144 +37,145 @@ namespace UnderworldRevisited.Tools
         /// plays the trap's effect and the host's pacer.</summary>
         public System.Action<int> OnTrigger;
 
-        public LevelMotionWorld(UWLevel pOLevel, UWTerrain pOTerrain, int piSeed)
+        public LevelMotionWorld(CheckContext context, UWLevel level, UWTerrain terrain, int seed)
         {
-            mOLevel = pOLevel;
-            mOTerrain = pOTerrain;
-            mORandom = new UWOriginalRandom(piSeed);
+            _context = context;
+            _level = level;
+            _terrain = terrain;
+            _random = new UWOriginalRandom(seed);
 
-            List<UWObject> lOMaster = pOLevel != null ? pOLevel.Masterlist : null;
+            List<UWObject> master = level != null ? level.Masterlist : null;
 
-            if (lOMaster == null)
+            if (master == null)
                 return;
 
-            for (int liAt = 0; liAt < lOMaster.Count; liAt++)
+            for (int at = 0; at < master.Count; at++)
             {
-                if (lOMaster[liAt] != null && !mOIndex.ContainsKey(lOMaster[liAt]))
-                    mOIndex[lOMaster[liAt]] = liAt;
+                if (master[at] != null && !_index.ContainsKey(master[at]))
+                    _index[master[at]] = at;
             }
         }
 
-        public UWLevel Level => mOLevel;
+        public UWLevel Level => _level;
 
         /// <summary>A master-list index whose body the tiles no longer report - a lying thing knocked loose, which the
-        /// game takes out of its tile first (UWMotionHost.PushObject); -1 for none.</summary>
+        /// game takes out of its tile first (UWSessionMotion.PushObject); -1 for none.</summary>
         public int HiddenIndex = -1;
 
         /// <summary>The master-list index of a lying object, -1 when it has none.</summary>
-        public int IndexOf(UWObject pOObject)
+        public int IndexOf(UWObject obj)
         {
-            int liIndex;
+            int index;
 
-            return pOObject != null && mOIndex.TryGetValue(pOObject, out liIndex) ? liIndex : -1;
+            return obj != null && _index.TryGetValue(obj, out index) ? index : -1;
         }
 
         /// <summary>A new run: the trigger list emptied, the generator seeded anew.</summary>
-        public void Reset(int piSeed)
+        public void Reset(int seed)
         {
             Triggers.Clear();
-            mORandom = new UWOriginalRandom(piSeed);
+            _random = new UWOriginalRandom(seed);
         }
 
-        public bool TryGetTile(int piTileX, int piTileY, out int piType, out int piFloorNibble, out int piTerrain)
+        public bool TryGetTile(int tileX, int tileY, out int type, out int floorNibble, out int terrain)
         {
-            piType = 0;
-            piFloorNibble = 0;
-            piTerrain = 0;
+            type = 0;
+            floorNibble = 0;
+            terrain = 0;
 
-            UWTile lOTile = mOLevel != null ? mOLevel.GetTile(piTileX, piTileY) : null;
+            UWTile tile = _level != null ? _level.GetTile(tileX, tileY) : null;
 
-            if (lOTile == null)
+            if (tile == null)
                 return false;
 
-            piType = (int)lOTile.TileType & 0xF;
-            piFloorNibble = (lOTile.FloorHeight >> 4) & 0xF;
+            type = (int)tile.TileType & 0xF;
+            floorNibble = (tile.FloorHeight >> 4) & 0xF;
 
             // As the game's host (UWSessionMotion.TryGetTile): the second game's floor class itself, ice as 3.
-            if (mOTerrain != null && mOTerrain.Uw2 != null)
-                piTerrain = mOTerrain.Uw2.Class(lOTile.TextureFloor);
-            else if (mOTerrain != null)
-                piTerrain = ((int)mOTerrain.GetFloorTerrain(lOTile.TextureFloor) & 0xFF) >> 4;
+            if (_terrain != null && _terrain.Uw2 != null)
+                terrain = _terrain.Uw2.Class(tile.TextureFloor);
+            else if (_terrain != null)
+                terrain = ((int)_terrain.GetFloorTerrain(tile.TextureFloor) & 0xFF) >> 4;
 
             return true;
         }
 
-        public void GetBodiesInTile(int piTileX, int piTileY, List<UWMotionBody> pOInto)
+        public void GetBodiesInTile(int tileX, int tileY, List<UWMotionBody> into)
         {
-            UWTile lOTile = mOLevel != null ? mOLevel.GetTile(piTileX, piTileY) : null;
+            UWTile tile = _level != null ? _level.GetTile(tileX, tileY) : null;
 
-            if (lOTile == null || lOTile.ObjectsInTile == null)
+            if (tile == null || tile.ObjectsInTile == null)
                 return;
 
-            foreach (UWObject lOObject in lOTile.ObjectsInTile)
+            foreach (UWObject obj in tile.ObjectsInTile)
             {
-                if (lOObject == null)
+                if (obj == null)
                     continue;
 
-                int liIndex;
+                int index;
 
-                if (!mOIndex.TryGetValue(lOObject, out liIndex))
-                    liIndex = 0;
+                if (!_index.TryGetValue(obj, out index))
+                    index = 0;
 
-                if (HiddenIndex >= 0 && liIndex == HiddenIndex)
+                if (HiddenIndex >= 0 && index == HiddenIndex)
                     continue;
 
-                bool lbCreature = lOObject is UWNpc;
+                bool creature = obj is UWNpc;
 
-                pOInto.Add(new UWMotionBody
+                into.Add(new UWMotionBody
                 {
-                    Index = liIndex,
-                    ItemId = lOObject.ID,
-                    XPos = lOObject.XPos,
-                    YPos = lOObject.YPos,
-                    ZPos = lOObject.ZPos,
-                    IsMobile = lbCreature,
-                    IsCreature = lbCreature,
-                    Direction = lOObject.Heading & 7
+                    Index = index,
+                    ItemId = obj.ID,
+                    XPos = obj.XPos,
+                    YPos = obj.YPos,
+                    ZPos = obj.ZPos,
+                    IsMobile = creature,
+                    IsCreature = creature,
+                    Direction = obj.Heading & 7
                 });
             }
         }
 
         public int Random()
         {
-            return mORandom.Next();
+            return _random.Next();
         }
 
-        public UWGameSession Session => UWGameSession.Current;
+        public UWGameSession Session => _context.Session;
 
-        public void UseOnMover(int piOtherIndex, int piMoverIndex, int piHitTileX, int piHitTileY)
+        public void UseOnMover(int otherIndex, int moverIndex, int hitTileX, int hitTileY)
         {
         }
 
-        public int TriggerMove(int piMoverIndex, int piOtherIndex, int piHitTileX, int piHitTileY)
+        public int TriggerMove(int moverIndex, int otherIndex, int hitTileX, int hitTileY)
         {
-            List<UWObject> lOMaster = mOLevel != null ? mOLevel.Masterlist : null;
-            UWObject lOTrigger = lOMaster != null && piOtherIndex > 0 && piOtherIndex < lOMaster.Count ? lOMaster[piOtherIndex] : null;
+            List<UWObject> master = _level != null ? _level.Masterlist : null;
+            UWObject trigger = master != null && otherIndex > 0 && otherIndex < master.Count ? master[otherIndex] : null;
 
-            if (lOTrigger != null && lOTrigger.ID == UWObjectMechanics.MoveTriggerId && !Triggers.Contains(piOtherIndex))
-                Triggers.Add(piOtherIndex);
+            if (trigger != null && trigger.ID == UWObjectMechanics.MoveTriggerId && !Triggers.Contains(otherIndex))
+                Triggers.Add(otherIndex);
 
-            if (lOTrigger != null && lOTrigger.ID == UWObjectMechanics.MoveTriggerId && OnTrigger != null)
-                OnTrigger(piOtherIndex);
+            if (trigger != null && trigger.ID == UWObjectMechanics.MoveTriggerId && OnTrigger != null)
+                OnTrigger(otherIndex);
 
             return 2;
         }
 
-        public bool MissileHits(int piMoverIndex, int piOtherIndex, int piMoverTileX, int piMoverTileY)
+        public bool MissileHits(int moverIndex, int otherIndex, int moverTileX, int moverTileY)
         {
-            Log.Add("hit " + piMoverIndex + " on " + piOtherIndex);
+            Log.Add("hit " + moverIndex + " on " + otherIndex);
 
             return false;
         }
 
-        public void PushObject(int piOtherIndex, int piHeading, int piSpeed, int piVz, int piHitTileX, int piHitTileY)
+        public void PushObject(int otherIndex, int heading, int speed, int vz, int hitTileX, int hitTileY)
         {
-            Log.Add("push " + piOtherIndex + " heading " + piHeading + " speed " + piSpeed + " vz " + piVz);
+            Log.Add("push " + otherIndex + " heading " + heading + " speed " + speed + " vz " + vz);
         }
 
-        public void PlaySoundAt(int piSound, int piX8, int piY8, int piVolume)
+        public void PlaySoundAt(int sound, int x8, int y8, int volume)
         {
-            Log.Add("sound " + piSound + " at " + piX8 + "/" + piY8 + " volume " + piVolume);
+            Log.Add("sound " + sound + " at " + x8 + "/" + y8 + " volume " + volume);
         }
 
         // ------------------------------------------------- IUWMobileObjectHost (written down only)
@@ -203,68 +205,68 @@ namespace UnderworldRevisited.Tools
 
         public int ClockPhase => Phase;
 
-        public void MoveToTile(UWMobileRecord pORecord, int piOldTileX, int piOldTileY, int piNewTileX, int piNewTileY)
+        public void MoveToTile(UWMobileRecord record, int oldTileX, int oldTileY, int newTileX, int newTileY)
         {
-            Log.Add("tile " + piNewTileX + "/" + piNewTileY);
+            Log.Add("tile " + newTileX + "/" + newTileY);
         }
 
-        public bool DamageSelf(UWMobileRecord pORecord, int piDamage, int piType)
+        public bool DamageSelf(UWMobileRecord record, int damage, int type)
         {
-            Log.Add("damage " + piDamage + " type " + piType);
+            Log.Add("damage " + damage + " type " + type);
 
             return false;
         }
 
-        public void PlaySoundAtObject(int piSound, UWMobileRecord pORecord, int piVolume)
+        public void PlaySoundAtObject(int sound, UWMobileRecord record, int volume)
         {
-            Log.Add("sound " + piSound + " volume " + piVolume);
+            Log.Add("sound " + sound + " volume " + volume);
         }
 
-        public void Splash(UWMobileRecord pORecord)
+        public void Splash(UWMobileRecord record)
         {
             Log.Add("splash");
         }
 
-        public bool TalismanBurns(UWMobileRecord pORecord, int piTileX, int piTileY)
+        public bool TalismanBurns(UWMobileRecord record, int tileX, int tileY)
         {
             return false;
         }
 
-        public void OnDemoted(UWMobileRecord pORecord)
+        public void OnDemoted(UWMobileRecord record)
         {
             Log.Add("demoted");
         }
 
-        public int Detonate(UWMobileRecord pORecord, int piTileX, int piTileY, int piOwner)
+        public int Detonate(UWMobileRecord record, int tileX, int tileY, int owner)
         {
-            Log.Add("detonate at " + piTileX + "/" + piTileY + " owner " + piOwner);
+            Log.Add("detonate at " + tileX + "/" + tileY + " owner " + owner);
 
             return 0;
         }
 
-        public void Remove(UWMobileRecord pORecord)
+        public void Remove(UWMobileRecord record)
         {
             Removed = true;
             Log.Add("removed");
         }
 
-        public void PlaceAtRest(UWMobileRecord pORecord, int piOctant, int piQuality)
+        public void PlaceAtRest(UWMobileRecord record, int octant, int quality)
         {
             Rested = true;
-            Log.Add("rest " + pORecord.TileX + "/" + pORecord.TileY + " eighth " + pORecord.XPos + "/" + pORecord.YPos + " z" + pORecord.ZPos
-                + " octant " + piOctant + " quality " + piQuality);
+            Log.Add("rest " + record.TileX + "/" + record.TileY + " eighth " + record.XPos + "/" + record.YPos + " z" + record.ZPos
+                + " octant " + octant + " quality " + quality);
         }
 
-        public void ShowEffectAtObject(int piEffectObjectId, UWMobileRecord pORecord, int piFrames)
+        public void ShowEffectAtObject(int effectObjectId, UWMobileRecord record, int frames)
         {
-            Log.Add("effect " + piEffectObjectId + " frames " + piFrames);
+            Log.Add("effect " + effectObjectId + " frames " + frames);
         }
 
-        public bool TryGetSourceSpot(int piIndex, out int piX8, out int piY8, out int piZ)
+        public bool TryGetSourceSpot(int index, out int x8, out int y8, out int z)
         {
-            piX8 = 0;
-            piY8 = 0;
-            piZ = 0;
+            x8 = 0;
+            y8 = 0;
+            z = 0;
 
             return false;
         }

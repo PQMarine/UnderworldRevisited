@@ -5,33 +5,32 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// MOVE_ALONG, PINNED (cleanup plan 2 phase B step 11, its twelfth cluster, 2026-11-29): the shared step (UWAreaSpellRules.MoveAlong; the
-    /// second game's death gem had a copy in floating point, UWDeathRulesUw2.MoveAlong, the same for every heading) for every heading of 256 at the
-    /// distances 1 to 10, kept per distance in Pins/move-along.txt. Recorded with both before the second game's copy went.
+    /// MOVE_ALONG, PINNED: the shared step (UWAreaSpellRules.MoveAlong) for every heading of 256 at the
+    /// distances 1 to 10, kept per distance in Pins/move-along.txt.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckMoveAlongPin(CheckContext pOContext)
+        private static void CheckMoveAlongPin(CheckContext context)
         {
             Check.Group("move_along (the death gem's step and the area's)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
 
-            for (int liDistance = 1; liDistance <= 10; liDistance++)
+            for (int distance = 1; distance <= 10; distance++)
             {
-                StringBuilder lOArea = new StringBuilder();
+                StringBuilder area = new StringBuilder();
 
-                for (int liHeading = 0; liHeading < 256; liHeading++)
+                for (int heading = 0; heading < 256; heading++)
                 {
-                    UWTilePos lOAt = UWAreaSpellRules.MoveAlong(new UWTilePos(32, 32), liHeading, liDistance);
+                    UWTilePos at = UWAreaSpellRules.MoveAlong(new UWTilePos(32, 32), heading, distance);
 
-                    lOArea.Append(lOAt.X - 32).Append(',').Append(lOAt.Y - 32).Append(' ');
+                    area.Append(at.X - 32).Append(',').Append(at.Y - 32).Append(' ');
                 }
 
-                lONow["area distance " + liDistance.ToString("D2")] = lOArea.ToString().TrimEnd();
+                now["area distance " + distance.ToString("D2")] = area.ToString().TrimEnd();
             }
 
-            fComparePins(pOContext, "move-along.txt", "move along", lONow, psKey => psKey.Substring(0, psKey.IndexOf(' ')));
+            ComparePins(context, "move-along.txt", "move along", now, key => key.Substring(0, key.IndexOf(' ')));
         }
     }
 }

@@ -13,11 +13,9 @@ namespace UnderworldRevisited.Tools
     /// the same scan and fails when a place turns up in two rule classes or when the file on
     /// disk no longer matches the sources.
     ///
-    /// WHY IT EXISTS. Todo.md says what is still missing; it does not say where a rule already
-    /// lives, and that is what one needs before building something new. Twice now the same rule
-    /// was written a second time in another class because nobody could see the first one (the
-    /// user's rule of 2026-09-21: "so that it does not happen again that the same thing is built
-    /// in several places").
+    /// WHY IT EXISTS. A list of what is missing does not say where a rule already
+    /// lives, and that is what one needs before building something new; without it the same rule
+    /// gets written a second time in another class because nobody can see the first one.
     ///
     /// HOW IT WORKS. Our comments name the original's routines and labels the way the
     /// disassembly does - AttackerAppliesFinalDamage, seg007_1798_3383, ovr133_347. The tool
@@ -36,17 +34,17 @@ namespace UnderworldRevisited.Tools
         /// (seg044) or overlay (ovr133) and at least one hexadecimal part. That is exactly how
         /// the disassembly names them, and how our comments quote them.
         /// </summary>
-        private static readonly Regex mORoutine = new Regex(
+        private static readonly Regex s_routine = new Regex(
             @"(?<name>[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*?_)?(?<core>(?:seg|ovr)[0-9]{3}(?:_[0-9A-Fa-f]{1,6})+)",
             RegexOptions.Compiled);
 
         /// <summary>Where the sources live, relative to the project root.</summary>
-        private static readonly string[] msSourceFolders = { "Assets", "Tools", "Core", "Docs" };
+        private static readonly string[] s_sourceFolders = { "Assets", "Tools", "Core", "Docs" };
 
         /// <summary>Folders that hold generated or foreign code. UWOriginalCoverage is skipped
         /// as well: it TALKS ABOUT the original, its judgement table names routines it does not
         /// implement, and counting those as implementations would spoil the index.</summary>
-        private static readonly string[] msSkipFolders =
+        private static readonly string[] s_skipFolders =
         {
             "obj", "bin", "Library", "Temp", "Logs", "StandardAssets", "UWOriginalCoverage"
         };
@@ -61,7 +59,7 @@ namespace UnderworldRevisited.Tools
             public string Token;
 
             /// <summary>Whether the line only POINTS at the place instead of implementing it -
-            /// see fIsReference.</summary>
+            /// see IsReference.</summary>
             public bool IsReference;
         }
 
@@ -70,7 +68,7 @@ namespace UnderworldRevisited.Tools
         /// does not implement the place, it refers to whoever does - without that distinction
         /// every well cross-referenced rule looks like a duplicate.
         /// </summary>
-        private static readonly string[] msReferenceWords =
+        private static readonly string[] s_referenceWords =
         {
             "see ", "see:", "as in ", "like ", "compare ", "cf. ", "same as", "unlike ",
             "agrees with", "counterpart", "described in", "explained in"
@@ -80,18 +78,18 @@ namespace UnderworldRevisited.Tools
         /// A citation that only points elsewhere: the line uses one of the reference words, or
         /// the file is an INTERFACE, which by its nature only describes what the host must do.
         /// </summary>
-        private static bool fIsReference(string psFile, string psLine)
+        private static bool IsReference(string file, string line)
         {
-            string lsName = Path.GetFileName(psFile);
+            string name = Path.GetFileName(file);
 
-            if (lsName.Length > 1 && lsName[0] == 'I' && char.IsUpper(lsName[1]))
+            if (name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]))
                 return true;
 
-            string lsLower = psLine.ToLowerInvariant();
+            string lower = line.ToLowerInvariant();
 
-            foreach (string lsWord in msReferenceWords)
+            foreach (string word in s_referenceWords)
             {
-                if (lsLower.Contains(lsWord))
+                if (lower.Contains(word))
                     return true;
             }
 
@@ -99,67 +97,67 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>The project root from the tool's own position, for a run without arguments.</summary>
-        private static string fFindRoot()
+        private static string FindRoot()
         {
-            DirectoryInfo lODirectory = new DirectoryInfo(Directory.GetCurrentDirectory());
+            DirectoryInfo directory = new DirectoryInfo(Directory.GetCurrentDirectory());
 
-            while (lODirectory != null)
+            while (directory != null)
             {
-                if (Directory.Exists(Path.Combine(lODirectory.FullName, "Assets")))
-                    return lODirectory.FullName;
+                if (Directory.Exists(Path.Combine(directory.FullName, "Assets")))
+                    return directory.FullName;
 
-                lODirectory = lODirectory.Parent;
+                directory = directory.Parent;
             }
 
             return null;
         }
 
         /// <summary>Every citation in every source file.</summary>
-        private static List<Citation> fCollect(string psRoot)
+        private static List<Citation> Collect(string root)
         {
-            List<Citation> lOCitations = new List<Citation>();
+            List<Citation> citations = new List<Citation>();
 
-            foreach (string lsFolder in msSourceFolders)
+            foreach (string folder in s_sourceFolders)
             {
-                string lsFull = Path.Combine(psRoot, lsFolder);
+                string full = Path.Combine(root, folder);
 
-                if (!Directory.Exists(lsFull))
+                if (!Directory.Exists(full))
                     continue;
 
-                foreach (string lsFile in Directory.EnumerateFiles(lsFull, "*.cs", SearchOption.AllDirectories))
+                foreach (string file in Directory.EnumerateFiles(full, "*.cs", SearchOption.AllDirectories))
                 {
-                    if (fIsSkipped(lsFile))
+                    if (IsSkipped(file))
                         continue;
 
-                    string lsRelative = lsFile.Substring(psRoot.Length).TrimStart('\\', '/').Replace('\\', '/');
-                    string[] lsLines = File.ReadAllLines(lsFile);
+                    string relative = file.Substring(root.Length).TrimStart('\\', '/').Replace('\\', '/');
+                    string[] lines = File.ReadAllLines(file);
 
-                    for (int liLine = 0; liLine < lsLines.Length; liLine++)
+                    for (int line = 0; line < lines.Length; line++)
                     {
-                        foreach (Match lOMatch in mORoutine.Matches(lsLines[liLine]))
+                        foreach (Match match in s_routine.Matches(lines[line]))
                         {
-                            lOCitations.Add(new Citation
+                            citations.Add(new Citation
                             {
-                                File = lsRelative,
-                                Line = liLine + 1,
-                                Token = lOMatch.Value,
-                                IsReference = fIsReference(lsRelative, lsLines[liLine])
+                                File = relative,
+                                Line = line + 1,
+                                Token = match.Value,
+                                IsReference = IsReference(relative, lines[line])
                             });
                         }
                     }
                 }
             }
 
-            return lOCitations;
+            return citations;
         }
 
-        private static bool fIsSkipped(string psFile)
+        private static bool IsSkipped(string file)
         {
-            string lsPath = psFile.Replace('\\', '/');
+            string path = file.Replace('\\', '/');
 
-            foreach (string lsSkip in msSkipFolders)
+            foreach (string skip in s_skipFolders)
             {
-                if (lsPath.Contains("/" + lsSkip + "/"))
+                if (path.Contains("/" + skip + "/"))
                     return true;
             }
 
@@ -168,41 +166,41 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>The routine without its readable name: seg044_A33 out of
         /// SpawnClass7Object_seg044_A33.</summary>
-        private static string fCore(string psToken)
+        private static string Core(string token)
         {
-            Match lOMatch = mORoutine.Match(psToken);
+            Match match = s_routine.Match(token);
 
-            return lOMatch.Success ? lOMatch.Groups["core"].Value : psToken;
+            return match.Success ? match.Groups["core"].Value : token;
         }
 
         /// <summary>The readable name a citation carries, or an empty string.</summary>
-        private static string fName(string psToken)
+        private static string Name(string token)
         {
-            Match lOMatch = mORoutine.Match(psToken);
-            string lsName = lOMatch.Success ? lOMatch.Groups["name"].Value : string.Empty;
+            Match match = s_routine.Match(token);
+            string name = match.Success ? match.Groups["name"].Value : string.Empty;
 
-            return lsName.TrimEnd('_');
+            return name.TrimEnd('_');
         }
 
         /// <summary>
         /// The files whose job is to DESCRIBE the game's tables and records rather than to hold
         /// a rule. They name a routine to prove what a byte means, which is why they turn up
         /// beside the rule that uses the byte - a split by intent, not a duplicate.
-        /// UWClassicLayout (cleanup 5.3, 2026-10-19) is the classic screen's layout table: its
+        /// UWClassicLayout is the classic screen's layout table: its
         /// source tags name the routine a place or size was read in, beside the rule that draws it.
-        /// UWSoundEffectId (cleanup 6.6, 2026-10-24) is the table of SOUNDS.DAT numbers: it names
+        /// UWSoundEffectId is the table of SOUNDS.DAT numbers: it names
         /// the routines that play a number to prove what the number is.
         /// </summary>
-        private static readonly string[] msDescribers =
+        private static readonly string[] s_describers =
         {
-            "UWObjectClassProperties.cs", "UWCommonObjectProperties.cs", "UWCritterRecord.cs",
-            "UWPlayerData.cs", "UWObjectMechanics.cs", "UWCritterAnimations.cs", "UWClassicLayout.cs",
+            "UWObjectClassProperties.cs", "UWCommonObjectProperties.cs", "UWNpc.cs",
+            "UWPlayerFile.cs", "UWPlayerRecordUw1.cs", "UWObjectMechanics.cs", "UWCritterAnimations.cs", "UWClassicLayout.cs",
             "UWSoundEffectId.cs"
         };
 
-        private static bool fIsDescriber(string psFile)
+        private static bool IsDescriber(string file)
         {
-            return msDescribers.Contains(Path.GetFileName(psFile));
+            return s_describers.Contains(Path.GetFileName(file));
         }
 
         /// <summary>
@@ -214,9 +212,9 @@ namespace UnderworldRevisited.Tools
         /// A NEW PAIR MAY ONLY BE ADDED WITH A REASON. That is the whole point: whatever is not
         /// declared here shows up, and then someone has to look.
         /// </summary>
-        private static readonly string[,] msExpectedPairs =
+        private static readonly string[,] s_expectedPairs =
         {
-            // The creature AI of phase P4: the flow in the brain, the numbers in the rules,
+            // The creature AI: the flow in the brain, the numbers in the rules,
             // the clock and the alarm beside them, the blows in the combat class.
             { "UWCritterBrain.cs", "UWCritterRules.cs" },
             // The brain asks whether a named creature refuses its death, UWSpecialDeaths answers
@@ -244,10 +242,10 @@ namespace UnderworldRevisited.Tools
             // The same status pass, two aspects: it clears the regeneration bits, and it also
             // holds the players loudness and visibility, which the creature rules read.
             { "UWCritterRules.cs", "UWWornRegeneration.cs" },
-            // SkillGain_ovr143_271 raises a skill, which is UWPlayerVitals; UWLoreCheck names
+            // SkillGain_ovr143_271 raises a skill, which is UWPlayerSkills; UWLoreCheck names
             // it only for the two lines at its end that reset the identification and then
             // write a per-level record nothing reads.
-            { "UWLoreCheck.cs", "UWPlayerVitals.cs" },
+            { "UWLoreCheck.cs", "UWPlayerSkills.cs" },
 
             // The blow execution of AttackerAppliesFinalDamage_seg022_8A5 lives in
             // UWCritterCombat; UWCombat names it only for the ORDER inside it - the hit sound
@@ -256,10 +254,9 @@ namespace UnderworldRevisited.Tools
             // read from.
             { "UWCombat.cs", "UWCritterCombat.cs" },
             { "UWCombat.cs", "UWPlayerCritterRow.cs" },
-            // UWAttackResolution runs that chain for every attacker (cleanup step 4.9, 2026-10-18)
+            // UWAttackResolution runs that chain for every attacker
             // on UWCritterCombat's and UWCombat's numbers; it names AttackerAppliesFinalDamage for
-            // the flank added before the armour, a comment moved with the critical from
-            // UWCombat.ComputeDamage.
+            // the flank added before the armour.
             { "UWAttackResolution.cs", "UWCritterCombat.cs" },
             { "UWAttackResolution.cs", "UWCombat.cs" },
             { "UWAttackResolution.cs", "UWPlayerCritterRow.cs" },
@@ -274,14 +271,14 @@ namespace UnderworldRevisited.Tools
             // refills the row. A cross-reference, not a second implementation.
             { "UWMiscSpellRules.cs", "UWPlayerCritterRow.cs" },
 
-            // Experience: the vitals hold the store, UWExperience the rule, and the kill
+            // Experience: the player's skills hold the store, UWExperience the rule, and the kill
             // reward itself sits once in the combat class (UWExperience.GetKillReward only
             // hands it through).
-            { "UWPlayerVitals.cs", "UWExperience.cs" },
+            { "UWPlayerSkills.cs", "UWExperience.cs" },
             { "UWCritterCombat.cs", "UWExperience.cs" },
             { "UWCritterRules.cs", "UWExperience.cs" },
-            { "UWPlayerVitals.cs", "UWCritterCombat.cs" },
-            { "UWPlayerVitals.cs", "UWCritterRules.cs" },
+            { "UWPlayerSkills.cs", "UWCritterCombat.cs" },
+            { "UWPlayerSkills.cs", "UWCritterRules.cs" },
 
             // What the liquid swallows: the roll in UWLiquidCulling, the query that applies it
             // to an object and its contents in UWTileQueries.
@@ -293,86 +290,86 @@ namespace UnderworldRevisited.Tools
             // CalculateAttackResults_seg022_230E_6B9 has two halves: the hit check with the
             // critical doubling, which the combat classes and the player's row hold, and the
             // three branches that hand a piece of equipment to ovr120_C0F, which UWEquipmentWear
-            // holds (2026-09-28).
+            // holds.
             { "UWCritterCombat.cs", "UWEquipmentWear.cs" },
             { "UWPlayerCritterRow.cs", "UWEquipmentWear.cs" },
 
             // MissileAttackHit_seg022_14BF: the missile's charge (UWCritterRules) and the armour
             // arithmetic (UWCritterCombat) are numbers it shares with the blows; UWMissileHitRules
-            // holds what the hit does with them on a creature, the player and an object - moved out
-            // of UWProjectileFlight in cleanup step 3.5 (2026-10-17).
+            // holds what the hit does with them on a creature, the player and an object.
             { "UWCritterCombat.cs", "UWMissileHitRules.cs" },
             { "UWCritterRules.cs", "UWMissileHitRules.cs" },
 
             // RunCodeOnObjectsInArea_seg038_3307_9C7 is the original's area walker, called by
             // both: the theft and trespass take its inclusive bounds (UWCritterRules), the night
-            // its column-by-column order for the creatures around the sleeper (UWSleepRules,
-            // moved there from the sleep's host in cleanup step 3.6, 2026-10-17). Neither
-            // implements the walker; each names the part it relies on.
+            // its column-by-column order for the creatures around the sleeper (UWSleepRules).
+            // Neither implements the walker; each names the part it relies on.
             { "UWCritterRules.cs", "UWSleepRules.cs" },
 
-            // The creature's host moved engine-free in cleanup step 4.11 (2026-10-18): UWCreatureActor
-            // took UWCritter's members with their comments, which name the places the brain's events
-            // come from (NPCExecuteAttack, CheckForAttackHit, MissileAttackHit, CastSpells) and the
-            // rules it calls for them - the blow's arithmetic (UWAttackResolution, UWCritterCombat,
+            // UWCreatureActor and its parts are the creature's engine-free host: their members' comments name the places the
+            // brain's events come from (NPCExecuteAttack, CheckForAttackHit, MissileAttackHit, CastSpells) and the
+            // rules they call for them - the blow's arithmetic (UWAttackResolution, UWCritterCombat,
             // UWCombat, UWPlayerCritterRow, UWEquipmentWear), the missile hit (UWMissileHitRules,
-            // UWCritterRules), the straight line (UWTileRoute) and the lockpick (UWLockRules). As a
-            // Unity file the host was never counted; the actor is the same caller, not a second
+            // UWCritterRules), the straight line (UWTileRoute) and the lockpick (UWLockRules). UWCritter, the
+            // Unity side, is not counted; the actor is the same caller, not a second
             // implementation.
-            { "UWCreatureActor.cs", "UWAttackResolution.cs" },
-            { "UWCreatureActor.cs", "UWCombat.cs" },
-            { "UWCreatureActor.cs", "UWCritterCombat.cs" },
-            { "UWCreatureActor.cs", "UWPlayerCritterRow.cs" },
-            { "UWCreatureActor.cs", "UWEquipmentWear.cs" },
+            { "UWCreatureMelee.cs", "UWAttackResolution.cs" },
+            { "UWCreatureMelee.cs", "UWCombat.cs" },
+            { "UWCreatureMelee.cs", "UWCritterCombat.cs" },
+            { "UWCreatureMelee.cs", "UWPlayerCritterRow.cs" },
+            { "UWCreatureMelee.cs", "UWEquipmentWear.cs" },
+            { "UWCreatureMelee.cs", "UWCritterRules.cs" },
+            { "UWCreatureMelee.cs", "UWCritterBrain.cs" },
+            { "UWCreatureMissiles.cs", "UWPlayerCritterRow.cs" },
+            { "UWCreatureMissiles.cs", "UWMissileHitRules.cs" },
+            { "UWCreatureMovement.cs", "UWTileRoute.cs" },
+            { "UWCreatureHost.cs", "UWLockRules.cs" },
             { "UWCreatureActor.cs", "UWCritterRules.cs" },
             { "UWCreatureActor.cs", "UWMissileHitRules.cs" },
-            { "UWCreatureActor.cs", "UWCritterBrain.cs" },
-            { "UWCreatureActor.cs", "UWTileRoute.cs" },
-            { "UWCreatureActor.cs", "UWLockRules.cs" },
 
-            // The missiles moved engine-free in phase D step W7 of cleanup plan 2 (2026-12-02): UWMissileWorld carries out a
+            // UWMissileWorld carries out a
             // thing in flight destroyed (DamageObject_Debris_seg023_D6) - the flight ended, the id changed, the debris flying
-            // on - and asks UWObjectDamageRules for what remains, as UWMissiles did as a Unity file, never counted. The same
+            // on - and asks UWObjectDamageRules for what remains. The same
             // caller, not a second implementation.
             { "UWMissileWorld.cs", "UWObjectDamageRules.cs" },
 
-            // What the conversation shows moved engine-free in cleanup step 5.12 (2026-10-20), with
+            // What the conversation shows is engine-free, with
             // the classic screen's comments. The view counts the vine edges' frame and steps it where
             // seg043_37F0_8EB does (a cleared parchment); which strips and how many steps is
             // UWScrollEdgeRules'. getInputText_ovr103_1117 has two halves: the layout keeps
             // wdialog's limits on what may be typed, the session hands the typed text to the
-            // machine as it was typed. As a Unity file the screen was never counted.
+            // machine as it was typed. The Unity screen is not counted.
             { "UWConversationView.cs", "UWScrollEdgeRules.cs" },
             { "UWConversationLayout.cs", "UWConversationSession.cs" },
 
-            // The message log moved engine-free in cleanup step 5.7 (2026-10-20), with the classic
-            // box's and Interaction's comments. The model names the print routine seg043_37F0_4BF for
+            // The message log is engine-free, with the classic
+            // box's and the message log's comments. The model names the print routine seg043_37F0_4BF for
             // its colour codes (the immediates it writes into the font colour) and seg043_37F0_8EB as
             // the scroll that paging moves; it counts the main edges' frame where those routines
             // scroll, which strips and how many frames is UWScrollEdgeRules'. The conversation view
-            // names 8EB for its own scroll, the parchment's. As Unity files the box and Interaction
-            // were never counted.
+            // names 8EB for its own scroll, the parchment's. The Unity box and the message log
+            // are not counted.
             { "UWMessageLogModel.cs", "UWScrollEdgeRules.cs" },
             { "UWMessageLogModel.cs", "UWConversationView.cs" },
 
             // PlayMusicalInstrument_seg014_1195 asks the music driver for a channel of its own:
-            // the mix sends the instrument's events on one (cleanup 6.6, 2026-10-24, out of the
-            // Unity UWAudioEngine), the MT-32 driver is the driver side that lends it a part.
+            // the mix sends the instrument's events on one (UWAudioMixCore),
+            // the MT-32 driver is the driver side that lends it a part.
             { "UWAudioMixCore.cs", "UWMt32MusicDriver.cs" },
         };
 
         /// <summary>Whether these two files are declared as an intended pair.</summary>
-        private static bool fIsExpectedPair(string psLeft, string psRight)
+        private static bool IsExpectedPair(string left, string right)
         {
-            string lsLeft = Path.GetFileName(psLeft);
-            string lsRight = Path.GetFileName(psRight);
+            string leftName = Path.GetFileName(left);
+            string rightName = Path.GetFileName(right);
 
-            for (int liAt = 0; liAt < msExpectedPairs.GetLength(0); liAt++)
+            for (int at = 0; at < s_expectedPairs.GetLength(0); at++)
             {
-                string lsA = msExpectedPairs[liAt, 0];
-                string lsB = msExpectedPairs[liAt, 1];
+                string a = s_expectedPairs[at, 0];
+                string b = s_expectedPairs[at, 1];
 
-                if ((lsA == lsLeft && lsB == lsRight) || (lsA == lsRight && lsB == lsLeft))
+                if ((a == leftName && b == rightName) || (a == rightName && b == leftName))
                     return true;
             }
 
@@ -381,15 +378,15 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>
         /// Whether a place is shared only in ways that were declared: every pair of rule files
-        /// on it stands in msExpectedPairs. Then it is architecture and no finding.
+        /// on it stands in s_expectedPairs. Then it is architecture and no finding.
         /// </summary>
-        private static bool fIsDeclaredSplit(List<string> pORuleFiles)
+        private static bool IsDeclaredSplit(List<string> ruleFiles)
         {
-            for (int liLeft = 0; liLeft < pORuleFiles.Count; liLeft++)
+            for (int left = 0; left < ruleFiles.Count; left++)
             {
-                for (int liRight = liLeft + 1; liRight < pORuleFiles.Count; liRight++)
+                for (int right = left + 1; right < ruleFiles.Count; right++)
                 {
-                    if (!fIsExpectedPair(pORuleFiles[liLeft], pORuleFiles[liRight]))
+                    if (!IsExpectedPair(ruleFiles[left], ruleFiles[right]))
                         return false;
                 }
             }
@@ -399,9 +396,9 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>Engine-free means: under Assets/UWDataImport. Those are the rules; the rest
         /// is host, tool or check.</summary>
-        private static bool fIsRules(string psFile)
+        private static bool IsRules(string file)
         {
-            return psFile.StartsWith("Assets/UWDataImport/", StringComparison.Ordinal);
+            return file.StartsWith("Assets/UWDataImport/", StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -409,29 +406,29 @@ namespace UnderworldRevisited.Tools
         ///
         /// TWO FILTERS, both learned from the first run, which called fifty places suspicious
         /// and was therefore useless: a line that points somewhere else does not count
-        /// (fIsReference), and a file that names the place only ONCE does not count either as
+        /// (IsReference), and a file that names the place only ONCE does not count either as
         /// long as another file names it repeatedly. Whoever writes a rule quotes its routine
         /// several times - once per rule of it; whoever only borrows a fact quotes it once.
         /// </summary>
-        private static List<string> fImplementers(List<Citation> pOCitations)
+        private static List<string> Implementers(List<Citation> citations)
         {
-            Dictionary<string, int> lOCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (Citation lOCitation in pOCitations)
+            foreach (Citation citation in citations)
             {
-                if (lOCitation.IsReference || !fIsRules(lOCitation.File))
+                if (citation.IsReference || !IsRules(citation.File))
                     continue;
 
-                lOCounts.TryGetValue(lOCitation.File, out int liCount);
-                lOCounts[lOCitation.File] = liCount + 1;
+                counts.TryGetValue(citation.File, out int count);
+                counts[citation.File] = count + 1;
             }
 
-            int liMost = lOCounts.Count == 0 ? 0 : lOCounts.Values.Max();
+            int most = counts.Count == 0 ? 0 : counts.Values.Max();
 
-            return lOCounts
-                .Where(pOPair => liMost < 2 || pOPair.Value > 1)
-                .Select(pOPair => pOPair.Key)
-                .OrderBy(psFile => psFile, StringComparer.Ordinal)
+            return counts
+                .Where(pair => most < 2 || pair.Value > 1)
+                .Select(pair => pair.Key)
+                .OrderBy(file => file, StringComparer.Ordinal)
                 .ToList();
         }
 
@@ -439,142 +436,142 @@ namespace UnderworldRevisited.Tools
         /// The places worth looking at: named from at least two DIFFERENT engine-free files.
         /// One rules class plus a host, a tool or a check is the normal split and no suspect.
         /// </summary>
-        private static List<KeyValuePair<string, List<Citation>>> fSuspects(
-            Dictionary<string, List<Citation>> pOByRoutine)
+        private static List<KeyValuePair<string, List<Citation>>> Suspects(
+            Dictionary<string, List<Citation>> byRoutine)
         {
-            return pOByRoutine
-                .Where(pOPair => fImplementers(pOPair.Value).Count > 1)
-                .OrderByDescending(pOPair => pOPair.Value.Select(pOCitation => pOCitation.File).Distinct().Count())
-                .ThenBy(pOPair => pOPair.Key, StringComparer.Ordinal)
+            return byRoutine
+                .Where(pair => Implementers(pair.Value).Count > 1)
+                .OrderByDescending(pair => pair.Value.Select(citation => citation.File).Distinct().Count())
+                .ThenBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToList();
         }
 
         /// <summary>The whole file.</summary>
-        private static string fBuild(Dictionary<string, List<Citation>> pOByRoutine)
+        private static string Build(Dictionary<string, List<Citation>> byRoutine)
         {
-            StringBuilder lOOut = new StringBuilder();
+            StringBuilder output = new StringBuilder();
 
-            lOOut.AppendLine("# Where the original is implemented");
-            lOOut.AppendLine();
-            lOOut.AppendLine("GENERATED by `Tools/UWRuleIndex` - do not edit. Rebuild with:");
-            lOOut.AppendLine();
-            lOOut.AppendLine("```");
-            lOOut.AppendLine("dotnet run --project Tools/UWRuleIndex");
-            lOOut.AppendLine("```");
-            lOOut.AppendLine();
-            lOOut.AppendLine("Every routine and label of UW.EXE that our sources quote, with the files that");
-            lOOut.AppendLine("quote it. Look here BEFORE building a rule: if the place is already listed, it");
-            lOOut.AppendLine("has an owner. Todo.md says what is missing, this says where something lives.");
-            lOOut.AppendLine();
-            lOOut.AppendLine("The disassembly itself is not part of the repository and must not be published;");
-            lOOut.AppendLine("what stands here are names and labels, never code.");
-            lOOut.AppendLine();
+            output.AppendLine("# Where the original is implemented");
+            output.AppendLine();
+            output.AppendLine("GENERATED by `Tools/UWRuleIndex` - do not edit. Rebuild with:");
+            output.AppendLine();
+            output.AppendLine("```");
+            output.AppendLine("dotnet run --project Tools/UWRuleIndex");
+            output.AppendLine("```");
+            output.AppendLine();
+            output.AppendLine("Every routine and label of UW.EXE that our sources quote, with the files that");
+            output.AppendLine("quote it. Look here BEFORE building a rule: if the place is already listed, it");
+            output.AppendLine("has an owner. Todo.md says what is missing, this says where something lives.");
+            output.AppendLine();
+            output.AppendLine("The disassembly itself is not part of the repository and must not be published;");
+            output.AppendLine("what stands here are names and labels, never code.");
+            output.AppendLine();
 
-            List<KeyValuePair<string, List<Citation>>> lOAll = fSuspects(pOByRoutine);
-            List<KeyValuePair<string, List<Citation>>> lOSuspects = lOAll
-                .Where(pOPair => fIsSuspect(pOPair.Value))
+            List<KeyValuePair<string, List<Citation>>> all = Suspects(byRoutine);
+            List<KeyValuePair<string, List<Citation>>> suspects = all
+                .Where(pair => IsSuspect(pair.Value))
                 .ToList();
-            List<KeyValuePair<string, List<Citation>>> lOSplit = lOAll.Except(lOSuspects).ToList();
+            List<KeyValuePair<string, List<Citation>>> split = all.Except(suspects).ToList();
 
-            lOOut.AppendLine("## Named from more than one engine-free class");
-            lOOut.AppendLine();
-            lOOut.AppendLine("The signal for a rule implemented twice. Counted are only lines that do NOT point");
-            lOOut.AppendLine("somewhere else (\"see\", \"as in\", \"like\" and the rest of msReferenceWords) and do not");
-            lOOut.AppendLine("sit in an interface - otherwise every well cross-referenced rule would show up here.");
-            lOOut.AppendLine("A rules class together with its Unity host, a tool or a self-check is the normal");
-            lOOut.AppendLine("split and does not appear either.");
-            lOOut.AppendLine();
+            output.AppendLine("## Named from more than one engine-free class");
+            output.AppendLine();
+            output.AppendLine("The signal for a rule implemented twice. Counted are only lines that do NOT point");
+            output.AppendLine("somewhere else (\"see\", \"as in\", \"like\" and the rest of s_referenceWords) and do not");
+            output.AppendLine("sit in an interface - otherwise every well cross-referenced rule would show up here.");
+            output.AppendLine("A rules class together with its Unity host, a tool or a self-check is the normal");
+            output.AppendLine("split and does not appear either.");
+            output.AppendLine();
 
-            lOOut.AppendLine("### Look at these first");
-            lOOut.AppendLine();
-            lOOut.AppendLine("Two or more RULE classes on the same place of the original, and their pairing is");
-            lOOut.AppendLine("not declared as intended in msExpectedPairs. Everything here wants a look: either");
-            lOOut.AppendLine("the rule is written twice, or the pair belongs in that list with its reason.");
-            lOOut.AppendLine();
-            fTable(lOOut, lOSuspects);
-            lOOut.AppendLine();
-            lOOut.AppendLine("### Declared splits and table descriptions");
-            lOOut.AppendLine();
-            lOOut.AppendLine("Expected: either the pairing stands in msExpectedPairs with its reason, or one of");
-            lOOut.AppendLine("the files only describes what a byte of the game's tables means (msDescribers).");
-            lOOut.AppendLine();
-            fTable(lOOut, lOSplit);
+            output.AppendLine("### Look at these first");
+            output.AppendLine();
+            output.AppendLine("Two or more RULE classes on the same place of the original, and their pairing is");
+            output.AppendLine("not declared as intended in s_expectedPairs. Everything here wants a look: either");
+            output.AppendLine("the rule is written twice, or the pair belongs in that list with its reason.");
+            output.AppendLine();
+            Table(output, suspects);
+            output.AppendLine();
+            output.AppendLine("### Declared splits and table descriptions");
+            output.AppendLine();
+            output.AppendLine("Expected: either the pairing stands in s_expectedPairs with its reason, or one of");
+            output.AppendLine("the files only describes what a byte of the game's tables means (s_describers).");
+            output.AppendLine();
+            Table(output, split);
 
-            lOOut.AppendLine();
-            lOOut.AppendLine("## All places, by segment");
-            lOOut.AppendLine();
+            output.AppendLine();
+            output.AppendLine("## All places, by segment");
+            output.AppendLine();
 
-            foreach (IGrouping<string, KeyValuePair<string, List<Citation>>> lOGroup in pOByRoutine
-                .GroupBy(pOPair => pOPair.Key.Substring(0, 6))
-                .OrderBy(pOGroup => pOGroup.Key, StringComparer.Ordinal))
+            foreach (IGrouping<string, KeyValuePair<string, List<Citation>>> routineGroup in byRoutine
+                .GroupBy(pair => pair.Key.Substring(0, 6))
+                .OrderBy(group => group.Key, StringComparer.Ordinal))
             {
-                lOOut.AppendLine("### " + lOGroup.Key);
-                lOOut.AppendLine();
-                lOOut.AppendLine("| Place | Files |");
-                lOOut.AppendLine("|---|---|");
+                output.AppendLine("### " + routineGroup.Key);
+                output.AppendLine();
+                output.AppendLine("| Place | Files |");
+                output.AppendLine("|---|---|");
 
-                foreach (KeyValuePair<string, List<Citation>> lOPair in lOGroup
-                    .OrderBy(pOPair => pOPair.Key, StringComparer.Ordinal))
+                foreach (KeyValuePair<string, List<Citation>> routineEntry in routineGroup
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 {
-                    lOOut.AppendLine("| " + fLabel(lOPair) + " | "
-                        + string.Join(", ", lOPair.Value.Select(pO => pO.File).Distinct()
-                            .OrderBy(pO => pO, StringComparer.Ordinal).Select(fShort)) + " |");
+                    output.AppendLine("| " + Label(routineEntry) + " | "
+                        + string.Join(", ", routineEntry.Value.Select(o => o.File).Distinct()
+                            .OrderBy(o => o, StringComparer.Ordinal).Select(Short)) + " |");
                 }
 
-                lOOut.AppendLine();
+                output.AppendLine();
             }
 
-            return lOOut.ToString();
+            return output.ToString();
         }
 
         /// <summary>
         /// A place worth looking at: more than one RULE file on it, and at least one of the
-        /// pairs among them is not declared in msExpectedPairs.
+        /// pairs among them is not declared in s_expectedPairs.
         /// </summary>
-        private static bool fIsSuspect(List<Citation> pOCitations)
+        private static bool IsSuspect(List<Citation> citations)
         {
-            List<string> lORules = fImplementers(pOCitations)
-                .Where(psFile => !fIsDescriber(psFile))
+            List<string> rules = Implementers(citations)
+                .Where(file => !IsDescriber(file))
                 .ToList();
 
-            return lORules.Count > 1 && !fIsDeclaredSplit(lORules);
+            return rules.Count > 1 && !IsDeclaredSplit(rules);
         }
 
         /// <summary>One of the two tables of the head section.</summary>
-        private static void fTable(StringBuilder pOOut, List<KeyValuePair<string, List<Citation>>> pORows)
+        private static void Table(StringBuilder output, List<KeyValuePair<string, List<Citation>>> rows)
         {
-            if (pORows.Count == 0)
+            if (rows.Count == 0)
             {
-                pOOut.AppendLine("None.");
+                output.AppendLine("None.");
 
                 return;
             }
 
-            pOOut.AppendLine("| Place of the original | Engine-free files |");
-            pOOut.AppendLine("|---|---|");
+            output.AppendLine("| Place of the original | Engine-free files |");
+            output.AppendLine("|---|---|");
 
-            foreach (KeyValuePair<string, List<Citation>> lOPair in pORows)
+            foreach (KeyValuePair<string, List<Citation>> pair in rows)
             {
-                pOOut.AppendLine("| " + fLabel(lOPair) + " | "
-                    + string.Join(", ", fImplementers(lOPair.Value).Select(fShort)) + " |");
+                output.AppendLine("| " + Label(pair) + " | "
+                    + string.Join(", ", Implementers(pair.Value).Select(Short)) + " |");
             }
         }
 
         /// <summary>The routine with the readable name our comments give it, if any does.</summary>
-        private static string fLabel(KeyValuePair<string, List<Citation>> pOPair)
+        private static string Label(KeyValuePair<string, List<Citation>> pair)
         {
-            string lsName = pOPair.Value.Select(pO => fName(pO.Token))
-                .FirstOrDefault(pO => !string.IsNullOrEmpty(pO));
+            string name = pair.Value.Select(o => Name(o.Token))
+                .FirstOrDefault(o => !string.IsNullOrEmpty(o));
 
-            return string.IsNullOrEmpty(lsName)
-                ? "`" + pOPair.Key + "`"
-                : "`" + lsName + "` (" + pOPair.Key + ")";
+            return string.IsNullOrEmpty(name)
+                ? "`" + pair.Key + "`"
+                : "`" + name + "` (" + pair.Key + ")";
         }
 
         /// <summary>The file without its folder, which is enough to recognise it.</summary>
-        private static string fShort(string psFile)
+        private static string Short(string file)
         {
-            return Path.GetFileName(psFile);
+            return Path.GetFileName(file);
         }
         /// <summary>What one scan found - see Scan.</summary>
         internal sealed class Result
@@ -591,7 +588,7 @@ namespace UnderworldRevisited.Tools
             /// <summary>Places named from more than one engine-free file.</summary>
             public int Shared;
 
-            /// <summary>Of those, the ones worth looking at - see fIsSuspect. Each entry is
+            /// <summary>Of those, the ones worth looking at - see IsSuspect. Each entry is
             /// the place with the files that implement it.</summary>
             public List<string> Suspects = new List<string>();
         }
@@ -600,77 +597,77 @@ namespace UnderworldRevisited.Tools
         /// Reads the sources under the project root and builds everything the index needs. No
         /// file is written; the caller decides what to do with it.
         /// </summary>
-        internal static Result Scan(string psRoot)
+        internal static Result Scan(string root)
         {
-            List<Citation> lOCitations = fCollect(psRoot);
+            List<Citation> citations = Collect(root);
 
-            if (lOCitations.Count == 0)
+            if (citations.Count == 0)
                 return null;
 
             // Group by the routine itself, without the readable name: the same place is quoted
             // once as seg007_1798_2C4A and once as NPCBehaviours_seg007_1798_2C4A.
-            Dictionary<string, List<Citation>> lOByRoutine = new Dictionary<string, List<Citation>>(StringComparer.Ordinal);
+            Dictionary<string, List<Citation>> byRoutine = new Dictionary<string, List<Citation>>(StringComparer.Ordinal);
 
-            foreach (Citation lOCitation in lOCitations)
+            foreach (Citation citation in citations)
             {
-                string lsKey = fCore(lOCitation.Token);
+                string key = Core(citation.Token);
 
-                if (!lOByRoutine.TryGetValue(lsKey, out List<Citation> lOList))
+                if (!byRoutine.TryGetValue(key, out List<Citation> list))
                 {
-                    lOList = new List<Citation>();
-                    lOByRoutine[lsKey] = lOList;
+                    list = new List<Citation>();
+                    byRoutine[key] = list;
                 }
 
-                lOList.Add(lOCitation);
+                list.Add(citation);
             }
 
-            List<KeyValuePair<string, List<Citation>>> lOShared = fSuspects(lOByRoutine);
+            List<KeyValuePair<string, List<Citation>>> shared = Suspects(byRoutine);
 
-            Result lOResult = new Result
+            Result result = new Result
             {
-                Markdown = fBuild(lOByRoutine),
-                Citations = lOCitations.Count,
-                Places = lOByRoutine.Count,
-                Shared = lOShared.Count
+                Markdown = Build(byRoutine),
+                Citations = citations.Count,
+                Places = byRoutine.Count,
+                Shared = shared.Count
             };
 
-            foreach (KeyValuePair<string, List<Citation>> lOPair in lOShared)
+            foreach (KeyValuePair<string, List<Citation>> pair in shared)
             {
-                if (fIsSuspect(lOPair.Value))
+                if (IsSuspect(pair.Value))
                 {
-                    lOResult.Suspects.Add(lOPair.Key + " in "
-                        + string.Join(", ", fImplementers(lOPair.Value).Select(fShort)));
+                    result.Suspects.Add(pair.Key + " in "
+                        + string.Join(", ", Implementers(pair.Value).Select(Short)));
                 }
             }
 
-            return lOResult;
+            return result;
         }
 
         /// <summary>
         /// Every place of the original our sources name, without the readable prefix. The
         /// coverage tool asks for this to see what of UW.EXE we have never touched.
         /// </summary>
-        internal static HashSet<string> CollectCitedCores(string psRoot)
+        internal static HashSet<string> CollectCitedCores(string root)
         {
-            HashSet<string> lOCores = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> cores = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (Citation lOCitation in fCollect(psRoot))
-                lOCores.Add(fCore(lOCitation.Token));
+            foreach (Citation citation in Collect(root))
+                cores.Add(Core(citation.Token));
 
-            return lOCores;
+            return cores;
         }
 
         /// <summary>Where the index belongs.</summary>
-        internal static string GetIndexPath(string psRoot)
+        internal static string GetIndexPath(string root)
         {
-            return Path.Combine(psRoot, "Docs", "RULES-INDEX.md");
+            return Path.Combine(root, "Docs", "RULES-INDEX.md");
         }
 
         /// <summary>The project root from the caller's position - the folder with Assets.
         /// Public because the self-check has to find it too.</summary>
         internal static string FindProjectRoot()
         {
-            return fFindRoot();
+            return FindRoot();
         }
     }
 }

@@ -6,284 +6,274 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE STAGES RUN FROM THE SESSION (cleanup plan 2, phase G step G-f3d-1, 2026-12-19; D157 (a)): every rule stage of the
+    /// THE STAGES RUN FROM THE SESSION: every rule stage of the
     /// running game runs its rule whether a picture joined or not, the pictures only follow (their Before is their own
-    /// work, their After comes for those that went on); each game runs only its own stages. The calls that were the
-    /// stages' engine parts are the session's steps: the pending move carried out through the session's travel seat (with
-    /// or without a scene since G-f4c-1), the victory's end and the journey into the void (no scene: the flight without a camera), the
+    /// work, their After comes for those that went on); each game runs only its own stages. The engine parts of the
+    /// stages are the session's steps: the pending move carried out through the session's travel seat (with
+    /// or without a scene), the victory's end and the journey into the void (no scene: the flight without a camera), the
     /// death's flow started with the session's facts over the scene's death seat (none: the death waits), the second
     /// game's vitals begun from the session's data.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>Stages whose pictures are joined; Before answers as set, the calls are written down.</summary>
-        private sealed class RecordingStages : IUWTickStages
+        private sealed class RecordingStages : IUWStagesPort
         {
             public readonly Dictionary<UWTickStage, bool> Joined = new Dictionary<UWTickStage, bool>();
 
             public readonly List<string> Log = new List<string>();
 
-            public bool Has(UWTickStage peStage) => Joined.ContainsKey(peStage);
+            public bool Has(UWTickStage stage) => Joined.ContainsKey(stage);
 
-            public bool Before(UWTickStage peStage)
+            public bool Before(UWTickStage stage)
             {
-                Log.Add("before " + peStage);
+                Log.Add("before " + stage);
 
-                return Joined[peStage];
+                return Joined[stage];
             }
 
-            public void After(UWTickStage peStage, bool pbResult)
+            public void After(UWTickStage stage, bool result)
             {
-                Log.Add("after " + peStage + " " + pbResult);
+                Log.Add("after " + stage + " " + result);
             }
         }
 
-        private static void fCheckSessionTick(CheckContext pOContext)
+        private void CheckSessionTick(CheckContext context)
         {
             Check.Group("Session tick (G-f3d: the stages run from the session's facts, the pictures follow; the attack a stage)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                fCheckTickStagesOfGames();
-                fCheckTickPicturesFollow();
-                fCheckTickNewPlayerPos(pOContext.Data);
-                fCheckTickDeath();
-                fCheckTickVitalsUw2(pOContext.Data);
+                CheckTickStagesOfGames();
+                CheckTickPicturesFollow();
+                CheckTickNewPlayerPos(context.Data);
+                CheckTickDeath();
+                CheckTickVitalsUw2(context.Data);
 
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fCheckTickVictory(pOContext.Data);
-                    fCheckTickAttack(new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1));
+                    CheckTickVictory(context.Data);
+                    CheckTickAttack(new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1));
                 }
                 else
                 {
                     Check.Pass("session tick: the attack", "no data here: skipped");
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fCheckTickHandUw2(new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2));
+                if (context.Uw2DataPath != null)
+                    CheckTickHandUw2(new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2));
                 else
                     Check.Pass("session tick: the second game's hand", "no second game here: skipped");
             }
             finally
             {
-                UWAttackFrameScript.Scripted = null;
-                UWClockHolds.ReleaseAll();
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The stages with a rule of the session, each game's in the tick's order.</summary>
-        private static void fCheckTickStagesOfGames()
+        private static void CheckTickStagesOfGames()
         {
-            string fRules(UWGame peGame)
+            string Rules(UWGame game)
             {
-                List<string> lORules = new List<string>();
+                List<string> rules = new List<string>();
 
-                foreach (UWTickStage[] laPart in new[] { UWTickOrder.Early, UWTickOrder.Late })
+                foreach (UWTickStage[] part in new[] { UWTickOrder.Early, UWTickOrder.Late })
                 {
-                    foreach (UWTickStage leStage in laPart)
+                    foreach (UWTickStage stage in part)
                     {
-                        if (UWTickOrder.HasRule(leStage) && UWTickOrder.IsStageOf(peGame, leStage))
-                            lORules.Add(leStage.ToString());
+                        if (UWTickOrder.HasRule(stage) && UWTickOrder.IsStageOf(game, stage))
+                            rules.Add(stage.ToString());
                     }
                 }
 
-                return string.Join(" ", lORules);
+                return string.Join(" ", rules);
             }
 
-            Check.Str("session tick: the first game's rule stages in the tick's order", fRules(UWGame.Uw1),
+            Check.Str("session tick: the first game's rule stages in the tick's order", Rules(UWGame.Uw1),
                 "NewPlayerPos Victory Doors AnimationExpiry Movement MovementTriggers Black Creatures Flights RockGather Terrain "
-                + "Weapon Death Character Void WeaponSteps Interaction LateTriggers");
-            Check.Str("session tick: the second game's rule stages in the tick's order", fRules(UWGame.Uw2),
-                "NewPlayerPos Doors AnimationExpiry Movement MovementTriggers WorldViewUw2 Black Creatures Flights Terrain AttackUw2 DeathUw2 "
-                + "VitalsUw2 LateTriggers GameScreenLateUw2");
+                + "Weapon Death Character Void WeaponSteps WorldInput LateTriggers");
+            Check.Str("session tick: the second game's rule stages in the tick's order", Rules(UWGame.Uw2),
+                "NewPlayerPos Doors AnimationExpiry Movement MovementTriggers WorldViewUw2 Black Creatures Flights Terrain AttackUw2 Death "
+                + "VitalsUw2 WorldInput LateTriggers GameScreenLateUw2");
         }
 
         /// <summary>A joined picture whose Before does not go on: the rule runs anyway, its After does not come; a picture
         /// of a stage without a rule follows with true; a stage of the other game does not run its rule.</summary>
-        private static void fCheckTickPicturesFollow()
+        private void CheckTickPicturesFollow()
         {
-            foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
+            foreach (IUWGameProfile game in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
             {
-                UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                TickHostStub lOHost = new TickHostStub { Session = lOSession };
-                RecordingStages lOStages = new RecordingStages();
+                UWGameSession session = new UWGameSession(game, 1);
+                TickStub tick = new TickStub { Session = session };
+                RecordingStages stages = new RecordingStages();
 
-                UWGameSession.MakeCurrent(lOSession);
-                lOStages.Joined[UWTickStage.RockGather] = false;
-                lOStages.Joined[UWTickStage.MovementLate] = true;
-                lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-                lOSession.Tick(lOHost, lOStages);
+                Session = session;
+                stages.Joined[UWTickStage.RockGather] = false;
+                stages.Joined[UWTickStage.MovementLate] = true;
+                session.BeginFrame(new UWFrameInput(0.125, false, false));
+                session.Ports.Stages = stages;
+                session.Tick();
 
-                // The late movement: a stage without a rule (since G-f4c-2 every early stage of the first game has one).
-                lOSession.LateTick(lOHost, lOStages);
+                // The late movement: a stage without a rule (every early stage of the first game has one).
+                session.LateTick();
 
-                Check.Str("session tick, " + lOGame.Game + ": the pictures asked before, followed only where they went on; the "
+                Check.Str("session tick, " + game.Game + ": the pictures asked before, followed only where they went on; the "
                     + "rocks' rule ran in its game only (a second call refused)",
-                    string.Join(", ", lOStages.Log) + " | rocks again " + lOSession.StepRockGather(lOHost),
+                    string.Join(", ", stages.Log) + " | rocks again " + session.StepRockGather(),
                     "before RockGather, before MovementLate, after MovementLate True | rocks again "
-                    + (lOGame.Game == UWGame.Uw1 ? "False" : "True"));
+                    + (game.Game == UWGame.Uw1 ? "False" : "True"));
             }
         }
 
         /// <summary>The pending move: a dying player and a held frame keep it, the session's travel seat carries it out
         /// without a scene too.</summary>
-        private static void fCheckTickNewPlayerPos(DataImport pOData)
+        private void CheckTickNewPlayerPos(DataImport data)
         {
-            if (pOData == null || pOData.Levels == null)
+            if (data == null || data.Session.World.Levels == null)
             {
                 Check.Pass("session tick: the pending move", "no data here: skipped");
 
                 return;
             }
 
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2, 8);
-            FakeTravelSeat lOSeat = new FakeTravelSeat { Session = lOSession, Levels = new List<UWLevel>(pOData.Levels) };
-            List<string> lOSeen = new List<string>();
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw2, 8);
+            FakeTravelSeat seat = new FakeTravelSeat { Session = session, Levels = new List<UWLevel>(data.Session.World.Levels) };
+            List<string> seen = new List<string>();
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.World.UseTravelSeatForChecks(lOSeat);
-            lOSession.World.CurrentLevel = pOData.Levels[0];
-            lOSession.Travel.Request(lOSession, new UWTravelTarget { Level = 0, TileX = 9, TileY = 9 }, lOSeat);
-            lOSeat.Take();
+            Session = session;
+            session.World.UseTravelSeatForChecks(seat);
+            session.World.CurrentLevel = data.Session.World.Levels[0];
+            session.Travel.Request(new UWTravelTarget { Level = 0, TileX = 9, TileY = 9 }, seat);
+            seat.Take();
 
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSession.Flow.BeginDeath();
-            lOSeen.Add("dying " + lOSession.StepNewPlayerPos() + " " + lOSession.Travel.HasPending);
-            lOSession.Flow.EndDeath();
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            session.Flow.BeginDeath();
+            seen.Add("dying " + session.StepNewPlayerPos() + " " + session.Travel.HasPending);
+            session.Flow.EndDeath();
 
-            lOSession.BeginFrame(new UWFrameInput(0.125, true, false));
-            lOSeen.Add("held " + lOSession.StepNewPlayerPos() + " " + lOSession.Travel.HasPending);
+            session.BeginFrame(new UWFrameInput(0.125, true, false));
+            seen.Add("held " + session.StepNewPlayerPos() + " " + session.Travel.HasPending);
 
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSeen.Add("no scene " + lOSession.StepNewPlayerPos() + " " + lOSession.Travel.HasPending + " [" + lOSeat.Take() + "]");
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            seen.Add("no scene " + session.StepNewPlayerPos() + " " + session.Travel.HasPending + " [" + seat.Take() + "]");
 
             Check.Str("session tick: the pending move waits while dying and on a held frame; the session's travel seat carries "
-                + "it out, without a scene too (G-f4c-1)", string.Join(" | ", lOSeen),
+                + "it out, without a scene too (G-f4c-1)", string.Join(" | ", seen),
                 "dying False True | held False True | no scene True False [10/9 strict, place 11/9, setup]");
         }
 
-        /// <summary>The death: no seat, the death waits; the scene's seat is told the session's facts and the flow runs
-        /// over it.</summary>
-        private static void fCheckTickDeath()
+        /// <summary>The death: without a level it waits; with one the session's seat takes it, for both games.</summary>
+        private void CheckTickDeath()
         {
-            foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
+            foreach (IUWGameProfile game in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
             {
-                UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                TickHostStub lOHost = new TickHostStub { Session = lOSession };
-                UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
-                RecordingDeathSeat lOSeat = new RecordingDeathSeat();
-                WorldSceneLog lOScene = new WorldSceneLog();
+                UWGameSession session = new UWGameSession(game, 1);
+                TickStub tick = new TickStub { Session = session };
+                UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
+                LoggingPresentation shown = new LoggingPresentation();
 
-                UWGameSession.MakeCurrent(lOSession);
-                lOSession.PlayerState.TakeVitals(lOVitals, null);
-                lOSession.World.LevelIndex = 2;
-                lOVitals.ApplyConversationValues(lOVitals.Hunger, 0, lOVitals.CurrentMana, lOVitals.Poison);
+                Session = session;
+                session.PlayerState.TakeVitals(vitals, null);
+                session.World.LevelIndex = 2;
+                vitals.ApplyConversationValues(vitals.Needs.Hunger, 0, vitals.CurrentMana, vitals.Poison);
 
-                bool lbNoScene = lOSession.StepDeath(lOHost);
+                bool noLevel = session.StepDeath();
+                bool pending = session.DeathWatch.IsPending;
 
-                lOSession.World.Scene = lOScene;
+                session.World.UseWorldForChecks(new FakeWorld(_context, new List<string>()) { SessionOf = session });
+                session.Ports.Presentation = shown;
+                session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 8);
 
-                bool lbNoSeat = lOSession.StepDeath(lOHost);
-                bool lbPending = lOSession.DeathWatch.IsPending;
+                bool taken = session.StepDeath();
 
-                lOScene.DeathSeat = lOSeat;
-
-                bool lbTaken = lOSession.StepDeath(lOHost);
-
-                // The flow ran: the seat asked, or (the first game's spared death, no talisman counted) the vitality given back.
-                bool lbActed = lOSeat.Calls.Count > 0 || lOVitals.CurrentHP > 0;
-
-                Check.Str("session tick, " + lOGame.Game + ": the death waits without a scene and without a seat, then is taken; "
-                    + "the seat told the session's facts and the flow acted",
-                    lbNoScene + " " + lbNoSeat + " " + lbPending + " | " + lbTaken + " " + lOSeat.DyingAt + " " + lbActed,
-                    "False False True | True level 3 of 0 True");
-                lOSession.DeathWatch.Release();
-                lOSession.Flow.EndDeath();
+                Check.Str("session tick, " + game.Game + ": the death waits without a level, then the session's seat takes it: the "
+                    + "game's death theme at once, the final death's cutscene, the clock held",
+                    noLevel + " " + pending + " | " + taken + " [" + string.Join(", ", shown.Log) + "] cutscene "
+                    + session.Sequence.IsPlaying + " " + session.Sequence.Cutscene.ToString("X") + " "
+                    + session.Program.ClockHolds.IsHeldBy(UWClockHolds.DeathHold),
+                    "False True | True [theme " + game.Facts.Death.DeathTheme + "] cutscene True 103 True");
+                session.Program.ClockHolds.Release(UWClockHolds.DeathHold);
+                session.DeathWatch.Release();
+                session.Flow.EndDeath();
             }
         }
 
         /// <summary>The second game's vitals begin at its stage from the session's data, not before the record and the data
         /// are there.</summary>
-        private static void fCheckTickVitalsUw2(DataImport pOData)
+        private void CheckTickVitalsUw2(DataImport data)
         {
-            if (pOData == null)
+            if (data == null)
             {
                 Check.Pass("session tick: the second game's vitals", "no data here: skipped");
 
                 return;
             }
 
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2, 1);
-            UWSessionPlayer lOPlayer = lOSession.PlayerState;
-            List<string> lOSeen = new List<string>();
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw2, 1);
+            UWSessionPlayer player = session.PlayerState;
+            List<string> seen = new List<string>();
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSeen.Add("no record " + lOSession.StepVitalsUw2() + " " + (lOPlayer.Vitals != null));
+            Session = session;
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            seen.Add("no record " + session.StepVitalsUw2() + " " + (player.Vitals != null));
 
-            lOPlayer.Record.Replace(UWPlayerRecordUw2.NewCharacter(new UWPlayerData.NewCharacter
+            player.Record.Replace(UWPlayerRecordUw2.NewCharacter(new UWNewCharacter(Session.Rules)
             {
                 Name = "Selfcheck", CharacterClass = 5, Body = 3, Difficulty = 1, Strength = 25, Dexterity = 15, Intelligence = 14,
-                Attack = 9, Defense = 7, Skills = new int[UWPlayerData.SkillCount], MaxVitality = 35, MaxMana = 3
+                Attack = 9, Defense = 7, Skills = new int[UWPlayerFile.SkillCount], MaxVitality = 35, MaxMana = 3
             }));
-            lOSeen.Add("no data " + lOSession.StepVitalsUw2() + " " + (lOPlayer.Vitals != null));
+            seen.Add("no data " + session.StepVitalsUw2() + " " + (player.Vitals != null));
 
-            lOSession.World.Data = pOData;
-            lOSeen.Add("data " + lOSession.StepVitalsUw2() + " " + (lOPlayer.Vitals != null) + " " + lOPlayer.IsSecondGameStartDue);
+            session.World.Data = data;
+            seen.Add("data " + session.StepVitalsUw2() + " " + (player.Vitals != null) + " " + player.IsSecondGameStartDue);
 
             Check.Str("session tick: the second game's vitals begin at its stage from the session's data, once the record is "
-                + "there", string.Join(" | ", lOSeen), "no record False False | no data False False | data True True False");
-            lOPlayer.Clear();
+                + "there", string.Join(" | ", seen), "no record False False | no data False False | data True True False");
+            player.Clear();
         }
 
-        /// <summary>The first game's victory check acts: the end trap's victory is the scene's end; the counter at 0 launches
-        /// the journey on the session's world, through the scene's camera or without one.</summary>
-        private static void fCheckTickVictory(DataImport pOData)
+        /// <summary>The first game's victory check acts: the end trap's victory plays the session's end; the counter at 0
+        /// launches the journey on the session's world, through the port's camera.</summary>
+        private void CheckTickVictory(DataImport data)
         {
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 0x1234);
-            TickHostStub lOHost = new TickHostStub { Session = lOSession };
-            UWSessionWorld lOWorld = lOSession.World;
-            UWLevel lOLevel = pOData.Levels[0];
-            WorldSceneLog lOScene = new WorldSceneLog();
-            List<string> lOSeen = new List<string>();
+            UWGameSession session = new UWGameSession(data.GameData, 0x1234);
+            TickStub tick = new TickStub { Session = session };
+            UWSessionWorld world = session.World;
+            UWLevel level = data.Session.World.Levels[0];
+            LoggingMoongatePort gate = new LoggingMoongatePort(new List<string>()) { HasCamera = false };
+            List<string> seen = new List<string>();
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOWorld.EnterLevel(0, lOLevel, pOData);
-            lOWorld.IsLevelBuilt = true;
-            lOWorld.HasWorld = true;
-            lOSession.Quests.Set(UWEndgameRules.TalismanQuestFlag, 8);
+            Session = session;
+            world.EnterLevel(0, level, data);
+            world.IsLevelBuilt = true;
+            world.HasWorld = true;
+            session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 8);
 
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSession.FlagEndGame(1);
-            lOSeen.Add("win, no scene " + lOSession.StepVictoryAndAct(lOHost));
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            session.FlagEndGame(1);
+            seen.Add("win " + session.StepVictoryAndAct() + " cutscene " + session.Sequence.Cutscene + " ending " + session.Flow.IsEnding);
+            session.Sequence.End();
+            seen.Add("no menu: ending " + session.Flow.IsEnding);
+            session.Ports.Moongate = gate;
 
-            lOWorld.Scene = lOScene;
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSession.FlagEndGame(1);
-            lOSeen.Add("win " + lOSession.StepVictoryAndAct(lOHost) + " [" + string.Join(", ", lOScene.Log) + "]");
-            lOScene.Log.Clear();
+            session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 0);
+            session.FlagVictoryCheck();
+            session.BeginFrame(new UWFrameInput(0.125, false, false));
+            seen.Add("launch " + session.StepVictoryAndAct() + " " + session.Endgame.IsLaunching + " asked "
+                + gate.Asked);
 
-            lOSession.Quests.Set(UWEndgameRules.TalismanQuestFlag, 0);
-            lOSession.FlagVictoryCheck();
-            lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-            lOSeen.Add("launch " + lOSession.StepVictoryAndAct(lOHost) + " " + lOSession.Endgame.IsLaunching + " ["
-                + string.Join(", ", lOScene.Log) + "]");
-
-            Check.Str("session tick: the end trap's victory is the scene's end (none without a scene); the counter at 0 "
-                + "launches on the session's world, the scene asked for a camera, none given: the flight without one",
-                string.Join(" | ", lOSeen), "win, no scene Win | win Win [play end] | launch Launch True [endgame camera]");
+            Check.Str("session tick: the end trap's victory plays the session's end, which ends without a menu; the counter at 0 "
+                + "launches on the session's world, the port asked for a camera, none given: the flight without one",
+                string.Join(" | ", seen), "win Win cutscene 1 ending True | no menu: ending False | launch Launch True asked 1");
         }
 
-        /// <summary>The attack's seat, answering as set and writing down the blow's show, the let-go and the aim.</summary>
-        private sealed class RecordingAttackScene : IUWAttackScene
+        /// <summary>The attack's port, answering as set and writing down the blow's show, the let-go and the aim.</summary>
+        private sealed class RecordingAttackPort : IUWAttackPort
         {
             public readonly List<string> Log = new List<string>();
-
-            public readonly LoggingStrikeHost Host = new LoggingStrikeHost();
 
             public UWStrikeResult Struck;
 
@@ -293,26 +283,24 @@ namespace UnderworldRevisited.Tools
 
             public bool IsBusy => false;
 
-            public bool PressFree(in UWAttackFrameInput pOFrame) => true;
+            public bool PressFree(in UWAttackFrameInput frame) => true;
 
-            public bool CanBegin(in UWAttackFrameInput pOFrame) => true;
+            public bool CanBegin(in UWAttackFrameInput frame) => true;
 
             public void OnLetGo() { Log.Add("let go"); }
 
-            public IUWStrikeHost StrikeHost => Host;
+            public void WriteInput(UWSessionAttack attack) { Log.Add("devices"); }
 
-            public void ShowStrike(UWStrikeResult pOResult)
+            public void ShowStrike(UWStrikeResult result)
             {
-                Struck = pOResult;
-                Log.Add("show " + pOResult.Kind);
+                Struck = result;
+                Log.Add("show " + result.Kind);
             }
 
-            public object Shooter { get; } = new object();
-
-            public void AimMissile(int piSpeedByte, out int piHeading, out int piPitch)
+            public void AimMissile(int speedByte, out int heading, out int pitch)
             {
-                piHeading = 0x80;
-                piPitch = 2;
+                heading = 0x80;
+                pitch = 2;
                 Log.Add("aim");
             }
 
@@ -322,240 +310,282 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>The weapon button as a run scripts it: down (the first frame), held, or up (the first frame up).</summary>
-        private static UWAttackFrameInput fAttackButton(bool pbDown, bool pbHeld, bool pbUp)
+        private static UWAttackFrameInput AttackButton(bool down, bool held, bool up)
         {
             return new UWAttackFrameInput
             {
-                WentDown = pbDown, Held = pbHeld, WentUp = pbUp, AimsAtWorld = true, PointerAimsAtWorld = true, PointerInWorld = true,
+                WentDown = down, Held = held, WentUp = up, AimsAtWorld = true, PointerAimsAtWorld = true, PointerInWorld = true,
                 Kind = AttackTypes.Slash, Column = UWAttackFrameInput.NoColumn
             };
         }
 
         /// <summary>One frame of the weapon's stages as the tick runs them: the attack, then the hand's steps.</summary>
-        private static void fAttackFrame(UWGameSession pOSession)
+        private static void AttackFrame(UWGameSession session)
         {
-            pOSession.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
-            pOSession.Attack.Run();
-            pOSession.StepWeaponSteps();
+            session.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
+            session.Attack.Run();
+            session.StepWeaponSteps();
         }
 
         /// <summary>
-        /// THE ATTACK AS A STAGE OF THE SESSION (G-f3d-2): on a real first-game level without Unity - no vitals, no attack; the
-        /// seat's holds stop it (the weapon's hold the hand too); the written input takes its kind by the scheme's source at
+        /// THE ATTACK AS A STAGE OF THE SESSION: on a real first-game level without Unity - no vitals, no attack; the
+        /// port's holds stop it (the weapon's hold the hand too); the written input takes its kind by the scheme's source at
         /// the run, a scripted frame in its place; then the fist drawn, pressed, held and let go beside a creature lands the
-        /// blow on it through the seat's show, and a bow with arrows aims at the hold and shoots on the release.
+        /// blow on it through the port's show, and a bow with arrows aims at the hold and shoots on the release.
         /// </summary>
-        private static void fCheckTickAttack(DataImport pOData)
+        private void CheckTickAttack(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 0x51A);
-            UWSessionPlayer lOPlayer = lOSession.PlayerState;
-            UWSessionWorld lOWorld = lOSession.World;
-            RecordingAttackScene lOScene = new RecordingAttackScene();
+            UWLevel level = data.Session.World.Levels[0];
+            UWGameSession session = new UWGameSession(data.GameData, 0x51A);
+            UWSessionPlayer player = session.PlayerState;
+            UWSessionWorld world = session.World;
+            RecordingAttackPort port = new RecordingAttackPort();
 
-            UWGameSession.MakeCurrent(lOSession);
-            UWAttackFrameScript.Scripted = null;
+            Session = session;
+            session.Program.Script.Attack = null;
 
-            bool lbNoVitals = lOSession.Attack.Run();
+            bool noVitals = session.Attack.Run();
 
-            lOWorld.Actors.BuildFrom(lOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, UWGame.Uw1,
-                fActorWorld(pOData, lOLevel), lOSession);
-            lOWorld.EnterLevel(0, lOLevel, pOData);
-            lOWorld.MakeMotion(lOSession, pOData);
-            lOWorld.Bodies.MakeAllFor(lOLevel, pOData.CommonObjectProperties);
-            lOWorld.IsLevelBuilt = true;
-            lOPlayer.MakeMotion(lOWorld.Motion, pOData.CommonObjectProperties);
-            lOPlayer.Record.TakeFirstGame(UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter
+            world.Actors.BuildFrom(level, data.GameData.ObjectClassProperties, data.GameData.CommonObjectProperties, UWGame.Uw1,
+                ActorWorld(data, level), session);
+            world.EnterLevel(0, level, data);
+            world.MakeMotion(data);
+            world.Bodies.MakeAllFor(level, data.GameData.CommonObjectProperties);
+            world.IsLevelBuilt = true;
+            player.MakeMotion(world.Motion, data.GameData.CommonObjectProperties);
+            player.Record.Replace(UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules)
             {
                 Name = "Selfcheck", Strength = 20, Dexterity = 18, Intelligence = 16, MaxVitality = 35, MaxMana = 4,
-                Skills = new int[UWPlayerData.SkillCount]
-            })));
+                Skills = new int[UWPlayerFile.SkillCount]
+            }));
 
-            UWPlayerVitals lOVitals = lOPlayer.BeginFirstGame(pOData);
+            UWPlayerVitals vitals = player.BeginFirstGame(data);
 
-            lOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default, lOPlayer.Record.CharacterUw1);
-            lOVitals.SetSkillByNumber(StrikeAttackSkillNumber, StrikeAttackSkill);
+            vitals.Initialise(UWPlayerVitals.StartValues.Default, player.Record.FileUw1);
+            vitals.Skills.SetSkillByNumber(StrikeAttackSkillNumber, StrikeAttackSkill);
 
-            UWInventoryModel lOInventory = lOPlayer.MakeInventory(() => pOData, () => lOLevel);
+            UWInventoryModel inventory = player.MakeInventory(() => data, () => level);
 
             // THE HOLDS: the weapon's stops the attack and the hand, the attack's only the attack.
-            lOSession.Attack.UseScene(lOScene);
-            lOScene.HoldsWeapon = true;
-            lOSession.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
+            session.Ports.Attack = port;
+            port.HoldsWeapon = true;
+            session.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
 
-            string lsHolds = "weapon " + lOSession.Attack.Run() + " " + lOSession.StepWeaponSteps();
+            string holds = "weapon " + session.Attack.Run() + " " + session.StepWeaponSteps();
 
-            lOScene.HoldsWeapon = false;
-            lOScene.HoldsAttack = true;
-            lsHolds += " | attack " + lOSession.Attack.Run() + " " + lOSession.StepWeaponSteps();
-            lOScene.HoldsAttack = false;
+            port.HoldsWeapon = false;
+            port.HoldsAttack = true;
+            holds += " | attack " + session.Attack.Run() + " " + session.StepWeaponSteps();
+            port.HoldsAttack = false;
 
-            Check.Str("session tick: no attack without the vitals; the seat's weapon hold stops the attack and the hand, its "
-                + "attack hold the attack only", lbNoVitals + " | " + lsHolds, "False | weapon False False | attack False True");
+            Check.Str("session tick: no attack without the vitals; the port's weapon hold stops the attack and the hand, its "
+                + "attack hold the attack only", noVitals + " | " + holds, "False | weapon False False | attack False True");
+
+            // THE DEVICES are read once a frame, not under a hold.
+            session.Attack.ReadInput();
+
+            string read = string.Join(", ", port.Log);
+
+            port.HoldsAttack = true;
+            session.Attack.ReadInput();
+            port.HoldsAttack = false;
+            port.HoldsWeapon = true;
+            session.Attack.ReadInput();
+            port.HoldsWeapon = false;
+            Check.Str("session tick: the port's devices are read, not while it holds the weapon or the attack",
+                read + " | " + port.Log.Count, "devices | 1");
+            port.Log.Clear();
 
             // THE INPUT: the kind by the scheme's source at the run (the view's pitch the session's), a scripted frame instead.
-            lOSession.Attack.TakeInput(fAttackButton(true, true, false), UWAttackKindSource.ViewPitch, 0.5f, 0.5f, 0.5f);
+            session.Attack.TakeInput(AttackButton(true, true, false), UWAttackKindSource.ViewPitch, 0.5f, 0.5f, 0.5f);
 
-            AttackTypes leByPitch = lOSession.Attack.Frame().Kind;
+            AttackTypes byPitch = session.Attack.Frame().Kind;
 
-            UWAttackFrameScript.Scripted = new UWAttackFrameInput { Kind = AttackTypes.Stab };
+            session.Program.Script.Attack = new UWAttackFrameInput { Kind = AttackTypes.Stab };
 
-            AttackTypes leScripted = lOSession.Attack.Frame().Kind;
+            AttackTypes scripted = session.Attack.Frame().Kind;
 
-            UWAttackFrameScript.Scripted = null;
-            lOSession.Attack.TakeNoInput();
+            session.Program.Script.Attack = null;
+            session.Attack.TakeNoInput();
             Check.Str("session tick: the written input's kind by the view's pitch at the run, a scripted frame in its place",
-                leByPitch + " " + leScripted, UWPlayerAttackState.KindOfViewPitch(lOPlayer.ViewPitch) + " " + AttackTypes.Stab);
+                byPitch + " " + scripted, UWPlayerAttackState.KindOfViewPitch(player.ViewPitch) + " " + AttackTypes.Stab);
 
             // THE BLOW: south of a creature, facing it, the fist drawn.
-            UWCritterRecord lOTarget = null;
-            int liX8 = 0;
-            int liY8 = 0;
+            UWNpc target = null;
+            int x8 = 0;
+            int y8 = 0;
 
-            foreach (UWCreatureActor lOActor in lOWorld.Actors.Active)
+            foreach (UWCreatureActor actor in world.Actors.Active)
             {
-                UWCritterRecord lORecord = lOActor.Record;
+                UWNpc npc = actor.Npc;
 
-                if (lORecord == null)
+                if (npc == null)
                     continue;
 
-                liX8 = (lORecord.TileX << 3) + lORecord.FineX;
-                liY8 = (lORecord.TileY << 3) + lORecord.FineY - 4;
+                x8 = (npc.RecordTileX << 3) + npc.FineX;
+                y8 = (npc.RecordTileY << 3) + npc.FineY - 4;
 
-                UWTile lOFrom = lOLevel.GetTile(liX8 >> 3, liY8 >> 3);
+                UWTile from = level.GetTile(x8 >> 3, y8 >> 3);
 
-                if (liY8 >= 0 && lOFrom != null && lOFrom.TileType != UWTile.TileTypeEnum.solid)
+                if (y8 >= 0 && from != null && from.TileType != UWTile.TileTypeEnum.solid)
                 {
-                    lOTarget = lORecord;
+                    target = npc;
                     break;
                 }
             }
 
-            Check.Bool("session tick: a creature with room south of it on level 1", lOTarget != null, true);
+            Check.Bool("session tick: a creature with room south of it on level 1", target != null, true);
 
-            if (lOTarget == null)
+            if (target == null)
                 return;
 
-            lOPlayer.Motion.PlaceInTile(liX8 >> 3, liY8 >> 3);
-            lOPlayer.Motion.Params.X = (liX8 << 5) + 0x10;
-            lOPlayer.Motion.Params.Y = (liY8 << 5) + 0x10;
-            lOPlayer.Motion.CameraYaw = 0;
-            lOPlayer.DrawWeapon(true);
+            player.Motion.PlaceInTile(x8 >> 3, y8 >> 3);
+            player.Motion.Params.X = (x8 << 5) + 0x10;
+            player.Motion.Params.Y = (y8 << 5) + 0x10;
+            player.Motion.CameraYaw = 0;
+            player.DrawWeapon(true);
 
-            int liFrames = 0;
+            int frames = 0;
 
-            while (!lOPlayer.Swing.IsReady && liFrames++ < 120)
-                fAttackFrame(lOSession);
+            while (!player.Swing.IsReady && frames++ < 120)
+                AttackFrame(session);
 
-            bool lbReady = lOPlayer.Swing.IsReady;
-            bool lbHeld = false;
+            bool ready = player.Swing.IsReady;
+            bool held = false;
 
-            UWAttackFrameScript.Scripted = fAttackButton(true, true, false);
-            fAttackFrame(lOSession);
-            UWAttackFrameScript.Scripted = fAttackButton(false, true, false);
+            session.Program.Script.Attack = AttackButton(true, true, false);
+            AttackFrame(session);
+            session.Program.Script.Attack = AttackButton(false, true, false);
 
-            for (liFrames = 0; liFrames < 120 && !lbHeld; liFrames++)
+            for (frames = 0; frames < 120 && !held; frames++)
             {
-                fAttackFrame(lOSession);
-                lbHeld = lOPlayer.Swing.Point == UWSwingPoint.Hold;
+                AttackFrame(session);
+                held = player.Swing.Point == UWSwingPoint.Hold;
             }
 
-            for (int liCharge = 0; liCharge < 10; liCharge++)
-                fAttackFrame(lOSession);
+            for (int charge = 0; charge < 10; charge++)
+                AttackFrame(session);
 
-            UWAttackFrameScript.Scripted = fAttackButton(false, false, true);
-            fAttackFrame(lOSession);
-            UWAttackFrameScript.Scripted = fAttackButton(false, false, false);
+            session.Program.Script.Attack = AttackButton(false, false, true);
+            AttackFrame(session);
+            session.Program.Script.Attack = AttackButton(false, false, false);
 
-            for (liFrames = 0; liFrames < 120 && lOScene.Struck == null; liFrames++)
-                fAttackFrame(lOSession);
+            for (frames = 0; frames < 120 && port.Struck == null; frames++)
+                AttackFrame(session);
 
-            UWStrikeResult lOStruck = lOScene.Struck;
-            bool lbOnTarget = lOStruck != null && lOStruck.Target != null && lOStruck.Target.ID == lOTarget.ItemId
-                && (lOStruck.Kind == UWStrikeKind.Hit || lOStruck.Kind == UWStrikeKind.Blocked);
+            UWStrikeResult struck = port.Struck;
+            bool onTarget = struck != null && struck.Target != null && struck.Target.ID == target.ItemId
+                && (struck.Kind == UWStrikeKind.Hit || struck.Kind == UWStrikeKind.Blocked);
 
-            Check.Bool("session tick: the fist drawn (" + lbReady + "), pressed, held to the hold (" + lbHeld + "), charged and let "
-                + "go lands the blow on the creature through the seat's show (" + string.Join(", ", lOScene.Log) + ")",
-                lbReady && lbHeld && lbOnTarget, true);
+            Check.Bool("session tick: the fist drawn (" + ready + "), pressed, held to the hold (" + held + "), charged and let "
+                + "go lands the blow on the creature through the port's show (" + string.Join(", ", port.Log) + ")",
+                ready && held && onTarget, true);
 
             // THE SHOT: a bow and arrows, pressed, held to the aim, let go with the pointer in the world: one flight, one arrow.
-            int liBow = -1;
+            int bow = -1;
 
-            for (int liId = UWObjectMechanics.FirstAmmunitionObjectId; liId <= UWObjectMechanics.FirstAmmunitionObjectId + 0xF && liBow < 0; liId++)
+            for (int id = UWObjectMechanics.FirstAmmunitionObjectId; id <= UWObjectMechanics.FirstAmmunitionObjectId + 0xF && bow < 0; id++)
             {
-                if (UWPlayerRangedRules.TryGetAmmunitionId(pOData, liId, out int liAmmunition) && liAmmunition == UWObjectMechanics.FirstAmmunitionObjectId + 2)
-                    liBow = liId;
+                if (data.Session.PlayerRangedRules.TryGetAmmunitionId(id, out int ammunition) && ammunition == UWObjectMechanics.FirstAmmunitionObjectId + 2)
+                    bow = id;
             }
 
-            UWObject lOArrows = new UWObject((ushort)(UWObjectMechanics.FirstAmmunitionObjectId + 2)) { Quality = 0x21, HasQuantity = true, Quantity = 3 };
+            UWObject arrows = new UWObject((ushort)(UWObjectMechanics.FirstAmmunitionObjectId + 2)) { Quality = 0x21, HasQuantity = true, Quantity = 3 };
 
-            lOInventory.EquipSlots[(int)lOInventory.MainHandSlot] = new UWObject((ushort)liBow);
-            lOInventory.TryAddToBackpack(lOArrows);
-            lOScene.Log.Clear();
-            lOPlayer.Motion.CameraYaw = 0x8000;
+            inventory.EquipSlots[(int)inventory.MainHandSlot] = new UWObject((ushort)bow);
+            inventory.TryAddToBackpack(arrows);
+            port.Log.Clear();
+            player.Motion.CameraYaw = 0x8000;
 
-            int liFlights = lOWorld.Motion.Mobile.FlightCount;
+            int flights = world.Motion.Mobile.FlightCount;
 
-            UWAttackFrameScript.Scripted = fAttackButton(true, true, false);
-            fAttackFrame(lOSession);
-            UWAttackFrameScript.Scripted = fAttackButton(false, true, false);
+            session.Program.Script.Attack = AttackButton(true, true, false);
+            AttackFrame(session);
+            session.Program.Script.Attack = AttackButton(false, true, false);
 
-            for (liFrames = 0; liFrames < 120 && !lOSession.Attack.IsAiming; liFrames++)
-                fAttackFrame(lOSession);
+            for (frames = 0; frames < 120 && !session.Attack.IsAiming; frames++)
+                AttackFrame(session);
 
-            bool lbAiming = lOSession.Attack.IsAiming;
+            bool aiming = session.Attack.IsAiming;
 
-            UWAttackFrameScript.Scripted = fAttackButton(false, false, true);
-            fAttackFrame(lOSession);
-            UWAttackFrameScript.Scripted = null;
+            session.Program.Script.Attack = AttackButton(false, false, true);
+            AttackFrame(session);
+            session.Program.Script.Attack = null;
 
-            Check.Str("session tick: the bow aims at the hold and shoots on the release, the seat's aim asked: a flight, an "
-                + "arrow taken", lbAiming + " " + (lOWorld.Motion.Mobile.FlightCount - liFlights) + " " + lOArrows.Quantity + " ["
-                + string.Join(", ", lOScene.Log) + "]", "True 1 2 [aim, let go]");
-            lOPlayer.Clear();
+            Check.Str("session tick: the bow aims at the hold and shoots on the release, the port's aim asked: a flight, an "
+                + "arrow taken", aiming + " " + (world.Motion.Mobile.FlightCount - flights) + " " + arrows.Quantity + " ["
+                + string.Join(", ", port.Log) + "]", "True 1 2 [aim, let go]");
+            player.Clear();
         }
 
         /// <summary>The second game's hand at its late stage: no fight command - it stays put away; the session's fight
-        /// command draws it to ready without a seat (G-f4c-2; the seat's alone until then); a seat that puts it away (the
+        /// command draws it to ready without a port; a port that puts it away (the
         /// modern conversation) sheathes it; it is the attack's hand.</summary>
-        private static void fCheckTickHandUw2(DataImport pOData)
+        private void CheckTickHandUw2(DataImport data)
         {
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 1);
-            UWWeaponStepsUw2 lOSteps = lOSession.PlayerState.StepsUw2;
-            RecordingAttackScene lOScene = new RecordingAttackScene { FightCommand = false };
+            UWGameSession session = new UWGameSession(data.GameData, 1);
+            UWWeaponStepsUw2 steps = session.PlayerState.StepsUw2;
+            RecordingAttackPort port = new RecordingAttackPort { FightCommand = false };
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.World.Data = pOData;
+            Session = session;
+            session.World.Data = data;
 
             // A record: the drawn weapon is its bit (UWSessionPlayer.IsWeaponDrawn).
-            UWSaveCodec.StartNewCharacterUw2(lOSession, new UWPlayerData.NewCharacter { Name = "Hand" });
+            session.Start.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Hand" });
 
-            void fRun(System.Func<bool> pfDone)
+            void Run(System.Func<bool> done)
             {
-                for (int liFrame = 0; liFrame < 120 && !pfDone(); liFrame++)
+                for (int frame = 0; frame < 120 && !done(); frame++)
                 {
-                    lOSession.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
-                    lOSession.StepWeaponUw2();
+                    session.BeginFrame(new UWFrameInput(1.0 / 30.0, false, false));
+                    session.StepWeaponUw2();
                 }
             }
 
-            fRun(() => false);
+            Run(() => false);
 
-            string lsAlone = lOSteps.State.ToString();
+            string alone = steps.State.ToString();
 
-            lOSession.Command.PickFight();
-            fRun(() => lOSteps.IsReady);
+            session.Command.PickFight();
+            Run(() => steps.IsReady);
 
-            string lsDrawn = lOSteps.State + " " + lOSteps.Kind;
+            string drawn = steps.State + " " + steps.Kind;
 
-            lOSession.Attack.UseScene(lOScene);
-            fRun(() => lOSteps.IsHidden);
+            session.Ports.Attack = port;
+            Run(() => steps.IsHidden);
 
             Check.Str("session tick: the second game's hand stays put away without a fight command, the session's fight command "
-                + "draws the fist ready without a seat, a seat that puts it away sheathes it; the attack swings it",
-                lsAlone + " " + lOSession.Command.IsFight + " " + lsDrawn + " " + lOSteps.State + " "
-                + ReferenceEquals(lOSession.Attack.Hand, lOSteps),
+                + "draws the fist ready without a port, a port that puts it away sheathes it; the attack swings it",
+                alone + " " + session.Command.IsFight + " " + drawn + " " + steps.State + " "
+                + ReferenceEquals(session.Attack.Hand, steps),
                 "Hidden True Ready " + UWWeaponStepsUw2.FistKind + " Hidden True");
+
+            // A BEGUN STRIKE ENDS with every change of the fight mode, the icon's and the weapon hand's.
+            // The attack needs the vitals.
+            session.PlayerState.BeginSecondGame(data);
+            session.Ports.Attack = new RecordingAttackPort { FightCommand = true };
+
+            string Swing(System.Action change)
+            {
+                session.Command.PickFight();
+                Run(() => steps.IsReady);
+
+                session.Program.Script.Attack = AttackButton(true, true, false);
+                session.Attack.Run();
+                session.Program.Script.Attack = AttackButton(false, true, false);
+                session.Attack.Run();
+
+                string under = session.Attack.Controller.Phase + " " + steps.IsSwinging;
+
+                change();
+                session.Program.Script.Attack = null;
+
+                return under + " -> " + session.Attack.Controller.Phase + " " + steps.IsSwinging;
+            }
+
+            Check.Str("session tick: the second game's strike under way ends with the fight icon and with the weapon hand",
+                Swing(() => session.Command.Choose(UWCommandMode.Look)) + ", " + Swing(session.Command.ToggleFight),
+                "Raising True -> None False, Raising True -> None False");
         }
     }
 }

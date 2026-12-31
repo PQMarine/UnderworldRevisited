@@ -1,21 +1,27 @@
 <#
 .SYNOPSIS
-The smoke run of both games (UWSmokeRun, cleanup plan 2 phase A): starts the built player once per game with
+The smoke run of both games (UWSmokeRun): starts the built player once per game with
 -smoke, waits for it to quit and prints its report.
 
 .DESCRIPTION
 The player starts minimized (-Shown keeps it visible; screenshots always show it), so keys and clicks made at the
 computer meanwhile do not reach it. Each run copies the given save into a scratch folder of the player's cache, so the save slots are never touched,
-and the settings are not written while it runs. Without a save the game's FIXED SMOKE SAVE is taken (since
-2026-11-29, so the run does not change with the test slots): D:\Ultima Underworld\SaveArchive\smoke\UW1 and
+and the settings are not written while it runs. Without a save the game's FIXED SMOKE SAVE is taken
+(so the run does not change with the test slots): D:\Ultima Underworld\SaveArchive\smoke\UW1 and
 D:\Ultima Underworld 2\SaveArchive\smoke\UW2; -Uw1Save none or -Uw2Save none skips a game. Exit code 0 when every
 run passed. Works in Windows PowerShell 5.1.
+
+-Only runs single parts, for work on them: talk, classic, modern, traps, saves ... (UWSmokePlan; a wrong name lists
+them all). The start and the load are always run. What counts before a merge is the whole run.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunSmoke.ps1
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunSmoke.ps1 -Uw1Save "D:\Ultima Underworld\UNDEROM1\SAVE4" -Uw2Save none
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunSmoke.ps1 -Only "talk,traps"
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\RunSmoke.ps1 -Shots "C:\Temp\shots"
@@ -26,6 +32,7 @@ param(
     [string]$Uw2Save = "",
     [string]$Player = "",
     [string]$Shots = "",
+    [string]$Only = "",
     [int]$TimeoutSeconds = 300,
     [switch]$Shown
 )
@@ -61,7 +68,8 @@ foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save }, @{ Game = "uw2"; Save = $
     Write-Host "$($Run.Game): running..."
     $Arguments = @("-smoke", $Run.Game, "-smoke-save", "`"$($Run.Save)`"", "-smoke-report", "`"$Report`"")
     if ($Shots -ne "") { $Arguments += @("-smoke-shots", "`"$Shots`"") }
-    # Minimized (2026-12-07): without the focus no key or click of whoever works meanwhile reaches the run (the smoke
+    if ($Only -ne "") { $Arguments += @("-smoke-only", "`"$Only`"") }
+    # Minimized: without the focus no key or click of whoever works meanwhile reaches the run (the smoke
     # keeps running in the background itself). Shown with -Shown, and always for screenshots.
     if ($Shown -or $Shots -ne "") {
         $Process = Start-Process -FilePath $Player -ArgumentList $Arguments -PassThru

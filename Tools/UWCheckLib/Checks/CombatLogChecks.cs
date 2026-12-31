@@ -8,158 +8,162 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE COMBAT LOG (Todo 11.11, step L1, 2026-12-08): a scripted fight in the core on level 1's first walking creature
+    /// THE COMBAT LOG: a scripted fight in the core on level 1's first walking creature
     /// - the player's blows through UWAttackResolution and UWBlowRouting into the creature's intake until it dies, the
     /// creature's blows on the player through the damage pipeline, a missile, lava - with a fixed seed, its lines pinned
     /// (Pins/combat-log.txt). Then: off records nothing and draws the same numbers; one blow is one line; the files
     /// (a save's COMBAT.GZ with its header, the working file in gzip members) read back to the same lines; the English
     /// names survive a translation pack. Needs the installation (the creature table, level 1, the strings).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>The bodies of the scripted fight: the creature's UWBody and the player's vitals, nothing else.</summary>
         private sealed class CombatLogBodies : IUWBlowBodies
         {
+            private readonly CheckContext _context;
+
+            public CombatLogBodies(CheckContext context)
+            {
+                _context = context;
+            }
+
             public UWCreatureActor Actor;
 
             public UWPlayerVitals Vitals;
 
-            public bool CreatureTakesBlows(UWDamageTarget pOTarget) => Actor != null && Actor.Body != null && Actor.Body.TakesBlows;
+            public bool CreatureTakesBlows(UWDamageTarget target) => Actor != null && Actor.Body != null && Actor.Body.TakesBlows;
 
-            public void DamageBody(UWDamageTarget pOTarget, int piDamage, int piDamageType, int piAttacker)
+            public void DamageBody(UWDamageTarget target, int damage, int damageType, int attacker)
             {
                 if (Actor != null && Actor.Body != null)
-                    Actor.Body.ApplyDamage(piDamage, piDamageType, piAttacker);
+                    Actor.Body.ApplyDamage(damage, damageType, attacker);
             }
 
-            public void DamagePlayer(UWDamageRequest pORequest) => UWDamagePipeline.Apply(Vitals, pORequest);
+            public void DamagePlayer(UWDamageRequest request) => _context.Session.DamagePipeline.Apply(Vitals, request);
 
-            public void PlayerStruckBy(int piAttacker)
+            public void PlayerStruckBy(int attacker)
             {
             }
 
-            public void StrikeThingInFlight(int piFlightIndex, int piDamage, int piDamageType)
+            public void StrikeThingInFlight(int flightIndex, int damage, int damageType)
             {
             }
         }
 
-        private static void fCheckCombatLog(CheckContext pOContext)
+        private void CheckCombatLog(CheckContext context)
         {
             Check.Group("Combat log (Todo 11.11, steps L1 and L2)");
 
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            if (lOData == null || lOData.Levels == null || lOData.Levels.Count == 0 || lOData.ObjectClassProperties == null)
+            if (data == null || data.Session.World.Levels == null || data.Session.World.Levels.Count == 0 || data.GameData.ObjectClassProperties == null)
             {
-                fFail("combat log", "no data");
+                Fail("combat log", "no data");
 
                 return;
             }
 
-            UWLevel lOLevel = lOData.Levels[0];
-            UWNpc lOFoe = null;
-            UWObjectClassProperties.Critter lORow = default;
+            UWLevel level = data.Session.World.Levels[0];
+            UWNpc foe = null;
+            UWObjectClassProperties.Critter row = default;
 
-            for (int liIndex = 2; liIndex < lOLevel.Masterlist.Count && lOFoe == null; liIndex++)
-                if (lOLevel.Masterlist[liIndex] is UWNpc lONpc && UWObjectIds.IsCreature(lONpc.ID) && lONpc.HitPoints > 0
-                    && lONpc.NPCwhoami == 0 && lOData.ObjectClassProperties.TryGetCritter(lONpc.ID, out lORow) && lORow.Attacks != null)
-                    lOFoe = lONpc;
+            for (int index = 2; index < level.Masterlist.Count && foe == null; index++)
+                if (level.Masterlist[index] is UWNpc npc && UWObjectIds.IsCreature(npc.ID) && npc.HitPoints > 0
+                    && npc.WhoAmI == 0 && data.GameData.ObjectClassProperties.TryGetCritter(npc.ID, out row) && row.Attacks != null)
+                    foe = npc;
 
-            if (lOFoe == null)
+            if (foe == null)
             {
-                fFail("combat log", "level 1 has no nameless creature");
+                Fail("combat log", "level 1 has no nameless creature");
 
                 return;
             }
 
-            UWGameSession lOOldSession = UWGameSession.Current;
-            UWProgramRun lOOldRun = UWProgramRun.Current;
+            UWGameSession oldSession = Session;
 
             try
             {
-                UWProgramRun.Current = new UWProgramRun();
-                UWGameSession.MakeCurrent(new UWGameSession(lOData.GameData, 1102));
-                fCheckCombatLogFight(pOContext, lOData, lOLevel, lOFoe, lORow);
-                fCheckCombatLogFiles(pOContext);
-                fCheckCombatLogSessions(lOData);
-                fCheckCombatLogNames(lOData, lOFoe);
-                fCheckCombatLogText(pOContext, lOData, lOFoe);
+                Session = new UWGameSession(data.GameData, 1102);
+                CheckCombatLogFight(context, data, level, foe, row);
+                CheckCombatLogFiles(context);
+                CheckCombatLogSessions(data);
+                CheckCombatLogNames(data, foe);
+                CheckCombatLogText(context, data, foe);
             }
             finally
             {
-                UWRandom.Use(null);
-                UWProgramRun.Current = lOOldRun;
-                UWGameSession.MakeCurrent(lOOldSession);
+                Session.Random.Use(null);
+                Session = oldSession;
             }
         }
 
         /// <summary>The scripted fight, off and on; its lines pinned.</summary>
-        private static void fCheckCombatLogFight(CheckContext pOContext, DataImport pOData, UWLevel pOLevel, UWNpc pOFoe, UWObjectClassProperties.Critter pORow)
+        private void CheckCombatLogFight(CheckContext context, DataImport data, UWLevel level, UWNpc foe, UWObjectClassProperties.Critter row)
         {
-            UWCombatLog lOLog = UWGameSession.Current.CombatLog;
-            long llClock = 0;
+            UWCombatLog log = Session.CombatLog;
+            long clock = 0;
 
-            lOLog.Clock = () => llClock;
+            log.Clock = () => clock;
 
             // ------------------------------------------------- Off: nothing, and the same draws
 
-            List<string> lONumbersOff = fCombatLogFight(pOData, pOLevel, pOFoe, pORow, () => llClock += UWCombatLog.ClockPerSecond);
+            List<string> numbersOff = CombatLogFight(data, level, foe, row, () => clock += UWCombatLog.ClockPerSecond);
 
-            fExpectInt("off: the fight records no line", lOLog.Count, 0);
+            ExpectInt("off: the fight records no line", log.Count, 0);
 
             // ------------------------------------------------- On: the same fight, its lines
 
-            UWProgramRun.Current.CombatLogOn = true;
-            llClock = 0;
+            Session.Program.CombatLogOn = true;
+            clock = 0;
 
-            List<string> lONumbersOn = fCombatLogFight(pOData, pOLevel, pOFoe, pORow, () => llClock += UWCombatLog.ClockPerSecond);
+            List<string> numbersOn = CombatLogFight(data, level, foe, row, () => clock += UWCombatLog.ClockPerSecond);
 
-            fExpectBool("on: the fight comes out the same as off (the log feeds nothing back)",
-                string.Join(";", lONumbersOn) == string.Join(";", lONumbersOff), true);
-            fExpectBool("on: the fight is recorded", lOLog.Count > 3, true);
+            ExpectBool("on: the fight comes out the same as off (the log feeds nothing back)",
+                string.Join(";", numbersOn) == string.Join(";", numbersOff), true);
+            ExpectBool("on: the fight is recorded", log.Count > 3, true);
 
-            UWCombatEntry lOKill = null;
-            int liPlayerBlows = 0;
-            int liCreatureBlows = 0;
-            int liOther = 0;
+            UWCombatEntry kill = null;
+            int playerBlows = 0;
+            int creatureBlows = 0;
+            int other = 0;
 
-            foreach (UWCombatEntry lOEntry in lOLog.Entries)
+            foreach (UWCombatEntry entry in log.Entries)
             {
-                if (lOEntry.Kind == UWCombatKind.PlayerBlow)
-                    liPlayerBlows++;
-                else if (lOEntry.Kind == UWCombatKind.CreatureBlow)
-                    liCreatureBlows++;
-                else if (lOEntry.Kind == UWCombatKind.Other)
-                    liOther++;
+                if (entry.Kind == UWCombatKind.PlayerBlow)
+                    playerBlows++;
+                else if (entry.Kind == UWCombatKind.CreatureBlow)
+                    creatureBlows++;
+                else if (entry.Kind == UWCombatKind.Other)
+                    other++;
 
-                if (lOEntry.Death && lOEntry.Target.Id == pOFoe.ID)
-                    lOKill = lOEntry;
+                if (entry.Death && entry.Target.Id == foe.ID)
+                    kill = entry;
             }
 
-            fExpectBool("one blow, one line: the player's blows, the creature's two and its missile, a trap's arrow, the lava",
-                liPlayerBlows > 0 && liCreatureBlows == 3 && liOther == 2, true);
-            fExpectBool("the killing blow's line holds the death, the damage and the hit points left (0)",
-                lOKill != null && lOKill.Kind == UWCombatKind.PlayerBlow && lOKill.Damage > 0 && lOKill.HitPointsLeft == 0, true);
-            fExpectBool("every line has landed: the target's hit points after it, a miss too",
-                lOLog.Entries.Count == fLanded(lOLog), true);
+            ExpectBool("one blow, one line: the player's blows, the creature's two and its missile, a trap's arrow, the lava",
+                playerBlows > 0 && creatureBlows == 3 && other == 2, true);
+            ExpectBool("the killing blow's line holds the death, the damage and the hit points left (0)",
+                kill != null && kill.Kind == UWCombatKind.PlayerBlow && kill.Damage > 0 && kill.HitPointsLeft == 0, true);
+            ExpectBool("every line has landed: the target's hit points after it, a miss too",
+                log.Entries.Count == Landed(log), true);
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
 
-            for (int liIndex = 0; liIndex < lOLog.Count; liIndex++)
-                lONow[string.Format("{0:00}", liIndex)] = UWCombatLog.ToLine(lOLog.Entries[liIndex]);
+            for (int index = 0; index < log.Count; index++)
+                now[string.Format("{0:00}", index)] = UWCombatLog.ToLine(log.Entries[index]);
 
-            fComparePins(pOContext, "combat-log.txt", "combat log", lONow, lsKey => "lines");
+            ComparePins(context, "combat-log.txt", "combat log", now, key => "lines");
         }
 
-        private static int fLanded(UWCombatLog pOLog)
+        private static int Landed(UWCombatLog log)
         {
-            int liCount = 0;
+            int count = 0;
 
-            foreach (UWCombatEntry lOEntry in pOLog.Entries)
-                if (lOEntry.Kind != UWCombatKind.Marker && lOEntry.HitPointsLeft >= 0)
-                    liCount++;
+            foreach (UWCombatEntry entry in log.Entries)
+                if (entry.Kind != UWCombatKind.Marker && entry.HitPointsLeft >= 0)
+                    count++;
 
-            return liCount;
+            return count;
         }
 
         /// <summary>
@@ -168,146 +172,148 @@ namespace UnderworldRevisited.Tools
         /// and a miss by score), a creature's missile on the player and a second of lava. Returns the numbers the rules gave
         /// (results and damage), for the off/on comparison.
         /// </summary>
-        private static List<string> fCombatLogFight(DataImport pOData, UWLevel pOLevel, UWNpc pOFoe, UWObjectClassProperties.Critter pORow,
-            System.Action pFTick)
+        private List<string> CombatLogFight(DataImport data, UWLevel level, UWNpc foe, UWObjectClassProperties.Critter row,
+            System.Action tick)
         {
-            List<string> lONumbers = new List<string>();
-            FakeCreatureWorld lOWorld = fActorWorld(pOData, pOLevel);
-            UWCritterRecord lOLiving = new UWCritterRecord(pOFoe);
+            List<string> numbers = new List<string>();
+            FakeCreatureWorld world = ActorWorld(data, level);
 
             // Living again for each fight (the data is reloaded after the group: MutatesData).
-            lOLiving.HitPoints = 12;
-            lOLiving.Animation = 0;
+            foe.HitPoints = 12;
+            foe.SetAnimation(Session.Game.Critter, 0);
 
-            ActorUnderTest lOFoe = fMakeActor(lOWorld, pOFoe, pORow);
-            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
+            ActorUnderTest foeActor = MakeActor(world, foe, row);
+            UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
 
-            lOVitals.Initialise(pOData, UWPlayerVitals.StartValues.Default);
+            // Each fight on a copy of the record: the blows of one would wound the next one's player.
+            UWPlayerRecordUw1 record = data.Session.PlayerState.Record.FileUw1;
 
-            CombatLogBodies lOBodies = new CombatLogBodies { Actor = lOFoe.Actor, Vitals = lOVitals };
-            UWCombatLog lOLog = UWGameSession.Current.CombatLog;
+            vitals.Initialise(UWPlayerVitals.StartValues.Default, record != null ? UWPlayerRecordUw1.Read(record.ToBytes()) : null);
 
-            lOLog.ActorAt = piIndex => piIndex == lOFoe.Actor.Index ? lOFoe.Actor : null;
-            UWRandom.UseSeed(1102);
+            CombatLogBodies bodies = new CombatLogBodies(_context) { Actor = foeActor.Actor, Vitals = vitals };
+            UWCombatLog log = Session.CombatLog;
 
-            UWAttackerStats lOPlayer = new UWAttackerStats(UWCritterBrain.PlayerIndex, 20, 6, 128, 0, 0, false);
+            log.ActorAt = index => index == foeActor.Actor.Index ? foeActor.Actor : null;
+            Session.Random.Reseed(1102);
 
-            for (int liBlow = 0; liBlow < 20 && !lOFoe.Actor.IsDead; liBlow++)
+            UWAttackerStats player = new UWAttackerStats(UWCritterBrain.PlayerIndex, 20, 6, 128, 0, 0, false);
+
+            for (int blow = 0; blow < 20 && !foeActor.Actor.IsDead; blow++)
             {
-                pFTick();
+                tick();
 
-                UWAttackOutcome lOOutcome = UWAttackResolution.Resolve(lOPlayer, lOFoe.Actor, liBlow % UWArmourProtection.PartCount);
+                UWAttackOutcome outcome = Session.AttackResolution.Resolve(player, foeActor.Actor, blow % UWArmourProtection.PartCount);
 
-                lONumbers.Add(lOOutcome.Result + "/" + lOOutcome.Damage);
-                UWBlowRouting.Land(lOBodies, UWDamageTarget.Creature(lOFoe.Actor.Index, lOFoe.Actor.Body), lOOutcome.Blow);
-                lONumbers.Add("hp " + lOFoe.Actor.Record.HitPoints);
+                numbers.Add(outcome.Result + "/" + outcome.Damage);
+                Session.BlowRouting.Land(bodies, UWDamageTarget.Creature(foeActor.Actor.Index, foeActor.Actor.Body), outcome.Blow);
+                numbers.Add("hp " + foeActor.Actor.Npc.HitPoints);
             }
 
             // The creature's blows on the player: a sure hit and a sure miss by score (index 5, a made-up one: no actor).
-            UWFixedDefender lOPlayerBody = new UWFixedDefender(UWDefenderKind.Player, 5, 0, 1);
+            UWFixedDefender playerBody = new UWFixedDefender(UWDefenderKind.Player, 5, 0, 1);
 
-            foreach (int liScore in new[] { 60, -60 })
+            foreach (int score in new[] { 60, -60 })
             {
-                pFTick();
+                tick();
 
-                UWAttackOutcome lOOutcome = UWAttackResolution.Resolve(new UWAttackerStats(5, liScore, 5, 128, 0, 0, false),
-                    lOPlayerBody, UWArmourProtection.PartHead);
+                UWAttackOutcome outcome = Session.AttackResolution.Resolve(new UWAttackerStats(5, score, 5, 128, 0, 0, false),
+                    playerBody, UWArmourProtection.PartHead);
 
-                lONumbers.Add(lOOutcome.Result + "/" + lOOutcome.Rolled);
-                UWBlowRouting.Land(lOBodies, UWDamageTarget.ThePlayer, lOOutcome.Blow);
-                lONumbers.Add("player " + lOVitals.CurrentHP);
+                numbers.Add(outcome.Result + "/" + outcome.Rolled);
+                Session.BlowRouting.Land(bodies, UWDamageTarget.ThePlayer, outcome.Blow);
+                numbers.Add("player " + vitals.CurrentHP);
             }
 
-            pFTick();
+            tick();
 
-            UWAttackOutcome lOMissile = UWAttackResolution.Missile(4, UWDamageTypes.Physical, 5, lOPlayerBody, UWArmourProtection.PartBody, 5);
+            UWAttackOutcome missile = Session.AttackResolution.Missile(4, UWDamageTypes.Physical, 5, playerBody, UWArmourProtection.PartBody, 5);
 
-            UWBlowRouting.Land(lOBodies, UWDamageTarget.ThePlayer, lOMissile.Blow);
-            lONumbers.Add("missile " + lOVitals.CurrentHP);
+            Session.BlowRouting.Land(bodies, UWDamageTarget.ThePlayer, missile.Blow);
+            numbers.Add("missile " + vitals.CurrentHP);
 
             // A trap's arrow: nobody's missile, one line of its own kind (Other).
-            pFTick();
+            tick();
 
-            UWAttackOutcome lOArrow = UWAttackResolution.Missile(3, UWDamageTypes.Physical, 0, lOPlayerBody, UWArmourProtection.PartLegs, 0);
+            UWAttackOutcome arrow = Session.AttackResolution.Missile(3, UWDamageTypes.Physical, 0, playerBody, UWArmourProtection.PartLegs, 0);
 
-            UWBlowRouting.Land(lOBodies, UWDamageTarget.ThePlayer, lOArrow.Blow);
-            lONumbers.Add("arrow " + lOVitals.CurrentHP);
+            Session.BlowRouting.Land(bodies, UWDamageTarget.ThePlayer, arrow.Blow);
+            numbers.Add("arrow " + vitals.CurrentHP);
 
-            pFTick();
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Lava(2));
-            lONumbers.Add("lava " + lOVitals.CurrentHP);
+            tick();
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Lava(2));
+            numbers.Add("lava " + vitals.CurrentHP);
 
-            return lONumbers;
+            return numbers;
         }
 
         /// <summary>The files: a save's COMBAT.GZ and the working file read back to the same lines; a log of other text is no log.</summary>
-        private static void fCheckCombatLogFiles(CheckContext pOContext)
+        private void CheckCombatLogFiles(CheckContext context)
         {
-            UWCombatLog lOLog = UWGameSession.Current.CombatLog;
-            string lsFolder = Path.Combine(Path.GetTempPath(), "UWCombatLogCheck");
+            UWCombatLog log = Session.CombatLog;
+            string folder = Path.Combine(Path.GetTempPath(), "UWCombatLogCheck");
 
-            Directory.CreateDirectory(lsFolder);
+            Directory.CreateDirectory(folder);
 
             try
             {
-                string lsSave = Path.Combine(lsFolder, UWCombatLog.SaveFileName);
-                bool lbWritten = lOLog.WriteSaveFile(lsSave, 4711, "abc123");
+                string save = Path.Combine(folder, UWCombatLog.SaveFileName);
+                bool written = log.WriteSaveFile(save, 4711, "abc123");
 
-                fExpectBool("save file: written and read back with its header",
-                    lbWritten && UWCombatLog.TryRead(lsSave, out Dictionary<string, string> lOHeader, out List<UWCombatEntry> lORead)
-                    && lOHeader.TryGetValue("version", out string lsVersion) && lsVersion == "1"
-                    && lOHeader.TryGetValue("clock", out string lsClock) && lsClock == "4711"
-                    && lOHeader.TryGetValue("player-dat", out string lsHash) && lsHash == "abc123"
-                    && fSameLines(lORead, lOLog.Entries), true);
+                ExpectBool("save file: written and read back with its header",
+                    written && UWCombatLog.TryRead(save, out Dictionary<string, string> header, out List<UWCombatEntry> read)
+                    && header.TryGetValue("version", out string version) && version == "1"
+                    && header.TryGetValue("clock", out string clock) && clock == "4711"
+                    && header.TryGetValue("player-dat", out string hash) && hash == "abc123"
+                    && SameLines(read, log.Entries), true);
 
                 // The working file: two members, the second with the lines after the first write; one standard gzip.
-                string lsWorking = Path.Combine(lsFolder, "current-uw1.gz");
+                string working = Path.Combine(folder, "current-uw1.gz");
 
-                if (File.Exists(lsWorking))
-                    File.Delete(lsWorking);
+                if (File.Exists(working))
+                    File.Delete(working);
 
-                UWCombatLog lOPart = new UWCombatLog();
-                List<UWCombatEntry> lOFirst = new List<UWCombatEntry>();
+                UWCombatLog part = new UWCombatLog(Session);
+                List<UWCombatEntry> firstEntries = new List<UWCombatEntry>();
 
-                for (int liIndex = 0; liIndex < lOLog.Count / 2; liIndex++)
-                    lOFirst.Add(lOLog.Entries[liIndex]);
+                for (int index = 0; index < log.Count / 2; index++)
+                    firstEntries.Add(log.Entries[index]);
 
-                lOPart.ReplaceWith(lOFirst);
+                part.ReplaceWith(firstEntries);
 
-                bool lbFirst = lOPart.AppendTo(lsWorking, "game=uw1");
+                bool first = part.AppendTo(working, "game=uw1");
 
-                lOPart.ReplaceWith(lOLog.Entries);
+                part.ReplaceWith(log.Entries);
 
                 // ReplaceWith starts the file anew; the check continues it from where the first write ended.
-                fSetWrittenUpTo(lOPart, lOFirst.Count);
+                SetWrittenUpTo(part, firstEntries.Count);
 
-                bool lbSecond = lOPart.AppendTo(lsWorking);
-                bool lbNothing = lOPart.AppendTo(lsWorking);
+                bool second = part.AppendTo(working);
+                bool nothing = part.AppendTo(working);
 
-                fExpectBool("working file: two gzip members, read in one piece to the same lines",
-                    lbFirst && lbSecond && lbNothing && fGzipMembers(lsWorking) == 2
-                    && UWCombatLog.TryRead(lsWorking, out Dictionary<string, string> lOWorkHeader, out List<UWCombatEntry> lOWorkRead)
-                    && lOWorkHeader.TryGetValue("game", out string lsGame) && lsGame == "uw1"
-                    && fSameLines(lOWorkRead, lOLog.Entries), true);
+                ExpectBool("working file: two gzip members, read in one piece to the same lines",
+                    first && second && nothing && GzipMembers(working) == 2
+                    && UWCombatLog.TryRead(working, out Dictionary<string, string> workHeader, out List<UWCombatEntry> workRead)
+                    && workHeader.TryGetValue("game", out string game) && game == "uw1"
+                    && SameLines(workRead, log.Entries), true);
 
-                string lsOther = Path.Combine(lsFolder, "other.gz");
+                string other = Path.Combine(folder, "other.gz");
 
-                using (FileStream lOFile = new FileStream(lsOther, FileMode.Create))
-                using (GZipStream lOZip = new GZipStream(lOFile, CompressionMode.Compress))
+                using (FileStream file = new FileStream(other, FileMode.Create))
+                using (GZipStream zip = new GZipStream(file, CompressionMode.Compress))
                 {
-                    byte[] labText = Encoding.UTF8.GetBytes("clock\tkind\n1\tother\n");
+                    byte[] text = Encoding.UTF8.GetBytes("clock\tkind\n1\tother\n");
 
-                    lOZip.Write(labText, 0, labText.Length);
+                    zip.Write(text, 0, text.Length);
                 }
 
-                fExpectBool("a file without the magic is no combat log", UWCombatLog.TryRead(lsOther, out _, out _), false);
-                fExpectBool("a missing file is no combat log", UWCombatLog.TryRead(Path.Combine(lsFolder, "none.gz"), out _, out _), false);
+                ExpectBool("a file without the magic is no combat log", UWCombatLog.TryRead(other, out _, out _), false);
+                ExpectBool("a missing file is no combat log", UWCombatLog.TryRead(Path.Combine(folder, "none.gz"), out _, out _), false);
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsFolder, true);
+                    Directory.Delete(folder, true);
                 }
                 catch (IOException)
                 {
@@ -320,93 +326,93 @@ namespace UnderworldRevisited.Tools
         /// PLAYER.DAT saved over since leaves it out with a marker; a new game starts empty; a switch of game says so; the
         /// session replaced writes its last lines into its working file. Off, none of it happens.
         /// </summary>
-        private static void fCheckCombatLogSessions(DataImport pOData)
+        private void CheckCombatLogSessions(DataImport data)
         {
-            string lsFolder = Path.Combine(Path.GetTempPath(), "UWCombatLogSessions");
-            string lsSlot = Path.Combine(lsFolder, "SAVE3");
-            string lsPlayer = Path.Combine(lsSlot, UWCombatLog.PlayerDatName);
+            string folder = Path.Combine(Path.GetTempPath(), "UWCombatLogSessions");
+            string slot = Path.Combine(folder, "SAVE3");
+            string player = Path.Combine(slot, UWCombatLog.PlayerDatName);
 
-            Directory.CreateDirectory(lsSlot);
-            UWProgramRun.Current.CombatLogFolder = Path.Combine(lsFolder, "CombatLogs");
+            Directory.CreateDirectory(slot);
+            Session.Program.CombatLogFolder = Path.Combine(folder, "CombatLogs");
 
             try
             {
-                UWGameSession lOPlaying = UWGameSession.Current;
-                UWCombatLog lOPlayed = lOPlaying.CombatLog;
-                int liPlayed = lOPlayed.Count;
+                UWGameSession playing = Session;
+                UWCombatLog playedLog = playing.CombatLog;
+                int played = playedLog.Count;
 
-                File.WriteAllBytes(lsPlayer, new byte[] { 1, 2, 3, 4 });
-                UWProgramRun.Current.CombatLogOn = false;
-                fExpectBool("off: a save writes no log", UWCombatLog.WriteForSave(lOPlaying, lsSlot, 77)
-                    || File.Exists(Path.Combine(lsSlot, UWCombatLog.SaveFileName)), false);
+                File.WriteAllBytes(player, new byte[] { 1, 2, 3, 4 });
+                Session.Program.CombatLogOn = false;
+                ExpectBool("off: a save writes no log", playing.CombatLog.WriteForSave(slot, 77)
+                    || File.Exists(Path.Combine(slot, UWCombatLog.SaveFileName)), false);
 
-                UWProgramRun.Current.CombatLogOn = true;
-                fExpectBool("a save writes COMBAT.GZ beside PLAYER.DAT", UWCombatLog.WriteForSave(lOPlaying, lsSlot, 77), true);
+                Session.Program.CombatLogOn = true;
+                ExpectBool("a save writes COMBAT.GZ beside PLAYER.DAT", playing.CombatLog.WriteForSave(slot, 77), true);
 
                 // A load of that slot: the history, then the marker of the load.
-                UWGameSession lOLoaded = new UWGameSession(pOData.GameData, 7);
+                UWGameSession loaded = new UWGameSession(data.GameData, 7, playing.Program);
 
-                UWProgramRun.Current.CombatLogGame = lOPlaying.Game;
-                UWCombatLog.StartSession(lOPlaying, lOLoaded, lsSlot, 77);
+                Session.Program.CombatLogGame = playing.Game;
+                loaded.CombatLog.StartSession(playing, slot, 77);
 
-                UWCombatLog lOLog = lOLoaded.CombatLog;
-                UWCombatEntry lOMarker = lOLog.Count > 0 ? lOLog.Entries[lOLog.Count - 1] : null;
+                UWCombatLog log = loaded.CombatLog;
+                UWCombatEntry marker = log.Count > 0 ? log.Entries[log.Count - 1] : null;
 
-                fExpectBool("a load takes the save's history back and marks the load with the slot",
-                    lOLog.Count == liPlayed + 1 && lOMarker.Marker == UWCombatMarker.Loaded && lOMarker.Note == "SAVE3"
-                    && lOMarker.Clock == 77, true);
-                fExpectBool("the session replaced wrote its lines into its working file",
-                    UWCombatLog.TryRead(UWCombatLog.WorkingFileOf(lOPlaying.Game), out _, out List<UWCombatEntry> lOWorking)
-                    && lOWorking.Count == liPlayed, true);
+                ExpectBool("a load takes the save's history back and marks the load with the slot",
+                    log.Count == played + 1 && marker.Marker == UWCombatMarker.Loaded && marker.Note == "SAVE3"
+                    && marker.Clock == 77, true);
+                ExpectBool("the session replaced wrote its lines into its working file",
+                    UWCombatLog.TryRead(UWCombatLog.WorkingFileOf(playing.Program, playing.Game), out _, out List<UWCombatEntry> working)
+                    && working.Count == played, true);
 
                 // Saved over by another program: left out, with a marker.
-                File.WriteAllBytes(lsPlayer, new byte[] { 9, 9, 9 });
+                File.WriteAllBytes(player, new byte[] { 9, 9, 9 });
 
-                UWGameSession lOOther = new UWGameSession(pOData.GameData, 8);
+                UWGameSession other = new UWGameSession(data.GameData, 8, playing.Program);
 
-                UWCombatLog.StartSession(lOLoaded, lOOther, lsSlot, 90);
-                fExpectBool("a PLAYER.DAT saved over since leaves the log out, with a marker",
-                    lOOther.CombatLog.Count == 2 && lOOther.CombatLog.Entries[0].Marker == UWCombatMarker.Loaded
-                    && lOOther.CombatLog.Entries[1].Marker == UWCombatMarker.LeftOut && lOOther.CombatLog.Entries[1].Note == "saved-over", true);
+                other.CombatLog.StartSession(loaded, slot, 90);
+                ExpectBool("a PLAYER.DAT saved over since leaves the log out, with a marker",
+                    other.CombatLog.Count == 2 && other.CombatLog.Entries[0].Marker == UWCombatMarker.Loaded
+                    && other.CombatLog.Entries[1].Marker == UWCombatMarker.LeftOut && other.CombatLog.Entries[1].Note == "saved-over", true);
 
                 // A new game: empty but for its marker; a switch of game says so first.
-                UWGameSession lONew = new UWGameSession(pOData.GameData, 9);
+                UWGameSession newSession = new UWGameSession(data.GameData, 9, playing.Program);
 
-                UWCombatLog.StartSession(lOOther, lONew, null, 0);
-                fExpectBool("a new game starts empty with its marker",
-                    lONew.CombatLog.Count == 1 && lONew.CombatLog.Entries[0].Marker == UWCombatMarker.NewGame, true);
+                newSession.CombatLog.StartSession(other, null, 0);
+                ExpectBool("a new game starts empty with its marker",
+                    newSession.CombatLog.Count == 1 && newSession.CombatLog.Entries[0].Marker == UWCombatMarker.NewGame, true);
 
-                UWGameSession lOSwitched = new UWGameSession(UWGameProfiles.Uw2, 10);
+                UWGameSession switched = new UWGameSession(UWGameProfiles.Uw2, 10, playing.Program);
 
-                UWCombatLog.StartSession(lONew, lOSwitched, null, 0);
-                fExpectBool("a switch of game marks the switch, then the new game",
-                    lOSwitched.CombatLog.Count == 2 && lOSwitched.CombatLog.Entries[0].Marker == UWCombatMarker.Switched
-                    && lOSwitched.CombatLog.Entries[0].Note == UWGameProfiles.Uw2.Title
-                    && lOSwitched.CombatLog.Entries[1].Marker == UWCombatMarker.NewGame, true);
+                switched.CombatLog.StartSession(newSession, null, 0);
+                ExpectBool("a switch of game marks the switch, then the new game",
+                    switched.CombatLog.Count == 2 && switched.CombatLog.Entries[0].Marker == UWCombatMarker.Switched
+                    && switched.CombatLog.Entries[0].Note == UWGameProfiles.Uw2.Title
+                    && switched.CombatLog.Entries[1].Marker == UWCombatMarker.NewGame, true);
 
                 // Markers alone write no working file: the last play's lines stay.
-                string lsWorkingUw1 = UWCombatLog.WorkingFileOf(lOPlaying.Game);
-                byte[] labBefore = File.ReadAllBytes(lsWorkingUw1);
+                string workingUw1 = UWCombatLog.WorkingFileOf(playing.Program, playing.Game);
+                byte[] before = File.ReadAllBytes(workingUw1);
 
-                UWCombatLog.FlushWorkingFile(lONew);
-                fExpectBool("a session with markers only leaves the working file as it is",
-                    System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(lsWorkingUw1), labBefore), true);
+                newSession.CombatLog.FlushWorkingFile();
+                ExpectBool("a session with markers only leaves the working file as it is",
+                    System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(workingUw1), before), true);
 
-                UWProgramRun.Current.CombatLogOn = false;
+                Session.Program.CombatLogOn = false;
 
-                UWGameSession lOQuiet = new UWGameSession(pOData.GameData, 11);
+                UWGameSession quiet = new UWGameSession(data.GameData, 11, playing.Program);
 
-                UWCombatLog.StartSession(lOSwitched, lOQuiet, lsSlot, 0);
-                fExpectInt("off: a session starts without markers", lOQuiet.CombatLog.Count, 0);
+                quiet.CombatLog.StartSession(switched, slot, 0);
+                ExpectInt("off: a session starts without markers", quiet.CombatLog.Count, 0);
             }
             finally
             {
-                UWProgramRun.Current.CombatLogFolder = null;
-                UWProgramRun.Current.CombatLogOn = true;
+                Session.Program.CombatLogFolder = null;
+                Session.Program.CombatLogOn = true;
 
                 try
                 {
-                    Directory.Delete(lsFolder, true);
+                    Directory.Delete(folder, true);
                 }
                 catch (IOException)
                 {
@@ -414,19 +420,19 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        /// <summary>WrittenUpTo as AppendTo leaves it after writing piCount lines (the setter is the log's own).</summary>
-        private static void fSetWrittenUpTo(UWCombatLog pOLog, int piCount)
+        /// <summary>WrittenUpTo as AppendTo leaves it after writing count lines (the setter is the log's own).</summary>
+        private static void SetWrittenUpTo(UWCombatLog log, int count)
         {
-            typeof(UWCombatLog).GetProperty("WrittenUpTo").SetValue(pOLog, piCount);
+            typeof(UWCombatLog).GetProperty("WrittenUpTo").SetValue(log, count);
         }
 
-        private static bool fSameLines(List<UWCombatEntry> pORead, IReadOnlyList<UWCombatEntry> pOEntries)
+        private static bool SameLines(List<UWCombatEntry> read, IReadOnlyList<UWCombatEntry> entries)
         {
-            if (pORead.Count != pOEntries.Count)
+            if (read.Count != entries.Count)
                 return false;
 
-            for (int liIndex = 0; liIndex < pORead.Count; liIndex++)
-                if (UWCombatLog.ToLine(pORead[liIndex]) != UWCombatLog.ToLine(pOEntries[liIndex]))
+            for (int index = 0; index < read.Count; index++)
+                if (UWCombatLog.ToLine(read[index]) != UWCombatLog.ToLine(entries[index]))
                     return false;
 
             return true;
@@ -434,48 +440,48 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>How many gzip members a file holds: the members' magic (1F 8B 08) at a member's start, counted by
         /// decompressing member after member.</summary>
-        private static int fGzipMembers(string psPath)
+        private static int GzipMembers(string path)
         {
-            byte[] labBytes = File.ReadAllBytes(psPath);
-            int liCount = 0;
+            byte[] bytes = File.ReadAllBytes(path);
+            int count = 0;
 
-            for (int liAt = 0; liAt + 2 < labBytes.Length; liAt++)
-                if (labBytes[liAt] == 0x1F && labBytes[liAt + 1] == 0x8B && labBytes[liAt + 2] == 0x08)
-                    liCount++;
+            for (int at = 0; at + 2 < bytes.Length; at++)
+                if (bytes[at] == 0x1F && bytes[at + 1] == 0x8B && bytes[at + 2] == 0x08)
+                    count++;
 
-            return liCount;
+            return count;
         }
 
         /// <summary>The English names survive a translation pack: the kept original, not the pack's text.</summary>
-        private static void fCheckCombatLogNames(DataImport pOData, UWNpc pOFoe)
+        private void CheckCombatLogNames(DataImport data, UWNpc foe)
         {
-            UWStrings lOStrings = pOData.Strings;
-            string lsEnglish = UWCombatNames.GameName(lOStrings, pOFoe);
-            int liIndex = pOFoe.ID + 1;
+            UWStrings strings = data.GameData.Strings;
+            string english = UWCombatNames.GameName(Session.Game, strings, foe);
+            int nameIndex = foe.ID + 1;
 
-            if (!lOStrings.TryGetString(UWText.ObjectNameBlock, liIndex, out string lsBefore))
+            if (!strings.TryGetString(UWGameTexts.ObjectNameBlock, nameIndex, out string before))
             {
-                fFail("names", "no object name");
+                Fail("names", "no object name");
 
                 return;
             }
 
             try
             {
-                lOStrings.KeepOriginal(UWText.ObjectNameBlock, liIndex);
-                lOStrings.Blocks[UWText.ObjectNameBlock].Strings[liIndex] = "ein_Testname";
-                fExpectBool("names: the English name of a creature kind after a pack replaced it",
-                    UWCombatNames.GameName(lOStrings, pOFoe) == lsEnglish, true);
-                fExpectBool("names: in English and bare", lsEnglish.Length > 0 && !lsEnglish.StartsWith("a ") && !lsEnglish.Contains("_"), true);
+                strings.KeepOriginal(UWGameTexts.ObjectNameBlock, nameIndex);
+                strings.Blocks[UWGameTexts.ObjectNameBlock].Strings[nameIndex] = "ein_Testname";
+                ExpectBool("names: the English name of a creature kind after a pack replaced it",
+                    UWCombatNames.GameName(Session.Game, strings, foe) == english, true);
+                ExpectBool("names: in English and bare", english.Length > 0 && !english.StartsWith("a ") && !english.Contains("_"), true);
 
-                UWProgramRun.Current.CombatShownName = (piId, piIndex) => piIndex == 42 ? "chatname" : null;
-                fExpectBool("names: a shown name put over the game's", UWCombatNames.Shown(pOFoe.ID, 42, lsEnglish) == "chatname", true);
-                fExpectBool("names: none put over keeps the game's", UWCombatNames.Shown(pOFoe.ID, 43, lsEnglish) == lsEnglish, true);
+                Session.Program.CombatShownName = (id, index) => index == 42 ? "chatname" : null;
+                ExpectBool("names: a shown name put over the game's", UWCombatNames.Shown(Session.Program, foe.ID, 42, english) == "chatname", true);
+                ExpectBool("names: none put over keeps the game's", UWCombatNames.Shown(Session.Program, foe.ID, 43, english) == english, true);
             }
             finally
             {
-                lOStrings.Blocks[UWText.ObjectNameBlock].Strings[liIndex] = lsBefore;
-                UWProgramRun.Current.CombatShownName = null;
+                strings.Blocks[UWGameTexts.ObjectNameBlock].Strings[nameIndex] = before;
+                Session.Program.CombatShownName = null;
             }
         }
     }

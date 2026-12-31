@@ -1,0 +1,17 @@
+00 = CinematicCamera | keeps the press True | shuts the game True
+01 = DebugPanel | keeps the press True | shuts the game True
+02 = SetupBar | keeps the press True | shuts the game True
+03 = ModernMenu | keeps the press True | shuts the game True
+04 = Help | keeps the press True | shuts the game True
+05 = ModernQuestion | keeps the press False | shuts the game False
+06 = CombatLog | keeps the press True | shuts the game False
+07 = ModernBags | keeps the press False | shuts the game False
+08 = MinimapInHead | keeps the press False | shuts the game False
+09 = RunePanel | keeps the press False | shuts the game False
+10 = CharacterPanel | keeps the press False | shuts the game False
+11 = ActionBar | keeps the press False | shuts the game False
+12 = Minimap | keeps the press False | shuts the game False
+13 = InventoryPage | keeps the press False | shuts the game False
+14 = HudParts | keeps the press False | shuts the game False
+15 = Conversation | keeps the press False | shuts the game False
+16 = ClassicFrame | keeps the press False | shuts the game False

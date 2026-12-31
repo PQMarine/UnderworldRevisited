@@ -7,299 +7,298 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SMALL RULES OUT OF THE UNITY SIDE (cleanup plan 2, phase G step G-b1, 2026-12-17):
-    /// - the first game's class 7 spells on a creature (UWTargetSpellRules.Cast; UWTargetSpell found the creature through
-    ///   its picture's components until then): every minor on a creature of the first game's level 1 and on the first undead
+    /// THE SMALL RULES OUT OF THE UNITY SIDE:
+    /// - the first game's class 7 spells on a creature (UWTargetSpellRules.Cast): every minor on a creature of the first
+    ///   game's level 1 and on the first undead
     ///   creature found, with a fixed seed - the result, the creature's goal and attitude, the blows; pinned.
     /// - the waiting projectile's release (UWPendingSpellState.Release): from the session player's motion feet
-    ///   (UWMissileWorld.LaunchFromSessionPlayer, decision D121 (b)), the same record as LaunchFromPlayer from that spot;
+    ///   (UWMissileWorld.LaunchFromSessionPlayer), the same record as LaunchFromPlayer from that spot;
     ///   the mana paid only when it flew, the projectile forgotten either way.
     /// - the first game's rune shelf is the session player's (UWSessionPlayer.RuneShelf).
     /// - the second game's bottle with its lines and damage (UWDjinnRulesUw2.Break) and the oil's line (OilInWater).
     /// Re-record with --only MovedRulesSmall --record when a change is meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const int MovedRulesSeed = 0x5B1;
 
-        private static void fCheckMovedRulesSmall(CheckContext pOContext)
+        private void CheckMovedRulesSmall(CheckContext context)
         {
             Check.Group("MovedRulesSmall (phase G step G-b1: target spell, release, rune shelf, djinn bottle in the core)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fMovedTargetSpells(pOContext, lONow);
-                    fMovedRelease("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fMovedRuneShelf(pOContext.Data);
+                    MovedTargetSpells(context, now);
+                    MovedRelease("uw1", context.Data, UWGame.Uw1, now);
+                    MovedRuneShelf(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
+                if (context.Uw2DataPath != null)
                 {
-                    DataImport lOUw2 = new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2);
+                    DataImport uw2 = new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2);
 
-                    fMovedRelease("uw2", lOUw2, UWGame.Uw2, lONow);
-                    fMovedDjinn(lOUw2);
+                    MovedRelease("uw2", uw2, UWGame.Uw2, now);
+                    MovedDjinn(uw2);
                 }
                 else
                     Check.Pass("moved rules: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "moved-rules-small.txt", "moved rules small", lONow, psKey => psKey.Substring(0, 3));
+                ComparePins(context, "moved-rules-small.txt", "moved rules small", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        /// <summary>The first creature actor of a fixture that passes pfWanted, or null.</summary>
-        private static UWCreatureActor fMovedActor(MobileFixture pOFixture, Func<UWCreatureActor, bool> pfWanted)
+        /// <summary>The first creature actor of a fixture that passes wanted, or null.</summary>
+        private static UWCreatureActor MovedActor(MobileFixture fixture, Func<UWCreatureActor, bool> wanted)
         {
-            IReadOnlyList<UWCreatureActor> lOActive = pOFixture.Session.World.Actors.Active;
+            IReadOnlyList<UWCreatureActor> active = fixture.Session.World.Actors.Active;
 
-            for (int liAt = 0; liAt < lOActive.Count; liAt++)
+            for (int at = 0; at < active.Count; at++)
             {
-                if (lOActive[liAt] != null && lOActive[liAt].Body != null && pfWanted(lOActive[liAt]))
-                    return lOActive[liAt];
+                if (active[at] != null && active[at].Body != null && wanted(active[at]))
+                    return active[at];
             }
 
             return null;
         }
 
-        private static void fMovedTargetSpells(CheckContext pOContext, SortedDictionary<string, string> pONow)
+        private void MovedTargetSpells(CheckContext context, SortedDictionary<string, string> now)
         {
-            DataImport pOData = pOContext.Data;
+            DataImport data = context.Data;
 
             // The level with the first undead creature (the dread spirits, the ghosts), else level 1 alone.
-            int liUndeadLevel = -1;
+            int undeadLevel = -1;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count && liUndeadLevel < 0; liLevel++)
+            for (int level = 0; level < data.Session.World.Levels.Count && undeadLevel < 0; level++)
             {
-                if (pOData.Levels[liLevel] == null)
+                if (data.Session.World.Levels[level] == null)
                     continue;
 
-                MobileFixture lOProbe = fMobileFixture(pOData, pOData.Levels[liLevel], UWGame.Uw1);
+                MobileFixture probe = MakeMobileFixture(data, data.Session.World.Levels[level], UWGame.Uw1);
 
-                if (fMovedActor(lOProbe, a => a.Body.Health != null && a.Body.Health.IsUndead) != null)
-                    liUndeadLevel = liLevel;
+                if (MovedActor(probe, a => a.Body.Health != null && a.Body.Health.IsUndead) != null)
+                    undeadLevel = level;
             }
 
-            Check.Bool("moved rules: uw1 has an undead creature for Smite Undead", liUndeadLevel >= 0, true);
+            Check.Bool("moved rules: uw1 has an undead creature for Smite Undead", undeadLevel >= 0, true);
 
-            string[] lsKinds = { "living", "undead" };
+            string[] kinds = { "living", "undead" };
 
-            for (int liKind = 0; liKind < lsKinds.Length; liKind++)
+            for (int kind = 0; kind < kinds.Length; kind++)
             {
-                int liLevel = liKind == 0 ? 0 : liUndeadLevel;
+                int level = kind == 0 ? 0 : undeadLevel;
 
-                if (liLevel < 0)
+                if (level < 0)
                     continue;
 
-                for (int liMinor = 0; liMinor <= UWTargetSpellRules.ParalyseSpell + 1; liMinor++)
+                for (int minor = 0; minor <= UWTargetSpellRules.ParalyseSpell + 1; minor++)
                 {
                     // Fresh data for every cast: each spell changes the creature's record in the level.
-                    DataImport lOFresh = new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1);
-                    MobileFixture lOFixture = fMobileFixture(lOFresh, lOFresh.Levels[liLevel], UWGame.Uw1);
-                    UWCreatureActor lOActor = liKind == 0
-                        ? fMovedActor(lOFixture, a => a.Body.Health != null && !a.Body.Health.IsUndead)
-                        : fMovedActor(lOFixture, a => a.Body.Health != null && a.Body.Health.IsUndead);
+                    DataImport fresh = new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1);
+                    MobileFixture fixture = MakeMobileFixture(fresh, fresh.Session.World.Levels[level], UWGame.Uw1);
+                    UWCreatureActor actor = kind == 0
+                        ? MovedActor(fixture, a => a.Body.Health != null && !a.Body.Health.IsUndead)
+                        : MovedActor(fixture, a => a.Body.Health != null && a.Body.Health.IsUndead);
 
-                    if (lOActor == null)
+                    if (actor == null)
                     {
-                        Check.Fail("moved rules: uw1 target spell " + lsKinds[liKind], "no such creature on level " + (liLevel + 1));
+                        Check.Fail("moved rules: uw1 target spell " + kinds[kind], "no such creature on level " + (level + 1));
 
                         break;
                     }
 
-                    FakeWorld lOWorld = new FakeWorld { Data = lOFresh, Level = lOFresh.Levels[liLevel] };
+                    FakeWorld world = new FakeWorld(_context) { Data = fresh, Level = fresh.Session.World.Levels[level] };
 
-                    UWRandom.UseSeed(MovedRulesSeed);
+                    Session.Random.Reseed(MovedRulesSeed);
 
-                    UWTargetSpellRules.Result leResult = UWTargetSpellRules.Cast(liMinor, lOActor, lOWorld);
+                    UWTargetSpellRules.Result result = Session.TargetSpellRules.Cast(minor, actor, world);
 
-                    pONow["uw1 target " + lsKinds[liKind] + " minor " + liMinor] = "0x" + lOActor.Npc.ID.ToString("X") + " level "
-                        + (liLevel + 1) + " " + leResult + " goal " + lOActor.Record.Goal + " attitude " + lOActor.Record.Attitude
-                        + " blows [" + string.Join("; ", lOWorld.Blows) + "]";
+                    now["uw1 target " + kinds[kind] + " minor " + minor] = "0x" + actor.Npc.ID.ToString("X") + " level "
+                        + (level + 1) + " " + result + " goal " + actor.Npc.Goal + " attitude " + actor.Npc.Attitude
+                        + " blows [" + string.Join("; ", world.BlowLines) + "]";
 
-                    if (liMinor == UWTargetSpellRules.SmiteUndeadSpell)
-                        Check.Str("moved rules: uw1 Smite Undead on a " + lsKinds[liKind] + " creature",
-                            leResult + " " + lOWorld.Blows.Count, liKind == 0 ? "Missed 0" : "Spent 1");
+                    if (minor == UWTargetSpellRules.SmiteUndeadSpell)
+                        Check.Str("moved rules: uw1 Smite Undead on a " + kinds[kind] + " creature",
+                            result + " " + world.BlowLines.Count, kind == 0 ? "Missed 0" : "Spent 1");
 
-                    if (liMinor == UWTargetSpellRules.PoisonSpell)
-                        Check.Str("moved rules: uw1 Poison on a " + lsKinds[liKind] + " creature always shows, one blow",
-                            leResult + " " + lOWorld.Blows.Count, "Shown 1");
+                    if (minor == UWTargetSpellRules.PoisonSpell)
+                        Check.Str("moved rules: uw1 Poison on a " + kinds[kind] + " creature always shows, one blow",
+                            result + " " + world.BlowLines.Count, "Shown 1");
                 }
             }
 
             Check.Str("moved rules: uw1 a target spell on no creature is missed",
-                UWTargetSpellRules.Cast(UWTargetSpellRules.PoisonSpell, null, new FakeWorld()).ToString(), "Missed");
+                Session.TargetSpellRules.Cast(UWTargetSpellRules.PoisonSpell, null, new FakeWorld(_context)).ToString(), "Missed");
         }
 
         /// <summary>The release from the session player's motion: the flight's record against LaunchFromPlayer from
         /// FeetOf(motion) on a fresh fixture, the mana paid once it flew; with no missile world nothing flies and nothing is
         /// paid.</summary>
-        private static void fMovedRelease(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void MovedRelease(string gameName, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            UWLevel lOLevel = pOData.Levels[peGame == UWGame.Uw2 ? UWGameProfileUw2.NewGameLevel - 1 : 0];
-            int liTileX = peGame == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileX : fGoldenMiddleOpenTile(lOLevel) % UWWorldScale.TilesPerAxis;
-            int liTileY = peGame == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileY : fGoldenMiddleOpenTile(lOLevel) / UWWorldScale.TilesPerAxis;
-            string lsName = "moved rules: " + psGame + " release ";
-            const int liFireball = 0x14;
-            const int liCost = 5;
+            UWLevel level = data.Session.World.Levels[game == UWGame.Uw2 ? UWGameProfileUw2.NewGameLevel - 1 : 0];
+            int tileX = game == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileX : GoldenMiddleOpenTile(level) % UWWorldScale.TilesPerAxis;
+            int tileY = game == UWGame.Uw2 ? UWGameProfileUw2.NewGameTileY : GoldenMiddleOpenTile(level) / UWWorldScale.TilesPerAxis;
+            string name = "moved rules: " + gameName + " release ";
+            const int Fireball = 0x14;
+            const int Cost = 5;
 
-            MissileFixture lOFixture = fMissileFixture(pOData, lOLevel, peGame);
-            UWPlayerMotion lOMotion = new UWPlayerMotion(lOFixture, pOData.CommonObjectProperties);
-            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
-            object lOShooter = new object();
+            MissileFixture fixture = BuildMissileFixture(data, level, game);
+            UWPlayerMotion motion = new UWPlayerMotion(fixture, data.GameData.CommonObjectProperties);
+            UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
 
-            lOMotion.PlaceInTile(liTileX, liTileY);
-            lOFixture.Session.PlayerState.TakeMotion(lOMotion);
-            lOVitals.SetMana(30, 30);
+            motion.PlaceInTile(tileX, tileY);
+            fixture.Session.PlayerState.TakeMotion(motion);
+            vitals.SetMana(30, 30);
 
-            UWPendingSpellState lOState = new UWPendingSpellState();
+            UWPendingSpellState state = new UWPendingSpellState();
 
-            lOState.BeginProjectile(liFireball, 28, 4, liCost);
+            state.BeginProjectile(Fireball, 28, 4, Cost);
 
-            UWFlight lOFlight = lOState.Release(lOFixture.Missiles, 0x40, 0, lOShooter, pOData.ObjectProperties,
-                lOFixture.Session.Game.Combat, lOVitals);
-            UWSpot lOFeet = UWMissileWorld.FeetOf(lOMotion);
+            UWFlight flight = state.Release(fixture.Missiles, 0x40, 0, data.GameData.ObjectProperties,
+                fixture.Session.Game.Combat, vitals);
+            UWSpot feet = UWMissileWorld.FeetOf(motion);
 
-            MissileFixture lOOther = fMissileFixture(pOData, lOLevel, peGame);
-            UWFlight lOExpected = lOOther.Missiles.LaunchFromPlayer(null, liFireball, lOFeet, 0, 0x40, 0, 4, 28,
-                UWRunicMagic.GetProjectileDamageType(liFireball, pOData.ObjectProperties), UWRunicMagic.GetProjectileImpactId(liFireball),
-                lOShooter, UWPendingSpellState.SpellMissileHp);
+            MissileFixture other = BuildMissileFixture(data, level, game);
+            UWFlight expected = other.Missiles.LaunchFromPlayer(null, Fireball, feet, 0, 0x40, 0, 4, 28,
+                UWRunicMagic.GetProjectileDamageType(Fireball, data.GameData.ObjectProperties), UWRunicMagic.GetProjectileImpactId(Fireball),
+                UWPendingSpellState.SpellMissileHp);
 
-            bool lbSame = lOFlight != null && lOExpected != null && lOFlight.Record.TileX == lOExpected.Record.TileX
-                && lOFlight.Record.TileY == lOExpected.Record.TileY && lOFlight.Record.FineX == lOExpected.Record.FineX
-                && lOFlight.Record.FineY == lOExpected.Record.FineY && lOFlight.Record.FineZ == lOExpected.Record.FineZ
-                && lOFlight.Record.HeadingByte == lOExpected.Record.HeadingByte && lOFlight.BaseDamage == lOExpected.BaseDamage
-                && lOFlight.DamageType == lOExpected.DamageType && lOFlight.Record.Hp == UWPendingSpellState.SpellMissileHp;
+            bool same = flight != null && expected != null && flight.Record.TileX == expected.Record.TileX
+                && flight.Record.TileY == expected.Record.TileY && flight.Record.FineX == expected.Record.FineX
+                && flight.Record.FineY == expected.Record.FineY && flight.Record.FineZ == expected.Record.FineZ
+                && flight.Record.HeadingByte == expected.Record.HeadingByte && flight.BaseDamage == expected.BaseDamage
+                && flight.DamageType == expected.DamageType && flight.Record.Hp == UWPendingSpellState.SpellMissileHp;
 
-            Check.Bool(lsName + "flies from the motion's feet as LaunchFromPlayer from that spot", lbSame, true);
-            Check.Str(lsName + "pays the held mana once it flew, the projectile no longer waits",
-                lOVitals.CurrentMana + " " + lOState.ProjectileId + " " + lOState.TakeManaCost(), (30 - liCost) + " " + UWPendingSpellState.None + " 0");
+            Check.Bool(name + "flies from the motion's feet as LaunchFromPlayer from that spot", same, true);
+            Check.Str(name + "pays the held mana once it flew, the projectile no longer waits",
+                vitals.CurrentMana + " " + state.ProjectileId + " " + state.TakeManaCost(), (30 - Cost) + " " + UWPendingSpellState.None + " 0");
 
-            pONow[psGame + " release"] = "feet " + lOFeet.Tile.X + "," + lOFeet.Tile.Y + " " + lOFeet.FineX + "/" + lOFeet.FineY + " z" + lOFeet.ZPos
-                + (lOFlight != null ? " flight " + lOFlight.Record.TileX + "," + lOFlight.Record.TileY + " " + lOFlight.Record.FineX + "/"
-                    + lOFlight.Record.FineY + "/" + lOFlight.Record.FineZ + " heading " + lOFlight.Record.HeadingByte : " no flight");
+            now[gameName + " release"] = "feet " + feet.Tile.X + "," + feet.Tile.Y + " " + feet.FineX + "/" + feet.FineY + " z" + feet.ZPos
+                + (flight != null ? " flight " + flight.Record.TileX + "," + flight.Record.TileY + " " + flight.Record.FineX + "/"
+                    + flight.Record.FineY + "/" + flight.Record.FineZ + " heading " + flight.Record.HeadingByte : " no flight");
 
-            // No missile world: nothing flies, nothing is paid, the mana stays held for a later launch, the spell no longer waits.
-            UWPendingSpellState lONoRoom = new UWPendingSpellState();
-            UWPlayerVitals lOFull = new UWPlayerVitals(null);
+            // No missile world: nothing flies, nothing is paid, the mana stays held for a later launch, the spell does not wait any more.
+            UWPendingSpellState noRoom = new UWPendingSpellState();
+            UWPlayerVitals full = new UWPlayerVitals(null, Session);
 
-            lOFull.SetMana(30, 30);
-            lONoRoom.BeginProjectile(liFireball, 28, 4, liCost);
+            full.SetMana(30, 30);
+            noRoom.BeginProjectile(Fireball, 28, 4, Cost);
 
-            UWFlight lONone = lONoRoom.Release(null, 0x40, 0, lOShooter, pOData.ObjectProperties, null, lOFull);
+            UWFlight none = noRoom.Release(null, 0x40, 0, data.GameData.ObjectProperties, null, full);
 
-            Check.Str(lsName + "without a launch pays nothing and forgets the projectile",
-                (lONone == null) + " " + lOFull.CurrentMana + " " + lONoRoom.ProjectileId, "True 30 " + UWPendingSpellState.None);
+            Check.Str(name + "without a launch pays nothing and forgets the projectile",
+                (none == null) + " " + full.CurrentMana + " " + noRoom.ProjectileId, "True 30 " + UWPendingSpellState.None);
         }
 
-        private static void fMovedRuneShelf(DataImport pOData)
+        private void MovedRuneShelf(DataImport data)
         {
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 0x1234);
+            UWGameSession session = new UWGameSession(data.GameData, 0x1234);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            UWRuneShelfModel lOShelf = UWSessionPlayer.Current != null ? UWSessionPlayer.Current.RuneShelf : null;
+            UWRuneShelfModel shelf = Session.PlayerState != null ? Session.PlayerState.RuneShelf : null;
 
-            if (lOShelf == null)
+            if (shelf == null)
             {
                 Check.Fail("moved rules: uw1 rune shelf", "the session player has no shelf");
 
                 return;
             }
 
-            lOShelf.Put(new List<int> { 1, 2, 3 });
+            shelf.Put(new List<int> { 1, 2, 3 });
 
-            string lsPut = string.Join(",", lOShelf.Selected);
+            string put = string.Join(",", shelf.Selected);
 
-            lOShelf.Clear();
+            shelf.Clear();
 
-            Check.Str("moved rules: uw1 the rune shelf is the session player's, emptied without a HUD", lsPut + " " + lOShelf.Selected.Count, "1,2,3 0");
+            Check.Str("moved rules: uw1 the rune shelf is the session player's, emptied without a HUD", put + " " + shelf.Selected.Count, "1,2,3 0");
         }
 
-        private static void fMovedDjinn(DataImport pOImport)
+        private void MovedDjinn(DataImport import)
         {
-            UWSaveCodec.StartNewCharacterUw2(pOImport.Session, new UWPlayerData.NewCharacter { Name = "Selfcheck" });
+            import.Session.Start.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Selfcheck" });
 
-            UWPlayerFile lOFile = pOImport.Session.PlayerState.Record.FileUw2;
+            UWPlayerRecordUw2 file = import.Session.PlayerState.Record.FileUw2;
 
-            if (lOFile == null)
+            if (file == null)
             {
                 Check.Fail("moved rules: uw2 djinn", "no player file");
 
                 return;
             }
 
-            int liClock = UWPlayerRecordUw2.XClock(lOFile, UWPlayerRecordUw2.DjinnClock);
-            int liCastle = UWPlayerRecordUw2.XClock(lOFile, UWTrapRulesUw2.CastleXClock);
-            int liQuest = UWPlayerRecordUw2.GetQuest(lOFile, UWDjinnRulesUw2.DaemonHeldQuest);
+            int clock = file.XClock(UWPlayerRecordUw2.DjinnClock);
+            int castle = file.XClock(UWTrapRulesUw2.CastleXClock);
+            int quest = file.GetQuest(UWDjinnRulesUw2.DaemonHeldQuest);
 
             try
             {
                 // Rends: the line, then the player takes 255 untyped through the world.
-                List<string> lOLog = new List<string>();
-                FakeWorld lOWorld = new FakeWorld(lOLog);
+                List<string> log = new List<string>();
+                FakeWorld world = new FakeWorld(_context, log);
 
-                UWPlayerRecordUw2.SetXClock(lOFile, UWPlayerRecordUw2.DjinnClock, 4);
+                file.SetXClock(UWPlayerRecordUw2.DjinnClock, 4);
 
-                UWDjinnRulesUw2.BottleOutcome leRends = UWDjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, lOFile, 69, 21, 52, lOWorld, lOWorld.Shown);
+                UWDjinnRulesUw2.BottleOutcome rends = Session.DjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, file, 69, 21, 52, world, world.Shown);
 
                 Check.Str("moved rules: uw2 the early bottle rends: its line, then 255 to the player",
-                    leRends + " [" + string.Join("; ", lOLog) + "] [" + string.Join("; ", lOWorld.Blows) + "]",
+                    rends + " [" + string.Join("; ", log) + "] [" + string.Join("; ", world.BlowLines) + "]",
                     "Rends [general " + UWDjinnRulesUw2.DaemonRendsString + "] [player takes " + UWDjinnRulesUw2.RendDamage + " type " + UWDamageTypes.None + "]");
 
                 // Wasted: the flash alone, no damage.
-                List<string> lOWastedLog = new List<string>();
-                FakeWorld lOWasted = new FakeWorld(lOWastedLog);
+                List<string> wastedLog = new List<string>();
+                FakeWorld wastedWorld = new FakeWorld(_context, wastedLog);
 
-                UWPlayerRecordUw2.SetXClock(lOFile, UWPlayerRecordUw2.DjinnClock, 5);
+                file.SetXClock(UWPlayerRecordUw2.DjinnClock, 5);
 
-                UWDjinnRulesUw2.BottleOutcome leWasted = UWDjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, lOFile, 69, 23, 52, lOWasted, lOWasted.Shown);
+                UWDjinnRulesUw2.BottleOutcome wasted = Session.DjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, file, 69, 23, 52, wastedWorld, wastedWorld.Shown);
 
                 Check.Str("moved rules: uw2 a bound bottle broken elsewhere: the flash, nothing else",
-                    leWasted + " [" + string.Join("; ", lOWastedLog) + "] " + lOWasted.Blows.Count,
+                    wasted + " [" + string.Join("; ", wastedLog) + "] " + wastedWorld.BlowLines.Count,
                     "Wasted [flash " + UWDjinnRulesUw2.ReleaseFlashColour + "] 0");
 
                 // Absorbed at the sigil: the flash, then the line.
-                List<string> lOSigilLog = new List<string>();
-                FakeWorld lOSigil = new FakeWorld(lOSigilLog);
+                List<string> sigilLog = new List<string>();
+                FakeWorld sigilWorld = new FakeWorld(_context, sigilLog);
 
-                UWDjinnRulesUw2.BottleOutcome leSigil = UWDjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, lOFile, 69, 22, 53, lOSigil, lOSigil.Shown);
+                UWDjinnRulesUw2.BottleOutcome sigil = Session.DjinnRulesUw2.Break(UWDjinnRulesUw2.BottleId, file, 69, 22, 53, sigilWorld, sigilWorld.Shown);
 
                 Check.Str("moved rules: uw2 the bottle at the sigil: the flash, then the absorption's line",
-                    leSigil + " [" + string.Join("; ", lOSigilLog) + "] " + lOSigil.Blows.Count,
+                    sigil + " [" + string.Join("; ", sigilLog) + "] " + sigilWorld.BlowLines.Count,
                     "Absorbed [flash " + UWDjinnRulesUw2.ReleaseFlashColour + "; general " + UWDjinnRulesUw2.DaemonAbsorbedString + "] 0");
 
                 Check.Str("moved rules: uw2 not the bottle: nothing",
-                    UWDjinnRulesUw2.Break(0xE6, lOFile, 69, 22, 53, lOSigil, lOSigil.Shown).ToString(), "NotTheBottle");
+                    Session.DjinnRulesUw2.Break(0xE6, file, 69, 22, 53, sigilWorld, sigilWorld.Shown).ToString(), "NotTheBottle");
 
                 // The oil in the mud water of level 26 (58/15): its line whenever OilInMud takes it.
-                UWLevel lOMudLevel = pOImport.Levels[25];
-                UWObject lOOil = pOImport.Levels[58].GetTile(53, 41).ObjectsInTile.Find(o => o != null && o.ID == 0xE6);
-                List<string> lOOilLog = new List<string>();
-                LoggingPresentation lOScroll = new LoggingPresentation(lOOilLog);
+                UWLevel mudLevel = import.Session.World.Levels[25];
+                UWObject oil = import.Session.World.Levels[58].GetTile(53, 41).ObjectsInTile.Find(o => o != null && o.ID == 0xE6);
+                List<string> oilLog = new List<string>();
+                LoggingPresentation scroll = new LoggingPresentation(oilLog);
 
-                UWPlayerRecordUw2.SetXClock(lOFile, UWPlayerRecordUw2.DjinnClock, 0);
+                file.SetXClock(UWPlayerRecordUw2.DjinnClock, 0);
 
-                bool lbFirst = UWDjinnRulesUw2.OilInWater(lOOil, lOMudLevel, 58, 15, lOFile, lOScroll);
-                bool lbAgain = UWDjinnRulesUw2.OilInWater(lOOil, lOMudLevel, 58, 15, lOFile, lOScroll);
+                bool first = Session.DjinnRulesUw2.OilInWater(oil, mudLevel, 58, 15, file, scroll);
+                bool again = Session.DjinnRulesUw2.OilInWater(oil, mudLevel, 58, 15, file, scroll);
 
                 Check.Str("moved rules: uw2 the oil in the mud: its line each time it takes (do_filanium)",
-                    lbFirst + " " + lbAgain + " [" + string.Join("; ", lOOilLog) + "]",
+                    first + " " + again + " [" + string.Join("; ", oilLog) + "]",
                     "True True [general " + UWDjinnRulesUw2.OilPermeatesString + "; general " + UWDjinnRulesUw2.OilPermeatesString + "]");
             }
             finally
             {
-                UWPlayerRecordUw2.SetXClock(lOFile, UWPlayerRecordUw2.DjinnClock, liClock);
-                UWPlayerRecordUw2.SetXClock(lOFile, UWTrapRulesUw2.CastleXClock, liCastle);
-                UWPlayerRecordUw2.SetQuest(lOFile, UWDjinnRulesUw2.DaemonHeldQuest, liQuest);
+                file.SetXClock(UWPlayerRecordUw2.DjinnClock, clock);
+                file.SetXClock(UWTrapRulesUw2.CastleXClock, castle);
+                file.SetQuest(UWDjinnRulesUw2.DaemonHeldQuest, quest);
             }
         }
     }

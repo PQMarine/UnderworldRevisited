@@ -8,16 +8,16 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// TRANSLATION STEP 3A (2026-10-26): the message lines UW.EXE assembles around a name, in German
+    /// THE MESSAGE GRAMMAR: the message lines UW.EXE assembles around a name, in German
     /// on made-up names - every German string here is invented (frames and names alike), nothing of
     /// the game. The grammar's forms for them (IUWGrammar.TheName with the definite article in three
     /// cases, YourName with "dein", TakesPluralVerb, Sentence's capital, the bags' label with its
     /// inflected "verflucht", a talisman's label) and their English forms; with the data, a made-up
     /// de.strings.tsv over the player's strings and made-up German frames: every moved sentence
     /// through the game's own entry point (UWItemMessages, UWEquipmentWear, UWTrapDisarming,
-    /// UWRepairRules, UWPlayerVitals, UWShrineRules, UWText.ObjectLabel).
+    /// UWRepairRules, UWPlayerVitals, UWShrineRules, UWGameTexts.ObjectLabel).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>The made-up German frames of the message lines (Languages/de.tsv's msg ids).</summary>
         private const string GermanMessageFrames =
@@ -47,62 +47,62 @@ namespace UnderworldRevisited.Tools
             + "prompt.use_on_what\tWorauf {0} anwenden?\n"
             + "grammar.word.cursed\tverflucht\n";
 
-        private static void fCheckMessageGrammar()
+        private static void CheckMessageGrammar()
         {
-            Check.Group("German message lines (made-up names - translation step 3A)");
+            Check.Group("German message lines (made-up names)");
 
-            UWTextLanguageFile lOFrames = UWTextLanguageFile.Parse(GermanMessageFrames);
+            UWTextLanguageFile frames = UWTextLanguageFile.Parse(GermanMessageFrames);
 
-            Check.Int("frames: the made-up msg ids read whole", lOFrames.Texts.Count + lOFrames.Problems.Count * 100, 25);
+            Check.Int("frames: the made-up msg ids read whole", frames.Texts.Count + frames.Problems.Count * 100, 25);
 
-            IUWGrammar lIGerman = UWGrammar.German;
-            IUWGrammar lIEnglish = UWGrammar.English;
+            IUWGrammar german = UWGrammar.German;
+            IUWGrammar english = UWGrammar.English;
 
             try
             {
-                UWText.UseLanguage("de", lOFrames);
+                UWText.UseLanguage("de", frames);
 
-                Check.Str("the name: definite by gender, nominative", lIGerman.TheName("m:Wumpel&Wumpels", UWGrammarCase.Nominative) + "|"
-                    + lIGerman.TheName("f:Zirbe", UWGrammarCase.Nominative) + "|" + lIGerman.TheName("n:Glimmding", UWGrammarCase.Nominative) + "|"
-                    + lIGerman.TheName("p:Klunker", UWGrammarCase.Nominative), "der Wumpel|die Zirbe|das Glimmding|die Klunker");
-                Check.Str("the name: accusative and dative", lIGerman.TheName("m:Wumpel", UWGrammarCase.Accusative) + "|"
-                    + lIGerman.TheName("m:Wumpel", UWGrammarCase.Dative) + "|" + lIGerman.TheName("f:Zirbe", UWGrammarCase.Dative) + "|"
-                    + lIGerman.TheName("p:Klunker", UWGrammarCase.Dative), "den Wumpel|dem Wumpel|der Zirbe|den Klunker");
-                Check.Str("the name: a weak masculine, the look's articles d and o", lIGerman.TheName("m:Murkel|Murkeln&Murkeln", UWGrammarCase.Accusative)
-                    + "|" + lIGerman.TheName("md:Oberwumpel der Tiefe", UWGrammarCase.Dative) + "|" + lIGerman.TheName("fo:Schmiere", UWGrammarCase.Accusative),
+                Check.Str("the name: definite by gender, nominative", german.TheName("m:Wumpel&Wumpels", UWGrammarCase.Nominative) + "|"
+                    + german.TheName("f:Zirbe", UWGrammarCase.Nominative) + "|" + german.TheName("n:Glimmding", UWGrammarCase.Nominative) + "|"
+                    + german.TheName("p:Klunker", UWGrammarCase.Nominative), "der Wumpel|die Zirbe|das Glimmding|die Klunker");
+                Check.Str("the name: accusative and dative", german.TheName("m:Wumpel", UWGrammarCase.Accusative) + "|"
+                    + german.TheName("m:Wumpel", UWGrammarCase.Dative) + "|" + german.TheName("f:Zirbe", UWGrammarCase.Dative) + "|"
+                    + german.TheName("p:Klunker", UWGrammarCase.Dative), "den Wumpel|dem Wumpel|der Zirbe|den Klunker");
+                Check.Str("the name: a weak masculine, the look's articles d and o", german.TheName("m:Murkel|Murkeln&Murkeln", UWGrammarCase.Accusative)
+                    + "|" + german.TheName("md:Oberwumpel der Tiefe", UWGrammarCase.Dative) + "|" + german.TheName("fo:Schmiere", UWGrammarCase.Accusative),
                     "den Murkeln|dem Oberwumpel der Tiefe|die Schmiere");
-                Check.Str("the name: adjectives inside it take the weak ending (step 3D)", lIGerman.TheName("m:roter Wumpel|roten Wumpel&rote Wumpels", UWGrammarCase.Nominative)
-                    + "|" + lIGerman.TheName("m:roter Wumpel|roten Wumpel", UWGrammarCase.Dative) + "|" + lIGerman.TheName("n:glänzendes Glimmding", UWGrammarCase.Accusative)
-                    + "|" + lIGerman.TheName("n:kleines rostiges Glimmding", UWGrammarCase.Dative) + "|" + lIGerman.TheName("f:zerbrochene Zirbe", UWGrammarCase.Dative)
-                    + "|" + lIGerman.TheName("m:leuchtend blauer Wumpel", UWGrammarCase.Nominative),
+                Check.Str("the name: adjectives inside it take the weak ending (step 3D)", german.TheName("m:roter Wumpel|roten Wumpel&rote Wumpels", UWGrammarCase.Nominative)
+                    + "|" + german.TheName("m:roter Wumpel|roten Wumpel", UWGrammarCase.Dative) + "|" + german.TheName("n:glänzendes Glimmding", UWGrammarCase.Accusative)
+                    + "|" + german.TheName("n:kleines rostiges Glimmding", UWGrammarCase.Dative) + "|" + german.TheName("f:zerbrochene Zirbe", UWGrammarCase.Dative)
+                    + "|" + german.TheName("m:leuchtend blauer Wumpel", UWGrammarCase.Nominative),
                     "der rote Wumpel|dem roten Wumpel|das glänzende Glimmding|dem kleinen rostigen Glimmding|der zerbrochenen Zirbe|der leuchtend blaue Wumpel");
-                Check.Str("the name: no adjective before the noun, or an article or preposition there, stays", lIGerman.TheName("n:Paar Klunker", UWGrammarCase.Dative)
-                    + "|" + lIGerman.TheName("f:an eine Wand gekettete Zirbe", UWGrammarCase.Dative) + "|" + lIGerman.TheName("p:rote Klunker", UWGrammarCase.Dative)
-                    + "|" + lIGerman.YourName("n:glänzendes Glimmding", UWGrammarCase.Nominative),
+                Check.Str("the name: no adjective before the noun, or an article or preposition there, stays", german.TheName("n:Paar Klunker", UWGrammarCase.Dative)
+                    + "|" + german.TheName("f:an eine Wand gekettete Zirbe", UWGrammarCase.Dative) + "|" + german.TheName("p:rote Klunker", UWGrammarCase.Dative)
+                    + "|" + german.YourName("n:glänzendes Glimmding", UWGrammarCase.Nominative),
                     "dem Paar Klunker|der an eine Wand gekettete Zirbe|den roten Klunker|dein glänzendes Glimmding");
-                Check.Str("the name: one left English is the English bare name", lIGerman.TheName("a_wumpel&wumpels", UWGrammarCase.Dative), "wumpel");
-                Check.Str("yours: by gender and case", lIGerman.YourName("m:Wumpel", UWGrammarCase.Nominative) + "|"
-                    + lIGerman.YourName("f:Zirbe", UWGrammarCase.Nominative) + "|" + lIGerman.YourName("n:Glimmding", UWGrammarCase.Nominative) + "|"
-                    + lIGerman.YourName("p:Klunker", UWGrammarCase.Nominative) + "|" + lIGerman.YourName("m:Wumpel", UWGrammarCase.Accusative) + "|"
-                    + lIGerman.YourName("f:Zirbe", UWGrammarCase.Dative), "dein Wumpel|deine Zirbe|dein Glimmding|deine Klunker|deinen Wumpel|deiner Zirbe");
+                Check.Str("the name: one left English is the English bare name", german.TheName("a_wumpel&wumpels", UWGrammarCase.Dative), "wumpel");
+                Check.Str("yours: by gender and case", german.YourName("m:Wumpel", UWGrammarCase.Nominative) + "|"
+                    + german.YourName("f:Zirbe", UWGrammarCase.Nominative) + "|" + german.YourName("n:Glimmding", UWGrammarCase.Nominative) + "|"
+                    + german.YourName("p:Klunker", UWGrammarCase.Nominative) + "|" + german.YourName("m:Wumpel", UWGrammarCase.Accusative) + "|"
+                    + german.YourName("f:Zirbe", UWGrammarCase.Dative), "dein Wumpel|deine Zirbe|dein Glimmding|deine Klunker|deinen Wumpel|deiner Zirbe");
                 Check.Str("plural verb: a plural-only name, not the others; English by the s",
-                    lIGerman.TakesPluralVerb("p:Klunker") + "|" + lIGerman.TakesPluralVerb("m:Wumpels") + "|" + lIGerman.TakesPluralVerb("some_wumpels")
-                    + "|" + lIEnglish.TakesPluralVerb("a_wumpel&wumpels") + "|" + lIEnglish.TakesPluralVerb(null), "True|False|True|False|False");
-                Check.Str("sentence: German starts with a capital, an umlaut too; English stays", lIGerman.Sentence("der Wumpel.") + "|"
-                    + lIGerman.Sentence("äh.") + "|" + lIEnglish.Sentence("a wumpel grumbles."), "Der Wumpel.|Äh.|a wumpel grumbles.");
-                Check.Str("sentence: German folds blanks in a row, English keeps them (step 3D)", lIGerman.Sentence("du hast Stufe  5 erreicht.\nSo   weit.")
-                    + "|" + lIEnglish.Sentence("level  5"), "Du hast Stufe 5 erreicht.\nSo weit.|level  5");
-                Check.Str("label: nominative, no article, inflected, a capital", lIGerman.ItemLabel("m:Wumpel&Wumpels", 1, false) + "|"
-                    + lIGerman.ItemLabel("m:Wumpel&Wumpels", 1, true) + "|" + lIGerman.ItemLabel("f:Zirbe", 1, true) + "|"
-                    + lIGerman.ItemLabel("n:Glimmding", 1, true) + "|" + lIGerman.ItemLabel("m:Wumpel&Wumpels", 3, true),
+                    german.TakesPluralVerb("p:Klunker") + "|" + german.TakesPluralVerb("m:Wumpels") + "|" + german.TakesPluralVerb("some_wumpels")
+                    + "|" + english.TakesPluralVerb("a_wumpel&wumpels") + "|" + english.TakesPluralVerb(null), "True|False|True|False|False");
+                Check.Str("sentence: German starts with a capital, an umlaut too; English stays", german.Sentence("der Wumpel.") + "|"
+                    + german.Sentence("äh.") + "|" + english.Sentence("a wumpel grumbles."), "Der Wumpel.|Äh.|a wumpel grumbles.");
+                Check.Str("sentence: German folds blanks in a row, English keeps them (step 3D)", german.Sentence("du hast Stufe  5 erreicht.\nSo   weit.")
+                    + "|" + english.Sentence("level  5"), "Du hast Stufe 5 erreicht.\nSo weit.|level  5");
+                Check.Str("label: nominative, no article, inflected, a capital", german.ItemLabel("m:Wumpel&Wumpels", 1, false) + "|"
+                    + german.ItemLabel("m:Wumpel&Wumpels", 1, true) + "|" + german.ItemLabel("f:Zirbe", 1, true) + "|"
+                    + german.ItemLabel("n:Glimmding", 1, true) + "|" + german.ItemLabel("m:Wumpel&Wumpels", 3, true),
                     "Wumpel|Verfluchter Wumpel|Verfluchte Zirbe|Verfluchtes Glimmding|3 verfluchte Wumpels");
-                Check.Str("label: English as the tooltip had it", lIEnglish.ItemLabel("a_wumpel&wumpels", 1, false) + "|"
-                    + lIEnglish.ItemLabel("a_wumpel&wumpels", 3, false) + "|" + lIEnglish.ItemLabel("a_wumpel&wumpels", 2, true) + "|"
-                    + lIEnglish.ItemLabel(null, 2, false), "Wumpel|3 Wumpels|2 Cursed wumpels|2 ");
-                Check.Str("label: a talisman's name, the format and without", lIGerman.LiteralLabel("md:Ring der Probe") + "|"
-                    + lIGerman.LiteralLabel("die Probe") + "|" + lIEnglish.LiteralLabel("the probe"), "Der Ring der Probe|Die Probe|The probe");
-                Check.Str("English: the bare name for the frames", lIEnglish.TheName("a_wumpel&wumpels", UWGrammarCase.Dative) + "|"
-                    + lIEnglish.YourName("an_ogle&ogles", UWGrammarCase.Accusative), "wumpel|ogle");
+                Check.Str("label: English as the tooltip had it", english.ItemLabel("a_wumpel&wumpels", 1, false) + "|"
+                    + english.ItemLabel("a_wumpel&wumpels", 3, false) + "|" + english.ItemLabel("a_wumpel&wumpels", 2, true) + "|"
+                    + english.ItemLabel(null, 2, false), "Wumpel|3 Wumpels|2 Cursed wumpels|2 ");
+                Check.Str("label: a talisman's name, the format and without", german.LiteralLabel("md:Ring der Probe") + "|"
+                    + german.LiteralLabel("die Probe") + "|" + english.LiteralLabel("the probe"), "Der Ring der Probe|Die Probe|The probe");
+                Check.Str("English: the bare name for the frames", english.TheName("a_wumpel&wumpels", UWGrammarCase.Dative) + "|"
+                    + english.YourName("an_ogle&ogles", UWGrammarCase.Accusative), "wumpel|ogle");
             }
             finally
             {
@@ -116,89 +116,89 @@ namespace UnderworldRevisited.Tools
 
         // ------------------------------------------------- With the data: a made-up German pack
 
-        private static void fCheckMessageGrammarData(DataImport pOData)
+        private static void CheckMessageGrammarData(DataImport data)
         {
-            Check.Group("German message lines on the data (a made-up de.strings.tsv - translation step 3A)");
+            Check.Group("German message lines on the data (a made-up de.strings.tsv)");
 
-            if (pOData == null || pOData.Strings == null)
+            if (data == null || data.GameData.Strings == null)
             {
                 Check.Fail("message data: data", "not loaded");
 
                 return;
             }
 
-            const int liWumpel = 0x00;
-            const int liZirbe = 0x01;
-            const int liGlimm = 0x02;
-            const int liKlunker = 0x03;
-            const int liMurkel = 0x04;
-            const int liTrap = 0x180;
-            const int liKind = 0x41;
-            string lsFolder = Path.Combine(Path.GetTempPath(), "UWSelfCheck-messages-" + Environment.ProcessId);
-            StringBuilder lOPack = new StringBuilder("# made-up names and lines, nothing of the game\n");
+            const int Wumpel = 0x00;
+            const int Zirbe = 0x01;
+            const int Glimm = 0x02;
+            const int Klunker = 0x03;
+            const int Murkel = 0x04;
+            const int Trap = 0x180;
+            const int Kind = 0x41;
+            string folder = Path.Combine(Path.GetTempPath(), "UWSelfCheck-messages-" + Environment.ProcessId);
+            StringBuilder pack = new StringBuilder("# made-up names and lines, nothing of the game\n");
 
-            lOPack.Append("4\t").Append(liWumpel + 1).Append("\tm:Wumpel&Wumpels\n");
-            lOPack.Append("4\t").Append(liZirbe + 1).Append("\tf:Zirbe&Zirben\n");
-            lOPack.Append("4\t").Append(liGlimm + 1).Append("\tn:Glimmding&Glimmdinge\n");
-            lOPack.Append("4\t").Append(liKlunker + 1).Append("\tp:Klunker\n");
-            lOPack.Append("4\t").Append(liMurkel + 1).Append("\tm:Murkel|Murkeln&Murkeln\n");
-            lOPack.Append("4\t").Append(liTrap + 1).Append("\tf:Schnappfalle&Schnappfallen\n");
-            lOPack.Append("4\t").Append(liKind + 1).Append("\tm:Grummler&Grummler\n");
-            lOPack.Append("1\t").Append(UWItemMessages.FirstTasteMessage + 4).Append("\t schmeckte süß.\n");
-            lOPack.Append("1\t").Append(UWCritterRules.TheftMessageBase).Append("\t grollt dir.\n");
-            lOPack.Append("1\t148\tDu hast Stufe\n");
-            lOPack.Append("1\t217\tEs wird \n1\t220\tleicht\n1\t218\t sein, \n1\t219\t zu flicken. Versuchen?\n");
-            lOPack.Append("1\t145\tHalb geflickt hast du \n");
-            lOPack.Append("1\t30\tDu wirst besser in \n");
-            lOPack.Append("1\t36\tder Kelch ist \n");
+            pack.Append("4\t").Append(Wumpel + 1).Append("\tm:Wumpel&Wumpels\n");
+            pack.Append("4\t").Append(Zirbe + 1).Append("\tf:Zirbe&Zirben\n");
+            pack.Append("4\t").Append(Glimm + 1).Append("\tn:Glimmding&Glimmdinge\n");
+            pack.Append("4\t").Append(Klunker + 1).Append("\tp:Klunker\n");
+            pack.Append("4\t").Append(Murkel + 1).Append("\tm:Murkel|Murkeln&Murkeln\n");
+            pack.Append("4\t").Append(Trap + 1).Append("\tf:Schnappfalle&Schnappfallen\n");
+            pack.Append("4\t").Append(Kind + 1).Append("\tm:Grummler&Grummler\n");
+            pack.Append("1\t").Append(UWItemMessages.FirstTasteMessage + 4).Append("\t schmeckte süß.\n");
+            pack.Append("1\t").Append(UWCritterRules.TheftMessageBase).Append("\t grollt dir.\n");
+            pack.Append("1\t148\tDu hast Stufe\n");
+            pack.Append("1\t217\tEs wird \n1\t220\tleicht\n1\t218\t sein, \n1\t219\t zu flicken. Versuchen?\n");
+            pack.Append("1\t145\tHalb geflickt hast du \n");
+            pack.Append("1\t30\tDu wirst besser in \n");
+            pack.Append("1\t36\tder Kelch ist \n");
 
             try
             {
-                Directory.CreateDirectory(lsFolder);
+                Directory.CreateDirectory(folder);
 
-                string lsGerman = Path.Combine(lsFolder, "de.strings.tsv");
+                string germanPath = Path.Combine(folder, "de.strings.tsv");
 
-                File.WriteAllText(lsGerman, lOPack.ToString(), new UTF8Encoding(false));
+                File.WriteAllText(germanPath, pack.ToString(), new UTF8Encoding(false));
 
-                DataImport lOGerman = new DataImport(pOData.DataPath, null, lsGerman, UWGameProfiles.Uw1);
+                DataImport german = new DataImport(data.GameData.DataPath, null, germanPath, UWGameProfiles.Uw1);
 
                 UWText.UseLanguage("de", UWTextLanguageFile.Parse(GermanMessageFrames));
 
-                Check.Str("message data: locked, too full, empty, cannot be used", UWItemMessages.IsLocked(lOGerman, liZirbe) + "|"
-                    + UWItemMessages.IsTooFull(lOGerman, liWumpel) + "|" + UWItemMessages.IsEmpty(lOGerman, liGlimm) + "|"
-                    + UWItemMessages.CannotBeUsedOnThat(lOGerman, liKlunker),
+                Check.Str("message data: locked, too full, empty, cannot be used", german.GameData.Texts.Items.IsLocked(Zirbe) + "|"
+                    + german.GameData.Texts.Items.IsTooFull(Wumpel) + "|" + german.GameData.Texts.Items.IsEmpty(Glimm) + "|"
+                    + german.GameData.Texts.Items.CannotBeUsedOnThat(Klunker),
                     "Die Zirbe ist zu.|Der Wumpel ist zu voll.|Das Glimmding ist leer.|Die Klunker lässt sich dafür nicht nehmen.");
-                Check.Str("message data: read and use on, accusative", UWItemMessages.ReadHeader(lOGerman, liMurkel) + "|"
-                    + UWItemMessages.UseOnWhat(lOGerman, liWumpel), "Du liest den Murkeln...|Worauf den Wumpel anwenden?");
-                Check.Str("message data: the taste", UWItemMessages.Taste(lOGerman, liGlimm, 4), "Das Glimmding schmeckte süß.");
-                Check.Str("message data: no ammunition, the plural", UWItemMessages.NoAmmunition(lOGerman, liWumpel), "Du hast keine Wumpels mehr.");
-                Check.Str("message data: the theft, a capital", UWItemMessages.Angered(lOGerman, liKind, 0), "Ein Grummler grollt dir.");
-                Check.Str("message data: worn equipment, yours, the plural verb", UWEquipmentWear.Message(lOGerman, liZirbe, false) + "|"
-                    + UWEquipmentWear.Message(lOGerman, liWumpel, true) + "|" + UWEquipmentWear.Message(lOGerman, liKlunker, false),
+                Check.Str("message data: read and use on, accusative", german.GameData.Texts.Items.ReadHeader(Murkel) + "|"
+                    + german.GameData.Texts.Items.UseOnWhat(Wumpel), "Du liest den Murkeln...|Worauf den Wumpel anwenden?");
+                Check.Str("message data: the taste", german.GameData.Texts.Items.Taste(Glimm, 4), "Das Glimmding schmeckte süß.");
+                Check.Str("message data: no ammunition, the plural", german.GameData.Texts.Items.NoAmmunition(Wumpel), "Du hast keine Wumpels mehr.");
+                Check.Str("message data: the theft, a capital", german.GameData.Texts.Items.Angered(Kind, 0), "Ein Grummler grollt dir.");
+                Check.Str("message data: worn equipment, yours, the plural verb", german.Session.EquipmentWear.Message(Zirbe, false) + "|"
+                    + german.Session.EquipmentWear.Message(Wumpel, true) + "|" + german.Session.EquipmentWear.Message(Klunker, false),
                     "Deine Zirbe wurde verbeult.|Dein Wumpel ging kaputt.|Deine Klunker wurden verbeult.");
-                Check.Str("message data: disarmed (dative), set off (accusative), failed", UWTrapDisarming.DisarmedMessage(lOGerman, liTrap, liWumpel) + "|"
-                    + UWTrapDisarming.SetOffMessage(lOGerman, liTrap) + "|" + UWTrapDisarming.FailedMessage,
+                Check.Str("message data: disarmed (dative), set off (accusative), failed", german.Session.TrapDisarming.DisarmedMessage(Trap, Wumpel) + "|"
+                    + german.Session.TrapDisarming.SetOffMessage(Trap) + "|" + UWTrapDisarming.FailedMessage,
                     "Die Schnappfalle an dem Wumpel ist entschärft.|Du hast die Schnappfalle ausgelöst|Das klappt nicht.");
-                Check.Str("message data: the anvil", UWRepairRules.EstimateQuestion(lOGerman, liZirbe, 0, UWGame.Uw1) + "|"
-                    + UWRepairRules.ResultMessage(lOGerman, UWRepairRules.OutcomeEnum.Partially, liWumpel, UWGame.Uw1),
+                Check.Str("message data: the anvil", german.Session.RepairRules.EstimateQuestion(Zirbe, 0) + "|"
+                    + german.Session.RepairRules.ResultMessage(UWRepairRules.OutcomeEnum.Partially, Wumpel),
                     "Es wird leicht sein, die Zirbe zu flicken. Versuchen?|Halb geflickt hast du den Wumpel.");
-                Check.Str("message data: the level-up, words after the number", UWPlayerVitals.LevelUpMessage(lOGerman, 2) + "|"
-                    + UWPlayerVitals.LevelUpMessage(lOGerman, 12), "Du hast Stufe 2 erreicht.|Du hast Stufe12 erreicht.");
-                Check.Str("message data: the shrine", UWShrineRules.GetAdvancedLine(lOGerman, new List<string> { "Hieb", "Stich", "Wurf" }) + "|"
-                    + UWShrineRules.GetCupLine(lOGerman, -1, false, 0, true) + "|" + UWShrineRules.Prompt,
+                Check.Str("message data: the level-up, words after the number", german.GameData.Texts.LevelUp(2) + "|"
+                    + german.GameData.Texts.LevelUp(12), "Du hast Stufe 2 erreicht.|Du hast Stufe12 erreicht.");
+                Check.Str("message data: the shrine", german.Session.ShrineRules.GetAdvancedLine(new List<string> { "Hieb", "Stich", "Wurf" }) + "|"
+                    + german.Session.ShrineRules.GetCupLine(-1, false, 0, true) + "|" + UWShrineRules.Prompt,
                     "Du wirst besser in Hieb, Stich und Wurf.|Der Kelch ist ganz nah.|Sprich: ");
-                Check.Str("message data: the bags' label", UWText.ObjectLabel(lOGerman, liWumpel, 3, true) + "|" + UWText.ObjectLabel(lOGerman, liZirbe, 1, true),
+                Check.Str("message data: the bags' label", german.GameData.Texts.ObjectLabel(Wumpel, 3, true) + "|" + german.GameData.Texts.ObjectLabel(Zirbe, 1, true),
                     "3 verfluchte Wumpels|Verfluchte Zirbe");
 
                 UWText.UseEnglish();
 
-                Check.Str("message data: the English frames over the German names", UWItemMessages.IsLocked(lOGerman, liZirbe), "The die Zirbe is locked.");
-                Check.Str("message data: English data stays English", UWItemMessages.IsLocked(pOData, liZirbe),
-                    "The " + UWText.ObjectName(pOData, liZirbe) + " is locked.");
+                Check.Str("message data: the English frames over the German names", german.GameData.Texts.Items.IsLocked(Zirbe), "The die Zirbe is locked.");
+                Check.Str("message data: English data stays English", data.GameData.Texts.Items.IsLocked(Zirbe),
+                    "The " + data.GameData.Texts.ObjectName(Zirbe) + " is locked.");
             }
-            catch (Exception lOError)
+            catch (Exception error)
             {
-                Check.Fail("message data: a German pack", lOError.GetType().Name + ": " + lOError.Message);
+                Check.Fail("message data: a German pack", error.GetType().Name + ": " + error.Message);
             }
             finally
             {
@@ -206,7 +206,7 @@ namespace UnderworldRevisited.Tools
 
                 try
                 {
-                    Directory.Delete(lsFolder, true);
+                    Directory.Delete(folder, true);
                 }
                 catch (Exception)
                 {

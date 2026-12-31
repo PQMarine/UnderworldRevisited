@@ -151,7 +151,7 @@ rebuilt when `game.gog` changes, so a mod folder must live outside it; and the o
 that catches every file is the DATA path string handed to the data root, while in-memory
 overlays catch the mutable structures right after the constructor.
 
-Saves: `UWSavegameStore.Write` copies the pristine `DATA/LEV.ARK` into the slot on the first
+Saves: `UWSaveCodec.Save` copies the pristine `DATA/LEV.ARK` into the slot on the first
 save and the writers rebuild the object lists from the in-memory model, so a world changed at
 new-game time is persisted by the existing writers. `SAVEn/UWR.json` (`UWHelpNotes`) is a JSON
 sidecar the original ignores; it already carries a stamp of PLAYER.DAT, so a "made with mods"
@@ -221,7 +221,7 @@ and lava, window textures, conversation memory sizes, gravestones, camera traps,
 
 *Since then:* the level numbers live in one place, `UWLevelIds` (zero-based), and the six the
 story knows are rules: `levels.newMoonstone`, `cupOfWonder`, `bullfrog`, `lair`, `volcano`,
-`void`. The Void's consumers all read `UWRules.Current.Levels.Void` (the Unity side through
+`void`. The Void's consumers all read `Levels.Void` of the session's rules (the Unity side through
 `UWEndgame.VoidLevelIndex`). The story's coordinates and ids are `story.*`
 (`UWRulesStory`): talking-door conversation, conversation-trap whoami, emerald, cup, bullfrog
 field and its variables, Tybal's prison, volcano centre and radius, burial trigger, Void
@@ -242,15 +242,15 @@ game logic, and the item-use and conversation-function dispatch as hard-coded sw
 
 - **Pickup**: `UWPickupRules` / `UWSessionHand` (take and drop for both games), one road for every site.
 - **Damage to the player**: `UWDamagePipeline` with `UWDamageRequest`; every site goes through
-  it (through `IUWWorld.Damage` where it has a world). `UWPlayerVitals.Damaged(request,
+  it (through `IUWWorldBlows.Damage` where it has a world). `UWPlayerVitals.Damaged(request,
   outcome)` reports amount, type and source. Damage to creatures and objects goes through
-  `IUWWorld.Damage(target, UWBlow)`.
+  `IUWWorldBlows.Damage(target, UWBlow)`.
 - **Doors**: `UWDoorRules` for the player and creatures. **Creature casting** goes through the
   same spell path as the player and the traps (0.8.3).
 - **Death**: `UWDeathRules`, raised as `UWPlayerVitals.Died`, not polled.
 - **Lava, drowning, swim check**: `UWPlayerTerrainRules` on the tick, numbers in the rule set.
-  The respawn runs on the player tick. Left on real time: the wand cooldown
-  (`UWItemUseHost`, `Time.time`).
+  The respawn runs on the player tick. The wait between two spells from things runs on the
+  game clock (`UWThingSpellWait`).
 - **Random numbers**: every game draws from its session's generator (`UWSessionRandom`, the
   original's rand); the `UnityEngine.Random` calls left are presentation only (screen shake
   jitter, hit sparks, light flicker, the Void creatures' drift).
@@ -401,8 +401,8 @@ What is built (the cleanup's phase 10):
   `Story`, `Levels` - 248 rules. The defaults stay in code: each field's initialiser is the
   const the rule class always had, and its `UWRule` attribute names that anchor, a one-line
   meaning and, where a formula needs it, a minimum and maximum.
-- The set hangs on the session (`UWGameSession.Rules`); `UWRules.Current` is the transitional
-  facade. `CreateOriginal()` builds the defaults; `UWGameSession.ApplyRulesFile` applies the
+- The set hangs on the session (`UWGameSession.Rules`).
+  `CreateOriginal()` builds the defaults; `UWGameSession.ApplyRulesFile` applies the
   player's `rules.json` (`UW1/rules.json` beside `settings.json`) at each session's start, from the defaults
   every time.
 - Keys are flat and dotted, built by reflection from the classes
@@ -591,8 +591,8 @@ Left from this phase, for the mod work: language files inside mods (section 3.1)
 2. **done** - pickup / drop: `UWPickupRules`, `UWSessionHand` (`UWWorldPickup` before).
 3. **done** - door use: `UWDoorRules` for the player and creatures.
 4. **done** - creature casting through the one spell path (0.8.3).
-5. **done, one left** - lava, drowning, swim check in `UWPlayerTerrainRules` on the tick; the
-   respawn on the player tick. Still on real time: the wand cooldown (`UWItemUseHost`).
+5. **done** - lava, drowning, swim check in `UWPlayerTerrainRules` on the tick; the respawn on
+   the player tick; the wait between two spells from things on the game clock (`UWThingSpellWait`).
 6. **done** - player death as an event (`UWDeathRules`, `UWPlayerVitals.Died`).
 7. **done** - registration tables (`UWTrapTable`, `UWConversationFunctionTable`,
    `UWItemUseTable`, `UWFoodTable`).

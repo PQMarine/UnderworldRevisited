@@ -7,173 +7,168 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SCREENS' SHARED PARTS (cleanup plan 2 phase B step 11, cluster 16 part 2, 2026-11-29): the save game's name
+    /// THE SCREENS' SHARED PARTS: the save game's name
     /// line both games' classic options type into (UWSaveNameLine), the one picture lookup the second game's screens
     /// share (UWTextures.Find) and its classic screens' pixel rule (UWUploadPixels.FromTextureWhole). The slide the
-    /// second game's classic screen now runs on is UWPanelTurn's, pinned with the Classic Wide frame (HudArtCompose).
+    /// second game's classic screen runs on is UWPanelTurn's, pinned with the Classic Wide frame (HudArtCompose).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckScreenParts(CheckContext pOContext)
+        private static void CheckScreenParts(CheckContext context)
         {
             Check.Group("The screens' shared parts (save-name line, picture lookup, whole pixels)");
 
-            fCheckSaveNameLine();
+            CheckSaveNameLine();
 
-            if (pOContext.HasData)
-                fCheckPictureFind(pOContext.Data, "uw1");
+            if (context.HasData)
+                CheckPictureFind(context.Data, "uw1");
 
-            if (pOContext.Uw2DataPath != null)
+            if (context.Uw2DataPath != null)
             {
-                DataImport lOUw2 = new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2);
+                DataImport uw2 = new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2);
 
-                fCheckPictureFind(lOUw2, "uw2");
-                fCheckWholePixels(lOUw2);
+                CheckPictureFind(uw2, "uw2");
+                CheckWholePixels(uw2);
             }
             else
                 Check.Pass("uw2", "no second game here: picture lookup and pixels skipped");
         }
 
         /// <summary>The two copies' rule: the slot's name cut to the limit, the first character replacing it whole,
-        /// Backspace editing it, the limit, the second game's refused backslash.</summary>
-        private static void fCheckSaveNameLine()
+        /// Backspace editing it, the limit, the refused backslash.</summary>
+        private static void CheckSaveNameLine()
         {
-            UWSaveNameLine lOFirst = new UWSaveNameLine(30, false);
+            UWSaveNameLine first = new UWSaveNameLine(UWSaveFacts.DescriptionLength);
 
-            lOFirst.Begin("<not used yet>");
-            Check.Str("save name: the slot's name stands first", lOFirst.Text + " " + lOFirst.IsFresh, "<not used yet> True");
+            first.Begin("<not used yet>");
+            Check.Str("save name: the slot's name stands first", first.Text + " " + first.IsFresh, "<not used yet> True");
 
-            lOFirst.Type('A');
-            Check.Str("save name: the first character replaces it whole", lOFirst.Text + " " + lOFirst.IsFresh, "A False");
+            first.Type('A');
+            Check.Str("save name: the first character replaces it whole", first.Text + " " + first.IsFresh, "A False");
 
-            lOFirst.Begin("Henrietta");
-            lOFirst.Backspace();
-            lOFirst.Type('s');
-            Check.Str("save name: Backspace edits it instead", lOFirst.Text, "Henrietts");
+            first.Begin("Henrietta");
+            first.Backspace();
+            first.Type('s');
+            Check.Str("save name: Backspace edits it instead", first.Text, "Henrietts");
 
-            lOFirst.Begin(new string('x', 40));
-            Check.Int("save name: a longer name cut to the limit", lOFirst.Text.Length, 30);
+            first.Begin(new string('x', 40));
+            Check.Int("save name: a longer name cut to the limit", first.Text.Length, 30);
 
-            lOFirst.Backspace();
-            Check.Bool("save name: the limit takes one more after a Backspace", lOFirst.Type('y') && !lOFirst.Type('z') && lOFirst.Text.Length == 30, true);
+            first.Backspace();
+            Check.Bool("save name: the limit takes one more after a Backspace", first.Type('y') && !first.Type('z') && first.Text.Length == 30, true);
 
-            lOFirst.Begin("a");
-            Check.Bool("save name: the first game's line takes a backslash", lOFirst.Type('\\') && lOFirst.Text == "\\", true);
+            first.Begin("Old");
+            Check.Bool("save name: a backslash is refused and the old name stays whole",
+                !first.Type('\\') && first.Text == "Old" && first.IsFresh, true);
 
-            UWSaveNameLine lOSecond = new UWSaveNameLine(UWClassicLayoutUw2.Options.DescriptionLength, true);
-
-            lOSecond.Begin("Old");
-            Check.Bool("save name: the second game's line refuses a backslash and keeps the old name whole",
-                !lOSecond.Type('\\') && lOSecond.Text == "Old" && lOSecond.IsFresh, true);
-
-            lOFirst.Begin(string.Empty);
-            lOFirst.Backspace();
-            Check.Str("save name: Backspace on nothing", lOFirst.Text + "|" + lOFirst.IsFresh, "|False");
-            Check.Int("save name: both games' limit", UWClassicLayoutUw2.Options.DescriptionLength, 30);
+            first.Begin(string.Empty);
+            first.Backspace();
+            Check.Str("save name: Backspace on nothing", first.Text + "|" + first.IsFresh, "|False");
+            Check.Int("save name: both games' limit", UWSaveFacts.DescriptionLength, 30);
         }
 
         /// <summary>Find hands out what GetTextureByType does, null where that throws for an index off the list or a kind
         /// the game lacks - over every kind and its indices one beyond each end.</summary>
-        private static void fCheckPictureFind(DataImport pOData, string psGame)
+        private static void CheckPictureFind(DataImport data, string game)
         {
-            int liLookups = 0;
-            int liSame = 0;
-            int liNone = 0;
+            int lookups = 0;
+            int same = 0;
+            int none = 0;
 
-            foreach (UWTexture.TextureTypes leType in Enum.GetValues(typeof(UWTexture.TextureTypes)))
+            foreach (UWTexture.TextureTypes type in Enum.GetValues(typeof(UWTexture.TextureTypes)))
             {
-                int liCount = 0;
+                int count = 0;
 
                 try
                 {
-                    List<UWTexture> lOList = pOData.Textures.GetTexturesByType(leType);
-                    liCount = lOList != null ? lOList.Count : 0;
+                    List<UWTexture> list = data.GameData.Textures.GetTexturesByType(type);
+                    count = list != null ? list.Count : 0;
                 }
                 catch (KeyNotFoundException)
                 {
                 }
 
-                for (int liIndex = -1; liIndex <= liCount; liIndex++)
+                for (int index = -1; index <= count; index++)
                 {
-                    liLookups++;
+                    lookups++;
 
-                    UWTexture lOExpected = null;
-                    bool lbThrew = false;
+                    UWTexture expected = null;
+                    bool threw = false;
 
                     try
                     {
-                        lOExpected = pOData.Textures.GetTextureByType(leType, liIndex);
+                        expected = data.GameData.Textures.GetTextureByType(type, index);
                     }
                     catch (ArgumentOutOfRangeException)
                     {
-                        lbThrew = true;
+                        threw = true;
                     }
                     catch (KeyNotFoundException)
                     {
-                        lbThrew = true;
+                        threw = true;
                     }
 
-                    UWTexture lOFound = pOData.Textures.Find(leType, liIndex);
+                    UWTexture found = data.GameData.Textures.Find(type, index);
 
-                    if (lbThrew ? lOFound == null : lOFound != null && lOExpected != null && lOFound.Width == lOExpected.Width
-                        && lOFound.Height == lOExpected.Height && lOFound.IsEmptyEntry == lOExpected.IsEmptyEntry)
-                        liSame++;
+                    if (threw ? found == null : found != null && expected != null && found.Width == expected.Width
+                        && found.Height == expected.Height && found.IsEmptyEntry == expected.IsEmptyEntry)
+                        same++;
 
-                    if (lbThrew)
-                        liNone++;
+                    if (threw)
+                        none++;
                 }
             }
 
-            Check.Int(psGame + " picture lookup: Find as GetTextureByType, null where it throws (" + liLookups + " lookups, " + liNone + " none)",
-                liSame, liLookups);
+            Check.Int(game + " picture lookup: Find as GetTextureByType, null where it throws (" + lookups + " lookups, " + none + " none)",
+                same, lookups);
         }
 
         /// <summary>The whole pixels: opaque the conversation's rule (FromTexture, alpha 255 everywhere), clear the classic
         /// screen's (alpha 0 exactly where the index is 0, the colours FromTexture's).</summary>
-        private static void fCheckWholePixels(DataImport pOData)
+        private static void CheckWholePixels(DataImport data)
         {
-            int liPictures = 0;
-            int liGood = 0;
+            int pictures = 0;
+            int goodCount = 0;
 
-            foreach (UWTexture.TextureTypes leType in new[] { UWTexture.TextureTypes.PANELS, UWTexture.TextureTypes.CHARHEAD,
+            foreach (UWTexture.TextureTypes type in new[] { UWTexture.TextureTypes.PANELS, UWTexture.TextureTypes.CHARHEAD,
                 UWTexture.TextureTypes.BUTTONS, UWTexture.TextureTypes.CHAINS })
             {
-                List<UWTexture> lOList = pOData.Textures.GetTexturesByType(leType);
+                List<UWTexture> list = data.GameData.Textures.GetTexturesByType(type);
 
-                for (int liIndex = 0; lOList != null && liIndex < lOList.Count; liIndex++)
+                for (int index = 0; list != null && index < list.Count; index++)
                 {
-                    UWTexture lOPicture = pOData.Textures.Find(leType, liIndex);
+                    UWTexture picture = data.GameData.Textures.Find(type, index);
 
-                    if (lOPicture == null || lOPicture.PaletteIndices == null || lOPicture.Width <= 0 || lOPicture.Height <= 0)
+                    if (picture == null || !picture.HasPixels || picture.Width <= 0 || picture.Height <= 0)
                         continue;
 
-                    liPictures++;
+                    pictures++;
 
-                    byte[] lyPlain = UWUploadPixels.FromTexture(lOPicture, null);
-                    byte[] lyOpaque = UWUploadPixels.FromTextureWhole(lOPicture, null, false);
-                    byte[] lyClear = UWUploadPixels.FromTextureWhole(lOPicture, null, true);
-                    bool lbGood = lyPlain.Length == lyOpaque.Length && lyPlain.Length == lyClear.Length;
+                    byte[] plain = UWUploadPixels.FromTexture(picture, null);
+                    byte[] opaque = UWUploadPixels.FromTextureWhole(picture, null, false);
+                    byte[] clear = UWUploadPixels.FromTextureWhole(picture, null, true);
+                    bool good = plain.Length == opaque.Length && plain.Length == clear.Length;
 
-                    for (int liAt = 0; lbGood && liAt < lyPlain.Length; liAt++)
+                    for (int at = 0; good && at < plain.Length; at++)
                     {
-                        int liPixel = liAt / UWUploadPixels.BytesPerPixel;
-                        int liRow = lOPicture.Height - 1 - (liPixel / lOPicture.Width);
-                        int liIndexInPicture = (liRow * lOPicture.Width) + (liPixel % lOPicture.Width);
-                        bool lbZero = liIndexInPicture < lOPicture.PaletteIndices.Length && lOPicture.PaletteIndices[liIndexInPicture] == 0;
+                        int pixel = at / UWUploadPixels.BytesPerPixel;
+                        int row = picture.Height - 1 - (pixel / picture.Width);
+                        int indexInPicture = (row * picture.Width) + (pixel % picture.Width);
+                        bool zero = indexInPicture < picture.PaletteIndices.Length && picture.PaletteIndices[indexInPicture] == 0;
 
-                        if (liAt % UWUploadPixels.BytesPerPixel == 3)
-                            lbGood = lyOpaque[liAt] == 255 && lyClear[liAt] == (lbZero ? 0 : 255);
+                        if (at % UWUploadPixels.BytesPerPixel == 3)
+                            good = opaque[at] == 255 && clear[at] == (zero ? 0 : 255);
                         else
-                            lbGood = lyOpaque[liAt] == lyPlain[liAt] && lyClear[liAt] == lyPlain[liAt];
+                            good = opaque[at] == plain[at] && clear[at] == plain[at];
                     }
 
-                    if (lbGood)
-                        liGood++;
+                    if (good)
+                        goodCount++;
                 }
             }
 
-            Check.Bool("uw2 whole pixels: pictures checked", liPictures > 0, true);
-            Check.Int("uw2 whole pixels: opaque all, clear exactly at index 0, the colours FromTexture's", liGood, liPictures);
+            Check.Bool("uw2 whole pixels: pictures checked", pictures > 0, true);
+            Check.Int("uw2 whole pixels: opaque all, clear exactly at index 0, the colours FromTexture's", goodCount, pictures);
         }
     }
 }

@@ -10,59 +10,59 @@ namespace UnderworldRevisited.Tools
     /// <summary>The string commands: one block, a search over all, and the lossless export.</summary>
     public static partial class Program
     {
-        private static int fPrintStrings(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintStrings(DumpContext context, List<string> args)
         {
-            if (pOArgs.Count < 1 || !fParse(pOArgs[0], out int liBlock))
+            if (args.Count < 1 || !Parse(args[0], out int blockNumber))
             {
                 Console.Error.WriteLine("Which block? For example: uwdump strings <path> 1");
 
                 return 1;
             }
 
-            if (!pOContext.Strings.Blocks.TryGetValue(liBlock, out UWStringBlock lOBlock) || lOBlock.Strings == null)
+            if (!context.Strings.Blocks.TryGetValue(blockNumber, out UWStringBlock block) || block.Strings == null)
             {
-                Console.Error.WriteLine("Block " + liBlock + " does not exist.");
+                Console.Error.WriteLine("Block " + blockNumber + " does not exist.");
 
                 return 4;
             }
 
-            int liFrom = fArgument(pOArgs, 1, 0);
-            int liCount = fArgument(pOArgs, 2, lOBlock.Strings.Count);
+            int from = Argument(args, 1, 0);
+            int count = Argument(args, 2, block.Strings.Count);
 
-            for (int liAt = Math.Max(0, liFrom); liAt < lOBlock.Strings.Count && liAt < liFrom + liCount; liAt++)
-                Console.WriteLine(string.Format("[{0}:{1}] {2}", liBlock, liAt, fOneLine(lOBlock.Strings[liAt])));
+            for (int at = Math.Max(0, from); at < block.Strings.Count && at < from + count; at++)
+                Console.WriteLine(string.Format("[{0}:{1}] {2}", blockNumber, at, OneLine(block.Strings[at])));
 
             return 0;
         }
 
-        private static int fFindString(DumpContext pOContext, List<string> pOArgs)
+        private static int FindString(DumpContext context, List<string> args)
         {
-            if (pOArgs.Count < 1)
+            if (args.Count < 1)
             {
                 Console.Error.WriteLine("What should be searched for? For example: uwdump find <path> lockpick");
 
                 return 1;
             }
 
-            string lsNeedle = string.Join(" ", pOArgs);
-            int liHits = 0;
+            string needle = string.Join(" ", args);
+            int hits = 0;
 
-            foreach (KeyValuePair<int, UWStringBlock> lOPair in pOContext.Strings.Blocks)
+            foreach (KeyValuePair<int, UWStringBlock> pair in context.Strings.Blocks)
             {
-                List<string> lOStrings = lOPair.Value == null ? null : lOPair.Value.Strings;
+                List<string> strings = pair.Value == null ? null : pair.Value.Strings;
 
-                for (int liAt = 0; lOStrings != null && liAt < lOStrings.Count; liAt++)
+                for (int at = 0; strings != null && at < strings.Count; at++)
                 {
-                    if (lOStrings[liAt] == null
-                        || lOStrings[liAt].IndexOf(lsNeedle, StringComparison.OrdinalIgnoreCase) < 0)
+                    if (strings[at] == null
+                        || strings[at].IndexOf(needle, StringComparison.OrdinalIgnoreCase) < 0)
                         continue;
 
-                    Console.WriteLine(string.Format("[{0}:{1}] {2}", lOPair.Key, liAt, fOneLine(lOStrings[liAt])));
-                    liHits++;
+                    Console.WriteLine(string.Format("[{0}:{1}] {2}", pair.Key, at, OneLine(strings[at])));
+                    hits++;
                 }
             }
 
-            Console.WriteLine(liHits + " hits.");
+            Console.WriteLine(hits + " hits.");
 
             return 0;
         }
@@ -72,190 +72,188 @@ namespace UnderworldRevisited.Tools
         /// <summary>
         /// EVERY STRING of STRINGS.PAK, one line each, LOSSLESS: "BBBB:NNN = text" with the block
         /// in hex and the index as our parsed lists count it (the project's usual +1 against the
-        /// game's numbering), UTF-8 - planned once as the translation overlay's format (Docs/MOD-SUPPORT-PLAN.md
-        /// 3.2); the overlay became the fork-compatible TSV of strings-template (UWGameTextPack,
-        /// 2026-10-26), this stays the lossless dump. Line breaks, backslashes, other control characters and
+        /// game's numbering), UTF-8. The fork-compatible TSV of strings-template (UWGameTextPack)
+        /// is the translation overlay's format; this is the lossless dump. Line breaks, backslashes, other control characters and
         /// a space at either end are escaped, so every line stands alone, survives an editor that
         /// trims lines, and reads back to exactly the original text; the command reads its own
-        /// output back and says so. Replaces the editor's string exporter, which dropped the
-        /// carriage returns.
+        /// output back and says so.
         ///
         /// The output is the original game's text: it goes to a file of the user's choosing and
         /// is never committed.
         /// </summary>
-        private static int fExportStrings(DumpContext pOContext, List<string> pOArgs)
+        private static int ExportStrings(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
+            string outputPath = TakeOption(args, "--out");
 
-            List<int> lOBlocks = new List<int>(pOContext.Data.Strings.Blocks.Keys);
-            lOBlocks.Sort();
+            List<int> blocks = new List<int>(context.Data.GameData.Strings.Blocks.Keys);
+            blocks.Sort();
 
-            StringBuilder lOText = new StringBuilder();
-            int liTotal = 0;
+            StringBuilder builder = new StringBuilder();
+            int total = 0;
 
-            foreach (int liBlock in lOBlocks)
-                liTotal += fStrings(pOContext, liBlock).Count;
+            foreach (int block in blocks)
+                total += Strings(context, block).Count;
 
-            lOText.Append("# Ultima Underworld strings (STRINGS.PAK), written by uwdump strings-export.\n");
-            lOText.Append("# One line per string: BBBB:NNN = text - the block in hex, the index as Underworld Revisited counts it.\n");
-            lOText.Append("# Escapes: \\\\ backslash, \\n line feed, \\r carriage return, \\t tab, \\xHH any other\n");
-            lOText.Append("# control character and a space at the start or end. Lines starting with # are comments.\n");
-            lOText.Append("#\n");
-            lOText.Append(string.Format(CultureInfo.InvariantCulture, "# {0} blocks, {1} strings in total:\n", lOBlocks.Count, liTotal));
+            builder.Append("# Ultima Underworld strings (STRINGS.PAK), written by uwdump strings-export.\n");
+            builder.Append("# One line per string: BBBB:NNN = text - the block in hex, the index as Underworld Revisited counts it.\n");
+            builder.Append("# Escapes: \\\\ backslash, \\n line feed, \\r carriage return, \\t tab, \\xHH any other\n");
+            builder.Append("# control character and a space at the start or end. Lines starting with # are comments.\n");
+            builder.Append("#\n");
+            builder.Append(string.Format(CultureInfo.InvariantCulture, "# {0} blocks, {1} strings in total:\n", blocks.Count, total));
 
-            foreach (int liBlock in lOBlocks)
-                lOText.Append(string.Format(CultureInfo.InvariantCulture, "#   block {0} (0x{0:X4}): {1} strings\n",
-                    liBlock, fStrings(pOContext, liBlock).Count));
+            foreach (int block in blocks)
+                builder.Append(string.Format(CultureInfo.InvariantCulture, "#   block {0} (0x{0:X4}): {1} strings\n",
+                    block, Strings(context, block).Count));
 
-            foreach (int liBlock in lOBlocks)
+            foreach (int block in blocks)
             {
-                List<string> lOStrings = fStrings(pOContext, liBlock);
+                List<string> strings = Strings(context, block);
 
-                lOText.Append('\n');
-                lOText.Append(string.Format(CultureInfo.InvariantCulture, "# block {0} (0x{0:X4}), {1} strings\n",
-                    liBlock, lOStrings.Count));
+                builder.Append('\n');
+                builder.Append(string.Format(CultureInfo.InvariantCulture, "# block {0} (0x{0:X4}), {1} strings\n",
+                    block, strings.Count));
 
-                for (int liAt = 0; liAt < lOStrings.Count; liAt++)
-                    lOText.Append(fExportKey(liBlock, liAt)).Append(" = ").Append(fEscape(lOStrings[liAt])).Append('\n');
+                for (int at = 0; at < strings.Count; at++)
+                    builder.Append(ExportKey(block, at)).Append(" = ").Append(Escape(strings[at])).Append('\n');
             }
 
-            string lsText = lOText.ToString();
+            string text = builder.ToString();
 
             // Proof that nothing was lost: read the text back and compare every string.
-            Dictionary<string, string> lORead = fReadExport(lsText);
-            int liDiffering = 0;
+            Dictionary<string, string> read = ReadExport(text);
+            int differing = 0;
 
-            foreach (int liBlock in lOBlocks)
+            foreach (int block in blocks)
             {
-                List<string> lOStrings = fStrings(pOContext, liBlock);
+                List<string> strings = Strings(context, block);
 
-                for (int liAt = 0; liAt < lOStrings.Count; liAt++)
+                for (int at = 0; at < strings.Count; at++)
                 {
-                    if (!lORead.TryGetValue(fExportKey(liBlock, liAt), out string lsBack) || lsBack != (lOStrings[liAt] ?? string.Empty))
-                        liDiffering++;
+                    if (!read.TryGetValue(ExportKey(block, at), out string back) || back != (strings[at] ?? string.Empty))
+                        differing++;
                 }
             }
 
-            byte[] lyText = new UTF8Encoding(false).GetBytes(lsText);
+            byte[] bytes = new UTF8Encoding(false).GetBytes(text);
 
-            if (lsOut != null)
+            if (outputPath != null)
             {
-                File.WriteAllBytes(lsOut, lyText);
+                File.WriteAllBytes(outputPath, bytes);
             }
             else
             {
-                using (Stream lOStdout = Console.OpenStandardOutput())
-                    lOStdout.Write(lyText, 0, lyText.Length);
+                using (Stream stdout = Console.OpenStandardOutput())
+                    stdout.Write(bytes, 0, bytes.Length);
             }
 
-            Console.Error.WriteLine(string.Format("{0} strings from {1} blocks{2}; read back: {3}", liTotal, lOBlocks.Count,
-                lsOut != null ? " written to " + lsOut : string.Empty,
-                liDiffering == 0 && lORead.Count == liTotal ? "every string identical" : liDiffering + " differ"));
+            Console.Error.WriteLine(string.Format("{0} strings from {1} blocks{2}; read back: {3}", total, blocks.Count,
+                outputPath != null ? " written to " + outputPath : string.Empty,
+                differing == 0 && read.Count == total ? "every string identical" : differing + " differ"));
 
-            return liDiffering == 0 && lORead.Count == liTotal ? 0 : 5;
+            return differing == 0 && read.Count == total ? 0 : 5;
         }
 
-        private static List<string> fStrings(DumpContext pOContext, int piBlock)
+        private static List<string> Strings(DumpContext context, int block)
         {
-            UWStringBlock lOBlock = pOContext.Data.Strings.Blocks[piBlock];
+            UWStringBlock stringBlock = context.Data.GameData.Strings.Blocks[block];
 
-            return lOBlock == null || lOBlock.Strings == null ? new List<string>() : lOBlock.Strings;
+            return stringBlock == null || stringBlock.Strings == null ? new List<string>() : stringBlock.Strings;
         }
 
-        private static string fExportKey(int piBlock, int piIndex)
+        private static string ExportKey(int block, int index)
         {
-            return piBlock.ToString("X4", CultureInfo.InvariantCulture) + ":" + piIndex.ToString("D3", CultureInfo.InvariantCulture);
+            return block.ToString("X4", CultureInfo.InvariantCulture) + ":" + index.ToString("D3", CultureInfo.InvariantCulture);
         }
 
-        private static string fEscape(string psText)
+        private static string Escape(string text)
         {
-            if (string.IsNullOrEmpty(psText))
+            if (string.IsNullOrEmpty(text))
                 return string.Empty;
 
-            StringBuilder lOOut = new StringBuilder(psText.Length + 8);
+            StringBuilder result = new StringBuilder(text.Length + 8);
 
-            for (int liAt = 0; liAt < psText.Length; liAt++)
+            for (int at = 0; at < text.Length; at++)
             {
-                char lcChar = psText[liAt];
+                char character = text[at];
 
-                if (lcChar == '\\')
-                    lOOut.Append("\\\\");
-                else if (lcChar == '\n')
-                    lOOut.Append("\\n");
-                else if (lcChar == '\r')
-                    lOOut.Append("\\r");
-                else if (lcChar == '\t')
-                    lOOut.Append("\\t");
-                else if (lcChar < 0x20 || lcChar == 0x7F || (lcChar == ' ' && (liAt == 0 || liAt == psText.Length - 1)))
-                    lOOut.Append("\\x").Append(((int)lcChar).ToString("X2", CultureInfo.InvariantCulture));
+                if (character == '\\')
+                    result.Append("\\\\");
+                else if (character == '\n')
+                    result.Append("\\n");
+                else if (character == '\r')
+                    result.Append("\\r");
+                else if (character == '\t')
+                    result.Append("\\t");
+                else if (character < 0x20 || character == 0x7F || (character == ' ' && (at == 0 || at == text.Length - 1)))
+                    result.Append("\\x").Append(((int)character).ToString("X2", CultureInfo.InvariantCulture));
                 else
-                    lOOut.Append(lcChar);
+                    result.Append(character);
             }
 
-            return lOOut.ToString();
+            return result.ToString();
         }
 
         /// <summary>Reads an export back into key and text; it proves the export lossless.</summary>
-        private static Dictionary<string, string> fReadExport(string psText)
+        private static Dictionary<string, string> ReadExport(string text)
         {
-            Dictionary<string, string> lORead = new Dictionary<string, string>(StringComparer.Ordinal);
+            Dictionary<string, string> read = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (string lsRawLine in psText.Split('\n'))
+            foreach (string rawLine in text.Split('\n'))
             {
-                string lsLine = lsRawLine.TrimEnd('\r');
+                string line = rawLine.TrimEnd('\r');
 
-                if (lsLine.Length == 0 || lsLine[0] == '#')
+                if (line.Length == 0 || line[0] == '#')
                     continue;
 
-                int liEquals = lsLine.IndexOf(" =", StringComparison.Ordinal);
+                int equals = line.IndexOf(" =", StringComparison.Ordinal);
 
-                if (liEquals < 0)
+                if (equals < 0)
                     continue;
 
-                string lsValue = liEquals + 3 <= lsLine.Length ? lsLine.Substring(liEquals + 3) : string.Empty;
+                string value = equals + 3 <= line.Length ? line.Substring(equals + 3) : string.Empty;
 
-                lORead[lsLine.Substring(0, liEquals)] = fUnescape(lsValue);
+                read[line.Substring(0, equals)] = Unescape(value);
             }
 
-            return lORead;
+            return read;
         }
 
-        private static string fUnescape(string psText)
+        private static string Unescape(string text)
         {
-            StringBuilder lOOut = new StringBuilder(psText.Length);
+            StringBuilder result = new StringBuilder(text.Length);
 
-            for (int liAt = 0; liAt < psText.Length; liAt++)
+            for (int at = 0; at < text.Length; at++)
             {
-                char lcChar = psText[liAt];
+                char character = text[at];
 
-                if (lcChar != '\\' || liAt + 1 >= psText.Length)
+                if (character != '\\' || at + 1 >= text.Length)
                 {
-                    lOOut.Append(lcChar);
+                    result.Append(character);
 
                     continue;
                 }
 
-                char lcNext = psText[++liAt];
+                char next = text[++at];
 
-                if (lcNext == 'n')
-                    lOOut.Append('\n');
-                else if (lcNext == 'r')
-                    lOOut.Append('\r');
-                else if (lcNext == 't')
-                    lOOut.Append('\t');
-                else if (lcNext == 'x' && liAt + 2 < psText.Length
-                    && int.TryParse(psText.Substring(liAt + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int liCode))
+                if (next == 'n')
+                    result.Append('\n');
+                else if (next == 'r')
+                    result.Append('\r');
+                else if (next == 't')
+                    result.Append('\t');
+                else if (next == 'x' && at + 2 < text.Length
+                    && int.TryParse(text.Substring(at + 1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code))
                 {
-                    lOOut.Append((char)liCode);
-                    liAt += 2;
+                    result.Append((char)code);
+                    at += 2;
                 }
                 else
                 {
-                    lOOut.Append(lcNext);
+                    result.Append(next);
                 }
             }
 
-            return lOOut.ToString();
+            return result.ToString();
         }
     }
 }

@@ -10,48 +10,48 @@ namespace UnderworldRevisited.Tools
     /// where things lie, and the creatures.</summary>
     public static partial class Program
     {
-        private static int fPrintInfo(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintInfo(DumpContext context, List<string> args)
         {
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            Console.WriteLine("Data folder : " + pOContext.DataPath);
+            Console.WriteLine("Data folder : " + context.DataPath);
 
-            if (pOContext.SavePath != null)
-                Console.WriteLine("Save game   : " + pOContext.SavePath);
+            if (context.SavePath != null)
+                Console.WriteLine("Save game   : " + context.SavePath);
 
-            Console.WriteLine("Levels      : " + (lOData.Levels == null ? 0 : lOData.Levels.Count));
-            Console.WriteLine("String blocks: " + (lOData.Strings == null ? 0 : lOData.Strings.Blocks.Count));
+            Console.WriteLine("Levels      : " + (data.Session.World.Levels == null ? 0 : data.Session.World.Levels.Count));
+            Console.WriteLine("String blocks: " + (data.GameData.Strings == null ? 0 : data.GameData.Strings.Blocks.Count));
 
-            if (lOData.Levels == null)
+            if (data.Session.World.Levels == null)
                 return 0;
 
-            for (int liLevel = 0; liLevel < lOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = lOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                int liObjects = 0;
-                int liSolid = 0;
+                int objects = 0;
+                int solid = 0;
 
-                // The notes are the world's since the first game's LEV.ARK is read through the archive (2026-12-03).
-                List<UWLevel.MapNote> lONotes = lOData.GetMapNotes(liLevel);
+                // The notes are the world's: the first game's LEV.ARK is read through the archive.
+                List<UWLevel.MapNote> notes = data.Session.World.GetMapNotes(levelIndex);
 
-                foreach (UWTile lOTile in lOLevel.TileData)
+                foreach (UWTile tile in level.TileData)
                 {
-                    if (lOTile == null)
+                    if (tile == null)
                         continue;
 
-                    if (lOTile.TileType == UWTile.TileTypeEnum.solid)
-                        liSolid++;
+                    if (tile.TileType == UWTile.TileTypeEnum.solid)
+                        solid++;
 
-                    liObjects += lOTile.ObjectsInTile == null ? 0 : lOTile.ObjectsInTile.Count;
+                    objects += tile.ObjectsInTile == null ? 0 : tile.ObjectsInTile.Count;
                 }
 
                 Console.WriteLine(string.Format("  Level {0}: {1,4} objects in tiles, {2,4} solid tiles, {3,3} map notes",
-                    lOLevel.LevelNumber, liObjects, liSolid,
-                    lONotes == null ? 0 : lONotes.Count));
+                    level.LevelNumber, objects, solid,
+                    notes == null ? 0 : notes.Count));
             }
 
             return 0;
@@ -60,49 +60,49 @@ namespace UnderworldRevisited.Tools
         /// <summary>Every a_move trigger of the nine levels: tile, the flags of word 0 bits 9-12
         /// (bit 1 = 0x400 repeatable, bit 2 = 0x800 the player sets it off, bit 3 = 0x1000 creatures
         /// and things do, see Trigger_ovr153_3B) and the chain of traps behind it.</summary>
-        private static int fPrintMoveTriggers(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintMoveTriggers(DumpContext context, List<string> args)
         {
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            if (lOData.Levels == null)
+            if (data.Session.World.Levels == null)
                 return 4;
 
-            foreach (UWLevel lOLevel in lOData.Levels)
+            foreach (UWLevel level in data.Session.World.Levels)
             {
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                for (int liAt = 0; liAt < lOLevel.TileData.Length; liAt++)
+                for (int at = 0; at < level.TileData.Length; at++)
                 {
-                    UWTile lOTile = lOLevel.TileData[liAt];
+                    UWTile tile = level.TileData[at];
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                    if (tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null || lOObject.ID != UWObjectMechanics.MoveTriggerId)
+                        if (obj == null || obj.ID != UWObjectMechanics.MoveTriggerId)
                             continue;
 
-                        StringBuilder lOChain = new StringBuilder();
-                        UWObject lOLink = UWObjectMechanics.GetLinkedObject(lOObject, lOLevel.Masterlist);
+                        StringBuilder chain = new StringBuilder();
+                        UWObject link = UWObjectMechanics.GetLinkedObject(obj, level.Masterlist);
 
-                        for (int liDepth = 0; lOLink != null && liDepth < 6; liDepth++)
+                        for (int depth = 0; link != null && depth < 6; depth++)
                         {
-                            lOChain.Append(string.Format(" -> {0:X3} {1} q{2}", lOLink.ID,
-                                fOneLine(lOData.GetObjectDescription(lOLink.ID + 1)), lOLink.Quality));
+                            chain.Append(string.Format(" -> {0:X3} {1} q{2}", link.ID,
+                                OneLine(data.GameData.GetObjectDescription(link.ID + 1)), link.Quality));
 
-                            if (UWObjectIds.Major(lOLink.ID) != UWObjectMechanics.TrapMajorClass)
+                            if (UWObjectIds.Major(link.ID) != UWObjectMechanics.TrapMajorClass)
                                 break;
 
-                            lOLink = UWObjectMechanics.GetLinkedObject(lOLink, lOLevel.Masterlist);
+                            link = UWObjectMechanics.GetLinkedObject(link, level.Masterlist);
                         }
 
-                        Console.WriteLine(string.Format("L{0} {1,2}/{2,2} flags {3} ({4}{5}{6}){7}", lOLevel.LevelNumber,
-                            liAt % 64, liAt / 64, lOObject.Flags,
-                            (lOObject.Flags & 2) != 0 ? "repeat " : "once ",
-                            (lOObject.Flags & 4) != 0 ? "player " : "",
-                            (lOObject.Flags & 8) != 0 ? "creatures" : "", lOChain));
+                        Console.WriteLine(string.Format("L{0} {1,2}/{2,2} flags {3} ({4}{5}{6}){7}", level.LevelNumber,
+                            at % 64, at / 64, obj.Flags,
+                            (obj.Flags & 2) != 0 ? "repeat " : "once ",
+                            (obj.Flags & 4) != 0 ? "player " : "",
+                            (obj.Flags & 8) != 0 ? "creatures" : "", chain));
                     }
                 }
             }
@@ -114,65 +114,65 @@ namespace UnderworldRevisited.Tools
         /// 's' sloped, the digit is the floor height. Then what stands in the tiles, with
         /// --detail every field the area dump of the editor showed (category, picture, height)
         /// and the object's position, flags, quality and owner.</summary>
-        private static int fPrintLevel(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintLevel(DumpContext context, List<string> args)
         {
-            bool lbDetail = fTakeFlag(pOArgs, "--detail");
+            bool detail = TakeFlag(args, "--detail");
 
-            if (pOArgs.Count < 1 || !fParse(pOArgs[0], out int liLevel))
+            if (args.Count < 1 || !Parse(args[0], out int levelNumber))
             {
                 Console.Error.WriteLine("Which level? For example: uwdump level <path> 1");
 
                 return 1;
             }
 
-            UWLevel lOLevel = fLevel(pOContext, liLevel);
+            UWLevel level = Level(context, levelNumber);
 
-            if (lOLevel == null)
+            if (level == null)
                 return 4;
 
-            const int liTilesPerAxis = UWWorldScale.TilesPerAxis;
+            const int TilesPerAxis = UWWorldScale.TilesPerAxis;
 
-            int liCentreX = pOArgs.Count > 2 ? fArgument(pOArgs, 1, 32) : 32;
-            int liCentreY = pOArgs.Count > 2 ? fArgument(pOArgs, 2, 32) : 32;
-            int liRadius = fArgument(pOArgs, 3, 31);
+            int centreX = args.Count > 2 ? Argument(args, 1, 32) : 32;
+            int centreY = args.Count > 2 ? Argument(args, 2, 32) : 32;
+            int radius = Argument(args, 3, 31);
 
-            int liFromX = Math.Max(0, liCentreX - liRadius);
-            int liToX = Math.Min(liTilesPerAxis - 1, liCentreX + liRadius);
-            int liFromY = Math.Max(0, liCentreY - liRadius);
-            int liToY = Math.Min(liTilesPerAxis - 1, liCentreY + liRadius);
+            int fromX = Math.Max(0, centreX - radius);
+            int toX = Math.Min(TilesPerAxis - 1, centreX + radius);
+            int fromY = Math.Max(0, centreY - radius);
+            int toY = Math.Min(TilesPerAxis - 1, centreY + radius);
 
             // North is up, so the higher Y comes first.
-            for (int liTileY = liToY; liTileY >= liFromY; liTileY--)
+            for (int tileY = toY; tileY >= fromY; tileY--)
             {
-                StringBuilder lOLine = new StringBuilder();
+                StringBuilder line = new StringBuilder();
 
-                lOLine.Append(liTileY.ToString("D2")).Append(' ');
+                line.Append(tileY.ToString("D2")).Append(' ');
 
-                for (int liTileX = liFromX; liTileX <= liToX; liTileX++)
-                    lOLine.Append(fTileCharacter(lOLevel.GetTile(liTileX, liTileY)));
+                for (int tileX = fromX; tileX <= toX; tileX++)
+                    line.Append(TileCharacter(level.GetTile(tileX, tileY)));
 
-                Console.WriteLine(lOLine.ToString());
+                Console.WriteLine(line.ToString());
             }
 
             Console.WriteLine();
 
-            for (int liTileY = liToY; liTileY >= liFromY; liTileY--)
+            for (int tileY = toY; tileY >= fromY; tileY--)
             {
-                for (int liTileX = liFromX; liTileX <= liToX; liTileX++)
+                for (int tileX = fromX; tileX <= toX; tileX++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liTileX, liTileY);
+                    UWTile tile = level.GetTile(tileX, tileY);
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null || lOTile.ObjectsInTile.Count == 0)
+                    if (tile == null || tile.ObjectsInTile == null || tile.ObjectsInTile.Count == 0)
                         continue;
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null)
+                        if (obj == null)
                             continue;
 
                         Console.WriteLine(string.Format("{0,2}/{1,2}  {2,4}  {3}{4}",
-                            liTileX, liTileY, lOObject.ID, fName(pOContext, lOObject.ID),
-                            lbDetail ? "  " + fObjectDetail(lOObject) : string.Empty));
+                            tileX, tileY, obj.ID, Name(context, obj.ID),
+                            detail ? "  " + ObjectDetail(obj) : string.Empty));
                     }
                 }
             }
@@ -182,21 +182,21 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>The fields of a placed object: category, picture, height in the tile,
         /// position in the tile, heading, flags, quality and owner.</summary>
-        private static string fObjectDetail(UWObject pOObject)
+        private static string ObjectDetail(UWObject obj)
         {
             return string.Format("Cat={0} Texture={1} Z={2} XY={3}/{4} Heading={5} Flags={6} Quality={7} Owner={8}",
-                pOObject.GetCategory(),
-                pOObject.Texture == null ? "null" : pOObject.Texture.TextureType + ":" + pOObject.Texture.Index,
-                pOObject.ZPos, pOObject.XPos, pOObject.YPos, pOObject.Heading, pOObject.Flags,
-                pOObject.Quality, pOObject.Owner);
+                obj.GetCategory(),
+                obj.Texture == null ? "null" : obj.Texture.TextureType + ":" + obj.Texture.Index,
+                obj.ZPos, obj.XPos, obj.YPos, obj.Heading, obj.Flags,
+                obj.Quality, obj.Owner);
         }
 
-        private static char fTileCharacter(UWTile pOTile)
+        private static char TileCharacter(UWTile tile)
         {
-            if (pOTile == null)
+            if (tile == null)
                 return ' ';
 
-            switch (pOTile.TileType)
+            switch (tile.TileType)
             {
                 case UWTile.TileTypeEnum.solid:
                     return '#';
@@ -210,9 +210,9 @@ namespace UnderworldRevisited.Tools
                 case UWTile.TileTypeEnum.open:
                     // The floor height counts in sixteenths of a tile height (UWTile.HeightLevel),
                     // so the level number is what is interesting, as a hex digit 0 to F.
-                    return pOTile.FloorHeight == 0
+                    return tile.FloorHeight == 0
                         ? '.'
-                        : "0123456789abcdef"[Math.Min(15, pOTile.FloorHeight / (int)UWTile.HeightLevel)];
+                        : "0123456789abcdef"[Math.Min(15, tile.FloorHeight / (int)UWTile.HeightLevel)];
 
                 default:
                     return 's';
@@ -225,47 +225,47 @@ namespace UnderworldRevisited.Tools
         /// built geometry does not match the original; the editor's tile geometry dump with the
         /// tile as an argument instead of a constant.
         /// </summary>
-        private static int fPrintTile(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintTile(DumpContext context, List<string> args)
         {
-            if (pOArgs.Count < 3 || !fParse(pOArgs[0], out int liLevel)
-                || !fParse(pOArgs[1], out int liX) || !fParse(pOArgs[2], out int liY))
+            if (args.Count < 3 || !Parse(args[0], out int levelNumber)
+                || !Parse(args[1], out int x) || !Parse(args[2], out int y))
             {
                 Console.Error.WriteLine("Which tile? For example: uwdump tile <path> 1 13 26 [radius]");
 
                 return 1;
             }
 
-            UWLevel lOLevel = fLevel(pOContext, liLevel);
+            UWLevel level = Level(context, levelNumber);
 
-            if (lOLevel == null)
+            if (level == null)
                 return 4;
 
-            int liRadius = Math.Max(0, fArgument(pOArgs, 3, 0));
+            int radius = Math.Max(0, Argument(args, 3, 0));
 
-            Console.WriteLine("Level " + liLevel);
+            Console.WriteLine("Level " + levelNumber);
 
-            for (int liTileY = liY - liRadius; liTileY <= liY + liRadius; liTileY++)
+            for (int tileY = y - radius; tileY <= y + radius; tileY++)
             {
-                for (int liTileX = liX - liRadius; liTileX <= liX + liRadius; liTileX++)
+                for (int tileX = x - radius; tileX <= x + radius; tileX++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liTileX, liTileY);
+                    UWTile tile = level.GetTile(tileX, tileY);
 
-                    if (lOTile == null)
+                    if (tile == null)
                         continue;
 
                     Console.WriteLine(string.Format("{0} {1}/{2}: Type={3} Floor={4} Ceiling={5} Slope={6} WallTex={7} FloorTex={8} CeilingTex={9} Objects={10}",
-                        liTileX == liX && liTileY == liY ? "->" : "  ", liTileX, liTileY, lOTile.TileType,
-                        lOTile.FloorHeight, lOTile.CeilingHeight, lOTile.Slope, lOTile.TextureWall,
-                        lOTile.TextureFloor, lOTile.TextureCeiling, lOTile.ObjectsInTile.Count));
+                        tileX == x && tileY == y ? "->" : "  ", tileX, tileY, tile.TileType,
+                        tile.FloorHeight, tile.CeilingHeight, tile.Slope, tile.TextureWall,
+                        tile.TextureFloor, tile.TextureCeiling, tile.ObjectsInTile.Count));
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null)
+                        if (obj == null)
                             continue;
 
                         Console.WriteLine(string.Format("       Object {0} \"{1}\" Cat={2} XY={3}/{4} Z={5} Flags={6} Quality={7} Owner={8}",
-                            lOObject.ID, fName(pOContext, lOObject.ID), lOObject.GetCategory(),
-                            lOObject.XPos, lOObject.YPos, lOObject.ZPos, lOObject.Flags, lOObject.Quality, lOObject.Owner));
+                            obj.ID, Name(context, obj.ID), obj.GetCategory(),
+                            obj.XPos, obj.YPos, obj.ZPos, obj.Flags, obj.Quality, obj.Owner));
                     }
                 }
             }
@@ -273,42 +273,42 @@ namespace UnderworldRevisited.Tools
             return 0;
         }
 
-        private static int fPrintObject(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintObject(DumpContext context, List<string> args)
         {
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            if (pOArgs.Count < 1 || !fParse(pOArgs[0], out int liId))
+            if (args.Count < 1 || !Parse(args[0], out int id))
             {
                 Console.Error.WriteLine("Which object? For example: uwdump object <path> 347");
 
                 return 1;
             }
 
-            Console.WriteLine(string.Format("{0} (0x{0:X3})  {1}", liId, fName(pOContext, liId)));
+            Console.WriteLine(string.Format("{0} (0x{0:X3})  {1}", id, Name(context, id)));
 
-            if (lOData.CommonObjectProperties != null
-                && lOData.CommonObjectProperties.TryGet(liId, out UWCommonObjectProperties.Entry lOCommon))
+            if (data.GameData.CommonObjectProperties != null
+                && data.GameData.CommonObjectProperties.TryGet(id, out UWCommonObjectProperties.Entry common))
             {
-                Console.WriteLine("  height " + lOCommon.Height + ", radius " + lOCommon.Radius
-                    + ", mass " + lOCommon.MassTenthStones + " tenth stones, value " + lOCommon.Value);
-                Console.WriteLine("  quality class " + lOCommon.QualityClass + " (damage is halved per class, 3 takes none)"
-                    + ", quality type " + lOCommon.QualityType);
-                Console.WriteLine("  can be picked up " + lOCommon.CanBePickedUp
-                    + ", container " + lOCommon.IsContainer
-                    + ", can have an owner " + lOCommon.CanHaveOwner
-                    + ", 3D model " + lOCommon.Is3DModel);
+                Console.WriteLine("  height " + common.Height + ", radius " + common.Radius
+                    + ", mass " + common.MassTenthStones + " tenth stones, value " + common.Value);
+                Console.WriteLine("  quality class " + common.QualityClass + " (damage is halved per class, 3 takes none)"
+                    + ", quality type " + common.QualityType);
+                Console.WriteLine("  can be picked up " + common.CanBePickedUp
+                    + ", container " + common.IsContainer
+                    + ", can have an owner " + common.CanHaveOwner
+                    + ", 3D model " + common.Is3DModel);
             }
 
-            if (lOData.ObjectClassProperties != null
-                && lOData.ObjectClassProperties.TryGetCritter(liId, out UWObjectClassProperties.Critter lOCritter)
-                && lOCritter.Vitality != 0)
+            if (data.GameData.ObjectClassProperties != null
+                && data.GameData.ObjectClassProperties.TryGetCritter(id, out UWObjectClassProperties.Critter critter)
+                && critter.Vitality != 0)
             {
-                Console.WriteLine("  critter: vitality " + lOCritter.Vitality
-                    + ", attack power " + lOCritter.AttackPower
-                    + ", defence power " + lOCritter.DefensePower
-                    + ", armour " + lOCritter.Armour0 + "/" + lOCritter.Armour1 + "/" + lOCritter.Armour2 + "/" + lOCritter.Armour3
-                    + ", general type " + lOCritter.GeneralType
-                    + ", morale " + lOCritter.Morale);
+                Console.WriteLine("  critter: vitality " + critter.Vitality
+                    + ", attack power " + critter.AttackPower
+                    + ", defence power " + critter.DefensePower
+                    + ", armour " + critter.Armour0 + "/" + critter.Armour1 + "/" + critter.Armour2 + "/" + critter.Armour3
+                    + ", general type " + critter.GeneralType
+                    + ", morale " + critter.Morale);
             }
 
             return 0;
@@ -323,73 +323,73 @@ namespace UnderworldRevisited.Tools
         /// object's fields and the tile's type and floor height (the editor's bridge and door
         /// lists). For finding things again in the original.
         /// </summary>
-        private static int fPrintWhere(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintWhere(DumpContext context, List<string> args)
         {
-            bool lbDetail = fTakeFlag(pOArgs, "--detail");
-            string lsLevel = fTakeOption(pOArgs, "--level");
-            int liOnlyLevel = 0;
+            bool detail = TakeFlag(args, "--detail");
+            string levelOption = TakeOption(args, "--level");
+            int onlyLevel = 0;
 
-            if (lsLevel != null && !fParse(lsLevel, out liOnlyLevel))
+            if (levelOption != null && !Parse(levelOption, out onlyLevel))
             {
                 Console.Error.WriteLine("--level wants a number from 1 to 9.");
 
                 return 1;
             }
 
-            List<int> lOIds = new List<int>();
+            List<int> ids = new List<int>();
 
-            foreach (string lsArg in pOArgs)
+            foreach (string arg in args)
             {
-                int liDash = lsArg.IndexOf('-', 1);
+                int dash = arg.IndexOf('-', 1);
 
-                if (liDash > 0 && fParse(lsArg.Substring(0, liDash), out int liFrom) && fParse(lsArg.Substring(liDash + 1), out int liTo))
+                if (dash > 0 && Parse(arg.Substring(0, dash), out int from) && Parse(arg.Substring(dash + 1), out int to))
                 {
-                    for (int liId = liFrom; liId <= liTo; liId++)
-                        lOIds.Add(liId);
+                    for (int id = from; id <= to; id++)
+                        ids.Add(id);
                 }
-                else if (fParse(lsArg, out int liId))
+                else if (Parse(arg, out int id))
                 {
-                    lOIds.Add(liId);
+                    ids.Add(id);
                 }
                 else
                 {
-                    Console.Error.WriteLine("Not an object id: " + lsArg);
+                    Console.Error.WriteLine("Not an object id: " + arg);
 
                     return 1;
                 }
             }
 
-            if (lOIds.Count == 0)
+            if (ids.Count == 0)
             {
                 Console.Error.WriteLine("Which objects? For example: uwdump where <path> 191 287 or 320-335 --level 1");
 
                 return 1;
             }
 
-            foreach (int liSearchId in lOIds)
+            foreach (int searchId in ids)
             {
-                Console.WriteLine(string.Format("--- {0} (0x{0:X3}): {1}", liSearchId, fName(pOContext, liSearchId)));
+                Console.WriteLine(string.Format("--- {0} (0x{0:X3}): {1}", searchId, Name(context, searchId)));
 
-                int liFound = 0;
+                int found = 0;
 
-                foreach (UWLevel lOLevel in pOContext.Data.Levels)
+                foreach (UWLevel level in context.Data.Session.World.Levels)
                 {
-                    if (lOLevel == null || lOLevel.TileData == null || (liOnlyLevel != 0 && lOLevel.LevelNumber != liOnlyLevel))
+                    if (level == null || level.TileData == null || (onlyLevel != 0 && level.LevelNumber != onlyLevel))
                         continue;
 
-                    for (int liTileY = 0; liTileY < UWWorldScale.TilesPerAxis; liTileY++)
+                    for (int tileY = 0; tileY < UWWorldScale.TilesPerAxis; tileY++)
                     {
-                        for (int liTileX = 0; liTileX < UWWorldScale.TilesPerAxis; liTileX++)
+                        for (int tileX = 0; tileX < UWWorldScale.TilesPerAxis; tileX++)
                         {
-                            UWTile lOTile = lOLevel.GetTile(liTileX, liTileY);
+                            UWTile tile = level.GetTile(tileX, tileY);
 
-                            foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                                liFound += fWhere(pOContext, lOLevel, lOTile, lOObject, liSearchId, liTileX, liTileY, "", lbDetail);
+                            foreach (UWObject obj in tile.ObjectsInTile)
+                                found += Where(context, level, tile, obj, searchId, tileX, tileY, "", detail);
                         }
                     }
                 }
 
-                if (liFound == 0)
+                if (found == 0)
                     Console.WriteLine("  nothing found");
 
                 Console.WriteLine();
@@ -398,45 +398,35 @@ namespace UnderworldRevisited.Tools
             return 0;
         }
 
-        private static int fWhere(DumpContext pOContext, UWLevel pOLevel, UWTile pOTile, UWObject pOObject, int piSearchId,
-            int piTileX, int piTileY, string psPath, bool pbDetail)
+        private static int Where(DumpContext context, UWLevel level, UWTile tile, UWObject obj, int searchId,
+            int tileX, int tileY, string path, bool detail)
         {
-            if (pOObject == null)
+            if (obj == null)
                 return 0;
 
-            int liFound = 0;
+            int found = 0;
 
-            if (pOObject.ID == piSearchId)
+            if (obj.ID == searchId)
             {
-                Console.WriteLine(string.Format("  Level {0} tile {1}/{2}{3}{4}", pOLevel.LevelNumber, piTileX, piTileY, psPath,
-                    pbDetail
-                        ? string.Format("  {0} Tile={1} Floor={2}", fObjectDetail(pOObject), pOTile.TileType, pOTile.FloorHeight)
+                Console.WriteLine(string.Format("  Level {0} tile {1}/{2}{3}{4}", level.LevelNumber, tileX, tileY, path,
+                    detail
+                        ? string.Format("  {0} Tile={1} Floor={2}", ObjectDetail(obj), tile.TileType, tile.FloorHeight)
                         : string.Empty));
 
-                liFound++;
+                found++;
             }
 
-            List<UWObject> lOContents;
+            List<UWObject> contents = obj.Contents;
 
-            try
-            {
-                pOObject.EnsureContentsLoaded(pOLevel.Masterlist);
-                lOContents = pOObject.Contents;
-            }
-            catch
-            {
-                lOContents = null;
-            }
+            if (contents == null)
+                return found;
 
-            if (lOContents == null)
-                return liFound;
+            string childPath = path + " in " + Name(context, obj.ID);
 
-            string lsPath = psPath + " in " + fName(pOContext, pOObject.ID);
+            foreach (UWObject child in contents)
+                found += Where(context, level, tile, child, searchId, tileX, tileY, childPath, detail);
 
-            foreach (UWObject lOChild in lOContents)
-                liFound += fWhere(pOContext, pOLevel, pOTile, lOChild, piSearchId, piTileX, piTileY, lsPath, pbDetail);
-
-            return liFound;
+            return found;
         }
 
         // ------------------------------------------------------------------ creatures
@@ -448,135 +438,135 @@ namespace UnderworldRevisited.Tools
         /// conversation slot - what actually occurs in the data, where uw-formats.txt names only
         /// a few values. With --save a save game's creatures.
         /// </summary>
-        private static int fPrintNpcs(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintNpcs(DumpContext context, List<string> args)
         {
-            List<UWLevel> lOLevels = new List<UWLevel>();
-            bool lbAll = pOArgs.Count == 0 || string.Equals(pOArgs[0], "all", StringComparison.OrdinalIgnoreCase);
+            List<UWLevel> levels = new List<UWLevel>();
+            bool all = args.Count == 0 || string.Equals(args[0], "all", StringComparison.OrdinalIgnoreCase);
 
-            if (lbAll)
+            if (all)
             {
-                foreach (UWLevel lOLevel in pOContext.Data.Levels)
+                foreach (UWLevel level in context.Data.Session.World.Levels)
                 {
-                    if (lOLevel != null && lOLevel.TileData != null)
-                        lOLevels.Add(lOLevel);
+                    if (level != null && level.TileData != null)
+                        levels.Add(level);
                 }
             }
             else
             {
-                if (!fParse(pOArgs[0], out int liLevel))
+                if (!Parse(args[0], out int levelNumber))
                 {
                     Console.Error.WriteLine("Which level? For example: uwdump npcs <path> 1, or all");
 
                     return 1;
                 }
 
-                UWLevel lOLevel = fLevel(pOContext, liLevel);
+                UWLevel level = Level(context, levelNumber);
 
-                if (lOLevel == null)
+                if (level == null)
                     return 4;
 
-                lOLevels.Add(lOLevel);
+                levels.Add(level);
             }
 
-            foreach (UWLevel lOLevel in lOLevels)
+            foreach (UWLevel level in levels)
             {
-                Dictionary<int, int> lOGoals = new Dictionary<int, int>();
-                Dictionary<int, int> lOAttitudes = new Dictionary<int, int>();
-                int liCount = 0;
+                Dictionary<int, int> goals = new Dictionary<int, int>();
+                Dictionary<int, int> attitudes = new Dictionary<int, int>();
+                int count = 0;
 
-                for (int liTile = 0; liTile < lOLevel.TileData.Length; liTile++)
+                for (int tile = 0; tile < level.TileData.Length; tile++)
                 {
-                    foreach (UWObject lOObject in lOLevel.TileData[liTile].ObjectsInTile)
+                    foreach (UWObject obj in level.TileData[tile].ObjectsInTile)
                     {
-                        UWNpc lONpc = lOObject as UWNpc;
+                        UWNpc npc = obj as UWNpc;
 
-                        if (lONpc == null)
+                        if (npc == null)
                             continue;
 
-                        liCount++;
+                        count++;
 
-                        fCount(lOGoals, lONpc.NPCGoal);
-                        fCount(lOAttitudes, lONpc.NPCAttitude);
+                        Count(goals, npc.Goal);
+                        Count(attitudes, npc.Attitude);
 
                         Console.WriteLine(string.Format(
-                            "{0,2}/{1,-2} Id={2,-3} \"{3}\" Goal={4} GoalObj={5} Attitude={6} Level={7} HP={8} Home={9}/{10} Heading={11} Hunger={12} WhoAmI={13} TalkedTo={14}",
-                            liTile % 64, liTile / 64, lONpc.ID, fName(pOContext, lONpc.ID),
-                            lONpc.NPCGoal, lONpc.NPCGTarg, lONpc.NPCAttitude, lONpc.NPCLevel, lONpc.NPC_HP,
-                            lONpc.NPCXHome, lONpc.NPCYHome, lONpc.NPCHeading, lONpc.NPCHunger,
-                            lONpc.NPCwhoami, lONpc.NPCTalkedTo));
+                            "{0,2}/{1,-2} Id={2,-3} \"{3}\" Goal={4} GoalObj={5} Attitude={6} Level={7} HP={8} Home={9}/{10} Heading={11} Fed={12} WhoAmI={13} TalkedTo={14}",
+                            tile % 64, tile / 64, npc.ID, Name(context, npc.ID),
+                            npc.Goal, npc.GTarg, npc.Attitude, npc.BackupGoal, npc.HitPoints,
+                            npc.RecordTileX, npc.RecordTileY, npc.FacingResidual, npc.Fed,
+                            npc.WhoAmI, npc.TalkedTo));
                     }
                 }
 
-                Console.WriteLine("--- " + liCount + " creatures on level " + lOLevel.LevelNumber);
-                Console.WriteLine("Goals:     " + fFormatCounts(lOGoals));
-                Console.WriteLine("Attitude:  " + fFormatCounts(lOAttitudes));
+                Console.WriteLine("--- " + count + " creatures on level " + level.LevelNumber);
+                Console.WriteLine("Goals:     " + FormatCounts(goals));
+                Console.WriteLine("Attitude:  " + FormatCounts(attitudes));
             }
 
             Console.WriteLine("--- Goal versus creature type and conversation slot, "
-                + (lbAll ? "all levels" : "level " + lOLevels[0].LevelNumber));
+                + (all ? "all levels" : "level " + levels[0].LevelNumber));
 
-            Dictionary<int, int> lOWithSlot = new Dictionary<int, int>();
-            Dictionary<int, int> lOTotal = new Dictionary<int, int>();
-            Dictionary<int, string> lOExamples = new Dictionary<int, string>();
+            Dictionary<int, int> withSlot = new Dictionary<int, int>();
+            Dictionary<int, int> total = new Dictionary<int, int>();
+            Dictionary<int, string> examples = new Dictionary<int, string>();
 
-            foreach (UWLevel lOLevel in lOLevels)
+            foreach (UWLevel level in levels)
             {
-                for (int liTile = 0; liTile < lOLevel.TileData.Length; liTile++)
+                for (int tile = 0; tile < level.TileData.Length; tile++)
                 {
-                    foreach (UWObject lOObject in lOLevel.TileData[liTile].ObjectsInTile)
+                    foreach (UWObject obj in level.TileData[tile].ObjectsInTile)
                     {
-                        UWNpc lOOne = lOObject as UWNpc;
+                        UWNpc one = obj as UWNpc;
 
-                        if (lOOne == null)
+                        if (one == null)
                             continue;
 
-                        fCount(lOTotal, lOOne.NPCGoal);
+                        Count(total, one.Goal);
 
-                        if (lOOne.NPCwhoami != 0)
-                            fCount(lOWithSlot, lOOne.NPCGoal);
+                        if (one.WhoAmI != 0)
+                            Count(withSlot, one.Goal);
 
-                        string lsName = fName(pOContext, lOOne.ID);
+                        string name = Name(context, one.ID);
 
-                        if (!lOExamples.ContainsKey(lOOne.NPCGoal))
-                            lOExamples[lOOne.NPCGoal] = string.Empty;
+                        if (!examples.ContainsKey(one.Goal))
+                            examples[one.Goal] = string.Empty;
 
-                        if (!lOExamples[lOOne.NPCGoal].Contains(lsName) && lOExamples[lOOne.NPCGoal].Length < 90)
-                            lOExamples[lOOne.NPCGoal] += lsName + ", ";
+                        if (!examples[one.Goal].Contains(name) && examples[one.Goal].Length < 90)
+                            examples[one.Goal] += name + ", ";
                     }
                 }
             }
 
-            List<int> lOGoalList = new List<int>(lOTotal.Keys);
-            lOGoalList.Sort();
+            List<int> goalList = new List<int>(total.Keys);
+            goalList.Sort();
 
-            foreach (int liGoal in lOGoalList)
+            foreach (int goal in goalList)
             {
-                lOWithSlot.TryGetValue(liGoal, out int liSlots);
+                withSlot.TryGetValue(goal, out int slots);
 
                 Console.WriteLine(string.Format("  Goal {0,-3}: {1,4} creatures, {2,3} of them with conversation slot   {3}",
-                    liGoal, lOTotal[liGoal], liSlots, lOExamples[liGoal]));
+                    goal, total[goal], slots, examples[goal]));
             }
 
             return 0;
         }
 
-        private static void fCount(Dictionary<int, int> pOCounts, int piValue)
+        private static void Count(Dictionary<int, int> counts, int value)
         {
-            pOCounts.TryGetValue(piValue, out int liExisting);
-            pOCounts[piValue] = liExisting + 1;
+            counts.TryGetValue(value, out int existing);
+            counts[value] = existing + 1;
         }
 
-        private static string fFormatCounts(Dictionary<int, int> pOCounts)
+        private static string FormatCounts(Dictionary<int, int> counts)
         {
-            StringBuilder lOOut = new StringBuilder();
+            StringBuilder output = new StringBuilder();
 
-            List<int> lOKeys = new List<int>(pOCounts.Keys);
-            lOKeys.Sort();
+            List<int> keys = new List<int>(counts.Keys);
+            keys.Sort();
 
-            foreach (int liKey in lOKeys)
-                lOOut.Append(liKey + ":" + pOCounts[liKey] + "  ");
+            foreach (int key in keys)
+                output.Append(key + ":" + counts[key] + "  ");
 
-            return lOOut.ToString();
+            return output.ToString();
         }
     }
 }

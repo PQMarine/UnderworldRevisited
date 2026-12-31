@@ -5,64 +5,63 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// WHETHER A CREATURE ANSWERS, PINNED (cleanup plan 2 phase B step 11, its tenth cluster, 2026-11-29): the first game's
-    /// UWClickRules.CreatureAnswers and the second game's UWTalkRulesUw2.Answer over every goal, target, attitude, ally bit
-    /// and a set of whoamis (the always-answering ones, the mute 255, plain ones), each game with its own variant, kept
-    /// in Pins/talk-answer.txt. Recorded before the second game's answer took the shared test.
+    /// WHETHER A CREATURE ANSWERS, PINNED: the first game's UWClickRules.CreatureAnswers and the second game's
+    /// UWTalkRulesUw2.Answer over every goal, target, attitude, ally bit and a set of whoamis (the always-answering ones,
+    /// the mute 255, plain ones), each game with its own variant, kept in Pins/talk-answer.txt.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckTalkAnswerPin(CheckContext pOContext)
+        private void CheckTalkAnswerPin(CheckContext context)
         {
             Check.Group("Whether a creature answers (both games' tests over every case)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
-            int[] liWhoamis = { 0, 5, 0x16, 0x8E, 0xE7, 0x40, 0xFF };
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            int[] whoamis = { 0, 5, 0x16, 0x8E, 0xE7, 0x40, 0xFF };
+            UWGameSession before = Session;
 
             try
             {
-                foreach (int liWho in liWhoamis)
+                foreach (int who in whoamis)
                 {
-                    StringBuilder lOUw1 = new StringBuilder();
-                    StringBuilder lOUw2 = new StringBuilder();
+                    StringBuilder uw1 = new StringBuilder();
+                    StringBuilder uw2 = new StringBuilder();
 
-                    for (int liGoal = 0; liGoal < 16; liGoal++)
+                    for (int goal = 0; goal < 16; goal++)
                     {
-                        for (int liTarget = 0; liTarget < 3; liTarget++)
+                        for (int target = 0; target < 3; target++)
                         {
-                            for (int liAttitude = 0; liAttitude < 4; liAttitude++)
+                            for (int attitude = 0; attitude < 4; attitude++)
                             {
-                                foreach (bool lbAlly in new[] { false, true })
+                                foreach (bool ally in new[] { false, true })
                                 {
-                                    lOUw1.Append(UWClickRules.CreatureAnswers(liWho, liGoal, liTarget, liAttitude, lbAlly) ? '1' : '0');
+                                    uw1.Append(UWClickRules.CreatureAnswers(who, goal, target, attitude, ally, Session.Game.Conversation) ? '1' : '0');
 
-                                    UWNpc lONpc = new UWNpc(0x44)
+                                    UWNpc npc = new UWNpc(0x44)
                                     {
                                         ID = 0x44,
-                                        NPCwhoami = (byte)liWho,
-                                        NPCGoal = (byte)liGoal,
-                                        NPCGTarg = (byte)liTarget,
-                                        NPCAttitude = (byte)liAttitude,
-                                        NPCIsAlly = lbAlly
+                                        WhoAmI = (byte)who,
+                                        Goal = (byte)goal,
+                                        GTarg = (byte)target,
+                                        Attitude = (byte)attitude,
+                                        IsAlly = ally
                                     };
 
-                                    lOUw2.Append((int)UWTalkRules.Answer(lONpc, null, false, UWGameProfiles.Uw2.Conversation, out int _));
+                                    uw2.Append((int)new UWTalkRules(UWGameProfiles.Uw2).Answer(npc, null, false, out int _));
                                 }
                             }
                         }
                     }
 
-                    lONow["uw1 whoami " + liWho.ToString("X2")] = lOUw1.ToString();
-                    lONow["uw2 whoami " + liWho.ToString("X2")] = lOUw2.ToString();
+                    now["uw1 whoami " + who.ToString("X2")] = uw1.ToString();
+                    now["uw2 whoami " + who.ToString("X2")] = uw2.ToString();
                 }
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
 
-            fComparePins(pOContext, "talk-answer.txt", "talk answer", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "talk-answer.txt", "talk answer", now, key => key.Substring(0, 3));
         }
     }
 }

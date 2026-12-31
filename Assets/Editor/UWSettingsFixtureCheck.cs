@@ -5,22 +5,22 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using UnderworldRevisited.Shared;
 using UnityEditor;
 using UnityEngine;
+using UWDataImport.UWData;
 
 /// <summary>
 /// Loads every settings.json fixture under Tools/Fixtures/settings, reads every public property
 /// of UWUserSettings from it and compares the values with the recorded file next to the fixture
-/// (the .expected.txt), and what JsonUtility writes back with the .written file (since cleanup
-/// step 8.3, 2026-10-24). The oracle of the settings steps of the cleanup (the cleanup plan,
-/// phase 0 and 8): a fixture written by an old version must read the same values after the
-/// settings table replaces the hand-written properties, legacy quirks included (a mouse speed
+/// (the .expected.txt), and what JsonUtility writes back with the .written file.
+/// The oracle of the settings table: a fixture written by an old version must read the same
+/// values as the settings table gives, legacy quirks included (a mouse speed
 /// of 0 reads as 1, an invalid frame count as 8).
 ///
 /// Menu: UW / Check settings fixtures. Batch: -executeMethod UWSettingsFixtureCheck.Run with
 /// UW_RECORD=1 in the environment to record instead of compare, and UW_SETTINGS_FIXTURES to
-/// point at another folder. The game's own settings are untouched: the data is swapped in for
-/// the check and put back afterwards.
+/// point at another folder. The game's own settings are untouched: each fixture gets a settings object of its own.
 /// </summary>
 public static class UWSettingsFixtureCheck
 {
@@ -29,212 +29,191 @@ public static class UWSettingsFixtureCheck
     [MenuItem("UW/Check settings fixtures")]
     public static void Run()
     {
-        string lsFolder = Environment.GetEnvironmentVariable("UW_SETTINGS_FIXTURES");
-        bool lbRecord = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
+        string folder = Environment.GetEnvironmentVariable("UW_SETTINGS_FIXTURES");
+        bool record = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
 
-        if (string.IsNullOrEmpty(lsFolder))
-            lsFolder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, DefaultFolder.Replace('/', Path.DirectorySeparatorChar));
+        if (string.IsNullOrEmpty(folder))
+            folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, DefaultFolder.Replace('/', Path.DirectorySeparatorChar));
 
-        int liFailures = RunOn(lsFolder, lbRecord);
+        int failures = RunOn(folder, record);
 
         if (Application.isBatchMode)
-            EditorApplication.Exit(liFailures == 0 ? 0 : 1);
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
     }
 
     /// <summary>Returns the number of fixtures that differ (or could not be read).</summary>
-    public static int RunOn(string psFolder, bool pbRecord)
+    public static int RunOn(string folder, bool record)
     {
-        if (!Directory.Exists(psFolder))
+        if (!Directory.Exists(folder))
         {
-            Debug.LogError("Settings fixtures: no folder " + psFolder);
+            Debug.LogError("Settings fixtures: no folder " + folder);
 
             return 1;
         }
 
-        // The data class is UWUserData since cleanup step 8.3 (2026-10-24), the facade's private
-        // UWUserSettings.Data until then.
-        Type lODataType = typeof(UWDataImport.UWData.UWUserData);
-        FieldInfo lODataField = typeof(UWUserSettings).GetField("msData", BindingFlags.NonPublic | BindingFlags.Static);
+        int failures = 0;
+        int checkedCount = 0;
 
-        if (lODataField == null || lODataField.FieldType != lODataType)
+        foreach (string fixture in Directory.GetFiles(folder, "*.json"))
         {
-            Debug.LogError("Settings fixtures: UWUserSettings.msData (a UWUserData) not found - the check needs updating");
-
-            return 1;
-        }
-
-        object lOBefore = lODataField.GetValue(null);
-        int liFailures = 0;
-        int liChecked = 0;
-
-        try
-        {
-            foreach (string lsFixture in Directory.GetFiles(psFolder, "*.json"))
-            {
-                string lsExpected = Path.ChangeExtension(lsFixture, null) + ".expected.txt";
-                string lsName = Path.GetFileName(lsFixture);
-                object lOData;
-
-                try
-                {
-                    lOData = JsonUtility.FromJson(File.ReadAllText(lsFixture), lODataType);
-                }
-                catch (Exception lOError)
-                {
-                    Debug.LogError("Settings fixture " + lsName + ": not read - " + lOError.Message);
-                    liFailures++;
-
-                    continue;
-                }
-
-                lODataField.SetValue(null, lOData);
-
-                string lsValues = fDumpProperties();
-                string lsWrittenPath = Path.ChangeExtension(lsFixture, null) + ".written";
-                string lsWritten = JsonUtility.ToJson(lOData, true);
-
-                liChecked++;
-
-                if (pbRecord)
-                {
-                    File.WriteAllText(lsExpected, lsValues);
-                    File.WriteAllText(lsWrittenPath, lsWritten);
-                    Debug.Log("Settings fixture " + lsName + ": recorded " + Path.GetFileName(lsExpected) + " and " + Path.GetFileName(lsWrittenPath));
-
-                    continue;
-                }
-
-                // What the game writes back after reading the fixture (cleanup step 8.3, 2026-10-24):
-                // JsonUtility's own bytes, the file the engine-free self-check's settings codec has
-                // to reproduce (SettingsTableChecks) - so the settings.json the game saves stays the
-                // same byte for byte when the data class moves. Line ends aside: git may check the
-                // recorded file out with CRLF, JsonUtility writes LF.
-                if (!File.Exists(lsWrittenPath))
-                {
-                    Debug.LogError("Settings fixture " + lsName + ": no " + Path.GetFileName(lsWrittenPath) + " - record once with UW_RECORD=1");
-                    liFailures++;
-
-                    continue;
-                }
-
-                string lsRecordedWritten = File.ReadAllText(lsWrittenPath).Replace("\r\n", "\n");
-
-                if (lsRecordedWritten != lsWritten)
-                {
-                    liFailures++;
-                    Debug.LogError("Settings fixture " + lsName + ": JsonUtility writes other bytes than " + Path.GetFileName(lsWrittenPath)
-                        + "\n" + fDiff(lsRecordedWritten, lsWritten));
-
-                    continue;
-                }
-
-                if (!File.Exists(lsExpected))
-                {
-                    Debug.LogError("Settings fixture " + lsName + ": no " + Path.GetFileName(lsExpected) + " - record once with UW_RECORD=1");
-                    liFailures++;
-
-                    continue;
-                }
-
-                string lsRecorded = File.ReadAllText(lsExpected).Replace("\r\n", "\n");
-
-                if (lsRecorded == lsValues)
-                {
-                    Debug.Log("Settings fixture " + lsName + ": every property as recorded");
-
-                    continue;
-                }
-
-                liFailures++;
-                Debug.LogError("Settings fixture " + lsName + ": differs from " + Path.GetFileName(lsExpected) + "\n" + fDiff(lsRecorded, lsValues));
-            }
-        }
-        finally
-        {
-            lODataField.SetValue(null, lOBefore);
-        }
-
-        Debug.Log(string.Format("Settings fixtures: {0} checked, {1} failed", liChecked, liFailures));
-
-        return liFailures;
-    }
-
-    /// <summary>Every public static property of UWUserSettings with a getter, name = value, sorted.</summary>
-    private static string fDumpProperties()
-    {
-        SortedDictionary<string, string> lOValues = new SortedDictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (PropertyInfo lOProperty in typeof(UWUserSettings).GetProperties(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (!lOProperty.CanRead || lOProperty.GetIndexParameters().Length > 0)
-                continue;
-
-            string lsValue;
+            string expected = Path.ChangeExtension(fixture, null) + ".expected.txt";
+            string name = Path.GetFileName(fixture);
+            UWUserData data;
 
             try
             {
-                lsValue = fFormat(lOProperty.GetValue(null));
+                data = JsonUtility.FromJson<UWUserData>(File.ReadAllText(fixture));
             }
-            catch (Exception lOError)
+            catch (Exception error)
             {
-                lsValue = "<threw " + (lOError.InnerException ?? lOError).GetType().Name + ">";
+                Debug.LogError("Settings fixture " + name + ": not read - " + error.Message);
+                failures++;
+
+                continue;
             }
 
-            lOValues[lOProperty.Name] = lsValue;
+            string values = DumpProperties(new UWUserSettings(new UWUserSettingsPort(new UWUserFolder()), data));
+            string writtenPath = Path.ChangeExtension(fixture, null) + ".written";
+            string written = JsonUtility.ToJson(data, true);
+
+            checkedCount++;
+
+            if (record)
+            {
+                File.WriteAllText(expected, values);
+                File.WriteAllText(writtenPath, written);
+                Debug.Log("Settings fixture " + name + ": recorded " + Path.GetFileName(expected) + " and " + Path.GetFileName(writtenPath));
+
+                continue;
+            }
+
+            // What the game writes back after reading the fixture:
+            // JsonUtility's own bytes, the file the engine-free self-check's settings codec has
+            // to reproduce (SettingsTableChecks) - so the settings.json the game saves stays the
+            // same byte for byte when the data class changes. Line ends aside: git may check the
+            // recorded file out with CRLF, JsonUtility writes LF.
+            if (!File.Exists(writtenPath))
+            {
+                Debug.LogError("Settings fixture " + name + ": no " + Path.GetFileName(writtenPath) + " - record once with UW_RECORD=1");
+                failures++;
+
+                continue;
+            }
+
+            string recordedWritten = File.ReadAllText(writtenPath).Replace("\r\n", "\n");
+
+            if (recordedWritten != written)
+            {
+                failures++;
+                Debug.LogError("Settings fixture " + name + ": JsonUtility writes other bytes than " + Path.GetFileName(writtenPath)
+                    + "\n" + Diff(recordedWritten, written));
+
+                continue;
+            }
+
+            if (!File.Exists(expected))
+            {
+                Debug.LogError("Settings fixture " + name + ": no " + Path.GetFileName(expected) + " - record once with UW_RECORD=1");
+                failures++;
+
+                continue;
+            }
+
+            string recorded = File.ReadAllText(expected).Replace("\r\n", "\n");
+
+            if (recorded == values)
+            {
+                Debug.Log("Settings fixture " + name + ": every property as recorded");
+
+                continue;
+            }
+
+            failures++;
+            Debug.LogError("Settings fixture " + name + ": differs from " + Path.GetFileName(expected) + "\n" + Diff(recorded, values));
         }
 
-        StringBuilder lOText = new StringBuilder();
+        Debug.Log(string.Format("Settings fixtures: {0} checked, {1} failed", checkedCount, failures));
 
-        foreach (KeyValuePair<string, string> lOEntry in lOValues)
-            lOText.Append(lOEntry.Key).Append(" = ").Append(lOEntry.Value).Append('\n');
-
-        return lOText.ToString();
+        return failures;
     }
 
-    private static string fFormat(object pOValue)
+    /// <summary>Every public property of the settings with a getter but the data itself and the layout's count, name = value, sorted.</summary>
+    private static string DumpProperties(UWUserSettings settings)
     {
-        if (pOValue == null)
+        SortedDictionary<string, string> values = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (PropertyInfo property in typeof(UWUserSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || property.GetIndexParameters().Length > 0 || property.Name == nameof(UWUserSettings.Data)
+                || property.Name == nameof(UWUserSettings.LayoutStamp))
+                continue;
+
+            string value;
+
+            try
+            {
+                value = Format(property.GetValue(settings));
+            }
+            catch (Exception error)
+            {
+                value = "<threw " + (error.InnerException ?? error).GetType().Name + ">";
+            }
+
+            values[property.Name] = value;
+        }
+
+        StringBuilder text = new StringBuilder();
+
+        foreach (KeyValuePair<string, string> entry in values)
+            text.Append(entry.Key).Append(" = ").Append(entry.Value).Append('\n');
+
+        return text.ToString();
+    }
+
+    private static string Format(object value)
+    {
+        if (value == null)
             return "null";
 
-        if (pOValue is string lsText)
-            return "\"" + lsText + "\"";
+        if (value is string text)
+            return "\"" + text + "\"";
 
-        if (pOValue is float lfValue)
-            return lfValue.ToString("R", CultureInfo.InvariantCulture);
+        if (value is float floatValue)
+            return floatValue.ToString("R", CultureInfo.InvariantCulture);
 
-        if (pOValue is double ldValue)
-            return ldValue.ToString("R", CultureInfo.InvariantCulture);
+        if (value is double doubleValue)
+            return doubleValue.ToString("R", CultureInfo.InvariantCulture);
 
-        if (pOValue is IEnumerable lOList && !(pOValue is string))
+        if (value is IEnumerable list && !(value is string))
         {
-            List<string> lOParts = new List<string>();
+            List<string> parts = new List<string>();
 
-            foreach (object lOItem in lOList)
-                lOParts.Add(fFormat(lOItem));
+            foreach (object item in list)
+                parts.Add(Format(item));
 
-            return "[" + string.Join(", ", lOParts) + "]";
+            return "[" + string.Join(", ", parts) + "]";
         }
 
-        if (pOValue is IFormattable lOFormattable)
-            return lOFormattable.ToString(null, CultureInfo.InvariantCulture);
+        if (value is IFormattable formattable)
+            return formattable.ToString(null, CultureInfo.InvariantCulture);
 
-        return pOValue.ToString();
+        return value.ToString();
     }
 
-    private static string fDiff(string psRecorded, string psNow)
+    private static string Diff(string recorded, string now)
     {
-        HashSet<string> lORecorded = new HashSet<string>(psRecorded.Split('\n'));
-        HashSet<string> lONow = new HashSet<string>(psNow.Split('\n'));
-        StringBuilder lOText = new StringBuilder();
+        HashSet<string> recordedLines = new HashSet<string>(recorded.Split('\n'));
+        HashSet<string> nowLines = new HashSet<string>(now.Split('\n'));
+        StringBuilder text = new StringBuilder();
 
-        foreach (string lsLine in lORecorded)
-            if (lsLine.Length > 0 && !lONow.Contains(lsLine))
-                lOText.Append("  recorded: ").Append(lsLine).Append('\n');
+        foreach (string line in recordedLines)
+            if (line.Length > 0 && !nowLines.Contains(line))
+                text.Append("  recorded: ").Append(line).Append('\n');
 
-        foreach (string lsLine in lONow)
-            if (lsLine.Length > 0 && !lORecorded.Contains(lsLine))
-                lOText.Append("  now:      ").Append(lsLine).Append('\n');
+        foreach (string line in nowLines)
+            if (line.Length > 0 && !recordedLines.Contains(line))
+                text.Append("  now:      ").Append(line).Append('\n');
 
-        return lOText.ToString();
+        return text.ToString();
     }
 }

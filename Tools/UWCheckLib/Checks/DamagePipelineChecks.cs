@@ -4,78 +4,78 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 4.2 (2026-10-17): UWDamagePipeline, the one road of damage to the player.
-    /// Pinned: each site's row of the table in section 7.5 of the cleanup plan as its
+    /// UWDamagePipeline, the one road of damage to the player.
+    /// Pinned: each site's row of the damage table as its
     /// UWDamageRequest carries it, and what the pipeline makes of it - the armour of the part, the
     /// easy halving, the proof, the shake, the record and the dragons' count, the backfire's dice
-    /// and floor, the Void's drain - and the decisions of B5 taken from the original.
+    /// and floor, the Void's drain - and the decisions taken from the original.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckDamagePipeline()
+        private void CheckDamagePipeline()
         {
             Check.Group("Damage pipeline (UWDamagePipeline - cleanup step 4.2)");
 
-            fCheckDamageRequests();
-            fCheckDamageBlows();
-            fCheckDamageProof();
-            fCheckDamageBackfire();
-            fCheckDamageDrain();
+            CheckDamageRequests();
+            CheckDamageBlows();
+            CheckDamageProof();
+            CheckDamageBackfire();
+            CheckDamageDrain();
         }
 
         /// <summary>Vitals at 30 of 30 hit points over a host whose armour and proof the check sets,
-        /// with every event the pipeline raises written into pOTold.</summary>
-        private static UWPlayerVitals fPipelineVitals(FakeVitalsHost pOHost, List<string> pOTold, bool pbEasy = false)
+        /// with every event the pipeline raises written into told.</summary>
+        private UWPlayerVitals PipelineVitals(FakeVitalsHost host, List<string> told, bool easy = false)
         {
-            UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+            UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-            lOStart.EasyDifficulty = pbEasy;
+            start.EasyDifficulty = easy;
 
-            UWPlayerVitals lOVitals = new UWPlayerVitals(pOHost);
+            UWPlayerVitals vitals = new UWPlayerVitals(host, Session);
 
-            lOVitals.Initialise(null, lOStart);
+            vitals.Initialise(null, start);
 
-            if (pOTold != null)
+            if (told != null)
             {
-                lOVitals.DamageRecorded += () => pOTold.Add("recorded");
-                lOVitals.VitalsChanged += () => pOTold.Add("vitals");
-                lOVitals.CombatShakeDue += piLevel => pOTold.Add("shake " + piLevel);
-                lOVitals.Damaged += (pORequest, pOOutcome) => pOTold.Add("damaged " + pORequest.Source
-                    + (pOOutcome.Landed ? " landed" : "") + (pORequest.TellsMusic ? " music" : "")
-                    + (pOOutcome.Landed && pORequest.FlashColour != UWDamageRequest.NoFlash ? " flash " + pORequest.FlashColour : ""));
+                vitals.DamageRecorded += () => told.Add("recorded");
+                vitals.VitalsChanged += () => told.Add("vitals");
+                vitals.CombatShakeDue += level => told.Add("shake " + level);
+                vitals.Damaged += (request, outcome) => told.Add("damaged " + request.Source
+                    + (outcome.Landed ? " landed" : "") + (request.TellsMusic ? " music" : "")
+                    + (outcome.Landed && request.FlashColour != UWDamageRequest.NoFlash ? " flash " + request.FlashColour : ""));
             }
 
-            return lOVitals;
+            return vitals;
         }
 
-        /// <summary>The table of section 7.5, as the factories carry it.</summary>
-        private static void fCheckDamageRequests()
+        /// <summary>The damage table, as the factories carry it.</summary>
+        private void CheckDamageRequests()
         {
-            UWDamageRequest lOBlow = UWDamageRequest.CreatureBlow(10, 2, false);
+            UWDamageRequest blow = Session.DamagePipeline.CreatureBlow(10, 2, false);
 
-            fExpectBool("request: a creature's blow is a bash with the part's armour, halved on Easy, shaking, telling the music",
-                lOBlow.Type == UWDamageTypes.Physical && lOBlow.BodyPart == 2 && lOBlow.SubtractArmour && lOBlow.HalveOnEasy
-                && lOBlow.Shakes && lOBlow.TellsMusic && lOBlow.FlashColour == UWDamageRequest.NoFlash, true);
-            fExpectInt("request: a critical blow flashes red (0xB8)", UWDamageRequest.CreatureBlow(10, 2, true).FlashColour, 0xB8);
-            fExpectBool("request: a miss lands nothing and tells the music",
+            ExpectBool("request: a creature's blow is a bash with the part's armour, halved on Easy, shaking, telling the music",
+                blow.Type == UWDamageTypes.Physical && blow.BodyPart == 2 && blow.SubtractArmour && blow.HalveOnEasy
+                && blow.Shakes && blow.TellsMusic && blow.FlashColour == UWDamageRequest.NoFlash, true);
+            ExpectInt("request: a critical blow flashes red (0xB8)", Session.DamagePipeline.CreatureBlow(10, 2, true).FlashColour, 0xB8);
+            ExpectBool("request: a miss lands nothing and tells the music",
                 UWDamageRequest.CreatureMiss().Rule == UWDamageRule.Miss && UWDamageRequest.CreatureMiss().TellsMusic, true);
 
-            UWDamageRequest lOArrow = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, 6);
-            UWDamageRequest lOTrapBolt = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, 0);
-            UWDamageRequest lOOwn = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, UWMissileHitRules.PlayerOwner);
+            UWDamageRequest arrow = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, 6);
+            UWDamageRequest trapBolt = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, 0);
+            UWDamageRequest own = UWDamageRequest.Missile(6, UWDamageTypes.Missile, 1, UWMissileHitRules.PlayerOwner);
 
-            fExpectBool("request: every missile takes the armour and the halving",
-                lOArrow.SubtractArmour && lOArrow.HalveOnEasy && lOTrapBolt.SubtractArmour && lOTrapBolt.HalveOnEasy
-                && lOOwn.SubtractArmour && lOOwn.HalveOnEasy, true);
-            fExpectBool("request: a creature's missile shakes and tells the music as a creature's",
-                lOArrow.Shakes && lOArrow.Music == UWDamageMusic.Creature, true);
-            // missile_thwack's fromwho is the last_hit, 0 for a trap's, never -1 (COMBAT.C:761-780, 382-389;
-            // since 2026-10-19 - ours did not shake for it until then).
-            fExpectBool("request: a missile nobody fired shakes but tells no music", lOTrapBolt.Shakes && !lOTrapBolt.TellsMusic, true);
-            fExpectBool("request: his own missile shakes and tells the music as his own (damage_critter who 1, 2026-10-19)",
-                lOOwn.Shakes && lOOwn.Music == UWDamageMusic.Player, true);
+            ExpectBool("request: every missile takes the armour and the halving",
+                arrow.SubtractArmour && arrow.HalveOnEasy && trapBolt.SubtractArmour && trapBolt.HalveOnEasy
+                && own.SubtractArmour && own.HalveOnEasy, true);
+            ExpectBool("request: a creature's missile shakes and tells the music as a creature's",
+                arrow.Shakes && arrow.Music == UWDamageMusic.Creature, true);
+            // missile_thwack's fromwho is the last_hit, 0 for a trap's, never -1 (COMBAT.C:761-780, 382-389);
+            // so a trap's missile shakes.
+            ExpectBool("request: a missile nobody fired shakes but tells no music", trapBolt.Shakes && !trapBolt.TellsMusic, true);
+            ExpectBool("request: his own missile shakes and tells the music as his own (damage_critter who 1, 2026-10-19)",
+                own.Shakes && own.Music == UWDamageMusic.Player, true);
 
-            UWDamageRequest[] lOPlain =
+            UWDamageRequest[] plainRequests =
             {
                 UWDamageRequest.Blast(5, UWDamageTypes.Fire), UWDamageRequest.Lava(1), UWDamageRequest.Drowning(4),
                 UWDamageRequest.Fall(6), UWDamageRequest.Trap(3), UWDamageRequest.SleepSurface(0xFF),
@@ -83,211 +83,211 @@ namespace UnderworldRevisited.Tools
                 UWDamageRequest.PoisonTick(3, 0), UWDamageRequest.ArrivalNowhere(0x7FFF)
             };
 
-            bool lbPlain = true;
+            bool plain = true;
 
-            foreach (UWDamageRequest lORequest in lOPlain)
-                lbPlain &= lORequest.Rule == UWDamageRule.Hit && !lORequest.SubtractArmour && !lORequest.HalveOnEasy
-                    && !lORequest.Shakes && !lORequest.TellsMusic;
+            foreach (UWDamageRequest request in plainRequests)
+                plain &= request.Rule == UWDamageRule.Hit && !request.SubtractArmour && !request.HalveOnEasy
+                    && !request.Shakes && !request.TellsMusic;
 
-            fExpectBool("request: blast, lava, drowning, fall, traps, the sleep's three, the poison tick and the arrival are plain",
-                lbPlain, true);
+            ExpectBool("request: blast, lava, drowning, fall, traps, the sleep's three, the poison tick and the arrival are plain",
+                plain, true);
 
-            fExpectInt("request: lava is plain fire", UWDamageRequest.Lava(1).Type, UWDamageTypes.PlainFire);
-            fExpectInt("request: a blast keeps its type", UWDamageRequest.Blast(5, UWDamageTypes.Fire).Type, UWDamageTypes.Fire);
-            fExpectInt("request: the fall is typed as a blow (ours since the motion core)", UWDamageRequest.Fall(6).Type,
+            ExpectInt("request: lava is plain fire", UWDamageRequest.Lava(1).Type, UWDamageTypes.PlainFire);
+            ExpectInt("request: a blast keeps its type", UWDamageRequest.Blast(5, UWDamageTypes.Fire).Type, UWDamageTypes.Fire);
+            ExpectInt("request: the fall is typed as a blow (ours since the motion core)", UWDamageRequest.Fall(6).Type,
                 UWDamageTypes.Physical);
-            fExpectInt("request: drowning untyped (PLAYTIME.C sink_sink_sink, B5)", UWDamageRequest.Drowning(4).Type,
+            ExpectInt("request: drowning untyped (PLAYTIME.C sink_sink_sink, B5)", UWDamageRequest.Drowning(4).Type,
                 UWDamageTypes.None);
-            fExpectInt("request: drowning flashes blue (0xC6)", UWDamageRequest.Drowning(4).FlashColour, 0xC6);
-            fExpectInt("request: the damage trap is type 4 on the player too (WORLDEV.C whack_thing, B5)",
+            ExpectInt("request: drowning flashes blue (0xC6)", UWDamageRequest.Drowning(4).FlashColour, 0xC6);
+            ExpectInt("request: the damage trap is type 4 on the player too (WORLDEV.C whack_thing, B5)",
                 UWDamageRequest.Trap(3).Type, UWDamageTypes.Physical);
-            fExpectInt("request: the sleeper's water and lava untyped (SKILLS.C drop_drunk_player, B5)",
+            ExpectInt("request: the sleeper's water and lava untyped (SKILLS.C drop_drunk_player, B5)",
                 UWDamageRequest.SleepSurface(0xFF).Type, UWDamageTypes.None);
-            fExpectInt("request: the night's poison is poison (SKILLS.C player_sleep, B5)", UWDamageRequest.SleepPoison(6, 0).Type,
+            ExpectInt("request: the night's poison is poison (SKILLS.C player_sleep, B5)", UWDamageRequest.SleepPoison(6, 0).Type,
                 UWDamageTypes.Poison);
-            fExpectInt("request: starvation untyped", UWDamageRequest.Starvation(2).Type, UWDamageTypes.None);
+            ExpectInt("request: starvation untyped", UWDamageRequest.Starvation(2).Type, UWDamageTypes.None);
 
-            fExpectBool("request: the curse, the backfire and the leeches are backfires that flash 0xA8",
+            ExpectBool("request: the curse, the backfire and the leeches are backfires that flash 0xA8",
                 UWDamageRequest.Curse(5).Rule == UWDamageRule.Backfire && UWDamageRequest.Backfire(2).Rule == UWDamageRule.Backfire
                 && UWDamageRequest.Leeches().Rule == UWDamageRule.Backfire && UWDamageRequest.Curse(5).FlashColour == 0xA8
                 && UWDamageRequest.Backfire(2).FlashColour == 0xA8 && UWDamageRequest.Leeches().FlashColour == 0xA8, true);
-            fExpectInt("request: the leeches roll two dice", UWDamageRequest.Leeches().Amount, 2);
-            fExpectBool("request: the Void drains, without a flash of its own",
+            ExpectInt("request: the leeches roll two dice", UWDamageRequest.Leeches().Amount, 2);
+            ExpectBool("request: the Void drains, without a flash of its own",
                 UWDamageRequest.VoidDrain(3).Rule == UWDamageRule.Drain
                 && UWDamageRequest.VoidDrain(3).FlashColour == UWDamageRequest.NoFlash, true);
         }
 
         /// <summary>COMBAT.C do_damage: the armour, the halving, the shake from the value before it,
         /// then damage_item; nothing left, nothing further.</summary>
-        private static void fCheckDamageBlows()
+        private void CheckDamageBlows()
         {
-            List<string> lOTold = new List<string>();
-            FakeVitalsHost lOHost = new FakeVitalsHost();
+            List<string> told = new List<string>();
+            FakeVitalsHost host = new FakeVitalsHost();
 
-            lOHost.Armour[2] = 3;
+            host.Armour[2] = 3;
 
-            UWPlayerVitals lOVitals = fPipelineVitals(lOHost, lOTold);
-            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.CreatureBlow(10, 2, false));
+            UWPlayerVitals vitals = PipelineVitals(host, told);
+            UWDamageOutcome outcome = Session.DamagePipeline.Apply(vitals, Session.DamagePipeline.CreatureBlow(10, 2, false));
 
-            fExpectInt("blow: 10 less the part's armour 3", lOOutcome.Applied, 7);
-            fExpectInt("blow: off the hit points", (int)lOVitals.CurrentHP, 23);
-            fExpectInt("blow: shakes at 7 / 4", lOOutcome.ShakeLevel, 1);
-            fExpectInt("blow: recorded, the flasks, the shake, then the word to the host",
-                fIndexOfSequence(lOTold, "recorded", "vitals", "shake 1", "damaged CreatureBlow landed music"), 0);
-            fExpectInt("blow: recorded for F1 as a bash", lOVitals.LastDamageType, UWDamageTypes.Physical);
-            fExpectInt("blow: counted for the dragons", lOVitals.TakeDamageThisTick(), 7);
+            ExpectInt("blow: 10 less the part's armour 3", outcome.Applied, 7);
+            ExpectInt("blow: off the hit points", (int)vitals.CurrentHP, 23);
+            ExpectInt("blow: shakes at 7 / 4", outcome.ShakeLevel, 1);
+            ExpectInt("blow: recorded, the flasks, the shake, then the word to the host",
+                IndexOfSequence(told, "recorded", "vitals", "shake 1", "damaged CreatureBlow landed music"), 0);
+            ExpectInt("blow: recorded for F1 as a bash", vitals.LastDamageType, UWDamageTypes.Physical);
+            ExpectInt("blow: counted for the dragons", vitals.TakeDamageThisTick(), 7);
 
-            lOTold.Clear();
-            lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.CreatureBlow(3, 2, true));
-            fExpectBool("blow: the armour swallows 3 - no damage, no shake",
-                lOOutcome.Applied == 0 && lOOutcome.ShakeLevel < 0 && (int)lOVitals.CurrentHP == 23, true);
-            fExpectBool("blow: but the critical still flashes and the music hears of it",
-                lOTold.Count == 1 && lOTold[0] == "damaged CreatureBlow landed music flash 184", true);
+            told.Clear();
+            outcome = Session.DamagePipeline.Apply(vitals, Session.DamagePipeline.CreatureBlow(3, 2, true));
+            ExpectBool("blow: the armour swallows 3 - no damage, no shake",
+                outcome.Applied == 0 && outcome.ShakeLevel < 0 && (int)vitals.CurrentHP == 23, true);
+            ExpectBool("blow: but the critical still flashes and the music hears of it",
+                told.Count == 1 && told[0] == "damaged CreatureBlow landed music flash 184", true);
 
-            lOTold.Clear();
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.CreatureMiss());
-            fExpectBool("blow: a miss only tells the music", lOTold.Count == 1 && lOTold[0] == "damaged CreatureBlow music"
-                && (int)lOVitals.CurrentHP == 23, true);
+            told.Clear();
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.CreatureMiss());
+            ExpectBool("blow: a miss only tells the music", told.Count == 1 && told[0] == "damaged CreatureBlow music"
+                && (int)vitals.CurrentHP == 23, true);
 
-            List<string> lOEasyTold = new List<string>();
-            UWPlayerVitals lOEasy = fPipelineVitals(lOHost, lOEasyTold, true);
+            List<string> easyTold = new List<string>();
+            UWPlayerVitals easy = PipelineVitals(host, easyTold, true);
 
-            lOOutcome = UWDamagePipeline.Apply(lOEasy, UWDamageRequest.CreatureBlow(17, 2, false));
-            fExpectBool("blow on Easy: 17 less 3 is 14, halved 7, shaking at 14 / 4 = 3",
-                lOOutcome.AfterArmour == 14 && lOOutcome.AfterEasy == 7 && lOOutcome.Applied == 7 && lOOutcome.ShakeLevel == 3, true);
+            outcome = Session.DamagePipeline.Apply(easy, Session.DamagePipeline.CreatureBlow(17, 2, false));
+            ExpectBool("blow on Easy: 17 less 3 is 14, halved 7, shaking at 14 / 4 = 3",
+                outcome.AfterArmour == 14 && outcome.AfterEasy == 7 && outcome.Applied == 7 && outcome.ShakeLevel == 3, true);
 
-            lOEasyTold.Clear();
-            lOOutcome = UWDamagePipeline.Apply(lOEasy, UWDamageRequest.CreatureBlow(4, 2, false));
-            fExpectBool("blow on Easy: 4 less 3 is 1, halved 0 - no damage and no shake",
-                lOOutcome.Applied == 0 && lOOutcome.ShakeLevel < 0 && !lOEasyTold.Contains("recorded"), true);
+            easyTold.Clear();
+            outcome = Session.DamagePipeline.Apply(easy, Session.DamagePipeline.CreatureBlow(4, 2, false));
+            ExpectBool("blow on Easy: 4 less 3 is 1, halved 0 - no damage and no shake",
+                outcome.Applied == 0 && outcome.ShakeLevel < 0 && !easyTold.Contains("recorded"), true);
 
-            lOOutcome = UWDamagePipeline.Apply(lOEasy, UWDamageRequest.Missile(9, UWDamageTypes.Missile, 2, 0));
-            fExpectBool("missile nobody fired on Easy: 9 less 3, halved 3, the shake from the 6 before the halving",
-                lOOutcome.Applied == 3 && lOOutcome.ShakeLevel == 1, true);
+            outcome = Session.DamagePipeline.Apply(easy, UWDamageRequest.Missile(9, UWDamageTypes.Missile, 2, 0));
+            ExpectBool("missile nobody fired on Easy: 9 less 3, halved 3, the shake from the 6 before the halving",
+                outcome.Applied == 3 && outcome.ShakeLevel == 1, true);
 
             // A magic missile the armour swallows does not reach the proof: no draw (the missile
             // site never called the damage then).
-            FakeVitalsHost lOWarded = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.Magic };
+            FakeVitalsHost warded = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.Magic };
 
-            lOWarded.Armour[1] = 20;
+            warded.Armour[1] = 20;
 
-            RecordingRandom lORandom = new RecordingRandom(0);
+            RecordingRandom random = new RecordingRandom(0);
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
             try
             {
-                UWDamagePipeline.Apply(fPipelineVitals(lOWarded, null), UWDamageRequest.Missile(9, UWDamageTypes.Magic, 1, 6));
+                Session.DamagePipeline.Apply(PipelineVitals(warded, null), UWDamageRequest.Missile(9, UWDamageTypes.Magic, 1, 6));
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            fExpectInt("missile: swallowed by the armour, the magic proof draws nothing", lORandom.Ranges.Count, 0);
+            ExpectInt("missile: swallowed by the armour, the magic proof draws nothing", random.Ranges.Count, 0);
         }
 
         /// <summary>DAMAGE.C check_res against the player's resist byte: Flameproof, Poison
         /// Resistance; untyped damage passes whatever the proof.</summary>
-        private static void fCheckDamageProof()
+        private void CheckDamageProof()
         {
-            FakeVitalsHost lOFlameproof = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.PlainFire };
-            UWPlayerVitals lOVitals = fPipelineVitals(lOFlameproof, null);
-            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Lava(1));
+            FakeVitalsHost flameproof = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.PlainFire };
+            UWPlayerVitals vitals = PipelineVitals(flameproof, null);
+            UWDamageOutcome outcome = Session.DamagePipeline.Apply(vitals, UWDamageRequest.Lava(1));
 
-            fExpectBool("proof: Flameproof wards off the lava whole", lOOutcome.Resisted && (int)lOVitals.CurrentHP == 30, true);
-            fExpectInt("proof: and the record stays empty", lOVitals.LastDamage, 0);
+            ExpectBool("proof: Flameproof wards off the lava whole", outcome.Resisted && (int)vitals.CurrentHP == 30, true);
+            ExpectInt("proof: and the record stays empty", vitals.LastDamage, 0);
 
-            UWPlayerVitals lOBare = fPipelineVitals(new FakeVitalsHost(), null);
+            UWPlayerVitals bare = PipelineVitals(new FakeVitalsHost(), null);
 
-            UWDamagePipeline.Apply(lOBare, UWDamageRequest.Lava(1));
-            fExpectInt("proof: without it the lava burns a point", (int)lOBare.CurrentHP, 29);
+            Session.DamagePipeline.Apply(bare, UWDamageRequest.Lava(1));
+            ExpectInt("proof: without it the lava burns a point", (int)bare.CurrentHP, 29);
 
             // Every bit the player can ward off (PLAYDATA.C damage_protection_flags).
-            FakeVitalsHost lOAll = new FakeVitalsHost { DamageTypeProof = 0x40 | 0x08 | 0x10 | 0x01 | 0x02 };
-            UWPlayerVitals lOProof = fPipelineVitals(lOAll, null);
+            FakeVitalsHost all = new FakeVitalsHost { DamageTypeProof = 0x40 | 0x08 | 0x10 | 0x01 | 0x02 };
+            UWPlayerVitals proof = PipelineVitals(all, null);
 
-            UWDamagePipeline.Apply(lOProof, UWDamageRequest.Trap(3));
-            UWDamagePipeline.Apply(lOProof, UWDamageRequest.Drowning(4));
-            UWDamagePipeline.Apply(lOProof, UWDamageRequest.SleepSurface(5));
-            UWDamagePipeline.Apply(lOProof, UWDamageRequest.Fall(2));
-            fExpectInt("proof: the trap's type 4, drowning, the sleeper's lava and the fall pass any proof", (int)lOProof.CurrentHP,
+            Session.DamagePipeline.Apply(proof, UWDamageRequest.Trap(3));
+            Session.DamagePipeline.Apply(proof, UWDamageRequest.Drowning(4));
+            Session.DamagePipeline.Apply(proof, UWDamageRequest.SleepSurface(5));
+            Session.DamagePipeline.Apply(proof, UWDamageRequest.Fall(2));
+            ExpectInt("proof: the trap's type 4, drowning, the sleeper's lava and the fall pass any proof", (int)proof.CurrentHP,
                 30 - 3 - 4 - 5 - 2);
 
-            UWPlayerVitals lOSleeper = fPipelineVitals(new FakeVitalsHost(), null);
+            UWPlayerVitals sleeper = PipelineVitals(new FakeVitalsHost(), null);
 
-            UWDamagePipeline.Apply(lOSleeper, UWDamageRequest.SleepPoison(6, UWDamageTypes.Poison));
-            fExpectInt("proof: the night's poison is warded off by the Poison Resistance it is handed (B5)",
-                (int)lOSleeper.CurrentHP, 30);
+            Session.DamagePipeline.Apply(sleeper, UWDamageRequest.SleepPoison(6, UWDamageTypes.Poison));
+            ExpectInt("proof: the night's poison is warded off by the Poison Resistance it is handed (B5)",
+                (int)sleeper.CurrentHP, 30);
 
-            UWDamagePipeline.Apply(lOSleeper, UWDamageRequest.SleepPoison(6, 0));
-            fExpectInt("proof: and lands without it", (int)lOSleeper.CurrentHP, 24);
+            Session.DamagePipeline.Apply(sleeper, UWDamageRequest.SleepPoison(6, 0));
+            ExpectInt("proof: and lands without it", (int)sleeper.CurrentHP, 24);
 
-            FakeVitalsHost lOResistant = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.Poison };
-            UWPlayerVitals lOTicked = fPipelineVitals(lOResistant, null);
+            FakeVitalsHost resistant = new FakeVitalsHost { DamageTypeProof = UWDamageTypes.Poison };
+            UWPlayerVitals ticked = PipelineVitals(resistant, null);
 
-            UWDamagePipeline.Apply(lOTicked, UWDamageRequest.PoisonTick(4, 0));
-            fExpectInt("proof: a request's own proof beats the host's", (int)lOTicked.CurrentHP, 26);
+            Session.DamagePipeline.Apply(ticked, UWDamageRequest.PoisonTick(4, 0));
+            ExpectInt("proof: a request's own proof beats the host's", (int)ticked.CurrentHP, 26);
 
-            UWDamagePipeline.Apply(lOTicked, UWDamageRequest.Lava(1).WithProof(UWDamageRequest.HostProof));
-            fExpectInt("proof: HostProof asks the host", (int)lOTicked.CurrentHP, 25);
+            Session.DamagePipeline.Apply(ticked, UWDamageRequest.Lava(1).WithProof(UWDamageRequest.HostProof));
+            ExpectInt("proof: HostProof asks the host", (int)ticked.CurrentHP, 25);
         }
 
         /// <summary>SPELLS.C backfire: the dice first, nothing at three or fewer, at least three
         /// left, recorded but not counted for the dragons; the flash only when it struck.</summary>
-        private static void fCheckDamageBackfire()
+        private void CheckDamageBackfire()
         {
-            List<string> lOTold = new List<string>();
-            UWPlayerVitals lOVitals = fPipelineVitals(new FakeVitalsHost(), lOTold);
-            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Curse(8));
+            List<string> told = new List<string>();
+            UWPlayerVitals vitals = PipelineVitals(new FakeVitalsHost(), told);
+            UWDamageOutcome outcome = Session.DamagePipeline.Apply(vitals, UWDamageRequest.Curse(8));
 
-            fExpectBool("backfire: eight dice at 30 strike and leave at least 3",
-                lOOutcome.Landed && lOVitals.CurrentHP >= 3 && lOVitals.CurrentHP <= 22, true);
-            fExpectBool("backfire: recorded untyped, flashing", lOVitals.LastDamageType == UWDamageTypes.None
-                && lOTold.Contains("damaged Curse landed flash 168"), true);
-            fExpectInt("backfire: not counted for the dragons", lOVitals.TakeDamageThisTick(), 0);
+            ExpectBool("backfire: eight dice at 30 strike and leave at least 3",
+                outcome.Landed && vitals.CurrentHP >= 3 && vitals.CurrentHP <= 22, true);
+            ExpectBool("backfire: recorded untyped, flashing", vitals.LastDamageType == UWDamageTypes.None
+                && told.Contains("damaged Curse landed flash 168"), true);
+            ExpectInt("backfire: not counted for the dragons", vitals.TakeDamageThisTick(), 0);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Curse(30));
-            fExpectInt("backfire: never below 3", (int)lOVitals.CurrentHP, 3);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Curse(30));
+            ExpectInt("backfire: never below 3", (int)vitals.CurrentHP, 3);
 
-            RecordingRandom lORandom = new RecordingRandom(1, 1);
+            RecordingRandom random = new RecordingRandom(1, 1);
 
-            lOTold.Clear();
-            UWRandom.Use(lORandom);
+            told.Clear();
+            Session.Random.Use(random);
 
             try
             {
-                lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Backfire(2));
-                fExpectBool("backfire: at 3 it rolls its dice and does nothing", !lOOutcome.Landed && lORandom.Ranges.Count == 2
-                    && (int)lOVitals.CurrentHP == 3, true);
-                fExpectBool("backfire: and does not flash", lOTold.Count == 1 && lOTold[0] == "damaged Backfire", true);
+                outcome = Session.DamagePipeline.Apply(vitals, UWDamageRequest.Backfire(2));
+                ExpectBool("backfire: at 3 it rolls its dice and does nothing", !outcome.Landed && random.Ranges.Count == 2
+                    && (int)vitals.CurrentHP == 3, true);
+                ExpectBool("backfire: and does not flash", told.Count == 1 && told[0] == "damaged Backfire", true);
 
-                UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Curse(0));
-                fExpectInt("curse: no dice, no roll at all", lORandom.Ranges.Count, 2);
+                Session.DamagePipeline.Apply(vitals, UWDamageRequest.Curse(0));
+                ExpectInt("curse: no dice, no roll at all", random.Ranges.Count, 2);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
         }
 
         /// <summary>The Void sets the hit points directly: no record, no count, never below zero.</summary>
-        private static void fCheckDamageDrain()
+        private void CheckDamageDrain()
         {
-            UWPlayerVitals lOVitals = fPipelineVitals(new FakeVitalsHost(), null);
-            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.VoidDrain(4));
+            UWPlayerVitals vitals = PipelineVitals(new FakeVitalsHost(), null);
+            UWDamageOutcome outcome = Session.DamagePipeline.Apply(vitals, UWDamageRequest.VoidDrain(4));
 
-            fExpectBool("drain: four off, not recorded, not counted", lOOutcome.Landed && (int)lOVitals.CurrentHP == 26
-                && lOVitals.LastDamage == 0 && lOVitals.TakeDamageThisTick() == 0, true);
+            ExpectBool("drain: four off, not recorded, not counted", outcome.Landed && (int)vitals.CurrentHP == 26
+                && vitals.LastDamage == 0 && vitals.TakeDamageThisTick() == 0, true);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.VoidDrain(100));
-            fExpectInt("drain: never below zero", (int)lOVitals.CurrentHP, 0);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.VoidDrain(100));
+            ExpectInt("drain: never below zero", (int)vitals.CurrentHP, 0);
 
-            lOOutcome = UWDamagePipeline.Apply(fPipelineVitals(new FakeVitalsHost(), null), UWDamageRequest.VoidDrain(0));
-            fExpectBool("drain: nothing, nothing landed", lOOutcome.Landed, false);
+            outcome = Session.DamagePipeline.Apply(PipelineVitals(new FakeVitalsHost(), null), UWDamageRequest.VoidDrain(0));
+            ExpectBool("drain: nothing, nothing landed", outcome.Landed, false);
 
-            lOOutcome = UWDamagePipeline.Apply(fPipelineVitals(new FakeVitalsHost(), null), UWDamageRequest.ArrivalNowhere(0x7FFF));
-            fExpectBool("arrival nowhere: the hit points cross to zero", lOOutcome.Died, true);
+            outcome = Session.DamagePipeline.Apply(PipelineVitals(new FakeVitalsHost(), null), UWDamageRequest.ArrivalNowhere(0x7FFF));
+            ExpectBool("arrival nowhere: the hit points cross to zero", outcome.Died, true);
         }
     }
 }

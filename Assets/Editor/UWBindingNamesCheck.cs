@@ -3,18 +3,22 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using UnderworldRevisited.ModernUi;
+using UnderworldRevisited.Setup;
+using UnderworldRevisited.Shared;
 using UnityEditor;
 using UnityEngine;
+using UWDataImport.UWData;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// THE NAMES OF THE BINDINGS, RECORDED (cleanup step 7.2, 2026-10-25): what the Controls window, the
+/// THE NAMES OF THE BINDINGS, RECORDED: what the Controls window, the
 /// help's Controls tab (both schemes, the gamepad's sections too), the pad's hint strip, the
 /// crosshair and the action bar's pad hints, the letter grid's hint line and the world's mouse
 /// buttons show for every binding - with the built-in keys and with rebinds, in every button style
 /// and with the sticks swapped or not - and where the easy steps lie in either scheme. The oracle of
-/// the binding lookup's move into UWBindingInfo: the dump before and after must be the same, and with
-/// rebinds only the easy steps may move (decision 18: they follow their walk and turn keys).
+/// the binding lookup in UWBindingInfo: the dump before and after a change must be the same, and with
+/// rebinds only the easy steps may move (they follow their walk and turn keys).
 ///
 /// Menu: UW / Check binding names. Batch: -executeMethod UWBindingNamesCheck.Run; UW_RECORD=1 records
 /// Tools/Fixtures/bindings/names.expected.txt instead of comparing, UW_BINDING_NAMES_OUT writes the
@@ -29,7 +33,7 @@ public static class UWBindingNamesCheck
     /// none; one walk key moved (decision 18's example: Shift+T steps then, Shift+W no more); and many,
     /// keys onto mouse buttons and back, gamepad buttons, and an old line for an easy step's own
     /// binding, which no entry applies.</summary>
-    private static readonly string[][] msRebinds =
+    private static readonly string[][] s_rebinds =
     {
         new string[0],
         new[] { "Player|Move|1|<Keyboard>/t" },
@@ -46,117 +50,118 @@ public static class UWBindingNamesCheck
     };
 
     /// <summary>The gamepad entries the hints read (UWPadHintStrip, UWModernCrosshair, UWModernActionBar).</summary>
-    private static readonly string[][] msHintEntries =
+    private static readonly string[][] s_hintEntries =
     {
         new[] { "PadClick", "0" }, new[] { "PadBack", "0" }, new[] { "PadPointer", "0" }, new[] { "PadCast", "0" },
         new[] { "PadContext", "0" }, new[] { "PadSlotPrevious", "0" }, new[] { "PadSlotNext", "0" }, new[] { "PadSlotUse", "0" },
         new[] { "ModernUse", "1" }, new[] { "ModernLook", "1" }
     };
 
-    private static readonly string[] msGridPaths =
+    private static readonly string[] s_gridPaths =
     {
         "<Gamepad>/buttonSouth", "<Gamepad>/buttonEast", "<Gamepad>/buttonWest", "<Gamepad>/buttonNorth", "<Gamepad>/start"
     };
 
-    private static readonly string[] msEasyActions = { "EasyForward", "EasyWalkForward", "EasyBack", "EasyTurnLeft", "EasyTurnRight" };
+    private static readonly string[] s_easyActions = { "EasyForward", "EasyWalkForward", "EasyBack", "EasyTurnLeft", "EasyTurnRight" };
 
     [MenuItem("UW/Check binding names")]
     public static void Run()
     {
-        bool lbRecord = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
-        string lsOut = Environment.GetEnvironmentVariable("UW_BINDING_NAMES_OUT");
-        string lsExpected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
-        int liFailures = 0;
-        string lsDump;
+        bool record = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
+        string outputPath = Environment.GetEnvironmentVariable("UW_BINDING_NAMES_OUT");
+        string expected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
+        int failures = 0;
+        string dump;
 
         try
         {
-            lsDump = Dump();
+            dump = Dump();
         }
-        catch (Exception lOError)
+        catch (Exception error)
         {
-            Debug.LogError("Binding names: the dump threw - " + lOError);
-            lsDump = null;
-            liFailures++;
+            Debug.LogError("Binding names: the dump threw - " + error);
+            dump = null;
+            failures++;
         }
 
-        if (lsDump != null)
+        if (dump != null)
         {
-            if (!string.IsNullOrEmpty(lsOut))
-                File.WriteAllText(lsOut, lsDump);
+            if (!string.IsNullOrEmpty(outputPath))
+                File.WriteAllText(outputPath, dump);
 
-            if (lbRecord)
+            if (record)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(lsExpected));
-                File.WriteAllText(lsExpected, lsDump);
+                Directory.CreateDirectory(Path.GetDirectoryName(expected));
+                File.WriteAllText(expected, dump);
                 Debug.Log("Binding names: recorded " + ExpectedFile);
             }
-            else if (!File.Exists(lsExpected))
+            else if (!File.Exists(expected))
             {
                 Debug.LogError("Binding names: no " + ExpectedFile + " - record once with UW_RECORD=1");
-                liFailures++;
+                failures++;
             }
             else
             {
-                string lsRecorded = File.ReadAllText(lsExpected).Replace("\r\n", "\n");
+                string recorded = File.ReadAllText(expected).Replace("\r\n", "\n");
 
-                if (lsRecorded == lsDump)
+                if (recorded == dump)
                     Debug.Log("Binding names: every name as recorded");
                 else
                 {
-                    liFailures++;
-                    Debug.LogError("Binding names: differ from " + ExpectedFile + "\n" + fDiff(lsRecorded, lsDump));
+                    failures++;
+                    Debug.LogError("Binding names: differ from " + ExpectedFile + "\n" + Diff(recorded, dump));
                 }
             }
         }
 
         if (Application.isBatchMode)
-            EditorApplication.Exit(liFailures == 0 ? 0 : 1);
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
     }
 
     /// <summary>The whole record: per rebind set the keyboard's names, per set, button style and stick
     /// swap the gamepad's.</summary>
     public static string Dump()
     {
-        FieldInfo lODataField = typeof(UWUserSettings).GetField("msData", BindingFlags.NonPublic | BindingFlags.Static);
+        UWUserSettings settings = UWProgramStart.Scene.Settings;
+        FieldInfo dataField = typeof(UWUserSettings).GetField("_data", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        if (lODataField == null || lODataField.FieldType != typeof(UWDataImport.UWData.UWUserData))
-            throw new InvalidOperationException("UWUserSettings.msData (a UWUserData) not found - the check needs updating");
+        if (dataField == null || dataField.FieldType != typeof(UWUserData))
+            throw new InvalidOperationException("UWUserSettings._data (a UWUserData) not found - the check needs updating");
 
-        object lOBefore = lODataField.GetValue(null);
-        StringBuilder lOText = new StringBuilder();
+        object before = dataField.GetValue(settings);
+        StringBuilder text = new StringBuilder();
 
         try
         {
-            for (int liSet = 0; liSet < msRebinds.Length; liSet++)
+            for (int set = 0; set < s_rebinds.Length; set++)
             {
-                for (int liStyle = 0; liStyle < 3; liStyle++)
+                for (int style = 0; style < 3; style++)
                 {
-                    for (int liSwap = 0; liSwap < 2; liSwap++)
+                    for (int swap = 0; swap < 2; swap++)
                     {
-                        UWDataImport.UWData.UWUserData lOData = new UWDataImport.UWData.UWUserData();
+                        UWUserData data = new UWUserData();
 
-                        lODataField.SetValue(null, lOData);
-                        UWUserSettings.KeyBindings.AddRange(msRebinds[liSet]);
-                        UWUserSettings.GamepadButtonStyle = liStyle;
-                        UWUserSettings.GamepadSwapSticks = liSwap == 1;
+                        dataField.SetValue(settings, data);
+                        settings.KeyBindings.AddRange(s_rebinds[set]);
+                        settings.GamepadButtonStyle = style;
+                        settings.GamepadSwapSticks = swap == 1;
 
-                        UWControls lOControls = new UWControls();
+                        UWControls controls = new UWControls(UWProgramStart.Scene);
 
                         try
                         {
-                            lOText.Append("==== rebinds ").Append(liSet).Append(", style ").Append(liStyle).Append(", sticks swapped ")
-                                .Append(liSwap == 1).Append('\n');
+                            text.Append("==== rebinds ").Append(set).Append(", style ").Append(style).Append(", sticks swapped ")
+                                .Append(swap == 1).Append('\n');
 
                             // The keyboard's names do not hang on the pad's style: once per rebind set.
-                            if (liStyle == 0 && liSwap == 0)
-                                fDumpKeyboard(lOText, lOControls);
+                            if (style == 0 && swap == 0)
+                                DumpKeyboard(text, controls);
 
-                            fDumpPad(lOText);
+                            DumpPad(text);
                         }
                         finally
                         {
-                            lOControls.Dispose();
+                            controls.Dispose();
                         }
                     }
                 }
@@ -164,128 +169,130 @@ public static class UWBindingNamesCheck
         }
         finally
         {
-            lODataField.SetValue(null, lOBefore);
+            dataField.SetValue(settings, before);
         }
 
-        return lOText.ToString();
+        return text.ToString();
     }
 
-    private static void fDumpKeyboard(StringBuilder pOText, UWControls pOControls)
+    private static UWInput Input => UWProgramStart.Scene.Input;
+
+    private static void DumpKeyboard(StringBuilder text, UWControls controls)
     {
-        pOText.Append("-- Controls window, keyboard\n");
+        text.Append("-- Controls window, keyboard\n");
 
-        foreach (UWKeyBindings.Entry lOEntry in UWKeyBindings.Entries)
-            pOText.Append(lOEntry.Key).Append(" | ").Append(lOEntry.Label).Append(" | ").Append(UWBindingInfo.Name(lOEntry)).Append('\n');
+        foreach (UWKeyBindings.Entry entry in UWKeyBindings.Entries)
+            text.Append(entry.Key).Append(" | ").Append(Input.Names.Label(entry)).Append(" | ").Append(Input.Names.Name(entry)).Append('\n');
 
-        fDumpSections(pOText, "help, modern", UWHelpControls.Build(true));
-        fDumpSections(pOText, "help, classic", UWHelpControls.Build(false));
+        DumpSections(text, "help, modern", new UWHelpControls(Input).Build(true));
+        DumpSections(text, "help, classic", new UWHelpControls(Input).Build(false));
 
-        pOText.Append("-- the world's mouse buttons\n");
+        text.Append("-- the world's mouse buttons\n");
 
-        MethodInfo lOGetPath = typeof(UWMouseButtons).GetMethod("fGetPath", BindingFlags.NonPublic | BindingFlags.Static);
+        MethodInfo getPath = typeof(UWMouseButtons).GetMethod("GetPath", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        pOText.Append("CursorDrag = ").Append(lOGetPath.Invoke(null, new object[] { "CursorDrag", "<Mouse>/leftButton" })).Append('\n');
-        pOText.Append("Interact = ").Append(lOGetPath.Invoke(null, new object[] { "Interact", "<Mouse>/rightButton" })).Append('\n');
+        text.Append("CursorDrag = ").Append(getPath.Invoke(Input.Mouse, new object[] { "CursorDrag", "<Mouse>/leftButton" })).Append('\n');
+        text.Append("Interact = ").Append(getPath.Invoke(Input.Mouse, new object[] { "Interact", "<Mouse>/rightButton" })).Append('\n');
 
         // Per scheme, as UWControlScheme.Apply puts them (decision 18: they follow the walk and turn
         // keys); the classic scheme's last, as ApplyTo left them without a scheme component.
-        foreach (bool lbModern in new[] { true, false })
+        foreach (bool modern in new[] { true, false })
         {
-            UWKeyBindings.ApplyEasySteps(pOControls, lbModern);
+            Input.Bindings.ApplyEasySteps(controls, modern);
 
-            pOText.Append("-- the easy steps' keys (binding 0 in force), ").Append(lbModern ? "modern" : "classic")
-                .Append(": ").Append(UWBindingInfo.EasyStepKeyNames(lbModern)).Append('\n');
+            text.Append("-- the easy steps' keys (binding 0 in force), ").Append(modern ? "modern" : "classic")
+                .Append(": ").Append(Input.Names.EasyStepKeyNames(modern)).Append('\n');
 
-            foreach (string lsAction in msEasyActions)
+            foreach (string actionName in s_easyActions)
             {
-                InputAction lOAction = pOControls.FindAction("Player", lsAction);
+                InputAction action = controls.FindAction("Player", actionName);
 
-                pOText.Append(lsAction).Append(" = ").Append(lOAction.bindings[0].effectivePath).Append('\n');
+                text.Append(actionName).Append(" = ").Append(action.bindings[0].effectivePath).Append('\n');
             }
         }
     }
 
-    private static void fDumpPad(StringBuilder pOText)
+    private static void DumpPad(StringBuilder text)
     {
-        pOText.Append("-- Controls window, gamepad\n");
+        text.Append("-- Controls window, gamepad\n");
 
-        foreach (UWKeyBindings.Entry lOEntry in UWKeyBindings.PadEntries)
+        foreach (UWKeyBindings.Entry entry in UWKeyBindings.PadEntries)
         {
-            pOText.Append(lOEntry.Key).Append(" | ").Append(lOEntry.Label).Append(" | ").Append(UWBindingInfo.Name(lOEntry))
-                .Append(" | ").Append(fName(UWGlyphs.ForPath(UWBindingInfo.Path(lOEntry)))).Append('\n');
+            text.Append(entry.Key).Append(" | ").Append(Input.Names.Label(entry)).Append(" | ").Append(Input.Names.Name(entry))
+                .Append(" | ").Append(Name(Input.Names.ButtonGlyph(Input.Names.Path(entry)))).Append('\n');
         }
 
-        MethodInfo lOModernPad = typeof(UWHelpControls).GetMethod("fModernPad", BindingFlags.NonPublic | BindingFlags.Static);
-        MethodInfo lOClassicPad = typeof(UWHelpControls).GetMethod("fClassicPad", BindingFlags.NonPublic | BindingFlags.Static);
+        MethodInfo modernPad = typeof(UWHelpControls).GetMethod("ModernPad", BindingFlags.NonPublic | BindingFlags.Instance);
+        MethodInfo classicPad = typeof(UWHelpControls).GetMethod("ClassicPad", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        fDumpSections(pOText, "help, modern pad", (List<UWHelpControls.Section>)lOModernPad.Invoke(null, null));
-        fDumpSections(pOText, "help, classic pad", (List<UWHelpControls.Section>)lOClassicPad.Invoke(null, null));
+        DumpSections(text, "help, modern pad", (List<UWHelpControls.Section>)modernPad.Invoke(new UWHelpControls(Input), null));
+        DumpSections(text, "help, classic pad", (List<UWHelpControls.Section>)classicPad.Invoke(new UWHelpControls(Input), null));
 
-        pOText.Append("-- the hints' pad entries\n");
+        text.Append("-- the hints' pad entries\n");
 
-        foreach (string[] lsEntry in msHintEntries)
+        foreach (string[] hintEntry in s_hintEntries)
         {
-            int liBinding = int.Parse(lsEntry[1]);
-            string lsPath = UWBindingInfo.PadPath(lsEntry[0], liBinding);
+            int binding = int.Parse(hintEntry[1]);
+            string path = Input.Names.PadPath(hintEntry[0], binding);
 
-            pOText.Append(lsEntry[0]).Append('|').Append(liBinding).Append(" = ").Append(lsPath).Append(" | ")
-                .Append(UWBindingInfo.ButtonName(lsPath)).Append(" | ").Append(fName(UWGlyphs.ForEntry(lsEntry[0], liBinding))).Append('\n');
+            text.Append(hintEntry[0]).Append('|').Append(binding).Append(" = ").Append(path).Append(" | ")
+                .Append(Input.Names.ButtonName(path)).Append(" | ").Append(Name(Input.Names.PadGlyph(hintEntry[0], binding))).Append('\n');
         }
 
-        pOText.Append("-- the letter grid's hint line\n");
+        text.Append("-- the letter grid's hint line\n");
 
-        foreach (string lsPath in msGridPaths)
-            pOText.Append(lsPath).Append(" = ").Append(UWBindingInfo.ButtonName(lsPath)).Append(" | ").Append(fName(UWGlyphs.ForPath(lsPath))).Append('\n');
+        foreach (string path in s_gridPaths)
+            text.Append(path).Append(" = ").Append(Input.Names.ButtonName(path)).Append(" | ").Append(Name(Input.Names.ButtonGlyph(path))).Append('\n');
     }
 
-    private static void fDumpSections(StringBuilder pOText, string psTitle, List<UWHelpControls.Section> pOSections)
+    private static void DumpSections(StringBuilder text, string title, List<UWHelpControls.Section> sections)
     {
-        pOText.Append("-- ").Append(psTitle).Append('\n');
+        text.Append("-- ").Append(title).Append('\n');
 
-        foreach (UWHelpControls.Section lOSection in pOSections)
+        foreach (UWHelpControls.Section section in sections)
         {
-            pOText.Append("# ").Append(lOSection.Title).Append(" / ").Append(lOSection.Intro ?? "-").Append('\n');
+            text.Append("# ").Append(section.Title).Append(" / ").Append(section.Intro ?? "-").Append('\n');
 
-            foreach (UWHelpControls.Row lORow in lOSection.Rows)
+            foreach (UWHelpControls.Row row in section.Rows)
             {
-                pOText.Append(lORow.Keys).Append(" | ").Append(lORow.Text).Append(" |");
+                text.Append(row.Keys).Append(" | ").Append(row.Text).Append(" |");
 
-                if (lORow.Glyphs != null)
+                if (row.Glyphs != null)
                 {
-                    foreach (Texture2D lOGlyph in lORow.Glyphs)
-                        pOText.Append(' ').Append(fName(lOGlyph));
+                    foreach (Texture2D glyph in row.Glyphs)
+                        text.Append(' ').Append(Name(glyph));
                 }
 
-                pOText.Append('\n');
+                text.Append('\n');
             }
         }
     }
 
-    private static string fName(Texture2D pOTexture)
+    private static string Name(Texture2D texture)
     {
-        return pOTexture != null ? pOTexture.name : "(none)";
+        return texture != null ? texture.name : "(none)";
     }
 
-    private static string fDiff(string psRecorded, string psNow)
+    private static string Diff(string recorded, string now)
     {
-        string[] lsRecorded = psRecorded.Split('\n');
-        string[] lsNow = psNow.Split('\n');
-        StringBuilder lOText = new StringBuilder();
-        int liShown = 0;
+        string[] recordedLines = recorded.Split('\n');
+        string[] nowLines = now.Split('\n');
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
 
-        for (int liLine = 0; liLine < Math.Max(lsRecorded.Length, lsNow.Length) && liShown < 40; liLine++)
+        for (int line = 0; line < Math.Max(recordedLines.Length, nowLines.Length) && shown < 40; line++)
         {
-            string lsWas = liLine < lsRecorded.Length ? lsRecorded[liLine] : "<end>";
-            string lsIs = liLine < lsNow.Length ? lsNow[liLine] : "<end>";
+            string was = line < recordedLines.Length ? recordedLines[line] : "<end>";
+            string nowLine = line < nowLines.Length ? nowLines[line] : "<end>";
 
-            if (lsWas == lsIs)
+            if (was == nowLine)
                 continue;
 
-            lOText.Append("  line ").Append(liLine + 1).Append(" recorded: ").Append(lsWas).Append('\n')
-                .Append("  line ").Append(liLine + 1).Append(" now:      ").Append(lsIs).Append('\n');
-            liShown++;
+            text.Append("  line ").Append(line + 1).Append(" recorded: ").Append(was).Append('\n')
+                .Append("  line ").Append(line + 1).Append(" now:      ").Append(nowLine).Append('\n');
+            shown++;
         }
 
-        return lOText.ToString();
+        return text.ToString();
     }
 }

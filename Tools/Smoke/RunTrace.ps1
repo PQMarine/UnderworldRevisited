@@ -20,7 +20,7 @@ THE SOUNDS (T4, 2026-12-16): after each second that heard any, a line "sounds NN
 for (UWAudioService.Heard): e<n> an effect, e<n>+<offset> with an offset to its velocity, e<n>@<volume> at a place with
 the volume its distance gave, "water" / "water off", "music <theme>" / "music off"; a repeat as "x<count>". The request,
 not what the mixer took, so the lines repeat at the trace's own rate; they are compared with the rest. A music piece
-ends on the trace's clock after as long as it plays on the AdLib (UWAudioService.ScriptedPieceEnds, 2026-12-16): the
+ends on the trace's clock after as long as it plays on the AdLib (UWRunScript.Seconds): the
 sound thread ended it in real time, and the director's next theme came a second apart from run to run.
 
 THE MESSAGES (2026-12-16): after the sounds, a line "said NN: ... | ..." with the lines the game wrote into its message

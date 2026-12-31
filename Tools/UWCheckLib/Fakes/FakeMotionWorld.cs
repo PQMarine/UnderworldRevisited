@@ -6,13 +6,15 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// The motion core's small map (IUWMotionWorld) and the step targets of the motion stepper.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A 32 x 32 map: solid border, open floor of height 2 inside, and whatever a
         /// check paints onto it. Bodies per tile, a host that only remembers.</summary>
         private sealed class FakeMotionWorld : IUWMotionWorld, IUWMobileObjectHost
         {
-            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+            private readonly CheckContext _context;
+
+            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties properties) => new UWCharacterMotor(this, properties);
 
             public const int Size = 32;
 
@@ -22,7 +24,7 @@ namespace UnderworldRevisited.Tools
 
             public readonly int[,] Terrain = new int[Size, Size];
 
-            private readonly Dictionary<int, List<UWMotionBody>> mOBodies = new Dictionary<int, List<UWMotionBody>>();
+            private readonly Dictionary<int, List<UWMotionBody>> _bodies = new Dictionary<int, List<UWMotionBody>>();
 
             public UWOriginalRandom Rng = new UWOriginalRandom(1234);
 
@@ -56,66 +58,68 @@ namespace UnderworldRevisited.Tools
 
             public int Pushes;
 
-            public FakeMotionWorld()
+            public FakeMotionWorld(CheckContext context)
             {
-                for (int liY = 0; liY < Size; liY++)
-                {
-                    for (int liX = 0; liX < Size; liX++)
-                    {
-                        bool lbBorder = liX == 0 || liY == 0 || liX == Size - 1 || liY == Size - 1;
+                _context = context;
 
-                        Type[liX, liY] = lbBorder ? 0 : 1;
-                        Floor[liX, liY] = 2;
+                for (int y = 0; y < Size; y++)
+                {
+                    for (int x = 0; x < Size; x++)
+                    {
+                        bool border = x == 0 || y == 0 || x == Size - 1 || y == Size - 1;
+
+                        Type[x, y] = border ? 0 : 1;
+                        Floor[x, y] = 2;
                     }
                 }
             }
 
-            public void Paint(int piX0, int piY0, int piX1, int piY1, int piType, int piFloor, int piTerrain)
+            public void Paint(int x0, int y0, int x1, int y1, int type, int floor, int terrain)
             {
-                for (int liY = piY0; liY <= piY1; liY++)
+                for (int y = y0; y <= y1; y++)
                 {
-                    for (int liX = piX0; liX <= piX1; liX++)
+                    for (int x = x0; x <= x1; x++)
                     {
-                        Type[liX, liY] = piType;
-                        Floor[liX, liY] = piFloor;
-                        Terrain[liX, liY] = piTerrain;
+                        Type[x, y] = type;
+                        Floor[x, y] = floor;
+                        Terrain[x, y] = terrain;
                     }
                 }
             }
 
-            public void AddBody(int piTileX, int piTileY, UWMotionBody pOBody)
+            public void AddBody(int tileX, int tileY, UWMotionBody body)
             {
-                int liKey = (piTileY * Size) + piTileX;
+                int key = (tileY * Size) + tileX;
 
-                if (!mOBodies.ContainsKey(liKey))
-                    mOBodies[liKey] = new List<UWMotionBody>();
+                if (!_bodies.ContainsKey(key))
+                    _bodies[key] = new List<UWMotionBody>();
 
-                mOBodies[liKey].Add(pOBody);
+                _bodies[key].Add(body);
             }
 
-            public bool TryGetTile(int piTileX, int piTileY, out int piType, out int piFloorNibble, out int piTerrain)
+            public bool TryGetTile(int tileX, int tileY, out int type, out int floorNibble, out int terrain)
             {
-                piType = 0;
-                piFloorNibble = 0;
-                piTerrain = 0;
+                type = 0;
+                floorNibble = 0;
+                terrain = 0;
 
-                if (piTileX < 0 || piTileY < 0 || piTileX >= Size || piTileY >= Size)
+                if (tileX < 0 || tileY < 0 || tileX >= Size || tileY >= Size)
                     return false;
 
-                piType = Type[piTileX, piTileY];
-                piFloorNibble = Floor[piTileX, piTileY];
-                piTerrain = Terrain[piTileX, piTileY];
+                type = Type[tileX, tileY];
+                floorNibble = Floor[tileX, tileY];
+                terrain = Terrain[tileX, tileY];
 
                 return true;
             }
 
-            public void GetBodiesInTile(int piTileX, int piTileY, List<UWMotionBody> pOInto)
+            public void GetBodiesInTile(int tileX, int tileY, List<UWMotionBody> into)
             {
-                List<UWMotionBody> lOList;
+                List<UWMotionBody> list;
 
-                if (piTileX >= 0 && piTileY >= 0 && piTileX < Size && piTileY < Size
-                    && mOBodies.TryGetValue((piTileY * Size) + piTileX, out lOList))
-                    pOInto.AddRange(lOList);
+                if (tileX >= 0 && tileY >= 0 && tileX < Size && tileY < Size
+                    && _bodies.TryGetValue((tileY * Size) + tileX, out list))
+                    into.AddRange(list);
             }
 
             public int Random()
@@ -124,111 +128,111 @@ namespace UnderworldRevisited.Tools
             }
 
             /// <summary>The session the check made current, as the game's motion host answers.</summary>
-            public UWGameSession Session => UWGameSession.Current;
+            public UWGameSession Session => _context.Session;
 
-            public void UseOnMover(int piOtherIndex, int piMoverIndex, int piHitTileX, int piHitTileY)
+            public void UseOnMover(int otherIndex, int moverIndex, int hitTileX, int hitTileY)
             {
-                Log.Add("use " + piOtherIndex + " on " + piMoverIndex);
+                Log.Add("use " + otherIndex + " on " + moverIndex);
             }
 
-            public int TriggerMove(int piMoverIndex, int piOtherIndex, int piHitTileX, int piHitTileY)
+            public int TriggerMove(int moverIndex, int otherIndex, int hitTileX, int hitTileY)
             {
-                Log.Add("trigger " + piOtherIndex);
+                Log.Add("trigger " + otherIndex);
 
                 return 2;
             }
 
-            public bool MissileHits(int piMoverIndex, int piOtherIndex, int piMoverTileX, int piMoverTileY)
+            public bool MissileHits(int moverIndex, int otherIndex, int moverTileX, int moverTileY)
             {
-                Log.Add("missile " + piMoverIndex + " hits " + piOtherIndex);
+                Log.Add("missile " + moverIndex + " hits " + otherIndex);
 
                 return false;
             }
 
-            public void PushObject(int piOtherIndex, int piHeading, int piSpeed, int piVz, int piHitTileX, int piHitTileY)
+            public void PushObject(int otherIndex, int heading, int speed, int vz, int hitTileX, int hitTileY)
             {
                 Pushes++;
-                Log.Add("push " + piOtherIndex + " heading " + piHeading + " vz " + piVz);
+                Log.Add("push " + otherIndex + " heading " + heading + " vz " + vz);
             }
 
-            public void PlaySoundAt(int piSound, int piX8, int piY8, int piVolume)
+            public void PlaySoundAt(int sound, int x8, int y8, int volume)
             {
-                if (piSound == 0x0F)
+                if (sound == 0x0F)
                     LandingSounds++;
 
-                Log.Add("sound " + piSound);
+                Log.Add("sound " + sound);
             }
 
             public int DungeonLevel => Level;
 
             public int ClockPhase => Phase;
 
-            public void MoveToTile(UWMobileRecord pORecord, int piOldTileX, int piOldTileY, int piNewTileX, int piNewTileY)
+            public void MoveToTile(UWMobileRecord record, int oldTileX, int oldTileY, int newTileX, int newTileY)
             {
             }
 
-            public bool DamageSelf(UWMobileRecord pORecord, int piDamage, int piType)
+            public bool DamageSelf(UWMobileRecord record, int damage, int type)
             {
-                Log.Add("damage " + piDamage + " type " + piType);
+                Log.Add("damage " + damage + " type " + type);
 
                 return false;
             }
 
-            public void PlaySoundAtObject(int piSound, UWMobileRecord pORecord, int piVolume)
+            public void PlaySoundAtObject(int sound, UWMobileRecord record, int volume)
             {
-                Log.Add("sound at object " + piSound);
+                Log.Add("sound at object " + sound);
             }
 
-            public void ShowEffectAtObject(int piEffectObjectId, UWMobileRecord pORecord, int piFrames)
+            public void ShowEffectAtObject(int effectObjectId, UWMobileRecord record, int frames)
             {
-                Log.Add("effect " + piEffectObjectId + " frames " + piFrames);
+                Log.Add("effect " + effectObjectId + " frames " + frames);
             }
 
-            public bool TryGetSourceSpot(int piIndex, out int piX8, out int piY8, out int piZ)
+            public bool TryGetSourceSpot(int index, out int x8, out int y8, out int z)
             {
-                piX8 = 0;
-                piY8 = 0;
-                piZ = 0;
+                x8 = 0;
+                y8 = 0;
+                z = 0;
 
                 return false;
             }
 
-            public void Splash(UWMobileRecord pORecord)
+            public void Splash(UWMobileRecord record)
             {
                 Splashes++;
             }
 
-            public bool TalismanBurns(UWMobileRecord pORecord, int piTileX, int piTileY)
+            public bool TalismanBurns(UWMobileRecord record, int tileX, int tileY)
             {
                 return false;
             }
 
-            public void OnDemoted(UWMobileRecord pORecord)
+            public void OnDemoted(UWMobileRecord record)
             {
             }
 
-            public int Detonate(UWMobileRecord pORecord, int piTileX, int piTileY, int piOwner)
+            public int Detonate(UWMobileRecord record, int tileX, int tileY, int owner)
             {
-                Log.Add("detonate at " + piTileX + "/" + piTileY);
+                Log.Add("detonate at " + tileX + "/" + tileY);
 
                 return 0;
             }
 
-            public void Remove(UWMobileRecord pORecord)
+            public void Remove(UWMobileRecord record)
             {
                 Removed++;
             }
 
-            public void PlaceAtRest(UWMobileRecord pORecord, int piOctant, int piQuality)
+            public void PlaceAtRest(UWMobileRecord record, int octant, int quality)
             {
                 Rested++;
-                RestTileX = pORecord.TileX;
-                RestTileY = pORecord.TileY;
-                RestXPos = pORecord.XPos;
-                RestYPos = pORecord.YPos;
-                RestZPos = pORecord.ZPos;
-                RestOctant = piOctant;
-                RestQuality = piQuality;
+                RestTileX = record.TileX;
+                RestTileY = record.TileY;
+                RestXPos = record.XPos;
+                RestYPos = record.YPos;
+                RestZPos = record.ZPos;
+                RestOctant = octant;
+                RestQuality = quality;
             }
         }
 
@@ -246,64 +250,64 @@ namespace UnderworldRevisited.Tools
                 Calls.Add("before");
             }
 
-            public void RunFrame(int piDt, UWPlayerMotion.Command peCommand)
+            public void RunFrame(int dt, UWPlayerMotion.Command command)
             {
                 Calls.Add("frame");
-                Dts.Add(piDt);
-                Commands.Add(peCommand);
+                Dts.Add(dt);
+                Commands.Add(command);
             }
 
             public int TotalDt
             {
                 get
                 {
-                    int liSum = 0;
+                    int sum = 0;
 
-                    foreach (int liDt in Dts)
-                        liSum += liDt;
+                    foreach (int dt in Dts)
+                        sum += dt;
 
-                    return liSum;
+                    return sum;
                 }
             }
 
-            public int Count(UWPlayerMotion.Command peCommand)
+            public int Count(UWPlayerMotion.Command command)
             {
-                int liCount = 0;
+                int count = 0;
 
-                foreach (UWPlayerMotion.Command leCommand in Commands)
-                    if (leCommand == peCommand)
-                        liCount++;
+                foreach (UWPlayerMotion.Command recorded in Commands)
+                    if (recorded == command)
+                        count++;
 
-                return liCount;
+                return count;
             }
         }
 
         /// <summary>The real motion behind the stepper, as UWPlayerMovement runs it.</summary>
         private sealed class MotionStepTarget : IUWMotionStepTarget
         {
-            private readonly UWPlayerMotion mOMotion;
+            private readonly UWPlayerMotion _motion;
 
             public int Ran;
 
-            public MotionStepTarget(UWPlayerMotion pOMotion)
+            public MotionStepTarget(UWPlayerMotion motion)
             {
-                mOMotion = pOMotion;
+                _motion = motion;
             }
 
             public void BeforeStep()
             {
             }
 
-            public void RunFrame(int piDt, UWPlayerMotion.Command peCommand)
+            public void RunFrame(int dt, UWPlayerMotion.Command command)
             {
-                UWPlayerMotion.Command leHeld = mOMotion.MotionCommand;
+                UWPlayerMotion.Command held = _motion.MotionCommand;
 
-                mOMotion.MotionCommand = peCommand;
+                _motion.MotionCommand = command;
 
-                if (mOMotion.Frame(piDt))
+                if (_motion.Frame(dt))
                     Ran++;
 
-                mOMotion.MotionCommand = leHeld;
+                _motion.MotionCommand = held;
             }
         }
     }

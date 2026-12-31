@@ -18,186 +18,186 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     internal static class UWSettingsJson
     {
-        public static UWUserData Read(string psJson)
+        public static UWUserData Read(string json)
         {
-            int liAt = 0;
-            object lOValue = fParseValue(psJson, ref liAt);
+            int at = 0;
+            object value = ParseValue(json, ref at);
 
-            if (!(lOValue is List<KeyValuePair<string, object>> lOObject))
+            if (!(value is List<KeyValuePair<string, object>> jsonObject))
                 throw new FormatException("not a JSON object");
 
-            UWUserData lOData = new UWUserData();
+            UWUserData data = new UWUserData();
 
-            foreach (KeyValuePair<string, object> lOPair in lOObject)
+            foreach (KeyValuePair<string, object> pair in jsonObject)
             {
-                UWSettingDef lODef = UWUserSettingsTable.Find(lOPair.Key);
+                UWSettingDef def = UWUserSettingsTable.Find(pair.Key);
 
-                if (lODef == null)
+                if (def == null)
                     continue;
 
-                switch (lODef)
+                switch (def)
                 {
                     case UWBoolSettingDef _:
-                        lODef.SetRaw(lOData, (bool)lOPair.Value);
+                        def.SetRaw(data, (bool)pair.Value);
                         break;
 
                     case UWIntSettingDef _:
-                        lODef.SetRaw(lOData, int.Parse((string)((NumberToken)lOPair.Value).Text, CultureInfo.InvariantCulture));
+                        def.SetRaw(data, int.Parse((string)((NumberToken)pair.Value).Text, CultureInfo.InvariantCulture));
                         break;
 
                     case UWFloatSettingDef _:
-                        lODef.SetRaw(lOData, float.Parse(((NumberToken)lOPair.Value).Text, CultureInfo.InvariantCulture));
+                        def.SetRaw(data, float.Parse(((NumberToken)pair.Value).Text, CultureInfo.InvariantCulture));
                         break;
 
                     case UWTextSettingDef _:
-                        lODef.SetRaw(lOData, lOPair.Value as string ?? string.Empty);
+                        def.SetRaw(data, pair.Value as string ?? string.Empty);
                         break;
 
                     case UWListSettingDef _:
-                        List<string> lsItems = new List<string>();
+                        List<string> items = new List<string>();
 
-                        foreach (object lOItem in (List<object>)lOPair.Value)
-                            lsItems.Add((string)lOItem);
+                        foreach (object item in (List<object>)pair.Value)
+                            items.Add((string)item);
 
-                        lODef.SetRaw(lOData, lsItems);
+                        def.SetRaw(data, items);
                         break;
                 }
             }
 
-            return lOData;
+            return data;
         }
 
-        public static string Write(UWUserData pOData)
+        public static string Write(UWUserData data)
         {
-            StringBuilder lOText = new StringBuilder();
+            StringBuilder text = new StringBuilder();
 
-            lOText.Append("{\n");
+            text.Append("{\n");
 
-            UWSettingDef[] lODefs = UWUserSettingsTable.All;
+            UWSettingDef[] defs = UWUserSettingsTable.All;
 
-            for (int liAt = 0; liAt < lODefs.Length; liAt++)
+            for (int at = 0; at < defs.Length; at++)
             {
-                lOText.Append("    \"").Append(lODefs[liAt].Key).Append("\": ");
-                fWriteValue(lOText, lODefs[liAt].RawOf(pOData), lODefs[liAt]);
+                text.Append("    \"").Append(defs[at].Key).Append("\": ");
+                WriteValue(text, defs[at].RawOf(data), defs[at]);
 
-                if (liAt < lODefs.Length - 1)
-                    lOText.Append(',');
+                if (at < defs.Length - 1)
+                    text.Append(',');
 
-                lOText.Append('\n');
+                text.Append('\n');
             }
 
-            lOText.Append('}');
+            text.Append('}');
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
-        private static void fWriteValue(StringBuilder pOText, object pOValue, UWSettingDef pODef)
+        private static void WriteValue(StringBuilder text, object value, UWSettingDef def)
         {
-            switch (pODef)
+            switch (def)
             {
                 case UWBoolSettingDef _:
-                    pOText.Append((bool)pOValue ? "true" : "false");
+                    text.Append((bool)value ? "true" : "false");
                     break;
 
                 case UWIntSettingDef _:
-                    pOText.Append(((int)pOValue).ToString(CultureInfo.InvariantCulture));
+                    text.Append(((int)value).ToString(CultureInfo.InvariantCulture));
                     break;
 
                 case UWFloatSettingDef _:
-                    pOText.Append(FormatFloat((float)pOValue));
+                    text.Append(FormatFloat((float)value));
                     break;
 
                 case UWTextSettingDef _:
-                    fWriteString(pOText, (string)pOValue ?? string.Empty);
+                    WriteString(text, (string)value ?? string.Empty);
                     break;
 
                 case UWListSettingDef _:
-                    List<string> lsItems = (List<string>)pOValue;
+                    List<string> items = (List<string>)value;
 
-                    if (lsItems == null || lsItems.Count == 0)
+                    if (items == null || items.Count == 0)
                     {
-                        pOText.Append("[]");
+                        text.Append("[]");
                         break;
                     }
 
-                    pOText.Append("[\n");
+                    text.Append("[\n");
 
-                    for (int liAt = 0; liAt < lsItems.Count; liAt++)
+                    for (int at = 0; at < items.Count; at++)
                     {
-                        pOText.Append("        ");
-                        fWriteString(pOText, lsItems[liAt] ?? string.Empty);
+                        text.Append("        ");
+                        WriteString(text, items[at] ?? string.Empty);
 
-                        if (liAt < lsItems.Count - 1)
-                            pOText.Append(',');
+                        if (at < items.Count - 1)
+                            text.Append(',');
 
-                        pOText.Append('\n');
+                        text.Append('\n');
                     }
 
-                    pOText.Append("    ]");
+                    text.Append("    ]");
                     break;
             }
         }
 
         /// <summary>A float as JsonUtility writes it: its double in the shortest form that reads
         /// back, never with an exponent (1E-05f is 0.000009999999747378752), ".0" when whole.</summary>
-        public static string FormatFloat(float pfValue)
+        public static string FormatFloat(float value)
         {
-            string lsText = ((double)pfValue).ToString("R", CultureInfo.InvariantCulture);
-            int liExponent = lsText.IndexOfAny(new[] { 'E', 'e' });
+            string text = ((double)value).ToString("R", CultureInfo.InvariantCulture);
+            int exponent = text.IndexOfAny(new[] { 'E', 'e' });
 
-            if (liExponent >= 0)
+            if (exponent >= 0)
             {
-                bool lbNegative = lsText.StartsWith("-", StringComparison.Ordinal);
-                string lsMantissa = lsText.Substring(lbNegative ? 1 : 0, liExponent - (lbNegative ? 1 : 0));
-                int liPower = int.Parse(lsText.Substring(liExponent + 1), CultureInfo.InvariantCulture);
-                int liPoint = lsMantissa.IndexOf('.');
-                string lsDigits = lsMantissa.Replace(".", string.Empty);
-                int liPointAt = (liPoint < 0 ? lsMantissa.Length : liPoint) + liPower;
+                bool negative = text.StartsWith("-", StringComparison.Ordinal);
+                string mantissa = text.Substring(negative ? 1 : 0, exponent - (negative ? 1 : 0));
+                int power = int.Parse(text.Substring(exponent + 1), CultureInfo.InvariantCulture);
+                int point = mantissa.IndexOf('.');
+                string digits = mantissa.Replace(".", string.Empty);
+                int pointAt = (point < 0 ? mantissa.Length : point) + power;
 
-                if (liPointAt <= 0)
-                    lsText = "0." + new string('0', -liPointAt) + lsDigits;
-                else if (liPointAt >= lsDigits.Length)
-                    lsText = lsDigits + new string('0', liPointAt - lsDigits.Length);
+                if (pointAt <= 0)
+                    text = "0." + new string('0', -pointAt) + digits;
+                else if (pointAt >= digits.Length)
+                    text = digits + new string('0', pointAt - digits.Length);
                 else
-                    lsText = lsDigits.Substring(0, liPointAt) + "." + lsDigits.Substring(liPointAt);
+                    text = digits.Substring(0, pointAt) + "." + digits.Substring(pointAt);
 
-                if (lbNegative)
-                    lsText = "-" + lsText;
+                if (negative)
+                    text = "-" + text;
             }
 
-            if (lsText.IndexOf('.') < 0 && lsText.IndexOf('N') < 0 && lsText.IndexOf('I') < 0)
-                lsText += ".0";
+            if (text.IndexOf('.') < 0 && text.IndexOf('N') < 0 && text.IndexOf('I') < 0)
+                text += ".0";
 
-            return lsText;
+            return text;
         }
 
-        private static void fWriteString(StringBuilder pOText, string psValue)
+        private static void WriteString(StringBuilder text, string value)
         {
-            pOText.Append('"');
+            text.Append('"');
 
-            foreach (char lcChar in psValue)
+            foreach (char ch in value)
             {
-                switch (lcChar)
+                switch (ch)
                 {
-                    case '"': pOText.Append("\\\""); break;
-                    case '\\': pOText.Append("\\\\"); break;
-                    case '\n': pOText.Append("\\n"); break;
-                    case '\r': pOText.Append("\\r"); break;
-                    case '\t': pOText.Append("\\t"); break;
-                    case '\b': pOText.Append("\\b"); break;
-                    case '\f': pOText.Append("\\f"); break;
+                    case '"': text.Append("\\\""); break;
+                    case '\\': text.Append("\\\\"); break;
+                    case '\n': text.Append("\\n"); break;
+                    case '\r': text.Append("\\r"); break;
+                    case '\t': text.Append("\\t"); break;
+                    case '\b': text.Append("\\b"); break;
+                    case '\f': text.Append("\\f"); break;
 
                     default:
-                        if (lcChar < ' ')
-                            pOText.Append("\\u").Append(((int)lcChar).ToString("x4", CultureInfo.InvariantCulture));
+                        if (ch < ' ')
+                            text.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
                         else
-                            pOText.Append(lcChar);
+                            text.Append(ch);
 
                         break;
                 }
             }
 
-            pOText.Append('"');
+            text.Append('"');
         }
 
         /// <summary>A number as it stood in the file, read by the field's type.</summary>
@@ -206,175 +206,175 @@ namespace UnderworldRevisited.Tools
             public string Text;
         }
 
-        private static object fParseValue(string psJson, ref int piAt)
+        private static object ParseValue(string json, ref int at)
         {
-            fSkipSpace(psJson, ref piAt);
+            SkipSpace(json, ref at);
 
-            if (piAt >= psJson.Length)
+            if (at >= json.Length)
                 throw new FormatException("unexpected end");
 
-            char lcChar = psJson[piAt];
+            char ch = json[at];
 
-            if (lcChar == '{')
+            if (ch == '{')
             {
-                List<KeyValuePair<string, object>> lOPairs = new List<KeyValuePair<string, object>>();
+                List<KeyValuePair<string, object>> pairs = new List<KeyValuePair<string, object>>();
 
-                piAt++;
-                fSkipSpace(psJson, ref piAt);
+                at++;
+                SkipSpace(json, ref at);
 
-                if (psJson[piAt] == '}')
+                if (json[at] == '}')
                 {
-                    piAt++;
+                    at++;
 
-                    return lOPairs;
+                    return pairs;
                 }
 
                 while (true)
                 {
-                    fSkipSpace(psJson, ref piAt);
+                    SkipSpace(json, ref at);
 
-                    string lsKey = fParseString(psJson, ref piAt);
+                    string key = ParseString(json, ref at);
 
-                    fSkipSpace(psJson, ref piAt);
-                    fExpect(psJson, ref piAt, ':');
+                    SkipSpace(json, ref at);
+                    Expect(json, ref at, ':');
 
-                    object lOValue = fParseValue(psJson, ref piAt);
+                    object value = ParseValue(json, ref at);
 
-                    lOPairs.Add(new KeyValuePair<string, object>(lsKey, lOValue));
-                    fSkipSpace(psJson, ref piAt);
+                    pairs.Add(new KeyValuePair<string, object>(key, value));
+                    SkipSpace(json, ref at);
 
-                    if (psJson[piAt] == ',')
+                    if (json[at] == ',')
                     {
-                        piAt++;
+                        at++;
                         continue;
                     }
 
-                    fExpect(psJson, ref piAt, '}');
+                    Expect(json, ref at, '}');
 
-                    return lOPairs;
+                    return pairs;
                 }
             }
 
-            if (lcChar == '[')
+            if (ch == '[')
             {
-                List<object> lOItems = new List<object>();
+                List<object> items = new List<object>();
 
-                piAt++;
-                fSkipSpace(psJson, ref piAt);
+                at++;
+                SkipSpace(json, ref at);
 
-                if (psJson[piAt] == ']')
+                if (json[at] == ']')
                 {
-                    piAt++;
+                    at++;
 
-                    return lOItems;
+                    return items;
                 }
 
                 while (true)
                 {
-                    lOItems.Add(fParseValue(psJson, ref piAt));
-                    fSkipSpace(psJson, ref piAt);
+                    items.Add(ParseValue(json, ref at));
+                    SkipSpace(json, ref at);
 
-                    if (psJson[piAt] == ',')
+                    if (json[at] == ',')
                     {
-                        piAt++;
+                        at++;
                         continue;
                     }
 
-                    fExpect(psJson, ref piAt, ']');
+                    Expect(json, ref at, ']');
 
-                    return lOItems;
+                    return items;
                 }
             }
 
-            if (lcChar == '"')
-                return fParseString(psJson, ref piAt);
+            if (ch == '"')
+                return ParseString(json, ref at);
 
-            if (string.CompareOrdinal(psJson, piAt, "true", 0, 4) == 0)
+            if (string.CompareOrdinal(json, at, "true", 0, 4) == 0)
             {
-                piAt += 4;
+                at += 4;
 
                 return true;
             }
 
-            if (string.CompareOrdinal(psJson, piAt, "false", 0, 5) == 0)
+            if (string.CompareOrdinal(json, at, "false", 0, 5) == 0)
             {
-                piAt += 5;
+                at += 5;
 
                 return false;
             }
 
-            if (string.CompareOrdinal(psJson, piAt, "null", 0, 4) == 0)
+            if (string.CompareOrdinal(json, at, "null", 0, 4) == 0)
             {
-                piAt += 4;
+                at += 4;
 
                 return null;
             }
 
-            int liStart = piAt;
+            int start = at;
 
-            while (piAt < psJson.Length && "+-0123456789.eE".IndexOf(psJson[piAt]) >= 0)
-                piAt++;
+            while (at < json.Length && "+-0123456789.eE".IndexOf(json[at]) >= 0)
+                at++;
 
-            if (piAt == liStart)
-                throw new FormatException("unexpected '" + lcChar + "' at " + piAt);
+            if (at == start)
+                throw new FormatException("unexpected '" + ch + "' at " + at);
 
-            return new NumberToken { Text = psJson.Substring(liStart, piAt - liStart) };
+            return new NumberToken { Text = json.Substring(start, at - start) };
         }
 
-        private static string fParseString(string psJson, ref int piAt)
+        private static string ParseString(string json, ref int at)
         {
-            fExpect(psJson, ref piAt, '"');
+            Expect(json, ref at, '"');
 
-            StringBuilder lOText = new StringBuilder();
+            StringBuilder text = new StringBuilder();
 
-            while (psJson[piAt] != '"')
+            while (json[at] != '"')
             {
-                char lcChar = psJson[piAt++];
+                char ch = json[at++];
 
-                if (lcChar != '\\')
+                if (ch != '\\')
                 {
-                    lOText.Append(lcChar);
+                    text.Append(ch);
                     continue;
                 }
 
-                char lcEscape = psJson[piAt++];
+                char escape = json[at++];
 
-                switch (lcEscape)
+                switch (escape)
                 {
-                    case 'n': lOText.Append('\n'); break;
-                    case 'r': lOText.Append('\r'); break;
-                    case 't': lOText.Append('\t'); break;
-                    case 'b': lOText.Append('\b'); break;
-                    case 'f': lOText.Append('\f'); break;
+                    case 'n': text.Append('\n'); break;
+                    case 'r': text.Append('\r'); break;
+                    case 't': text.Append('\t'); break;
+                    case 'b': text.Append('\b'); break;
+                    case 'f': text.Append('\f'); break;
 
                     case 'u':
-                        lOText.Append((char)int.Parse(psJson.Substring(piAt, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
-                        piAt += 4;
+                        text.Append((char)int.Parse(json.Substring(at, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                        at += 4;
                         break;
 
                     default:
-                        lOText.Append(lcEscape);
+                        text.Append(escape);
                         break;
                 }
             }
 
-            piAt++;
+            at++;
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
-        private static void fSkipSpace(string psJson, ref int piAt)
+        private static void SkipSpace(string json, ref int at)
         {
-            while (piAt < psJson.Length && char.IsWhiteSpace(psJson[piAt]))
-                piAt++;
+            while (at < json.Length && char.IsWhiteSpace(json[at]))
+                at++;
         }
 
-        private static void fExpect(string psJson, ref int piAt, char pcWanted)
+        private static void Expect(string json, ref int at, char wanted)
         {
-            if (piAt >= psJson.Length || psJson[piAt] != pcWanted)
-                throw new FormatException("expected '" + pcWanted + "' at " + piAt);
+            if (at >= json.Length || json[at] != wanted)
+                throw new FormatException("expected '" + wanted + "' at " + at);
 
-            piAt++;
+            at++;
         }
     }
 }

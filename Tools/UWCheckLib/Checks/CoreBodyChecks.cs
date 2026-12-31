@@ -7,190 +7,190 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// BODIES BY THE DATA (cleanup plan 2, phase G step G-a1, 2026-12-17): which things have a body is the core's
+    /// BODIES BY THE DATA: which things have a body is the core's
     /// (UWBodies.HasBody), made with the level build (MakeAllFor) and as UWWorldEdit places a thing (Renew, before
-    /// ObjectPlaced) - until then the spawner made a body while it built the picture, by the kind of picture. Per level of
-    /// both games the spawner's rule as it stood (fSpawnerRule, kept here only to show the difference) against the core's:
-    /// every case where they differ is listed by kind and pinned (Pins/core-bodies.txt), so a change of either shows (D113:
-    /// each one decided before the merge). DECIDED 2026-12-17 per user after reading the original: the wall things
+    /// ObjectPlaced). Per level of
+    /// both games the former spawner's rule (SpawnerRule, kept here only to show the difference) is compared with the core's:
+    /// every case where they differ is listed by kind and pinned (Pins/core-bodies.txt), so a change of either shows.
+    /// The wall things
     /// (levers, switches, buttons, pull chains, the force field, the special tmap object 0x16F) have a body by the data -
     /// the only difference, pinned as 'only the data's rule'. The core's bodies are those of the Bodies group (UWBodies.Make, the same hit
     /// points). The placement on a made-up level: a chest placed has its body before the views hear of it, a thing without
     /// a height none, a kind changed takes its new body (Renew). Re-record with --only CoreBodies --record when a change is
     /// meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckCoreBodies(CheckContext pOContext)
+        private void CheckCoreBodies(CheckContext context)
         {
             Check.Group("CoreBodies (phase G step G-a1: which things have a body is the data's, the spawner's rule against it)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            if (pOContext.Data != null && pOContext.Data.Levels != null)
+            if (context.Data != null && context.Data.Session.World.Levels != null)
             {
-                fCoreBodiesOf("uw1", pOContext.Data, null, lONow);
-                fCheckCoreBodyPlacement(pOContext.Data);
+                CoreBodiesOf("uw1", context.Data, null, now);
+                CheckCoreBodyPlacement(context.Data);
             }
 
-            if (pOContext.Uw2DataPath != null)
+            if (context.Uw2DataPath != null)
             {
-                string lsUw2Exe = DataPath.FindExe(pOContext.Uw2DataPath, UWGameProfiles.Uw2);
-                UW3DModelImport lOModels = lsUw2Exe != null ? new UW3DModelImport(lsUw2Exe, UWGameProfiles.Uw2.Models) : null;
+                string uw2Exe = DataPath.FindExe(context.Uw2DataPath, UWGameProfiles.Uw2);
+                UW3DModelImport models = uw2Exe != null ? new UW3DModelImport(uw2Exe, UWGameProfiles.Uw2.Models) : null;
 
-                fCoreBodiesOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), lOModels, lONow);
+                CoreBodiesOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), models, now);
             }
             else
                 Check.Pass("core bodies: uw2", "no second game here: skipped");
 
-            fComparePins(pOContext, "core-bodies.txt", "core bodies", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "core-bodies.txt", "core bodies", now, key => key.Substring(0, 3));
         }
 
-        /// <summary>The first game's models the spawner drew among the decals' and switches' kinds (fFirstGameModelIndex):
-        /// pillar, bridge, gravestone. Every other kind of those two classes was a decal or a switch and had no body.</summary>
-        private static bool fFirstGameModelAmongDecals(int piObjectId)
+        /// <summary>The first game's models the spawner's rule drew among the decals' and switches' kinds (FirstGameModelIndex):
+        /// pillar, bridge, gravestone. Every other kind of those two classes is a decal or a switch and has no body.</summary>
+        private static bool FirstGameModelAmongDecals(int objectId)
         {
-            return piObjectId == 0x160 || piObjectId == UWObjectIds.Bridge || piObjectId == UWEndgameRules.GravestoneObjectId;
+            return objectId == 0x160 || objectId == UWObjectIds.Bridge || objectId == UWEndgameRules.GravestoneObjectId;
         }
 
         /// <summary>
-        /// THE SPAWNER'S RULE UNTIL G-a1, for the comparison only: no picture for a trap or a trigger (but the second game's
+        /// THE FORMER SPAWNER'S RULE, for the comparison only: no picture for a trap or a trigger (but the second game's
         /// shown rune); a door's picture always took a body; a model one with a height that is not the bridge, the arrow or
         /// the bolt; a decal or a switch none; a sprite one with a height that is no creature. A kind is a model in the second
-        /// game by its own model table (faces > 1) as UWObjectSpawner.fGet3DModelIndex found it.
+        /// game by its own model table (faces > 1) as UWObjectSpawner.Get3DModelIndex finds it.
         /// </summary>
-        private static bool fSpawnerRule(UWObject pOObject, UWCommonObjectProperties pOCommon, bool pbUw2, UW3DModelImport pOUw2Models)
+        private static bool SpawnerRule(UWObject obj, UWCommonObjectProperties common, bool isUw2, UW3DModelImport uw2Models)
         {
-            UWObject.ObjectCategoryEnum leCategory = pOObject.GetCategory();
+            UWObject.ObjectCategoryEnum category = obj.GetCategory();
 
-            if ((leCategory == UWObject.ObjectCategoryEnum.Traps || leCategory == UWObject.ObjectCategoryEnum.Triggers)
-                && !(pbUw2 && UWRuneRulesUw2.IsRune(pOObject.ID) && !pOObject.IsHidden))
+            if ((category == UWObject.ObjectCategoryEnum.Traps || category == UWObject.ObjectCategoryEnum.Triggers)
+                && !(isUw2 && UWRuneRulesUw2.IsRune(obj.ID) && !obj.IsHidden))
                 return false;
 
-            bool lbHeight = pOCommon != null && pOCommon.TryGet(pOObject.ID, out UWCommonObjectProperties.Entry lOEntry)
-                && lOEntry.Height != 0 && lOEntry.IsSolid;
+            bool height = common != null && common.TryGet(obj.ID, out UWCommonObjectProperties.Entry entry)
+                && entry.Height != 0 && entry.IsSolid;
 
-            if (leCategory == UWObject.ObjectCategoryEnum.Doors)
+            if (category == UWObject.ObjectCategoryEnum.Doors)
                 return true;
 
-            bool lbModel = fFirstGameModelAmongDecals(pOObject.ID) || fUw2Model(pOObject.ID, pbUw2, pOUw2Models);
+            bool model = FirstGameModelAmongDecals(obj.ID) || Uw2Model(obj.ID, isUw2, uw2Models);
 
-            if (lbModel)
-                return lbHeight && pOObject.ID != UWObjectIds.Bridge && pOObject.ID != UWObjectMechanics.ArrowObjectId
-                    && pOObject.ID != UWObjectMechanics.CrossbowBoltObjectId;
+            if (model)
+                return height && obj.ID != UWObjectIds.Bridge && obj.ID != UWObjectMechanics.ArrowObjectId
+                    && obj.ID != UWObjectMechanics.CrossbowBoltObjectId;
 
-            if (leCategory == UWObject.ObjectCategoryEnum.PillarSomeDecalsForceFieldSpecialTmapObj
-                || leCategory == UWObject.ObjectCategoryEnum.Switches)
+            if (category == UWObject.ObjectCategoryEnum.PillarSomeDecalsForceFieldSpecialTmapObj
+                || category == UWObject.ObjectCategoryEnum.Switches)
                 return false;
 
-            return !UWObjectIds.IsCreature(pOObject.ID) && lbHeight;
+            return !UWObjectIds.IsCreature(obj.ID) && height;
         }
 
-        private static bool fUw2Model(int piObjectId, bool pbUw2, UW3DModelImport pOModels)
+        private static bool Uw2Model(int objectId, bool isUw2, UW3DModelImport models)
         {
-            if (!pbUw2 || pOModels == null)
+            if (!isUw2 || models == null)
                 return false;
 
-            int liModel = pOModels.GetObjectModel(piObjectId);
-            UW3DModel lOModel = liModel >= 0 ? pOModels.GetModel(liModel) : null;
+            int modelIndex = models.GetObjectModel(objectId);
+            UW3DModel model = modelIndex >= 0 ? models.GetModel(modelIndex) : null;
 
-            return lOModel != null && lOModel.Faces != null && lOModel.Faces.Count > 1;
+            return model != null && model.Faces != null && model.Faces.Count > 1;
         }
 
         /// <summary>Every level: the core's bodies (MakeAllFor) against the spawner's rule, the differing kinds counted.</summary>
-        private static void fCoreBodiesOf(string psGame, DataImport pOData, UW3DModelImport pOUw2Models, SortedDictionary<string, string> pONow)
+        private void CoreBodiesOf(string game, DataImport data, UW3DModelImport uw2Models, SortedDictionary<string, string> now)
         {
-            bool lbUw2 = psGame == "uw2";
-            int liMade = 0;
-            int liSame = 0;
-            int liWrongMade = 0;
-            int liNewWorn = 0;
-            SortedDictionary<string, int> lOOnlySpawner = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            SortedDictionary<string, int> lOOnlyCore = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            bool isUw2 = game == "uw2";
+            int made = 0;
+            int same = 0;
+            int wrongMade = 0;
+            int newWorn = 0;
+            SortedDictionary<string, int> onlySpawner = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            SortedDictionary<string, int> onlyCore = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                UWBodies lOBodies = new UWBodies();
-                int liLevelMade = lOBodies.MakeAllFor(lOLevel, pOData.CommonObjectProperties);
+                UWBodies bodies = new UWBodies(Session);
+                int levelMade = bodies.MakeAllFor(level, data.GameData.CommonObjectProperties);
 
-                if (liLevelMade != lOBodies.Count)
-                    liWrongMade++;
+                if (levelMade != bodies.Count)
+                    wrongMade++;
 
-                liMade += liLevelMade;
+                made += levelMade;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.ObjectsInTile == null)
+                        if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid || tile.ObjectsInTile == null)
                             continue;
 
-                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        foreach (UWObject obj in tile.ObjectsInTile)
                         {
-                            if (lOObject == null)
+                            if (obj == null)
                                 continue;
 
-                            bool lbCore = lOBodies.Of(lOObject, null, lOLevel) != null;
-                            bool lbSpawner = fSpawnerRule(lOObject, pOData.CommonObjectProperties, lbUw2, pOUw2Models);
+                            bool core = bodies.Of(obj, null, level) != null;
+                            bool spawner = SpawnerRule(obj, data.GameData.CommonObjectProperties, isUw2, uw2Models);
 
-                            if (lbCore != UWBodies.HasBody(lOObject, pOData.CommonObjectProperties))
-                                liWrongMade++;
+                            if (core != UWBodies.HasBody(obj, data.GameData.CommonObjectProperties))
+                                wrongMade++;
 
-                            if (lbCore == lbSpawner)
+                            if (core == spawner)
                             {
-                                if (lbCore)
-                                    liSame++;
+                                if (core)
+                                    same++;
 
                                 continue;
                             }
 
                             // A body only the data gives (a wall thing) takes no harm: quality class 3.
-                            if (lbCore && !lOBodies.Of(lOObject, null, lOLevel).Health.IsIndestructible)
-                                liNewWorn++;
+                            if (core && !bodies.Of(obj, null, level).Health.IsIndestructible)
+                                newWorn++;
 
-                            SortedDictionary<string, int> lOInto = lbSpawner ? lOOnlySpawner : lOOnlyCore;
-                            string lsKey = "0x" + lOObject.ID.ToString("X3");
+                            SortedDictionary<string, int> into = spawner ? onlySpawner : onlyCore;
+                            string key = "0x" + obj.ID.ToString("X3");
 
-                            lOInto[lsKey] = (lOInto.TryGetValue(lsKey, out int liCount) ? liCount : 0) + 1;
+                            into[key] = (into.TryGetValue(key, out int count) ? count : 0) + 1;
                         }
                     }
                 }
             }
 
-            Check.Int("core bodies: " + psGame + " a body made for a thing HasBody refuses, or missing for one it gives", liWrongMade, 0);
-            Check.Int("core bodies: " + psGame + " bodies only the data gives that a blow can wear (not class 3)", liNewWorn, 0);
+            Check.Int("core bodies: " + game + " a body made for a thing HasBody refuses, or missing for one it gives", wrongMade, 0);
+            Check.Int("core bodies: " + game + " bodies only the data gives that a blow can wear (not class 3)", newWorn, 0);
 
-            pONow[psGame + " made"] = liMade + " bodies by the data, " + liSame + " where the spawner gave one too";
-            pONow[psGame + " only the spawner's rule"] = fKindsText(lOOnlySpawner);
-            pONow[psGame + " only the data's rule"] = fKindsText(lOOnlyCore);
+            now[game + " made"] = made + " bodies by the data, " + same + " where the spawner gave one too";
+            now[game + " only the spawner's rule"] = KindsText(onlySpawner);
+            now[game + " only the data's rule"] = KindsText(onlyCore);
 
-            Check.Pass("core bodies: " + psGame, liMade + " bodies by the data; only the spawner's rule: " + fKindsText(lOOnlySpawner)
-                + "; only the data's: " + fKindsText(lOOnlyCore));
+            Check.Pass("core bodies: " + game, made + " bodies by the data; only the spawner's rule: " + KindsText(onlySpawner)
+                + "; only the data's: " + KindsText(onlyCore));
         }
 
-        private static string fKindsText(SortedDictionary<string, int> pOKinds)
+        private static string KindsText(SortedDictionary<string, int> kinds)
         {
-            if (pOKinds.Count == 0)
+            if (kinds.Count == 0)
                 return "none";
 
-            StringBuilder lOText = new StringBuilder();
+            StringBuilder text = new StringBuilder();
 
-            foreach (KeyValuePair<string, int> lOPair in pOKinds)
+            foreach (KeyValuePair<string, int> pair in kinds)
             {
-                if (lOText.Length > 0)
-                    lOText.Append(", ");
+                if (text.Length > 0)
+                    text.Append(", ");
 
-                lOText.Append(lOPair.Key).Append(" x").Append(lOPair.Value);
+                text.Append(pair.Key).Append(" x").Append(pair.Value);
             }
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
         /// <summary>
@@ -198,67 +198,67 @@ namespace UnderworldRevisited.Tools
         /// when the views hear of it, a coin (no height) none; the chest's kind changed to a coin, Renew takes its body; a
         /// barrel's kind for the coin, Renew gives the barrel's (its quality class from COMOBJ).
         /// </summary>
-        private static void fCheckCoreBodyPlacement(DataImport pOData)
+        private void CheckCoreBodyPlacement(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
-            if (lOLevel == null)
+            UWLevel level = data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
+            if (level == null)
             {
                 Check.Fail("core bodies: placement", "no first level");
 
                 return;
             }
 
-            UWTilePos lOTile = fFirstOpenTile(lOLevel, 32, 32);
+            UWTilePos tile = FirstOpenTile(level, 32, 32);
 
-            if (!lOTile.IsOnMap)
+            if (!tile.IsOnMap)
             {
                 Check.Fail("core bodies: placement", "no open tile on the first game's level 1");
 
                 return;
             }
 
-            UWCommonObjectProperties lOCommon = pOData.CommonObjectProperties;
-            UWBodies lOBodies = new UWBodies();
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(lOLevel, pOData)) { Bodies = lOBodies };
-            List<string> lOHeard = new List<string>();
+            UWCommonObjectProperties common = data.GameData.CommonObjectProperties;
+            UWBodies bodies = new UWBodies(Session);
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session)) { Bodies = bodies };
+            List<string> heard = new List<string>();
 
-            lOEdit.ObjectPlaced += (pOObject, piX, piY) =>
-                lOHeard.Add("0x" + pOObject.ID.ToString("X") + (lOBodies.Of(pOObject, null, lOLevel) != null ? " with" : " without"));
+            edit.ObjectPlaced += (placed, x, y) =>
+                heard.Add("0x" + placed.ID.ToString("X") + (bodies.Of(placed, null, level) != null ? " with" : " without"));
 
-            UWObject lOChest = UWObjectFactory.Create(UWObjectMechanics.ChestObjectId, lOCommon, UWObjectFactory.Unset, 20);
-            UWObject lOCoin = UWObjectFactory.Create(0xA0, lOCommon);
+            UWObject chest = new UWObjectFactory(common, null).Create(UWObjectMechanics.ChestObjectId, UWObjectFactory.Unset, 20);
+            UWObject coin = new UWObjectFactory(common, null).Create(0xA0);
 
             try
             {
-                lOEdit.Place(lOChest, lOTile.X, lOTile.Y, 3, 3, 0, false,
+                edit.Place(chest, tile.X, tile.Y, 3, 3, 0, false,
                     UWWorldEdit.Arrival.Created);
-                lOEdit.Place(lOCoin, lOTile.X, lOTile.Y, 4, 4, 0, false,
+                edit.Place(coin, tile.X, tile.Y, 4, 4, 0, false,
                     UWWorldEdit.Arrival.Created);
 
-                Check.Str("core bodies: placed, each as the views hear of it", string.Join(", ", lOHeard), "0x15D with, 0xA0 without");
+                Check.Str("core bodies: placed, each as the views hear of it", string.Join(", ", heard), "0x15D with, 0xA0 without");
 
-                UWBody lOChestBody = lOBodies.Of(lOChest, null, lOLevel);
+                UWBody chestBody = bodies.Of(chest, null, level);
 
-                Check.Int("core bodies: the chest's hit points are its quality", lOChestBody != null ? lOChestBody.Health.MaxHealth : -1, 20);
+                Check.Int("core bodies: the chest's hit points are its quality", chestBody != null ? chestBody.Health.MaxHealth : -1, 20);
 
-                lOChest.ID = 0xA0;
+                chest.ID = 0xA0;
 
                 Check.Bool("core bodies: a chest become a coin has no body after Renew",
-                    lOBodies.Renew(lOChest, lOCommon, lOLevel) == null && lOBodies.Of(lOChest, null, lOLevel) == null, true);
+                    bodies.Renew(chest, common, level) == null && bodies.Of(chest, null, level) == null, true);
 
-                lOCoin.ID = UWObjectMechanics.BarrelObjectId;
-                lOCoin.Quality = 30;
+                coin.ID = UWObjectMechanics.BarrelObjectId;
+                coin.Quality = 30;
 
-                UWBody lOBarrel = lOBodies.Renew(lOCoin, lOCommon, lOLevel);
+                UWBody barrel = bodies.Renew(coin, common, level);
 
                 Check.Bool("core bodies: a coin become a barrel has the barrel's body after Renew",
-                    lOBarrel != null && lOBodies.Of(lOCoin, null, lOLevel) == lOBarrel && lOBarrel.Health.MaxHealth == 30, true);
+                    barrel != null && bodies.Of(coin, null, level) == barrel && barrel.Health.MaxHealth == 30, true);
             }
             finally
             {
                 // The level is the shared data: both things out again.
-                lOEdit.Remove(lOChest);
-                lOEdit.Remove(lOCoin);
+                edit.Remove(chest);
+                edit.Remove(coin);
             }
         }
     }

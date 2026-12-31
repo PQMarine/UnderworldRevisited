@@ -5,557 +5,557 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SECOND GAME'S ICE IN EVERY MOTION MODE (2026-11-14, per user: Original bounces off a wall on ice and keeps
-    /// its momentum, Modern slid along the wall without turning). A run on ground into ice of the most slippery kind
+    /// THE SECOND GAME'S ICE IN EVERY MOTION MODE (Original bounces off a wall on ice and keeps
+    /// its momentum, Modern must not slide along the wall without turning). A run on ground into ice of the most slippery kind
     /// (floor bits 0, elasticity 15, as on the Ice Caverns' levels), at 30 degrees off a wall: after the hit the motion
     /// leaves the wall mirrored, at full speed, in Smooth (the core) and in Modern (the motor) alike.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckModernIce(CheckContext pOContext)
+        private void CheckModernIce(CheckContext context)
         {
             Check.Group("Ice in every motion mode (UW2)");
 
-            string lsData = pOContext.Uw2DataPath;
+            string data = context.Uw2DataPath;
 
-            if (lsData == null)
+            if (data == null)
             {
                 Check.Pass("ice modes", "no second game here: skipped");
 
                 return;
             }
 
-            DataImport lOImport = new DataImport(lsData, null, null, UWGameProfiles.Uw2);
-            UWGameSession lOBefore = UWGameSession.Current;
+            DataImport import = new DataImport(data, null, null, UWGameProfiles.Uw2);
+            UWGameSession before = Session;
 
-            UWGameSession.MakeCurrent(lOImport.Session);
+            Session = import.Session;
 
             try
             {
-                foreach (bool lbModern in new[] { false, true })
+                foreach (bool modern in new[] { false, true })
                 {
-                    string lsMode = lbModern ? "Modern" : "Smooth";
-                    string lsTrace;
-                    int liYaw = fIceWallRun(lOImport, lbModern, out int liSpeed, out double lfMinDistance, out lsTrace);
+                    string mode = modern ? "Modern" : "Smooth";
+                    string trace;
+                    int yaw = IceWallRun(import, modern, out int speed, out double minDistance, out trace);
 
-                    Console.WriteLine("    [" + lsMode + "] " + lsTrace);
-                    Check.Bool("ice modes: " + lsMode + " leaves the wall mirrored (motion yaw near 0xD555, got 0x" + liYaw.ToString("X") + ")",
-                        Math.Abs((short)(liYaw - 0xD555)) < 0x300, true);
-                    Check.Bool("ice modes: " + lsMode + " keeps the run's speed on elasticity 15 (got " + liSpeed + ")", liSpeed > 800, true);
+                    Console.WriteLine("    [" + mode + "] " + trace);
+                    Check.Bool("ice modes: " + mode + " leaves the wall mirrored (motion yaw near 0xD555, got 0x" + yaw.ToString("X") + ")",
+                        Math.Abs((short)(yaw - 0xD555)) < 0x300, true);
+                    Check.Bool("ice modes: " + mode + " keeps the run's speed on elasticity 15 (got " + speed + ")", speed > 800, true);
                 }
 
-                fIceHeadOn(lOImport);
-                fIceSave3Walk(lOImport);
-                fIceSave3FlyUp(lOImport);
-                fIceGripSpeeds(lOImport);
-                fIceSlopeJump(lOImport);
-                fGemFacetWalk(lOImport);
-                fIceLevelSweep(lOImport, 24);
-                fIceThrownThingRests(lOImport);
+                IceHeadOn(import);
+                IceSave3Walk(import);
+                IceSave3FlyUp(import);
+                IceGripSpeeds(import);
+                IceSlopeJump(import);
+                GemFacetWalk(import);
+                IceLevelSweep(import, 24);
+                IceThrownThingRests(import);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        /// <summary>A THING THROWN ONTO ICE COMES TO REST (per user 2026-11-21, SAVE3 in the ice caves, level 25 at 12/31: a
-        /// note thrown on the ice 215 never came to rest, its landing sound went on, a pack thrown before was gone later).
-        /// On ice obj_deal does nothing (OBJPHYS.C:565, IUWMotionVariant.IceHoldsPlacedObjects); without the case the floor
-        /// test saw no floor (bit 8 is 8 &lt;&lt; 3 there) and made it mobile again, round after round.</summary>
-        private static void fIceThrownThingRests(DataImport pOImport)
+        /// <summary>A THING THROWN ONTO ICE COMES TO REST (SAVE3 in the ice caves, level 25 at 12/31: a
+        /// note thrown on the ice 215 must not go on moving with its landing sound repeating, nor a pack thrown before vanish).
+        /// On ice obj_deal does nothing (OBJPHYS.C:565, UWMotionFacts.IceHoldsPlacedObjects); without the case the floor
+        /// test sees no floor (bit 8 is 8 &lt;&lt; 3 there) and makes it mobile again, round after round.</summary>
+        private void IceThrownThingRests(DataImport import)
         {
             const int Note = 0x136;
 
-            foreach (int liTerrain in new[] { UWTerrainUw2.ClassIce, 0 })
+            foreach (int terrain in new[] { UWTerrainUw2.ClassIce, 0 })
             {
-                FakeMotionWorld lOWorld = new FakeMotionWorld();
-                UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOImport.CommonObjectProperties);
+                FakeMotionWorld world = new FakeMotionWorld(_context);
+                UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, import.GameData.CommonObjectProperties);
 
-                lOWorld.Paint(1, 1, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 2, liTerrain);
+                world.Paint(1, 1, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 2, terrain);
 
-                string lsWhere = liTerrain == 0 ? "ground" : "ice";
-                bool lbThrown = fThrow(lOWorld, lOMotion, pOImport, Note, 2, 0, out UWMobileRecord lORecord);
-                int liSteps = lbThrown ? fFly(lOWorld, lOMotion, lORecord, out int liLowest) : -1;
+                string where = terrain == 0 ? "ground" : "ice";
+                bool thrown = Throw(world, motion, import, Note, 2, 0, out UWMobileRecord record);
+                int steps = thrown ? Fly(world, motion, record, out int lowest) : -1;
 
-                Check.Bool("ice modes: a note thrown onto " + lsWhere + " comes to rest once (steps " + liSteps + ", rested "
-                    + lOWorld.Rested + ", removed " + lOWorld.Removed + ")", liSteps > 0 && lOWorld.Rested == 1 && lOWorld.Removed == 0, true);
+                Check.Bool("ice modes: a note thrown onto " + where + " comes to rest once (steps " + steps + ", rested "
+                    + world.Rested + ", removed " + world.Removed + ")", steps > 0 && world.Rested == 1 && world.Removed == 0, true);
             }
         }
 
-        /// <summary>THE USER'S RECORDING (2026-11-14): from standing on glassy ice two tiles before a wall, the walk held
+        /// <summary>HEAD ON TO A WALL ON GLASSY ICE: from standing on glassy ice two tiles before a wall, the walk held
         /// straight at it. Smooth and Modern are traced side by side.</summary>
-        private static void fIceHeadOn(DataImport pOImport)
+        private void IceHeadOn(DataImport import)
         {
-            foreach (int liMode in new[] { 0, 1, 2 })
+            foreach (int mode in new[] { 0, 1, 2 })
             {
-                bool lbModern = liMode == 2;
-                FakeMotionWorld lOWorld = new FakeMotionWorld();
+                bool modern = mode == 2;
+                FakeMotionWorld world = new FakeMotionWorld(_context);
 
-                lOWorld.Paint(2, 1, 19, 30, 1, 2, UWTerrainUw2.ClassIce);
-                lOWorld.Paint(20, 1, 20, 30, 0, 2, 0);
+                world.Paint(2, 1, 19, 30, 1, 2, UWTerrainUw2.ClassIce);
+                world.Paint(20, 1, 20, 30, 0, 2, 0);
 
-                UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+                UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-                lOPlayer.PlaceInTile(18, 16);
-                lOPlayer.TerrainWordAt = (piX, piY) => UWTerrainUw2.ClassIce << 6;
-                lOPlayer.Precise = liMode > 0;
-                lOPlayer.FineTicks = liMode > 0;
-                lOPlayer.Modern = lbModern;
-                lOPlayer.RampFrameTicks = 0;
-                lOPlayer.CameraYaw = 0x4000;
-                lOPlayer.MotionYaw = 0x4000;
+                player.PlaceInTile(18, 16);
+                player.TerrainWordAt = (x, y) => UWTerrainUw2.ClassIce << 6;
+                player.Precise = mode > 0;
+                player.FineTicks = mode > 0;
+                player.Modern = modern;
+                player.RampFrameTicks = 0;
+                player.CameraYaw = 0x4000;
+                player.MotionYaw = 0x4000;
 
-                string lsTrace = string.Empty;
+                string trace = string.Empty;
 
-                for (int liFrame = 0; liFrame < 240; liFrame++)
+                for (int frame = 0; frame < 240; frame++)
                 {
-                    lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                    lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                    lOPlayer.Frame(liMode == 0 ? 8 : (liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                    player.MotionCommand = UWPlayerMotion.Command.Walk;
+                    player.Walk = UWPlayerMotion.WalkRun;
+                    player.Frame(mode == 0 ? 8 : (frame & 1) == 0 ? ModernFrameA : ModernFrameB);
 
-                    if ((liFrame % (liMode == 0 ? 2 : 8)) == 0)
-                        lsTrace += string.Format("{0}:{1:F3} y{2:X} s{3} {4}|", liFrame, lOPlayer.FineX / 256f, lOPlayer.MotionYaw, lOPlayer.Params.Speed, lOPlayer.CurrentState);
+                    if ((frame % (mode == 0 ? 2 : 8)) == 0)
+                        trace += string.Format("{0}:{1:F3} y{2:X} s{3} {4}|", frame, player.FineX / 256f, player.MotionYaw, player.Params.Speed, player.CurrentState);
                 }
 
                 if (Environment.GetEnvironmentVariable("UR_ICE_TRACE") != null)
-                    Console.WriteLine("    [head-on " + (liMode == 2 ? "Modern" : liMode == 1 ? "Smooth" : "Original") + "] " + lsTrace);
+                    Console.WriteLine("    [head-on " + (mode == 2 ? "Modern" : mode == 1 ? "Smooth" : "Original") + "] " + trace);
             }
         }
 
-        /// <summary>THE USER'S SAVE3 (2026-11-14): level 25, 14/17 fine 93/76, heading 43091, the walk held straight on
-        /// for 18 seconds in Original, Smooth and Modern, without and with Fly (SAVE3 had Fly active, class 1 minor 5:
-        /// the user's recording stuck at the wall). UR_ICE_TRACE prints the traces.</summary>
-        private static void fIceSave3Walk(DataImport pOImport)
+        /// <summary>SAVE3: level 25, 14/17 fine 93/76, heading 43091, the walk held straight on
+        /// for 18 seconds in Original, Smooth and Modern, without and with Fly (SAVE3 had Fly active, class 1 minor 5).
+        /// UR_ICE_TRACE prints the traces.</summary>
+        private void IceSave3Walk(DataImport import)
         {
-            UWLevel lOLevel = pOImport.Levels[24];
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
+            UWLevel level = import.Session.World.Levels[24];
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
 
-            UWRulesDeviations lODeviations = pOImport.Session.Rules.Deviations;
-            bool lbFixBefore = lODeviations.GroundedFlightBouncesOnIce;
+            UWRulesDeviations deviations = import.Session.Rules.Deviations;
+            bool fixBefore = deviations.GroundedFlightBouncesOnIce;
 
-            for (int liRun = 0; liRun < 9; liRun++)
+            for (int run = 0; run < 9; run++)
             {
-                int liMode = liRun % 3;
-                bool lbFly = liRun >= 3;
-                bool lbFixed = liRun < 6;
+                int mode = run % 3;
+                bool fly = run >= 3;
+                bool bugFixed = run < 6;
 
-                lODeviations.GroundedFlightBouncesOnIce = lbFixed;
-                LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOImport.Terrain, 1);
-                UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+                deviations.GroundedFlightBouncesOnIce = bugFixed;
+                LevelMotionWorld world = new LevelMotionWorld(_context, level, import.GameData.Terrain, 1);
+                UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-                lOPlayer.PlaceInTile(14, 17);
-                lOPlayer.PlaceAt((14 << 8) + 93, (17 << 8) + 76, lOPlayer.Params.Z, 43091);
-                lOPlayer.TerrainWordAt = (piTx, piTy) =>
+                player.PlaceInTile(14, 17);
+                player.PlaceAt((14 << 8) + 93, (17 << 8) + 76, player.Params.Z, 43091);
+                player.TerrainWordAt = (tx, ty) =>
                 {
-                    UWTile lOTile = lOLevel.GetTile(piTx, piTy);
+                    UWTile tile = level.GetTile(tx, ty);
 
-                    return lOTile != null ? lOTerrain.Word(lOTile.TextureFloor) : 0;
+                    return tile != null ? terrain.Word(tile.TextureFloor) : 0;
                 };
-                lOPlayer.Precise = liMode > 0;
-                lOPlayer.FineTicks = liMode > 0;
-                lOPlayer.Modern = liMode == 2;
-                lOPlayer.RampFrameTicks = 0;
-                lOPlayer.Abilities = lbFly ? UWPlayerMotion.AbilityFly : 0;
+                player.Precise = mode > 0;
+                player.FineTicks = mode > 0;
+                player.Modern = mode == 2;
+                player.RampFrameTicks = 0;
+                player.Abilities = fly ? UWPlayerMotion.AbilityFly : 0;
 
-                string lsTrace = string.Empty;
-                int liFrames = liMode == 0 ? 18 * 32 : 18 * 60;
-                bool lbTurned = false;
+                string trace = string.Empty;
+                int frames = mode == 0 ? 18 * 32 : 18 * 60;
+                bool turned = false;
 
-                for (int liFrame = 0; liFrame < liFrames; liFrame++)
+                for (int frame = 0; frame < frames; frame++)
                 {
-                    lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                    lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                    lOPlayer.Frame(liMode == 0 ? 8 : (liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
-                    lbTurned |= (lOPlayer.MotionYaw & 0xFFFF) != 43091;
+                    player.MotionCommand = UWPlayerMotion.Command.Walk;
+                    player.Walk = UWPlayerMotion.WalkRun;
+                    player.Frame(mode == 0 ? 8 : (frame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                    turned |= (player.MotionYaw & 0xFFFF) != 43091;
 
-                    if ((liFrame % (liMode == 0 ? 16 : 30)) == 0)
-                        lsTrace += string.Format("{0:F1}s:{1:F2}/{2:F2} y{3:X} s{4} b{5}|", liFrame / (liMode == 0 ? 32.0 : 60.0), lOPlayer.FineX / 256f,
-                            lOPlayer.FineY / 256f, lOPlayer.MotionYaw, lOPlayer.Params.Speed,
-                            (lOTerrain.Word(lOLevel.GetTile((int)(lOPlayer.FineX / 256f), (int)(lOPlayer.FineY / 256f)).TextureFloor) >> 3) & 7);
+                    if ((frame % (mode == 0 ? 16 : 30)) == 0)
+                        trace += string.Format("{0:F1}s:{1:F2}/{2:F2} y{3:X} s{4} b{5}|", frame / (mode == 0 ? 32.0 : 60.0), player.FineX / 256f,
+                            player.FineY / 256f, player.MotionYaw, player.Params.Speed,
+                            (terrain.Word(level.GetTile((int)(player.FineX / 256f), (int)(player.FineY / 256f)).TextureFloor) >> 3) & 7);
                 }
 
-                string lsMode = (liMode == 2 ? "Modern" : liMode == 1 ? "Smooth" : "Original");
+                string modeName = (mode == 2 ? "Modern" : mode == 1 ? "Smooth" : "Original");
 
                 if (Environment.GetEnvironmentVariable("UR_ICE_TRACE") != null)
-                    Console.WriteLine("    [save3" + (lbFly ? lbFixed ? " fly fixed " : " fly original " : " ") + lsMode + "] " + lsTrace);
+                    Console.WriteLine("    [save3" + (fly ? bugFixed ? " fly fixed " : " fly original " : " ") + modeName + "] " + trace);
 
                 // Without flight the ice bounces the walk off the first wall; under Fly or Levitate the original sets the
                 // slide flag (PHYSICS.C:489, motionbits & 0x14 -> PN.flags 0x80): no bounce, head-on it stops at the wall.
-                // Its bug fixed (per user 2026-11-14, deviations.GroundedFlightBouncesOnIce): on the ground the flight
+                // Its bug fixed (deviations.GroundedFlightBouncesOnIce): on the ground the flight
                 // changes nothing, the walk bounces.
-                Check.Bool("ice modes: SAVE3's walk, " + lsMode + (!lbFly ? " bounces off the walls" : lbFixed
+                Check.Bool("ice modes: SAVE3's walk, " + modeName + (!fly ? " bounces off the walls" : bugFixed
                     ? " under Fly with the bug fixed bounces as without it" : " under Fly as the original stops at the wall without a bounce"),
-                    lbTurned, !lbFly || lbFixed);
+                    turned, !fly || bugFixed);
             }
 
-            lODeviations.GroundedFlightBouncesOnIce = lbFixBefore;
+            deviations.GroundedFlightBouncesOnIce = fixBefore;
         }
 
-        /// <summary>THE USER'S SAVE3 UNDER FLY (2026-11-14: "climbing with E kills very fast"): from SAVE3's spot the
+        /// <summary>SAVE3 UNDER FLY (climbing with E kills very fast): from SAVE3's spot the
         /// fly-up command held for 10 seconds in Original, Smooth and Modern. Summed: the fall damage the frames ask for.</summary>
-        private static void fIceSave3FlyUp(DataImport pOImport)
+        private void IceSave3FlyUp(DataImport import)
         {
-            UWLevel lOLevel = pOImport.Levels[24];
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
+            UWLevel level = import.Session.World.Levels[24];
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
 
-            UWRulesDeviations lODeviations = pOImport.Session.Rules.Deviations;
-            bool lbFixBefore = lODeviations.GroundedFlightBouncesOnIce;
+            UWRulesDeviations deviations = import.Session.Rules.Deviations;
+            bool fixBefore = deviations.GroundedFlightBouncesOnIce;
 
-            for (int liRun = 0; liRun < 9; liRun++)
+            for (int run = 0; run < 9; run++)
             {
-                int liMode = liRun % 3;
-                int liKind = liRun / 3;
-                bool lbWalkFirst = liKind > 0;
-                bool lbFixed = liKind == 2;
+                int mode = run % 3;
+                int kind = run / 3;
+                bool walkFirst = kind > 0;
+                bool bugFixed = kind == 2;
 
-                lODeviations.GroundedFlightBouncesOnIce = liKind != 1;
+                deviations.GroundedFlightBouncesOnIce = kind != 1;
 
-                LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOImport.Terrain, 1);
-                UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+                LevelMotionWorld world = new LevelMotionWorld(_context, level, import.GameData.Terrain, 1);
+                UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-                lOPlayer.PlaceInTile(14, 17);
-                lOPlayer.PlaceAt((14 << 8) + 93, (17 << 8) + 76, lOPlayer.Params.Z, 43091);
-                lOPlayer.TerrainWordAt = (piTx, piTy) =>
+                player.PlaceInTile(14, 17);
+                player.PlaceAt((14 << 8) + 93, (17 << 8) + 76, player.Params.Z, 43091);
+                player.TerrainWordAt = (tx, ty) =>
                 {
-                    UWTile lOTile = lOLevel.GetTile(piTx, piTy);
+                    UWTile tile = level.GetTile(tx, ty);
 
-                    return lOTile != null ? lOTerrain.Word(lOTile.TextureFloor) : 0;
+                    return tile != null ? terrain.Word(tile.TextureFloor) : 0;
                 };
-                lOPlayer.Precise = liMode > 0;
-                lOPlayer.FineTicks = liMode > 0;
-                lOPlayer.Modern = liMode == 2;
-                lOPlayer.RampFrameTicks = 0;
-                lOPlayer.Abilities = UWPlayerMotion.AbilityFly;
+                player.Precise = mode > 0;
+                player.FineTicks = mode > 0;
+                player.Modern = mode == 2;
+                player.RampFrameTicks = 0;
+                player.Abilities = UWPlayerMotion.AbilityFly;
 
-                string lsTrace = string.Empty;
-                int liRate = liMode == 0 ? 32 : 60;
-                int liWalk = lbWalkFirst ? 6 * liRate : 0;
-                int liFrames = liWalk + (10 * liRate);
-                int liDamage = 0;
-                int liHits = 0;
+                string trace = string.Empty;
+                int rate = mode == 0 ? 32 : 60;
+                int walk = walkFirst ? 6 * rate : 0;
+                int frames = walk + (10 * rate);
+                int damage = 0;
+                int hits = 0;
 
-                for (int liFrame = 0; liFrame < liFrames; liFrame++)
+                for (int frame = 0; frame < frames; frame++)
                 {
-                    lOPlayer.MotionCommand = liFrame < liWalk ? UWPlayerMotion.Command.Walk : UWPlayerMotion.Command.FlyUp;
-                    lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                    lOPlayer.Frame(liMode == 0 ? 8 : (liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
-                    liDamage += lOPlayer.Last.FallDamage;
+                    player.MotionCommand = frame < walk ? UWPlayerMotion.Command.Walk : UWPlayerMotion.Command.FlyUp;
+                    player.Walk = UWPlayerMotion.WalkRun;
+                    player.Frame(mode == 0 ? 8 : (frame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                    damage += player.Last.FallDamage;
 
-                    if (lOPlayer.Last.FallDamage > 0)
-                        liHits++;
+                    if (player.Last.FallDamage > 0)
+                        hits++;
 
-                    if ((liFrame % (liMode == 0 ? 16 : 30)) == 0 || lOPlayer.Last.ImpactValue > 0)
-                        lsTrace += string.Format("{0:F2}s:z{1} vz{2} g{3} iv{4} fd{5}|", liFrame / (liMode == 0 ? 32.0 : 60.0), lOPlayer.Params.Z,
-                            lOPlayer.Params.Vz, lOPlayer.Params.Gravity, lOPlayer.Last.ImpactValue, lOPlayer.Last.FallDamage);
+                    if ((frame % (mode == 0 ? 16 : 30)) == 0 || player.Last.ImpactValue > 0)
+                        trace += string.Format("{0:F2}s:z{1} vz{2} g{3} iv{4} fd{5}|", frame / (mode == 0 ? 32.0 : 60.0), player.Params.Z,
+                            player.Params.Vz, player.Params.Gravity, player.Last.ImpactValue, player.Last.FallDamage);
                 }
 
-                string lsMode = (liMode == 2 ? "Modern" : liMode == 1 ? "Smooth" : "Original");
+                string modeName = (mode == 2 ? "Modern" : mode == 1 ? "Smooth" : "Original");
 
                 if (Environment.GetEnvironmentVariable("UR_ICE_TRACE") != null)
-                    Console.WriteLine("    [save3 fly up " + liKind + " " + lsMode + "] damage " + liDamage + " in " + liHits + " frames: " + lsTrace);
+                    Console.WriteLine("    [save3 fly up " + kind + " " + modeName + "] damage " + damage + " in " + hits + " frames: " + trace);
 
                 // Kind 0 rises from the spot, 2 walks first with the original's bug fixed: no damage. Kind 1 walks first as
-                // the original (per user 2026-11-14 in the original: "rises only a minimal step and dies very fast"): stuck
+                // the original (in the original it rises only a minimal step and dies very fast): stuck
                 // at the wall the ice keeps the run's speed (munge_vectors at strength 0 or less, no head-on stop on ice),
                 // each step adds it as impact (MOTION.C:399, value 3), and with a vertical speed it is doubled to 6, above 3
                 // (PHYSICS.C:601-608), every frame. The core reproduces it; Modern's motor rises off the wall.
-                if (liKind == 1)
+                if (kind == 1)
                 {
-                    if (liMode == 0)
-                        Check.Bool("ice modes: SAVE3's walk into the wall then fly up, Original as the original hurts every frame (got " + liDamage + " in " + liHits + ")",
-                            liDamage > 1000, true);
+                    if (mode == 0)
+                        Check.Bool("ice modes: SAVE3's walk into the wall then fly up, Original as the original hurts every frame (got " + damage + " in " + hits + ")",
+                            damage > 1000, true);
                 }
                 else
-                    Check.Bool("ice modes: SAVE3's fly up" + (lbFixed ? " after the walk with the bug fixed, " : " from the spot, ") + lsMode + " does no damage (got " + liDamage + ")",
-                        liDamage == 0, true);
+                    Check.Bool("ice modes: SAVE3's fly up" + (bugFixed ? " after the walk with the bug fixed, " : " from the spot, ") + modeName + " does no damage (got " + damage + ")",
+                        damage == 0, true);
             }
 
-            lODeviations.GroundedFlightBouncesOnIce = lbFixBefore;
+            deviations.GroundedFlightBouncesOnIce = fixBefore;
         }
 
-        /// <summary>THE ICE GRIP'S RUN (per user 2026-11-15: under Half the run sank to a walk): the run held for three
+        /// <summary>THE ICE GRIP'S RUN (under Half the run must not sink to a walk): the run held for three
         /// seconds (checked after one, before the wall) from standing on SAVE3's ice, in Original and Modern, under each ice grip. Half keeps the run's speed
         /// on the straight as Full does (the original's munge_vectors loses a sixteenth a call; Half blends without
         /// the loss, UWIceGrip.Blend). UR_ICE_TRACE prints the speed every quarter second.</summary>
-        private static void fIceGripSpeeds(DataImport pOImport)
+        private void IceGripSpeeds(DataImport import)
         {
-            UWLevel lOLevel = pOImport.Levels[24];
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
-            IUWGameHost lOBefore = UWProgramRun.Current.Host;
+            UWLevel level = import.Session.World.Levels[24];
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
+            IUWChoicesPort before = Session.Program.Choices;
 
-            foreach (UWIceGripEnum leMode in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
+            foreach (UWIceGripEnum mode in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
             {
-                UWProgramRun.Current.Host = new FakeGameHost { IceGrip = leMode };
+                Session.Program.Choices = new FakeChoicesPort { IceGrip = mode };
 
-                foreach (bool lbModern in new[] { false, true })
+                foreach (bool modern in new[] { false, true })
                 {
-                    LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOImport.Terrain, 1);
-                    UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+                    LevelMotionWorld world = new LevelMotionWorld(_context, level, import.GameData.Terrain, 1);
+                    UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-                    lOPlayer.PlaceInTile(14, 17);
-                    lOPlayer.PlaceAt((14 << 8) + 93, (17 << 8) + 76, lOPlayer.Params.Z, 43091);
-                    lOPlayer.TerrainWordAt = (piTx, piTy) =>
+                    player.PlaceInTile(14, 17);
+                    player.PlaceAt((14 << 8) + 93, (17 << 8) + 76, player.Params.Z, 43091);
+                    player.TerrainWordAt = (tx, ty) =>
                     {
-                        UWTile lOTile = lOLevel.GetTile(piTx, piTy);
+                        UWTile tile = level.GetTile(tx, ty);
 
-                        return lOTile != null ? lOTerrain.Word(lOTile.TextureFloor) : 0;
+                        return tile != null ? terrain.Word(tile.TextureFloor) : 0;
                     };
-                    lOPlayer.Precise = lbModern;
-                    lOPlayer.FineTicks = lbModern;
-                    lOPlayer.Modern = lbModern;
-                    lOPlayer.RampFrameTicks = 0;
+                    player.Precise = modern;
+                    player.FineTicks = modern;
+                    player.Modern = modern;
+                    player.RampFrameTicks = 0;
 
-                    string lsTrace = string.Empty;
-                    int liRate = lbModern ? 60 : 32;
-                    int liAtOne = 0;
+                    string trace = string.Empty;
+                    int rate = modern ? 60 : 32;
+                    int atOne = 0;
 
-                    for (int liFrame = 0; liFrame < 3 * liRate; liFrame++)
+                    for (int frame = 0; frame < 3 * rate; frame++)
                     {
-                        lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                        lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                        lOPlayer.Frame(lbModern ? (liFrame & 1) == 0 ? ModernFrameA : ModernFrameB : 8);
+                        player.MotionCommand = UWPlayerMotion.Command.Walk;
+                        player.Walk = UWPlayerMotion.WalkRun;
+                        player.Frame(modern ? (frame & 1) == 0 ? ModernFrameA : ModernFrameB : 8);
 
-                        if (liFrame == liRate)
-                            liAtOne = lOPlayer.Params.Speed;
+                        if (frame == rate)
+                            atOne = player.Params.Speed;
 
-                        if (liFrame % (liRate / 4) == 0)
-                            lsTrace += string.Format("{0:F2}s s{1} st{2} fw{3}|", liFrame / (double)liRate, lOPlayer.Params.Speed, lOPlayer.CurrentState, lOPlayer.ForwardSpeed);
+                        if (frame % (rate / 4) == 0)
+                            trace += string.Format("{0:F2}s s{1} st{2} fw{3}|", frame / (double)rate, player.Params.Speed, player.CurrentState, player.ForwardSpeed);
                     }
 
                     if (Environment.GetEnvironmentVariable("UR_ICE_TRACE") != null)
-                        Console.WriteLine("    [grip " + leMode + (lbModern ? " Modern" : " Original") + "] " + lsTrace);
+                        Console.WriteLine("    [grip " + mode + (modern ? " Modern" : " Original") + "] " + trace);
 
-                    if (leMode != UWIceGripEnum.Off)
-                        Check.Bool("ice grip: " + leMode + (lbModern ? ", Modern" : ", Original") + " keeps the run on ice after a second, before the wall (speed " + liAtOne + ")",
-                            liAtOne >= 780, true);
+                    if (mode != UWIceGripEnum.Off)
+                        Check.Bool("ice grip: " + mode + (modern ? ", Modern" : ", Original") + " keeps the run on ice after a second, before the wall (speed " + atOne + ")",
+                            atOne >= 780, true);
                 }
             }
 
-            UWProgramRun.Current.Host = lOBefore;
+            Session.Program.Choices = before;
         }
 
-        /// <summary>LEVEL 33'S ICE SLOPE AND JUMP TRAP (2026-11-15, per user: the trap at 31/18 must throw the player over
+        /// <summary>LEVEL 33'S ICE SLOPE AND JUMP TRAP (the trap at 31/18 must throw the player over
         /// the block at 31/20, and the ice grip must not leave him stuck): from standing at 31/12 the slope's push takes
         /// him down under every ice grip (ice slopes stay the original's) in Original, Smooth and Modern; on entering
-        /// 31/18 the jump trap there (0x192 quality 24, owner 0, heading 3: at least 141) as UWTrapRulesUw2.fFireJump
-        /// calls it must fire, and the jump must carry him off the trap's tile (the halved speed kept: until then the
-        /// next frame took the full speed again and he hit the block's face). UR_ICE_TRACE prints the run.</summary>
-        private static void fIceSlopeJump(DataImport pOImport)
+        /// 31/18 the jump trap there (0x192 quality 24, owner 0, heading 3: at least 141) as UWTrapRulesUw2.FireJump
+        /// calls it must fire, and the jump must carry him off the trap's tile (the halved speed is kept: the
+        /// next frame must not take the full speed again, or he hits the block's face). UR_ICE_TRACE prints the run.</summary>
+        private void IceSlopeJump(DataImport import)
         {
-            UWLevel lOLevel = pOImport.Levels[32];
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
-            IUWGameHost lOBefore = UWProgramRun.Current.Host;
+            UWLevel level = import.Session.World.Levels[32];
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
+            IUWChoicesPort before = Session.Program.Choices;
 
-            foreach (UWIceGripEnum leGrip in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
-            foreach (int liMode in new[] { 0, 1, 2 })
+            foreach (UWIceGripEnum grip in new[] { UWIceGripEnum.Off, UWIceGripEnum.Half, UWIceGripEnum.Full })
+            foreach (int mode in new[] { 0, 1, 2 })
             {
-                UWProgramRun.Current.Host = new FakeGameHost { IceGrip = leGrip };
-                LevelMotionWorld lOWorld = new LevelMotionWorld(lOLevel, pOImport.Terrain, 33);
-                UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+                Session.Program.Choices = new FakeChoicesPort { IceGrip = grip };
+                LevelMotionWorld world = new LevelMotionWorld(_context, level, import.GameData.Terrain, 33);
+                UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-                lOPlayer.PlaceInTile(31, 12);
-                lOPlayer.TerrainWordAt = (piTx, piTy) =>
+                player.PlaceInTile(31, 12);
+                player.TerrainWordAt = (tx, ty) =>
                 {
-                    UWTile lOTile = lOLevel.GetTile(piTx, piTy);
+                    UWTile tile = level.GetTile(tx, ty);
 
-                    return lOTile != null ? lOTerrain.Word(lOTile.TextureFloor) : 0;
+                    return tile != null ? terrain.Word(tile.TextureFloor) : 0;
                 };
-                lOPlayer.Precise = liMode > 0;
-                lOPlayer.FineTicks = liMode > 0;
-                lOPlayer.Modern = liMode == 2;
-                lOPlayer.RampFrameTicks = 0;
+                player.Precise = mode > 0;
+                player.FineTicks = mode > 0;
+                player.Modern = mode == 2;
+                player.RampFrameTicks = 0;
 
-                string lsTrace = string.Empty;
-                int liRate = liMode == 0 ? 32 : 60;
-                bool lbFired = false;
-                bool lbJumped = false;
-                double lfMaxY = 0.0;
+                string trace = string.Empty;
+                int rate = mode == 0 ? 32 : 60;
+                bool fired = false;
+                bool jumped = false;
+                double maxY = 0.0;
 
-                for (int liFrame = 0; liFrame < 8 * liRate; liFrame++)
+                for (int frame = 0; frame < 8 * rate; frame++)
                 {
-                    lOPlayer.MotionCommand = UWPlayerMotion.Command.None;
-                    lOPlayer.Frame(liMode == 0 ? 8 : (liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                    player.MotionCommand = UWPlayerMotion.Command.None;
+                    player.Frame(mode == 0 ? 8 : (frame & 1) == 0 ? ModernFrameA : ModernFrameB);
 
-                    int liTy = (int)(lOPlayer.FineY / 256f);
-                    string lsJump = string.Empty;
+                    int ty = (int)(player.FineY / 256f);
+                    string jump = string.Empty;
 
-                    if (!lbFired && liTy == 18)
+                    if (!fired && ty == 18)
                     {
-                        int liVxy = Math.Abs(lOPlayer.Params.Vx) + Math.Abs(lOPlayer.Params.Vy);
+                        int vxy = Math.Abs(player.Params.Vx) + Math.Abs(player.Params.Vy);
 
-                        lbFired = true;
-                        lbJumped = lOPlayer.Jump(24, false, 3);
-                        lsJump = " JUMP(vxy " + liVxy + ", speed " + lOPlayer.Params.Speed + ")=" + lbJumped;
+                        fired = true;
+                        jumped = player.Jump(24, false, 3);
+                        jump = " JUMP(vxy " + vxy + ", speed " + player.Params.Speed + ")=" + jumped;
                     }
 
-                    lfMaxY = Math.Max(lfMaxY, lOPlayer.FineY / 256.0);
+                    maxY = Math.Max(maxY, player.FineY / 256.0);
 
-                    if ((liFrame % (liRate / 8)) == 0 || lsJump.Length > 0)
-                        lsTrace += string.Format("{0:F2}s:{1:F2}/{2:F2} z{3} vz{4} g{5} s{6}{7}|", liFrame / (double)liRate, lOPlayer.FineX / 256f,
-                            lOPlayer.FineY / 256f, lOPlayer.Params.Z, lOPlayer.Params.Vz, lOPlayer.Params.Gravity, lOPlayer.Params.Speed, lsJump);
+                    if ((frame % (rate / 8)) == 0 || jump.Length > 0)
+                        trace += string.Format("{0:F2}s:{1:F2}/{2:F2} z{3} vz{4} g{5} s{6}{7}|", frame / (double)rate, player.FineX / 256f,
+                            player.FineY / 256f, player.Params.Z, player.Params.Vz, player.Params.Gravity, player.Params.Speed, jump);
                 }
 
-                string lsMode = leGrip + ", " + (liMode == 2 ? "Modern" : liMode == 1 ? "Smooth" : "Original");
+                string modeName = grip + ", " + (mode == 2 ? "Modern" : mode == 1 ? "Smooth" : "Original");
 
                 if (Environment.GetEnvironmentVariable("UR_ICE_TRACE") != null)
-                    Console.WriteLine("    [slope jump " + lsMode + "] " + lsTrace);
+                    Console.WriteLine("    [slope jump " + modeName + "] " + trace);
 
-                Check.Bool("ice slope: level 33, " + lsMode + ": slides to the jump trap at 31/18 and is thrown (furthest y " + lfMaxY.ToString("F2") + ")",
-                    lbJumped && lfMaxY >= 19.5, true);
+                Check.Bool("ice slope: level 33, " + modeName + ": slides to the jump trap at 31/18 and is thrown (furthest y " + maxY.ToString("F2") + ")",
+                    jumped && maxY >= 19.5, true);
             }
 
-            UWProgramRun.Current.Host = lOBefore;
+            Session.Program.Choices = before;
         }
 
         /// <summary>THE ICE CAVERNS' OWN WALLS: every slippery ice tile (floor bits 0-6) beside a solid tile to one side,
         /// the player in its middle at the run's speed, heading at 30 and 60 degrees off that wall towards it, run
         /// on for 120 frames in Smooth and in Modern. Counted: where the motion ends heading away from the wall.</summary>
-        private static void fIceLevelSweep(DataImport pOImport, int piLevel)
+        private void IceLevelSweep(DataImport import, int level)
         {
-            UWLevel lOLevel = pOImport.Levels[piLevel];
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
-            int[] liDx = { 1, -1, 0, 0 };
-            int[] liDy = { 0, 0, 1, -1 };
-            int liCases = 0;
-            int liSmoothAway = 0;
-            int liModernAway = 0;
-            string lsDiffer = string.Empty;
+            UWLevel levelData = import.Session.World.Levels[level];
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
+            int[] dx = { 1, -1, 0, 0 };
+            int[] dy = { 0, 0, 1, -1 };
+            int cases = 0;
+            int smoothAway = 0;
+            int modernAway = 0;
+            string differ = string.Empty;
 
-            for (int liY = 1; liY < 63; liY++)
+            for (int y = 1; y < 63; y++)
             {
-                for (int liX = 1; liX < 63; liX++)
+                for (int x = 1; x < 63; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
+                    UWTile tile = levelData.GetTile(x, y);
 
-                    if (lOTile == null || (int)lOTile.TileType != 1 || lOTerrain.Class(lOTile.TextureFloor) != UWTerrainUw2.ClassIce
-                        || lOTerrain.Flow(lOTile.TextureFloor) == 7)
+                    if (tile == null || (int)tile.TileType != 1 || terrain.Class(tile.TextureFloor) != UWTerrainUw2.ClassIce
+                        || terrain.Flow(tile.TextureFloor) == 7)
                         continue;
 
-                    for (int liSide = 0; liSide < 4; liSide++)
+                    for (int side = 0; side < 4; side++)
                     {
-                        UWTile lONext = lOLevel.GetTile(liX + liDx[liSide], liY + liDy[liSide]);
+                        UWTile next = levelData.GetTile(x + dx[side], y + dy[side]);
 
-                        if (lONext == null || (int)lONext.TileType != 0)
+                        if (next == null || (int)next.TileType != 0)
                             continue;
 
                         // The wall's normal points back (-dx, -dy); the tangent turned a quarter.
-                        double lfWall = Math.Atan2(liDx[liSide], liDy[liSide]);
+                        double wall = Math.Atan2(dx[side], dy[side]);
 
-                        foreach (double lfOff in new[] { 30.0, 60.0 })
+                        foreach (double off in new[] { 30.0, 60.0 })
                         {
-                            foreach (int liTurn in new[] { -1, 1 })
+                            foreach (int turn in new[] { -1, 1 })
                             {
-                                double lfHeading = lfWall + (liTurn * (90.0 - lfOff) * Math.PI / 180.0);
-                                int liHeading = (int)Math.Round(lfHeading * 65536.0 / (2.0 * Math.PI)) & 0xFFFF;
-                                bool lbSmooth = fIceRunAway(pOImport, lOLevel, liX, liY, liHeading, liDx[liSide], liDy[liSide], false);
-                                bool lbModern = fIceRunAway(pOImport, lOLevel, liX, liY, liHeading, liDx[liSide], liDy[liSide], true);
+                                double headingRadians = wall + (turn * (90.0 - off) * Math.PI / 180.0);
+                                int heading = (int)Math.Round(headingRadians * 65536.0 / (2.0 * Math.PI)) & 0xFFFF;
+                                bool smooth = IceRunAway(import, levelData, x, y, heading, dx[side], dy[side], false);
+                                bool modern = IceRunAway(import, levelData, x, y, heading, dx[side], dy[side], true);
 
-                                liCases++;
-                                liSmoothAway += lbSmooth ? 1 : 0;
-                                liModernAway += lbModern ? 1 : 0;
+                                cases++;
+                                smoothAway += smooth ? 1 : 0;
+                                modernAway += modern ? 1 : 0;
 
-                                if (lbSmooth != lbModern && lsDiffer.Length < 400)
-                                    lsDiffer += liX + "/" + liY + " h" + liHeading.ToString("X") + " side " + liSide + " off " + lfOff + (liTurn < 0 ? "L" : "R") + " S" + (lbSmooth ? 1 : 0) + "M" + (lbModern ? 1 : 0) + "; ";
+                                if (smooth != modern && differ.Length < 400)
+                                    differ += x + "/" + y + " h" + heading.ToString("X") + " side " + side + " off " + off + (turn < 0 ? "L" : "R") + " S" + (smooth ? 1 : 0) + "M" + (modern ? 1 : 0) + "; ";
                             }
                         }
                     }
                 }
             }
 
-            Console.WriteLine("    [sweep level " + (piLevel + 1) + "] " + liCases + " runs, away from the wall: Smooth " + liSmoothAway + ", Modern " + liModernAway + ". Differ: " + lsDiffer);
-            Check.Bool("ice modes: level " + (piLevel + 1) + "'s ice walls, Modern turns away where Smooth does (Smooth " + liSmoothAway + ", Modern " + liModernAway + " of " + liCases + ")",
-                liModernAway >= liSmoothAway - (liCases / 20), true);
+            Console.WriteLine("    [sweep level " + (level + 1) + "] " + cases + " runs, away from the wall: Smooth " + smoothAway + ", Modern " + modernAway + ". Differ: " + differ);
+            Check.Bool("ice modes: level " + (level + 1) + "'s ice walls, Modern turns away where Smooth does (Smooth " + smoothAway + ", Modern " + modernAway + " of " + cases + ")",
+                modernAway >= smoothAway - (cases / 20), true);
         }
 
         /// <summary>One run of the sweep: true when the motion ends heading away from the wall (its part along the
         /// wall's direction pdX, pdY below zero).</summary>
-        private static bool fIceRunAway(DataImport pOImport, UWLevel pOLevel, int piX, int piY, int piHeading, int piDx, int piDy, bool pbModern)
+        private bool IceRunAway(DataImport import, UWLevel level, int x, int y, int heading, int dx, int dy, bool modern)
         {
-            LevelMotionWorld lOWorld = new LevelMotionWorld(pOLevel, pOImport.Terrain, 1);
-            UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
-            UWTerrainUw2 lOTerrain = pOImport.Terrain.Uw2;
+            LevelMotionWorld world = new LevelMotionWorld(_context, level, import.GameData.Terrain, 1);
+            UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
+            UWTerrainUw2 terrain = import.GameData.Terrain.Uw2;
 
-            lOPlayer.PlaceInTile(piX, piY);
-            lOPlayer.TerrainWordAt = (piTx, piTy) =>
+            player.PlaceInTile(x, y);
+            player.TerrainWordAt = (tx, ty) =>
             {
-                UWTile lOTile = pOLevel.GetTile(piTx, piTy);
+                UWTile tile = level.GetTile(tx, ty);
 
-                return lOTile != null ? lOTerrain.Word(lOTile.TextureFloor) : 0;
+                return tile != null ? terrain.Word(tile.TextureFloor) : 0;
             };
-            lOPlayer.Precise = true;
-            lOPlayer.FineTicks = true;
-            lOPlayer.Modern = pbModern;
-            lOPlayer.RampFrameTicks = 0;
-            lOPlayer.CameraYaw = piHeading;
-            lOPlayer.MotionYaw = piHeading;
+            player.Precise = true;
+            player.FineTicks = true;
+            player.Modern = modern;
+            player.RampFrameTicks = 0;
+            player.CameraYaw = heading;
+            player.MotionYaw = heading;
 
             // One frame to take the ice's state, then the run's speed set along the heading.
-            lOPlayer.MotionCommand = UWPlayerMotion.Command.None;
-            lOPlayer.Frame(ModernFrameA);
-            lOPlayer.MotionYaw = piHeading;
-            lOPlayer.Params.Heading = piHeading;
-            lOPlayer.Params.Speed = 822;
+            player.MotionCommand = UWPlayerMotion.Command.None;
+            player.Frame(ModernFrameA);
+            player.MotionYaw = heading;
+            player.Params.Heading = heading;
+            player.Params.Speed = 822;
 
-            bool lbTrace = Environment.GetEnvironmentVariable("UR_ICE_TRACE") == piX + "/" + piY + "/" + piHeading.ToString("X");
-            string lsTrace = string.Empty;
+            bool tracing = Environment.GetEnvironmentVariable("UR_ICE_TRACE") == x + "/" + y + "/" + heading.ToString("X");
+            string trace = string.Empty;
 
-            for (int liFrame = 0; liFrame < 120; liFrame++)
+            for (int frame = 0; frame < 120; frame++)
             {
-                lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                lOPlayer.Frame((liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                player.MotionCommand = UWPlayerMotion.Command.Walk;
+                player.Walk = UWPlayerMotion.WalkRun;
+                player.Frame((frame & 1) == 0 ? ModernFrameA : ModernFrameB);
 
-                if (lbTrace && (liFrame % 4) == 0)
-                    lsTrace += string.Format("{0}:{1:F3}/{2:F3} y{3:X} s{4} {5}|", liFrame, lOPlayer.FineX / 256f, lOPlayer.FineY / 256f, lOPlayer.MotionYaw, lOPlayer.Params.Speed, lOPlayer.CurrentState);
+                if (tracing && (frame % 4) == 0)
+                    trace += string.Format("{0}:{1:F3}/{2:F3} y{3:X} s{4} {5}|", frame, player.FineX / 256f, player.FineY / 256f, player.MotionYaw, player.Params.Speed, player.CurrentState);
             }
 
-            if (lbTrace)
-                Console.WriteLine("    [trace " + (pbModern ? "Modern" : "Smooth") + "] " + lsTrace);
+            if (tracing)
+                Console.WriteLine("    [trace " + (modern ? "Modern" : "Smooth") + "] " + trace);
 
-            double lfYaw = (lOPlayer.MotionYaw & 0xFFFF) * 2.0 * Math.PI / 65536.0;
+            double yaw = (player.MotionYaw & 0xFFFF) * 2.0 * Math.PI / 65536.0;
 
-            return (Math.Sin(lfYaw) * piDx) + (Math.Cos(lfYaw) * piDy) < -0.05;
+            return (Math.Sin(yaw) * dx) + (Math.Cos(yaw) * dy) < -0.05;
         }
 
         /// <summary>Ground to x 12, ice of floor bits 0 from 12 to 19, a wall at x 20 running north: a run from 6/4
         /// at heading 0x2AAB (60 degrees east of north, so 60 degrees off the wall), held throughout. Mirrored off the
         /// wall it leaves at 0xD555. Returns the motion yaw after 400 frames; the trace lists it every 16.</summary>
-        private static int fIceWallRun(DataImport pOImport, bool pbModern, out int piSpeed, out double pfMinX, out string psTrace)
+        private int IceWallRun(DataImport import, bool modern, out int speed, out double minX, out string trace)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
+            FakeMotionWorld world = new FakeMotionWorld(_context);
 
-            lOWorld.Paint(12, 1, 19, 30, 1, 2, UWTerrainUw2.ClassIce);
-            lOWorld.Paint(20, 1, 20, 30, 0, 2, 0);
+            world.Paint(12, 1, 19, 30, 1, 2, UWTerrainUw2.ClassIce);
+            world.Paint(20, 1, 20, 30, 0, 2, 0);
 
-            UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOImport.CommonObjectProperties);
+            UWPlayerMotion player = new UWPlayerMotion(world, import.GameData.CommonObjectProperties);
 
-            lOPlayer.PlaceInTile(6, 4);
-            lOPlayer.TerrainWordAt = (piX, piY) => piX >= 12 && piX <= 19 ? UWTerrainUw2.ClassIce << 6 : 0;
-            lOPlayer.Precise = true;
-            lOPlayer.FineTicks = true;
-            lOPlayer.Modern = pbModern;
-            lOPlayer.RampFrameTicks = 0;
-            lOPlayer.CameraYaw = 0x2AAB;
-            lOPlayer.MotionYaw = 0x2AAB;
+            player.PlaceInTile(6, 4);
+            player.TerrainWordAt = (x, y) => x >= 12 && x <= 19 ? UWTerrainUw2.ClassIce << 6 : 0;
+            player.Precise = true;
+            player.FineTicks = true;
+            player.Modern = modern;
+            player.RampFrameTicks = 0;
+            player.CameraYaw = 0x2AAB;
+            player.MotionYaw = 0x2AAB;
 
-            psTrace = string.Empty;
-            pfMinX = double.MaxValue;
+            trace = string.Empty;
+            minX = double.MaxValue;
 
-            for (int liFrame = 0; liFrame < 400; liFrame++)
+            for (int frame = 0; frame < 400; frame++)
             {
-                lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                lOPlayer.Frame((liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                player.MotionCommand = UWPlayerMotion.Command.Walk;
+                player.Walk = UWPlayerMotion.WalkRun;
+                player.Frame((frame & 1) == 0 ? ModernFrameA : ModernFrameB);
 
-                if ((liFrame & 15) == 0)
-                    psTrace += string.Format("{0}:{1:F2}/{2:F2} y{3:X} s{4} {5}  ", liFrame, lOPlayer.FineX / 256f, lOPlayer.FineY / 256f,
-                        lOPlayer.MotionYaw, lOPlayer.Params.Speed, lOPlayer.CurrentState);
+                if ((frame & 15) == 0)
+                    trace += string.Format("{0}:{1:F2}/{2:F2} y{3:X} s{4} {5}  ", frame, player.FineX / 256f, player.FineY / 256f,
+                        player.MotionYaw, player.Params.Speed, player.CurrentState);
             }
 
-            piSpeed = lOPlayer.Params.Speed;
+            speed = player.Params.Speed;
 
-            return lOPlayer.MotionYaw & 0xFFFF;
+            return player.MotionYaw & 0xFFFF;
         }
     }
 }

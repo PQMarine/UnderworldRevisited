@@ -6,194 +6,194 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE BLOW'S WALL SPARK, THE CORE'S (cleanup plan 2, phase D2 step W10a, a fix on main 2026-12-02 per user):
-        /// resolve_attack's terrain test on the blow's probe and find_wall_coll's walk (UWPlayerAttack.FindWallCollision,
+        /// THE BLOW'S WALL SPARK, THE CORE'S: resolve_attack's terrain test on the blow's probe and
+        /// find_wall_coll's walk (UWPlayerAttack.FindWallCollision,
         /// UnderworldExhumed uw1 combat/COMBAT.C:186-272). A sweep on every level of both games - from the centre of every
         /// open tile, eight headings, weapon sizes 1 and 2, the low swing - pinned in Pins/wall-impact.txt; and the rule on
         /// the first level of the first game: facing a solid tile east of a flat open tile from its centre, the spark sits
         /// in the last eighth before the wall at z + 8, the probe's terrain test alone decides whether a walk happens, and a
         /// walk along the open corridor makes none. Re-record with --only WallImpact --record when a change is meant.
         /// </summary>
-        private static void fCheckWallImpact(CheckContext pOContext)
+        private void CheckWallImpact(CheckContext context)
         {
             Check.Group("Wall impact (resolve_attack's terrain test and find_wall_coll on every level pinned; the spark's eighth)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fWallImpactOf("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fWallImpactRule(pOContext.Data);
+                    WallImpactOf("uw1", context.Data, UWGame.Uw1, now);
+                    WallImpactRule(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fWallImpactOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    WallImpactOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, now);
                 else
                     Check.Pass("wall impact: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "wall-impact.txt", "wall impact", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "wall-impact.txt", "wall impact", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The blow from an eighth with the player's probe as the core builds it (UWPlayerStrikeRules.ProbeAt, the
-        /// low swing, level; hand-built here until phase G step G-b6): its centre moved weapon size + 3 along the heading,
+        /// low swing, level; hand-built here): its centre moved weapon size + 3 along the heading,
         /// height (2 * size + 1) * 4.</summary>
-        private static bool fWallImpactAt(UWMobileWorld pOMobile, int piX8, int piY8, int piZ, int piSize, int piHeading,
-            out int piSparkX8, out int piSparkY8, out int piSparkZ)
+        private bool WallImpactAt(UWMobileWorld mobile, int x8, int y8, int z, int size, int heading,
+            out int sparkX8, out int sparkY8, out int sparkZ)
         {
-            UWStrikeProbe lOProbe = UWPlayerStrikeRules.ProbeAt(new UWTilePos(piX8, piY8), piHeading, piZ, piSize,
+            UWStrikeProbe probe = UWPlayerStrikeRules.ProbeAt(new UWTilePos(x8, y8), heading, z, size,
                 UWPlayerStrikeRules.FallbackAvatarHeight, LowSwingNinth, 0);
 
-            return UWPlayerStrikeRules.FindWall(pOMobile, lOProbe, out piSparkX8, out piSparkY8, out piSparkZ);
+            return Session.PlayerStrikeRules.FindWall(mobile, probe, out sparkX8, out sparkY8, out sparkZ);
         }
 
         /// <summary>A ninth of the bottom row: towhere / 3 is 0, the probe's bottom at the feet.</summary>
         private const int LowSwingNinth = 1;
 
-        private static int fFloorZ(UWTile pOTile)
+        private static int FloorZ(UWTile tile)
         {
-            return (int)(pOTile.FloorHeight / UWWorldScale.ZPosStep);
+            return (int)(tile.FloorHeight / UWWorldScale.ZPosStep);
         }
 
-        private static void fWallImpactOf(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void WallImpactOf(string gameName, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            int liBlows = 0;
-            int liSparks = 0;
+            int blows = 0;
+            int sparks = 0;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-                UWMobileWorld lOMobile = lOFixture.Mobile;
-                StringBuilder lOText = new StringBuilder();
-                int liLevelBlows = 0;
-                int liLevelSparks = 0;
+                MobileFixture fixture = MakeMobileFixture(data, level, game);
+                UWMobileWorld mobile = fixture.Mobile;
+                StringBuilder text = new StringBuilder();
+                int levelBlows = 0;
+                int levelSparks = 0;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+                        if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid)
                             continue;
 
-                        int liZ = fFloorZ(lOTile);
+                        int z = FloorZ(tile);
 
-                        for (int liSize = 1; liSize <= 2; liSize++)
+                        for (int size = 1; size <= 2; size++)
                         {
-                            for (int liHeading = 0; liHeading < 0x100; liHeading += 0x20)
+                            for (int heading = 0; heading < 0x100; heading += 0x20)
                             {
-                                bool lbSpark = fWallImpactAt(lOMobile, (liX << 3) + 4, (liY << 3) + 4, liZ, liSize, liHeading,
-                                    out int liSx, out int liSy, out int liSz);
+                                bool spark = WallImpactAt(mobile, (x << 3) + 4, (y << 3) + 4, z, size, heading,
+                                    out int sx, out int sy, out int sz);
 
-                                liLevelBlows++;
+                                levelBlows++;
 
-                                if (lbSpark)
+                                if (spark)
                                 {
-                                    liLevelSparks++;
-                                    lOText.Append(liSx).Append(',').Append(liSy).Append(',').Append(liSz).Append(';');
+                                    levelSparks++;
+                                    text.Append(sx).Append(',').Append(sy).Append(',').Append(sz).Append(';');
                                 }
                                 else
                                 {
-                                    lOText.Append('-');
+                                    text.Append('-');
                                 }
                             }
                         }
                     }
                 }
 
-                liBlows += liLevelBlows;
-                liSparks += liLevelSparks;
+                blows += levelBlows;
+                sparks += levelSparks;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format("{0} blows, {1} sparks, {2}",
-                    liLevelBlows, liLevelSparks, fGoldenHash(lOText.ToString()));
+                now[string.Format("{0} level {1:00}", gameName, levelIndex + 1)] = string.Format("{0} blows, {1} sparks, {2}",
+                    levelBlows, levelSparks, GoldenHash(text.ToString()));
             }
 
-            Check.Pass("wall impact: " + psGame, liBlows + " blows swept, " + liSparks + " sparks");
+            Check.Pass("wall impact: " + gameName, blows + " blows swept, " + sparks + " sparks");
         }
 
         /// <summary>The rule on a flat open tile of the first level with a solid tile to its east and a flat open tile of the
         /// same height to its west.</summary>
-        private static void fWallImpactRule(DataImport pOData)
+        private void WallImpactRule(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
-            UWMobileWorld lOMobile = lOFixture.Mobile;
+            UWLevel level = data.Session.World.Levels[0];
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
+            UWMobileWorld mobile = fixture.Mobile;
 
-            for (int liY = 1; liY < UWWorldScale.TilesPerAxis - 1; liY++)
+            for (int y = 1; y < UWWorldScale.TilesPerAxis - 1; y++)
             {
-                for (int liX = 2; liX < UWWorldScale.TilesPerAxis - 1; liX++)
+                for (int x = 2; x < UWWorldScale.TilesPerAxis - 1; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
-                    UWTile lOEast = lOLevel.GetTile(liX + 1, liY);
-                    UWTile lOWest = lOLevel.GetTile(liX - 1, liY);
-                    UWTile lOFarWest = lOLevel.GetTile(liX - 2, liY);
+                    UWTile tile = level.GetTile(x, y);
+                    UWTile east = level.GetTile(x + 1, y);
+                    UWTile west = level.GetTile(x - 1, y);
+                    UWTile farWest = level.GetTile(x - 2, y);
 
-                    if (lOTile == null || lOEast == null || lOWest == null || lOFarWest == null
-                        || lOTile.TileType != UWTile.TileTypeEnum.open || lOEast.TileType != UWTile.TileTypeEnum.solid
-                        || lOWest.TileType != UWTile.TileTypeEnum.open || lOFarWest.TileType != UWTile.TileTypeEnum.open
-                        || lOWest.FloorHeight != lOTile.FloorHeight || lOFarWest.FloorHeight != lOTile.FloorHeight
-                        || fHasLevelObjects(lOTile) || fHasLevelObjects(lOWest) || fHasLevelObjects(lOFarWest))
+                    if (tile == null || east == null || west == null || farWest == null
+                        || tile.TileType != UWTile.TileTypeEnum.open || east.TileType != UWTile.TileTypeEnum.solid
+                        || west.TileType != UWTile.TileTypeEnum.open || farWest.TileType != UWTile.TileTypeEnum.open
+                        || west.FloorHeight != tile.FloorHeight || farWest.FloorHeight != tile.FloorHeight
+                        || HasLevelObjects(tile) || HasLevelObjects(west) || HasLevelObjects(farWest))
                         continue;
 
-                    int liZ = fFloorZ(lOTile);
-                    int liX8 = (liX << 3) + 4;
-                    int liY8 = (liY << 3) + 4;
-                    string lsWhere = string.Format("level 1, {0}/{1}", liX, liY);
+                    int z = FloorZ(tile);
+                    int x8 = (x << 3) + 4;
+                    int y8 = (y << 3) + 4;
+                    string where = string.Format("level 1, {0}/{1}", x, y);
 
                     // East into the wall: steps at x 4, 5, 6, 7 of the tile; the box of radius 1 touches the solid tile at 7.
-                    bool lbEast = fWallImpactAt(lOMobile, liX8, liY8, liZ, 1, 0x40, out int liSx, out int liSy, out int liSz);
+                    bool sparkEast = WallImpactAt(mobile, x8, y8, z, 1, 0x40, out int sx, out int sy, out int sz);
 
-                    fWallThat(lbEast && liSx == (liX << 3) + 7 && liSy == liY8 && liSz == liZ + UWPlayerAttack.WallSparkRaise,
-                        "wall impact: the blow east at the wall sparks in the last eighth before it, z + 8 (" + lsWhere + ")",
-                        string.Format("spark {0} at {1},{2},{3}", lbEast, liSx, liSy, liSz));
+                    WallThat(sparkEast && sx == (x << 3) + 7 && sy == y8 && sz == z + UWPlayerAttack.WallSparkRaise,
+                        "wall impact: the blow east at the wall sparks in the last eighth before it, z + 8 (" + where + ")",
+                        string.Format("spark {0} at {1},{2},{3}", sparkEast, sx, sy, sz));
 
                     // West along two open tiles: the probe touches no wall, so no walk and no spark.
-                    bool lbWest = fWallImpactAt(lOMobile, liX8, liY8, liZ, 1, 0xC0, out liSx, out liSy, out liSz);
+                    bool sparkWest = WallImpactAt(mobile, x8, y8, z, 1, 0xC0, out sx, out sy, out sz);
 
-                    fWallThat(!lbWest, "wall impact: the blow west along the open tiles makes no spark (" + lsWhere + ")",
-                        string.Format("spark at {0},{1},{2}", liSx, liSy, liSz));
+                    WallThat(!sparkWest, "wall impact: the blow west along the open tiles makes no spark (" + where + ")",
+                        string.Format("spark at {0},{1},{2}", sx, sy, sz));
 
                     // From the tile's eighth 2 the probe (centre 4 eighths ahead at 6, radius 2) touches the wall at 8, but the
                     // walk (five tests, eighths 2 to 6, radius 1) reaches only 7: a wall met at the probe alone makes no spark.
-                    bool lbShort = fWallImpactAt(lOMobile, (liX << 3) + 2, liY8, liZ, 1, 0x40, out liSx, out liSy, out liSz);
+                    bool sparkShort = WallImpactAt(mobile, (x << 3) + 2, y8, z, 1, 0x40, out sx, out sy, out sz);
 
-                    fWallThat(!lbShort, "wall impact: a wall the walk does not reach makes no spark (" + lsWhere + ")",
-                        string.Format("spark {0} at {1},{2},{3}", lbShort, liSx, liSy, liSz));
+                    WallThat(!sparkShort, "wall impact: a wall the walk does not reach makes no spark (" + where + ")",
+                        string.Format("spark {0} at {1},{2},{3}", sparkShort, sx, sy, sz));
 
                     return;
                 }
             }
 
-            fWallThat(false, "wall impact: a flat open tile with a wall to its east on level 1", "none found");
+            WallThat(false, "wall impact: a flat open tile with a wall to its east on level 1", "none found");
         }
 
-        private static void fWallThat(bool pbOk, string psName, string psDetail)
+        private static void WallThat(bool ok, string name, string detail)
         {
-            if (pbOk)
-                Check.Pass(psName, psDetail);
+            if (ok)
+                Check.Pass(name, detail);
             else
-                Check.Fail(psName, psDetail);
+                Check.Fail(name, detail);
         }
 
-        private static bool fHasLevelObjects(UWTile pOTile)
+        private static bool HasLevelObjects(UWTile tile)
         {
-            return pOTile.ObjectsInTile != null && pOTile.ObjectsInTile.Count > 0;
+            return tile.ObjectsInTile != null && tile.ObjectsInTile.Count > 0;
         }
     }
 }

@@ -6,171 +6,173 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
         /// THE SAVE ROUND TRIP: the level writer, given a level as loaded and the block it came
         /// from, must produce that block again byte for byte; the whole LEV.ARK written into a
         /// copy must equal the file read; PLAYER.DAT survives decrypt and encrypt; BGLOBALS.DAT
         /// survives load and serialise. Over the nine DATA levels always, and over every save
-        /// folder under --saves when given. No such check existed before 2026-10-11, and every
-        /// step of the cleanup that touches the data layer leans on it.
-        ///
-        /// Not covered yet: PLAYER.DAT through UWPlayerData.WritePosition with the same state,
-        /// because the SavedState is only built on the Unity side today (phase 2 of the plan).
+        /// folder under --saves when given. Every step that touches the data layer leans on it.
         /// </summary>
-        private static void fCheckSaveRoundTrip(CheckContext pOContext)
+        private void CheckSaveRoundTrip(CheckContext context)
         {
-            Check.Group("Save round trip (UWLevelWriter, UWPlayerData, UWConversationGlobals)");
+            Check.Group("Save round trip (UWLevelWriter, UWPlayerFile, UWConversationGlobals)");
 
-            fCheckWorldRoundTrip(pOContext.Data, pOContext.DataPath, "DATA");
+            CheckWorldRoundTrip(context.Data, context.DataPath, "DATA");
 
-            byte[] lyTemplate = File.ReadAllBytes(Path.Combine(pOContext.DataPath, "PLAYER.DAT"));
+            byte[] template = File.ReadAllBytes(Path.Combine(context.DataPath, "PLAYER.DAT"));
 
-            Check.Bool("round trip: DATA\\PLAYER.DAT is the plain template", UWPlayerData.IsPlainTemplate(lyTemplate), true);
-            Check.Bool("round trip: the template decrypts after encrypting",
-                fSameBytes(UWPlayerData.Decrypt(UWPlayerData.Encrypt(lyTemplate, 0x2A)), lyTemplate, out _), true);
-            Check.Bool("round trip: the template parses", UWPlayerData.FromPlain(lyTemplate) != null, true);
+            Check.Bool("round trip: DATA\\PLAYER.DAT is the plain template", UWPlayerRecordUw1.IsPlainTemplate(template), true);
+            Check.Bool("round trip: the template through the record",
+                SameBytes(UWPlayerRecordUw1.FromPlain(template).ToPlain(), template, out _), true);
 
-            if (string.IsNullOrEmpty(pOContext.SavesPath))
+            if (string.IsNullOrEmpty(context.SavesPath))
             {
                 Check.Pass("round trip: saves", "none given (--saves <folder> checks every SAVE* in it)");
 
                 return;
             }
 
-            int liSaves = 0;
+            int saves = 0;
 
-            foreach (string lsSave in Directory.GetDirectories(pOContext.SavesPath))
+            foreach (string save in Directory.GetDirectories(context.SavesPath))
             {
-                if (!File.Exists(Path.Combine(lsSave, "LEV.ARK")) || !File.Exists(Path.Combine(lsSave, "PLAYER.DAT")))
+                if (!File.Exists(Path.Combine(save, "LEV.ARK")) || !File.Exists(Path.Combine(save, "PLAYER.DAT")))
                     continue;
 
-                string lsName = Path.GetFileName(lsSave);
-                DataImport lOData;
+                string name = Path.GetFileName(save);
+                DataImport data;
+
+                // A backup folder may hold saves of the second game beside the first's.
+                if (BitConverter.ToUInt16(File.ReadAllBytes(Path.Combine(save, "LEV.ARK")), 0) != Uw1ArkBlockCount)
+                    continue;
 
                 try
                 {
-                    lOData = new DataImport(pOContext.DataPath, lsSave, null, UWGameProfiles.Uw1);
+                    data = new DataImport(context.DataPath, save, null, UWGameProfiles.Uw1);
                 }
-                catch (Exception lOException)
+                catch (Exception exception)
                 {
-                    Check.Fail("round trip: " + lsName + " loads", lOException.Message);
+                    Check.Fail("round trip: " + name + " loads", exception.Message);
 
                     continue;
                 }
 
-                liSaves++;
-                fCheckWorldRoundTrip(lOData, lsSave, lsName);
+                saves++;
+                CheckWorldRoundTrip(data, save, name);
 
-                byte[] lyRaw = File.ReadAllBytes(Path.Combine(lsSave, "PLAYER.DAT"));
-                byte[] lyAgain = UWPlayerData.Encrypt(UWPlayerData.Decrypt(lyRaw), lyRaw[0]);
+                byte[] raw = File.ReadAllBytes(Path.Combine(save, "PLAYER.DAT"));
+                byte[] again = UWPlayerRecordUw1.Read(raw).ToBytes();
 
-                Check.Bool("round trip: " + lsName + " PLAYER.DAT decrypt then encrypt", fSameBytes(lyAgain, lyRaw, out _), true);
+                Check.Bool("round trip: " + name + " PLAYER.DAT decrypt then encrypt", SameBytes(again, raw, out _), true);
 
-                string lsGlobals = Path.Combine(lsSave, "BGLOBALS.DAT");
+                string globals = Path.Combine(save, "BGLOBALS.DAT");
 
-                if (File.Exists(lsGlobals) && lOData.ConversationGlobals != null)
+                if (File.Exists(globals) && data.Session.ConversationMemory != null)
                 {
-                    byte[] lyFile = File.ReadAllBytes(lsGlobals);
-                    int liFirst;
-                    bool lbSame = fSameBytes(lOData.ConversationGlobals.Serialize(), lyFile, out liFirst);
+                    byte[] file = File.ReadAllBytes(globals);
+                    int first;
+                    bool same = SameBytes(data.Session.ConversationMemory.Serialize(), file, out first);
 
-                    if (lbSame)
-                        Check.Pass("round trip: " + lsName + " BGLOBALS.DAT serialises identically", lyFile.Length + " bytes");
+                    if (same)
+                        Check.Pass("round trip: " + name + " BGLOBALS.DAT serialises identically", file.Length + " bytes");
                     else
-                        Check.Fail("round trip: " + lsName + " BGLOBALS.DAT serialises identically", "differs at " + liFirst);
+                        Check.Fail("round trip: " + name + " BGLOBALS.DAT serialises identically", "differs at " + first);
                 }
             }
 
-            Check.Bool("round trip: at least one save folder found under " + pOContext.SavesPath, liSaves > 0, true);
+            Check.Bool("round trip: at least one save folder found under " + context.SavesPath, saves > 0, true);
         }
 
+        /// <summary>How many blocks the first game's LEV.ARK has (nine levels, fifteen blocks each).</summary>
+        private const int Uw1ArkBlockCount = 135;
+
         /// <summary>The nine level blocks through BuildBlock, then the whole file through
-        /// SaveMapData into a scratch copy of the folder.</summary>
-        private static void fCheckWorldRoundTrip(DataImport pOData, string psFolder, string psLabel)
+        /// UWSaveCodec.SaveWorld into a scratch copy of the folder.</summary>
+        private void CheckWorldRoundTrip(DataImport data, string folder, string label)
         {
-            byte[] lyArk = File.ReadAllBytes(Path.Combine(psFolder, "LEV.ARK"));
-            int liCount = lyArk[0] | (lyArk[1] << 8);
+            byte[] ark = File.ReadAllBytes(Path.Combine(folder, "LEV.ARK"));
+            int count = ark[0] | (ark[1] << 8);
 
-            for (int liLevel = 0; liLevel < 9 && liLevel < liCount; liLevel++)
+            for (int level = 0; level < 9 && level < count; level++)
             {
-                uint luOffset = BitConverter.ToUInt32(lyArk, 2 + (liLevel * 4));
-                string lsName = string.Format("round trip: {0} level {1} block through BuildBlock", psLabel, liLevel + 1);
+                uint offset = BitConverter.ToUInt32(ark, 2 + (level * 4));
+                string name = string.Format("round trip: {0} level {1} block through BuildBlock", label, level + 1);
 
-                if (luOffset == 0 || luOffset + UWLevArkFile.Uw1.BlockSize > lyArk.Length || pOData.Levels == null || pOData.Levels.Count <= liLevel)
+                if (offset == 0 || offset + UWLevArkFile.Uw1.BlockSize > ark.Length || data.Session.World.Levels == null || data.Session.World.Levels.Count <= level)
                 {
-                    Check.Fail(lsName, "no block or no level");
+                    Check.Fail(name, "no block or no level");
 
                     continue;
                 }
 
-                byte[] lyOriginal = new byte[UWLevArkFile.Uw1.BlockSize];
+                byte[] original = new byte[UWLevArkFile.Uw1.BlockSize];
 
-                Array.Copy(lyArk, (int)luOffset, lyOriginal, 0, lyOriginal.Length);
+                Array.Copy(ark, (int)offset, original, 0, original.Length);
 
-                UWLevelWriter.Warnings.Clear();
+                Session.LevelWriter.Warnings.Clear();
 
-                byte[] lyBuilt = UWLevelWriter.BuildBlock(pOData.Levels[liLevel], lyOriginal);
-                byte[] lyExpected = (byte[])lyOriginal.Clone();
-                int liRepaired = fRepairActiveList(lyExpected, 0);
-                int liTidied = fTidyLeakedCopies(lyExpected, 0);
-                int liFirst = -1;
+                byte[] built = Session.LevelWriter.BuildBlock(data.Session.World.Levels[level], original);
+                byte[] expected = (byte[])original.Clone();
+                int repaired = RepairActiveList(expected, 0);
+                int tidied = TidyLeakedCopies(expected, 0);
+                int first = -1;
 
-                if (lyBuilt != null && fSameBytes(lyBuilt, lyExpected, out liFirst))
-                    Check.Pass(lsName, "identical" + (liRepaired > 0 ? ", active list repaired by " + liRepaired : "")
-                        + (liTidied > 0 ? ", " + liTidied + " leaked copy freed" : "")
-                        + (UWLevelWriter.Warnings.Count > 0 ? ", " + UWLevelWriter.Warnings.Count + " warning(s)" : ""));
+                if (built != null && SameBytes(built, expected, out first))
+                    Check.Pass(name, "identical" + (repaired > 0 ? ", active list repaired by " + repaired : "")
+                        + (tidied > 0 ? ", " + tidied + " leaked copy freed" : "")
+                        + (Session.LevelWriter.Warnings.Count > 0 ? ", " + Session.LevelWriter.Warnings.Count + " warning(s)" : ""));
                 else
-                    Check.Fail(lsName, lyBuilt == null ? "no block built" : fDescribeDifference(lyBuilt, lyExpected, liFirst));
+                    Check.Fail(name, built == null ? "no block built" : DescribeDifference(built, expected, first));
             }
 
-            // The whole file: SaveMapData writes the loaded world over a copy of the folder.
-            string lsScratch = Path.Combine(Path.GetTempPath(), "uwselfcheck-roundtrip", psLabel);
+            // The whole file: UWSaveCodec.SaveWorld writes the loaded world over a copy of the folder.
+            string scratch = Path.Combine(Path.GetTempPath(), "uwselfcheck-roundtrip", label);
 
             try
             {
-                if (Directory.Exists(lsScratch))
-                    Directory.Delete(lsScratch, true);
+                if (Directory.Exists(scratch))
+                    Directory.Delete(scratch, true);
 
-                Directory.CreateDirectory(lsScratch);
-                File.Copy(Path.Combine(psFolder, "LEV.ARK"), Path.Combine(lsScratch, "LEV.ARK"));
+                Directory.CreateDirectory(scratch);
+                File.Copy(Path.Combine(folder, "LEV.ARK"), Path.Combine(scratch, "LEV.ARK"));
 
-                string lsName = "round trip: " + psLabel + " LEV.ARK through SaveMapData";
+                string name = "round trip: " + label + " LEV.ARK through UWSaveCodec.SaveWorld";
 
-                if (!pOData.SaveMapData(lsScratch))
+                if (!data.Session.SaveCodec.SaveWorld(scratch, null, -1))
                 {
-                    Check.Fail(lsName, "SaveMapData refused");
+                    Check.Fail(name, "SaveWorld refused");
                 }
                 else
                 {
-                    byte[] lyWritten = File.ReadAllBytes(Path.Combine(lsScratch, "LEV.ARK"));
-                    byte[] lyExpected = (byte[])lyArk.Clone();
-                    int liFirst;
+                    byte[] written = File.ReadAllBytes(Path.Combine(scratch, "LEV.ARK"));
+                    byte[] expected = (byte[])ark.Clone();
+                    int first;
 
-                    for (int liLevel = 0; liLevel < 9 && liLevel < liCount; liLevel++)
+                    for (int level = 0; level < 9 && level < count; level++)
                     {
-                        uint luOffset = BitConverter.ToUInt32(lyExpected, 2 + (liLevel * 4));
+                        uint offset = BitConverter.ToUInt32(expected, 2 + (level * 4));
 
-                        if (luOffset != 0 && luOffset + UWLevArkFile.Uw1.BlockSize <= lyExpected.Length)
+                        if (offset != 0 && offset + UWLevArkFile.Uw1.BlockSize <= expected.Length)
                         {
-                            fRepairActiveList(lyExpected, (int)luOffset);
-                            fTidyLeakedCopies(lyExpected, (int)luOffset);
+                            RepairActiveList(expected, (int)offset);
+                            TidyLeakedCopies(expected, (int)offset);
                         }
                     }
 
-                    if (fSameBytes(lyWritten, lyExpected, out liFirst))
-                        Check.Pass(lsName, lyArk.Length + " bytes identical");
+                    if (SameBytes(written, expected, out first))
+                        Check.Pass(name, ark.Length + " bytes identical");
                     else
-                        Check.Fail(lsName, fDescribeDifference(lyWritten, lyExpected, liFirst));
+                        Check.Fail(name, DescribeDifference(written, expected, first));
                 }
             }
             finally
             {
                 try
                 {
-                    if (Directory.Exists(lsScratch))
-                        Directory.Delete(lsScratch, true);
+                    if (Directory.Exists(scratch))
+                        Directory.Delete(scratch, true);
                 }
                 catch
                 {
@@ -184,169 +186,169 @@ namespace UnderworldRevisited.Tools
         /// reachable from the tiles nor on a free list, holding a stack of a kind that lies as a stack
         /// in the level too, goes onto the top of its free list, ascending. Returns how many.
         /// </summary>
-        private static int fTidyLeakedCopies(byte[] pyData, int piBlock)
+        private static int TidyLeakedCopies(byte[] data, int block)
         {
-            byte[] lyBlock = new byte[UWLevArkFile.Uw1.BlockSize];
+            byte[] blockBytes = new byte[UWLevArkFile.Uw1.BlockSize];
 
-            Array.Copy(pyData, piBlock, lyBlock, 0, lyBlock.Length);
+            Array.Copy(data, block, blockBytes, 0, blockBytes.Length);
 
-            HashSet<int> lOReach = new HashSet<int>();
-            Stack<int> lOWalk = new Stack<int>();
+            HashSet<int> reach = new HashSet<int>();
+            Stack<int> walk = new Stack<int>();
 
-            for (int liTile = 0; liTile < UWLevArkLayout.TileCount; liTile++)
+            for (int tile = 0; tile < UWLevArkLayout.TileCount; tile++)
             {
-                int liHead = (int)(BitConverter.ToUInt32(lyBlock, liTile * UWLevArkLayout.TileRecordSize)
+                int head = (int)(BitConverter.ToUInt32(blockBytes, tile * UWLevArkLayout.TileRecordSize)
                     >> UWLevArkLayout.TileFirstObjectShift);
 
-                if (liHead != 0)
-                    lOWalk.Push(liHead);
+                if (head != 0)
+                    walk.Push(head);
             }
 
-            while (lOWalk.Count > 0)
+            while (walk.Count > 0)
             {
-                int liIndex = lOWalk.Pop();
+                int index = walk.Pop();
 
-                if (liIndex <= 0 || liIndex >= UWLevArkLayout.ObjectCount || !lOReach.Add(liIndex))
+                if (index <= 0 || index >= UWLevArkLayout.ObjectCount || !reach.Add(index))
                     continue;
 
-                int liAt = UWLevArkLayout.ObjectOffset(liIndex);
-                int liWord0 = BitConverter.ToUInt16(lyBlock, liAt);
-                int liNext = BitConverter.ToUInt16(lyBlock, liAt + 4) >> 6;
-                int liSpecial = BitConverter.ToUInt16(lyBlock, liAt + 6) >> 6;
+                int at = UWLevArkLayout.ObjectOffset(index);
+                int word0 = BitConverter.ToUInt16(blockBytes, at);
+                int next = BitConverter.ToUInt16(blockBytes, at + 4) >> 6;
+                int special = BitConverter.ToUInt16(blockBytes, at + 6) >> 6;
 
-                if (liNext != 0)
-                    lOWalk.Push(liNext);
+                if (next != 0)
+                    walk.Push(next);
 
-                if ((liWord0 & 0x8000) == 0 && liSpecial != 0)
-                    lOWalk.Push(liSpecial);
+                if ((word0 & 0x8000) == 0 && special != 0)
+                    walk.Push(special);
             }
 
-            List<int> lOMobileFree = UWLevArkCodec.ReadMobileFreeList(lyBlock, 0);
-            List<int> lOStaticFree = UWLevArkCodec.ReadStaticFreeList(lyBlock, 0);
-            HashSet<int> lOStackKinds = new HashSet<int>();
-            int liFreed = 0;
+            List<int> mobileFree = UWLevArkCodec.ReadMobileFreeList(blockBytes, 0);
+            List<int> staticFree = UWLevArkCodec.ReadStaticFreeList(blockBytes, 0);
+            HashSet<int> stackKinds = new HashSet<int>();
+            int freed = 0;
 
-            foreach (int liIndex in lOReach)
+            foreach (int index in reach)
             {
-                if (fIsStackAt(lyBlock, liIndex))
-                    lOStackKinds.Add(BitConverter.ToUInt16(lyBlock, UWLevArkLayout.ObjectOffset(liIndex)) & 0x1FF);
+                if (IsStackAt(blockBytes, index))
+                    stackKinds.Add(BitConverter.ToUInt16(blockBytes, UWLevArkLayout.ObjectOffset(index)) & 0x1FF);
             }
 
-            for (int liIndex = UWLevArkLayout.FirstFreeMobileSlot; liIndex < UWLevArkLayout.ObjectCount; liIndex++)
+            for (int index = UWLevArkLayout.FirstFreeMobileSlot; index < UWLevArkLayout.ObjectCount; index++)
             {
-                if (lOReach.Contains(liIndex) || lOMobileFree.Contains(liIndex) || lOStaticFree.Contains(liIndex)
-                    || !fIsStackAt(lyBlock, liIndex)
-                    || !lOStackKinds.Contains(BitConverter.ToUInt16(lyBlock, UWLevArkLayout.ObjectOffset(liIndex)) & 0x1FF))
+                if (reach.Contains(index) || mobileFree.Contains(index) || staticFree.Contains(index)
+                    || !IsStackAt(blockBytes, index)
+                    || !stackKinds.Contains(BitConverter.ToUInt16(blockBytes, UWLevArkLayout.ObjectOffset(index)) & 0x1FF))
                     continue;
 
-                (UWLevArkLayout.IsMobileSlot(liIndex) ? lOMobileFree : lOStaticFree).Add(liIndex);
-                liFreed++;
+                (UWLevArkLayout.IsMobileSlot(index) ? mobileFree : staticFree).Add(index);
+                freed++;
             }
 
-            if (liFreed == 0)
+            if (freed == 0)
                 return 0;
 
-            UWLevArkCodec.WriteMobileFreeList(pyData, piBlock, lOMobileFree);
-            UWLevArkCodec.WriteStaticFreeList(pyData, piBlock, lOStaticFree);
+            UWLevArkCodec.WriteMobileFreeList(data, block, mobileFree);
+            UWLevArkCodec.WriteStaticFreeList(data, block, staticFree);
 
-            return liFreed;
+            return freed;
         }
 
         /// <summary>The quantity bit and a count below 512 (a stack, not a special property).</summary>
-        private static bool fIsStackAt(byte[] pyBlock, int piIndex)
+        private static bool IsStackAt(byte[] block, int index)
         {
-            int liAt = UWLevArkLayout.ObjectOffset(piIndex);
+            int at = UWLevArkLayout.ObjectOffset(index);
 
-            return (BitConverter.ToUInt16(pyBlock, liAt) & 0x8000) != 0 && (BitConverter.ToUInt16(pyBlock, liAt + 6) >> 6) < 512;
+            return (BitConverter.ToUInt16(block, at) & 0x8000) != 0 && (BitConverter.ToUInt16(block, at + 6) >> 6) < 512;
         }
 
         /// <summary>
         /// What the writer must make of a level block's list of active critters, worked out
         /// from the bytes alone: in the original's data the list holds exactly the creatures
-        /// standing in a tile (UWLevelWriter.fWriteActiveMobiles). Entries that hold none leave
-        /// it (the last moving in), standing creatures it lacks are appended in tile order - our
-        /// saves before 2026-10-12 left off creatures made during play. A non-creature in a mobile
+        /// standing in a tile (UWLevelWriter.WriteActiveMobiles). Entries that hold none leave
+        /// it (the last moving in), standing creatures it lacks are appended in tile order (creatures
+        /// made during play). A non-creature in a mobile
         /// slot in a tile's list that is on the list is a thing in flight and stays where it is
-        /// (UWMobileRecordCodec, 2026-10-19). Returns how many entries changed.
+        /// (UWMobileRecordCodec). Returns how many entries changed.
         /// </summary>
-        private static int fRepairActiveList(byte[] pyData, int piBlock)
+        private static int RepairActiveList(byte[] data, int block)
         {
-            List<int> lOStanding = new List<int>();
-            List<int> lOInTiles = new List<int>();
+            List<int> standing = new List<int>();
+            List<int> inTiles = new List<int>();
 
-            for (int liTile = 0; liTile < UWLevArkLayout.TileCount; liTile++)
+            for (int tile = 0; tile < UWLevArkLayout.TileCount; tile++)
             {
-                int liIndex = (int)(BitConverter.ToUInt32(pyData, piBlock + (liTile * UWLevArkLayout.TileRecordSize))
+                int index = (int)(BitConverter.ToUInt32(data, block + (tile * UWLevArkLayout.TileRecordSize))
                     >> UWLevArkLayout.TileFirstObjectShift);
-                int liGuard = 0;
+                int guard = 0;
 
-                while (liIndex != 0 && liIndex < UWLevArkLayout.ObjectCount && liGuard++ < UWLevArkLayout.ObjectCount)
+                while (index != 0 && index < UWLevArkLayout.ObjectCount && guard++ < UWLevArkLayout.ObjectCount)
                 {
-                    int liAt = piBlock + UWLevArkLayout.MobileBase + (liIndex < UWLevArkLayout.MobileCount
-                        ? liIndex * UWLevArkLayout.MobileRecordSize
+                    int at = block + UWLevArkLayout.MobileBase + (index < UWLevArkLayout.MobileCount
+                        ? index * UWLevArkLayout.MobileRecordSize
                         : (UWLevArkLayout.MobileCount * UWLevArkLayout.MobileRecordSize)
-                            + ((liIndex - UWLevArkLayout.MobileCount) * UWLevArkLayout.StaticRecordSize));
-                    int liId = BitConverter.ToUInt16(pyData, liAt) & 0x1FF;
+                            + ((index - UWLevArkLayout.MobileCount) * UWLevArkLayout.StaticRecordSize));
+                    int id = BitConverter.ToUInt16(data, at) & 0x1FF;
 
-                    if (UWLevArkLayout.IsMobileSlot(liIndex) && UWObjectIds.IsCreature(liId) && !lOStanding.Contains(liIndex))
-                        lOStanding.Add(liIndex);
+                    if (UWLevArkLayout.IsMobileSlot(index) && UWObjectIds.IsCreature(id) && !standing.Contains(index))
+                        standing.Add(index);
 
-                    if (UWLevArkLayout.IsMobileSlot(liIndex) && liId != 0 && !UWObjectIds.IsCreature(liId))
-                        lOInTiles.Add(liIndex);
+                    if (UWLevArkLayout.IsMobileSlot(index) && id != 0 && !UWObjectIds.IsCreature(id))
+                        inTiles.Add(index);
 
-                    liIndex = BitConverter.ToUInt16(pyData, liAt + 4) >> 6;
+                    index = BitConverter.ToUInt16(data, at + 4) >> 6;
                 }
             }
 
-            List<int> lOList = UWLevArkCodec.ReadActiveMobiles(pyData, piBlock);
-            int liChanged = 0;
+            List<int> list = UWLevArkCodec.ReadActiveMobiles(data, block);
+            int changed = 0;
 
-            foreach (int liListed in new List<int>(lOList))
+            foreach (int listed in new List<int>(list))
             {
-                if (!lOStanding.Contains(liListed) && !lOInTiles.Contains(liListed))
+                if (!standing.Contains(listed) && !inTiles.Contains(listed))
                 {
-                    UWLevArkCodec.RemoveActiveMobile(lOList, liListed);
-                    liChanged++;
+                    UWLevArkCodec.RemoveActiveMobile(list, listed);
+                    changed++;
                 }
             }
 
-            foreach (int liIndex in lOStanding)
+            foreach (int index in standing)
             {
-                if (!lOList.Contains(liIndex))
+                if (!list.Contains(index))
                 {
-                    lOList.Add(liIndex);
-                    liChanged++;
+                    list.Add(index);
+                    changed++;
                 }
             }
 
-            if (liChanged > 0)
-                UWLevArkCodec.WriteActiveMobiles(pyData, piBlock, lOList);
+            if (changed > 0)
+                UWLevArkCodec.WriteActiveMobiles(data, block, list);
 
-            return liChanged;
+            return changed;
         }
 
-        private static bool fSameBytes(byte[] pyLeft, byte[] pyRight, out int piFirstDifference)
+        private static bool SameBytes(byte[] left, byte[] right, out int firstDifference)
         {
-            piFirstDifference = -1;
+            firstDifference = -1;
 
-            if (pyLeft == null || pyRight == null)
-                return pyLeft == pyRight;
+            if (left == null || right == null)
+                return left == right;
 
-            int liCount = Math.Min(pyLeft.Length, pyRight.Length);
+            int count = Math.Min(left.Length, right.Length);
 
-            for (int liAt = 0; liAt < liCount; liAt++)
+            for (int at = 0; at < count; at++)
             {
-                if (pyLeft[liAt] != pyRight[liAt])
+                if (left[at] != right[at])
                 {
-                    piFirstDifference = liAt;
+                    firstDifference = at;
 
                     return false;
                 }
             }
 
-            if (pyLeft.Length != pyRight.Length)
+            if (left.Length != right.Length)
             {
-                piFirstDifference = liCount;
+                firstDifference = count;
 
                 return false;
             }
@@ -354,19 +356,19 @@ namespace UnderworldRevisited.Tools
             return true;
         }
 
-        private static string fDescribeDifference(byte[] pyBuilt, byte[] pyOriginal, int piFirst)
+        private static string DescribeDifference(byte[] built, byte[] original, int first)
         {
-            if (pyBuilt.Length != pyOriginal.Length)
-                return string.Format("length {0}, expected {1}", pyBuilt.Length, pyOriginal.Length);
+            if (built.Length != original.Length)
+                return string.Format("length {0}, expected {1}", built.Length, original.Length);
 
-            int liDiffering = 0;
+            int differing = 0;
 
-            for (int liAt = 0; liAt < pyBuilt.Length; liAt++)
-                if (pyBuilt[liAt] != pyOriginal[liAt])
-                    liDiffering++;
+            for (int at = 0; at < built.Length; at++)
+                if (built[at] != original[at])
+                    differing++;
 
             return string.Format("{0} byte(s) differ, the first at 0x{1:X} (got {2:X2}, expected {3:X2})",
-                liDiffering, piFirst, pyBuilt[piFirst], pyOriginal[piFirst]);
+                differing, first, built[first], original[first]);
         }
     }
 }

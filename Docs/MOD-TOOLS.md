@@ -159,6 +159,6 @@ The Steam release (since 2026-11-05) keeps the game in `game.bin`. It is the sam
 for byte the same file. A tool that opens `game.gog` only has to look for `game.bin` as well:
 each game has its own folder under `steamapps/common` ("Ultima Underworld I", "Ultima Underworld
 II"), found through Steam's `libraryfolders.vdf`, with its saves in `UNDEROM1` or `UNDEROM2`
-there. Underworld Revisited does it in `Assets/UWDataImport/UWGogInstall.cs` (MIT).
+there. Underworld Revisited does it in `Assets/UWDataImport/Install/UWGogInstall.cs` (MIT).
 
 Questions and wishes: an issue on the repository.

@@ -9,9 +9,8 @@ namespace UnderworldRevisited.Tools
     /// Cuts a SoundFont 2 file down to a list of presets.
     ///
     /// WHY: the General MIDI music path (UWGmMusicDriver) ships a soundfont so it works out of the
-    /// box. FluidR3_GM (Frank Wen, MIT) is 140 MB; the twelve pieces of Ultima Underworld use
-    /// only a few dozen of its presets, so the shipped file keeps those and the drum kit and
-    /// nothing else.
+    /// box. FluidR3_GM (Frank Wen, MIT) is 140 MB; the pieces of the two games use only a few
+    /// dozen of its presets, so the shipped file keeps those and the drum kit and nothing else.
     ///
     /// HOW: the preset headers of the wanted presets are kept with their zones; every instrument
     /// they reach is kept with its zones, every sample those reach (and the other half of a stereo
@@ -21,9 +20,13 @@ namespace UnderworldRevisited.Tools
     ///
     /// A preset can be limited to some keys (bank:preset=key,key,...): then only its zones and
     /// those of its instruments whose key range takes one of the keys stay. That is for the drum
-    /// kit, of which the pieces play thirteen drums - the whole kit alone is 11 MB.
+    /// kit, of which the pieces play a few drums - the whole kit alone is 11 MB. A key may be a range
+    /// (40-52), and @file reads the presets from a file, one to a line, # starting a comment:
+    /// presets.txt beside this file is the list of the shipped soundfont. The self-check (AudioMix)
+    /// fails when a piece of either game plays a preset or a key the shipped file does not have.
     ///
     ///   uwsoundfonttrim &lt;in.sf2&gt; &lt;out.sf2&gt; &lt;bank:preset[=key,...]&gt; ...
+    ///   uwsoundfonttrim FluidR3_GM.sf2 UWGeneralMidi.sf2 @presets.txt
     /// </summary>
     internal static class Program
     {
@@ -42,319 +45,350 @@ namespace UnderworldRevisited.Tools
             public byte[] Data;
         }
 
-        private static int Main(string[] psArgs)
+        private static int Main(string[] args)
         {
-            if (psArgs.Length < 3)
+            if (args.Length < 3)
             {
                 Console.WriteLine("uwsoundfonttrim <in.sf2> <out.sf2> <bank:preset> ...");
 
                 return 1;
             }
 
-            HashSet<int> lOWanted = new HashSet<int>();
-            Dictionary<int, HashSet<int>> lOWantedKeys = new Dictionary<int, HashSet<int>>();
+            HashSet<int> wanted = new HashSet<int>();
+            Dictionary<int, HashSet<int>> wantedKeys = new Dictionary<int, HashSet<int>>();
 
-            for (int liArg = 2; liArg < psArgs.Length; liArg++)
+            foreach (string preset in ReadPresets(args))
             {
-                string[] lsKeys = psArgs[liArg].Split('=');
-                string[] lsParts = lsKeys[0].Split(':');
-                int liId = (int.Parse(lsParts[0]) << 16) | int.Parse(lsParts[1]);
+                string[] argParts = preset.Split('=');
+                string[] parts = argParts[0].Split(':');
+                int id = (int.Parse(parts[0]) << 16) | int.Parse(parts[1]);
 
-                lOWanted.Add(liId);
+                wanted.Add(id);
 
-                if (lsKeys.Length > 1)
+                if (argParts.Length > 1)
                 {
-                    HashSet<int> lOKeys = new HashSet<int>();
+                    HashSet<int> keys = new HashSet<int>();
 
-                    foreach (string lsKey in lsKeys[1].Split(','))
-                        lOKeys.Add(int.Parse(lsKey));
+                    foreach (string range in argParts[1].Split(','))
+                    {
+                        string[] ends = range.Split('-');
 
-                    lOWantedKeys[liId] = lOKeys;
+                        for (int key = int.Parse(ends[0]); key <= int.Parse(ends[ends.Length - 1]); key++)
+                            keys.Add(key);
+                    }
+
+                    wantedKeys[id] = keys;
                 }
             }
 
-            byte[] lyFile = File.ReadAllBytes(psArgs[0]);
+            byte[] file = File.ReadAllBytes(args[0]);
 
-            if (Encoding.ASCII.GetString(lyFile, 0, 4) != "RIFF" || Encoding.ASCII.GetString(lyFile, 8, 4) != "sfbk")
+            if (Encoding.ASCII.GetString(file, 0, 4) != "RIFF" || Encoding.ASCII.GetString(file, 8, 4) != "sfbk")
             {
-                Console.WriteLine("not a SoundFont 2 file: " + psArgs[0]);
+                Console.WriteLine("not a SoundFont 2 file: " + args[0]);
 
                 return 1;
             }
 
-            Dictionary<string, Chunk> lOLists = new Dictionary<string, Chunk>();
-            Dictionary<string, byte[]> lOChunks = new Dictionary<string, byte[]>();
+            Dictionary<string, Chunk> lists = new Dictionary<string, Chunk>();
+            Dictionary<string, byte[]> chunks = new Dictionary<string, byte[]>();
 
-            fReadChunks(lyFile, 12, lyFile.Length, lOLists, lOChunks);
+            ReadChunks(file, 12, file.Length, lists, chunks);
 
-            byte[] lySamples = lOChunks["smpl"];
-            byte[] lyPhdr = lOChunks["phdr"];
-            byte[] lyPbag = lOChunks["pbag"];
-            byte[] lyPmod = lOChunks["pmod"];
-            byte[] lyPgen = lOChunks["pgen"];
-            byte[] lyInst = lOChunks["inst"];
-            byte[] lyIbag = lOChunks["ibag"];
-            byte[] lyImod = lOChunks["imod"];
-            byte[] lyIgen = lOChunks["igen"];
-            byte[] lyShdr = lOChunks["shdr"];
+            byte[] samples = chunks["smpl"];
+            byte[] phdr = chunks["phdr"];
+            byte[] pbag = chunks["pbag"];
+            byte[] pmod = chunks["pmod"];
+            byte[] pgen = chunks["pgen"];
+            byte[] inst = chunks["inst"];
+            byte[] ibag = chunks["ibag"];
+            byte[] imod = chunks["imod"];
+            byte[] igen = chunks["igen"];
+            byte[] shdr = chunks["shdr"];
 
             // Presets: 38 bytes each, the last one is the terminal EOP record.
-            int liPresetCount = (lyPhdr.Length / 38) - 1;
-            List<int> lOKeptPresets = new List<int>();
-            Dictionary<int, HashSet<int>> lOPresetKeys = new Dictionary<int, HashSet<int>>();
+            int presetCount = (phdr.Length / 38) - 1;
+            List<int> keptPresets = new List<int>();
+            Dictionary<int, HashSet<int>> presetKeys = new Dictionary<int, HashSet<int>>();
 
-            for (int liPreset = 0; liPreset < liPresetCount; liPreset++)
+            for (int preset = 0; preset < presetCount; preset++)
             {
-                int liProgram = fU16(lyPhdr, (liPreset * 38) + 20);
-                int liBank = fU16(lyPhdr, (liPreset * 38) + 22);
-                int liId = (liBank << 16) | liProgram;
+                int program = U16(phdr, (preset * 38) + 20);
+                int bank = U16(phdr, (preset * 38) + 22);
+                int id = (bank << 16) | program;
 
-                if (!lOWanted.Remove(liId))
+                if (!wanted.Remove(id))
                     continue;
 
-                lOKeptPresets.Add(liPreset);
+                keptPresets.Add(preset);
 
-                if (lOWantedKeys.TryGetValue(liId, out HashSet<int> lOKeys))
-                    lOPresetKeys[liPreset] = lOKeys;
+                if (wantedKeys.TryGetValue(id, out HashSet<int> keys))
+                    presetKeys[preset] = keys;
             }
 
-            foreach (int liMissing in lOWanted)
-                Console.WriteLine("not in the file: " + (liMissing >> 16) + ":" + (liMissing & 0xFFFF));
+            foreach (int missing in wanted)
+                Console.WriteLine("not in the file: " + (missing >> 16) + ":" + (missing & 0xFFFF));
 
             // Instruments reached from the kept presets.
-            List<int> lOKeptInstruments = new List<int>();
-            Dictionary<int, int> lOInstrumentMap = new Dictionary<int, int>();
+            List<int> keptInstruments = new List<int>();
+            Dictionary<int, int> instrumentMap = new Dictionary<int, int>();
 
             // An instrument reached only from key-limited presets takes their keys; one reached
             // from any other preset stays whole (null).
-            Dictionary<int, HashSet<int>> lOInstrumentKeys = new Dictionary<int, HashSet<int>>();
+            Dictionary<int, HashSet<int>> instrumentKeys = new Dictionary<int, HashSet<int>>();
 
-            foreach (int liPreset in lOKeptPresets)
+            foreach (int preset in keptPresets)
             {
-                lOPresetKeys.TryGetValue(liPreset, out HashSet<int> lOKeys);
+                presetKeys.TryGetValue(preset, out HashSet<int> keys);
 
-                for (int liBag = fU16(lyPhdr, (liPreset * 38) + 24); liBag < fU16(lyPhdr, ((liPreset + 1) * 38) + 24); liBag++)
+                for (int bag = U16(phdr, (preset * 38) + 24); bag < U16(phdr, ((preset + 1) * 38) + 24); bag++)
                 {
-                    if (!fZoneTakes(lyPgen, fU16(lyPbag, liBag * 4), fU16(lyPbag, (liBag + 1) * 4), lOKeys))
+                    if (!ZoneTakes(pgen, U16(pbag, bag * 4), U16(pbag, (bag + 1) * 4), keys))
                         continue;
 
-                    for (int liGen = fU16(lyPbag, liBag * 4); liGen < fU16(lyPbag, (liBag + 1) * 4); liGen++)
+                    for (int gen = U16(pbag, bag * 4); gen < U16(pbag, (bag + 1) * 4); gen++)
                     {
-                        if (fU16(lyPgen, liGen * 4) != GeneratorInstrument)
+                        if (U16(pgen, gen * 4) != GeneratorInstrument)
                             continue;
 
-                        int liInstrument = fU16(lyPgen, (liGen * 4) + 2);
+                        int instrument = U16(pgen, (gen * 4) + 2);
 
-                        if (!lOInstrumentMap.ContainsKey(liInstrument))
+                        if (!instrumentMap.ContainsKey(instrument))
                         {
-                            lOInstrumentMap[liInstrument] = lOKeptInstruments.Count;
-                            lOKeptInstruments.Add(liInstrument);
-                            lOInstrumentKeys[liInstrument] = lOKeys;
+                            instrumentMap[instrument] = keptInstruments.Count;
+                            keptInstruments.Add(instrument);
+                            instrumentKeys[instrument] = keys;
                         }
-                        else if (lOKeys == null)
+                        else if (keys == null)
                         {
-                            lOInstrumentKeys[liInstrument] = null;
+                            instrumentKeys[instrument] = null;
                         }
-                        else if (lOInstrumentKeys[liInstrument] != null)
+                        else if (instrumentKeys[instrument] != null)
                         {
-                            lOInstrumentKeys[liInstrument] = new HashSet<int>(lOInstrumentKeys[liInstrument]);
-                            lOInstrumentKeys[liInstrument].UnionWith(lOKeys);
+                            instrumentKeys[instrument] = new HashSet<int>(instrumentKeys[instrument]);
+                            instrumentKeys[instrument].UnionWith(keys);
                         }
                     }
                 }
             }
 
             // Samples reached from the kept instruments, with the other half of a stereo pair.
-            List<int> lOKeptSamples = new List<int>();
-            Dictionary<int, int> lOSampleMap = new Dictionary<int, int>();
+            List<int> keptSamples = new List<int>();
+            Dictionary<int, int> sampleMap = new Dictionary<int, int>();
 
-            foreach (int liInstrument in lOKeptInstruments)
+            foreach (int instrument in keptInstruments)
             {
-                for (int liBag = fU16(lyInst, (liInstrument * 22) + 20); liBag < fU16(lyInst, ((liInstrument + 1) * 22) + 20); liBag++)
+                for (int bag = U16(inst, (instrument * 22) + 20); bag < U16(inst, ((instrument + 1) * 22) + 20); bag++)
                 {
-                    if (!fZoneTakes(lyIgen, fU16(lyIbag, liBag * 4), fU16(lyIbag, (liBag + 1) * 4), lOInstrumentKeys[liInstrument]))
+                    if (!ZoneTakes(igen, U16(ibag, bag * 4), U16(ibag, (bag + 1) * 4), instrumentKeys[instrument]))
                         continue;
 
-                    for (int liGen = fU16(lyIbag, liBag * 4); liGen < fU16(lyIbag, (liBag + 1) * 4); liGen++)
+                    for (int gen = U16(ibag, bag * 4); gen < U16(ibag, (bag + 1) * 4); gen++)
                     {
-                        if (fU16(lyIgen, liGen * 4) == GeneratorSampleId)
-                            fKeepSample(lyShdr, fU16(lyIgen, (liGen * 4) + 2), lOKeptSamples, lOSampleMap);
+                        if (U16(igen, gen * 4) == GeneratorSampleId)
+                            KeepSample(shdr, U16(igen, (gen * 4) + 2), keptSamples, sampleMap);
                     }
                 }
             }
 
             // New sample data and headers.
-            MemoryStream lOSmpl = new MemoryStream();
-            MemoryStream lOShdr = new MemoryStream();
+            MemoryStream smpl = new MemoryStream();
+            MemoryStream shdrOut = new MemoryStream();
 
-            foreach (int liSample in lOKeptSamples)
+            foreach (int sample in keptSamples)
             {
-                int liBase = liSample * 46;
-                uint luStart = fU32(lyShdr, liBase + 20);
-                uint luEnd = fU32(lyShdr, liBase + 24);
-                uint luLoopStart = fU32(lyShdr, liBase + 28);
-                uint luLoopEnd = fU32(lyShdr, liBase + 32);
-                uint luNewStart = (uint)(lOSmpl.Length / 2);
+                int headerOffset = sample * 46;
+                uint start = U32(shdr, headerOffset + 20);
+                uint end = U32(shdr, headerOffset + 24);
+                uint loopStart = U32(shdr, headerOffset + 28);
+                uint loopEnd = U32(shdr, headerOffset + 32);
+                uint newStart = (uint)(smpl.Length / 2);
 
-                lOSmpl.Write(lySamples, (int)(luStart * 2), (int)((luEnd - luStart) * 2));
-                lOSmpl.Write(new byte[SamplePadding * 2], 0, SamplePadding * 2);
+                smpl.Write(samples, (int)(start * 2), (int)((end - start) * 2));
+                smpl.Write(new byte[SamplePadding * 2], 0, SamplePadding * 2);
 
-                byte[] lyHeader = new byte[46];
-                Array.Copy(lyShdr, liBase, lyHeader, 0, 46);
-                fPut32(lyHeader, 20, luNewStart);
-                fPut32(lyHeader, 24, luNewStart + (luEnd - luStart));
-                fPut32(lyHeader, 28, luNewStart + (luLoopStart - luStart));
-                fPut32(lyHeader, 32, luNewStart + (luLoopEnd - luStart));
+                byte[] header = new byte[46];
+                Array.Copy(shdr, headerOffset, header, 0, 46);
+                Put32(header, 20, newStart);
+                Put32(header, 24, newStart + (end - start));
+                Put32(header, 28, newStart + (loopStart - start));
+                Put32(header, 32, newStart + (loopEnd - start));
 
-                int liLink = fU16(lyShdr, liBase + 42);
-                int liType = fU16(lyShdr, liBase + 44);
+                int link = U16(shdr, headerOffset + 42);
+                int type = U16(shdr, headerOffset + 44);
 
-                fPut16(lyHeader, 42, (liType & 0x0E) != 0 && lOSampleMap.TryGetValue(liLink, out int liNewLink) ? liNewLink : 0);
-                lOShdr.Write(lyHeader, 0, 46);
+                Put16(header, 42, (type & 0x0E) != 0 && sampleMap.TryGetValue(link, out int newLink) ? newLink : 0);
+                shdrOut.Write(header, 0, 46);
             }
 
-            byte[] lyEos = new byte[46];
-            Encoding.ASCII.GetBytes("EOS").CopyTo(lyEos, 0);
-            lOShdr.Write(lyEos, 0, 46);
+            byte[] eos = new byte[46];
+            Encoding.ASCII.GetBytes("EOS").CopyTo(eos, 0);
+            shdrOut.Write(eos, 0, 46);
 
             // Instruments with their zones; the sample generator renumbered.
-            MemoryStream lOInst = new MemoryStream();
-            MemoryStream lOIbag = new MemoryStream();
-            MemoryStream lOImod = new MemoryStream();
-            MemoryStream lOIgen = new MemoryStream();
+            MemoryStream instOut = new MemoryStream();
+            MemoryStream ibagOut = new MemoryStream();
+            MemoryStream imodOut = new MemoryStream();
+            MemoryStream igenOut = new MemoryStream();
 
-            foreach (int liInstrument in lOKeptInstruments)
+            foreach (int instrument in keptInstruments)
             {
-                byte[] lyHeader = new byte[22];
-                Array.Copy(lyInst, liInstrument * 22, lyHeader, 0, 22);
-                fPut16(lyHeader, 20, (int)(lOIbag.Length / 4));
-                lOInst.Write(lyHeader, 0, 22);
+                byte[] header = new byte[22];
+                Array.Copy(inst, instrument * 22, header, 0, 22);
+                Put16(header, 20, (int)(ibagOut.Length / 4));
+                instOut.Write(header, 0, 22);
 
-                for (int liBag = fU16(lyInst, (liInstrument * 22) + 20); liBag < fU16(lyInst, ((liInstrument + 1) * 22) + 20); liBag++)
+                for (int bag = U16(inst, (instrument * 22) + 20); bag < U16(inst, ((instrument + 1) * 22) + 20); bag++)
                 {
-                    if (!fZoneTakes(lyIgen, fU16(lyIbag, liBag * 4), fU16(lyIbag, (liBag + 1) * 4), lOInstrumentKeys[liInstrument]))
+                    if (!ZoneTakes(igen, U16(ibag, bag * 4), U16(ibag, (bag + 1) * 4), instrumentKeys[instrument]))
                         continue;
 
-                    fWriteBag(lOIbag, lOIgen, lOImod);
-                    fCopyGenerators(lyIgen, fU16(lyIbag, liBag * 4), fU16(lyIbag, (liBag + 1) * 4), GeneratorSampleId, lOSampleMap, lOIgen);
-                    lOImod.Write(lyImod, fU16(lyIbag, (liBag * 4) + 2) * 10, (fU16(lyIbag, ((liBag + 1) * 4) + 2) - fU16(lyIbag, (liBag * 4) + 2)) * 10);
+                    WriteBag(ibagOut, igenOut, imodOut);
+                    CopyGenerators(igen, U16(ibag, bag * 4), U16(ibag, (bag + 1) * 4), GeneratorSampleId, sampleMap, igenOut);
+                    imodOut.Write(imod, U16(ibag, (bag * 4) + 2) * 10, (U16(ibag, ((bag + 1) * 4) + 2) - U16(ibag, (bag * 4) + 2)) * 10);
                 }
             }
 
-            fWriteTerminal(lOInst, 22, "EOI", 20, (int)(lOIbag.Length / 4));
-            fWriteBag(lOIbag, lOIgen, lOImod);
-            lOIgen.Write(new byte[4], 0, 4);
-            lOImod.Write(new byte[10], 0, 10);
+            WriteTerminal(instOut, 22, "EOI", 20, (int)(ibagOut.Length / 4));
+            WriteBag(ibagOut, igenOut, imodOut);
+            igenOut.Write(new byte[4], 0, 4);
+            imodOut.Write(new byte[10], 0, 10);
 
             // Presets with their zones; the instrument generator renumbered.
-            MemoryStream lOPhdr = new MemoryStream();
-            MemoryStream lOPbag = new MemoryStream();
-            MemoryStream lOPmod = new MemoryStream();
-            MemoryStream lOPgen = new MemoryStream();
+            MemoryStream phdrOut = new MemoryStream();
+            MemoryStream pbagOut = new MemoryStream();
+            MemoryStream pmodOut = new MemoryStream();
+            MemoryStream pgenOut = new MemoryStream();
 
-            foreach (int liPreset in lOKeptPresets)
+            foreach (int preset in keptPresets)
             {
-                byte[] lyHeader = new byte[38];
-                Array.Copy(lyPhdr, liPreset * 38, lyHeader, 0, 38);
-                fPut16(lyHeader, 24, (int)(lOPbag.Length / 4));
-                lOPhdr.Write(lyHeader, 0, 38);
+                byte[] header = new byte[38];
+                Array.Copy(phdr, preset * 38, header, 0, 38);
+                Put16(header, 24, (int)(pbagOut.Length / 4));
+                phdrOut.Write(header, 0, 38);
 
-                lOPresetKeys.TryGetValue(liPreset, out HashSet<int> lOKeys);
+                presetKeys.TryGetValue(preset, out HashSet<int> keys);
 
-                for (int liBag = fU16(lyPhdr, (liPreset * 38) + 24); liBag < fU16(lyPhdr, ((liPreset + 1) * 38) + 24); liBag++)
+                for (int bag = U16(phdr, (preset * 38) + 24); bag < U16(phdr, ((preset + 1) * 38) + 24); bag++)
                 {
-                    if (!fZoneTakes(lyPgen, fU16(lyPbag, liBag * 4), fU16(lyPbag, (liBag + 1) * 4), lOKeys))
+                    if (!ZoneTakes(pgen, U16(pbag, bag * 4), U16(pbag, (bag + 1) * 4), keys))
                         continue;
 
-                    fWriteBag(lOPbag, lOPgen, lOPmod);
-                    fCopyGenerators(lyPgen, fU16(lyPbag, liBag * 4), fU16(lyPbag, (liBag + 1) * 4), GeneratorInstrument, lOInstrumentMap, lOPgen);
-                    lOPmod.Write(lyPmod, fU16(lyPbag, (liBag * 4) + 2) * 10, (fU16(lyPbag, ((liBag + 1) * 4) + 2) - fU16(lyPbag, (liBag * 4) + 2)) * 10);
+                    WriteBag(pbagOut, pgenOut, pmodOut);
+                    CopyGenerators(pgen, U16(pbag, bag * 4), U16(pbag, (bag + 1) * 4), GeneratorInstrument, instrumentMap, pgenOut);
+                    pmodOut.Write(pmod, U16(pbag, (bag * 4) + 2) * 10, (U16(pbag, ((bag + 1) * 4) + 2) - U16(pbag, (bag * 4) + 2)) * 10);
                 }
             }
 
-            fWriteTerminal(lOPhdr, 38, "EOP", 24, (int)(lOPbag.Length / 4));
-            fWriteBag(lOPbag, lOPgen, lOPmod);
-            lOPgen.Write(new byte[4], 0, 4);
-            lOPmod.Write(new byte[10], 0, 10);
+            WriteTerminal(phdrOut, 38, "EOP", 24, (int)(pbagOut.Length / 4));
+            WriteBag(pbagOut, pgenOut, pmodOut);
+            pgenOut.Write(new byte[4], 0, 4);
+            pmodOut.Write(new byte[10], 0, 10);
 
             // Write: INFO as it was, the new sdta and pdta.
-            using (FileStream lOOut = File.Create(psArgs[1]))
+            using (FileStream output = File.Create(args[1]))
             {
-                MemoryStream lOBody = new MemoryStream();
-                lOBody.Write(Encoding.ASCII.GetBytes("sfbk"), 0, 4);
-                fWriteList(lOBody, "INFO", lOLists["INFO"].Data);
+                MemoryStream body = new MemoryStream();
+                body.Write(Encoding.ASCII.GetBytes("sfbk"), 0, 4);
+                WriteList(body, "INFO", lists["INFO"].Data);
 
-                MemoryStream lOSdta = new MemoryStream();
-                fWriteChunk(lOSdta, "smpl", lOSmpl.ToArray());
-                fWriteList(lOBody, "sdta", lOSdta.ToArray());
+                MemoryStream sdta = new MemoryStream();
+                WriteChunk(sdta, "smpl", smpl.ToArray());
+                WriteList(body, "sdta", sdta.ToArray());
 
-                MemoryStream lOPdta = new MemoryStream();
-                fWriteChunk(lOPdta, "phdr", lOPhdr.ToArray());
-                fWriteChunk(lOPdta, "pbag", lOPbag.ToArray());
-                fWriteChunk(lOPdta, "pmod", lOPmod.ToArray());
-                fWriteChunk(lOPdta, "pgen", lOPgen.ToArray());
-                fWriteChunk(lOPdta, "inst", lOInst.ToArray());
-                fWriteChunk(lOPdta, "ibag", lOIbag.ToArray());
-                fWriteChunk(lOPdta, "imod", lOImod.ToArray());
-                fWriteChunk(lOPdta, "igen", lOIgen.ToArray());
-                fWriteChunk(lOPdta, "shdr", lOShdr.ToArray());
-                fWriteList(lOBody, "pdta", lOPdta.ToArray());
+                MemoryStream pdta = new MemoryStream();
+                WriteChunk(pdta, "phdr", phdrOut.ToArray());
+                WriteChunk(pdta, "pbag", pbagOut.ToArray());
+                WriteChunk(pdta, "pmod", pmodOut.ToArray());
+                WriteChunk(pdta, "pgen", pgenOut.ToArray());
+                WriteChunk(pdta, "inst", instOut.ToArray());
+                WriteChunk(pdta, "ibag", ibagOut.ToArray());
+                WriteChunk(pdta, "imod", imodOut.ToArray());
+                WriteChunk(pdta, "igen", igenOut.ToArray());
+                WriteChunk(pdta, "shdr", shdrOut.ToArray());
+                WriteList(body, "pdta", pdta.ToArray());
 
-                fWriteChunk(lOOut, "RIFF", lOBody.ToArray());
+                WriteChunk(output, "RIFF", body.ToArray());
             }
 
-            Console.WriteLine(lOKeptPresets.Count + " presets, " + lOKeptInstruments.Count + " instruments, "
-                + lOKeptSamples.Count + " samples, " + new FileInfo(psArgs[1]).Length + " bytes");
+            Console.WriteLine(keptPresets.Count + " presets, " + keptInstruments.Count + " instruments, "
+                + keptSamples.Count + " samples, " + new FileInfo(args[1]).Length + " bytes");
 
             return 0;
         }
 
-        private static void fReadChunks(byte[] pyFile, int piStart, int piEnd, Dictionary<string, Chunk> pOLists, Dictionary<string, byte[]> pOChunks)
+        /// <summary>The presets of the command line from the third argument on, an @file replaced by its lines.</summary>
+        private static List<string> ReadPresets(string[] args)
         {
-            int liAt = piStart;
+            List<string> presets = new List<string>();
 
-            while (liAt + 8 <= piEnd)
+            for (int arg = 2; arg < args.Length; arg++)
             {
-                string lsId = Encoding.ASCII.GetString(pyFile, liAt, 4);
-                int liLength = (int)fU32(pyFile, liAt + 4);
-
-                if (lsId == "LIST")
+                if (!args[arg].StartsWith("@"))
                 {
-                    string lsType = Encoding.ASCII.GetString(pyFile, liAt + 8, 4);
-                    byte[] lyData = new byte[liLength - 4];
-                    Array.Copy(pyFile, liAt + 12, lyData, 0, lyData.Length);
-                    pOLists[lsType] = new Chunk { Id = lsType, Data = lyData };
-                    fReadChunks(pyFile, liAt + 12, liAt + 8 + liLength, pOLists, pOChunks);
+                    presets.Add(args[arg]);
+
+                    continue;
+                }
+
+                foreach (string line in File.ReadAllLines(args[arg].Substring(1)))
+                {
+                    string preset = line.Split('#')[0].Trim();
+
+                    if (preset.Length > 0)
+                        presets.Add(preset);
+                }
+            }
+
+            return presets;
+        }
+
+        private static void ReadChunks(byte[] file, int start, int end, Dictionary<string, Chunk> lists, Dictionary<string, byte[]> chunks)
+        {
+            int at = start;
+
+            while (at + 8 <= end)
+            {
+                string id = Encoding.ASCII.GetString(file, at, 4);
+                int length = (int)U32(file, at + 4);
+
+                if (id == "LIST")
+                {
+                    string type = Encoding.ASCII.GetString(file, at + 8, 4);
+                    byte[] data = new byte[length - 4];
+                    Array.Copy(file, at + 12, data, 0, data.Length);
+                    lists[type] = new Chunk { Id = type, Data = data };
+                    ReadChunks(file, at + 12, at + 8 + length, lists, chunks);
                 }
                 else
                 {
-                    byte[] lyData = new byte[liLength];
-                    Array.Copy(pyFile, liAt + 8, lyData, 0, liLength);
-                    pOChunks[lsId] = lyData;
+                    byte[] data = new byte[length];
+                    Array.Copy(file, at + 8, data, 0, length);
+                    chunks[id] = data;
                 }
 
-                liAt += 8 + liLength + (liLength & 1);
+                at += 8 + length + (length & 1);
             }
         }
 
         /// <summary>Whether a zone stays under a key limit: always without a limit or without a
         /// key range of its own (a global zone has none), else when the range takes a key.</summary>
-        private static bool fZoneTakes(byte[] pyGen, int piFrom, int piTo, HashSet<int> pOKeys)
+        private static bool ZoneTakes(byte[] gen, int from, int to, HashSet<int> keys)
         {
-            if (pOKeys == null)
+            if (keys == null)
                 return true;
 
-            for (int liGen = piFrom; liGen < piTo; liGen++)
+            for (int genIndex = from; genIndex < to; genIndex++)
             {
-                if (fU16(pyGen, liGen * 4) != GeneratorKeyRange)
+                if (U16(gen, genIndex * 4) != GeneratorKeyRange)
                     continue;
 
-                int liLow = pyGen[(liGen * 4) + 2];
-                int liHigh = pyGen[(liGen * 4) + 3];
+                int low = gen[(genIndex * 4) + 2];
+                int high = gen[(genIndex * 4) + 3];
 
-                foreach (int liKey in pOKeys)
+                foreach (int key in keys)
                 {
-                    if (liKey >= liLow && liKey <= liHigh)
+                    if (key >= low && key <= high)
                         return true;
                 }
 
@@ -364,87 +398,87 @@ namespace UnderworldRevisited.Tools
             return true;
         }
 
-        private static void fKeepSample(byte[] pyShdr, int piSample, List<int> pOKept, Dictionary<int, int> pOMap)
+        private static void KeepSample(byte[] shdr, int sample, List<int> kept, Dictionary<int, int> map)
         {
-            if (pOMap.ContainsKey(piSample))
+            if (map.ContainsKey(sample))
                 return;
 
-            pOMap[piSample] = pOKept.Count;
-            pOKept.Add(piSample);
+            map[sample] = kept.Count;
+            kept.Add(sample);
 
             // A left or right half pulls in its partner (sample types 2 and 4, linked by index).
-            int liType = fU16(pyShdr, (piSample * 46) + 44);
+            int type = U16(shdr, (sample * 46) + 44);
 
-            if ((liType & 0x06) != 0)
-                fKeepSample(pyShdr, fU16(pyShdr, (piSample * 46) + 42), pOKept, pOMap);
+            if ((type & 0x06) != 0)
+                KeepSample(shdr, U16(shdr, (sample * 46) + 42), kept, map);
         }
 
-        private static void fCopyGenerators(byte[] pyGen, int piFrom, int piTo, int piIndexGenerator, Dictionary<int, int> pOMap, MemoryStream pOOut)
+        private static void CopyGenerators(byte[] gen, int from, int to, int indexGenerator, Dictionary<int, int> map, MemoryStream output)
         {
-            for (int liGen = piFrom; liGen < piTo; liGen++)
+            for (int genIndex = from; genIndex < to; genIndex++)
             {
-                byte[] lyGen = new byte[4];
-                Array.Copy(pyGen, liGen * 4, lyGen, 0, 4);
+                byte[] genRecord = new byte[4];
+                Array.Copy(gen, genIndex * 4, genRecord, 0, 4);
 
-                if (fU16(lyGen, 0) == piIndexGenerator)
-                    fPut16(lyGen, 2, pOMap[fU16(lyGen, 2)]);
+                if (U16(genRecord, 0) == indexGenerator)
+                    Put16(genRecord, 2, map[U16(genRecord, 2)]);
 
-                pOOut.Write(lyGen, 0, 4);
+                output.Write(genRecord, 0, 4);
             }
         }
 
-        private static void fWriteBag(MemoryStream pOBag, MemoryStream pOGen, MemoryStream pOMod)
+        private static void WriteBag(MemoryStream bag, MemoryStream gen, MemoryStream mod)
         {
-            byte[] lyBag = new byte[4];
-            fPut16(lyBag, 0, (int)(pOGen.Length / 4));
-            fPut16(lyBag, 2, (int)(pOMod.Length / 10));
-            pOBag.Write(lyBag, 0, 4);
+            byte[] bagRecord = new byte[4];
+            Put16(bagRecord, 0, (int)(gen.Length / 4));
+            Put16(bagRecord, 2, (int)(mod.Length / 10));
+            bag.Write(bagRecord, 0, 4);
         }
 
-        private static void fWriteTerminal(MemoryStream pOOut, int piSize, string psName, int piBagOffset, int piBag)
+        private static void WriteTerminal(MemoryStream output, int size, string name, int bagOffset, int bag)
         {
-            byte[] lyRecord = new byte[piSize];
-            Encoding.ASCII.GetBytes(psName).CopyTo(lyRecord, 0);
-            fPut16(lyRecord, piBagOffset, piBag);
-            pOOut.Write(lyRecord, 0, piSize);
+            byte[] record = new byte[size];
+            Encoding.ASCII.GetBytes(name).CopyTo(record, 0);
+            Put16(record, bagOffset, bag);
+            output.Write(record, 0, size);
         }
 
-        private static void fWriteChunk(Stream pOOut, string psId, byte[] pyData)
+        private static void WriteChunk(Stream output, string id, byte[] data)
         {
-            byte[] lyHeader = new byte[8];
-            Encoding.ASCII.GetBytes(psId).CopyTo(lyHeader, 0);
-            fPut32(lyHeader, 4, (uint)pyData.Length);
-            pOOut.Write(lyHeader, 0, 8);
-            pOOut.Write(pyData, 0, pyData.Length);
+            byte[] header = new byte[8];
+            Encoding.ASCII.GetBytes(id).CopyTo(header, 0);
+            Put32(header, 4, (uint)data.Length);
+            output.Write(header, 0, 8);
+            output.Write(data, 0, data.Length);
 
-            if ((pyData.Length & 1) != 0)
-                pOOut.WriteByte(0);
+            if ((data.Length & 1) != 0)
+                output.WriteByte(0);
         }
 
-        private static void fWriteList(Stream pOOut, string psType, byte[] pyData)
+        private static void WriteList(Stream output, string type, byte[] data)
         {
-            byte[] lyBody = new byte[pyData.Length + 4];
-            Encoding.ASCII.GetBytes(psType).CopyTo(lyBody, 0);
-            Array.Copy(pyData, 0, lyBody, 4, pyData.Length);
-            fWriteChunk(pOOut, "LIST", lyBody);
+            byte[] body = new byte[data.Length + 4];
+            Encoding.ASCII.GetBytes(type).CopyTo(body, 0);
+            Array.Copy(data, 0, body, 4, data.Length);
+            WriteChunk(output, "LIST", body);
         }
 
-        private static int fU16(byte[] pyData, int piAt) => pyData[piAt] | (pyData[piAt + 1] << 8);
+        private static int U16(byte[] data, int at) => data[at] | (data[at + 1] << 8);
 
-        private static uint fU32(byte[] pyData, int piAt) => (uint)(pyData[piAt] | (pyData[piAt + 1] << 8) | (pyData[piAt + 2] << 16) | (pyData[piAt + 3] << 24));
+        private static uint U32(byte[] data, int at) => (uint)(data[at] | (data[at + 1] << 8) | (data[at + 2] << 16) | (data[at + 3] << 24));
 
-        private static void fPut16(byte[] pyData, int piAt, int piValue)
+        private static void Put16(byte[] data, int at, int value)
         {
-            pyData[piAt] = (byte)piValue;
-            pyData[piAt + 1] = (byte)(piValue >> 8);
+            data[at] = (byte)value;
+            data[at + 1] = (byte)(value >> 8);
         }
 
-        private static void fPut32(byte[] pyData, int piAt, uint puValue)
+        private static void Put32(byte[] data, int at, uint value)
         {
-            pyData[piAt] = (byte)puValue;
-            pyData[piAt + 1] = (byte)(puValue >> 8);
-            pyData[piAt + 2] = (byte)(puValue >> 16);
-            pyData[piAt + 3] = (byte)(puValue >> 24);
+            data[at] = (byte)value;
+            data[at + 1] = (byte)(value >> 8);
+            data[at + 2] = (byte)(value >> 16);
+            data[at + 3] = (byte)(value >> 24);
         }
     }
 }

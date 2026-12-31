@@ -91,7 +91,7 @@ must keep every `{n}` of the English, except in a frame that takes pieces of the
 English has them: many frames join pieces around them.
 
 The ids starting with `grammar.` and `msg.` are the frames of sentences the original assembled
-from parts. A comment above each in `Assets/UWDataImport/UWData/UWTextEnglish.Messages.cs` and
+from parts. A comment above each in `Assets/UWDataImport/UWData/Texts/UWTextEnglish.Messages.cs` and
 `UWTextEnglish.Grammar.cs` says what each `{n}` is and in which case it stands.
 
 ## Words in the pictures
@@ -246,7 +246,7 @@ de.strings.tsv:   1	145	Halb geflickt hast du {1}
 ```
 
 `{1}` in the piece is the frame's argument 1 (the thing). Which strings are pieces, of which frame,
-and what each argument is: `Assets/UWDataImport/UWData/UWTextFragments.cs`; `uwdump validate-tsv`
+and what each argument is: `Assets/UWDataImport/UWData/Texts/UWTextFragments.cs`; `uwdump validate-tsv`
 names them too. Only these frames may leave an argument out, and then every piece of the frame
 must name it. Ultima Underworld II has the same pieces at other numbers (the anvil, the estimate,
 the taste, the theft and the level-up; it has no shrines), and the frames in `<code>.tsv` serve

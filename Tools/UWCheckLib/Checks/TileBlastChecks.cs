@@ -6,238 +6,211 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE BLAST ON A SQUARE IN THE CORE (cleanup plan 2, phase G step G-b4, 2026-12-17; UWTileBlast found the bodies through
-    /// the pictures' components until then): on level 1 of each game every square with things on it is struck in turn by a
+    /// THE BLAST ON A SQUARE IN THE CORE: on level 1 of each game every square with things on it is struck in turn by a
     /// fire blast with a fixed seed (UWTileBlastRules.Strike over the session's actors and the bodies by the data) - the
-    /// blows, the host's calls (door sound, smoke and its seconds, bag dumped, picture dropped), what was removed and
+    /// blows, the port's calls (door sound, smoke and its seconds, picture dropped), what was removed and
     /// placed, in order; pinned as counts and a digest per game with the first square of each kind written out. Then the
     /// fixed cases: the player standing there is struck first, a protected thing draws nothing, a bodiless door in a wall
     /// square bursts open with its sound.
     /// Re-record with --only TileBlast --record when a change is meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const int TileBlastSeed = 0x7C4;
 
-        /// <summary>What a blast asked of the pictures' side, in order.</summary>
-        private sealed class LoggingBlastHost : IUWBlastHost
-        {
-            private readonly List<string> mOLog;
-
-            public LoggingBlastHost(List<string> pOLog, UWWorldPlacement pOPlacement)
-            {
-                mOLog = pOLog;
-                Placement = pOPlacement;
-            }
-
-            public UWWorldPlacement Placement { get; }
-
-            public void PlayDoorBurst(UWObject pODoor, UWTilePos pOTile) { mOLog.Add("door sound 0x" + pODoor.ID.ToString("X")); }
-
-            public void ShowSmoke(UWObject pOThing, UWTilePos pOTile, float pfSeconds)
-            {
-                mOLog.Add("smoke 0x" + pOThing.ID.ToString("X") + " " + pfSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
-            }
-
-            public void DumpDestroyedBag(UWObject pOBag) { mOLog.Add("dump 0x" + pOBag.ID.ToString("X")); }
-
-            public void DropPicture(UWObject pOThing) { mOLog.Add("drop picture 0x" + pOThing.ID.ToString("X")); }
-
-            public IUWPresentation DjinnScroll => null;
-        }
-
-        private static void fCheckTileBlast(CheckContext pOContext)
+        private void CheckTileBlast(CheckContext context)
         {
             Check.Group("TileBlast (phase G step G-b4: the blast on a square in the core)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fBlastLevel("uw1", new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1), 0, UWGame.Uw1, lONow);
-                    fBlastCases(pOContext);
+                    BlastLevel("uw1", new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1), 0, UWGame.Uw1, now);
+                    BlastCases(context);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fBlastLevel("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGameProfileUw2.NewGameLevel - 1,
-                        UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    BlastLevel("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGameProfileUw2.NewGameLevel - 1,
+                        UWGame.Uw2, now);
                 else
                     Check.Pass("tile blast: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "tile-blast.txt", "tile blast", lONow, psKey => psKey.Substring(0, 3));
+                ComparePins(context, "tile-blast.txt", "tile blast", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>A fake world over a fixture's level with the session's bodies made by the data, the placement over it
-        /// logging what is placed, and the host logging into the same list.</summary>
-        private static FakeWorld fBlastWorld(DataImport pOData, int piLevel, UWGame peGame, List<string> pOLog, out LoggingBlastHost pOHost)
+        /// logging what is placed, and the world's port logging into the same list.</summary>
+        private FakeWorld BlastWorld(DataImport data, int level, UWGame game, List<string> log)
         {
-            UWLevel lOLevel = pOData.Levels[piLevel];
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
+            UWLevel levelData = data.Session.World.Levels[level];
+            MobileFixture fixture = MakeMobileFixture(data, levelData, game);
 
-            UWGameSession.MakeCurrent(lOFixture.Session);
-            lOFixture.Session.World.Bodies.MakeAllFor(lOLevel, pOData.CommonObjectProperties);
+            Session = fixture.Session;
+            fixture.Session.World.Bodies.MakeAllFor(levelData, data.GameData.CommonObjectProperties);
 
-            FakeWorld lOWorld = new FakeWorld(pOLog)
+            FakeWorld world = new FakeWorld(_context, log)
             {
-                Data = pOData, Level = lOLevel, LevelIndex = piLevel, SessionOf = lOFixture.Session, RemovesFromTiles = true
+                Data = data, Level = levelData, LevelIndex = level, SessionOf = fixture.Session, RemovesFromTiles = true
             };
 
-            pOHost = new LoggingBlastHost(pOLog, fRemainsPlacement(pOData, lOLevel, lOFixture.Session.World.Bodies, pOLog));
+            fixture.Session.World.UsePlacementForChecks(RemainsPlacement(data, levelData, fixture.Session.World.Bodies, log));
+            fixture.Session.Ports.World = new WorldPortLog(log);
 
-            return lOWorld;
+            return world;
         }
 
         /// <summary>FNV-1a over the text, the same on every machine (string.GetHashCode is not).</summary>
-        private static string fBlastDigest(string psText)
+        private static string BlastDigest(string text)
         {
-            uint luHash = 2166136261;
+            uint hash = 2166136261;
 
-            foreach (char lcChar in psText)
+            foreach (char letter in text)
             {
-                luHash ^= lcChar;
-                luHash *= 16777619;
+                hash ^= letter;
+                hash *= 16777619;
             }
 
-            return luHash.ToString("X8");
+            return hash.ToString("X8");
         }
 
-        private static void fBlastLevel(string psGame, DataImport pOData, int piLevel, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void BlastLevel(string gameName, DataImport data, int level, UWGame game, SortedDictionary<string, string> now)
         {
-            List<string> lOLog = new List<string>();
-            FakeWorld lOWorld = fBlastWorld(pOData, piLevel, peGame, lOLog, out LoggingBlastHost lOHost);
-            UWLevel lOLevel = lOWorld.Level;
-            System.Text.StringBuilder lOAll = new System.Text.StringBuilder();
-            int liSquares = 0;
-            Dictionary<string, string> lOFirst = new Dictionary<string, string>();
+            List<string> log = new List<string>();
+            FakeWorld world = BlastWorld(data, level, game, log);
+            UWLevel levelData = world.Level;
+            System.Text.StringBuilder allLines = new System.Text.StringBuilder();
+            int squares = 0;
+            Dictionary<string, string> first = new Dictionary<string, string>();
 
-            UWRandom.UseSeed(TileBlastSeed);
+            Session.Random.Reseed(TileBlastSeed);
 
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
+                    UWTile tile = levelData.GetTile(x, y);
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null || lOTile.ObjectsInTile.Count == 0)
+                    if (tile == null || tile.ObjectsInTile == null || tile.ObjectsInTile.Count == 0)
                         continue;
 
-                    lOLog.Clear();
-                    lOWorld.Blows.Clear();
-                    UWTileBlastRules.Strike(lOWorld, lOHost, new UWTilePos(liX, liY), 3, 8, UWDamageTypes.Fire, UWBlow.NoBlastAttacker);
+                    log.Clear();
+                    world.BlowLines.Clear();
+                    Session.TileBlastRules.Strike(world, new UWTilePos(x, y), 3, 8, UWDamageTypes.Fire, UWBlow.NoBlastAttacker);
 
-                    if (lOLog.Count == 0 && lOWorld.Blows.Count == 0)
+                    if (log.Count == 0 && world.BlowLines.Count == 0)
                         continue;
 
-                    liSquares++;
+                    squares++;
 
-                    string lsLine = liX + "/" + liY + " [" + string.Join("; ", lOWorld.Blows) + "] [" + string.Join("; ", lOLog) + "]";
+                    string line = x + "/" + y + " [" + string.Join("; ", world.BlowLines) + "] [" + string.Join("; ", log) + "]";
 
-                    lOAll.Append(lsLine).Append('\n');
+                    allLines.Append(line).Append('\n');
 
-                    foreach (string lsKind in new[] { "Creature", "object", "door sound", "smoke", "dump", "remove" })
+                    foreach (string kind in new[] { "Creature", "object", "door sound", "smoke", "remove" })
                     {
-                        if (!lOFirst.ContainsKey(lsKind) && lsLine.Contains(lsKind))
-                            lOFirst[lsKind] = lsLine;
+                        if (!first.ContainsKey(kind) && line.Contains(kind))
+                            first[kind] = line;
                     }
                 }
             }
 
-            string lsAll = lOAll.ToString();
+            string all = allLines.ToString();
 
-            Check.Bool("tile blast: " + psGame + " level " + (piLevel + 1) + " struck " + liSquares + " squares with something on them",
-                liSquares > 0, true);
+            Check.Bool("tile blast: " + gameName + " level " + (level + 1) + " struck " + squares + " squares with something on them",
+                squares > 0, true);
 
-            pONow[psGame + " level digest"] = liSquares + " squares, digest " + fBlastDigest(lsAll);
+            now[gameName + " level digest"] = squares + " squares, digest " + BlastDigest(all);
 
-            foreach (KeyValuePair<string, string> lOEntry in lOFirst)
-                pONow[psGame + " first " + lOEntry.Key] = lOEntry.Value;
+            foreach (KeyValuePair<string, string> entry in first)
+                now[gameName + " first " + entry.Key] = entry.Value;
         }
 
-        private static void fBlastCases(CheckContext pOContext)
+        private void BlastCases(CheckContext context)
         {
-            DataImport lOData = new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1);
-            List<string> lOLog = new List<string>();
-            FakeWorld lOWorld = fBlastWorld(lOData, 0, UWGame.Uw1, lOLog, out LoggingBlastHost lOHost);
-            UWLevel lOLevel = lOWorld.Level;
-            int liOpen = fGoldenMiddleOpenTile(lOLevel);
-            UWTilePos lOOpen = new UWTilePos(liOpen % UWWorldScale.TilesPerAxis, liOpen / UWWorldScale.TilesPerAxis);
-            UWTile lOTile = lOLevel.GetTile(lOOpen.X, lOOpen.Y);
-            List<UWObject> lOKept = new List<UWObject>(lOTile.ObjectsInTile);
+            DataImport data = new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1);
+            List<string> log = new List<string>();
+            FakeWorld world = BlastWorld(data, 0, UWGame.Uw1, log);
+            UWLevel level = world.Level;
+            int open = GoldenMiddleOpenTile(level);
+            UWTilePos openTile = new UWTilePos(open % UWWorldScale.TilesPerAxis, open / UWWorldScale.TilesPerAxis);
+            UWTile tile = level.GetTile(openTile.X, openTile.Y);
+            List<UWObject> kept = new List<UWObject>(tile.ObjectsInTile);
 
             // The player on the square: struck first, before the list; a protected thing draws no roll.
-            lOTile.ObjectsInTile.Clear();
+            tile.ObjectsInTile.Clear();
 
-            UWObject lOProtected = new UWObject(0xB7) { DoorDirection = true, Quality = 1 };
+            UWObject protectedThing = new UWObject(0xB7) { DoorDirection = true, Quality = 1 };
 
-            lOTile.ObjectsInTile.Add(lOProtected);
-            lOWorld.Body.Feet = new UWSpot(lOOpen, 3, 3, lOTile.FloorHeight * 8);
-            UWRandom.UseSeed(TileBlastSeed);
+            tile.ObjectsInTile.Add(protectedThing);
+            world.Body.Feet = new UWSpot(openTile, 3, 3, tile.FloorHeight * 8);
+            Session.Random.Reseed(TileBlastSeed);
 
-            int liFirst = UWRandom.RollDice(3, 8);
+            int first = Session.Random.RollDice(3, 8);
 
-            UWRandom.UseSeed(TileBlastSeed);
-            UWTileBlastRules.Strike(lOWorld, lOHost, lOOpen, 3, 8, UWDamageTypes.Fire, UWBlow.NoBlastAttacker);
+            Session.Random.Reseed(TileBlastSeed);
+            Session.TileBlastRules.Strike(world, openTile, 3, 8, UWDamageTypes.Fire, UWBlow.NoBlastAttacker);
 
             Check.Str("tile blast: uw1 the player on the square takes the first roll, a protected thing none",
-                string.Join("; ", lOWorld.Blows) + " | " + lOProtected.Quality + " " + lOLog.Count,
-                "player takes " + liFirst + " type " + UWDamageTypes.Fire + " | 1 0");
+                string.Join("; ", world.BlowLines) + " | " + protectedThing.Quality + " " + log.Count,
+                "player takes " + first + " type " + UWDamageTypes.Fire + " | 1 0");
 
-            lOTile.ObjectsInTile.Clear();
-            lOTile.ObjectsInTile.AddRange(lOKept);
-            lOWorld.Body.Feet = UWSpot.Nowhere;
+            tile.ObjectsInTile.Clear();
+            tile.ObjectsInTile.AddRange(kept);
+            world.Body.Feet = UWSpot.Nowhere;
 
             // A bodiless door in a wall square (the first of the game): its record wears and bursts open with OpenDoor's sound.
-            UWObject lOWallDoor = null;
-            UWTilePos lOWallAt = default;
-            int liWallLevel = -1;
+            UWObject wallDoor = null;
+            UWTilePos wallAt = default;
+            int wallLevel = -1;
 
-            for (int liLevel = 0; liLevel < lOData.Levels.Count && lOWallDoor == null; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count && wallDoor == null; levelIndex++)
             {
-                for (int liAt = 0; lOData.Levels[liLevel] != null && liAt < UWWorldScale.TilesPerAxis * UWWorldScale.TilesPerAxis
-                    && lOWallDoor == null; liAt++)
+                for (int at = 0; data.Session.World.Levels[levelIndex] != null && at < UWWorldScale.TilesPerAxis * UWWorldScale.TilesPerAxis
+                    && wallDoor == null; at++)
                 {
-                    UWTile lOWall = lOData.Levels[liLevel].GetTile(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+                    UWTile wall = data.Session.World.Levels[levelIndex].GetTile(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
 
-                    if (lOWall == null || lOWall.TileType != UWTile.TileTypeEnum.solid || lOWall.ObjectsInTile == null)
+                    if (wall == null || wall.TileType != UWTile.TileTypeEnum.solid || wall.ObjectsInTile == null)
                         continue;
 
-                    lOWallDoor = lOWall.ObjectsInTile.Find(o => o != null && UWObjectIds.IsDoor(o.ID) && !o.DoorDirection);
-                    lOWallAt = new UWTilePos(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
-                    liWallLevel = liLevel;
+                    wallDoor = wall.ObjectsInTile.Find(o => o != null && UWObjectIds.IsDoor(o.ID) && !o.DoorDirection);
+                    wallAt = new UWTilePos(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
+                    wallLevel = levelIndex;
                 }
             }
 
-            if (lOWallDoor == null)
+            if (wallDoor == null)
             {
                 Check.Fail("tile blast: uw1 a bodiless door in a wall square", "none in the first game");
 
                 return;
             }
 
-            lOWorld = fBlastWorld(lOData, liWallLevel, UWGame.Uw1, lOLog, out lOHost);
+            world = BlastWorld(data, wallLevel, UWGame.Uw1, log);
 
-            lOLog.Clear();
-            lOWorld.Blows.Clear();
+            log.Clear();
+            world.BlowLines.Clear();
 
-            int liRounds = 0;
+            int rounds = 0;
 
-            while (!lOLog.Exists(s => s.StartsWith("door sound")) && liRounds < 50)
+            while (!log.Exists(s => s.StartsWith("door sound")) && rounds < 50)
             {
-                UWTileBlastRules.Strike(lOWorld, lOHost, lOWallAt, 8, 8, UWDamageTypes.Physical, UWBlow.NoBlastAttacker);
-                liRounds++;
+                Session.TileBlastRules.Strike(world, wallAt, 8, 8, UWDamageTypes.Physical, UWBlow.NoBlastAttacker);
+                rounds++;
             }
 
-            Check.Str("tile blast: uw1 a bodiless door in a wall square (level " + (liWallLevel + 1) + " " + lOWallAt.X + "/" + lOWallAt.Y
+            Check.Str("tile blast: uw1 a bodiless door in a wall square (level " + (wallLevel + 1) + " " + wallAt.X + "/" + wallAt.Y
                 + ") wears without a blow, bursts open with its sound, stays a door",
-                lOWorld.Blows.Count + " " + lOLog.Exists(s => s.StartsWith("door sound")) + " " + UWObjectIds.IsDoor(lOWallDoor.ID),
+                world.BlowLines.Count + " " + log.Exists(s => s.StartsWith("door sound")) + " " + UWObjectIds.IsDoor(wallDoor.ID),
                 "0 True True");
         }
     }

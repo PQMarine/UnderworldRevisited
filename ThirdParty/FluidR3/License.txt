@@ -1,5 +1,5 @@
 UWGeneralMidi.sf2 is cut from the Fluid (R3) General MIDI SoundFont by Tools/UWSoundFontTrim:
-only the presets and key ranges the music of Ultima Underworld plays are kept, nothing inside
+only the presets and key ranges the music of the two games plays are kept, nothing inside
 a zone is changed. Source: the Debian package fluid-soundfont-gm 3.1-6 (FluidR3_GM.sf2).
 
 Fluid (R3) SoundFont

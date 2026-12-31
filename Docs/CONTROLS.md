@@ -219,7 +219,7 @@ allow; use them with care in a game you want to play on. The built-in keys:
 | | |
 |---|---|
 | Shift+F1 | The debug display: the tile you stand on, what lies under the crosshair (texture, object id), the nearest creature, the game variables and the trap log, with the tools of Shift+F7 and Shift+F10 as a second tab |
-| Shift+F7 | Jump: type `level,x,y` (`3,45,13` is level 3, tile 45/13) and Enter. A solid tile turns noclip on |
+| Shift+F7 | Jump: type `level,x,y` (`3,45,13` is level 3, tile 45/13) and Enter. A solid tile or one without room turns noclip on, a level that is not there does nothing |
 | Shift+F10 | The spell list: search a spell and cast it, without circle, mana or check |
 | N | Noclip: a free camera through walls in full bright (WASD, the mouse, Space up, Ctrl down, Shift faster); N again puts the character where the camera is |
 | Page Down, Page Up | In noclip: a level deeper (1 to 2), a level back up |

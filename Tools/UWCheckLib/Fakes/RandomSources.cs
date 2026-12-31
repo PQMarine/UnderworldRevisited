@@ -8,27 +8,27 @@ namespace UnderworldRevisited.Tools
     /// The scripted random sources (IUWRandom) the checks hand to UWRandom.Use or to a rule:
     /// each answers in its own way, which is why they stay apart.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A random source stuck at one end: every roll the lowest value, or every roll
         /// the highest - for testing the bounds of a roll without waiting for them.</summary>
         private sealed class FixedRandomSource : IUWRandom
         {
-            private readonly bool mbHighest;
+            private readonly bool _highest;
 
-            public FixedRandomSource(bool pbHighest)
+            public FixedRandomSource(bool highest)
             {
-                mbHighest = pbHighest;
+                _highest = highest;
             }
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
-                return mbHighest ? Math.Max(0, piMaxExclusive - 1) : 0;
+                return _highest ? Math.Max(0, maxExclusive - 1) : 0;
             }
 
-            public int Next(int piMin, int piMaxExclusive)
+            public int Next(int min, int maxExclusive)
             {
-                return mbHighest ? Math.Max(piMin, piMaxExclusive - 1) : piMin;
+                return _highest ? Math.Max(min, maxExclusive - 1) : min;
             }
         }
 
@@ -36,25 +36,25 @@ namespace UnderworldRevisited.Tools
         /// range asked for is noted.</summary>
         private sealed class ScriptedAreaRandom : IUWRandom
         {
-            private readonly Queue<int> mOValues;
+            private readonly Queue<int> _values;
 
             public readonly List<int> Ranges = new List<int>();
 
-            public ScriptedAreaRandom(params int[] piValues)
+            public ScriptedAreaRandom(params int[] values)
             {
-                mOValues = new Queue<int>(piValues);
+                _values = new Queue<int>(values);
             }
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
-                Ranges.Add(piMaxExclusive);
+                Ranges.Add(maxExclusive);
 
-                return mOValues.Count > 0 ? mOValues.Dequeue() : System.Math.Max(0, piMaxExclusive - 1);
+                return _values.Count > 0 ? _values.Dequeue() : System.Math.Max(0, maxExclusive - 1);
             }
 
-            public int Next(int piMin, int piMaxExclusive)
+            public int Next(int min, int maxExclusive)
             {
-                return piMin + Next(piMaxExclusive - piMin);
+                return min + Next(maxExclusive - min);
             }
         }
 
@@ -63,61 +63,61 @@ namespace UnderworldRevisited.Tools
         {
             public int Draws;
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
                 Draws++;
 
                 return 0;
             }
 
-            public int Next(int piMin, int piMaxExclusive)
+            public int Next(int min, int maxExclusive)
             {
                 Draws++;
 
-                return piMin;
+                return min;
             }
         }
 
         /// <summary>Answers the given values in turn and remembers each range asked for.</summary>
         private sealed class RecordingRandom : IUWRandom
         {
-            private readonly Queue<int> mOValues;
+            private readonly Queue<int> _values;
 
             public readonly List<string> Ranges = new List<string>();
 
-            public RecordingRandom(params int[] piValues)
+            public RecordingRandom(params int[] values)
             {
-                mOValues = new Queue<int>(piValues);
+                _values = new Queue<int>(values);
             }
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
-                Ranges.Add(piMaxExclusive.ToString());
+                Ranges.Add(maxExclusive.ToString());
 
-                return mOValues.Count > 0 ? mOValues.Dequeue() % Math.Max(1, piMaxExclusive) : 0;
+                return _values.Count > 0 ? _values.Dequeue() % Math.Max(1, maxExclusive) : 0;
             }
 
-            public int Next(int piMin, int piMaxExclusive)
+            public int Next(int min, int maxExclusive)
             {
-                Ranges.Add(piMin + ".." + piMaxExclusive);
+                Ranges.Add(min + ".." + maxExclusive);
 
-                return mOValues.Count > 0 ? piMin + (mOValues.Dequeue() % Math.Max(1, piMaxExclusive - piMin)) : piMin;
+                return _values.Count > 0 ? min + (_values.Dequeue() % Math.Max(1, maxExclusive - min)) : min;
             }
         }
 
         /// <summary>A scripted source that always answers the same value (modulo the range).</summary>
         private sealed class ConstantRandom : IUWRandom
         {
-            private readonly int miValue;
+            private readonly int _value;
 
-            public ConstantRandom(int piValue)
+            public ConstantRandom(int value)
             {
-                miValue = piValue;
+                _value = value;
             }
 
-            public int Next(int piMaxExclusive) => piMaxExclusive <= 0 ? 0 : miValue % piMaxExclusive;
+            public int Next(int maxExclusive) => maxExclusive <= 0 ? 0 : _value % maxExclusive;
 
-            public int Next(int piMin, int piMaxExclusive) => piMin + Next(piMaxExclusive - piMin);
+            public int Next(int min, int maxExclusive) => min + Next(maxExclusive - min);
         }
     }
 }

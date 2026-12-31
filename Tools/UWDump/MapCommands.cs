@@ -9,9 +9,8 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// The pictures: a level's automap (the values and, with --png, an image) and a top view of
     /// every level with doors, teleports and searched objects in colour. The colours are for
-    /// comparison only, not the original's. The editor's automap and map dumps moved here with
-    /// the same colours and the same pixels (the PNGs are written bottom-up as Unity wrote them,
-    /// so tile 0/0 is at the bottom left, X to the right, Y upwards - as in the tile numbering
+    /// comparison only, not the original's. The PNGs are written bottom-up
+    /// (so tile 0/0 is at the bottom left, X to the right, Y upwards - as in the tile numbering
     /// of the other commands).
     /// </summary>
     public static partial class Program
@@ -27,20 +26,20 @@ namespace UnderworldRevisited.Tools
             public byte B;
             public byte A;
 
-            public Rgba(byte pyR, byte pyG, byte pyB, byte pyA)
+            public Rgba(byte r, byte g, byte b, byte a)
             {
-                R = pyR;
-                G = pyG;
-                B = pyB;
-                A = pyA;
+                R = r;
+                G = g;
+                B = b;
+                A = a;
             }
         }
 
-        private static readonly Rgba msMapSolid = new Rgba(18, 18, 22, 255);
-        private static readonly Rgba msMapDoor = new Rgba(80, 140, 255, 255);
-        private static readonly Rgba msMapTeleport = new Rgba(60, 220, 120, 255);
-        private static readonly Rgba msMapHighlight = new Rgba(255, 60, 40, 255);
-        private static readonly Rgba msMapGrid = new Rgba(0, 0, 0, 60);
+        private static readonly Rgba s_mapSolid = new Rgba(18, 18, 22, 255);
+        private static readonly Rgba s_mapDoor = new Rgba(80, 140, 255, 255);
+        private static readonly Rgba s_mapTeleport = new Rgba(60, 220, 120, 255);
+        private static readonly Rgba s_mapHighlight = new Rgba(255, 60, 40, 255);
+        private static readonly Rgba s_mapGrid = new Rgba(0, 0, 0, 60);
 
         // ------------------------------------------------------------------ automap
 
@@ -50,80 +49,80 @@ namespace UnderworldRevisited.Tools
         /// uw-formats.txt 4.7 - and with --png the map as a picture. The pristine data holds an
         /// undiscovered map; --save reads a save game's.
         /// </summary>
-        private static int fPrintAutomap(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintAutomap(DumpContext context, List<string> args)
         {
-            string lsPng = fTakeOption(pOArgs, "--png");
-            UWLevel lOLevel = fLevel(pOContext, fArgument(pOArgs, 0, 1));
+            string png = TakeOption(args, "--png");
+            UWLevel level = Level(context, Argument(args, 0, 1));
 
-            if (lOLevel == null)
+            if (level == null)
                 return 4;
 
-            Console.WriteLine("Savegame: " + (pOContext.SavePath ?? "none, the pristine world"));
-            Console.WriteLine("Level " + lOLevel.LevelNumber);
+            Console.WriteLine("Savegame: " + (context.SavePath ?? "none, the pristine world"));
+            Console.WriteLine("Level " + level.LevelNumber);
 
-            if (lOLevel.AutomapTiles == null)
+            if (level.AutomapTiles == null)
             {
                 // DATA\LEV.ARK holds none; the original makes one when the level is entered.
-                Console.Error.WriteLine("No automap for level " + lOLevel.LevelNumber
+                Console.Error.WriteLine("No automap for level " + level.LevelNumber
                     + " in this LEV.ARK - the pristine data has none; read a save game with --save <SAVEn folder>.");
 
                 return 4;
             }
 
-            int[] liLowCount = new int[16];
-            int[] liHighCount = new int[16];
+            int[] lowCount = new int[16];
+            int[] highCount = new int[16];
 
-            foreach (byte lyTile in lOLevel.AutomapTiles)
+            foreach (byte tile in level.AutomapTiles)
             {
-                liLowCount[lyTile & 0xF]++;
-                liHighCount[(lyTile >> 4) & 0xF]++;
+                lowCount[tile & 0xF]++;
+                highCount[(tile >> 4) & 0xF]++;
             }
 
             Console.WriteLine();
             Console.WriteLine("Low nibble (tile type):");
 
-            for (int liAt = 0; liAt < 16; liAt++)
+            for (int at = 0; at < 16; at++)
             {
-                if (liLowCount[liAt] > 0)
-                    Console.WriteLine(string.Format("  {0,2} = {1}", liAt, liLowCount[liAt]));
+                if (lowCount[at] > 0)
+                    Console.WriteLine(string.Format("  {0,2} = {1}", at, lowCount[at]));
             }
 
             Console.WriteLine();
             Console.WriteLine("High nibble (display):");
 
-            for (int liAt = 0; liAt < 16; liAt++)
+            for (int at = 0; at < 16; at++)
             {
-                if (liHighCount[liAt] > 0)
-                    Console.WriteLine(string.Format("  {0,2} = {1}", liAt, liHighCount[liAt]));
+                if (highCount[at] > 0)
+                    Console.WriteLine(string.Format("  {0,2} = {1}", at, highCount[at]));
             }
 
-            if (lsPng != null)
+            if (png != null)
             {
-                fWriteAutomap(lOLevel, lsPng);
+                WriteAutomap(level, png);
                 Console.WriteLine();
-                Console.WriteLine("Picture in " + lsPng);
+                Console.WriteLine("Picture in " + png);
             }
 
             return 0;
         }
 
-        private static void fWriteAutomap(UWLevel pOLevel, string psPath)
+        private static void WriteAutomap(UWLevel level, string path)
         {
-            const int liTiles = UWWorldScale.TilesPerAxis;
-            int liSize = liTiles * AutomapPixelsPerTile;
-            Rgba[] lOPixels = new Rgba[liSize * liSize];
+            const int Tiles = UWWorldScale.TilesPerAxis;
+            int size = Tiles * AutomapPixelsPerTile;
+            Rgba[] pixels = new Rgba[size * size];
 
-            for (int liTileY = 0; liTileY < liTiles; liTileY++)
+            for (int tileY = 0; tileY < Tiles; tileY++)
             {
-                for (int liTileX = 0; liTileX < liTiles; liTileX++)
+                for (int tileX = 0; tileX < Tiles; tileX++)
                 {
-                    Rgba lOColour = fAutomapColour(pOLevel.AutomapTiles[(liTileY * liTiles) + liTileX]);
+                    Rgba colour = AutomapColour(level.AutomapTiles[(tileY * Tiles) + tileX]);
 
-                    fFill(lOPixels, liSize, liTileX, liTileY, AutomapPixelsPerTile, lOColour);
+                    Fill(pixels, size, tileX, tileY, AutomapPixelsPerTile, colour);
                 }
             }
 
-            PngWriter.Write(psPath, liSize, liSize, fToBytes(lOPixels), true);
+            PngWriter.Write(path, size, size, ToBytes(pixels), true);
         }
 
         /// <summary>Colours for comparison only, not those of the original.
@@ -131,30 +130,30 @@ namespace UnderworldRevisited.Tools
         /// The display values in UW1 are DIFFERENT from those described in uw-formats.txt - that
         /// lists the Underworld 2 version. In UW1: 1 water, 2 lava, 4 door, 9 and 10 bridge,
         /// 12 stairs (per the reference, automaptileinfo).</summary>
-        private static Rgba fAutomapColour(byte pyTile)
+        private static Rgba AutomapColour(byte tile)
         {
-            int liType = pyTile & 0xF;
-            int liDisplay = (pyTile >> 4) & 0xF;
+            int type = tile & 0xF;
+            int display = (tile >> 4) & 0xF;
 
-            if (liType > 9)
+            if (type > 9)
                 return new Rgba(0, 0, 0, 255);
 
-            if (liDisplay == 1)
+            if (display == 1)
                 return new Rgba(70, 90, 220, 255);
 
-            if (liDisplay == 2)
+            if (display == 2)
                 return new Rgba(220, 90, 40, 255);
 
-            if (liDisplay == 4)
+            if (display == 4)
                 return new Rgba(200, 60, 60, 255);
 
-            if (liDisplay == 12)
+            if (display == 12)
                 return new Rgba(80, 220, 120, 255);
 
-            if (liDisplay == 9 || liDisplay == 10)
+            if (display == 9 || display == 10)
                 return new Rgba(180, 140, 60, 255);
 
-            return liType == 0
+            return type == 0
                 ? new Rgba(60, 50, 45, 255)
                 : new Rgba(200, 175, 140, 255);
         }
@@ -164,104 +163,104 @@ namespace UnderworldRevisited.Tools
         /// <summary>
         /// A top view of every level as Level01.png to Level09.png in --out: walkable light,
         /// solid dark, the brightness following the floor height; doors blue, teleport traps
-        /// green, the --highlight ids red (tiles listed). A grid line every eight tiles, so that
+        /// green, the --highlight ids red (Tiles listed). A grid line every eight Tiles, so that
         /// coordinates can be counted off. For finding things again in the original - and the
         /// pictures are the original's level layout: never into the repository.
         /// </summary>
-        private static int fRenderMaps(DumpContext pOContext, List<string> pOArgs)
+        private static int RenderMaps(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
-            List<int> lOHighlight = new List<int>();
-            int liAt = pOArgs.FindIndex(a => string.Equals(a, "--highlight", StringComparison.OrdinalIgnoreCase));
+            string outFolder = TakeOption(args, "--out");
+            List<int> highlight = new List<int>();
+            int at = args.FindIndex(a => string.Equals(a, "--highlight", StringComparison.OrdinalIgnoreCase));
 
-            if (liAt >= 0)
+            if (at >= 0)
             {
-                pOArgs.RemoveAt(liAt);
+                args.RemoveAt(at);
 
-                while (liAt < pOArgs.Count && !pOArgs[liAt].StartsWith("--", StringComparison.Ordinal))
+                while (at < args.Count && !args[at].StartsWith("--", StringComparison.Ordinal))
                 {
-                    if (!fParse(pOArgs[liAt], out int liId))
+                    if (!Parse(args[at], out int id))
                     {
-                        Console.Error.WriteLine("Not an object id: " + pOArgs[liAt]);
+                        Console.Error.WriteLine("Not an object id: " + args[at]);
 
                         return 1;
                     }
 
-                    lOHighlight.Add(liId);
-                    pOArgs.RemoveAt(liAt);
+                    highlight.Add(id);
+                    args.RemoveAt(at);
                 }
             }
 
-            if (lsOut == null)
+            if (outFolder == null)
             {
                 Console.Error.WriteLine("Where to? For example: uwdump maprender <path> --out maps --highlight 1");
 
                 return 1;
             }
 
-            Directory.CreateDirectory(lsOut);
+            Directory.CreateDirectory(outFolder);
 
-            foreach (UWLevel lOLevel in pOContext.Data.Levels)
+            foreach (UWLevel level in context.Data.Session.World.Levels)
             {
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                List<string> lOFound = new List<string>();
-                int liSize = UWWorldScale.TilesPerAxis * MapPixelsPerTile;
-                Rgba[] lOPixels = fRenderLevel(lOLevel, lOHighlight, lOFound);
+                List<string> found = new List<string>();
+                int size = UWWorldScale.TilesPerAxis * MapPixelsPerTile;
+                Rgba[] pixels = RenderLevel(level, highlight, found);
 
-                PngWriter.Write(Path.Combine(lsOut, string.Format("Level{0:00}.png", lOLevel.LevelNumber)),
-                    liSize, liSize, fToBytes(lOPixels), true);
+                PngWriter.Write(Path.Combine(outFolder, string.Format("Level{0:00}.png", level.LevelNumber)),
+                    size, size, ToBytes(pixels), true);
 
-                Console.WriteLine(string.Format("Level {0}: {1}", lOLevel.LevelNumber,
-                    lOFound.Count == 0 ? "nothing highlighted" : string.Join(", ", lOFound)));
+                Console.WriteLine(string.Format("Level {0}: {1}", level.LevelNumber,
+                    found.Count == 0 ? "nothing highlighted" : string.Join(", ", found)));
             }
 
             return 0;
         }
 
-        private static Rgba[] fRenderLevel(UWLevel pOLevel, List<int> pOHighlight, List<string> pOFound)
+        private static Rgba[] RenderLevel(UWLevel level, List<int> highlight, List<string> found)
         {
-            const int liTiles = UWWorldScale.TilesPerAxis;
-            int liSize = liTiles * MapPixelsPerTile;
-            Rgba[] lOPixels = new Rgba[liSize * liSize];
+            const int Tiles = UWWorldScale.TilesPerAxis;
+            int size = Tiles * MapPixelsPerTile;
+            Rgba[] pixels = new Rgba[size * size];
 
-            for (int liTileY = 0; liTileY < liTiles; liTileY++)
+            for (int tileY = 0; tileY < Tiles; tileY++)
             {
-                for (int liTileX = 0; liTileX < liTiles; liTileX++)
+                for (int tileX = 0; tileX < Tiles; tileX++)
                 {
-                    UWTile lOTile = pOLevel.GetTile(liTileX, liTileY);
-                    Rgba lOColour = fTileColour(lOTile);
+                    UWTile tile = level.GetTile(tileX, tileY);
+                    Rgba colour = TileColour(tile);
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null)
+                        if (obj == null)
                             continue;
 
-                        if (lOObject.GetCategory() == UWObject.ObjectCategoryEnum.Doors)
-                            lOColour = msMapDoor;
+                        if (obj.GetCategory() == UWObject.ObjectCategoryEnum.Doors)
+                            colour = s_mapDoor;
 
-                        if (lOObject.ID == UWTrapRules.TeleportTrapId)
-                            lOColour = msMapTeleport;
+                        if (obj.ID == UWTrapRules.TeleportTrapId)
+                            colour = s_mapTeleport;
                     }
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null || !pOHighlight.Contains(lOObject.ID))
+                        if (obj == null || !highlight.Contains(obj.ID))
                             continue;
 
-                        lOColour = msMapHighlight;
+                        colour = s_mapHighlight;
 
-                        pOFound.Add(string.Format("{0} at {1}/{2}", lOObject.ID, liTileX, liTileY));
+                        found.Add(string.Format("{0} at {1}/{2}", obj.ID, tileX, tileY));
                     }
 
-                    fFill(lOPixels, liSize, liTileX, liTileY, MapPixelsPerTile, lOColour);
+                    Fill(pixels, size, tileX, tileY, MapPixelsPerTile, colour);
                 }
             }
 
-            fDrawGrid(lOPixels, liSize);
+            DrawGrid(pixels, size);
 
-            return lOPixels;
+            return pixels;
         }
 
         /// <summary>Walkable light, solid dark; brightness follows floor height, so that
@@ -271,74 +270,74 @@ namespace UnderworldRevisited.Tools
         /// The products are taken in double precision on the float factors: that is what the
         /// editor's version computed under Mono, and in single precision a shade like 220 * 0.7f
         /// rounds up to 154 where the editor's pictures have 153.</summary>
-        private static Rgba fTileColour(UWTile pOTile)
+        private static Rgba TileColour(UWTile tile)
         {
-            if (pOTile.TileType == UWTile.TileTypeEnum.solid)
-                return msMapSolid;
+            if (tile.TileType == UWTile.TileTypeEnum.solid)
+                return s_mapSolid;
 
-            float lfHeight = Math.Clamp(pOTile.FloorHeight / 192f, 0f, 1f);
+            float height = Math.Clamp(tile.FloorHeight / 192f, 0f, 1f);
 
-            byte lyShade = (byte)(90 + (lfHeight * (double)130f));
+            byte shade = (byte)(90 + (height * (double)130f));
 
-            bool lbSpecial = pOTile.TileType != UWTile.TileTypeEnum.open;
+            bool special = tile.TileType != UWTile.TileTypeEnum.open;
 
-            return lbSpecial
-                ? new Rgba((byte)(lyShade * (double)0.8f), lyShade, (byte)(lyShade * (double)0.7f), 255)
-                : new Rgba(lyShade, lyShade, (byte)(lyShade * (double)0.92f), 255);
+            return special
+                ? new Rgba((byte)(shade * (double)0.8f), shade, (byte)(shade * (double)0.7f), 255)
+                : new Rgba(shade, shade, (byte)(shade * (double)0.92f), 255);
         }
 
         /// <summary>One tile's square; the rows start at the bottom (tile 0/0 bottom left).</summary>
-        private static void fFill(Rgba[] pOPixels, int piSize, int piTileX, int piTileY, int piPixelsPerTile, Rgba pOColour)
+        private static void Fill(Rgba[] pixels, int size, int tileX, int tileY, int pixelsPerTile, Rgba colour)
         {
-            int liBaseX = piTileX * piPixelsPerTile;
-            int liBaseY = piTileY * piPixelsPerTile;
+            int baseX = tileX * pixelsPerTile;
+            int baseY = tileY * pixelsPerTile;
 
-            for (int liY = 0; liY < piPixelsPerTile; liY++)
+            for (int y = 0; y < pixelsPerTile; y++)
             {
-                for (int liX = 0; liX < piPixelsPerTile; liX++)
-                    pOPixels[((liBaseY + liY) * piSize) + liBaseX + liX] = pOColour;
+                for (int x = 0; x < pixelsPerTile; x++)
+                    pixels[((baseY + y) * size) + baseX + x] = colour;
             }
         }
 
-        private static void fDrawGrid(Rgba[] pOPixels, int piSize)
+        private static void DrawGrid(Rgba[] pixels, int size)
         {
-            for (int liTile = 0; liTile <= UWWorldScale.TilesPerAxis; liTile += 8)
+            for (int tile = 0; tile <= UWWorldScale.TilesPerAxis; tile += 8)
             {
-                int liPixel = Math.Min(piSize - 1, liTile * MapPixelsPerTile);
+                int pixel = Math.Min(size - 1, tile * MapPixelsPerTile);
 
-                for (int liAt = 0; liAt < piSize; liAt++)
+                for (int at = 0; at < size; at++)
                 {
-                    pOPixels[(liAt * piSize) + liPixel] = fBlend(pOPixels[(liAt * piSize) + liPixel], msMapGrid);
-                    pOPixels[(liPixel * piSize) + liAt] = fBlend(pOPixels[(liPixel * piSize) + liAt], msMapGrid);
+                    pixels[(at * size) + pixel] = Blend(pixels[(at * size) + pixel], s_mapGrid);
+                    pixels[(pixel * size) + at] = Blend(pixels[(pixel * size) + at], s_mapGrid);
                 }
             }
         }
 
-        /// <summary>The grid's colour over a pixel, in double precision as in fTileColour.</summary>
-        private static Rgba fBlend(Rgba pOBase, Rgba pOOver)
+        /// <summary>The grid's colour over a pixel, in double precision as in TileColour.</summary>
+        private static Rgba Blend(Rgba under, Rgba over)
         {
-            double ldAlpha = pOOver.A / 255f;
+            double alpha = over.A / 255f;
 
             return new Rgba(
-                (byte)((pOBase.R * (1.0 - ldAlpha)) + (pOOver.R * ldAlpha)),
-                (byte)((pOBase.G * (1.0 - ldAlpha)) + (pOOver.G * ldAlpha)),
-                (byte)((pOBase.B * (1.0 - ldAlpha)) + (pOOver.B * ldAlpha)),
+                (byte)((under.R * (1.0 - alpha)) + (over.R * alpha)),
+                (byte)((under.G * (1.0 - alpha)) + (over.G * alpha)),
+                (byte)((under.B * (1.0 - alpha)) + (over.B * alpha)),
                 255);
         }
 
-        private static byte[] fToBytes(Rgba[] pOPixels)
+        private static byte[] ToBytes(Rgba[] pixels)
         {
-            byte[] lyBytes = new byte[pOPixels.Length * 4];
+            byte[] bytes = new byte[pixels.Length * 4];
 
-            for (int liAt = 0; liAt < pOPixels.Length; liAt++)
+            for (int at = 0; at < pixels.Length; at++)
             {
-                lyBytes[(liAt * 4) + 0] = pOPixels[liAt].R;
-                lyBytes[(liAt * 4) + 1] = pOPixels[liAt].G;
-                lyBytes[(liAt * 4) + 2] = pOPixels[liAt].B;
-                lyBytes[(liAt * 4) + 3] = pOPixels[liAt].A;
+                bytes[(at * 4) + 0] = pixels[at].R;
+                bytes[(at * 4) + 1] = pixels[at].G;
+                bytes[(at * 4) + 2] = pixels[at].B;
+                bytes[(at * 4) + 3] = pixels[at].A;
             }
 
-            return lyBytes;
+            return bytes;
         }
     }
 }

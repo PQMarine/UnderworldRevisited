@@ -6,379 +6,352 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// TYBAL'S ORB, THE KEY, THE SPIKE, THE BONES AND THE TALISMANS IN THE CORE (cleanup plan 2, phase G step G-b2,
-    /// 2026-12-17; UWItemTargetUse and UWEndgame on the Unity side until then):
+    /// TYBAL'S ORB, THE KEY, THE SPIKE, THE BONES AND THE TALISMANS IN THE CORE:
     /// - the orb rock from the hand and thrown (UWTybalOrbRules.UseOrbRock, SmashOrb, BreakOrb) on the first game's real
     ///   lair: the orb gone, its picture at its own spot, the mana back, every Tybal halved once and only once;
-    /// - the spike on a closed, an open and a door-less door object and on no door (UWItemApplications.ApplySpike);
+    /// - the spike on a closed, an open and a door-less door object and on no door (UWUseOn.ApplySpike);
     /// - the Key of Infinity on the first textured-door wall panel of the first game and on a plain one (UseKeyOfInfinity);
     /// - the bones (UWEndgameRules.ApplyBones): no grave, ordinary bones, Garamon's at another grave, Garamon's at his grave
     ///   with the talk, the bones gone before it and the burial trigger fired only after the conversation;
     /// - the talisman in the lava with the player's life from the world's player (TalismanInLava).
     /// Re-record with --only OrbAndEndgame --record when a change is meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        /// <summary>What the core's item actions asked of the game, in order.</summary>
-        private sealed class LoggingItemActionHost : IUWItemActionHost
-        {
-            public readonly List<string> Log;
-
-            public LoggingItemActionHost(List<string> pOLog)
-            {
-                Log = pOLog;
-            }
-
-            public void Say(int piGeneralString) { Log.Add("say " + piGeneralString); }
-
-            public bool SetOff(UWTriggerKind peKind, UWObject pOThing)
-            {
-                Log.Add("set off " + peKind + " 0x" + (pOThing != null ? pOThing.ID.ToString("X") : "-"));
-
-                return true;
-            }
-
-            public bool FireTrigger(UWObject pOTrigger)
-            {
-                Log.Add("fire 0x" + (pOTrigger != null ? pOTrigger.ID.ToString("X") : "-"));
-
-                return true;
-            }
-
-            public void TalkTo(UWNpc pOPartner, int piConversation)
-            {
-                Log.Add("talk 0x" + pOPartner.ID.ToString("X") + " attitude " + pOPartner.NPCAttitude + " or conversation " + piConversation);
-            }
-        }
-
-        private static void fCheckOrbAndEndgame(CheckContext pOContext)
+        private void CheckOrbAndEndgame(CheckContext context)
         {
             Check.Group("OrbAndEndgame (phase G step G-b2: orb, key, spike, bones, talismans in the core)");
 
-            if (pOContext.Data == null || pOContext.Data.Levels == null)
+            if (context.Data == null || context.Data.Session.World.Levels == null)
             {
                 Check.Pass("orb and endgame", "no first game here: skipped");
 
                 return;
             }
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                fOrbBreak(pOContext, false, lONow);
-                fOrbBreak(pOContext, true, lONow);
-                fOrbRockElsewhere(pOContext);
-                fSpikes(pOContext);
-                fKeyOfInfinity(pOContext, lONow);
-                fBones(pOContext, lONow);
-                fTalismans(pOContext);
+                OrbBreak(context, false, now);
+                OrbBreak(context, true, now);
+                OrbRockElsewhere(context);
+                Spikes(context);
+                KeyOfInfinity(context, now);
+                Bones(context, now);
+                Talismans(context);
 
-                fComparePins(pOContext, "orb-and-endgame.txt", "orb and endgame", lONow, psKey => psKey.Split(' ')[1]);
+                ComparePins(context, "orb-and-endgame.txt", "orb and endgame", now, key => key.Split(' ')[1]);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>A fresh first-game world on a level: the fixture's session current, a fake world over it with a player.</summary>
-        private static FakeWorld fEndgameWorld(CheckContext pOContext, int piLevel, List<string> pOLog, out MobileFixture pOFixture)
+        private FakeWorld EndgameWorld(CheckContext context, int level, List<string> log, out MobileFixture fixture)
         {
-            DataImport lOData = new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1);
+            DataImport data = new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1);
 
-            pOFixture = fMobileFixture(lOData, lOData.Levels[piLevel], UWGame.Uw1);
-            UWGameSession.MakeCurrent(pOFixture.Session);
+            fixture = MakeMobileFixture(data, data.Session.World.Levels[level], UWGame.Uw1);
+            Session = fixture.Session;
 
-            FakeWorld lOWorld = new FakeWorld(pOLog)
+            FakeWorld world = new FakeWorld(_context, log)
             {
-                Data = lOData, Level = lOData.Levels[piLevel], LevelIndex = piLevel, SessionOf = pOFixture.Session,
+                Data = data, Level = data.Session.World.Levels[level], LevelIndex = level, SessionOf = fixture.Session,
                 RemovesFromTiles = true
             };
 
-            lOWorld.Body.Numbers = new UWPlayerVitals(null);
+            world.Body.Numbers = new UWPlayerVitals(null, Session);
+            new RecordingUsePort(log) { RecordsTriggers = true }.Register(Session);
 
-            return lOWorld;
+            return world;
         }
 
         /// <summary>The first object of an id on a level, or null.</summary>
-        private static UWObject fFirstObject(UWLevel pOLevel, Func<UWObject, bool> pfWanted)
+        private static UWObject FirstObject(UWLevel level, Func<UWObject, bool> wanted)
         {
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOTile = pOLevel.GetTile(liX, liY);
+                    UWTile tile = level.GetTile(x, y);
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                    if (tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    UWObject lOFound = lOTile.ObjectsInTile.Find(o => o != null && pfWanted(o));
+                    UWObject found = tile.ObjectsInTile.Find(o => o != null && wanted(o));
 
-                    if (lOFound != null)
-                        return lOFound;
+                    if (found != null)
+                        return found;
                 }
             }
 
             return null;
         }
 
-        private static void fOrbBreak(CheckContext pOContext, bool pbThrown, SortedDictionary<string, string> pONow)
+        private void OrbBreak(CheckContext context, bool thrown, SortedDictionary<string, string> now)
         {
-            string lsHow = pbThrown ? "thrown" : "hand";
-            string lsName = "orb and endgame: uw1 the orb rock " + (pbThrown ? "thrown" : "from the hand") + " ";
-            int liLair = UWTybalOrbRules.LairLevelIndex;
-            List<string> lOLog = new List<string>();
-            FakeWorld lOWorld = fEndgameWorld(pOContext, liLair, lOLog, out MobileFixture lOFixture);
-            LoggingItemActionHost lOHost = new LoggingItemActionHost(lOLog);
-            UWObject lOOrb = fFirstObject(lOWorld.Level, o => o.ID == UWObjectMechanics.TyballOrbObjectId);
-            UWCreatureActor lOTybal = fMovedActor(lOFixture, a => a.IsTybal);
+            string how = thrown ? "thrown" : "hand";
+            string name = "orb and endgame: uw1 the orb rock " + (thrown ? "thrown" : "from the hand") + " ";
+            int lair = UWTybalOrbRules.LairLevelIndex;
+            List<string> log = new List<string>();
+            FakeWorld world = EndgameWorld(context, lair, log, out MobileFixture fixture);
+            UWObject orb = FirstObject(world.Level, o => o.ID == UWObjectMechanics.TyballOrbObjectId);
+            UWCreatureActor tybal = MovedActor(fixture, a => a.IsTybal);
 
-            if (lOOrb == null || lOTybal == null)
+            if (orb == null || tybal == null)
             {
-                Check.Fail(lsName, "no orb or no Tybal on level " + (liLair + 1));
+                Check.Fail(name, "no orb or no Tybal on level " + (lair + 1));
 
                 return;
             }
 
-            UWGameFlags.OrbManaBackup = 24;
-            lOWorld.Body.Numbers.SetMana(0, 0);
+            Session.Story.OrbManaBackup = 24;
+            world.Body.Numbers.SetMana(0, 0);
 
-            int liHp = lOTybal.Record.HitPoints;
-            UWInventoryModel lOInventory = new UWInventoryModel(() => lOWorld.Data, () => lOWorld.Level);
-            UWObject lORock = new UWObject(UWObjectMechanics.OrbRockObjectId);
+            int hp = tybal.Npc.HitPoints;
+            UWInventoryModel inventory = new UWInventoryModel(() => world.Data, () => world.Level, Session);
+            UWObject rock = new UWObject(UWObjectMechanics.OrbRockObjectId);
 
-            lOInventory.Backpack[0] = lORock;
+            inventory.Backpack[0] = rock;
 
-            if (pbThrown)
-                UWTybalOrbRules.SmashOrb(lOWorld, lOOrb, lOHost);
+            if (thrown)
+                Session.TybalOrbRules.SmashOrb(world, orb);
             else
-                UWTybalOrbRules.UseOrbRock(lOWorld, lOOrb, lORock, lOInventory, lOHost);
+                Session.TybalOrbRules.UseOrbRock(world, orb, rock, inventory);
 
-            int liWeak = lOTybal.Record.HitPoints;
+            int weak = tybal.Npc.HitPoints;
 
-            Check.Str(lsName + "breaks it: the orb out of its tile, its picture, the line; the mana back; Tybal halved plus one",
-                UWGameFlags.OrbDestroyed + " " + lOWorld.Level.GetTile(lOOrb.TileX, lOOrb.TileY).ObjectsInTile.Contains(lOOrb) + " "
-                + lOWorld.Body.Numbers.CurrentMana + "/" + lOWorld.Body.Numbers.MaxMana + " " + liWeak + " " + lOTybal.Record.NoLevelExitHealing,
-                "True False 24/24 " + UWTybalOrbRules.WeakenedHitPoints(liHp) + " True");
-            Check.Bool(lsName + (pbThrown ? "keeps the rock" : "uses up the rock"), lOInventory.Backpack[0] == null, !pbThrown);
+            Check.Str(name + "breaks it: the orb out of its tile, its picture, the line; the mana back; Tybal halved plus one",
+                Session.Story.OrbDestroyed + " " + world.Level.GetTile(orb.TileX, orb.TileY).ObjectsInTile.Contains(orb) + " "
+                + world.Body.Numbers.CurrentMana + "/" + world.Body.Numbers.MaxMana + " " + weak + " " + tybal.Npc.NoLevelExitHealing,
+                "True False 24/24 " + UWTybalOrbRules.WeakenedHitPoints(hp) + " True");
+            Check.Bool(name + (thrown ? "keeps the rock" : "uses up the rock"), inventory.Backpack[0] == null, !thrown);
 
             // ONCE ONLY: a second strike (a thrown rock sweeps the orb again) neither breaks nor halves again.
-            Check.Str(lsName + "a second time does nothing",
-                UWTybalOrbRules.BreakOrb(lOWorld, lOOrb) + " " + lOTybal.Record.HitPoints, "False " + liWeak);
+            Check.Str(name + "a second time does nothing",
+                Session.TybalOrbRules.BreakOrb(world, orb) + " " + tybal.Npc.HitPoints, "False " + weak);
 
-            pONow["uw1 orb " + lsHow] = "orb at " + lOOrb.TileX + "," + lOOrb.TileY + " Tybal " + liHp + " to " + liWeak
-                + " [" + string.Join("; ", lOLog) + "]";
+            now["uw1 orb " + how] = "orb at " + orb.TileX + "," + orb.TileY + " Tybal " + hp + " to " + weak
+                + " [" + string.Join("; ", log) + "]";
         }
 
-        private static void fOrbRockElsewhere(CheckContext pOContext)
+        private void OrbRockElsewhere(CheckContext context)
         {
-            List<string> lOLog = new List<string>();
-            FakeWorld lOWorld = fEndgameWorld(pOContext, 0, lOLog, out MobileFixture lOFixture);
-            LoggingItemActionHost lOHost = new LoggingItemActionHost(lOLog);
-            UWInventoryModel lOInventory = new UWInventoryModel(() => lOWorld.Data, () => lOWorld.Level);
-            UWObject lORock = new UWObject(UWObjectMechanics.OrbRockObjectId);
-            UWObject lOBarrel = new UWObject(0x15A);
+            List<string> log = new List<string>();
+            FakeWorld world = EndgameWorld(context, 0, log, out MobileFixture fixture);
+            UWInventoryModel inventory = new UWInventoryModel(() => world.Data, () => world.Level, Session);
+            UWObject rock = new UWObject(UWObjectMechanics.OrbRockObjectId);
+            UWObject barrel = new UWObject(0x15A);
 
-            lOInventory.Backpack[0] = lORock;
-            UWTybalOrbRules.UseOrbRock(lOWorld, lOBarrel, lORock, lOInventory, lOHost);
-            UWTybalOrbRules.SmashOrb(lOWorld, lOBarrel, lOHost);
+            inventory.Backpack[0] = rock;
+            Session.TybalOrbRules.UseOrbRock(world, barrel, rock, inventory);
+            Session.TybalOrbRules.SmashOrb(world, barrel);
 
             Check.Str("orb and endgame: uw1 the orb rock on anything else: no effect from the hand, nothing thrown, the rock kept",
-                "[" + string.Join("; ", lOLog) + "] " + (lOInventory.Backpack[0] == lORock) + " " + UWGameFlags.OrbDestroyed,
+                "[" + string.Join("; ", log) + "] " + (inventory.Backpack[0] == rock) + " " + Session.Story.OrbDestroyed,
                 "[say " + UWStringIds.NoEffectMessage + "] True False");
         }
 
-        private static void fSpikes(CheckContext pOContext)
+        private void Spikes(CheckContext context)
         {
-            const int liSpikeId = 0x10F;
-            string[] lsCases = { "closed door", "open door", "door without a door", "no door" };
+            const int SpikeId = 0x10F;
+            string[] cases = { "closed door", "open door", "door without a door", "no door" };
 
-            for (int liCase = 0; liCase < lsCases.Length; liCase++)
+            for (int caseNumber = 0; caseNumber < cases.Length; caseNumber++)
             {
-                List<string> lOLog = new List<string>();
-                FakeWorld lOWorld = fEndgameWorld(pOContext, 0, lOLog, out MobileFixture lOFixture);
-                LoggingItemActionHost lOHost = new LoggingItemActionHost(lOLog);
-                UWInventoryModel lOInventory = new UWInventoryModel(() => lOWorld.Data, () => lOWorld.Level);
-                UWObject lOSpike = new UWObject(liSpikeId);
-                UWObject lODoor = new UWObject((ushort)(liCase == 3 ? 0x15A : 0x140));
+                List<string> log = new List<string>();
+                FakeWorld world = EndgameWorld(context, 0, log, out MobileFixture fixture);
+                UWInventoryModel inventory = new UWInventoryModel(() => world.Data, () => world.Level, Session);
+                UWObject spike = new UWObject(SpikeId);
+                UWObject door = new UWObject((ushort)(caseNumber == 3 ? 0x15A : 0x140));
 
-                lOInventory.Backpack[0] = lOSpike;
+                inventory.Backpack[0] = spike;
 
-                if (liCase < 2)
-                    lOWorld.DoorList.Add(new FakeDoor(lOLog, lODoor, liCase == 0));
+                if (caseNumber < 2)
+                    world.DoorList.Add(new FakeDoor(log, door, caseNumber == 0));
 
-                UWItemApplications.ApplySpike(lODoor, liCase != 3, lOWorld.Doors, lOSpike, lOInventory, lOHost);
+                Session.UseOn.ApplySpike(door, caseNumber != 3, world.Doors.Find(door), spike, inventory);
 
-                bool lbSpiked = liCase == 0 || liCase == 2;
+                bool spiked = caseNumber == 0 || caseNumber == 2;
 
-                Check.Str("orb and endgame: uw1 the spike on a " + lsCases[liCase],
-                    "[" + string.Join("; ", lOLog) + "] spike " + (lOInventory.Backpack[0] != null ? "kept" : "used") + " owner " + lODoor.Owner,
-                    "[say " + (lbSpiked ? 130 : 129) + "] spike " + (lbSpiked ? "used" : "kept") + " owner "
-                    + (lbSpiked ? UWObjectMechanics.FreshDoorSpikeOwner : 0));
+                Check.Str("orb and endgame: uw1 the spike on a " + cases[caseNumber],
+                    "[" + string.Join("; ", log) + "] spike " + (inventory.Backpack[0] != null ? "kept" : "used") + " owner " + door.Owner,
+                    "[say " + (spiked ? 130 : 129) + "] spike " + (spiked ? "used" : "kept") + " owner "
+                    + (spiked ? UWObjectMechanics.FreshDoorSpikeOwner : 0));
             }
         }
 
-        private static void fKeyOfInfinity(CheckContext pOContext, SortedDictionary<string, string> pONow)
+        private void KeyOfInfinity(CheckContext context, SortedDictionary<string, string> now)
         {
-            DataImport lOData = pOContext.Data;
-            int liLevel = -1;
-            UWObject lOPanel = null;
-            UWObject lOPlain = null;
+            DataImport data = context.Data;
+            int level = -1;
+            UWObject panel = null;
+            UWObject plain = null;
 
-            for (int liAt = 0; liAt < lOData.Levels.Count && lOPanel == null; liAt++)
+            for (int at = 0; at < data.Session.World.Levels.Count && panel == null; at++)
             {
-                if (lOData.Levels[liAt] == null)
+                if (data.Session.World.Levels[at] == null)
                     continue;
 
-                lOPanel = fFirstObject(lOData.Levels[liAt], o => o.ID == UWObjectIds.WallPanel && o.Texture != null
-                    && lOData.Terrain.GetWallTerrain(o.Texture.Index) == UWTerrain.TerrainType.TexturedDoor);
+                panel = FirstObject(data.Session.World.Levels[at], o => o.ID == UWObjectIds.WallPanel && o.Texture != null
+                    && data.GameData.Terrain.GetWallTerrain(o.Texture.Index) == UWTerrain.TerrainType.TexturedDoor);
 
-                if (lOPanel != null)
-                    liLevel = liAt;
+                if (panel != null)
+                    level = at;
 
-                if (lOPlain == null)
-                    lOPlain = fFirstObject(lOData.Levels[liAt], o => o.ID == UWObjectIds.WallPanel && o.Texture != null
-                        && lOData.Terrain.GetWallTerrain(o.Texture.Index) != UWTerrain.TerrainType.TexturedDoor);
+                if (plain == null)
+                    plain = FirstObject(data.Session.World.Levels[at], o => o.ID == UWObjectIds.WallPanel && o.Texture != null
+                        && data.GameData.Terrain.GetWallTerrain(o.Texture.Index) != UWTerrain.TerrainType.TexturedDoor);
             }
 
-            Check.Bool("orb and endgame: uw1 has a textured-door wall panel and a plain one", lOPanel != null && lOPlain != null, true);
+            Check.Bool("orb and endgame: uw1 has a textured-door wall panel and a plain one", panel != null && plain != null, true);
 
-            if (lOPanel == null || lOPlain == null)
+            if (panel == null || plain == null)
                 return;
 
-            UWObject[] lOTargets = { lOPanel, lOPlain };
+            UWObject[] targets = { panel, plain };
 
-            for (int liCase = 0; liCase < 2; liCase++)
+            for (int caseNumber = 0; caseNumber < 2; caseNumber++)
             {
-                List<string> lOLog = new List<string>();
-                LoggingItemActionHost lOHost = new LoggingItemActionHost(lOLog);
-                UWInventoryModel lOInventory = new UWInventoryModel(() => lOData, () => null);
-                UWObject lOKey = new UWObject(0xE7);
+                List<string> log = new List<string>();
+                RecordingUsePort port = new RecordingUsePort(log) { RecordsTriggers = true };
+                UWInventoryModel inventory = new UWInventoryModel(() => data, () => null, Session);
+                UWObject key = new UWObject(0xE7);
 
-                lOInventory.Backpack[0] = lOKey;
-                UWItemApplications.UseKeyOfInfinity(lOTargets[liCase], lOData, lOKey, lOInventory, lOHost);
+                inventory.Backpack[0] = key;
+                port.Register(data.Session);
+                data.Session.UseOn.UseKeyOfInfinity(targets[caseNumber], key, inventory);
+                RecordingUsePort.Remove(data.Session);
 
-                string lsLog = "[" + string.Join("; ", lOLog) + "] key " + (lOInventory.Backpack[0] != null ? "kept" : "used");
+                string logLine = "[" + string.Join("; ", log) + "] key " + (inventory.Backpack[0] != null ? "kept" : "used");
 
-                Check.Str("orb and endgame: uw1 the Key of Infinity on a " + (liCase == 0 ? "textured-door panel" : "plain panel"), lsLog,
-                    liCase == 0 ? "[set off Open 0x" + UWObjectIds.WallPanel.ToString("X") + "] key used"
+                Check.Str("orb and endgame: uw1 the Key of Infinity on a " + (caseNumber == 0 ? "textured-door panel" : "plain panel"), logLine,
+                    caseNumber == 0 ? "[trigger] key used"
                         : "[say " + UWStringIds.NoEffectMessage + "] key kept");
 
-                if (liCase == 0)
-                    pONow["uw1 key panel"] = "level " + (liLevel + 1) + " tile " + lOPanel.TileX + "," + lOPanel.TileY + " texture "
-                        + lOPanel.Texture.Index + " " + lsLog;
+                if (caseNumber == 0)
+                    now["uw1 key panel"] = "level " + (level + 1) + " tile " + panel.TileX + "," + panel.TileY + " texture "
+                        + panel.Texture.Index + " " + logLine;
             }
         }
 
-        private static void fBones(CheckContext pOContext, SortedDictionary<string, string> pONow)
+        private void Bones(CheckContext context, SortedDictionary<string, string> now)
         {
             // Garamon's grave is on level 5 (UWEndgameRules.GaramonGrave), as is the burial's trigger tile.
-            const int liGraveLevel = 4;
-            string[] lsCases = { "on no grave", "ordinary at a grave", "Garamon's at another grave", "Garamon's at his grave",
+            const int GraveLevel = 4;
+            string[] cases = { "on no grave", "ordinary at a grave", "Garamon's at another grave", "Garamon's at his grave",
                 "Garamon's at his grave from the cursor" };
 
-            for (int liCase = 0; liCase < lsCases.Length; liCase++)
+            for (int caseNumber = 0; caseNumber < cases.Length; caseNumber++)
             {
-                List<string> lOLog = new List<string>();
-                FakeWorld lOWorld = fEndgameWorld(pOContext, liGraveLevel, lOLog, out MobileFixture lOFixture);
-                LoggingItemActionHost lOHost = new LoggingItemActionHost(lOLog);
-                UWInventoryModel lOInventory = new UWInventoryModel(() => lOWorld.Data, () => lOWorld.Level);
-                UWObject lOHis = fFirstObject(lOWorld.Level, o => UWEndgameRules.GetGraveNumber(o) == UWEndgameRules.GaramonGrave);
-                UWObject lOOther = fFirstObject(lOWorld.Level, o => o.ID == UWEndgameRules.GravestoneObjectId
+                List<string> log = new List<string>();
+                FakeWorld world = EndgameWorld(context, GraveLevel, log, out MobileFixture fixture);
+                UWInventoryModel inventory = new UWInventoryModel(() => world.Data, () => world.Level, Session);
+                UWObject his = FirstObject(world.Level, o => UWEndgameRules.GetGraveNumber(o) == UWEndgameRules.GaramonGrave);
+                UWObject other = FirstObject(world.Level, o => o.ID == UWEndgameRules.GravestoneObjectId
                     && UWEndgameRules.GetGraveNumber(o) != UWEndgameRules.GaramonGrave);
 
-                if (lOHis == null || lOOther == null)
+                if (his == null || other == null)
                 {
-                    Check.Fail("orb and endgame: uw1 bones", "no Garamon grave or no other grave on level " + (liGraveLevel + 1));
+                    Check.Fail("orb and endgame: uw1 bones", "no Garamon grave or no other grave on level " + (GraveLevel + 1));
 
                     return;
                 }
 
-                UWObject lOBones = new UWObject(UWEndgameRules.FirstBonesObjectId);
-                UWObject lOTarget = liCase == 0 ? new UWObject(0x15A) : liCase == 1 || liCase == 2 ? lOOther : lOHis;
+                UWObject bones = new UWObject(UWEndgameRules.FirstBonesObjectId);
+                UWObject target = caseNumber == 0 ? new UWObject(0x15A) : caseNumber == 1 || caseNumber == 2 ? other : his;
 
-                if (liCase >= 2)
-                    lOBones.Owner = UWEndgameRules.GaramonBonesOwner;
+                if (caseNumber >= 2)
+                    bones.Owner = UWEndgameRules.GaramonBonesOwner;
 
-                lOInventory.Backpack[0] = lOBones;
+                inventory.Backpack[0] = bones;
 
-                if (liCase == 4)
-                    lOInventory.BeginDragFromBackpack(0);
+                if (caseNumber == 4)
+                    inventory.BeginDragFromBackpack(0);
 
-                UWEndgameRules.ApplyBones(lOBones, lOTarget, lOWorld, lOInventory, lOHost);
+                Session.EndgameRules.ApplyBones(bones, target, world, inventory);
 
-                string lsAt = "[" + string.Join("; ", lOLog) + "] bones " + (lOInventory.Backpack[0] != null || lOInventory.CursorItem != null
-                    ? "kept" : "gone") + " buried " + UWGameFlags.GaramonBuried + " destroyable " + UWGameFlags.TalismansDestroyable;
+                string at = "[" + string.Join("; ", log) + "] bones " + (inventory.Backpack[0] != null || inventory.CursorItem != null
+                    ? "kept" : "gone") + " buried " + Session.Story.GaramonBuried + " destroyable " + Session.Story.TalismansDestroyable;
 
-                if (liCase < 3)
+                if (caseNumber < 3)
                 {
-                    string[] lsWant = {
+                    string[] want = {
                         "[say " + UWStringIds.NoEffectMessage + "] bones kept buried False destroyable False",
                         "[say " + UWEndgameRules.FinalRestingPlaceMessage + "] bones gone buried False destroyable False",
                         "[say " + UWEndgameRules.NotAtRestMessage + "] bones kept buried False destroyable False" };
 
-                    Check.Str("orb and endgame: uw1 bones " + lsCases[liCase], lsAt, lsWant[liCase]);
+                    Check.Str("orb and endgame: uw1 bones " + cases[caseNumber], at, want[caseNumber]);
 
                     continue;
                 }
 
-                UWGameSession lOSession = lOFixture.Session;
-                int liBeforeRun = lOLog.Count;
+                UWGameSession session = fixture.Session;
+                int beforeRun = log.Count;
 
-                lOSession.Schedule.Run(true);
+                session.Schedule.Run(true);
 
-                bool lbWaited = lOLog.Count == liBeforeRun;
+                bool waited = log.Count == beforeRun;
 
-                lOSession.Schedule.Run(true);
+                // Read before the firing: the trigger works once and is gone with it.
+                UWTile triggerTile = world.Level.GetTile(Session.Rules.Story.BurialTrigger.TileX, Session.Rules.Story.BurialTrigger.TileY);
+                string trigger = "0x" + triggerTile.ObjectsInTile[0].ID.ToString("X");
+                int creaturesBefore = world.Log.Count;
 
-                UWTile lOTriggerTile = lOWorld.Level.GetTile(UWRules.Current.Story.BurialTrigger.TileX, UWRules.Current.Story.BurialTrigger.TileY);
-                string lsTrigger = "0x" + lOTriggerTile.ObjectsInTile[0].ID.ToString("X");
+                session.World.UseWorldForChecks(world);
+                session.Schedule.Run(true);
+                session.World.UseWorldForChecks(null);
 
-                Check.Str("orb and endgame: uw1 bones " + lsCases[liCase] + ": bones gone before the talk, the grave set, the trigger after it",
-                    lsAt + " grave " + UWEndgameRules.GetGraveNumber(lOHis) + " waited " + lbWaited + " then " + lOLog[lOLog.Count - 1],
-                    "[talk 0x7E attitude 3 or conversation " + UWEndgameRules.GaramonConversation + "] bones gone buried True destroyable True grave "
-                    + UWEndgameRules.GaramonBuriedGrave + " waited True then fire " + lsTrigger);
+                // The trigger creates Garamon: the world was asked for something.
+                bool fired = world.Log.Count > creaturesBefore;
 
-                if (liCase == 3)
-                    pONow["uw1 bones burial"] = "grave at " + lOHis.TileX + "," + lOHis.TileY + " trigger " + lsTrigger + " at "
-                        + UWRules.Current.Story.BurialTrigger.TileX + "," + UWRules.Current.Story.BurialTrigger.TileY + " [" + string.Join("; ", lOLog) + "]";
+                Check.Str("orb and endgame: uw1 bones " + cases[caseNumber] + ": bones gone before the talk, the grave set, the trigger after it",
+                    at + " grave " + UWEndgameRules.GetGraveNumber(his) + " waited " + waited + " fired " + fired,
+                    "[talk " + UWEndgameRules.GaramonConversation + "] bones gone buried True destroyable True grave "
+                    + UWEndgameRules.GaramonBuriedGrave + " waited True fired True");
+
+                if (caseNumber == 3)
+                    now["uw1 bones burial"] = "grave at " + his.TileX + "," + his.TileY + " trigger " + trigger + " at "
+                        + Session.Rules.Story.BurialTrigger.TileX + "," + Session.Rules.Story.BurialTrigger.TileY + " [" + string.Join("; ", log) + "]";
             }
         }
 
-        private static void fTalismans(CheckContext pOContext)
+        private void Talismans(CheckContext context)
         {
-            int liVolcano = UWEndgameRules.VolcanoLevelIndex;
-            List<string> lOLog = new List<string>();
-            FakeWorld lOWorld = fEndgameWorld(pOContext, liVolcano, lOLog, out MobileFixture lOFixture);
+            int volcano = UWEndgameRules.VolcanoLevelIndex;
+            List<string> log = new List<string>();
+            FakeWorld world = EndgameWorld(context, volcano, log, out MobileFixture fixture);
 
-            UWGameFlags.TalismansDestroyable = true;
-            UWQuestFlags.Set(UWEndgameRules.TalismanQuestFlag, 2);
+            Session.Story.TalismansDestroyable = true;
+            Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 2);
 
-            UWPlayerVitals lOVitals = lOWorld.Body.Numbers;
-            int liHp = lOVitals.CurrentHP;
+            UWPlayerVitals vitals = world.Body.Numbers;
+            int hp = vitals.CurrentHP;
 
-            lOVitals.ApplyConversationValues(lOVitals.Hunger, 0, lOVitals.CurrentMana, lOVitals.Poison);
+            vitals.ApplyConversationValues(vitals.Needs.Hunger, 0, vitals.CurrentMana, vitals.Poison);
 
-            UWEndgameRules.TalismanOutcome leDead = UWEndgameRules.TalismanInLava(lOWorld, new UWObject(10), 32, 32, out int liLeft);
+            UWEndgameRules.TalismanOutcome dead = Session.EndgameRules.TalismanInLava(world, new UWObject(10), 32, 32, out int left);
 
-            lOVitals.ApplyConversationValues(lOVitals.Hunger, liHp, lOVitals.CurrentMana, lOVitals.Poison);
+            vitals.ApplyConversationValues(vitals.Needs.Hunger, hp, vitals.CurrentMana, vitals.Poison);
 
             // No player's vitals counts as alive (the scene without a character before).
-            lOWorld.Body.Numbers = null;
+            world.Body.Numbers = null;
 
-            UWEndgameRules.TalismanOutcome leFirst = UWEndgameRules.TalismanInLava(lOWorld, new UWObject(310), 32, 32, out int liFirstLeft);
-            int liLinesBefore = lOLog.Count;
-            UWEndgameRules.TalismanOutcome leLast = UWEndgameRules.TalismanInLava(lOWorld, new UWObject(10), 33, 31, out liLeft);
+            UWEndgameRules.TalismanOutcome first = Session.EndgameRules.TalismanInLava(world, new UWObject(310), 32, 32, out int firstLeft);
+            int linesBefore = log.Count;
+            UWEndgameRules.TalismanOutcome last = Session.EndgameRules.TalismanInLava(world, new UWObject(10), 33, 31, out left);
 
             Check.Str("orb and endgame: uw1 a talisman in the lava: a dead player burns none, no vitals counts as alive; the last one's line",
-                leDead + " " + leFirst + " " + liFirstLeft + " " + leLast + " " + UWQuestFlags.Get(UWEndgameRules.TalismanQuestFlag) + " ["
-                + string.Join("; ", lOLog.GetRange(liLinesBefore, lOLog.Count - liLinesBefore)) + "]",
+                dead + " " + first + " " + firstLeft + " " + last + " " + Session.Quests.Get(UWEndgameRules.TalismanQuestFlag) + " ["
+                + string.Join("; ", log.GetRange(linesBefore, log.Count - linesBefore)) + "]",
                 "NotApplicable Flame 1 Last 0 [general "
                 + UWEndgameSequence.RendingSoundMessage + "]");
 
-            UWQuestFlags.Set(UWEndgameRules.TalismanQuestFlag, 0);
+            Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 0);
         }
     }
 }

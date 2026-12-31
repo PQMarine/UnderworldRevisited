@@ -1,23 +1,25 @@
 using System;
 using System.IO;
-using System.Reflection;
 using System.Text;
+using UnderworldRevisited.Setup;
+using UnderworldRevisited.Shared;
+using UnderworldRevisited.World;
 using UnityEditor;
 using UnityEngine;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE REMASTERED EFFECTS' ROWS, RECORDED (cleanup 8d.3, 2026-10-25): the oracle of the effects
-/// screen's move off its 320x200 picture onto the kit. UWEffectsScreen.Describe writes every row's
+/// THE REMASTERED EFFECTS' ROWS, RECORDED: the oracle of the effects
+/// screen's rows on the kit. UWEffectsScreen.Describe writes every row's
 /// label, kind and range, the text it shows and what a change leaves in the effect values and the
 /// grime's two settings - set along the bar, a switch pressed twice, a choice row stepped round - and
-/// ALL ON and ALL OFF. Recorded once from the picture's own click and bar code; the kit window's rows
+/// ALL ON and ALL OFF. The record was made once from the 320x200 picture's own click and bar code; the kit window's rows
 /// must give the same record.
 ///
 /// Menu: UW / Check effects rows. Batch: -executeMethod UWEffectsRowsCheck.Run; UW_RECORD=1 records
 /// Tools/Fixtures/effects/rows.expected.txt instead of comparing, UW_EFFECTS_ROWS_OUT writes the dump
-/// to that file as well. The game's own settings are untouched: the settings data is swapped in for
-/// the check (as UWBindingNamesCheck does) and put back afterwards; nothing is saved. The effect
+/// to that file as well. The game's own settings are untouched: the rows write into a settings object of the
+/// check's own; nothing is saved. The effect
 /// values start from a fixed set of the check's own, not from the settings asset.
 /// </summary>
 public static class UWEffectsRowsCheck
@@ -27,83 +29,68 @@ public static class UWEffectsRowsCheck
     [MenuItem("UW/Check effects rows")]
     public static void Run()
     {
-        bool lbRecord = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
-        string lsOut = Environment.GetEnvironmentVariable("UW_EFFECTS_ROWS_OUT");
-        string lsExpected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
-        int liFailures = 0;
-        string lsDump;
+        bool record = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
+        string outputPath = Environment.GetEnvironmentVariable("UW_EFFECTS_ROWS_OUT");
+        string expected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
+        int failures = 0;
+        string dump;
 
         try
         {
-            lsDump = Dump();
+            dump = Dump();
         }
-        catch (Exception lOError)
+        catch (Exception error)
         {
-            Debug.LogError("Effects rows: the dump threw - " + lOError);
-            lsDump = null;
-            liFailures++;
+            Debug.LogError("Effects rows: the dump threw - " + error);
+            dump = null;
+            failures++;
         }
 
-        if (lsDump != null)
+        if (dump != null)
         {
-            if (!string.IsNullOrEmpty(lsOut))
-                File.WriteAllText(lsOut, lsDump);
+            if (!string.IsNullOrEmpty(outputPath))
+                File.WriteAllText(outputPath, dump);
 
-            if (lbRecord)
+            if (record)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(lsExpected));
-                File.WriteAllText(lsExpected, lsDump);
+                Directory.CreateDirectory(Path.GetDirectoryName(expected));
+                File.WriteAllText(expected, dump);
                 Debug.Log("Effects rows: recorded " + ExpectedFile);
             }
-            else if (!File.Exists(lsExpected))
+            else if (!File.Exists(expected))
             {
                 Debug.LogError("Effects rows: no " + ExpectedFile + " - record once with UW_RECORD=1");
-                liFailures++;
+                failures++;
             }
             else
             {
-                string lsRecorded = File.ReadAllText(lsExpected).Replace("\r\n", "\n");
+                string recorded = File.ReadAllText(expected).Replace("\r\n", "\n");
 
-                if (lsRecorded == lsDump)
+                if (recorded == dump)
                     Debug.Log("Effects rows: every row as recorded");
                 else
                 {
-                    liFailures++;
-                    Debug.LogError("Effects rows: differ from " + ExpectedFile + "\n" + fDiff(lsRecorded, lsDump));
+                    failures++;
+                    Debug.LogError("Effects rows: differ from " + ExpectedFile + "\n" + Diff(recorded, dump));
                 }
             }
         }
 
         if (Application.isBatchMode)
-            EditorApplication.Exit(liFailures == 0 ? 0 : 1);
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
     }
 
     /// <summary>The record, in English, on fresh settings data and the check's own effect values.</summary>
     public static string Dump()
     {
-        FieldInfo lODataField = typeof(UWUserSettings).GetField("msData", BindingFlags.NonPublic | BindingFlags.Static);
+        UWText.UseEnglish();
 
-        if (lODataField == null || lODataField.FieldType != typeof(UWUserData))
-            throw new InvalidOperationException("UWUserSettings.msData (a UWUserData) not found - the check needs updating");
-
-        object lOBefore = lODataField.GetValue(null);
-
-        try
-        {
-            UWText.UseEnglish();
-            lODataField.SetValue(null, new UWUserData());
-
-            return UWEffectsScreen.Describe(fShipped());
-        }
-        finally
-        {
-            lODataField.SetValue(null, lOBefore);
-        }
+        return UWEffectsScreen.Describe(Shipped(), new UWUserSettings());
     }
 
     /// <summary>The "shipped" values of the check: each effect on and somewhere inside its range, none at
     /// an end, so every change shows.</summary>
-    private static UWGraphicsDetail.EffectValues fShipped()
+    private static UWGraphicsDetail.EffectValues Shipped()
     {
         return new UWGraphicsDetail.EffectValues
         {
@@ -120,7 +107,7 @@ public static class UWEffectsRowsCheck
             EmissiveStrength = 2f,
             BloomIntensity = 1f,
             AmbientOcclusion = true,
-            Tonemapping = UnderworldRevisited.UWSettings.RemasterTonemappingEnum.Neutral,
+            Tonemapping = UWSettings.RemasterTonemappingEnum.Neutral,
             SpriteGlow = 1f,
             FireFlicker = 0.3f,
             FireJitter = 0.2f,
@@ -132,26 +119,26 @@ public static class UWEffectsRowsCheck
         };
     }
 
-    private static string fDiff(string psRecorded, string psNow)
+    private static string Diff(string recorded, string now)
     {
-        string[] lsRecorded = psRecorded.Split('\n');
-        string[] lsNow = psNow.Split('\n');
-        StringBuilder lOText = new StringBuilder();
-        int liShown = 0;
+        string[] recordedLines = recorded.Split('\n');
+        string[] nowLines = now.Split('\n');
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
 
-        for (int liLine = 0; liLine < Math.Max(lsRecorded.Length, lsNow.Length) && liShown < 40; liLine++)
+        for (int line = 0; line < Math.Max(recordedLines.Length, nowLines.Length) && shown < 40; line++)
         {
-            string lsWas = liLine < lsRecorded.Length ? lsRecorded[liLine] : "<end>";
-            string lsIs = liLine < lsNow.Length ? lsNow[liLine] : "<end>";
+            string was = line < recordedLines.Length ? recordedLines[line] : "<end>";
+            string nowLine = line < nowLines.Length ? nowLines[line] : "<end>";
 
-            if (lsWas == lsIs)
+            if (was == nowLine)
                 continue;
 
-            lOText.Append("  line ").Append(liLine + 1).Append(" recorded: ").Append(lsWas).Append('\n')
-                .Append("  line ").Append(liLine + 1).Append(" now:      ").Append(lsIs).Append('\n');
-            liShown++;
+            text.Append("  line ").Append(line + 1).Append(" recorded: ").Append(was).Append('\n')
+                .Append("  line ").Append(line + 1).Append(" now:      ").Append(nowLine).Append('\n');
+            shown++;
         }
 
-        return lOText.ToString();
+        return text.ToString();
     }
 }

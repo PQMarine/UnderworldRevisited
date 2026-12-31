@@ -20,7 +20,7 @@ namespace UnderworldRevisited.Tools
     ///
     ///   uwsounddump &lt;data path&gt; &lt;output folder&gt; [number ...]
     ///
-    /// MUSIC (2026-10-08): the MT-32 versions of the pieces (UW*.XMI) on General MIDI, through
+    /// MUSIC: the MT-32 versions of the pieces (UW*.XMI) on General MIDI, through
     /// UWXmiSequencer and UWGmMusicDriver as in UWGmMusicDevice, stereo at 44.1 kHz - to hear what
     /// the instrument table does without starting the game:
     ///
@@ -42,157 +42,157 @@ namespace UnderworldRevisited.Tools
         /// <summary>A little silence after the voice has finished, so nothing is cut off.</summary>
         private const double TailSeconds = 0.25;
 
-        private static int Main(string[] psArgs)
+        private static int Main(string[] args)
         {
-            if (psArgs.Length < 2)
+            if (args.Length < 2)
             {
                 Console.WriteLine("uwsounddump <data path> <output folder> [number ...]");
 
                 return 1;
             }
 
-            // --uw2 anywhere: the second game's sound folder, its music UWRnn by the piece's two digits (2026-11-14).
-            bool lbUw2 = Array.IndexOf(psArgs, "--uw2") >= 0;
+            // --uw2 anywhere: the second game's sound folder, its music UWRnn by the piece's two digits.
+            bool isUw2 = Array.IndexOf(args, "--uw2") >= 0;
 
-            if (lbUw2)
-                psArgs = Array.FindAll(psArgs, psArg => psArg != "--uw2");
+            if (isUw2)
+                args = Array.FindAll(args, arg => arg != "--uw2");
 
-            UWSound lOSound = new UWSound(psArgs[0], lbUw2 ? UWGame.Uw2 : UWGame.Uw1);
+            UWSound sound = new UWSound(args[0], isUw2 ? UWGame.Uw2 : UWGame.Uw1);
 
-            if (!lOSound.IsAvailable || lOSound.AdlibBank == null)
+            if (!sound.IsAvailable || sound.AdlibBank == null)
             {
-                Console.WriteLine("no sound data under " + psArgs[0]);
+                Console.WriteLine("no sound data under " + args[0]);
 
                 return 1;
             }
 
-            Directory.CreateDirectory(psArgs[1]);
+            Directory.CreateDirectory(args[1]);
 
-            if (psArgs.Length >= 4 && (psArgs[2] == "music" || psArgs[2] == "mt32"))
+            if (args.Length >= 4 && (args[2] == "music" || args[2] == "mt32"))
             {
-                bool lbMt32 = psArgs[2] == "mt32";
-                List<string> lONumbers = new List<string>();
+                bool mt32 = args[2] == "mt32";
+                List<string> numbers = new List<string>();
 
-                for (int liArg = 4; liArg < psArgs.Length; liArg++)
-                    lONumbers.Add(psArgs[liArg]);
+                for (int arg = 4; arg < args.Length; arg++)
+                    numbers.Add(args[arg]);
 
-                if (lONumbers.Count == 0)
-                    lONumbers.AddRange(UWSound.MusicTrackNames.Keys);
+                if (numbers.Count == 0)
+                    numbers.AddRange(UWSound.MusicTrackNames.Keys);
 
-                foreach (string lsNumber in lONumbers)
+                foreach (string number in numbers)
                 {
-                    IUWRenderingMidiDriver lIDriver;
+                    IUWRenderingMidiDriver driver;
 
-                    if (lbMt32)
+                    if (mt32)
                     {
-                        lIDriver = UWMt32MusicDriver.TryCreate(psArgs[3], MusicRate, out string lsError);
+                        driver = UWMt32MusicDriver.TryCreate(args[3], MusicRate, out string error);
 
-                        if (lIDriver == null)
+                        if (driver == null)
                         {
-                            Console.WriteLine("MT-32: " + lsError);
+                            Console.WriteLine("MT-32: " + error);
 
                             return 1;
                         }
                     }
                     else
                     {
-                        lIDriver = new UWGmMusicDriver(psArgs[3], MusicRate);
+                        driver = new UWGmMusicDriver(args[3], MusicRate);
                     }
 
-                    fWriteMusic(lOSound, psArgs[1], lIDriver, lbMt32 ? "mt32" : "gm", lsNumber);
+                    WriteMusic(sound, args[1], driver, mt32 ? "mt32" : "gm", number);
 
-                    if (lIDriver is IDisposable lIDisposable)
-                        lIDisposable.Dispose();
+                    if (driver is IDisposable disposable)
+                        disposable.Dispose();
                 }
 
                 return 0;
             }
 
-            for (int liArg = 2; liArg < psArgs.Length || (psArgs.Length == 2 && liArg == 2); liArg++)
+            for (int arg = 2; arg < args.Length || (args.Length == 2 && arg == 2); arg++)
             {
-                if (psArgs.Length == 2)
+                if (args.Length == 2)
                 {
-                    for (int liEffect = 0; liEffect < lOSound.Effects.Count; liEffect++)
-                        fWrite(lOSound, psArgs[1], liEffect);
+                    for (int effect = 0; effect < sound.Effects.Count; effect++)
+                        Write(sound, args[1], effect);
 
                     break;
                 }
 
-                fWrite(lOSound, psArgs[1], int.Parse(psArgs[liArg]));
+                Write(sound, args[1], int.Parse(args[arg]));
             }
 
             return 0;
         }
 
         /// <summary>One effect into one file.</summary>
-        private static void fWrite(UWSound pOSound, string psFolder, int piEffect)
+        private static void Write(UWSound sound, string folder, int effect)
         {
-            if (piEffect < 0 || piEffect >= pOSound.Effects.Count)
+            if (effect < 0 || effect >= sound.Effects.Count)
             {
-                Console.WriteLine("effect " + piEffect + ": there is no such number");
+                Console.WriteLine("effect " + effect + ": there is no such number");
 
                 return;
             }
 
-            UWSound.Effect lOEffect = pOSound.Effects[piEffect];
-            UWAdlibBank.TvfxPatch lOPatch = pOSound.AdlibBank.GetEffect(lOEffect.Patch);
+            UWSound.Effect soundEffect = sound.Effects[effect];
+            UWAdlibBank.TvfxPatch patch = sound.AdlibBank.GetEffect(soundEffect.Patch);
 
-            if (lOPatch == null)
+            if (patch == null)
             {
-                Console.WriteLine("effect " + piEffect + ": patch " + lOEffect.Patch + " is missing");
+                Console.WriteLine("effect " + effect + ": patch " + soundEffect.Patch + " is missing");
 
                 return;
             }
 
-            UWOpl2 lOChip = new UWOpl2();
-            UWTvfxVoice lOVoice = new UWTvfxVoice(0);
+            UWOpl2 chip = new UWOpl2();
+            UWTvfxVoice voice = new UWTvfxVoice(0);
 
-            lOVoice.StartKeyOn(lOPatch, lOEffect.LifetimeTicks, UWTvfxVoice.ComputeVolumeScale(lOEffect.Velocity, 0));
+            voice.StartKeyOn(patch, soundEffect.LifetimeTicks, UWTvfxVoice.ComputeVolumeScale(soundEffect.Velocity, 0));
 
-            int liMaxSamples = (int)(MaxSeconds * UWOpl2.SampleRate);
-            int liTail = (int)(TailSeconds * UWOpl2.SampleRate);
-            int liSilence = 0;
-            double lfAccumulator = 0.0;
+            int maxSamples = (int)(MaxSeconds * UWOpl2.SampleRate);
+            int tail = (int)(TailSeconds * UWOpl2.SampleRate);
+            int silence = 0;
+            double accumulator = 0.0;
 
-            using (MemoryStream lOSamples = new MemoryStream())
+            using (MemoryStream samples = new MemoryStream())
             {
-                for (int liSample = 0; liSample < liMaxSamples; liSample++)
+                for (int sample = 0; sample < maxSamples; sample++)
                 {
-                    lfAccumulator += TicksPerSecond / UWOpl2.SampleRate;
+                    accumulator += TicksPerSecond / UWOpl2.SampleRate;
 
-                    if (lfAccumulator >= 1.0)
+                    if (accumulator >= 1.0)
                     {
-                        lfAccumulator -= 1.0;
+                        accumulator -= 1.0;
 
-                        if (lOVoice.Phase != UWTvfxVoice.PhaseEnum.Idle)
+                        if (voice.Phase != UWTvfxVoice.PhaseEnum.Idle)
                         {
-                            lOVoice.ServiceTick();
-                            lOVoice.EmitRegisters(lOChip);
+                            voice.ServiceTick();
+                            voice.EmitRegisters(chip);
                         }
                     }
 
-                    int liValue = lOChip.GenerateSample();
+                    int value = chip.GenerateSample();
 
-                    lOSamples.WriteByte((byte)(liValue & 0xFF));
-                    lOSamples.WriteByte((byte)((liValue >> 8) & 0xFF));
+                    samples.WriteByte((byte)(value & 0xFF));
+                    samples.WriteByte((byte)((value >> 8) & 0xFF));
 
                     // Stop once the voice is done and the chip has gone quiet.
-                    if (lOVoice.Phase == UWTvfxVoice.PhaseEnum.Idle)
+                    if (voice.Phase == UWTvfxVoice.PhaseEnum.Idle)
                     {
-                        liSilence++;
+                        silence++;
 
-                        if (liSilence > liTail)
+                        if (silence > tail)
                             break;
                     }
                 }
 
-                string lsPath = Path.Combine(psFolder, "effect" + piEffect.ToString("00") + ".wav");
+                string path = Path.Combine(folder, "effect" + effect.ToString("00") + ".wav");
 
-                fWriteWav(lsPath, lOSamples.ToArray());
+                WriteWav(path, samples.ToArray());
 
-                Console.WriteLine("effect " + piEffect + ": patch " + lOEffect.Patch + ", note " + lOEffect.Note
-                    + ", velocity " + lOEffect.Velocity + ", duration " + lOEffect.Duration
-                    + " -> " + Path.GetFileName(lsPath) + " (" + (lOSamples.Length / 2 / (double)UWOpl2.SampleRate).ToString("0.00") + " s)");
+                Console.WriteLine("effect " + effect + ": patch " + soundEffect.Patch + ", note " + soundEffect.Note
+                    + ", velocity " + soundEffect.Velocity + ", duration " + soundEffect.Duration
+                    + " -> " + Path.GetFileName(path) + " (" + (samples.Length / 2 / (double)UWOpl2.SampleRate).ToString("0.00") + " s)");
             }
         }
 
@@ -204,89 +204,89 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>One piece's MT-32 version on General MIDI or the MT-32 into one file, with two
         /// seconds for the last notes to fade.</summary>
-        private static void fWriteMusic(UWSound pOSound, string psFolder, IUWRenderingMidiDriver pIDriver, string psSuffix, string psNumber)
+        private static void WriteMusic(UWSound sound, string folder, IUWRenderingMidiDriver driver, string suffix, string number)
         {
             // The second game's pieces by their file's two digits (octal: theme = first * 8 + second, UWSoundsDat.MusicName).
-            UWXmi lOXmi = pOSound.Game == UWGame.Uw2 && psNumber.Length == 2
-                ? pOSound.GetMusicTheme(((psNumber[0] - '0') << 3) + (psNumber[1] - '0'), true)
-                : pOSound.GetMusic(psNumber, false);
+            UWXmi xmi = sound.Game == UWGame.Uw2 && number.Length == 2
+                ? sound.GetMusicTheme(((number[0] - '0') << 3) + (number[1] - '0'), true)
+                : sound.GetMusic(number, false);
 
-            if (lOXmi == null || !lOXmi.IsLoaded || lOXmi.Sequences.Count == 0)
+            if (xmi == null || !xmi.IsLoaded || xmi.Sequences.Count == 0)
             {
-                Console.WriteLine("UW" + psNumber + ".XMI: not there");
+                Console.WriteLine("UW" + number + ".XMI: not there");
 
                 return;
             }
 
-            IUWRenderingMidiDriver lODriver = pIDriver;
-            UWXmiSequencer lOSequencer = new UWXmiSequencer(lOXmi.Sequences[0], MusicRate);
+            IUWRenderingMidiDriver activeDriver = driver;
+            UWXmiSequencer sequencer = new UWXmiSequencer(xmi.Sequences[0], MusicRate);
             const int Block = 64;
-            float[] lfLeft = new float[Block];
-            float[] lfRight = new float[Block];
-            int liMaxBlocks = (int)(MaxMusicSeconds * MusicRate / Block);
-            int liTailBlocks = 2 * MusicRate / Block;
-            int liAfterEnd = 0;
+            float[] left = new float[Block];
+            float[] right = new float[Block];
+            int maxBlocks = (int)(MaxMusicSeconds * MusicRate / Block);
+            int tailBlocks = 2 * MusicRate / Block;
+            int afterEnd = 0;
 
-            using (MemoryStream lOSamples = new MemoryStream())
+            using (MemoryStream samples = new MemoryStream())
             {
-                for (int liBlock = 0; liBlock < liMaxBlocks && liAfterEnd < liTailBlocks; liBlock++)
+                for (int block = 0; block < maxBlocks && afterEnd < tailBlocks; block++)
                 {
-                    lOSequencer.Advance(Block, lODriver);
-                    lODriver.Render(lfLeft, lfRight, Block);
+                    sequencer.Advance(Block, activeDriver);
+                    activeDriver.Render(left, right, Block);
 
-                    for (int liAt = 0; liAt < Block; liAt++)
+                    for (int at = 0; at < Block; at++)
                     {
-                        fWriteSample(lOSamples, lfLeft[liAt]);
-                        fWriteSample(lOSamples, lfRight[liAt]);
+                        WriteSample(samples, left[at]);
+                        WriteSample(samples, right[at]);
                     }
 
-                    if (lOSequencer.IsFinished)
-                        liAfterEnd++;
+                    if (sequencer.IsFinished)
+                        afterEnd++;
                 }
 
-                string lsName = UWSound.MusicTrackNames.TryGetValue(psNumber, out string lsTitle) ? lsTitle : psNumber;
-                string lsPath = Path.Combine(psFolder, "music" + psNumber + "-" + psSuffix + ".wav");
+                string name = UWSound.MusicTrackNames.TryGetValue(number, out string title) ? title : number;
+                string path = Path.Combine(folder, "music" + number + "-" + suffix + ".wav");
 
-                fWriteWav(lsPath, lOSamples.ToArray(), MusicRate, 2);
-                Console.WriteLine("UW" + psNumber + ".XMI (" + lsName + ") -> " + Path.GetFileName(lsPath)
-                    + " (" + (lOSamples.Length / 4 / (double)MusicRate).ToString("0.0") + " s)");
+                WriteWav(path, samples.ToArray(), MusicRate, 2);
+                Console.WriteLine("UW" + number + ".XMI (" + name + ") -> " + Path.GetFileName(path)
+                    + " (" + (samples.Length / 4 / (double)MusicRate).ToString("0.0") + " s)");
             }
         }
 
-        private static void fWriteSample(MemoryStream pOOut, float pfValue)
+        private static void WriteSample(MemoryStream output, float value)
         {
-            int liValue = (int)Math.Round(Math.Max(-1f, Math.Min(1f, pfValue)) * 32767f);
+            int sample = (int)Math.Round(Math.Max(-1f, Math.Min(1f, value)) * 32767f);
 
-            pOOut.WriteByte((byte)(liValue & 0xFF));
-            pOOut.WriteByte((byte)((liValue >> 8) & 0xFF));
+            output.WriteByte((byte)(sample & 0xFF));
+            output.WriteByte((byte)((sample >> 8) & 0xFF));
         }
 
         /// <summary>Mono, sixteen bit, at the chip's own rate - no resampling, so nothing is
         /// coloured by it.</summary>
-        private static void fWriteWav(string psPath, byte[] pySamples)
+        private static void WriteWav(string path, byte[] samples)
         {
-            fWriteWav(psPath, pySamples, UWOpl2.SampleRate, 1);
+            WriteWav(path, samples, UWOpl2.SampleRate, 1);
         }
 
-        private static void fWriteWav(string psPath, byte[] pySamples, int piRate, int piChannels)
+        private static void WriteWav(string path, byte[] samples, int rate, int channels)
         {
-            using (FileStream lOFile = File.Create(psPath))
-            using (BinaryWriter lOOut = new BinaryWriter(lOFile))
+            using (FileStream file = File.Create(path))
+            using (BinaryWriter writer = new BinaryWriter(file))
             {
-                lOOut.Write(new char[] { 'R', 'I', 'F', 'F' });
-                lOOut.Write(36 + pySamples.Length);
-                lOOut.Write(new char[] { 'W', 'A', 'V', 'E' });
-                lOOut.Write(new char[] { 'f', 'm', 't', ' ' });
-                lOOut.Write(16);
-                lOOut.Write((short)1);
-                lOOut.Write((short)piChannels);
-                lOOut.Write(piRate);
-                lOOut.Write(piRate * 2 * piChannels);
-                lOOut.Write((short)(2 * piChannels));
-                lOOut.Write((short)16);
-                lOOut.Write(new char[] { 'd', 'a', 't', 'a' });
-                lOOut.Write(pySamples.Length);
-                lOOut.Write(pySamples);
+                writer.Write(new char[] { 'R', 'I', 'F', 'F' });
+                writer.Write(36 + samples.Length);
+                writer.Write(new char[] { 'W', 'A', 'V', 'E' });
+                writer.Write(new char[] { 'f', 'm', 't', ' ' });
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)channels);
+                writer.Write(rate);
+                writer.Write(rate * 2 * channels);
+                writer.Write((short)(2 * channels));
+                writer.Write((short)16);
+                writer.Write(new char[] { 'd', 'a', 't', 'a' });
+                writer.Write(samples.Length);
+                writer.Write(samples);
             }
         }
     }

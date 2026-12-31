@@ -12,7 +12,7 @@ the Ultima Underworld rights and is not covered by the MIT License.
 ## ymfm
 
 - Project: https://github.com/aaronsgiles/ymfm
-- Used in: `Assets/UWDataImport/UWData/UWOpl2.cs` (a C# port of the YM3812 / OPL2
+- Used in: `Assets/UWDataImport/Audio/UWOpl2.cs` (a C# port of the YM3812 / OPL2
   emulation; the file carries the license text in its header)
 - License: BSD 3-Clause
 
@@ -53,7 +53,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - Project: https://github.com/hankmorgan/UnderworldGodot
 - Used in: game rules, formulas and data tables in many files under
   `Assets/UWDataImport` and `Assets/UWScripts`, among them `UWCombat`, `UWCritterLoot`,
-  `UWExperience`, `UWRunicMagic`, `UWCharacterGeneration`, `UWCritter`, `UWSleep`,
+  `UWExperience`, `UWRunicMagic`, `UWCharacterGeneration`, `UWCritter`, `UWSleepRules`,
   `UWMusic`, `UWCreatureRespawner`, `UWDamageTypes`, `UWEnchantment`, `UWTvfxVoice`,
   `UWAdlibBank` and `UWGameUI`. Where source comments speak of "the reference", they mean
   UnderworldGodot.
@@ -122,7 +122,7 @@ SOFTWARE.
   https://github.com/bblanchon/pdfium-binaries (release chromium/8066, PDFium 156.0.8066.0)
 - Used in: `Assets/Plugins/PDFium` (the unmodified native libraries of that release:
   `pdfium.dll` for Windows x64 and `libpdfium.so` for Linux x64), called from
-  `Assets/UWScripts/UWPdfium.cs` to show the game's manual in the help window. The manual
+  `Assets/UWScripts/Setup/UWPdfium.cs` to show the game's manual in the help window. The manual
   itself is not included; it is read from the player's GOG or Steam installation.
 - License: PDFium under BSD 3-Clause and Apache 2.0; the build scripts of pdfium-binaries
   under MIT. The library contains further components, each under its own license:
@@ -143,7 +143,7 @@ This software is based in part on the work of the Independent JPEG Group.
 - Project: https://github.com/googlefonts/lexend, taken from
   https://github.com/google/fonts (`ofl/lexendexa/LexendExa[wght].ttf`), unmodified.
 - Used in: `Assets/Resources/Fonts/LexendExa.ttf`, the optional modern font of the game
-  texts (`Assets/UWScripts/UWTextLabel.cs`). Chosen because its width comes closest to the
+  texts (`Assets/UWScripts/Shared/UWTextLabel.cs`). Chosen because its width comes closest to the
   original message font.
 - License: SIL Open Font License 1.1, Copyright 2018 The Lexend Project Authors, with
   Reserved Font Name "RevReading Lexend". The full text is in `ThirdParty/Lexend/OFL.txt`.
@@ -153,7 +153,7 @@ This software is based in part on the work of the Independent JPEG Group.
 - Project: Liberation Fonts 2.1.5 (https://github.com/liberationfonts), `LiberationSans-Regular.ttf`
   unmodified, taken from the Ubuntu package fonts-liberation2 2.1.5-1.
 - Used in: `Assets/Resources/Fonts/LiberationSans-Regular.ttf`, the font of the port's own
-  windows (menu bar, help window, message log), loaded by `Assets/UWScripts/UWInterfaceFont.cs`.
+  windows (menu bar, help window, message log), loaded by `Assets/UWScripts/Shared/UWInterfaceFont.cs`.
   Chosen because it has the metrics of Arial, which Linux lacks.
 - License: SIL Open Font License 1.1, Digitized data copyright (c) 2010 Google Corporation with
   Reserved Font Arimo, Tinos and Cousine; Copyright (c) 2012 Red Hat, Inc. with Reserved Font
@@ -164,7 +164,7 @@ This software is based in part on the work of the Independent JPEG Group.
 - Project: "Input Prompts Pixel" 1.0 by Kenney (www.kenney.nl), the packed tile sheet,
   unmodified (`Tilemap/tilemap_packed.png`).
 - Used in: `Assets/Resources/UWGlyphs/KenneyInputPromptsPixel.bytes` (the PNG under another
-  extension, read by `Assets/UWScripts/UWGlyphs.cs`), the input glyphs of the interface.
+  extension, read by `Assets/UWScripts/Shared/UWGlyphs.cs`), the input glyphs of the interface.
 - License: Creative Commons Zero (CC0). The licence file is in `ThirdParty/Kenney/License.txt`.
 
 ## MeltySynth
@@ -172,7 +172,7 @@ This software is based in part on the work of the Independent JPEG Group.
 - Project: https://github.com/sinshu/meltysynth, version 2.4.1 (commit 4ba079c), built
   unmodified from its source as a .NET Standard 2.1 library.
 - Used in: `Assets/Plugins/MeltySynth/MeltySynth.dll`, the General MIDI synthesizer of the
-  music (`Assets/UWDataImport/UWData/UWGmMusicDriver.cs`).
+  music (`Assets/UWDataImport/Audio/UWGmMusicDriver.cs`).
 - License: MIT, Copyright (C) 2021 Nobuaki Tanaka; it carries the notices of the code it builds
   on, C# Synth (Copyright (C) 2014 Alex Veltsistas) and TinySoundFont (Copyright (C) 2017, 2018
   Bernhard Schelling, based on SFZero, Copyright (C) 2012 Steve Folta), under the same MIT
@@ -187,7 +187,7 @@ This software is based in part on the work of the Independent JPEG Group.
   `Assets/Plugins/mt32emu/Linux/x86_64/libmt32emu.so`, built UNMODIFIED from that source as
   shared libraries with its C interface (`Tools/Munt/build-windows.bat` and
   `Tools/Munt/build-linux.sh` with `Tools/Munt/config.h`), loaded at run time and called only through that interface by
-  `Assets/UWDataImport/UWData/UWMt32MusicDriver.cs`. It may be replaced by any compatible build.
+  `Assets/UWDataImport/Audio/UWMt32MusicDriver.cs`. It may be replaced by any compatible build.
   The emulation needs the ROMs of a Roland MT-32 or CM-32L, which are NOT included.
 - License: GNU Lesser General Public License 2.1 or later; the text is in
   `ThirdParty/Munt/COPYING.LESSER.txt`. The complete source the library was built from is in
@@ -197,7 +197,7 @@ This software is based in part on the work of the Independent JPEG Group.
 
 - Project: FluidR3_GM.sf2 by Frank Wen, taken from the Debian package fluid-soundfont-gm 3.1-6.
 - Used in: `Assets/StreamingAssets/UWMusic/UWGeneralMidi.sf2`, cut from it by
-  `Tools/UWSoundFontTrim` to the presets and key ranges the game's music plays; nothing inside
+  `Tools/UWSoundFontTrim` to the presets and key ranges the music of the two games plays; nothing inside
   a kept zone is changed.
 - License: MIT, Copyright (c) 2000-2002, 2008 Frank Wen. The readme with the contributors and
   the licence text are in `ThirdParty/FluidR3/License.txt`.

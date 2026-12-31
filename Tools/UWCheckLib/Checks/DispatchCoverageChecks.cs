@@ -5,7 +5,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 2.10 (2026-10-14): the dispatch tables that replaced the if-chains - the trap
+    /// The dispatch tables - the trap
     /// kinds and a_do actions (the first game's TrapKinds and DoActions), the variable-trap operations, the
     /// conversation functions (the first game's ConversationFunctions), the item-use rows
     /// (UWItemUse.UseTable) and the food rows (UWFoodTable) - walked over every id, quality and
@@ -13,18 +13,18 @@ namespace UnderworldRevisited.Tools
     /// unhandled with the reason; anything else fails. Where the game data says which ids occur
     /// (the levels' traps, CNV.ARK's imports), the data is walked too.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckDispatchCoverage(DataImport pOData)
+        private void CheckDispatchCoverage(DataImport data)
         {
             Check.Group("Dispatch coverage (trap, a_do, conversation, item-use and food tables)");
 
-            fCheckTrapKindCoverage(pOData);
-            fCheckDoActionCoverage(pOData);
-            fCheckVariableOperationCoverage(pOData);
-            fCheckConversationFunctionCoverage(pOData);
-            fCheckItemUseCoverage(pOData);
-            fCheckFoodCoverage(pOData);
+            CheckTrapKindCoverage(data);
+            CheckDoActionCoverage(data);
+            CheckVariableOperationCoverage(data);
+            CheckConversationFunctionCoverage(data);
+            CheckItemUseCoverage(data);
+            CheckFoodCoverage(data);
         }
 
         // ------------------------------------------------------------------ traps
@@ -32,57 +32,57 @@ namespace UnderworldRevisited.Tools
         /// <summary>The trap ids UseTrap (TRIGGER.C) has no case for: the original does nothing
         /// there and follows the link, ours logs NOT BUILT and follows the link too. No level holds
         /// one of them (checked below).</summary>
-        private static readonly HashSet<int> msUnhandledTrapKinds = new HashSet<int>
+        private static readonly HashSet<int> s_unhandledTrapKinds = new HashSet<int>
         {
             0x18F, 0x191, 0x192, 0x193, 0x194, 0x195, 0x196, 0x197,
             0x198, 0x199, 0x19A, 0x19B, 0x19C, 0x19D, 0x19E, 0x19F,
         };
 
-        private static void fCheckTrapKindCoverage(DataImport pOData)
+        private static void CheckTrapKindCoverage(DataImport data)
         {
-            UWTrapTable lOTraps = UWGameProfiles.Uw1.TrapKinds;
-            List<string> lOGaps = new List<string>();
-            int liHandled = 0;
+            UWTrapTable traps = new UWGameSession(UWGameProfiles.Uw1).TrapKinds;
+            List<string> gaps = new List<string>();
+            int handledCount = 0;
 
-            for (int liId = UWTrapTable.FirstId; liId < UWTrapTable.FirstId + UWTrapTable.KindCount; liId++)
+            for (int id = UWTrapTable.FirstId; id < UWTrapTable.FirstId + UWTrapTable.KindCount; id++)
             {
-                bool lbHandled = lOTraps.IsHandled(liId);
-                bool lbDeliberate = msUnhandledTrapKinds.Contains(liId);
+                bool handled = traps.IsHandled(id);
+                bool deliberate = s_unhandledTrapKinds.Contains(id);
 
-                if (lbHandled)
-                    liHandled++;
+                if (handled)
+                    handledCount++;
 
-                if (lbHandled == lbDeliberate)
-                    lOGaps.Add(string.Format("0x{0:X3} {1} ({2})", liId, UWText.ObjectName(pOData, liId),
-                        lbHandled ? "handled but listed as unhandled" : "neither handled nor listed"));
+                if (handled == deliberate)
+                    gaps.Add(string.Format("0x{0:X3} {1} ({2})", id, data.GameData.Texts.ObjectName(id),
+                        handled ? "handled but listed as unhandled" : "neither handled nor listed"));
             }
 
-            if (lOGaps.Count == 0)
-                fPass("dispatch: every trap id 0x180-0x19F handled or listed",
-                    liHandled + " handled, " + msUnhandledTrapKinds.Count + " without a case in UseTrap");
+            if (gaps.Count == 0)
+                Pass("dispatch: every trap id 0x180-0x19F handled or listed",
+                    handledCount + " handled, " + s_unhandledTrapKinds.Count + " without a case in UseTrap");
             else
-                fFail("dispatch: every trap id 0x180-0x19F handled or listed", string.Join("; ", lOGaps));
+                Fail("dispatch: every trap id 0x180-0x19F handled or listed", string.Join("; ", gaps));
 
-            fExpectBool("dispatch: a trigger id is not a trap kind", lOTraps.IsHandled(UWObjectIds.FirstTrigger), false);
-            fExpectBool("dispatch: a non-trap id is not a trap kind (no id & 0x1F alias)",
-                lOTraps.IsHandled(UWObjectMechanics.DoTrapId - 0x100), false);
+            ExpectBool("dispatch: a trigger id is not a trap kind", traps.IsHandled(UWObjectIds.FirstTrigger), false);
+            ExpectBool("dispatch: a non-trap id is not a trap kind (no id & 0x1F alias)",
+                traps.IsHandled(UWObjectMechanics.DoTrapId - 0x100), false);
 
             // The shipped levels: every trap there is of a handled kind.
-            List<string> lOFound = new List<string>();
-            int liTraps = 0;
+            List<string> found = new List<string>();
+            int trapCount = 0;
 
-            foreach (UWObject lOTrap in fLevelTraps(pOData))
+            foreach (UWObject trap in LevelTraps(data))
             {
-                liTraps++;
+                trapCount++;
 
-                if (!lOTraps.IsHandled(lOTrap.ID) && !lOFound.Contains("0x" + lOTrap.ID.ToString("X3")))
-                    lOFound.Add("0x" + lOTrap.ID.ToString("X3"));
+                if (!traps.IsHandled(trap.ID) && !found.Contains("0x" + trap.ID.ToString("X3")))
+                    found.Add("0x" + trap.ID.ToString("X3"));
             }
 
-            if (lOFound.Count == 0)
-                fPass("dispatch: every trap in the nine levels is of a handled kind", liTraps + " traps");
+            if (found.Count == 0)
+                Pass("dispatch: every trap in the nine levels is of a handled kind", trapCount + " traps");
             else
-                fFail("dispatch: every trap in the nine levels is of a handled kind", "unhandled: " + string.Join(", ", lOFound));
+                Fail("dispatch: every trap in the nine levels is of a handled kind", "unhandled: " + string.Join(", ", found));
         }
 
         /// <summary>The qualities do_trap_hack (TRIGGER.C) has a case for: 2 crystal ball, 3 and 4
@@ -90,111 +90,111 @@ namespace UnderworldRevisited.Tools
         /// talking door, 0x32 the conversation trap, 0x39 Arial, 0x3C-0x3E quake, 0x3F the end.
         /// Every other quality is deliberately unhandled: the original returns 2 and does nothing,
         /// ours logs NOT BUILT; the chain goes on in both.</summary>
-        private static readonly int[] miOriginalDoActions =
+        private static readonly int[] s_originalDoActions =
         {
             0x02, 0x03, 0x04, 0x05, 0x18, 0x28, 0x29, 0x2A, 0x32, 0x39, 0x3C, 0x3D, 0x3E, 0x3F,
         };
 
-        private static void fCheckDoActionCoverage(DataImport pOData)
+        private static void CheckDoActionCoverage(DataImport data)
         {
-            UWDoActionTable lOActions = UWGameProfiles.Uw1.DoActions;
-            HashSet<int> lOOriginal = new HashSet<int>(miOriginalDoActions);
-            List<string> lOGaps = new List<string>();
+            UWDoActionTable actions = new UWGameSession(UWGameProfiles.Uw1).DoActions;
+            HashSet<int> original = new HashSet<int>(s_originalDoActions);
+            List<string> gaps = new List<string>();
 
-            for (int liQuality = 0; liQuality < UWDoActionTable.ActionCount; liQuality++)
+            for (int quality = 0; quality < UWDoActionTable.ActionCount; quality++)
             {
-                if (lOActions.IsHandled(liQuality) != lOOriginal.Contains(liQuality))
-                    lOGaps.Add(string.Format("0x{0:X2} {1}", liQuality,
-                        lOActions.IsHandled(liQuality) ? "handled, no case in do_trap_hack" : "a case in do_trap_hack, not handled"));
+                if (actions.IsHandled(quality) != original.Contains(quality))
+                    gaps.Add(string.Format("0x{0:X2} {1}", quality,
+                        actions.IsHandled(quality) ? "handled, no case in do_trap_hack" : "a case in do_trap_hack, not handled"));
             }
 
-            if (lOGaps.Count == 0)
-                fPass("dispatch: every a_do quality 0-63 as do_trap_hack has it",
-                    lOOriginal.Count + " handled, " + (UWDoActionTable.ActionCount - lOOriginal.Count) + " without a case");
+            if (gaps.Count == 0)
+                Pass("dispatch: every a_do quality 0-63 as do_trap_hack has it",
+                    original.Count + " handled, " + (UWDoActionTable.ActionCount - original.Count) + " without a case");
             else
-                fFail("dispatch: every a_do quality 0-63 as do_trap_hack has it", string.Join("; ", lOGaps));
+                Fail("dispatch: every a_do quality 0-63 as do_trap_hack has it", string.Join("; ", gaps));
 
-            List<string> lOFound = new List<string>();
-            int liDoTraps = 0;
+            List<string> found = new List<string>();
+            int doTraps = 0;
 
-            foreach (UWObject lOTrap in fLevelTraps(pOData))
+            foreach (UWObject trap in LevelTraps(data))
             {
-                if (lOTrap.ID != UWObjectMechanics.DoTrapId)
+                if (trap.ID != UWObjectMechanics.DoTrapId)
                     continue;
 
-                liDoTraps++;
+                doTraps++;
 
-                if (!lOActions.IsHandled(lOTrap.Quality) && !lOFound.Contains(lOTrap.Quality.ToString()))
-                    lOFound.Add(lOTrap.Quality.ToString());
+                if (!actions.IsHandled(trap.Quality) && !found.Contains(trap.Quality.ToString()))
+                    found.Add(trap.Quality.ToString());
             }
 
-            if (lOFound.Count == 0)
-                fPass("dispatch: every a_do trap in the nine levels has a handled quality", liDoTraps + " a_do traps");
+            if (found.Count == 0)
+                Pass("dispatch: every a_do trap in the nine levels has a handled quality", doTraps + " a_do traps");
             else
-                fFail("dispatch: every a_do trap in the nine levels has a handled quality", "unhandled qualities: " + string.Join(", ", lOFound));
+                Fail("dispatch: every a_do trap in the nine levels has a handled quality", "unhandled qualities: " + string.Join(", ", found));
         }
 
         /// <summary>The heading is three bits; UseTrap has cases 0-6. Heading 7 is deliberately
         /// unknown (ours logs "unknown operation" and leaves the variable); no level holds one.</summary>
-        private static void fCheckVariableOperationCoverage(DataImport pOData)
+        private static void CheckVariableOperationCoverage(DataImport data)
         {
-            fExpectInt("dispatch: seven variable-trap operations", UWVariableTrapOperations.Count, 7);
+            ExpectInt("dispatch: seven variable-trap operations", UWVariableTrapOperations.Count, 7);
 
-            int liResult;
+            int result;
 
-            fExpectBool("dispatch: variable-trap heading 7 is unknown",
-                UWVariableTrapOperations.TryApply(7, 3, 1, out liResult) || UWVariableTrapOperations.NameOf(7) != "?", false);
+            ExpectBool("dispatch: variable-trap heading 7 is unknown",
+                UWVariableTrapOperations.TryApply(7, 3, 1, out result) || UWVariableTrapOperations.NameOf(7) != "?", false);
 
-            int liSetTraps = 0;
-            int liUnknown = 0;
+            int setTraps = 0;
+            int unknown = 0;
 
-            foreach (UWObject lOTrap in fLevelTraps(pOData))
+            foreach (UWObject trap in LevelTraps(data))
             {
-                if (lOTrap.ID != UWObjectMechanics.SetVariableTrapId || lOTrap.ZPos == 0)
+                if (trap.ID != UWObjectMechanics.SetVariableTrapId || trap.ZPos == 0)
                     continue;
 
-                liSetTraps++;
+                setTraps++;
 
-                if (lOTrap.Heading >= UWVariableTrapOperations.Count)
-                    liUnknown++;
+                if (trap.Heading >= UWVariableTrapOperations.Count)
+                    unknown++;
             }
 
-            fExpectInt("dispatch: set-variable traps in the nine levels with an unknown operation (of " + liSetTraps + ")", liUnknown, 0);
+            ExpectInt("dispatch: set-variable traps in the nine levels with an unknown operation (of " + setTraps + ")", unknown, 0);
         }
 
         /// <summary>Every trap record of the nine levels in a slot that is in use. A slot on the
         /// free lists keeps whatever its last record was: LEV.ARK has records with ids 0x191-0x19D
         /// in free slots (the same slots on most levels), which nothing links to and the game never
         /// runs.</summary>
-        private static IEnumerable<UWObject> fLevelTraps(DataImport pOData)
+        private static IEnumerable<UWObject> LevelTraps(DataImport data)
         {
-            if (pOData.Levels == null)
+            if (data.Session.World.Levels == null)
                 yield break;
 
-            foreach (UWLevel lOLevel in pOData.Levels)
+            foreach (UWLevel level in data.Session.World.Levels)
             {
-                if (lOLevel == null || lOLevel.Masterlist == null)
+                if (level == null || level.Masterlist == null)
                     continue;
 
-                HashSet<int> lOFree = new HashSet<int>(lOLevel.FreeMobileSlots ?? new List<int>());
+                HashSet<int> free = new HashSet<int>(level.FreeMobileSlots ?? new List<int>());
 
-                lOFree.UnionWith(lOLevel.FreeStaticSlots ?? new List<int>());
+                free.UnionWith(level.FreeStaticSlots ?? new List<int>());
 
-                for (int liSlot = 0; liSlot < lOLevel.Masterlist.Count; liSlot++)
+                for (int slot = 0; slot < level.Masterlist.Count; slot++)
                 {
-                    UWObject lOObject = lOLevel.Masterlist[liSlot];
+                    UWObject obj = level.Masterlist[slot];
 
-                    if (lOObject != null && !lOFree.Contains(liSlot)
-                        && lOObject.ID >= UWTrapTable.FirstId && lOObject.ID < UWObjectIds.FirstTrigger)
-                        yield return lOObject;
+                    if (obj != null && !free.Contains(slot)
+                        && obj.ID >= UWTrapTable.FirstId && obj.ID < UWObjectIds.FirstTrigger)
+                        yield return obj;
                 }
             }
         }
 
         // ------------------------------------------------------------------ conversations
 
-        /// <summary>The eight built-ins UWConversationVM.fCallImported serves by id itself.</summary>
-        private static readonly Dictionary<string, int> mOVmBuiltIns = new Dictionary<string, int>
+        /// <summary>The eight built-ins UWConversationVM.CallImported serves by id itself.</summary>
+        private static readonly Dictionary<string, int> s_vmBuiltIns = new Dictionary<string, int>
         {
             { "babl_menu", 0x00 }, { "babl_fmenu", 0x01 }, { "print", 0x02 }, { "babl_ask", 0x03 },
             { "random", 0x05 }, { "say", 0x0D }, { "get_quest", 0x0F }, { "set_quest", 0x10 },
@@ -204,7 +204,7 @@ namespace UnderworldRevisited.Tools
         /// the original binds each (bab_fun in load_script, BABL.C, and Converse, CONVERSE.C), the
         /// compiler imported them, nothing calls them. A call would land in MissingFunctions and
         /// answer 0. Listed so that a conversation that does call one shows up as a gap.</summary>
-        private static readonly Dictionary<string, string> mOUncalledImports = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> s_uncalledImports = new Dictionary<string, string>
         {
             { "add_to_npc_inv", "inventory, never called" },
             { "append", "string built-in, never called" },
@@ -218,156 +218,156 @@ namespace UnderworldRevisited.Tools
             { "x_obj_pos", "object position, never called" },
         };
 
-        private static void fCheckConversationFunctionCoverage(DataImport pOData)
+        private static void CheckConversationFunctionCoverage(DataImport data)
         {
-            UWConversations lOConversations = pOData.Conversations;
+            UWConversations conversations = data.GameData.Conversations;
 
-            if (lOConversations == null || !lOConversations.IsLoaded)
+            if (conversations == null || !conversations.IsLoaded)
             {
-                fFail("dispatch: conversations", "CNV.ARK is not loaded");
+                Fail("dispatch: conversations", "CNV.ARK is not loaded");
 
                 return;
             }
 
-            UWConversationFunctionTable lOTable = UWGameProfiles.Uw1.ConversationFunctions;
-            SortedDictionary<string, HashSet<int>> lOIdsByName = new SortedDictionary<string, HashSet<int>>(System.StringComparer.Ordinal);
-            HashSet<string> lOCalled = new HashSet<string>(System.StringComparer.Ordinal);
-            List<string> lOUnimportedCalls = new List<string>();
-            int liConversations = 0;
-            int liCalls = 0;
+            UWConversationFunctionTable table = UWGameProfiles.Uw1.ConversationFunctions;
+            SortedDictionary<string, HashSet<int>> idsByName = new SortedDictionary<string, HashSet<int>>(System.StringComparer.Ordinal);
+            HashSet<string> called = new HashSet<string>(System.StringComparer.Ordinal);
+            List<string> unimportedCalls = new List<string>();
+            int conversationCount = 0;
+            int calls = 0;
 
-            for (int liSlot = 0; liSlot < lOConversations.SlotCount; liSlot++)
+            for (int slot = 0; slot < conversations.SlotCount; slot++)
             {
-                if (!lOConversations.HasConversation(liSlot))
+                if (!conversations.HasConversation(slot))
                     continue;
 
-                UWConversations.Conversation lOConversation = lOConversations.GetConversation(liSlot);
+                UWConversations.Conversation conversation = conversations.GetConversation(slot);
 
-                if (lOConversation == null)
+                if (conversation == null)
                     continue;
 
-                liConversations++;
+                conversationCount++;
 
-                Dictionary<int, string> lONameById = new Dictionary<int, string>();
+                Dictionary<int, string> nameById = new Dictionary<int, string>();
 
-                foreach (UWConversations.Import lOImport in lOConversation.Imports)
+                foreach (UWConversations.Import import in conversation.Imports)
                 {
-                    if (!lOImport.IsFunction)
+                    if (!import.IsFunction)
                         continue;
 
-                    if (!lOIdsByName.TryGetValue(lOImport.Name, out HashSet<int> lOIds))
-                        lOIdsByName[lOImport.Name] = lOIds = new HashSet<int>();
+                    if (!idsByName.TryGetValue(import.Name, out HashSet<int> ids))
+                        idsByName[import.Name] = ids = new HashSet<int>();
 
-                    lOIds.Add(lOImport.IdOrAddress);
-                    lONameById[lOImport.IdOrAddress] = lOImport.Name;
+                    ids.Add(import.IdOrAddress);
+                    nameById[import.IdOrAddress] = import.Name;
                 }
 
                 // Every CALLI of the program, walked as the disassembler walks it.
-                ushort[] liCode = lOConversation.Code;
+                ushort[] code = conversation.Code;
 
-                for (int liAt = 0; liCode != null && liAt < liCode.Length; liAt++)
+                for (int at = 0; code != null && at < code.Length; at++)
                 {
-                    int liWord = liCode[liAt];
+                    int word = code[at];
 
-                    if (liWord > (int)UWConversationDisassembler.Opcode.OPNEG
-                        || !UWConversationDisassembler.HasImmediateOperand((UWConversationDisassembler.Opcode)liWord)
-                        || liAt + 1 >= liCode.Length)
+                    if (word > (int)UWConversationDisassembler.Opcode.OPNEG
+                        || !UWConversationDisassembler.HasImmediateOperand((UWConversationDisassembler.Opcode)word)
+                        || at + 1 >= code.Length)
                         continue;
 
-                    int liOperand = liCode[++liAt];
+                    int operand = code[++at];
 
-                    if (liWord != (int)UWConversationDisassembler.Opcode.CALLI)
+                    if (word != (int)UWConversationDisassembler.Opcode.CALLI)
                         continue;
 
-                    liCalls++;
+                    calls++;
 
-                    if (lONameById.TryGetValue(liOperand, out string lsName))
-                        lOCalled.Add(lsName);
+                    if (nameById.TryGetValue(operand, out string name))
+                        called.Add(name);
                     else
-                        lOUnimportedCalls.Add(liSlot + ":" + liOperand);
+                        unimportedCalls.Add(slot + ":" + operand);
                 }
             }
 
-            fPass("dispatch: conversations walked", liConversations + " conversations, " + liCalls + " calls, "
-                + lOIdsByName.Count + " imported function names");
+            Pass("dispatch: conversations walked", conversationCount + " conversations, " + calls + " calls, "
+                + idsByName.Count + " imported function names");
 
-            if (lOUnimportedCalls.Count == 0)
-                fPass("dispatch: every CALLI names an imported function", "none without");
+            if (unimportedCalls.Count == 0)
+                Pass("dispatch: every CALLI names an imported function", "none without");
             else
-                fFail("dispatch: every CALLI names an imported function", string.Join(", ", lOUnimportedCalls));
+                Fail("dispatch: every CALLI names an imported function", string.Join(", ", unimportedCalls));
 
-            // gronk_door is looked up by name since 2026-10-14; it was tested by id 0x25 before.
-            bool lbGronkConsistent = lOIdsByName.TryGetValue("gronk_door", out HashSet<int> lOGronkIds)
-                && lOGronkIds.Count == 1 && lOGronkIds.Contains(UWConversationSession.GronkDoorFunction);
+            // gronk_door is looked up by name, not by id 0x25.
+            bool gronkConsistent = idsByName.TryGetValue("gronk_door", out HashSet<int> gronkIds)
+                && gronkIds.Count == 1 && gronkIds.Contains(UWConversationSession.GronkDoorFunction);
 
-            foreach (KeyValuePair<string, HashSet<int>> lOPair in lOIdsByName)
-                if (lOPair.Key != "gronk_door" && lOPair.Value.Contains(UWConversationSession.GronkDoorFunction))
-                    lbGronkConsistent = false;
+            foreach (KeyValuePair<string, HashSet<int>> pair in idsByName)
+                if (pair.Key != "gronk_door" && pair.Value.Contains(UWConversationSession.GronkDoorFunction))
+                    gronkConsistent = false;
 
-            fExpectBool("dispatch: gronk_door is imported as 0x25 everywhere, and 0x25 is nothing else", lbGronkConsistent, true);
+            ExpectBool("dispatch: gronk_door is imported as 0x25 everywhere, and 0x25 is nothing else", gronkConsistent, true);
 
             // The VM's built-ins go by id: their names must carry those ids everywhere.
-            List<string> lOBuiltInGaps = new List<string>();
+            List<string> builtInGaps = new List<string>();
 
-            foreach (KeyValuePair<string, int> lOPair in mOVmBuiltIns)
+            foreach (KeyValuePair<string, int> pair in s_vmBuiltIns)
             {
-                if (lOIdsByName.TryGetValue(lOPair.Key, out HashSet<int> lOIds) && (lOIds.Count != 1 || !lOIds.Contains(lOPair.Value)))
-                    lOBuiltInGaps.Add(lOPair.Key);
+                if (idsByName.TryGetValue(pair.Key, out HashSet<int> ids) && (ids.Count != 1 || !ids.Contains(pair.Value)))
+                    builtInGaps.Add(pair.Key);
 
-                foreach (KeyValuePair<string, HashSet<int>> lOOther in lOIdsByName)
-                    if (lOOther.Key != lOPair.Key && lOOther.Value.Contains(lOPair.Value))
-                        lOBuiltInGaps.Add(lOOther.Key + " under " + lOPair.Value);
+                foreach (KeyValuePair<string, HashSet<int>> other in idsByName)
+                    if (other.Key != pair.Key && other.Value.Contains(pair.Value))
+                        builtInGaps.Add(other.Key + " under " + pair.Value);
             }
 
-            if (lOBuiltInGaps.Count == 0)
-                fPass("dispatch: the VM's eight built-ins keep their ids in every conversation", string.Join(" ", mOVmBuiltIns.Keys));
+            if (builtInGaps.Count == 0)
+                Pass("dispatch: the VM's eight built-ins keep their ids in every conversation", string.Join(" ", s_vmBuiltIns.Keys));
             else
-                fFail("dispatch: the VM's eight built-ins keep their ids in every conversation", string.Join(", ", lOBuiltInGaps));
+                Fail("dispatch: the VM's eight built-ins keep their ids in every conversation", string.Join(", ", builtInGaps));
 
             // Every called name: a built-in, a table entry, or listed.
-            List<string> lOGaps = new List<string>();
-            List<string> lOUncalled = new List<string>();
+            List<string> gaps = new List<string>();
+            List<string> uncalled = new List<string>();
 
-            foreach (string lsName in lOIdsByName.Keys)
+            foreach (string name in idsByName.Keys)
             {
-                bool lbServed = mOVmBuiltIns.ContainsKey(lsName) || lOTable.Contains(lsName);
+                bool served = s_vmBuiltIns.ContainsKey(name) || table.Contains(name);
 
-                if (!lOCalled.Contains(lsName))
+                if (!called.Contains(name))
                 {
-                    if (!lbServed)
-                        lOUncalled.Add(lsName);
+                    if (!served)
+                        uncalled.Add(name);
 
                     continue;
                 }
 
-                if (!lbServed)
-                    lOGaps.Add(lsName);
+                if (!served)
+                    gaps.Add(name);
             }
 
-            if (lOGaps.Count == 0)
-                fPass("dispatch: every called conversation function is served", lOCalled.Count + " names called");
+            if (gaps.Count == 0)
+                Pass("dispatch: every called conversation function is served", called.Count + " names called");
             else
-                fFail("dispatch: every called conversation function is served", "missing: " + string.Join(", ", lOGaps));
+                Fail("dispatch: every called conversation function is served", "missing: " + string.Join(", ", gaps));
 
-            List<string> lOUnlisted = new List<string>();
+            List<string> unlisted = new List<string>();
 
-            foreach (string lsName in lOUncalled)
-                if (!mOUncalledImports.ContainsKey(lsName))
-                    lOUnlisted.Add(lsName);
+            foreach (string name in uncalled)
+                if (!s_uncalledImports.ContainsKey(name))
+                    unlisted.Add(name);
 
-            if (lOUnlisted.Count == 0)
-                fPass("dispatch: imported but never called, listed", lOUncalled.Count == 0 ? "none" : string.Join(" ", lOUncalled));
+            if (unlisted.Count == 0)
+                Pass("dispatch: imported but never called, listed", uncalled.Count == 0 ? "none" : string.Join(" ", uncalled));
             else
-                fFail("dispatch: imported but never called, listed", "not listed: " + string.Join(", ", lOUnlisted));
+                Fail("dispatch: imported but never called, listed", "not listed: " + string.Join(", ", unlisted));
 
             // Table entries no conversation imports (kept from the reference's list; harmless).
-            List<string> lOUnused = new List<string>();
+            List<string> unused = new List<string>();
 
-            foreach (string lsName in lOTable.Names)
-                if (!lOIdsByName.ContainsKey(lsName))
-                    lOUnused.Add(lsName);
+            foreach (string name in table.Names)
+                if (!idsByName.ContainsKey(name))
+                    unused.Add(name);
 
-            fPass("dispatch: table entries no conversation imports", lOUnused.Count == 0 ? "none" : string.Join(" ", lOUnused));
+            Pass("dispatch: table entries no conversation imports", unused.Count == 0 ? "none" : string.Join(" ", unused));
         }
 
         // ------------------------------------------------------------------ item use and food
@@ -377,18 +377,18 @@ namespace UnderworldRevisited.Tools
         private const int CoverageFluteId = 292;
 
         /// <summary>The row of the use table a plain item of this id lands on, or "none".</summary>
-        private static string fUseRowOf(DataImport pOData, UWObject pOItem)
+        private string UseRowOf(DataImport data, UWObject item)
         {
-            UWItemUseTable lOTable = UWItemUse.UseTable;
-            int liRow = lOTable.FindRow(new UWItemUseTable.Use(pOItem, pOData, null, null, new CoverageUseHost()));
+            UWItemUseTable table = Session.ItemUse.UseTable;
+            int row = table.FindRow(new UWItemUseTable.Use(item, data, null, null, UWUsedFrom.Nothing));
 
-            return liRow < 0 ? "none" : lOTable.Rows[liRow].Name;
+            return row < 0 ? "none" : table.Rows[row].Name;
         }
 
-        private static void fCheckItemUseCoverage(DataImport pOData)
+        private void CheckItemUseCoverage(DataImport data)
         {
             // The rows that are chosen by id: each id must reach its own row.
-            (string Name, int Id)[] lOById =
+            (string Name, int Id)[] byId =
             {
                 ("bedroll", UWItemUse.BedrollObjectId),
                 ("instrument", CoverageMandolinId),
@@ -400,136 +400,136 @@ namespace UnderworldRevisited.Tools
                 ("fishing pole", UWItemUse.FishingPoleObjectId),
             };
 
-            foreach ((string lsName, int liId) in lOById)
-                Check.Str("dispatch: use of 0x" + liId.ToString("X3") + " reaches its row", fUseRowOf(pOData, new UWObject((ushort)liId)), lsName);
+            foreach ((string name, int id) in byId)
+                Check.Str("dispatch: use of 0x" + id.ToString("X3") + " reaches its row", UseRowOf(data, new UWObject((ushort)id)), name);
 
             // The rows chosen by a property, each with an example.
-            UWObject lOScroll = new UWObject(0x130) { IsEnchanted = true };
-            UWObject lOWand = new UWObject(0x98) { HasQuantity = true, IsEnchanted = true, Quantity = 0x211 };
+            UWObject scroll = new UWObject(0x130) { IsEnchanted = true };
+            UWObject wand = new UWObject(0x98) { HasQuantity = true, IsEnchanted = true, Quantity = 0x211 };
 
-            lOWand.Flags |= UWObjectMechanics.SpellFormatFlag;
+            wand.Flags |= UWObjectMechanics.SpellFormatFlag;
 
-            Check.Str("dispatch: use of a red potion", fUseRowOf(pOData, new UWObject(0xBB)), "potion or spell scroll");
-            Check.Str("dispatch: use of an enchanted scroll", fUseRowOf(pOData, lOScroll), "potion or spell scroll");
-            Check.Str("dispatch: use of a charged wand", fUseRowOf(pOData, lOWand), "charged item");
-            Check.Str("dispatch: use of an unlit lantern", fUseRowOf(pOData, new UWObject(0x90)), "light source");
+            Check.Str("dispatch: use of a red potion", UseRowOf(data, new UWObject(0xBB)), "potion or spell scroll");
+            Check.Str("dispatch: use of an enchanted scroll", UseRowOf(data, scroll), "potion or spell scroll");
+            Check.Str("dispatch: use of a charged wand", UseRowOf(data, wand), "charged item");
+            Check.Str("dispatch: use of an unlit lantern", UseRowOf(data, new UWObject(0x90)), "light source");
 
             // Every row is reached by something above or below.
-            HashSet<string> lOReached = new HashSet<string> { "potion or spell scroll", "charged item", "light source" };
-            List<string> lOWrong = new List<string>();
-            int liNone = 0;
+            HashSet<string> reached = new HashSet<string> { "potion or spell scroll", "charged item", "light source" };
+            List<string> wrong = new List<string>();
+            int none = 0;
 
-            foreach ((string lsName, int liId) in lOById)
-                lOReached.Add(lsName);
+            foreach ((string name, int id) in byId)
+                reached.Add(name);
 
             // Every plain id: food goes to the food row, a light source to the light row, the rest
             // to its id row or to none (deliberately: the use mode or a target takes it then).
-            for (int liId = 0; liId < 0x200; liId++)
+            for (int id = 0; id < 0x200; id++)
             {
-                UWObject lOItem = new UWObject((ushort)liId);
-                string lsRow = fUseRowOf(pOData, lOItem);
-                string lsExpected;
+                UWObject item = new UWObject((ushort)id);
+                string rowName = UseRowOf(data, item);
+                string expected;
 
-                if (UWItemUse.IsPotion(lOItem))
-                    lsExpected = "potion or spell scroll";
-                else if (lOItem.GetCategory() == UWObject.ObjectCategoryEnum.Comestibles || UWItemUse.IsEatenOnUse(liId))
-                    lsExpected = "food";
+                if (UWItemUse.IsPotion(item))
+                    expected = "potion or spell scroll";
+                else if (item.GetCategory() == UWObject.ObjectCategoryEnum.Comestibles || UWItemUse.IsEatenOnUse(id))
+                    expected = "food";
                 else
                 {
-                    lsExpected = "none";
+                    expected = "none";
 
-                    foreach ((string lsName, int liById) in lOById)
-                        if (liById == liId)
-                            lsExpected = lsName;
+                    foreach ((string name, int chosenId) in byId)
+                        if (chosenId == id)
+                            expected = name;
 
-                    if (lsExpected == "none" && lOItem.GetCategory() == UWObject.ObjectCategoryEnum.LightSources)
-                        lsExpected = "light source";
+                    if (expected == "none" && item.GetCategory() == UWObject.ObjectCategoryEnum.LightSources)
+                        expected = "light source";
                 }
 
-                if (lsRow != lsExpected)
-                    lOWrong.Add(string.Format("0x{0:X3} {1} (expected {2})", liId, lsRow, lsExpected));
+                if (rowName != expected)
+                    wrong.Add(string.Format("0x{0:X3} {1} (expected {2})", id, rowName, expected));
 
-                if (lsRow == "none")
-                    liNone++;
+                if (rowName == "none")
+                    none++;
 
-                lOReached.Add(lsRow);
+                reached.Add(rowName);
             }
 
-            if (lOWrong.Count == 0)
-                fPass("dispatch: every plain id 0-0x1FF lands on its row", (0x200 - liNone) + " on a row, " + liNone + " on none (use mode or target)");
+            if (wrong.Count == 0)
+                Pass("dispatch: every plain id 0-0x1FF lands on its row", (0x200 - none) + " on a row, " + none + " on none (use mode or target)");
             else
-                fFail("dispatch: every plain id 0-0x1FF lands on its row", string.Join("; ", lOWrong));
+                Fail("dispatch: every plain id 0-0x1FF lands on its row", string.Join("; ", wrong));
 
-            List<string> lOUnreached = new List<string>();
+            List<string> unreached = new List<string>();
 
-            foreach (UWItemUseTable.Row lORow in UWItemUse.UseTable.Rows)
-                if (!lOReached.Contains(lORow.Name))
-                    lOUnreached.Add(lORow.Name);
+            foreach (UWItemUseTable.Row row in Session.ItemUse.UseTable.Rows)
+                if (!reached.Contains(row.Name))
+                    unreached.Add(row.Name);
 
-            if (lOUnreached.Count == 0)
-                fPass("dispatch: every use row is reachable", UWItemUse.UseTable.Rows.Count + " rows");
+            if (unreached.Count == 0)
+                Pass("dispatch: every use row is reachable", Session.ItemUse.UseTable.Rows.Count + " rows");
             else
-                fFail("dispatch: every use row is reachable", "unreached: " + string.Join(", ", lOUnreached));
+                Fail("dispatch: every use row is reachable", "unreached: " + string.Join(", ", unreached));
         }
 
         /// <summary>Food rows outside the comestibles without their own nutrition: eaten only when
         /// dropped on the head (UWItemUse.TryEat); used from the pack the candle lights and the
         /// leeches bite.</summary>
-        private static readonly HashSet<int> msHeadDropOnlyFood = new HashSet<int> { UWObjectIds.Candle, UWItemUse.LeechObjectId };
+        private static readonly HashSet<int> s_headDropOnlyFood = new HashSet<int> { UWObjectIds.Candle, UWItemUse.LeechObjectId };
 
-        private static void fCheckFoodCoverage(DataImport pOData)
+        private static void CheckFoodCoverage(DataImport data)
         {
             // The sixteen comestibles: a potion (its own path), a row, or plain food with a table
             // value.
-            List<string> lOGaps = new List<string>();
-            int liPotions = 0;
-            int liRows = 0;
-            int liPlain = 0;
+            List<string> gaps = new List<string>();
+            int potions = 0;
+            int rows = 0;
+            int plain = 0;
 
-            for (int liId = 0xB0; liId <= 0xBF; liId++)
+            for (int id = 0xB0; id <= 0xBF; id++)
             {
-                UWFoodTable.Row lORow;
+                UWFoodTable.Row row;
 
-                if (UWItemUse.IsPotion(new UWObject((ushort)liId)))
-                    liPotions++;
-                else if (UWFoodTable.TryGet(liId, out lORow))
-                    liRows++;
-                else if (pOData.ObjectClassProperties != null && pOData.ObjectClassProperties.GetFoodNutrition(liId) != 0xFF)
-                    liPlain++;
+                if (UWItemUse.IsPotion(new UWObject((ushort)id)))
+                    potions++;
+                else if (UWFoodTable.TryGet(id, out row))
+                    rows++;
+                else if (data.GameData.ObjectClassProperties != null && data.GameData.ObjectClassProperties.GetFoodNutrition(id) != 0xFF)
+                    plain++;
                 else
-                    lOGaps.Add("0x" + liId.ToString("X2"));
+                    gaps.Add("0x" + id.ToString("X2"));
             }
 
-            if (lOGaps.Count == 0)
-                fPass("dispatch: every comestible 0xB0-0xBF is a potion, a row or plain food",
-                    liPotions + " potions, " + liRows + " rows, " + liPlain + " plain");
+            if (gaps.Count == 0)
+                Pass("dispatch: every comestible 0xB0-0xBF is a potion, a row or plain food",
+                    potions + " potions, " + rows + " rows, " + plain + " plain");
             else
-                fFail("dispatch: every comestible 0xB0-0xBF is a potion, a row or plain food", string.Join(", ", lOGaps));
+                Fail("dispatch: every comestible 0xB0-0xBF is a potion, a row or plain food", string.Join(", ", gaps));
 
-            fExpectBool("dispatch: no food row for a potion",
+            ExpectBool("dispatch: no food row for a potion",
                 UWFoodTable.TryGet(0xBB, out _) || UWFoodTable.TryGet(0xBC, out _), false);
 
             // Rows outside the comestibles: eaten when used (own nutrition) or by the head drop only.
-            List<string> lOStray = new List<string>();
-            int liOutside = 0;
+            List<string> stray = new List<string>();
+            int outside = 0;
 
-            foreach (UWFoodTable.Row lORow in UWFoodTable.Rows)
+            foreach (UWFoodTable.Row row in UWFoodTable.Rows)
             {
-                if ((lORow.Id >> 4) == 0xB)
+                if ((row.Id >> 4) == 0xB)
                     continue;
 
-                liOutside++;
+                outside++;
 
-                if (lORow.HasOwnNutrition == msHeadDropOnlyFood.Contains(lORow.Id))
-                    lOStray.Add("0x" + lORow.Id.ToString("X3"));
+                if (row.HasOwnNutrition == s_headDropOnlyFood.Contains(row.Id))
+                    stray.Add("0x" + row.Id.ToString("X3"));
             }
 
-            if (lOStray.Count == 0)
-                fPass("dispatch: every food row outside the comestibles is eaten on use or by the head drop", liOutside + " rows");
+            if (stray.Count == 0)
+                Pass("dispatch: every food row outside the comestibles is eaten on use or by the head drop", outside + " rows");
             else
-                fFail("dispatch: every food row outside the comestibles is eaten on use or by the head drop", string.Join(", ", lOStray));
+                Fail("dispatch: every food row outside the comestibles is eaten on use or by the head drop", string.Join(", ", stray));
 
-            fExpectBool("dispatch: the four eaten on use are 0xCE, 0xCF, 0xD9 and the stew",
+            ExpectBool("dispatch: the four eaten on use are 0xCE, 0xCF, 0xD9 and the stew",
                 UWItemUse.IsEatenOnUse(0xCE) && UWItemUse.IsEatenOnUse(0xCF) && UWItemUse.IsEatenOnUse(0xD9)
                 && UWItemUse.IsEatenOnUse(UWObjectIds.RotwormStew) && !UWItemUse.IsEatenOnUse(UWObjectIds.Candle)
                 && !UWItemUse.IsEatenOnUse(UWItemUse.LeechObjectId), true);

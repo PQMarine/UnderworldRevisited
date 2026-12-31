@@ -6,78 +6,78 @@ using System.Text.RegularExpressions;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE DEVICE LINT (cleanup plan 2 step F-h, 2026-12-14, D74 (a)): the input funnel. Unity's devices
+    /// THE DEVICE LINT: the input funnel. Unity's devices
     /// (Keyboard.current, Mouse.current, Gamepad.current and the other .current devices, and the old Input class's
     /// GetKey, GetMouseButton, mousePosition, anyKey and their kin) are read only by the funnel itself (UWInput,
-    /// UWControls, UWPointer), the nine wrappers (UWMouseButtons, UWGamepad, UWBack, UWTextEntry, UWTypedKeys,
+    /// UWPointer), the nine wrappers (UWMouseButtons, UWGamepad, UWInputFrame, UWTextEntry, UWTypedKeys,
     /// UWPageInput, UWKitKeyNav, UWPadEntryStepper, UWLetterGrid) and the two debug tools (UWDebugTools,
-    /// UWCinematicCamera). The survey of 2026-12-13 counted UWKeyBindings as a tenth: it reads no device. Every other script in Assets asks UWInput (Keyboard, Pad, HasKeyboard, HasPad,
-    /// AnyKeyPressed, AnyKeyHeld), UWControls (Shift, Alt, Ctrl) or UWPointer (the mouse). A read anywhere else fails;
+    /// UWCinematicCamera). Every other script in Assets asks UWInput (Keyboard, PadDevice, HasKeyboard, HasPad,
+    /// AnyKeyPressed, AnyKeyHeld, Shift, Alt, Ctrl) or UWPointer (the mouse). A read anywhere else fails;
     /// a listed file that reads no device any more fails too, so the list stays exact. Comments and strings are left out.
     /// No pin file: the rule is the list.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static readonly Regex msDeviceRead = new Regex(
+        private static readonly Regex s_deviceRead = new Regex(
             @"\b(Keyboard|Mouse|Gamepad|Joystick|Pen|Touchscreen|Pointer)\s*\.\s*current\b"
             + @"|(?<![\w.])Input\s*\.\s*(GetKey|GetKeyDown|GetKeyUp|GetMouseButton|GetMouseButtonDown|GetMouseButtonUp|mousePosition"
             + @"|mouseScrollDelta|anyKey|anyKeyDown|GetButton|GetButtonDown|GetButtonUp|GetAxis|GetAxisRaw|inputString)\b",
             RegexOptions.Compiled);
 
         /// <summary>The files that may read Unity's devices.</summary>
-        private static readonly string[] msDeviceReadFiles =
+        private static readonly string[] s_deviceReadFiles =
         {
-            "UWInput.cs", "UWControls.cs", "UWPointer.cs",
-            "UWMouseButtons.cs", "UWGamepad.cs", "UWBack.cs", "UWTextEntry.cs", "UWTypedKeys.cs",
+            "UWInput.cs", "UWPointer.cs",
+            "UWGamepad.cs", "UWInputFrame.cs", "UWTextEntry.cs", "UWTypedKeys.cs",
             "UWPageInput.cs", "UWKitKeyNav.cs", "UWPadEntryStepper.cs", "UWLetterGrid.cs",
             "UWDebugTools.cs", "UWCinematicCamera.cs",
         };
 
-        private static void fCheckDeviceReads(CheckContext pOContext)
+        private static void CheckDeviceReads(CheckContext context)
         {
             Check.Group("Device lint (Unity's keyboard, mouse and pad read only by the input funnel, its wrappers and two debug tools)");
 
-            string lsRoot = CheckContext.ProjectRoot;
-            string lsAssets = lsRoot != null ? Path.Combine(lsRoot, "Assets") : null;
+            string root = CheckContext.ProjectRoot;
+            string assets = root != null ? Path.Combine(root, "Assets") : null;
 
-            if (lsAssets == null || !Directory.Exists(lsAssets))
+            if (assets == null || !Directory.Exists(assets))
             {
                 Check.Pass("device reads", "no source tree here, nothing to check");
 
                 return;
             }
 
-            string[] lsFiles = Directory.GetFiles(lsAssets, "*.cs", SearchOption.AllDirectories);
-            SortedDictionary<string, int> lOAllowed = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            List<string> lOOutside = new List<string>();
+            string[] files = Directory.GetFiles(assets, "*.cs", SearchOption.AllDirectories);
+            SortedDictionary<string, int> allowed = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            List<string> outside = new List<string>();
 
-            Array.Sort(lsFiles, StringComparer.Ordinal);
+            Array.Sort(files, StringComparer.Ordinal);
 
-            foreach (string lsPath in lsFiles)
+            foreach (string path in files)
             {
-                int liReads = msDeviceRead.Matches(fLintStripCommentsAndStrings(File.ReadAllText(lsPath))).Count;
-                string lsName = Path.GetFileName(lsPath);
+                int reads = s_deviceRead.Matches(LintStripCommentsAndStrings(File.ReadAllText(path))).Count;
+                string name = Path.GetFileName(path);
 
-                if (Array.IndexOf(msDeviceReadFiles, lsName) >= 0)
-                    lOAllowed[lsName] = (lOAllowed.TryGetValue(lsName, out int liHad) ? liHad : 0) + liReads;
-                else if (liReads > 0)
-                    lOOutside.Add(Path.GetRelativePath(lsRoot, lsPath).Replace('\\', '/') + " (" + liReads + ")");
+                if (Array.IndexOf(s_deviceReadFiles, name) >= 0)
+                    allowed[name] = (allowed.TryGetValue(name, out int had) ? had : 0) + reads;
+                else if (reads > 0)
+                    outside.Add(Path.GetRelativePath(root, path).Replace('\\', '/') + " (" + reads + ")");
             }
 
-            Check.Pass("device reads: script files read", lsFiles.Length.ToString());
+            Check.Pass("device reads: script files read", files.Length.ToString());
 
-            foreach (string lsNamed in msDeviceReadFiles)
+            foreach (string named in s_deviceReadFiles)
             {
-                if (!lOAllowed.TryGetValue(lsNamed, out int liReads))
-                    Check.Fail("device reads: " + lsNamed, "is on the lint's list but not in Assets");
-                else if (liReads == 0)
-                    Check.Fail("device reads: " + lsNamed, "is on the lint's list but reads no device any more - take it off");
+                if (!allowed.TryGetValue(named, out int reads))
+                    Check.Fail("device reads: " + named, "is on the lint's list but not in Assets");
+                else if (reads == 0)
+                    Check.Fail("device reads: " + named, "is on the lint's list but reads no device any more - take it off");
                 else
-                    Check.Pass("device reads: " + lsNamed, liReads + " read(s), allowed");
+                    Check.Pass("device reads: " + named, reads + " read(s), allowed");
             }
 
-            if (lOOutside.Count > 0)
-                Check.Fail("device reads outside the funnel", string.Join(", ", lOOutside) + " - ask UWInput, UWControls or UWPointer");
+            if (outside.Count > 0)
+                Check.Fail("device reads outside the funnel", string.Join(", ", outside) + " - ask UWInput or UWPointer");
             else
                 Check.Pass("device reads outside the funnel", "none");
         }

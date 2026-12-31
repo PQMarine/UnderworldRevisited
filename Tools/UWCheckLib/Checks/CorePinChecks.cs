@@ -10,12 +10,11 @@ using UWDataImport.Presentation;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// PINS FOR THE CORE NO CHECK TOUCHED (cleanup plan 2, phase A step 3, 2026-11-28): the files of
-        /// Assets/UWDataImport whose types no check named - the game variants above all, which phase B turns into the
-        /// modules' seams. Pinned in Pins/core-pins.txt:
+        /// PINS FOR THE CORE NO OTHER CHECK TOUCHES: the files of
+        /// Assets/UWDataImport whose types no check names - the game variants above all. Pinned in Pins/core-pins.txt:
         ///
         ///   - every variant class of both games (UW*VariantUw1/Uw2) and a few small rule classes, asked through
         ///     reflection: each public method and property whose parameters are all ints, bools or strings, over a
@@ -25,271 +24,295 @@ namespace UnderworldRevisited.Tools
         ///     game's levels;
         ///   - small runs: UWTickClock, UWSessionNumbers, UWCutsceneTextUw2.Split.
         ///
-        /// The music chain is pinned already (AudioMixChecks' fMixHash renders UWAudioMixCore with the AdLib driver).
+        /// The music chain is pinned already (AudioMixChecks' MixHash renders UWAudioMixCore with the AdLib driver).
         /// Re-record with --only CorePins --record when a change is meant.
         /// </summary>
-        private static void fCheckCorePins(CheckContext pOContext)
+        private void CheckCorePins(CheckContext context)
         {
             Check.Group("Core pins (the variants, the small rule classes, flasks, key icon, sweep mask - pinned)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                UWGameSession.MakeCurrent(new UWGameSession(UWGameProfiles.Uw1, 1));
+                Session = new UWGameSession(UWGameProfiles.Uw1, 1);
 
-                Assembly lOCore = typeof(UWCritterVariantUw1).Assembly;
-                List<Type> lOVariants = lOCore.GetTypes()
+                Assembly core = typeof(UWCritterVariantUw1).Assembly;
+                List<Type> variants = core.GetTypes()
                     .Where(t => t.IsClass && !t.IsAbstract && t.Name.StartsWith("UW", StringComparison.Ordinal)
                         && (t.Name.EndsWith("VariantUw1", StringComparison.Ordinal) || t.Name.EndsWith("VariantUw2", StringComparison.Ordinal)))
                     .OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
 
-                foreach (Type lOType in lOVariants)
+                foreach (Type type in variants)
                 {
-                    object lOInstance;
+                    object instance;
 
                     try
                     {
-                        lOInstance = Activator.CreateInstance(lOType);
+                        instance = Activator.CreateInstance(type);
                     }
-                    catch (Exception lOError)
+                    catch (Exception error)
                     {
-                        lONow[lOType.Name + " (instance)"] = "cannot be made: " + lOError.GetType().Name;
+                        now[type.Name + " (instance)"] = "cannot be made: " + error.GetType().Name;
 
                         continue;
                     }
 
-                    fCorePinMembers(lOType, lOInstance, lONow);
+                    CorePinMembers(type, instance, now);
+
+                    // The game's constant facts (the static Facts record beside the variant) under the variant's name,
+                    // so a value that moved between the two still meets its pin.
+                    FieldInfo facts = type.GetField("Facts", BindingFlags.Public | BindingFlags.Static);
+
+                    if (facts != null)
+                        CorePinMembers(facts.FieldType, facts.GetValue(null), now, type.Name);
                 }
 
-                foreach (Type lOType in new[] { typeof(UWSoundAttenuation), typeof(UWMath), typeof(UWObjectDescriptionFormatter), typeof(UWFlasksUw2) })
-                    fCorePinMembers(lOType, null, lONow);
+                foreach (Type type in new[] { typeof(UWSoundAttenuation), typeof(UWMath), typeof(UWObjectDescriptionFormatter), typeof(UWFlasksUw2) })
+                    CorePinMembers(type, null, now);
 
-                fCorePinRuns(lONow);
-                fCorePinPictures(pOContext, lONow);
+                CorePinRuns(now);
+                CorePinPictures(context, now);
 
-                Check.Pass("core pins: variant classes asked", lOVariants.Count.ToString());
-                fComparePins(pOContext, "core-pins.txt", "core pins", lONow, lsKey => lsKey.Split('.', ' ')[0]);
+                Check.Pass("core pins: variant classes asked", variants.Count.ToString());
+                ComparePins(context, "core-pins.txt", "core pins", now, key => key.Split('.', ' ')[0]);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        private static readonly int[] miCorePinInts1 = { -1, 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 15, 16, 0x1D, 0x3F, 0x40, 0x7F, 0x80, 0xFF, 0x100, 0x13F, 0x180, 0x1FF };
+        private static readonly int[] s_corePinInts1 = { -1, 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 15, 16, 0x1D, 0x3F, 0x40, 0x7F, 0x80, 0xFF, 0x100, 0x13F, 0x180, 0x1FF };
 
-        private static readonly int[] miCorePinInts2 = { -1, 0, 1, 2, 5, 8, 15, 0x40, 0x100 };
+        private static readonly int[] s_corePinInts2 = { -1, 0, 1, 2, 5, 8, 15, 0x40, 0x100 };
 
-        private static readonly int[] miCorePinInts3 = { 0, 1, 7, 0x40 };
+        private static readonly int[] s_corePinInts3 = { 0, 1, 7, 0x40 };
 
-        private static readonly string[] msCorePinStrings = { "", "a_sword", "an_apple&apples", "some_gold coins", "the_Key of Truth", "a_bit of cheese&bits of cheese" };
+        private static readonly string[] s_corePinStrings = { "", "a_sword", "an_apple&apples", "some_gold coins", "the_Key of Truth", "a_bit of cheese&bits of cheese" };
 
         /// <summary>Every public method and property of the type (its own, not inherited) whose parameters are ints,
-        /// bools or strings, over the grid; static ones when pOInstance is null.</summary>
-        private static void fCorePinMembers(Type pOType, object pOInstance, SortedDictionary<string, string> pONow)
+        /// bools or strings (and a session), over the grid; static ones when instance is null. The keys carry keyName when given, else
+        /// the type's name.</summary>
+        private void CorePinMembers(Type type, object instance, SortedDictionary<string, string> now, string keyName = null)
         {
-            BindingFlags leFlags = BindingFlags.Public | BindingFlags.DeclaredOnly | (pOInstance != null ? BindingFlags.Instance : BindingFlags.Static);
+            BindingFlags flags = BindingFlags.Public | BindingFlags.DeclaredOnly | (instance != null ? BindingFlags.Instance : BindingFlags.Static);
 
-            foreach (MethodInfo lOMethod in pOType.GetMethods(leFlags).OrderBy(m => m.Name + "/" + m.GetParameters().Length, StringComparer.Ordinal))
+            foreach (MethodInfo method in type.GetMethods(flags).OrderBy(m => m.Name + "/" + m.GetParameters().Length, StringComparer.Ordinal))
             {
-                if (lOMethod.ReturnType == typeof(void) || lOMethod.IsGenericMethodDefinition)
+                if (method.ReturnType == typeof(void) || method.IsGenericMethodDefinition)
                     continue;
 
-                ParameterInfo[] lOParameters = lOMethod.GetParameters();
+                // A session among the parameters is the current one, its player and its dice too, and not part of the key.
+                ParameterInfo[] all = method.GetParameters();
+                ParameterInfo[] parameters = all.Where(p => CorePinAmbient(p.ParameterType) == null).ToArray();
 
-                if (lOParameters.Any(p => p.ParameterType != typeof(int) && p.ParameterType != typeof(bool) && p.ParameterType != typeof(string))
-                    || lOParameters.Length > 3)
+                if (parameters.Any(p => p.ParameterType != typeof(int) && p.ParameterType != typeof(bool) && p.ParameterType != typeof(string))
+                    || parameters.Length > 3)
                     continue;
 
-                string lsName = pOType.Name + "." + (lOMethod.IsSpecialName && lOMethod.Name.StartsWith("get_", StringComparison.Ordinal)
-                    ? lOMethod.Name.Substring(4) : lOMethod.Name);
+                string name = (keyName ?? type.Name) + "." + (method.IsSpecialName && method.Name.StartsWith("get_", StringComparison.Ordinal)
+                    ? method.Name.Substring(4) : method.Name);
 
-                foreach (object[] lOArguments in fCorePinArguments(lOParameters))
+                foreach (object[] arguments in CorePinArguments(parameters))
                 {
-                    string lsKey = lsName + "(" + string.Join(",", lOArguments.Select(fCorePinText)) + ")";
-                    string lsValue;
+                    string key = name + "(" + string.Join(",", arguments.Select(CorePinText)) + ")";
+                    string value;
 
                     try
                     {
-                        lsValue = fCorePinText(lOMethod.Invoke(pOInstance, lOArguments));
+                        Queue<object> given = new Queue<object>(arguments);
+
+                        value = CorePinText(method.Invoke(instance, all.Select(p => CorePinAmbient(p.ParameterType) ?? given.Dequeue()).ToArray()));
                     }
-                    catch (TargetInvocationException lOError)
+                    catch (TargetInvocationException error)
                     {
-                        lsValue = "throws " + (lOError.InnerException != null ? lOError.InnerException.GetType().Name : "?");
+                        value = "throws " + (error.InnerException != null ? error.InnerException.GetType().Name : "?");
                     }
 
-                    pONow[lsKey] = lsValue;
+                    now[key] = value;
                 }
             }
+        }
+
+        /// <summary>What the current session gives for a parameter of this type, null for one of the grid's.</summary>
+        private object CorePinAmbient(Type type)
+        {
+            if (type == typeof(UWGameSession))
+                return Session;
+
+            if (type == typeof(UWSessionPlayer))
+                return Session.PlayerState;
+
+            return type == typeof(IUWRandom) ? Session.Random : null;
         }
 
         /// <summary>The grid for the parameters: 23 ints for one, 9 by 9 for two, 4 per int for three; bools both,
         /// strings a few item names.</summary>
-        private static IEnumerable<object[]> fCorePinArguments(ParameterInfo[] pOParameters)
+        private static IEnumerable<object[]> CorePinArguments(ParameterInfo[] parameters)
         {
-            int liInts = pOParameters.Count(p => p.ParameterType == typeof(int));
-            int[] liGrid = liInts <= 1 ? miCorePinInts1 : liInts == 2 ? miCorePinInts2 : miCorePinInts3;
-            IEnumerable<object[]> lOAll = new[] { new object[0] };
+            int ints = parameters.Count(p => p.ParameterType == typeof(int));
+            int[] grid = ints <= 1 ? s_corePinInts1 : ints == 2 ? s_corePinInts2 : s_corePinInts3;
+            IEnumerable<object[]> all = new[] { new object[0] };
 
-            foreach (ParameterInfo lOParameter in pOParameters)
+            foreach (ParameterInfo parameter in parameters)
             {
-                object[] lOValues = lOParameter.ParameterType == typeof(int) ? liGrid.Cast<object>().ToArray()
-                    : lOParameter.ParameterType == typeof(bool) ? new object[] { false, true }
-                    : msCorePinStrings.Cast<object>().ToArray();
+                object[] values = parameter.ParameterType == typeof(int) ? grid.Cast<object>().ToArray()
+                    : parameter.ParameterType == typeof(bool) ? new object[] { false, true }
+                    : s_corePinStrings.Cast<object>().ToArray();
 
-                lOAll = lOAll.SelectMany(a => lOValues.Select(v => a.Concat(new[] { v }).ToArray())).ToList();
+                all = all.SelectMany(a => values.Select(v => a.Concat(new[] { v }).ToArray())).ToList();
             }
 
-            return lOAll;
+            return all;
         }
 
-        private static string fCorePinText(object pOValue)
+        private static string CorePinText(object value)
         {
-            if (pOValue == null)
+            if (value == null)
                 return "null";
 
-            if (pOValue is string lsText)
-                return "\"" + lsText + "\"";
+            if (value is string text)
+                return "\"" + text + "\"";
 
-            if (pOValue is bool lbValue)
-                return lbValue ? "true" : "false";
+            if (value is bool flag)
+                return flag ? "true" : "false";
 
-            if (pOValue is System.Collections.IEnumerable lOItems)
+            if (value is System.Collections.IEnumerable sequence)
             {
-                List<string> lsItems = new List<string>();
+                List<string> items = new List<string>();
 
-                foreach (object lOItem in lOItems)
-                    lsItems.Add(fCorePinText(lOItem));
+                foreach (object item in sequence)
+                    items.Add(CorePinText(item));
 
-                return "[" + string.Join(",", lsItems) + "]";
+                return "[" + string.Join(",", items) + "]";
             }
 
-            return Convert.ToString(pOValue, System.Globalization.CultureInfo.InvariantCulture);
+            return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>The small stateful classes through a fixed run.</summary>
-        private static void fCorePinRuns(SortedDictionary<string, string> pONow)
+        private static void CorePinRuns(SortedDictionary<string, string> now)
         {
-            UWTickClock lOClock = new UWTickClock(0.25f);
-            List<int> liTicks = new List<int>();
+            UWTickClock clock = new UWTickClock(0.25f);
+            List<int> ticks = new List<int>();
 
-            foreach (float lfStep in new[] { 0.1f, 0.1f, 0.1f, 0.6f, 0f, 1.3f, 0.05f })
-                liTicks.Add(lOClock.Advance(lfStep));
+            foreach (float step in new[] { 0.1f, 0.1f, 0.1f, 0.6f, 0f, 1.3f, 0.05f })
+                ticks.Add(clock.Advance(step));
 
-            lOClock.Preload(0.2);
-            liTicks.Add(lOClock.Advance(0.06f));
-            pONow["UWTickClock run (0.25 s: 0.1 0.1 0.1 0.6 0 1.3 0.05, preload 0.2, 0.06)"] = string.Join(" ", liTicks);
+            clock.Preload(0.2);
+            ticks.Add(clock.Advance(0.06f));
+            now["UWTickClock run (0.25 s: 0.1 0.1 0.1 0.6 0 1.3 0.05, preload 0.2, 0.06)"] = string.Join(" ", ticks);
 
-            UWSessionNumbers lONumbers = new UWSessionNumbers(0x3F);
+            UWSessionNumbers numbers = new UWSessionNumbers(0x3F);
 
-            lONumbers.Set(3, 70);
-            lONumbers.Set(5, -2);
-            lONumbers.Set(3, 9);
-            pONow["UWSessionNumbers run (mask 0x3F: set 3=70, 5=-2, 3=9)"] = lONumbers.Get(3) + " " + lONumbers.Get(5) + " " + lONumbers.Get(7)
-                + " " + lONumbers.All.Count;
+            numbers.Set(3, 70);
+            numbers.Set(5, -2);
+            numbers.Set(3, 9);
+            now["UWSessionNumbers run (mask 0x3F: set 3=70, 5=-2, 3=9)"] = numbers.Get(3) + " " + numbers.Get(5) + " " + numbers.Get(7)
+                + " " + numbers.All.Count;
         }
 
         /// <summary>The pictures, as hashes of their pixels.</summary>
-        private static void fCorePinPictures(CheckContext pOContext, SortedDictionary<string, string> pONow)
+        private static void CorePinPictures(CheckContext context, SortedDictionary<string, string> now)
         {
-            UWPicture lOKey = UWKeyIconBuilder.BuildNoKey(UWKeyIconBuilder.InkWanted, UWKeyIconBuilder.StrokeWanted, UWKeyIconBuilder.DarkWanted);
+            UWPicture key = UWKeyIconBuilder.BuildNoKey(UWKeyIconBuilder.InkWanted, UWKeyIconBuilder.StrokeWanted, UWKeyIconBuilder.DarkWanted);
 
-            pONow["UWKeyIconBuilder.BuildNoKey picture"] = lOKey == null ? "null" : lOKey.Pixels.Length + " " + fCorePinHash(fCorePinBytes(lOKey.Pixels));
+            now["UWKeyIconBuilder.BuildNoKey picture"] = key == null ? "null" : key.Pixels.Length + " " + CorePinHash(CorePinBytes(key.Pixels));
 
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            if (lOData != null && lOData.Levels != null)
+            if (data != null && data.Session.World.Levels != null)
             {
-                UWSweepMask lOMask = new UWSweepMask();
+                UWSweepMask mask = new UWSweepMask();
 
                 // Three open tiles of each level, the quarter, the half and three quarters into its list of open tiles in
                 // tile order; the eye in the tile's middle in the original's units (tile << 8, fine 0x80).
-                int[] liHeadings = { 0, 0x4000, 0xA000 };
+                int[] headings = { 0, 0x4000, 0xA000 };
 
-                for (int liLevel = 0; liLevel < lOData.Levels.Count; liLevel++)
+                for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
                 {
-                    UWLevel lOLevel = lOData.Levels[liLevel];
+                    UWLevel level = data.Session.World.Levels[levelIndex];
 
-                    if (lOLevel == null || lOLevel.TileData == null)
+                    if (level == null || level.TileData == null)
                         continue;
 
-                    List<int> liOpen = new List<int>();
+                    List<int> open = new List<int>();
 
-                    for (int liAt = 0; liAt < lOLevel.TileData.Length; liAt++)
-                        if (lOLevel.TileData[liAt] != null && lOLevel.TileData[liAt].TileType == UWTile.TileTypeEnum.open)
-                            liOpen.Add(liAt);
+                    for (int at = 0; at < level.TileData.Length; at++)
+                        if (level.TileData[at] != null && level.TileData[at].TileType == UWTile.TileTypeEnum.open)
+                            open.Add(at);
 
-                    for (int liSpot = 1; liSpot <= 3 && liOpen.Count > 0; liSpot++)
+                    for (int spot = 1; spot <= 3 && open.Count > 0; spot++)
                     {
-                        int liTile = liOpen[(liOpen.Count * liSpot) / 4];
-                        int liX = liTile % UWWorldScale.TilesPerAxis;
-                        int liY = liTile / UWWorldScale.TilesPerAxis;
+                        int tile = open[(open.Count * spot) / 4];
+                        int x = tile % UWWorldScale.TilesPerAxis;
+                        int y = tile / UWWorldScale.TilesPerAxis;
 
-                        lOMask.Build(lOLevel, (liX << 8) + 0x80, (liY << 8) + 0x80, liHeadings[liSpot - 1]);
-                        pONow[string.Format("UWSweepMask.Build uw1 level {0} at {1}/{2} heading {3:X4}", liLevel + 1, liX, liY, liHeadings[liSpot - 1])]
-                            = fCorePinHash(lOMask.Mask);
+                        mask.Build(level, (x << 8) + 0x80, (y << 8) + 0x80, headings[spot - 1]);
+                        now[string.Format("UWSweepMask.Build uw1 level {0} at {1}/{2} heading {3:X4}", levelIndex + 1, x, y, headings[spot - 1])]
+                            = CorePinHash(mask.Mask);
                     }
                 }
             }
 
-            if (pOContext.Uw2DataPath == null)
+            if (context.Uw2DataPath == null)
             {
                 Check.Pass("core pins: uw2 flasks and texts", "no second game here: skipped");
 
                 return;
             }
 
-            UWGameData lOUw2 = new UWGameData(pOContext.Uw2DataPath, null, UWGameProfiles.Uw2);
+            UWGameData uw2 = new UWGameData(context.Uw2DataPath, null, UWGameProfiles.Uw2);
 
-            foreach (int liFirst in new[] { UWClassicLayoutUw2.Flasks.HealthFirst, UWClassicLayoutUw2.Flasks.ManaFirst, UWClassicLayoutUw2.Flasks.PoisonFirst })
+            foreach (int first in new[] { UWClassicLayoutUw2.Flasks.HealthFirst, UWClassicLayoutUw2.Flasks.ManaFirst, UWClassicLayoutUw2.Flasks.PoisonFirst })
             {
-                StringBuilder lOAll = new StringBuilder();
+                StringBuilder all = new StringBuilder();
 
-                for (int liLevel = 0; liLevel <= UWClassicLayoutUw2.Flasks.Levels; liLevel++)
+                for (int level = 0; level <= UWClassicLayoutUw2.Flasks.Levels; level++)
                 {
-                    foreach (bool lbHatch in new[] { false, true })
+                    foreach (bool hatch in new[] { false, true })
                     {
-                        UWTexture lOFlask = UWFlasksUw2.Compose(lOUw2.Textures, liFirst, liLevel, lbHatch);
+                        UWTexture flask = UWFlasksUw2.Compose(uw2.Textures, first, level, hatch);
 
-                        lOAll.Append(lOFlask == null ? "-" : fCorePinHash(lOFlask.PaletteIndices).Substring(0, 8)).Append(' ');
+                        all.Append(flask == null ? "-" : CorePinHash(flask.PaletteIndices).Substring(0, 8)).Append(' ');
                     }
                 }
 
-                pONow[string.Format("UWFlasksUw2.Compose first 0x{0:X2} levels 0-12 plain, hatched", liFirst)] = lOAll.ToString().Trim();
+                now[string.Format("UWFlasksUw2.Compose first 0x{0:X2} levels 0-12 plain, hatched", first)] = all.ToString().Trim();
             }
 
-            UWFont lOFont = lOUw2.Fonts != null ? lOUw2.Fonts.Get(UWFonts.FontType.Normal) : null;
+            UWFont font = uw2.Fonts != null ? uw2.Fonts.Get(UWFonts.FontType.Normal) : null;
 
-            if (lOFont != null)
-                pONow["UWCutsceneTextUw2.Split normal font"] = string.Join(" | ", UWCutsceneTextUw2.Split(lOFont,
+            if (font != null)
+                now["UWCutsceneTextUw2.Split normal font"] = string.Join(" | ", UWCutsceneTextUw2.Split(font,
                     "The Guardian's hand reaches out across the void, and the castle of Lord British is caught in a sphere of blackrock. "
                     + "Within, the Avatar and the companions wait for a way out.\nA second paragraph."));
         }
 
-        private static byte[] fCorePinBytes(UWColor32[] pOPixels)
+        private static byte[] CorePinBytes(UWColor32[] pixels)
         {
-            byte[] lyBytes = new byte[pOPixels.Length * 4];
+            byte[] bytes = new byte[pixels.Length * 4];
 
-            for (int liAt = 0; liAt < pOPixels.Length; liAt++)
+            for (int at = 0; at < pixels.Length; at++)
             {
-                lyBytes[liAt * 4] = pOPixels[liAt].R;
-                lyBytes[(liAt * 4) + 1] = pOPixels[liAt].G;
-                lyBytes[(liAt * 4) + 2] = pOPixels[liAt].B;
-                lyBytes[(liAt * 4) + 3] = pOPixels[liAt].A;
+                bytes[at * 4] = pixels[at].R;
+                bytes[(at * 4) + 1] = pixels[at].G;
+                bytes[(at * 4) + 2] = pixels[at].B;
+                bytes[(at * 4) + 3] = pixels[at].A;
             }
 
-            return lyBytes;
+            return bytes;
         }
 
-        private static string fCorePinHash(byte[] pyBytes)
+        private static string CorePinHash(byte[] bytes)
         {
-            if (pyBytes == null)
+            if (bytes == null)
                 return "null";
 
-            using (SHA256 lOHash = SHA256.Create())
-                return Convert.ToHexString(lOHash.ComputeHash(pyBytes)).Substring(0, 32);
+            using (SHA256 hash = SHA256.Create())
+                return Convert.ToHexString(hash.ComputeHash(bytes)).Substring(0, 32);
         }
     }
 }

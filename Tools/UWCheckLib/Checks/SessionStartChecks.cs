@@ -7,53 +7,53 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE GAME'S START AND SAVE ON THE SESSION (cleanup plan 2, phase G step G-f4a, 2026-12-20): the level build
+    /// THE GAME'S START AND SAVE ON THE SESSION: the level build
     /// (UWLevelBuild), the start (UWSessionStart) and the save (UWSessionSave) run without a scene, both games. A new
     /// character starts on its record's level and spot with the record's heading, the first game's vitals and inventory
     /// made, the second game's inventory made from the record; saved into a scratch slot and loaded back, it starts on the
     /// same spot. Armageddon is the record's bit in both games: set, saved, loaded, and the next build is empty. Every save
     /// given with --saves / --uw2-saves starts on its record's spot with its carried things and saves back to the same spot.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSessionStart(CheckContext pOContext)
+        private void CheckSessionStart(CheckContext context)
         {
             Check.Group("Session start (G-f4a: the level build, the game's start and the save on the session, both games)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
-            string lsScratch = Path.Combine(Path.GetTempPath(), "UWSelfCheck-SessionStart");
+            UWGameSession before = Session;
+            string scratch = Path.Combine(Path.GetTempPath(), "UWSelfCheck-SessionStart");
 
             try
             {
-                if (Directory.Exists(lsScratch))
-                    Directory.Delete(lsScratch, true);
+                if (Directory.Exists(scratch))
+                    Directory.Delete(scratch, true);
 
-                Directory.CreateDirectory(lsScratch);
+                Directory.CreateDirectory(scratch);
 
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fCheckStartNewUw1(pOContext.DataPath, lsScratch);
-                    fCheckStartSaves(pOContext.DataPath, pOContext.SavesPath, UWGameProfiles.Uw1, Path.Combine(lsScratch, "uw1-saves"));
+                    CheckStartNewUw1(context.DataPath, scratch);
+                    CheckStartSaves(context.DataPath, context.SavesPath, UWGameProfiles.Uw1, Path.Combine(scratch, "uw1-saves"));
                 }
                 else
                     Check.Pass("session start: the first game", "no data here: skipped");
 
-                if (pOContext.Uw2DataPath != null)
+                if (context.Uw2DataPath != null)
                 {
-                    fCheckStartNewUw2(pOContext.Uw2DataPath, lsScratch);
-                    fCheckStartSaves(pOContext.Uw2DataPath, pOContext.Uw2SavesPath, UWGameProfiles.Uw2, Path.Combine(lsScratch, "uw2-saves"));
+                    CheckStartNewUw2(context.Uw2DataPath, scratch);
+                    CheckStartSaves(context.Uw2DataPath, context.Uw2SavesPath, UWGameProfiles.Uw2, Path.Combine(scratch, "uw2-saves"));
                 }
                 else
                     Check.Pass("session start: the second game", "no second game here: skipped");
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
 
                 try
                 {
-                    if (Directory.Exists(lsScratch))
-                        Directory.Delete(lsScratch, true);
+                    if (Directory.Exists(scratch))
+                        Directory.Delete(scratch, true);
                 }
                 catch
                 {
@@ -62,241 +62,309 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>The first game's new character: started, its Armageddon set, saved, loaded, started again.</summary>
-        private static void fCheckStartNewUw1(string psData, string psScratch)
+        private void CheckStartNewUw1(string data, string scratch)
         {
-            DataImport lOData = new DataImport(psData, null, null, UWGameProfiles.Uw1);
-            UWGameSession lOSession = lOData.Session;
-            UWPlayerData lONew = UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = "Start" }));
+            DataImport dataImport = new DataImport(data, null, null, UWGameProfiles.Uw1);
+            UWGameSession session = dataImport.Session;
+            UWPlayerRecordUw1 newCharacter = UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Start" });
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOSession.ReplacePlayer(lONew);
+            Session = session;
+            session.PlayerState.Record.Replace(newCharacter, true);
 
-            bool lbPlaced = UWSessionStart.StartFirstGame(lOSession, lOData, true, 0, null);
-            UWPlayerMotion lOMotion = lOSession.PlayerState.Motion;
+            bool placed = session.Start.StartFirstGame(dataImport);
+            UWPlayerMotion motion = session.PlayerState.Motion;
 
-            Check.Bool("session start: uw1 a new character is placed from its record", lbPlaced, true);
+            Check.Bool("session start: uw1 a new character starts", placed, true);
             Check.Str("session start: uw1 a new character's level, built, world",
-                lOSession.World.LevelIndex + " " + lOSession.World.IsLevelBuilt + " " + lOSession.World.HasWorld, "0 True True");
+                session.World.LevelIndex + " " + session.World.IsLevelBuilt + " " + session.World.HasWorld, "0 True True");
             Check.Str("session start: uw1 a new character's spot and heading",
-                fSpot(lOMotion), fSpot(lONew.PositionX, lONew.PositionY, lONew.Heading));
+                FormatSpot(motion), FormatSpot(newCharacter.PositionX, newCharacter.PositionY, newCharacter.Heading));
             Check.Bool("session start: uw1 the vitals and the inventory are the session player's",
-                lOSession.PlayerState.Vitals != null && lOSession.PlayerState.Inventory != null, true);
+                session.PlayerState.Vitals != null && session.PlayerState.Inventory != null, true);
             Check.Bool("session start: uw1 the inventory's hand is the record's",
-                lOSession.PlayerState.Inventory != null && lOSession.PlayerState.Inventory.IsLeftHanded == lONew.IsLeftHanded, true);
-            Check.Bool("session start: uw1 Armageddon not struck", UWPlayerRecord.IsArmageddon(lOSession.PlayerState.Record.File), false);
+                session.PlayerState.Inventory != null && session.PlayerState.Inventory.IsLeftHanded == newCharacter.IsLeftHanded, true);
+            Check.Bool("session start: uw1 Armageddon not struck", session.PlayerState.Record.File.IsArmageddon, false);
 
-            // Armageddon is the record's (the loader's flag until G-f4a, which no save carried).
-            UWPlayerRecord.SetArmageddon(lOSession.PlayerState.Record.File);
+            CheckBuildNext(session, dataImport, "uw1", 0);
 
-            string lsSlot = Path.Combine(psScratch, "UW1-NEW");
-            string lsError = UWSessionSave.Write(lOSession, lsSlot, "start", true, false);
+            // Armageddon is the record's bit.
+            session.PlayerState.Record.File.SetArmageddon();
 
-            Check.Bool("session start: uw1 the session saves" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
+            string slot = Path.Combine(scratch, "UW1-NEW");
+            string error = session.Save.Write(slot, "start", true, false);
 
-            if (lsError != null)
+            Check.Bool("session start: uw1 the session saves" + (error != null ? " (" + error + ")" : ""), error == null, true);
+
+            if (error != null)
                 return;
 
-            DataImport lOLoaded = new DataImport(psData, lsSlot, null, UWGameProfiles.Uw1);
-            UWGameSession lOAgain = lOLoaded.Session;
+            DataImport loaded = new DataImport(data, slot, null, UWGameProfiles.Uw1);
+            UWGameSession again = loaded.Session;
 
-            UWGameSession.MakeCurrent(lOAgain);
+            Session = again;
 
             Check.Str("session start: uw1 the save keeps the sound switches (sound on, music off)",
-                lOAgain.Player != null ? lOAgain.Player.SoundEnabled + " " + lOAgain.Player.MusicEnabled : "-", "True False");
-            Check.Bool("session start: uw1 the save keeps Armageddon", UWPlayerRecord.IsArmageddon(lOAgain.PlayerState.Record.File), true);
+                again.PlayerState.Record.File.SoundOn + " " + again.PlayerState.Record.File.MusicOn, "True False");
+            Check.Bool("session start: uw1 the save keeps Armageddon", again.PlayerState.Record.File.IsArmageddon, true);
 
-            bool lbFromSave = UWSessionStart.StartFirstGame(lOAgain, lOLoaded, false, 0, null);
+            bool fromSave = again.Start.StartFirstGame(loaded);
 
-            Check.Bool("session start: uw1 the saved game starts from its record", lbFromSave, true);
+            Check.Bool("session start: uw1 the saved game starts", fromSave, true);
             Check.Str("session start: uw1 the saved game's level, spot and heading",
-                lOAgain.World.LevelIndex + " " + fSpot(lOAgain.PlayerState.Motion), "0 " + fSpot(lOMotion));
+                again.World.LevelIndex + " " + FormatSpot(again.PlayerState.Motion), "0 " + FormatSpot(motion));
             Check.Int("session start: uw1 after Armageddon the level built is empty (tiles with things)",
-                fTilesWithThings(lOAgain.World.CurrentLevel), 0);
+                TilesWithThings(again.World.CurrentLevel), 0);
+
+            CheckUnreadableSave(data, slot, UWGameProfiles.Uw1, "uw1", Session.Rules.Story.Start.TileX + "/" + Session.Rules.Story.Start.TileY);
+        }
+
+        /// <summary>A save whose PLAYER.DAT names no level, and the first game's without a PLAYER.DAT: the game starts all the
+        /// same, on the new game's level and square, with an inventory. The second game's player is made from his record
+        /// alone, so there is none without it.</summary>
+        private void CheckUnreadableSave(string data, string slot, IUWGameProfile profile, string game, string newGameTile)
+        {
+            foreach (bool hasRecord in new[] { true, false })
+            {
+                if (!hasRecord && profile.Game == UWGame.Uw2)
+                    continue;
+
+                if (!hasRecord)
+                    File.Delete(Path.Combine(slot, "PLAYER.DAT"));
+
+                DataImport loaded = new DataImport(data, slot, null, profile);
+                UWGameSession session = loaded.Session;
+
+                Session = session;
+
+                if (hasRecord)
+                    session.PlayerState.Record.File.WritePosition(0x0480, 0x0580, 0, 0x4000, 99);
+
+                bool started = profile.Save.Start(session, loaded);
+                UWPlayerMotion motion = session.PlayerState.Motion;
+
+                Check.Str("session start: " + game + (hasRecord ? " a save of a level there is not" : " a save without a PLAYER.DAT")
+                    + " starts on the new game's level and square",
+                    started + " " + session.World.LevelIndex + " " + (motion != null
+                        ? ((motion.Params.X >> 8) & 0x3F) + "/" + ((motion.Params.Y >> 8) & 0x3F) : "-"), "True 0 " + newGameTile);
+                Check.Bool("session start: " + game + (hasRecord ? " that save's inventory is there" : " an empty inventory is there"),
+                    session.PlayerState.Inventory != null, true);
+            }
+        }
+
+        /// <summary>The debug keys' look around (UWLevelBuild.BuildNext) from the level in play: the one before and back, the
+        /// one after and back, over places without a level and around the end; the player stays where he is.</summary>
+        private static void CheckBuildNext(UWGameSession session, DataImport data, string game, int from)
+        {
+            List<UWLevel> levels = session.World.Levels;
+            string spot = FormatSpot(session.PlayerState.Motion);
+            int before = from;
+            int after = from;
+
+            do
+                before = (before + levels.Count - 1) % levels.Count;
+            while (levels[before] == null);
+
+            do
+                after = (after + 1) % levels.Count;
+            while (levels[after] == null);
+
+            List<int> seen = new List<int>();
+
+            foreach (int direction in new[] { -1, 1, 1, -1 })
+            {
+                session.LevelBuild.BuildNext(data, direction);
+                seen.Add(session.World.LevelIndex);
+            }
+
+            Check.Str("session start: " + game + " the level before and after the one in play, and back", string.Join(" ", seen),
+                before + " " + from + " " + after + " " + from);
+            Check.Str("session start: " + game + " looking around leaves the player where he is",
+                FormatSpot(session.PlayerState.Motion), spot);
         }
 
         /// <summary>The second game's new character: started with its inventory, its Armageddon set, saved, loaded, started.</summary>
-        private static void fCheckStartNewUw2(string psData, string psScratch)
+        private void CheckStartNewUw2(string data, string scratch)
         {
-            DataImport lOData = new DataImport(psData, null, null, UWGameProfiles.Uw2);
-            UWGameSession lOSession = lOData.Session;
+            DataImport dataImport = new DataImport(data, null, null, UWGameProfiles.Uw2);
+            UWGameSession session = dataImport.Session;
 
-            UWGameSession.MakeCurrent(lOSession);
-            UWSaveCodec.StartNewCharacterUw2(lOSession, new UWPlayerData.NewCharacter { Name = "Start" });
+            Session = session;
+            session.Start.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Start" });
 
-            bool lbStarted = UWSessionStart.StartSecondGame(lOSession, lOData, null, out bool lbFromRecord);
-            UWPlayerMotion lOMotion = lOSession.PlayerState.Motion;
+            bool started = session.Start.StartSecondGame(dataImport);
+            UWPlayerMotion motion = session.PlayerState.Motion;
 
-            Check.Bool("session start: uw2 a new character starts", lbStarted, true);
+            Check.Bool("session start: uw2 a new character starts", started, true);
             Check.Str("session start: uw2 a new character's level, built",
-                lOSession.World.LevelIndex + " " + lOSession.World.IsLevelBuilt, (UWGameProfileUw2.NewGameLevel - 1) + " True");
+                session.World.LevelIndex + " " + session.World.IsLevelBuilt, (UWGameProfileUw2.NewGameLevel - 1) + " True");
             Check.Str("session start: uw2 a new character's tile",
-                lOMotion != null ? ((lOMotion.Params.X >> 8) & 0x3F) + "/" + ((lOMotion.Params.Y >> 8) & 0x3F) : "-",
+                motion != null ? ((motion.Params.X >> 8) & 0x3F) + "/" + ((motion.Params.Y >> 8) & 0x3F) : "-",
                 UWGameProfileUw2.NewGameTileX + "/" + UWGameProfileUw2.NewGameTileY);
             Check.Bool("session start: uw2 the inventory is made from the record (the session controller's until G-f4a)",
-                lOSession.PlayerState.Inventory != null && lOSession.PlayerState.WorkspaceFile == lOSession.PlayerState.Record.FileUw2
-                && lOSession.PlayerState.Workspace != null, true);
+                session.PlayerState.Inventory != null && session.PlayerState.WorkspaceFile == session.PlayerState.Record.FileUw2
+                && session.PlayerState.Workspace != null, true);
 
-            UWPlayerRecord.SetArmageddon(lOSession.PlayerState.Record.File);
+            List<UWLevel> levels = session.World.Levels;
+            int own = session.World.LevelIndex;
+            int beforeGap = own;
 
-            string lsSlot = Path.Combine(psScratch, "UW2-NEW");
-            string lsError = UWSessionSave.Write(lOSession, lsSlot, "start", false, true);
+            while (levels[beforeGap] == null || levels[(beforeGap + 1) % levels.Count] != null)
+                beforeGap = (beforeGap + 1) % levels.Count;
 
-            Check.Bool("session start: uw2 the session saves" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
+            session.LevelBuild.Build(dataImport, beforeGap);
+            CheckBuildNext(session, dataImport, "uw2", beforeGap);
+            session.LevelBuild.Build(dataImport, own);
 
-            if (lsError != null)
+            session.PlayerState.Record.File.SetArmageddon();
+
+            string slot = Path.Combine(scratch, "UW2-NEW");
+            string error = session.Save.Write(slot, "start", false, true);
+
+            Check.Bool("session start: uw2 the session saves" + (error != null ? " (" + error + ")" : ""), error == null, true);
+
+            if (error != null)
                 return;
 
-            DataImport lOLoaded = new DataImport(psData, lsSlot, null, UWGameProfiles.Uw2);
-            UWGameSession lOAgain = lOLoaded.Session;
+            DataImport loaded = new DataImport(data, slot, null, UWGameProfiles.Uw2);
+            UWGameSession again = loaded.Session;
 
-            UWGameSession.MakeCurrent(lOAgain);
-            Check.Bool("session start: uw2 the save keeps Armageddon", UWPlayerRecord.IsArmageddon(lOAgain.PlayerState.Record.File), true);
+            Session = again;
+            Check.Bool("session start: uw2 the save keeps Armageddon", again.PlayerState.Record.File.IsArmageddon, true);
 
-            bool lbAgain = UWSessionStart.StartSecondGame(lOAgain, lOLoaded, null, out bool lbAgainFromSave);
+            bool startedAgain = again.Start.StartSecondGame(loaded);
 
-            Check.Str("session start: uw2 the saved game starts from its record", lbAgain + " " + lbAgainFromSave, "True True");
+            Check.Bool("session start: uw2 the saved game starts", startedAgain, true);
             Check.Str("session start: uw2 the saved game's level, spot and heading",
-                lOAgain.World.LevelIndex + " " + fSpot(lOAgain.PlayerState.Motion), lOSession.World.LevelIndex + " " + fSpot(lOMotion));
+                again.World.LevelIndex + " " + FormatSpot(again.PlayerState.Motion), session.World.LevelIndex + " " + FormatSpot(motion));
             Check.Int("session start: uw2 after Armageddon the level built is empty (tiles with things)",
-                fTilesWithThings(lOAgain.World.CurrentLevel), 0);
+                TilesWithThings(again.World.CurrentLevel), 0);
+
+            CheckUnreadableSave(data, slot, UWGameProfiles.Uw2, "uw2", UWGameProfileUw2.NewGameTileX + "/" + UWGameProfileUw2.NewGameTileY);
         }
 
         /// <summary>Every save given: started on its record's level and spot with its carried things, saved into a scratch
         /// slot, and that slot's record on the same level and spot.</summary>
-        private static void fCheckStartSaves(string psData, string psSaves, IUWGameProfile pOProfile, string psScratch)
+        private void CheckStartSaves(string data, string saves, IUWGameProfile profile, string scratch)
         {
-            bool lbUw2 = pOProfile.Game == UWGame.Uw2;
-            string lsGame = lbUw2 ? "uw2" : "uw1";
+            bool isUw2 = profile.Game == UWGame.Uw2;
+            string game = isUw2 ? "uw2" : "uw1";
 
-            if (string.IsNullOrEmpty(psSaves) || !Directory.Exists(psSaves))
+            if (string.IsNullOrEmpty(saves) || !Directory.Exists(saves))
             {
-                Check.Pass("session start: " + lsGame + " saves", "none given (--saves / --uw2-saves start every SAVE* in it)");
+                Check.Pass("session start: " + game + " saves", "none given (--saves / --uw2-saves start every SAVE* in it)");
 
                 return;
             }
 
-            List<string> lsFolders = new List<string>(Directory.GetDirectories(psSaves, "SAVE?"));
+            List<string> folders = new List<string>(Directory.GetDirectories(saves, "SAVE?"));
 
-            lsFolders.Sort(StringComparer.Ordinal);
-            Directory.CreateDirectory(psScratch);
+            folders.Sort(StringComparer.Ordinal);
+            Directory.CreateDirectory(scratch);
 
-            foreach (string lsSave in lsFolders)
+            foreach (string save in folders)
             {
-                if (!File.Exists(Path.Combine(lsSave, "LEV.ARK")) || !File.Exists(Path.Combine(lsSave, "PLAYER.DAT")))
+                if (!File.Exists(Path.Combine(save, "LEV.ARK")) || !File.Exists(Path.Combine(save, "PLAYER.DAT")))
                     continue;
 
-                string lsName = lsGame + " " + Path.GetFileName(lsSave);
+                string name = game + " " + Path.GetFileName(save);
 
                 // A copy: the start and the save write the session's world, never the given folder.
-                string lsCopy = Path.Combine(psScratch, Path.GetFileName(lsSave));
+                string copy = Path.Combine(scratch, Path.GetFileName(save));
 
-                fCopyFolder(lsSave, lsCopy);
+                CopyFolder(save, copy);
 
-                DataImport lOData = new DataImport(psData, lsCopy, null, pOProfile);
-                UWGameSession lOSession = lOData.Session;
+                DataImport dataImport = new DataImport(data, copy, null, profile);
+                UWGameSession session = dataImport.Session;
 
-                UWGameSession.MakeCurrent(lOSession);
+                Session = session;
 
-                fRecordSpot(lOSession, lbUw2, out int liLevel, out string lsSpot, out int liCarried);
+                RecordSpot(session, out int level, out string spot, out int carried);
 
-                bool lbStarted = lbUw2
-                    ? UWSessionStart.StartSecondGame(lOSession, lOData, null, out bool _)
-                    : UWSessionStart.StartFirstGame(lOSession, lOData, false, 0, null);
+                bool started = profile.Save.Start(session, dataImport);
 
-                Check.Str("session start: " + lsName + " starts on its record's level and spot",
-                    lbStarted + " " + lOSession.World.LevelIndex + " " + fSpot(lOSession.PlayerState.Motion), "True " + liLevel + " " + lsSpot);
-                Check.Int("session start: " + lsName + " carries its record's things", fCarriedCount(lOSession.PlayerState.Inventory), liCarried);
+                Check.Str("session start: " + name + " starts on its record's level and spot",
+                    started + " " + session.World.LevelIndex + " " + FormatSpot(session.PlayerState.Motion), "True " + level + " " + spot);
+                Check.Int("session start: " + name + " carries its record's things", CarriedCount(session.PlayerState.Inventory), carried);
 
-                string lsSlot = lsCopy + "-saved";
-                string lsError = UWSessionSave.Write(lOSession, lsSlot, "start", true, true);
+                string slot = copy + "-saved";
+                string error = session.Save.Write(slot, "start", true, true);
 
-                Check.Bool("session start: " + lsName + " saves" + (lsError != null ? " (" + lsError + ")" : ""), lsError == null, true);
+                Check.Bool("session start: " + name + " saves" + (error != null ? " (" + error + ")" : ""), error == null, true);
 
-                if (lsError != null)
+                if (error != null)
                     continue;
 
-                DataImport lOSaved = new DataImport(psData, lsSlot, null, pOProfile);
+                DataImport saved = new DataImport(data, slot, null, profile);
 
-                UWGameSession.MakeCurrent(lOSaved.Session);
-                fRecordSpot(lOSaved.Session, lbUw2, out int liSavedLevel, out string lsSavedSpot, out int liSavedCarried);
-                Check.Str("session start: " + lsName + " saved back on the same level and spot, with as many things",
-                    liSavedLevel + " " + lsSavedSpot + " " + liSavedCarried, liLevel + " " + lsSpot + " " + liCarried);
+                Session = saved.Session;
+                RecordSpot(saved.Session, out int savedLevel, out string savedSpot, out int savedCarried);
+                Check.Str("session start: " + name + " saved back on the same level and spot, with as many things",
+                    savedLevel + " " + savedSpot + " " + savedCarried, level + " " + spot + " " + carried);
             }
         }
 
         /// <summary>The record's level (zero-based), spot and heading, and how many things it carries at the top.</summary>
-        private static void fRecordSpot(UWGameSession pOSession, bool pbUw2, out int piLevel, out string psSpot, out int piCarried)
+        private static void RecordSpot(UWGameSession session, out int level, out string spot, out int carried)
         {
-            if (pbUw2)
-            {
-                UWPlayerFile lOFile = pOSession.PlayerState.Record.FileUw2;
-                UWInventoryWorkspace lOWorkspace = UWInventoryWorkspace.Read(lOFile);
+            UWPlayerFile file = session.PlayerState.Record.File;
+            UWInventoryWorkspace workspace = UWInventoryWorkspace.Read(file);
 
-                piLevel = UWPlayerRecordUw2.Level(lOFile) - 1;
-                psSpot = fSpot(UWPlayerRecordUw2.PositionX(lOFile), UWPlayerRecordUw2.PositionY(lOFile), UWPlayerRecordUw2.Heading(lOFile));
-                piCarried = fCount(lOWorkspace.Equipment) + fCount(lOWorkspace.Backpack);
-
-                return;
-            }
-
-            UWPlayerData lOPlayer = pOSession.Player;
-
-            piLevel = lOPlayer.DungeonLevel - 1;
-            psSpot = fSpot(lOPlayer.PositionX, lOPlayer.PositionY, lOPlayer.Heading);
-            piCarried = fCount(lOPlayer.Equipment) + fCount(lOPlayer.Backpack);
+            level = file.Level - 1;
+            spot = FormatSpot(file.PositionX, file.PositionY, file.Heading);
+            carried = Count(workspace.Equipment) + Count(workspace.Backpack);
         }
 
         /// <summary>Tile and fine position on both axes and the heading, as a save writes them (the first game's 14 bits).</summary>
-        private static string fSpot(int piX, int piY, int piHeading)
+        private static string FormatSpot(int x, int y, int heading)
         {
-            return string.Format("{0:X4}/{1:X4} {2:X4}", piX & 0x3FFF, piY & 0x3FFF, piHeading & 0xFFFF);
+            return string.Format("{0:X4}/{1:X4} {2:X4}", x & 0x3FFF, y & 0x3FFF, heading & 0xFFFF);
         }
 
-        private static string fSpot(UWPlayerMotion pOMotion)
+        private static string FormatSpot(UWPlayerMotion motion)
         {
-            return pOMotion != null ? fSpot(pOMotion.Params.X, pOMotion.Params.Y, pOMotion.CameraYaw) : "no motion";
+            return motion != null ? FormatSpot(motion.Params.X, motion.Params.Y, motion.CameraYaw) : "no motion";
         }
 
-        private static int fCarriedCount(UWInventoryModel pOInventory)
+        private static int CarriedCount(UWInventoryModel inventory)
         {
-            return pOInventory != null ? fCount(pOInventory.EquipSlots) + fCount(pOInventory.Backpack) + (pOInventory.CursorItem != null ? 1 : 0) : -1;
+            return inventory != null ? Count(inventory.EquipSlots) + Count(inventory.Backpack) + (inventory.CursorItem != null ? 1 : 0) : -1;
         }
 
-        private static int fCount(UWObject[] pOObjects)
+        private static int Count(UWObject[] objects)
         {
-            int liCount = 0;
+            int count = 0;
 
-            foreach (UWObject lOObject in pOObjects)
+            foreach (UWObject obj in objects)
             {
-                if (lOObject != null)
-                    liCount++;
+                if (obj != null)
+                    count++;
             }
 
-            return liCount;
+            return count;
         }
 
-        private static int fTilesWithThings(UWLevel pOLevel)
+        private static int TilesWithThings(UWLevel level)
         {
-            if (pOLevel == null || pOLevel.TileData == null)
+            if (level == null || level.TileData == null)
                 return -1;
 
-            int liCount = 0;
+            int count = 0;
 
-            foreach (UWTile lOTile in pOLevel.TileData)
+            foreach (UWTile tile in level.TileData)
             {
-                if (lOTile != null && lOTile.ObjectsInTile != null && lOTile.ObjectsInTile.Count > 0)
-                    liCount++;
+                if (tile != null && tile.ObjectsInTile != null && tile.ObjectsInTile.Count > 0)
+                    count++;
             }
 
-            return liCount;
+            return count;
         }
 
-        private static void fCopyFolder(string psFrom, string psTo)
+        private static void CopyFolder(string from, string to)
         {
-            Directory.CreateDirectory(psTo);
+            Directory.CreateDirectory(to);
 
-            foreach (string lsFile in Directory.GetFiles(psFrom))
-                File.Copy(lsFile, Path.Combine(psTo, Path.GetFileName(lsFile)), true);
+            foreach (string file in Directory.GetFiles(from))
+                File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
         }
     }
 }

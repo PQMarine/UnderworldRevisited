@@ -7,8 +7,8 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE CORE'S BODIES (cleanup plan 2, phase D step W8, 2026-12-02): what a blow lands on, moved out of the Unity
-    /// component UWDamageable into UWBody, the things' bodies kept by the session world (UWBodies) and a creature's by its
+    /// THE CORE'S BODIES: what a blow lands on, kept in UWBody, the things' bodies by the session world (UWBodies) and a
+    /// creature's by its
     /// actor. Pinned per level of both games (Pins/bodies.txt): every thing's body as UWBodies.Make makes it from the data
     /// (hit points, quality type and class, the protected bit, whether it shrugs off every blow, its condition word). The
     /// rules on level 1: a blow and its events in order, the broken thing out of play and the broken door still in it, the
@@ -16,365 +16,365 @@ namespace UnderworldRevisited.Tools
     /// mind (DamageNPC) and asking its death machine, the registry, and the remains' tile. Re-record with
     /// --only Bodies --record when a change is meant.
     ///
-    /// BY THE SLOT (phase D2 step W13e, 2026-12-03): the bodies are kept under their thing's slot in the level's list
+    /// BY THE SLOT: the bodies are kept under their thing's slot in the level's list
     /// (UWSlotMap) - every lying thing of every level of both games has one, none is kept by reference; and the table's
-    /// own rules on a made-up level (fCheckSlotMap).
+    /// own rules on a made-up level (CheckSlotMap).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckBodies(CheckContext pOContext)
+        private void CheckBodies(CheckContext context)
         {
             Check.Group("Bodies (phase D step W8: the core's bodies, the things' per level pinned, the blow's rules)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            if (pOContext.Data != null && pOContext.Data.Levels != null)
+            if (context.Data != null && context.Data.Session.World.Levels != null)
             {
-                fBodiesOf("uw1", pOContext.Data, lONow);
-                fCheckBodyRules(pOContext.Data);
-                fCheckSlotMap();
+                BodiesOf("uw1", context.Data, now);
+                CheckBodyRules(context.Data);
+                CheckSlotMap();
             }
 
-            if (pOContext.Uw2DataPath != null)
-                fBodiesOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), lONow);
+            if (context.Uw2DataPath != null)
+                BodiesOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), now);
             else
                 Check.Pass("bodies: uw2", "no second game here: skipped");
 
-            fComparePins(pOContext, "bodies.txt", "bodies", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "bodies.txt", "bodies", now, key => key.Substring(0, 3));
         }
 
         /// <summary>Every thing of every level (no creature), in the level build's order, with the body the data gives it;
         /// the registry keeps each under its object.</summary>
-        private static void fBodiesOf(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private void BodiesOf(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            int liMade = 0;
-            int liRegistryWrong = 0;
-            int liWithoutSlot = 0;
+            int made = 0;
+            int registryWrong = 0;
+            int withoutSlot = 0;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                StringBuilder lOText = new StringBuilder();
-                UWBodies lOBodies = new UWBodies();
-                int liLevelMade = 0;
+                StringBuilder text = new StringBuilder();
+                UWBodies bodies = new UWBodies(Session);
+                int levelMade = 0;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid || lOTile.ObjectsInTile == null)
+                        if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid || tile.ObjectsInTile == null)
                             continue;
 
-                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        foreach (UWObject obj in tile.ObjectsInTile)
                         {
-                            if (lOObject == null || UWObjectIds.IsCreature(lOObject.ID))
+                            if (obj == null || UWObjectIds.IsCreature(obj.ID))
                                 continue;
 
-                            UWBody lOBody = lOBodies.MakeFor(lOObject, pOData.CommonObjectProperties, lOLevel);
-                            UWHealth lOHealth = lOBody.Health;
+                            UWBody body = bodies.MakeFor(obj, data.GameData.CommonObjectProperties, level);
+                            UWHealth health = body.Health;
 
-                            if (lOBodies.Of(lOObject, null, lOLevel) != lOBody)
-                                liRegistryWrong++;
+                            if (bodies.Of(obj, null, level) != body)
+                                registryWrong++;
 
-                            liMade++;
-                            liLevelMade++;
-                            lOText.Append(liX).Append('/').Append(liY).Append(" 0x").Append(lOObject.ID.ToString("X")).Append(' ')
-                                .Append(lOHealth.MaxHealth).Append(',').Append(lOHealth.QualityType).Append(',').Append(lOHealth.QualityClass)
-                                .Append(lOHealth.IsProtected ? ",P" : ",-").Append(lOHealth.IsIndestructible ? "I," : "-,")
-                                .Append(lOHealth.GetConditionStringIndex()).Append(';');
+                            made++;
+                            levelMade++;
+                            text.Append(x).Append('/').Append(y).Append(" 0x").Append(obj.ID.ToString("X")).Append(' ')
+                                .Append(health.MaxHealth).Append(',').Append(health.QualityType).Append(',').Append(health.QualityClass)
+                                .Append(health.IsProtected ? ",P" : ",-").Append(health.IsIndestructible ? "I," : "-,")
+                                .Append(health.GetConditionStringIndex()).Append(';');
                         }
                     }
                 }
 
-                if (lOBodies.Count > liLevelMade)
-                    liRegistryWrong++;
+                if (bodies.Count > levelMade)
+                    registryWrong++;
 
-                liWithoutSlot += lOBodies.WithoutSlot;
+                withoutSlot += bodies.WithoutSlot;
 
-                if (lOText.Length > 0)
-                    pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = liLevelMade + " bodies, " + fGoldenHash(lOText.ToString());
+                if (text.Length > 0)
+                    now[string.Format("{0} level {1:00}", game, levelIndex + 1)] = levelMade + " bodies, " + GoldenHash(text.ToString());
             }
 
-            Check.Int("bodies: " + psGame + " things the registry does not hand back", liRegistryWrong, 0);
-            Check.Int("bodies: " + psGame + " lying things whose body is not kept under their slot in the level's list", liWithoutSlot, 0);
-            Check.Pass("bodies: " + psGame, liMade + " things get a body by the data, each kept under its slot");
+            Check.Int("bodies: " + game + " things the registry does not hand back", registryWrong, 0);
+            Check.Int("bodies: " + game + " lying things whose body is not kept under their slot in the level's list", withoutSlot, 0);
+            Check.Pass("bodies: " + game, made + " things get a body by the data, each kept under its slot");
         }
 
         /// <summary>
-        /// THE TABLE BY SLOT (UWSlotMap, W13e) on a level made without a file: a value under its object's slot, found by
+        /// THE TABLE BY SLOT (UWSlotMap) on a level made without a file: a value under its object's slot, found by
         /// the object and by the slot's number; by reference what has no slot; a slot handed on never gives the old
         /// object's value and the old one's stays findable by its object; a value kept under a slot its object left is
         /// found and removed; the whole table anew from a list; without a level everything by reference.
         /// </summary>
-        private static void fCheckSlotMap()
+        private static void CheckSlotMap()
         {
-            UWLevel lOLevel = new UWLevel(0);
+            UWLevel level = new UWLevel(0);
 
-            lOLevel.MakeObjectStore();
+            level.MakeObjectStore();
 
-            int liSlotA = UWLevArkLayout.MobileCount + 10;
-            int liSlotB = UWLevArkLayout.MobileCount + 20;
-            UWObject lOA = lOLevel.Masterlist[liSlotA];
-            UWObject lOB = lOLevel.Masterlist[liSlotB];
-            UWObject lOLoose = new UWObject(0x10);
-            UWSlotMap<string> lOMap = new UWSlotMap<string>();
+            int slotA = UWLevArkLayout.MobileCount + 10;
+            int slotB = UWLevArkLayout.MobileCount + 20;
+            UWObject a = level.Masterlist[slotA];
+            UWObject b = level.Masterlist[slotB];
+            UWObject loose = new UWObject(0x10);
+            UWSlotMap<string> map = new UWSlotMap<string>();
 
-            fExpectBool("slot table: the level names an object's slot and the object in a slot; none for a loose one, slot 0 and beyond",
-                lOLevel.ObjectIndexOf(lOA) == liSlotA && lOLevel.ObjectAt(liSlotA) == lOA && lOLevel.ObjectIndexOf(lOLoose) == 0
-                && lOLevel.ObjectIndexOf(null) == 0 && lOLevel.ObjectAt(0) == null && lOLevel.ObjectAt(-1) == null
-                && lOLevel.ObjectAt(UWLevArkLayout.ObjectCount) == null && new UWLevel(0).ObjectIndexOf(lOA) == 0, true);
+            ExpectBool("slot table: the level names an object's slot and the object in a slot; none for a loose one, slot 0 and beyond",
+                level.ObjectIndexOf(a) == slotA && level.ObjectAt(slotA) == a && level.ObjectIndexOf(loose) == 0
+                && level.ObjectIndexOf(null) == 0 && level.ObjectAt(0) == null && level.ObjectAt(-1) == null
+                && level.ObjectAt(UWLevArkLayout.ObjectCount) == null && new UWLevel(0).ObjectIndexOf(a) == 0, true);
 
-            lOMap.Set(lOLevel, lOA, "a");
-            lOMap.Set(lOLevel, lOLoose, "loose");
+            map.Set(level, a, "a");
+            map.Set(level, loose, "loose");
 
-            fExpectBool("slot table: a value under its object's slot, found by the object and by the slot",
-                lOMap.TryGet(lOLevel, lOA, out string lsA) && lsA == "a" && lOMap.TryGetAt(lOLevel, liSlotA, out string lsAt) && lsAt == "a"
-                && lOMap.IsKeptBySlot(lOLevel, lOA) && lOMap.SlotCount == 1, true);
-            fExpectBool("slot table: an object without a slot keeps its value by reference",
-                lOMap.TryGet(lOLevel, lOLoose, out string lsLoose) && lsLoose == "loose" && !lOMap.IsKeptBySlot(lOLevel, lOLoose)
-                && lOMap.RestCount == 1 && lOMap.Count == 2, true);
-            fExpectBool("slot table: nothing for slot 0, an empty slot, an object nothing is kept for and no object",
-                !lOMap.TryGetAt(lOLevel, 0, out _) && !lOMap.TryGetAt(lOLevel, liSlotB, out _) && !lOMap.TryGet(lOLevel, lOB, out _)
-                && !lOMap.TryGet(lOLevel, null, out _) && !lOMap.TryGetAt(null, liSlotA, out _), true);
+            ExpectBool("slot table: a value under its object's slot, found by the object and by the slot",
+                map.TryGet(level, a, out string valueA) && valueA == "a" && map.TryGetAt(level, slotA, out string at) && at == "a"
+                && map.IsKeptBySlot(level, a) && map.SlotCount == 1, true);
+            ExpectBool("slot table: an object without a slot keeps its value by reference",
+                map.TryGet(level, loose, out string valueLoose) && valueLoose == "loose" && !map.IsKeptBySlot(level, loose)
+                && map.RestCount == 1 && map.Count == 2, true);
+            ExpectBool("slot table: nothing for slot 0, an empty slot, an object nothing is kept for and no object",
+                !map.TryGetAt(level, 0, out _) && !map.TryGetAt(level, slotB, out _) && !map.TryGet(level, b, out _)
+                && !map.TryGet(level, null, out _) && !map.TryGetAt(null, slotA, out _), true);
 
-            lOMap.Set(lOLevel, lOA, "a2");
+            map.Set(level, a, "a2");
 
-            fExpectBool("slot table: a value set again takes the first one's place",
-                lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2" && lOMap.Count == 2, true);
+            ExpectBool("slot table: a value set again takes the first one's place",
+                map.TryGet(level, a, out valueA) && valueA == "a2" && map.Count == 2, true);
 
             // The slot goes to another object while the first one's value is kept (a creature gone, the next in its slot).
-            UWObject lONext = new UWObject(0x11);
+            UWObject next = new UWObject(0x11);
 
-            lOLevel.Masterlist[liSlotA] = lONext;
+            level.Masterlist[slotA] = next;
 
-            fExpectBool("slot table: the slot handed on gives the new object nothing of the old one's, the old one still finds its own",
-                !lOMap.TryGet(lOLevel, lONext, out _) && !lOMap.TryGetAt(lOLevel, liSlotA, out _)
-                && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2" && !lOMap.IsKeptBySlot(lOLevel, lOA), true);
+            ExpectBool("slot table: the slot handed on gives the new object nothing of the old one's, the old one still finds its own",
+                !map.TryGet(level, next, out _) && !map.TryGetAt(level, slotA, out _)
+                && map.TryGet(level, a, out valueA) && valueA == "a2" && !map.IsKeptBySlot(level, a), true);
 
-            lOMap.Set(lOLevel, lONext, "next");
+            map.Set(level, next, "next");
 
-            fExpectBool("slot table: the new object's value under the slot, the old one's kept by reference beside it",
-                lOMap.TryGetAt(lOLevel, liSlotA, out lsAt) && lsAt == "next" && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "a2"
-                && lOMap.SlotCount == 1 && lOMap.RestCount == 2, true);
-            fExpectBool("slot table: removed, the old one's value is gone and the new one's stays",
-                lOMap.Remove(lOLevel, lOA) && !lOMap.Remove(lOLevel, lOA) && !lOMap.TryGet(lOLevel, lOA, out _)
-                && lOMap.TryGet(lOLevel, lONext, out string lsNext) && lsNext == "next" && lOMap.Count == 2, true);
+            ExpectBool("slot table: the new object's value under the slot, the old one's kept by reference beside it",
+                map.TryGetAt(level, slotA, out at) && at == "next" && map.TryGet(level, a, out valueA) && valueA == "a2"
+                && map.SlotCount == 1 && map.RestCount == 2, true);
+            ExpectBool("slot table: removed, the old one's value is gone and the new one's stays",
+                map.Remove(level, a) && !map.Remove(level, a) && !map.TryGet(level, a, out _)
+                && map.TryGet(level, next, out string valueNext) && valueNext == "next" && map.Count == 2, true);
 
             // The object leaves its slot while its value is kept there (a thing picked up, its picture removed after).
-            lOMap.Set(lOLevel, lOB, "b");
-            lOLevel.Masterlist[liSlotB] = null;
+            map.Set(level, b, "b");
+            level.Masterlist[slotB] = null;
 
-            fExpectBool("slot table: a value under a slot its object left is still the object's, not the slot's",
-                lOMap.TryGet(lOLevel, lOB, out string lsB) && lsB == "b" && !lOMap.TryGetAt(lOLevel, liSlotB, out _)
-                && !lOMap.IsKeptBySlot(lOLevel, lOB), true);
-            fExpectBool("slot table: and is removed from there",
-                lOMap.Remove(lOLevel, lOB) && !lOMap.TryGet(lOLevel, lOB, out _) && lOMap.SlotCount == 1 && lOMap.Count == 2, true);
+            ExpectBool("slot table: a value under a slot its object left is still the object's, not the slot's",
+                map.TryGet(level, b, out string valueB) && valueB == "b" && !map.TryGetAt(level, slotB, out _)
+                && !map.IsKeptBySlot(level, b), true);
+            ExpectBool("slot table: and is removed from there",
+                map.Remove(level, b) && !map.TryGet(level, b, out _) && map.SlotCount == 1 && map.Count == 2, true);
 
-            lOLevel.Masterlist[liSlotA] = lOA;
-            lOLevel.Masterlist[liSlotB] = lOB;
+            level.Masterlist[slotA] = a;
+            level.Masterlist[slotB] = b;
 
             // The whole table anew.
-            lOMap.SetAll(lOLevel, new[]
+            map.SetAll(level, new[]
             {
-                new KeyValuePair<UWObject, string>(lOA, "first"), new KeyValuePair<UWObject, string>(lOLoose, "loose 2"),
-                new KeyValuePair<UWObject, string>(lOB, "b 2"), new KeyValuePair<UWObject, string>(null, "none"),
-                new KeyValuePair<UWObject, string>(lOA, "last"),
+                new KeyValuePair<UWObject, string>(a, "first"), new KeyValuePair<UWObject, string>(loose, "loose 2"),
+                new KeyValuePair<UWObject, string>(b, "b 2"), new KeyValuePair<UWObject, string>(null, "none"),
+                new KeyValuePair<UWObject, string>(a, "last"),
             });
 
-            fExpectBool("slot table: anew from a list, what was kept before gone, the last value of an object, nothing for no object",
-                lOMap.SlotCount == 2 && lOMap.RestCount == 1 && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "last"
-                && lOMap.TryGetAt(lOLevel, liSlotB, out lsAt) && lsAt == "b 2" && lOMap.TryGet(lOLevel, lOLoose, out lsLoose)
-                && lsLoose == "loose 2" && !lOMap.TryGet(lOLevel, lONext, out _), true);
+            ExpectBool("slot table: anew from a list, what was kept before gone, the last value of an object, nothing for no object",
+                map.SlotCount == 2 && map.RestCount == 1 && map.TryGet(level, a, out valueA) && valueA == "last"
+                && map.TryGetAt(level, slotB, out at) && at == "b 2" && map.TryGet(level, loose, out valueLoose)
+                && valueLoose == "loose 2" && !map.TryGet(level, next, out _), true);
 
-            lOMap.Clear();
+            map.Clear();
 
-            fExpectBool("slot table: emptied", lOMap.Count == 0 && !lOMap.TryGet(lOLevel, lOA, out _) && !lOMap.TryGet(lOLevel, lOLoose, out _), true);
+            ExpectBool("slot table: emptied", map.Count == 0 && !map.TryGet(level, a, out _) && !map.TryGet(level, loose, out _), true);
 
-            lOMap.Set(null, lOA, "no level");
+            map.Set(null, a, "no level");
 
-            fExpectBool("slot table: without a level everything is kept by reference",
-                lOMap.RestCount == 1 && lOMap.SlotCount == 0 && lOMap.TryGet(null, lOA, out lsA) && lsA == "no level"
-                && lOMap.TryGet(lOLevel, lOA, out lsA) && lsA == "no level" && lOMap.Remove(lOLevel, lOA) && lOMap.Count == 0, true);
+            ExpectBool("slot table: without a level everything is kept by reference",
+                map.RestCount == 1 && map.SlotCount == 0 && map.TryGet(null, a, out valueA) && valueA == "no level"
+                && map.TryGet(level, a, out valueA) && valueA == "no level" && map.Remove(level, a) && map.Count == 0, true);
         }
 
-        private static UWBody fThingBody(int piHealth, int piQualityClass, List<string> pOLog)
+        private UWBody ThingBody(int health, int qualityClass, List<string> log)
         {
-            UWHealth lOHealth = new UWHealth();
+            UWHealth bodyHealth = new UWHealth(Session);
 
-            lOHealth.Initialise(piHealth, 0, 0, 0, 0, -1, piQualityClass);
+            bodyHealth.Initialise(health, 0, 0, 0, 0, -1, qualityClass);
 
-            UWBody lOBody = new UWBody(lOHealth);
+            UWBody thingBody = new UWBody(bodyHealth);
 
-            lOBody.Damaged += pOBody => pOLog.Add("damaged " + pOBody.Health.CurrentHealth);
-            lOBody.Destroyed += pOBody => pOLog.Add("destroyed");
+            thingBody.Damaged += body => log.Add("damaged " + body.Health.CurrentHealth);
+            thingBody.Destroyed += body => log.Add("destroyed");
 
-            return lOBody;
+            return thingBody;
         }
 
-        private static void fCheckBodyRules(DataImport pOData)
+        private void CheckBodyRules(DataImport data)
         {
             // A blow and its events.
-            List<string> lOLog = new List<string>();
-            UWBody lOBarrel = fThingBody(10, 0, lOLog);
+            List<string> log = new List<string>();
+            UWBody barrel = ThingBody(10, 0, log);
 
-            fExpectBool("body: a blow takes its damage off, Damaged on it, not destroyed",
-                !lOBarrel.ApplyDamage(4, UWDamageTypes.Physical, 7) && lOBarrel.Health.CurrentHealth == 6
-                && string.Join("|", lOLog) == "damaged 6" && lOBarrel.LastDamageType == UWDamageTypes.Physical, true);
-            lOLog.Clear();
-            fExpectBool("body: the last blow destroys it, Damaged before Destroyed, its type kept",
-                lOBarrel.ApplyDamage(9, UWDamageTypes.Fire, 7) && lOBarrel.Health.CurrentHealth == 0
-                && string.Join("|", lOLog) == "damaged 0|destroyed" && lOBarrel.LastDamageType == UWDamageTypes.Fire, true);
-            lOLog.Clear();
-            fExpectBool("body: a broken thing takes no blow",
-                !lOBarrel.TakesBlows && !lOBarrel.ApplyDamage(5, UWDamageTypes.Physical, 7) && lOLog.Count == 0, true);
+            ExpectBool("body: a blow takes its damage off, Damaged on it, not destroyed",
+                !barrel.ApplyDamage(4, UWDamageTypes.Physical, 7) && barrel.Health.CurrentHealth == 6
+                && string.Join("|", log) == "damaged 6" && barrel.LastDamageType == UWDamageTypes.Physical, true);
+            log.Clear();
+            ExpectBool("body: the last blow destroys it, Damaged before Destroyed, its type kept",
+                barrel.ApplyDamage(9, UWDamageTypes.Fire, 7) && barrel.Health.CurrentHealth == 0
+                && string.Join("|", log) == "damaged 0|destroyed" && barrel.LastDamageType == UWDamageTypes.Fire, true);
+            log.Clear();
+            ExpectBool("body: a broken thing takes no blow",
+                !barrel.TakesBlows && !barrel.ApplyDamage(5, UWDamageTypes.Physical, 7) && log.Count == 0, true);
 
-            lOBarrel.TakesBlowsWhenBroken = true;
-            fExpectBool("body: a broken door takes the next blow and is destroyed again",
-                lOBarrel.TakesBlows && lOBarrel.ApplyDamage(5, UWDamageTypes.Physical, 7) && string.Join("|", lOLog) == "damaged 0|destroyed",
+            barrel.TakesBlowsWhenBroken = true;
+            ExpectBool("body: a broken door takes the next blow and is destroyed again",
+                barrel.TakesBlows && barrel.ApplyDamage(5, UWDamageTypes.Physical, 7) && string.Join("|", log) == "damaged 0|destroyed",
                 true);
 
             // The spike, after the class shift.
-            lOLog.Clear();
-            UWBody lODoor = fThingBody(20, 1, lOLog);
-            int liSeen = -1;
+            log.Clear();
+            UWBody door = ThingBody(20, 1, log);
+            int seen = -1;
 
-            lODoor.TakesBlowFirst = (piDamage, piType) => { liSeen = piDamage; return true; };
-            fExpectBool("body: the spike takes the blow after the class shift, the hit points stay",
-                !lODoor.ApplyDamage(8, UWDamageTypes.Physical, 7) && liSeen == 4 && lODoor.Health.CurrentHealth == 20 && lOLog.Count == 0,
+            door.TakesBlowFirst = (damage, type) => { seen = damage; return true; };
+            ExpectBool("body: the spike takes the blow after the class shift, the hit points stay",
+                !door.ApplyDamage(8, UWDamageTypes.Physical, 7) && seen == 4 && door.Health.CurrentHealth == 20 && log.Count == 0,
                 true);
-            liSeen = -1;
-            lODoor.ApplyDamage(1, UWDamageTypes.Physical, 7);
-            fExpectBool("body: nothing left after the shift does not reach the spike", liSeen == -1 && lODoor.Health.CurrentHealth == 20,
+            seen = -1;
+            door.ApplyDamage(1, UWDamageTypes.Physical, 7);
+            ExpectBool("body: nothing left after the shift does not reach the spike", seen == -1 && door.Health.CurrentHealth == 20,
                 true);
 
             // Class 3 and bit 13.
-            lOLog.Clear();
-            UWBody lOPillar = fThingBody(20, 3, lOLog);
-            UWBody lOProtected = fThingBody(20, 0, lOLog);
+            log.Clear();
+            UWBody pillar = ThingBody(20, 3, log);
+            UWBody protectedBody = ThingBody(20, 0, log);
 
-            lOProtected.Health.IsProtected = true;
-            fExpectBool("body: class 3 and word 0 bit 13 shrug every blow off",
-                !lOPillar.ApplyDamage(100, UWDamageTypes.Physical, 7) && !lOProtected.ApplyDamage(100, UWDamageTypes.Physical, 7)
-                && lOPillar.Health.CurrentHealth == 20 && lOProtected.Health.CurrentHealth == 20 && lOLog.Count == 0, true);
+            protectedBody.Health.IsProtected = true;
+            ExpectBool("body: class 3 and word 0 bit 13 shrug every blow off",
+                !pillar.ApplyDamage(100, UWDamageTypes.Physical, 7) && !protectedBody.ApplyDamage(100, UWDamageTypes.Physical, 7)
+                && pillar.Health.CurrentHealth == 20 && protectedBody.Health.CurrentHealth == 20 && log.Count == 0, true);
 
             // The rule by the data and the registry.
-            UWLevel lOLevel = pOData.Levels[0];
-            UWObject lOThing = null;
-            UWObject lOCreature = null;
+            UWLevel level = data.Session.World.Levels[0];
+            UWObject obj = null;
+            UWObject creature = null;
 
-            for (int liIndex = 2; liIndex < lOLevel.Masterlist.Count; liIndex++)
+            for (int index = 2; index < level.Masterlist.Count; index++)
             {
-                UWObject lOObject = lOLevel.Masterlist[liIndex];
+                UWObject candidate = level.Masterlist[index];
 
-                if (lOThing == null && lOObject != null && lOObject.ID >= 0x140 && lOObject.ID <= 0x145 && lOObject.Quality > 1
-                    && lOObject.TileX > 0)
-                    lOThing = lOObject;
+                if (obj == null && candidate != null && candidate.ID >= 0x140 && candidate.ID <= 0x145 && candidate.Quality > 1
+                    && candidate.TileX > 0)
+                    obj = candidate;
 
-                if (lOCreature == null && lOObject is UWNpc lONpc && UWObjectIds.IsCreature(lONpc.ID) && lONpc.HitPoints > 0
-                    && lONpc.TileX > 0 && pOData.ObjectClassProperties.TryGetCritter(lONpc.ID, out UWObjectClassProperties.Critter lORow)
-                    && lORow.Attacks != null)
-                    lOCreature = lONpc;
+                if (creature == null && candidate is UWNpc npc && UWObjectIds.IsCreature(npc.ID) && npc.HitPoints > 0
+                    && npc.TileX > 0 && data.GameData.ObjectClassProperties.TryGetCritter(npc.ID, out UWObjectClassProperties.Critter row)
+                    && row.Attacks != null)
+                    creature = npc;
             }
 
-            if (lOThing == null || lOCreature == null)
+            if (obj == null || creature == null)
             {
-                fFail("bodies", "level 1 has no door with a quality above 1 or no creature");
+                Fail("bodies", "level 1 has no door with a quality above 1 or no creature");
 
                 return;
             }
 
-            pOData.CommonObjectProperties.TryGet(lOThing.ID, out UWCommonObjectProperties.Entry lOCommon);
+            data.GameData.CommonObjectProperties.TryGet(obj.ID, out UWCommonObjectProperties.Entry common);
 
-            UWBody lOMade = UWBodies.Make(lOThing, pOData.CommonObjectProperties);
+            UWBody made = Session.World.Bodies.Make(obj, data.GameData.CommonObjectProperties);
 
-            fExpectBool("bodies: a door's hit points its quality, COMOBJ's type and class, its bit 13",
-                lOMade.Health.MaxHealth == lOThing.Quality && lOMade.Health.CurrentHealth == lOThing.Quality
-                && lOMade.Health.QualityType == lOCommon.QualityType && lOMade.Health.QualityClass == lOCommon.QualityClass
-                && lOMade.Health.IsProtected == UWObjectDamageRules.IsProtected(lOThing), true);
-            fExpectInt("bodies: quality 0 gives 1 hit point", UWBodies.Make(new UWObject(lOThing.ID), pOData.CommonObjectProperties)
+            ExpectBool("bodies: a door's hit points its quality, COMOBJ's type and class, its bit 13",
+                made.Health.MaxHealth == obj.Quality && made.Health.CurrentHealth == obj.Quality
+                && made.Health.QualityType == common.QualityType && made.Health.QualityClass == common.QualityClass
+                && made.Health.IsProtected == Session.ObjectDamageRules.IsProtected(obj), true);
+            ExpectInt("bodies: quality 0 gives 1 hit point", Session.World.Bodies.Make(new UWObject(obj.ID), data.GameData.CommonObjectProperties)
                 .Health.MaxHealth, 1);
 
-            UWBodies lOBodies = new UWBodies();
-            UWBody lOFirst = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties, null);
-            UWBody lOAgain = lOBodies.MakeFor(lOThing, pOData.CommonObjectProperties, null);
+            UWBodies bodies = new UWBodies(Session);
+            UWBody first = bodies.MakeFor(obj, data.GameData.CommonObjectProperties, null);
+            UWBody again = bodies.MakeFor(obj, data.GameData.CommonObjectProperties, null);
 
-            fExpectBool("bodies: a thing placed again gets a new body in place of the old",
-                lOFirst != lOAgain && lOBodies.Of(lOThing, null, null) == lOAgain && lOBodies.Count == 1, true);
+            ExpectBool("bodies: a thing placed again gets a new body in place of the old",
+                first != again && bodies.Of(obj, null, null) == again && bodies.Count == 1, true);
 
-            // The wear into the quality at once (damage_object; fixed on main 2026-12-02).
-            UWObject lOWornThing = new UWObject(0x15D) { Quality = 40 };
-            UWBody lOBarrelBody = UWBodies.Make(lOWornThing, null);
+            // The wear into the quality at once (damage_object).
+            UWObject wornThing = new UWObject(0x15D) { Quality = 40 };
+            UWBody barrelBody = Session.World.Bodies.Make(wornThing, null);
 
-            lOBarrelBody.ApplyDamage(7, UWDamageTypes.Physical, 7);
-            fExpectInt("bodies: a blow's wear goes into the quality at once", lOWornThing.Quality, 33);
+            barrelBody.ApplyDamage(7, UWDamageTypes.Physical, 7);
+            ExpectInt("bodies: a blow's wear goes into the quality at once", wornThing.Quality, 33);
 
-            UWObject lOUnworn = new UWObject(0x15D);
+            UWObject unworn = new UWObject(0x15D);
 
-            UWBodies.Make(lOUnworn, null).ApplyDamage(0, UWDamageTypes.Physical, 7);
-            fExpectInt("bodies: quality 0 unworn stays 0", lOUnworn.Quality, 0);
+            Session.World.Bodies.Make(unworn, null).ApplyDamage(0, UWDamageTypes.Physical, 7);
+            ExpectInt("bodies: quality 0 unworn stays 0", unworn.Quality, 0);
 
             // The creature's body is its actor's.
-            UWObjectClassProperties.Critter lOCreatureRow;
+            UWObjectClassProperties.Critter creatureRow;
 
-            pOData.ObjectClassProperties.TryGetCritter(lOCreature.ID, out lOCreatureRow);
+            data.GameData.ObjectClassProperties.TryGetCritter(creature.ID, out creatureRow);
 
-            UWNpc lOCreatureNpc = (UWNpc)lOCreature;
-            FakeCreatureWorld lOWorld = fActorWorld(pOData, lOLevel);
-            ActorUnderTest lOActor = fMakeActor(lOWorld, lOCreatureNpc, lOCreatureRow);
-            UWCritterRecord lORecord = lOActor.Actor.Record;
-            UWLevelActors lOActors = new UWLevelActors();
+            UWNpc creatureNpc = (UWNpc)creature;
+            FakeCreatureWorld world = ActorWorld(data, level);
+            ActorUnderTest actor = MakeActor(world, creatureNpc, creatureRow);
+            UWNpc record = actor.Actor.Npc;
+            UWLevelActors actors = new UWLevelActors();
 
-            lOActors.Join(lOActor.Actor);
-            fExpectBool("bodies: a creature's body is its actor's, found by its object, none for a thing unknown",
-                lOActor.Actor.Body != null && lOActor.Actor.Body.Health == lOActor.Health
-                && lOBodies.Of(lOCreature, lOActors, null) == lOActor.Actor.Body && lOBodies.Of(new UWObject(0x20), lOActors, null) == null
-                && lOBodies.Of(null, lOActors, null) == null, true);
+            actors.Join(actor.Actor);
+            ExpectBool("bodies: a creature's body is its actor's, found by its object, none for a thing unknown",
+                actor.Actor.Body != null && actor.Actor.Body.Health == actor.Health
+                && bodies.Of(creature, actors, null) == actor.Actor.Body && bodies.Of(new UWObject(0x20), actors, null) == null
+                && bodies.Of(null, actors, null) == null, true);
 
-            lORecord.HitPoints = 20;
-            lORecord.Attitude = 2;
-            lORecord.Animation = 0;
-            fExpectBool("bodies: the blow on a creature's body reaches its mind (DamageNPC: off the record, the attacker kept)",
-                !lOActor.Actor.Body.ApplyDamage(5, UWDamageTypes.Physical, UWCritterBrain.PlayerIndex) && lORecord.HitPoints == 15
-                && lORecord.Attacker == UWCritterBrain.PlayerIndex, true);
-            fExpectBool("bodies: a creature's body takes blows while its death machine lets them",
-                lOActor.Actor.Body.TakesBlows == lOActor.Actor.TakesBlows, true);
-            fExpectBool("bodies: a creature made without hit points has no body",
-                new UWCreatureActor(null, lOCreatureRow, true, lOWorld, new FakeCreatureView(), null, UWGameSession.Current).Body == null,
+            record.HitPoints = 20;
+            record.Attitude = 2;
+            record.SetAnimation(Session.Game.Critter, 0);
+            ExpectBool("bodies: the blow on a creature's body reaches its mind (DamageNPC: off the record, the attacker kept)",
+                !actor.Actor.Body.ApplyDamage(5, UWDamageTypes.Physical, UWCritterBrain.PlayerIndex) && record.HitPoints == 15
+                && record.Attacker == UWCritterBrain.PlayerIndex, true);
+            ExpectBool("bodies: a creature's body takes blows while its death machine lets them",
+                actor.Actor.Body.TakesBlows == actor.Actor.TakesBlows, true);
+            ExpectBool("bodies: a creature made without hit points has no body",
+                new UWCreatureActor(null, creatureRow, true, world, new FakeCreatureView(), null, Session).Body == null,
                 true);
 
-            lOBodies.Clear();
-            fExpectInt("bodies: the level build empties the registry", lOBodies.Count, 0);
+            bodies.Clear();
+            ExpectInt("bodies: the level build empties the registry", bodies.Count, 0);
 
             // The remains' tile.
-            UWTilePos lOOpen = new UWTilePos(-1, -1);
-            UWTilePos lOSolid = new UWTilePos(-1, -1);
+            UWTilePos open = new UWTilePos(-1, -1);
+            UWTilePos solid = new UWTilePos(-1, -1);
 
-            for (int liY = 3; liY < UWWorldScale.TilesPerAxis - 3 && lOSolid.X < 0; liY++)
+            for (int y = 3; y < UWWorldScale.TilesPerAxis - 3 && solid.X < 0; y++)
             {
-                for (int liX = 3; liX < UWWorldScale.TilesPerAxis - 3 && lOSolid.X < 0; liX++)
+                for (int x = 3; x < UWWorldScale.TilesPerAxis - 3 && solid.X < 0; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
-                    UWTile lOCorner = lOLevel.GetTile(liX - 1, liY - 1);
+                    UWTile tile = level.GetTile(x, y);
+                    UWTile corner = level.GetTile(x - 1, y - 1);
 
-                    if (lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.solid && lOCorner != null
-                        && lOCorner.TileType != UWTile.TileTypeEnum.solid)
-                        lOSolid = new UWTilePos(liX, liY);
+                    if (tile != null && tile.TileType == UWTile.TileTypeEnum.solid && corner != null
+                        && corner.TileType != UWTile.TileTypeEnum.solid)
+                        solid = new UWTilePos(x, y);
 
-                    if (lOOpen.X < 0 && lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid)
-                        lOOpen = new UWTilePos(liX, liY);
+                    if (open.X < 0 && tile != null && tile.TileType != UWTile.TileTypeEnum.solid)
+                        open = new UWTilePos(x, y);
                 }
             }
 
-            fExpectBool("remains: an open tile is its own", UWCreatureActor.RemainsTile(lOLevel, lOOpen).Equals(lOOpen), true);
-            fExpectBool("remains: a solid one gives way to the first open one of the ring, row by row",
-                UWCreatureActor.RemainsTile(lOLevel, lOSolid).Equals(new UWTilePos(lOSolid.X - 1, lOSolid.Y - 1)), true);
-            fExpectBool("remains: no level keeps the tile", UWCreatureActor.RemainsTile(null, lOSolid).Equals(lOSolid), true);
+            ExpectBool("remains: an open tile is its own", UWCreatureRemains.RemainsTile(level, open).Equals(open), true);
+            ExpectBool("remains: a solid one gives way to the first open one of the ring, row by row",
+                UWCreatureRemains.RemainsTile(level, solid).Equals(new UWTilePos(solid.X - 1, solid.Y - 1)), true);
+            ExpectBool("remains: no level keeps the tile", UWCreatureRemains.RemainsTile(null, solid).Equals(solid), true);
         }
     }
 }

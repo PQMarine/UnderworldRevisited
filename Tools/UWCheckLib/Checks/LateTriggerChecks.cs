@@ -5,12 +5,12 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Phase E step E4-8 (2026-12-07): the late triggers' step of the game tick - nothing without the flights' world or the
+    /// The late triggers' step of the game tick - nothing without the flights' world or the
     /// scene's hosts; in the second game the plates follow the player (a change of square runs MoverMoved as by the player)
     /// and the timers take their animation steps on the game clock (one per 0x40 ticks, the first call only starts the
     /// count); the first game has neither.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private sealed class LateTriggerStub : IUWLateTriggerHost
         {
@@ -34,14 +34,14 @@ namespace UnderworldRevisited.Tools
                 return Trap;
             }
 
-            public IUWTrapHost ByCreature(UWCreatureActor pOActor)
+            public IUWTrapHost ByCreature(UWCreatureActor actor)
             {
                 Log.Add("by creature");
 
                 return Trap;
             }
 
-            public IUWTrapHost ByMover(UWCreatureActor pOActor, int piThing)
+            public IUWTrapHost ByMover(UWCreatureActor actor, int thing)
             {
                 Log.Add("by mover");
 
@@ -51,64 +51,63 @@ namespace UnderworldRevisited.Tools
             public UWTilePos RoamingEyeTile => UWSpot.Nowhere.Tile;
         }
 
-        private static void fCheckLateTriggers(DataImport pOData)
+        private void CheckLateTriggers(DataImport data)
         {
-            if (pOData == null)
+            if (data == null)
                 return;
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                foreach (IUWGameProfile lOGame in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
+                foreach (IUWGameProfile game in new IUWGameProfile[] { UWGameProfiles.Uw1, UWGameProfiles.Uw2 })
                 {
-                    UWGameSession lOSession = new UWGameSession(lOGame, 1);
-                    UWLevel lOLevel = new UWLevel(0) { TileData = fOpenMap() };
-                    FakeTrapHost lOTrap = new FakeTrapHost(pOData, 0);
-                    FakeWorld lOWorld = lOTrap.Fake;
-                    LateTriggerStub lOTriggers = new LateTriggerStub { Trap = lOTrap };
-                    List<string> lOSeen = new List<string>();
+                    UWGameSession session = new UWGameSession(game, 1);
+                    UWLevel level = new UWLevel(0) { TileData = OpenMap() };
+                    FakeTrapHost trap = new FakeTrapHost(_context, data, 0);
+                    FakeWorld world = trap.Fake;
+                    LateTriggerStub triggers = new LateTriggerStub { Trap = trap };
+                    List<string> seen = new List<string>();
 
-                    UWGameSession.MakeCurrent(lOSession);
-                    lOWorld.Level = lOLevel;
-                    lOWorld.Body.Feet = new UWSpot(new UWTilePos(20, 20), 4, 4, 16);
-                    lOWorld.Body.Floor = lOWorld.Body.Feet;
+                    Session = session;
+                    world.Level = level;
+                    world.Body.Feet = new UWSpot(new UWTilePos(20, 20), 4, 4, 16);
+                    world.Body.Floor = world.Body.Feet;
 
-                    TickHostStub lOHost = new TickHostStub { World = lOWorld, Session = lOSession };
+                    TickStub tick = new TickStub { World = world, Session = session };
 
-                    void Frame(string psWhat)
+                    void Frame(string what)
                     {
-                        lOTriggers.Log.Clear();
-                        lOSession.BeginFrame(new UWFrameInput(0.125, false, false));
-                        lOSession.StepScheduler(lOHost);
-                        lOSession.StepLateTriggers(lOHost);
+                        triggers.Log.Clear();
+                        session.BeginFrame(new UWFrameInput(0.125, false, false));
+                        session.StepScheduler();
+                        session.StepLateTriggers();
 
-                        UWLateTriggerReport lOReport = lOSession.LastLateTriggers;
+                        UWLateTriggerReport report = session.LastLateTriggers;
 
-                        lOSeen.Add(psWhat + " " + (lOReport.Plates ? "plates" : "-") + "/" + lOReport.TimerSteps + (lOReport.TimersRan ? " ran" : "")
-                            + (lOTriggers.Log.Count > 0 ? " [" + string.Join(", ", lOTriggers.Log) + "]" : ""));
+                        seen.Add(what + " " + (report.Plates ? "plates" : "-") + "/" + report.TimerSteps + (report.TimersRan ? " ran" : "")
+                            + (triggers.Log.Count > 0 ? " [" + string.Join(", ", triggers.Log) + "]" : ""));
                     }
 
                     Frame("no-flights");
-                    // The session's motion on the level (G-f3b; the scene's mobile world through the tick host until then).
-                    lOSession.World.EnterLevel(lOSession.World.LevelIndex, lOLevel);
-                    lOSession.World.MakeMotion(lOSession, pOData);
-                    Frame("no-hosts");
-                    lOHost.LateTriggers = lOTriggers;
+                    // The session's motion on the level.
+                    session.World.EnterLevel(session.World.LevelIndex, level);
+                    session.World.MakeMotion(data);
+                    tick.LateTriggers = triggers;
                     Frame("first");
                     Frame("second");
-                    lOWorld.Body.Feet = new UWSpot(new UWTilePos(21, 20), 4, 4, 16);
+                    world.Body.Feet = new UWSpot(new UWTilePos(21, 20), 4, 4, 16);
                     Frame("moved");
 
-                    Check.Str("late triggers, " + lOGame.Game + ": the plates and the timers' steps per frame, the hosts asked",
-                        string.Join(", ", lOSeen), lOGame.Game == UWGame.Uw2
-                            ? "no-flights -/0, no-hosts -/0, first plates/0, second plates/0, moved plates/1 ran [by player, by player]"
-                            : "no-flights -/0, no-hosts -/0, first -/0, second -/0, moved -/0");
+                    Check.Str("late triggers, " + game.Game + ": the plates and the timers' steps per frame, the hosts asked",
+                        string.Join(", ", seen), game.Game == UWGame.Uw2
+                            ? "no-flights -/0, first plates/0, second plates/0, moved plates/1 ran [by player, by player]"
+                            : "no-flights -/0, first -/0, second -/0, moved -/0");
                 }
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
     }

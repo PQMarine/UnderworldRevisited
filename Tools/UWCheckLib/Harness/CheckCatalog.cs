@@ -19,10 +19,10 @@ namespace UnderworldRevisited.Tools
         public bool MutatesData;
         public Action<CheckContext> Run;
 
-        public bool HasTag(string psTag)
+        public bool HasTag(string tag)
         {
-            foreach (string lsTag in Tags)
-                if (string.Equals(lsTag, psTag, StringComparison.OrdinalIgnoreCase))
+            foreach (string ownTag in Tags)
+                if (string.Equals(ownTag, tag, StringComparison.OrdinalIgnoreCase))
                     return true;
 
             return false;
@@ -34,20 +34,20 @@ namespace UnderworldRevisited.Tools
     {
         public readonly List<CheckEntry> Entries = new List<CheckEntry>();
 
-        public CheckEntry Add(string psName, Action<CheckContext> pORun, bool pbNeedsData = false, params string[] psTags)
+        public CheckEntry Add(string name, Action<CheckContext> run, bool needsData = false, params string[] tags)
         {
-            CheckEntry lOEntry = new CheckEntry { Name = psName, Run = pORun, NeedsData = pbNeedsData, Tags = psTags ?? Array.Empty<string>() };
+            CheckEntry entry = new CheckEntry { Name = name, Run = run, NeedsData = needsData, Tags = tags ?? Array.Empty<string>() };
 
-            Entries.Add(lOEntry);
+            Entries.Add(entry);
 
-            return lOEntry;
+            return entry;
         }
 
-        public CheckEntry Find(string psName)
+        public CheckEntry Find(string name)
         {
-            foreach (CheckEntry lOEntry in Entries)
-                if (string.Equals(lOEntry.Name, psName, StringComparison.OrdinalIgnoreCase))
-                    return lOEntry;
+            foreach (CheckEntry entry in Entries)
+                if (string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return entry;
 
             return null;
         }

@@ -52,7 +52,7 @@ Found in the code on 2026-11-09:
   program is the one that holds `UR.app`. One rule for both (UWUserFolder), not two checks.
   The Mods folder is `persistentDataPath/Mods` unless portable, so it follows the same rule.
 - **Where the game is looked for:** `UWGogInstall.GetCandidateFolders(bool pbLinux)` and
-  `GetSteamLibraries(bool pbLinux)` know Windows and Linux; `UWSettings.GetCandidateGogPaths`,
+  `GetSteamLibraries(bool pbLinux)` know Windows and Linux; `UWInstallationPort.IsLinux`,
   `Tools/Shared/DataPath.cs` and `UWGameFolderBrowser` pass that bool. macOS needs a third case:
   the GOG Mac release's place and layout (unknown, step M0) and Steam's
   `~/Library/Application Support/Steam` with its `libraryfolders.vdf`. The bool becomes an

@@ -8,133 +8,133 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Translation step 3D (2026-10-26): every language file of the port's own texts the repository
+    /// Every language file of the port's own texts the repository
     /// ships (Languages/&lt;code&gt;.tsv beside the game; the game-text packs, &lt;code&gt;.strings.tsv, are
     /// never in the repository and are skipped). Each file reads without a skipped line - every id
     /// known, the same {n} placeholders as the English, no id twice - and holds every id of the
     /// table; its texts keep the blanks the English has at its ends (the message lines join pieces
     /// around them, and an editor that strips trailing blanks would glue words together), and use
     /// only the characters the classic fonts draw: printable ASCII and the letters
-    /// UWFontGlyphBuilder adds. Since translation wave 4 also: every select and plural reads with the
+    /// UWFontGlyphBuilder adds. Also: every select and plural reads with the
     /// language's own CLDR categories (no warning either), the generic grammar's header reads
     /// (UWGrammarGeneric.CheckHeader), and the frames that leave an argument to their game pieces are
-    /// the ones expected for the file (msLeftOut: its pack's pieces must name it). Data-free; skipped
+    /// the ones expected for the file (s_leftOut: its pack's pieces must name it). Data-free; skipped
     /// without a source tree.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckLanguageFiles()
+        private static void CheckLanguageFiles()
         {
-            Check.Group("Language files of Underworld Revisited's own texts (Languages/*.tsv - translation step 3D)");
+            Check.Group("Language files of Underworld Revisited's own texts (Languages/*.tsv)");
 
-            string lsRoot = CheckContext.ProjectRoot;
+            string root = CheckContext.ProjectRoot;
 
-            if (lsRoot == null)
+            if (root == null)
             {
                 Check.Pass("language files", "skipped - no source tree");
 
                 return;
             }
 
-            string lsFolder = Path.Combine(lsRoot, "Languages");
-            List<string> lsFiles = Directory.Exists(lsFolder)
-                ? Directory.GetFiles(lsFolder, "*.tsv")
-                    .Where(psFile => !psFile.EndsWith(UWGameTextPack.FileSuffix, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(psFile => psFile, StringComparer.Ordinal).ToList()
+            string folder = Path.Combine(root, "Languages");
+            List<string> files = Directory.Exists(folder)
+                ? Directory.GetFiles(folder, "*.tsv")
+                    .Where(file => !file.EndsWith(UWGameTextPack.FileSuffix, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(file => file, StringComparer.Ordinal).ToList()
                 : new List<string>();
 
             Check.Str("languages: game-text packs kept out of the repository's Languages folder",
-                Directory.Exists(lsFolder)
-                    ? string.Join(", ", Directory.GetFiles(lsFolder, "*" + UWGameTextPack.FileSuffix).Select(Path.GetFileName))
+                Directory.Exists(folder)
+                    ? string.Join(", ", Directory.GetFiles(folder, "*" + UWGameTextPack.FileSuffix).Select(Path.GetFileName))
                     : string.Empty, string.Empty);
 
-            if (lsFiles.Count == 0)
+            if (files.Count == 0)
             {
                 Check.Pass("languages: files", "none");
 
                 return;
             }
 
-            foreach (string lsFile in lsFiles)
+            foreach (string filePath in files)
             {
-                string lsName = Path.GetFileName(lsFile);
-                UWTextLanguageFile lOFile = UWTextLanguageFile.Parse(File.ReadAllText(lsFile, Encoding.UTF8));
-                List<string> lsMissing = UWText.TextIds.Where(psId => !lOFile.Texts.ContainsKey(psId)).ToList();
-                StringBuilder lOEnds = new StringBuilder();
-                StringBuilder lOCharacters = new StringBuilder();
+                string name = Path.GetFileName(filePath);
+                UWTextLanguageFile languageFile = UWTextLanguageFile.Parse(File.ReadAllText(filePath, Encoding.UTF8));
+                List<string> missing = UWText.TextIds.Where(id => !languageFile.Texts.ContainsKey(id)).ToList();
+                StringBuilder ends = new StringBuilder();
+                StringBuilder characters = new StringBuilder();
 
-                // A language with a font of its own (grammar.rule.font, translation wave 6) draws the rest
+                // A language with a font of its own (grammar.rule.font) draws the rest
                 // with it.
-                bool lbOwnFont = lOFile.Texts.TryGetValue(UWLanguageFont.FontRuleId, out string lsFontRule)
-                    && UWLanguageFont.Parse(lsFontRule, null).Count > 0;
+                bool ownFont = languageFile.Texts.TryGetValue(UWLanguageFont.FontRuleId, out string fontRule)
+                    && UWLanguageFont.Parse(fontRule, null).Count > 0;
 
-                foreach (KeyValuePair<string, string> lOPair in lOFile.Texts)
+                foreach (KeyValuePair<string, string> pair in languageFile.Texts)
                 {
-                    string lsEnglish = UWText.English(lOPair.Key) ?? string.Empty;
+                    string english = UWText.English(pair.Key) ?? string.Empty;
 
-                    if (fTrailingBlanks(lOPair.Value) != fTrailingBlanks(lsEnglish))
-                        lOEnds.Append(lOPair.Key).Append("; ");
+                    if (TrailingBlanks(pair.Value) != TrailingBlanks(english))
+                        ends.Append(pair.Key).Append("; ");
 
-                    foreach (char lcChar in lOPair.Value)
+                    foreach (char ch in pair.Value)
                     {
-                        if ((lcChar < ' ' && lcChar != '\n') || (lcChar > '~' && !lbOwnFont && Array.IndexOf(UWFontGlyphBuilder.Characters, lcChar) < 0))
+                        if ((ch < ' ' && ch != '\n') || (ch > '~' && !ownFont && Array.IndexOf(UWFontGlyphBuilder.Characters, ch) < 0))
                         {
-                            lOCharacters.Append(lOPair.Key).Append(" U+").Append(((int)lcChar).ToString("X4")).Append("; ");
+                            characters.Append(pair.Key).Append(" U+").Append(((int)ch).ToString("X4")).Append("; ");
 
                             break;
                         }
                     }
                 }
 
-                Check.Str(lsName + ": every line read (known id, the English placeholders, once)", string.Join("; ", lOFile.Problems), string.Empty);
-                Check.Str(lsName + ": every id of the table there (" + lOFile.Texts.Count + " of " + UWText.TextIds.Count + ", "
-                    + lsMissing.Count + " missing)", string.Join(", ", lsMissing.Take(20)), string.Empty);
-                Check.Str(lsName + ": the trailing blanks of the English kept", lOEnds.ToString(), string.Empty);
-                Check.Str(lsName + (lbOwnFont ? ": no control codes (its own font draws the rest)" : ": only characters the classic fonts draw"),
-                    lOCharacters.ToString(), string.Empty);
+                Check.Str(name + ": every line read (known id, the English placeholders, once)", string.Join("; ", languageFile.Problems), string.Empty);
+                Check.Str(name + ": every id of the table there (" + languageFile.Texts.Count + " of " + UWText.TextIds.Count + ", "
+                    + missing.Count + " missing)", string.Join(", ", missing.Take(20)), string.Empty);
+                Check.Str(name + ": the trailing blanks of the English kept", ends.ToString(), string.Empty);
+                Check.Str(name + (ownFont ? ": no control codes (its own font draws the rest)" : ": only characters the classic fonts draw"),
+                    characters.ToString(), string.Empty);
 
-                // Translation wave 4: select and plural read with the language's own categories, the
+                // Select and plural read with the language's own categories, the
                 // generic grammar's header reads, and which frames leave an argument to their game pieces.
-                string lsCode = Path.GetFileNameWithoutExtension(lsFile);
-                string lsPluralCode = lOFile.Texts.TryGetValue("grammar.rule.plural", out string lsRule) && lsRule.Trim() != UWText.AutoRule ? lsRule.Trim() : lsCode;
-                StringBuilder lOFormat = new StringBuilder();
-                List<string> lsLeft = new List<string>();
+                string code = Path.GetFileNameWithoutExtension(filePath);
+                string pluralCode = languageFile.Texts.TryGetValue("grammar.rule.plural", out string rule) && rule.Trim() != UWText.AutoRule ? rule.Trim() : code;
+                StringBuilder format = new StringBuilder();
+                List<string> left = new List<string>();
 
-                foreach (string lsId in UWText.TextIds)
+                foreach (string textId in UWText.TextIds)
                 {
-                    if (!lOFile.Texts.TryGetValue(lsId, out string lsText))
+                    if (!languageFile.Texts.TryGetValue(textId, out string text))
                         continue;
 
-                    foreach (UWMessageFormat.Problem lOProblem in UWMessageFormat.Check(lsText, -1, lsPluralCode))
-                        lOFormat.Append(lsId).Append(": ").Append(lOProblem).Append("; ");
+                    foreach (UWMessageFormat.Problem problem in UWMessageFormat.Check(text, -1, pluralCode))
+                        format.Append(textId).Append(": ").Append(problem).Append("; ");
 
-                    string lsLeftOut = UWTextLanguageFile.LeftOut(lsId, lsText);
+                    string leftOut = UWTextLanguageFile.LeftOut(textId, text);
 
-                    if (lsLeftOut.Length > 0)
-                        lsLeft.Add(lsId + " {" + lsLeftOut + "}");
+                    if (leftOut.Length > 0)
+                        left.Add(textId + " {" + leftOut + "}");
                 }
 
-                Check.Str(lsName + ": select and plural read, with " + lsPluralCode + "'s categories", lOFormat.ToString(), string.Empty);
-                Check.Str(lsName + ": the generic grammar's header reads", string.Join("; ",
-                    UWGrammarGeneric.CheckHeader(psId => lOFile.Texts.TryGetValue(psId, out string lsValue) ? lsValue : null)), string.Empty);
+                Check.Str(name + ": select and plural read, with " + pluralCode + "'s categories", format.ToString(), string.Empty);
+                Check.Str(name + ": the generic grammar's header reads", string.Join("; ",
+                    UWGrammarGeneric.CheckHeader(id => languageFile.Texts.TryGetValue(id, out string value) ? value : null)), string.Empty);
 
-                if (msLeftOut.TryGetValue(lsName, out string lsWanted))
-                    Check.Str(lsName + ": the frames that leave an argument to their game pieces", string.Join(", ", lsLeft), lsWanted);
+                if (s_leftOut.TryGetValue(name, out string wanted))
+                    Check.Str(name + ": the frames that leave an argument to their game pieces", string.Join(", ", left), wanted);
                 else
-                    Check.Pass(lsName + ": the frames that leave an argument to their game pieces", lsLeft.Count == 0 ? "none" : string.Join(", ", lsLeft));
+                    Check.Pass(name + ": the frames that leave an argument to their game pieces", left.Count == 0 ? "none" : string.Join(", ", left));
             }
         }
 
         /// <summary>The frames each shipped language file leaves an argument of to its game pieces
         /// (UWTextFragments): its pack's pieces must name it, so a change here is on purpose.</summary>
-        private static readonly Dictionary<string, string> msLeftOut = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> s_leftOut = new Dictionary<string, string>
         {
             { "de.tsv", "msg.repair.result {1}, msg.shrine.advanced_greatly {1}, msg.shrine.advanced {1}" }
         };
 
-        private static int fTrailingBlanks(string psText)
+        private static int TrailingBlanks(string text)
         {
-            return psText.Length - psText.TrimEnd(' ').Length;
+            return text.Length - text.TrimEnd(' ').Length;
         }
     }
 }

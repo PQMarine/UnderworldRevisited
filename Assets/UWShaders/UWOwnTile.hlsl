@@ -37,7 +37,7 @@
 #ifndef UW_OWN_TILE_INCLUDED
 #define UW_OWN_TILE_INCLUDED
 
-// Set once by UWLevelLoader (UWWorldScale.TileSize and CeilingHeight). While they are zero the
+// Set by UWOwnTile (UWWorldScale.TileSize and CeilingHeight). While they are zero the
 // box is only the plane at the ground, the old rule.
 float _UWOwnTileSize;
 float _UWOwnTileCeilingY;

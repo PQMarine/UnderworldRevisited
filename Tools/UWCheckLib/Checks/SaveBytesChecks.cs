@@ -7,10 +7,10 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE SAVE BYTES (cleanup plan 2, phase A step 2, 2026-11-28): the round trips (SaveRoundTripChecks, the second
+        /// THE SAVE BYTES: the round trips (SaveRoundTripChecks, the second
         /// game's in Uw2WorldChecks) prove that an UNCHANGED world writes back byte for byte. This one pins what the writer
         /// makes of a CHANGED one: every level of both games is loaded into a session of its own, given the same two
         /// edits - the first item of the static list has its quality and owner bit 0 flipped, the first living creature
@@ -20,38 +20,38 @@ namespace UnderworldRevisited.Tools
         /// record layout that changes a single written byte shows here. Re-record with --only SaveBytes --record when a
         /// change is meant.
         /// </summary>
-        private static void fCheckSaveBytes(CheckContext pOContext)
+        private void CheckSaveBytes(CheckContext context)
         {
             Check.Group("Save bytes (both games' levels written back after fixed edits, pinned)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            string lsScratchRoot = Path.Combine(Path.GetTempPath(), "uwselfcheck-savebytes");
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            string scratchRoot = Path.Combine(Path.GetTempPath(), "uwselfcheck-savebytes");
+            UWGameSession before = Session;
 
             try
             {
-                if (Directory.Exists(lsScratchRoot))
-                    Directory.Delete(lsScratchRoot, true);
+                if (Directory.Exists(scratchRoot))
+                    Directory.Delete(scratchRoot, true);
 
-                Directory.CreateDirectory(lsScratchRoot);
+                Directory.CreateDirectory(scratchRoot);
 
-                fSaveBytesUw1(pOContext.Data.GameData, Path.Combine(lsScratchRoot, "uw1"), lONow);
+                SaveBytesUw1(context.Data.GameData, Path.Combine(scratchRoot, "uw1"), now);
 
-                if (pOContext.Uw2DataPath != null)
-                    fSaveBytesUw2(new UWGameData(pOContext.Uw2DataPath, null, UWGameProfiles.Uw2), Path.Combine(lsScratchRoot, "uw2"), lONow);
+                if (context.Uw2DataPath != null)
+                    SaveBytesUw2(new UWGameData(context.Uw2DataPath, null, UWGameProfiles.Uw2), Path.Combine(scratchRoot, "uw2"), now);
                 else
                     Check.Pass("save bytes: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "save-bytes.txt", "save bytes", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "save-bytes.txt", "save bytes", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
 
                 try
                 {
-                    if (Directory.Exists(lsScratchRoot))
-                        Directory.Delete(lsScratchRoot, true);
+                    if (Directory.Exists(scratchRoot))
+                        Directory.Delete(scratchRoot, true);
                 }
                 catch
                 {
@@ -59,130 +59,130 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        private static void fSaveBytesUw1(UWGameData pOData, string psScratch, SortedDictionary<string, string> pONow)
+        private static void SaveBytesUw1(UWGameData data, string scratch, SortedDictionary<string, string> now)
         {
-            UWGameSession lOSession = UWSaveCodec.Load(pOData, null);
-            string lsEdits = fSaveBytesEdit(lOSession.World.Levels);
+            UWGameSession session = UWSaveCodec.Load(data, null);
+            string edits = SaveBytesEdit(session.World.Levels);
 
-            Directory.CreateDirectory(psScratch);
-            File.Copy(Path.Combine(pOData.DataPath, "LEV.ARK"), Path.Combine(psScratch, "LEV.ARK"));
+            Directory.CreateDirectory(scratch);
+            File.Copy(Path.Combine(data.DataPath, "LEV.ARK"), Path.Combine(scratch, "LEV.ARK"));
 
-            if (!UWSaveCodec.SaveWorld(lOSession, psScratch))
+            if (!session.SaveCodec.SaveWorld(scratch))
             {
                 Check.Fail("save bytes: uw1 LEV.ARK through SaveWorld", "refused");
 
                 return;
             }
 
-            byte[] lyArk = File.ReadAllBytes(Path.Combine(psScratch, "LEV.ARK"));
-            int liCount = lyArk[0] | (lyArk[1] << 8);
+            byte[] ark = File.ReadAllBytes(Path.Combine(scratch, "LEV.ARK"));
+            int count = ark[0] | (ark[1] << 8);
 
-            for (int liLevel = 0; liLevel < UWLevArkFile.Uw1.LevelCount && liLevel < liCount; liLevel++)
+            for (int level = 0; level < UWLevArkFile.Uw1.LevelCount && level < count; level++)
             {
-                uint luOffset = BitConverter.ToUInt32(lyArk, 2 + (liLevel * 4));
+                uint offset = BitConverter.ToUInt32(ark, 2 + (level * 4));
 
-                if (luOffset == 0 || luOffset + UWLevArkFile.Uw1.BlockSize > lyArk.Length)
+                if (offset == 0 || offset + UWLevArkFile.Uw1.BlockSize > ark.Length)
                     continue;
 
-                byte[] lyBlock = new byte[UWLevArkFile.Uw1.BlockSize];
+                byte[] block = new byte[UWLevArkFile.Uw1.BlockSize];
 
-                Array.Copy(lyArk, (int)luOffset, lyBlock, 0, lyBlock.Length);
-                pONow[string.Format("uw1 level {0} block", liLevel + 1)] = fSaveBytesHash(lyBlock);
+                Array.Copy(ark, (int)offset, block, 0, block.Length);
+                now[string.Format("uw1 level {0} block", level + 1)] = SaveBytesHash(block);
             }
 
-            pONow["uw1 LEV.ARK"] = fSaveBytesHash(lyArk);
-            Check.Pass("save bytes: uw1 edits", lsEdits);
+            now["uw1 LEV.ARK"] = SaveBytesHash(ark);
+            Check.Pass("save bytes: uw1 edits", edits);
         }
 
-        private static void fSaveBytesUw2(UWGameData pOData, string psScratch, SortedDictionary<string, string> pONow)
+        private static void SaveBytesUw2(UWGameData data, string scratch, SortedDictionary<string, string> now)
         {
-            UWGameSession lOSession = UWSaveCodec.Load(pOData, null);
-            string lsEdits = fSaveBytesEdit(lOSession.World.Levels);
-            string lsError = UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw2(0,
+            UWGameSession session = UWSaveCodec.Load(data, null);
+            string edits = SaveBytesEdit(session.World.Levels);
+            string error = session.SaveCodec.Save(scratch, new UWSaveCodecUw2(0,
                 (UWGameProfileUw2.NewGameTileX << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save bytes");
 
-            if (lsError != null)
+            if (error != null)
             {
-                Check.Fail("save bytes: uw2 through UWSaveCodecUw2", lsError);
+                Check.Fail("save bytes: uw2 through UWSaveCodecUw2", error);
 
                 return;
             }
 
-            UWArk lOArk = UWArk.Read(Path.Combine(psScratch, "LEV.ARK"), UWArk.LayoutEnum.Uw2);
+            UWArk ark = UWArk.Read(Path.Combine(scratch, "LEV.ARK"), UWArk.LayoutEnum.Uw2);
 
-            for (int liBlock = 0; liBlock < lOArk.BlockCount; liBlock++)
+            for (int block = 0; block < ark.BlockCount; block++)
             {
-                byte[] lyBlock = lOArk.ReadBlock(liBlock);
+                byte[] blockBytes = ark.ReadBlock(block);
 
-                if (lyBlock != null && lyBlock.Length > 0)
-                    pONow[string.Format("uw2 block {0:000}", liBlock)] = fSaveBytesHash(lyBlock);
+                if (blockBytes != null && blockBytes.Length > 0)
+                    now[string.Format("uw2 block {0:000}", block)] = SaveBytesHash(blockBytes);
             }
 
-            Check.Pass("save bytes: uw2 edits", lsEdits);
+            Check.Pass("save bytes: uw2 edits", edits);
 
             // One save codec C3 (D97 (b), D98 (a)): the second game too makes the .bak copies and adopts the slot.
-            Check.Bool("save codec: uw2 a save makes the slot the loaded save", lOSession.World.SavegamePath == psScratch, true);
-            ExpectSaveBackups("uw2", psScratch, new[] { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT", "SCD.ARK" }, piStep =>
-                UWSaveCodec.Save(lOSession, psScratch, new UWSaveCodecUw2(0,
-                    ((UWGameProfileUw2.NewGameTileX + piStep) << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save bytes"));
+            Check.Bool("save codec: uw2 a save makes the slot the loaded save", session.World.SavegamePath == scratch, true);
+            ExpectSaveBackups("uw2", scratch, new[] { "PLAYER.DAT", "LEV.ARK", "BGLOBALS.DAT", "SCD.ARK" }, step =>
+                session.SaveCodec.Save(scratch, new UWSaveCodecUw2(0,
+                    ((UWGameProfileUw2.NewGameTileX + step) << 8) + 0x80, (UWGameProfileUw2.NewGameTileY << 8) + 0x80, 0, 0, true, true), "save bytes"));
         }
 
         /// <summary>The two fixed edits on every level; returns how many of each were made.</summary>
-        private static string fSaveBytesEdit(List<UWLevel> pOLevels)
+        private static string SaveBytesEdit(List<UWLevel> levels)
         {
-            int liItems = 0;
-            int liCreatures = 0;
+            int items = 0;
+            int creatures = 0;
 
-            foreach (UWLevel lOLevel in pOLevels)
+            foreach (UWLevel level in levels)
             {
-                if (lOLevel == null || lOLevel.Masterlist == null)
+                if (level == null || level.Masterlist == null)
                     continue;
 
-                List<UWObject> lOList = lOLevel.Masterlist;
-                UWObject lOItem = null;
-                UWNpc lONpc = null;
+                List<UWObject> list = level.Masterlist;
+                UWObject item = null;
+                UWNpc npc = null;
 
                 // ONLY WHAT LIES IN THE WORLD, reached through the tiles' lists in tile order: the first game's list also
                 // holds the free slots, which the writer leaves as they are (a first try edited one, and the block came
                 // out unchanged).
-                if (lOLevel.TileData != null)
+                if (level.TileData != null)
                 {
-                    foreach (UWTile lOTile in lOLevel.TileData)
+                    foreach (UWTile tile in level.TileData)
                     {
-                        if (lOTile == null || lOTile.FirstObjectIndex == 0)
+                        if (tile == null || tile.FirstObjectIndex == 0)
                             continue;
 
-                        foreach (UWObject lOAt in UWObjectChain.WalkFrom(lOTile.FirstObjectIndex, lOList, lOList.Count, SaveBytesChainSteps))
+                        foreach (UWObject at in UWObjectChain.WalkFrom(tile.FirstObjectIndex, list, list.Count, SaveBytesChainSteps))
                         {
-                            if (lOAt == null)
+                            if (at == null)
                                 continue;
 
-                            if (lONpc == null && lOAt is UWNpc lOCreature && UWObjectIds.IsCreature(lOCreature.ID) && lOCreature.HitPoints > 1)
-                                lONpc = lOCreature;
-                            else if (lOItem == null && !(lOAt is UWNpc) && lOAt.ID > 0 && lOAt.ID < SaveBytesFirstTrap)
-                                lOItem = lOAt;
+                            if (npc == null && at is UWNpc creature && UWObjectIds.IsCreature(creature.ID) && creature.HitPoints > 1)
+                                npc = creature;
+                            else if (item == null && !(at is UWNpc) && at.ID > 0 && at.ID < SaveBytesFirstTrap)
+                                item = at;
                         }
 
-                        if (lOItem != null && lONpc != null)
+                        if (item != null && npc != null)
                             break;
                     }
                 }
 
-                if (lOItem != null)
+                if (item != null)
                 {
-                    lOItem.Quality = (ushort)((lOItem.Quality ^ 1) & 0x3F);
-                    lOItem.Owner = (ushort)((lOItem.Owner ^ 1) & 0x3F);
-                    liItems++;
+                    item.Quality = (ushort)((item.Quality ^ 1) & 0x3F);
+                    item.Owner = (ushort)((item.Owner ^ 1) & 0x3F);
+                    items++;
                 }
 
-                if (lONpc != null)
+                if (npc != null)
                 {
-                    lONpc.HitPoints--;
-                    liCreatures++;
+                    npc.HitPoints--;
+                    creatures++;
                 }
             }
 
-            return liItems + " items, " + liCreatures + " creatures";
+            return items + " items, " + creatures + " creatures";
         }
 
         /// <summary>The longest tile list walked.</summary>
@@ -191,10 +191,10 @@ namespace UnderworldRevisited.Tools
         /// <summary>Traps and triggers (0x180 up) are left alone, so no chain is touched.</summary>
         private const int SaveBytesFirstTrap = 0x180;
 
-        private static string fSaveBytesHash(byte[] pyBytes)
+        private static string SaveBytesHash(byte[] bytes)
         {
-            using (SHA256 lOHash = SHA256.Create())
-                return Convert.ToHexString(lOHash.ComputeHash(pyBytes)).Substring(0, 32);
+            using (SHA256 hash = SHA256.Create())
+                return Convert.ToHexString(hash.ComputeHash(bytes)).Substring(0, 32);
         }
     }
 }

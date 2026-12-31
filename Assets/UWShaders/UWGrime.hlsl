@@ -3,7 +3,7 @@
 // path turns its amount into shade levels and dithers the dirt's palette colour in
 // (UWPaletteEffects.hlsl, UWPaletteLookup.hlsl); UW/Dungeon darkens the albedo towards the tone
 // (_UWGrimeToneColour). One slider and one tone for both (_UWPaletteGrime, UWPaletteEffects.cs).
-// The tile size from _UWOwnTileSize, which the level loader sets in both modes.
+// The tile size from _UWOwnTileSize, which UWOwnTile sets in both modes.
 #ifndef UW_GRIME_INCLUDED
 #define UW_GRIME_INCLUDED
 

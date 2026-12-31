@@ -4,48 +4,50 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
         /// The game around one firing of the trap rules, recording what the rules asked of it.
         /// The player stands on 0/0 with no inventory unless a check gives him one.
         ///
-        /// SINCE CLEANUP STEP 3.6 (2026-10-17) the world of the firing is a FakeWorld (WorldChecks.cs)
+        /// The world of the firing is a FakeWorld (WorldChecks.cs)
         /// over the real level: the player's numbers are real vitals, the messages, shakes, blows,
-        /// spawns and removals its logs. The counters below read those logs, so the checks still ask
-        /// what they asked before.
+        /// spawns and removals its logs. The counters below read those logs.
         /// </summary>
         private sealed class FakeTrapHost : IUWTrapHost
         {
+            private readonly CheckContext _context;
+
             public readonly FakeWorld Fake;
 
-            public FakeTrapHost(DataImport pOData, int piLevelIndex)
+            public FakeTrapHost(CheckContext context, DataImport data, int levelIndex)
             {
-                Fake = new FakeWorld
+                _context = context;
+                Fake = new FakeWorld(context)
                 {
-                    Data = pOData,
-                    Level = pOData.Levels[piLevelIndex],
-                    LevelIndex = piLevelIndex,
-                    LevelCount = pOData.Levels.Count,
+                    Data = data,
+                    Level = data.Session.World.Levels[levelIndex],
+                    LevelIndex = levelIndex,
+                    LevelCount = data.Session.World.Levels.Count,
                     RemovesFromTiles = true
                 };
 
                 Fake.Body.Floor = new UWSpot(new UWTilePos(0, 0), 0, 0, 0);
-                Fake.Body.Numbers = fTrapPlayer(-1);
+                Fake.Body.Numbers = TrapPlayer(context, -1);
             }
 
             /// <summary>A player with this casting skill (-1: the default).</summary>
-            private static UWPlayerVitals fTrapPlayer(int piCastingSkill)
+            private static UWPlayerVitals TrapPlayer(CheckContext context, int castingSkill)
             {
-                UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+                UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-                lOStart.CastingSkill = piCastingSkill;
+                start.CastingSkill = castingSkill;
 
-                UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost());
+                UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost(), context.Session);
 
-                lOVitals.Initialise(null, lOStart);
+                vitals.Initialise(null, start);
 
-                return lOVitals;
+                return vitals;
             }
 
             public IUWWorld World => Fake;
@@ -54,7 +56,7 @@ namespace UnderworldRevisited.Tools
                 HasTriggeringCreature ? SetterIndex : 0);
 
             /// <summary>The creature's record spot and mobile index when one set it off (the ward's direction and blow, the
-            /// damage trap's blow; E9b).</summary>
+            /// damage trap's blow).</summary>
             public UWSpot SetterSpot { get; set; } = UWSpot.Nowhere;
 
             public int SetterIndex { get; set; } = 2;
@@ -81,8 +83,8 @@ namespace UnderworldRevisited.Tools
 
             public int PlayerCastingSkill
             {
-                get { return Fake.Body.Numbers.GetSkill(UWPlayerData.Skill.Casting); }
-                set { Fake.Body.Numbers = fTrapPlayer(value); }
+                get { return Fake.Body.Numbers.Skills.GetSkill(UWSkill.Casting); }
+                set { Fake.Body.Numbers = TrapPlayer(_context, value); }
             }
 
             public int PlayerDamageTypeProof
@@ -99,28 +101,28 @@ namespace UnderworldRevisited.Tools
             {
                 get
                 {
-                    int liSum = 0;
+                    int sum = 0;
 
-                    foreach (string lsLine in Fake.Blows)
+                    foreach (string line in Fake.BlowLines)
                     {
-                        if (lsLine.StartsWith("player takes "))
-                            liSum += int.Parse(lsLine.Substring("player takes ".Length).Split(' ')[0]);
+                        if (line.StartsWith("player takes "))
+                            sum += int.Parse(line.Substring("player takes ".Length).Split(' ')[0]);
                     }
 
-                    return liSum;
+                    return sum;
                 }
                 set
                 {
                     if (value == 0)
-                        Fake.Blows.RemoveAll(psLine => psLine.StartsWith("player takes "));
+                        Fake.BlowLines.RemoveAll(line => line.StartsWith("player takes "));
                 }
             }
 
             public int PlayerPoison => Fake.Body.Numbers.Poison;
 
-            public int Curses => Fake.Blows.FindAll(psLine => psLine.StartsWith("player cursed")).Count;
+            public int Curses => Fake.BlowLines.FindAll(line => line.StartsWith("player cursed")).Count;
 
-            public int Shakes => Fake.Shown.Log.FindAll(psLine => psLine.StartsWith("shake")).Count;
+            public int Shakes => Fake.Shown.Log.FindAll(line => line.StartsWith("shake")).Count;
 
             public int Bounces => Fake.Body.Bounces;
 
@@ -130,17 +132,17 @@ namespace UnderworldRevisited.Tools
             {
                 get
                 {
-                    List<string> lOLines = new List<string>();
+                    List<string> lines = new List<string>();
 
-                    foreach (string lsLine in Fake.Shown.Log)
+                    foreach (string line in Fake.Shown.Log)
                     {
-                        if (lsLine.StartsWith("message "))
-                            lOLines.Add(lsLine.Substring("message ".Length));
-                        else if (lsLine.StartsWith("general "))
-                            lOLines.Add("#" + lsLine.Substring("general ".Length));
+                        if (line.StartsWith("message "))
+                            lines.Add(line.Substring("message ".Length));
+                        else if (line.StartsWith("general "))
+                            lines.Add("#" + line.Substring("general ".Length));
                     }
 
-                    return lOLines;
+                    return lines;
                 }
             }
 
@@ -152,67 +154,67 @@ namespace UnderworldRevisited.Tools
 
             public int Toggles;
 
-            public void WallControlMoved(UWObject pOControl) { Toggles++; }
+            public void WallControlMoved(UWObject control) { Toggles++; }
 
             public int Rebuilds;
 
             public void RebuildGeometry() { Rebuilds++; }
 
-            public void OnObjectHeightChanged(UWObject pOObject, int piOldZPos) { HeightMoves++; }
+            public void OnObjectHeightChanged(UWObject obj, int oldZPos) { HeightMoves++; }
 
             public int HeightMoves;
 
-            public void SpawnPendingObjectsInTile(int piTileX, int piTileY) { }
+            public void SpawnPendingObjectsInTile(int tileX, int tileY) { }
 
-            public void StrikeTriggeringThing(int piDamage) { }
+            public void StrikeTriggeringThing(int damage) { }
 
-            /// <summary>The blows the world took on a creature (the ward, the damage trap; the core's since E9b).</summary>
-            public int CreatureBlows => Fake.Blows.FindAll(psLine => psLine.StartsWith("Creature")).Count;
+            /// <summary>The blows the world took on a creature (the ward, the damage trap; the core's).</summary>
+            public int CreatureBlows => Fake.BlowLines.FindAll(line => line.StartsWith("Creature")).Count;
 
             public readonly List<UWTrapLaunch> Launches = new List<UWTrapLaunch>();
 
-            public bool LaunchMissile(UWObject pOFrom, UWTrapLaunch pOLaunch)
+            public bool LaunchMissile(UWObject from, UWTrapLaunch launch)
             {
-                Launches.Add(pOLaunch);
+                Launches.Add(launch);
 
                 return true;
             }
 
             public readonly List<int> PlayerSpells = new List<int>();
 
-            public bool CastOnPlayer(int piMajorClass, int piMinorClass)
+            public bool CastOnPlayer(int majorClass, int minorClass)
             {
-                PlayerSpells.Add((piMajorClass << 4) | piMinorClass);
+                PlayerSpells.Add((majorClass << 4) | minorClass);
 
                 return true;
             }
 
             public int Visions;
 
-            public bool ShowVision(UWObject pOTrap, int piTileX, int piTileY, System.Action pOEnded)
+            public bool ShowVision(UWObject trap, int tileX, int tileY, System.Action ended)
             {
                 Visions++;
-                pOEnded?.Invoke();
+                ended?.Invoke();
 
                 return true;
             }
 
-            public void SleepByTrap(bool pbBedroll, bool pbBed) { }
+            public void SleepByTrap(bool bedroll, bool bed) { }
 
             public IUWScheduleHost Schedules { get; set; }
 
-            public bool BeginConversation(int piSlot) => true;
+            public bool BeginConversation(int slot) => true;
 
             public UWObject TalkedTo;
 
-            public bool TalkTo(UWObject pONpcData)
+            public bool TalkTo(UWObject npcData)
             {
-                TalkedTo = pONpcData;
+                TalkedTo = npcData;
 
                 return true;
             }
 
-            public void FlagEndGame(int piMode) => EndGameMode = piMode;
+            public void FlagEndGame(int mode) => EndGameMode = mode;
 
             public int EndGameMode;
         }

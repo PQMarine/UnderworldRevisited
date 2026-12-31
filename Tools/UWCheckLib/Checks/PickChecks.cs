@@ -7,13 +7,11 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE POINTER'S PICK, IN THE CORE (cleanup plan 2, phase D2 step W10e, 2026-12-03): UWPicker runs its own ray
-        /// against the bodies of what is drawn, where UWWorldPicker asked the engine's physics until then. Before the
-        /// old picker went, the running game cast the same rays through both in every level of both games and compared
-        /// the answers (smoke step 'pick, old against new'). Here the rules stand in numbers on bodies made by hand - a
+        /// THE POINTER'S PICK, IN THE CORE: UWPicker runs its own ray
+        /// against the bodies of what is drawn. The rules stand in numbers on bodies made by hand - a
         /// box is met where the ray enters it and not from inside, triangles from their front only, a logic volume is
         /// looked through, a model counts at its first crossed face, a sprite at a drawn pixel of its picture across the
         /// view, a creature beside its box by its picture, a deck covers what lies under it, the two readings - and a
@@ -22,51 +20,51 @@ namespace UnderworldRevisited.Tools
         /// shows that a chunk's squares give what testing every triangle gives. Re-record with --only Pick --record when
         /// a change is meant.
         /// </summary>
-        private static void fCheckPick(CheckContext pOContext)
+        private void CheckPick(CheckContext context)
         {
             Check.Group("Pick (the pointer's ray in the core: boxes, triangles, a model's faces, a sprite's pixels, the two readings; a sweep pinned per level)");
 
-            fPickBodyRules();
-            fPickSiftRules();
-            fPickReadingRules();
-            fPickSpriteRules();
-            fPickShortcutRules();
+            PickBodyRules();
+            PickSiftRules();
+            PickReadingRules();
+            PickSpriteRules();
+            PickShortcutRules();
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    UWGameSession.MakeCurrent(pOContext.Data.Session);
-                    fPickSweepOf("uw1", pOContext.Data, lONow);
+                    Session = context.Data.Session;
+                    PickSweepOf("uw1", context.Data, now);
                 }
 
-                if (pOContext.Uw2DataPath != null)
+                if (context.Uw2DataPath != null)
                 {
-                    DataImport lOUw2 = new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2);
+                    DataImport uw2 = new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2);
 
-                    UWGameSession.MakeCurrent(lOUw2.Session);
-                    fPickSweepOf("uw2", lOUw2, lONow);
+                    Session = uw2.Session;
+                    PickSweepOf("uw2", uw2, now);
                 }
                 else
                     Check.Pass("pick: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "pick.txt", "pick", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "pick.txt", "pick", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         // ------------------------------------------------- Bodies made by hand
 
-        private static readonly UWVector3 msPickAhead = new UWVector3(0f, 0f, 1f);
+        private static readonly UWVector3 s_pickAhead = new UWVector3(0f, 0f, 1f);
 
         /// <summary>A camera looking level along +z: the view matrix's third row points back at it.</summary>
-        private static readonly UWPickView msPickLevelView = new UWPickView
+        private static readonly UWPickView s_pickLevelView = new UWPickView
         {
             HasCamera = true,
             ToCamera = new UWVector3(0f, 0f, -1f),
@@ -82,78 +80,78 @@ namespace UnderworldRevisited.Tools
 
         private const int PickCoinId = 0xA0;
 
-        private static UWPickBody fPickBox(float pfX, float pfY, float pfZ, float pfSize, int piSequence)
+        private static UWPickBody PickBox(float x, float y, float z, float size, int sequence)
         {
             return new UWPickBody
             {
-                Sequence = piSequence,
+                Sequence = sequence,
                 Pose = new UWPickPose
                 {
-                    Origin = new UWVector3(pfX, pfY, pfZ),
+                    Origin = new UWVector3(x, y, z),
                     Right = new UWVector3(1f, 0f, 0f),
                     Up = new UWVector3(0f, 1f, 0f),
                     Forward = new UWVector3(0f, 0f, 1f)
                 },
-                BoxSize = new UWVector3(pfSize, pfSize, pfSize)
+                BoxSize = new UWVector3(size, size, size)
             };
         }
 
-        private static UWPickBody fPickThing(UWPickBody pOBody, int piObjectId, bool pbPickable = false, bool pbWalkedThrough = false)
+        private static UWPickBody PickThing(UWPickBody body, int objectId, bool pickable = false, bool walkedThrough = false)
         {
-            pOBody.HasEntity = true;
-            pOBody.HasObject = true;
-            pOBody.ObjectId = piObjectId;
-            pOBody.CanBePickedUp = pbPickable;
-            pOBody.WalkedThrough = pbWalkedThrough;
+            body.HasEntity = true;
+            body.HasObject = true;
+            body.ObjectId = objectId;
+            body.CanBePickedUp = pickable;
+            body.WalkedThrough = walkedThrough;
 
-            return pOBody;
+            return body;
         }
 
-        private static UWPickResult fPickAlong(UWVector3 pOFrom, UWVector3 pOTowards, UWPickView pOView, IUWPickDecks pIDecks, params UWPickBody[] pOBodies)
+        private static UWPickResult PickAlong(UWVector3 from, UWVector3 towards, UWPickView view, IUWPickDecks decks, params UWPickBody[] bodies)
         {
-            return new UWPicker().Measure(pOBodies, pOFrom, UWPicker.Normalized(pOTowards - pOFrom), 4000f, pOView, pIDecks);
+            return new UWPicker().Measure(bodies, from, UWPicker.Normalized(towards - from), 4000f, view, decks);
         }
 
-        private static string fPickText(UWPickResult pOResult)
+        private static string PickText(UWPickResult result)
         {
-            List<string> lsHits = new List<string>();
+            List<string> hits = new List<string>();
 
-            foreach (UWPickHit lOHit in pOResult.Hits)
-                lsHits.Add(lOHit.Kind + " #" + lOHit.Body.Sequence + " at " + lOHit.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            foreach (UWPickHit hit in result.Hits)
+                hits.Add(hit.Kind + " #" + hit.Body.Sequence + " at " + hit.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
 
-            return lsHits.Count == 0 ? "nothing" : string.Join(", ", lsHits);
+            return hits.Count == 0 ? "nothing" : string.Join(", ", hits);
         }
 
-        private static bool fPickNear(float pfA, float pfB)
+        private static bool PickNear(float a, float b)
         {
-            return Math.Abs(pfA - pfB) < 0.001f;
+            return Math.Abs(a - b) < 0.001f;
         }
 
-        private static void fPickBodyRules()
+        private static void PickBodyRules()
         {
-            UWVector3 lOEye = default(UWVector3);
+            UWVector3 eye = default(UWVector3);
 
             // A box: met where the ray comes in, its side looking back along the ray.
-            UWPickBody lOBox = fPickBox(0f, 0f, 10f, 2f, 0);
-            bool lbMet = UWPicker.MeetBody(lOBox, lOEye, msPickAhead, 4000f, out UWPickHit lOHit);
+            UWPickBody box = PickBox(0f, 0f, 10f, 2f, 0);
+            bool met = UWPicker.MeetBody(box, eye, s_pickAhead, 4000f, out UWPickHit hit);
 
-            fWallThat(lbMet && lOHit.SurfaceDistance == 9f && lOHit.Point.Z == 9f && lOHit.Normal.Z == -1f && lOHit.Normal.X == 0f && lOHit.Triangle == -1,
+            WallThat(met && hit.SurfaceDistance == 9f && hit.Point.Z == 9f && hit.Normal.Z == -1f && hit.Normal.X == 0f && hit.Triangle == -1,
                 "pick: a box is met where the ray enters it, its side looking back along the ray",
-                lbMet ? "at " + lOHit.SurfaceDistance + ", normal " + fPlaceText(lOHit.Normal) : "not met");
+                met ? "at " + hit.SurfaceDistance + ", normal " + PlaceText(hit.Normal) : "not met");
 
-            fWallThat(!UWPicker.MeetBody(lOBox, new UWVector3(0f, 0f, 10f), msPickAhead, 4000f, out lOHit)
-                && !UWPicker.MeetBody(lOBox, new UWVector3(0f, 0f, 9f), msPickAhead, 4000f, out lOHit),
+            WallThat(!UWPicker.MeetBody(box, new UWVector3(0f, 0f, 10f), s_pickAhead, 4000f, out hit)
+                && !UWPicker.MeetBody(box, new UWVector3(0f, 0f, 9f), s_pickAhead, 4000f, out hit),
                 "pick: from inside a box nothing of it is met, nor from a point on its very side", "the eye in its middle, and on its near side");
 
-            fWallThat(!UWPicker.MeetBody(lOBox, lOEye, msPickAhead, 8.5f, out lOHit) && UWPicker.MeetBody(lOBox, lOEye, msPickAhead, 9f, out lOHit),
+            WallThat(!UWPicker.MeetBody(box, eye, s_pickAhead, 8.5f, out hit) && UWPicker.MeetBody(box, eye, s_pickAhead, 9f, out hit),
                 "pick: a box beyond the range is not met, one at its end is", "ranges 8.5 and 9 for a side at 9");
 
-            fWallThat(!UWPicker.MeetBody(lOBox, lOEye, new UWVector3(0f, 0f, -1f), 4000f, out lOHit)
-                && !UWPicker.MeetBody(lOBox, new UWVector3(1.5f, 0f, 0f), msPickAhead, 4000f, out lOHit),
+            WallThat(!UWPicker.MeetBody(box, eye, new UWVector3(0f, 0f, -1f), 4000f, out hit)
+                && !UWPicker.MeetBody(box, new UWVector3(1.5f, 0f, 0f), s_pickAhead, 4000f, out hit),
                 "pick: a box behind the eye or beside the ray is not met", "the ray turned away, and one 1.5 beside a box 2 wide");
 
             // The same box in a body turned a quarter: its own x points along the world's z.
-            UWPickBody lOTurned = new UWPickBody
+            UWPickBody turned = new UWPickBody
             {
                 Pose = new UWPickPose
                 {
@@ -165,16 +163,16 @@ namespace UnderworldRevisited.Tools
                 BoxSize = new UWVector3(2f, 4f, 6f)
             };
 
-            lbMet = UWPicker.MeetBody(lOTurned, lOEye, msPickAhead, 4000f, out lOHit);
+            met = UWPicker.MeetBody(turned, eye, s_pickAhead, 4000f, out hit);
 
-            fWallThat(lbMet && lOHit.SurfaceDistance == 9f && lOHit.Normal.Z == -1f
-                && UWPicker.MeetBody(lOTurned, new UWVector3(-2.5f, 0f, 0f), msPickAhead, 4000f, out UWPickHit _)
-                && !UWPicker.MeetBody(lOTurned, new UWVector3(-3.5f, 0f, 0f), msPickAhead, 4000f, out UWPickHit _),
+            WallThat(met && hit.SurfaceDistance == 9f && hit.Normal.Z == -1f
+                && UWPicker.MeetBody(turned, new UWVector3(-2.5f, 0f, 0f), s_pickAhead, 4000f, out UWPickHit _)
+                && !UWPicker.MeetBody(turned, new UWVector3(-3.5f, 0f, 0f), s_pickAhead, 4000f, out UWPickHit _),
                 "pick: a turned body's box turns with it (2 deep along the ray, 6 wide across it)",
-                lbMet ? "at " + lOHit.SurfaceDistance + ", normal " + fPlaceText(lOHit.Normal) : "not met");
+                met ? "at " + hit.SurfaceDistance + ", normal " + PlaceText(hit.Normal) : "not met");
 
             // Triangles: from their front only. A quad at z = 5 whose corners run clockwise seen from the eye.
-            UWPickBody lOQuad = new UWPickBody
+            UWPickBody quad = new UWPickBody
             {
                 Mesh = new UWPickMesh(new List<UWVector3>
                 {
@@ -182,23 +180,23 @@ namespace UnderworldRevisited.Tools
                 }, new List<int> { 0, 1, 2, 0, 2, 3 })
             };
 
-            lbMet = UWPicker.MeetBody(lOQuad, lOEye, msPickAhead, 4000f, out lOHit);
+            met = UWPicker.MeetBody(quad, eye, s_pickAhead, 4000f, out hit);
 
-            fWallThat(lbMet && lOHit.SurfaceDistance == 5f && lOHit.Normal.Z == -1f && lOHit.Triangle >= 0
-                && !UWPicker.MeetBody(lOQuad, new UWVector3(0f, 0f, 10f), new UWVector3(0f, 0f, -1f), 4000f, out UWPickHit _),
+            WallThat(met && hit.SurfaceDistance == 5f && hit.Normal.Z == -1f && hit.Triangle >= 0
+                && !UWPicker.MeetBody(quad, new UWVector3(0f, 0f, 10f), new UWVector3(0f, 0f, -1f), 4000f, out UWPickHit _),
                 "pick: triangles are met from their front, at the first crossing, and not from behind",
-                lbMet ? "at " + lOHit.SurfaceDistance + ", triangle " + lOHit.Triangle + ", normal " + fPlaceText(lOHit.Normal) : "not met");
+                met ? "at " + hit.SurfaceDistance + ", triangle " + hit.Triangle + ", normal " + PlaceText(hit.Normal) : "not met");
 
             // A door's leaf is closed all round: met from either broad side at its own depth.
-            UWDoorShape lOLeaf = UWDoorGeometry.Leaf(16f, 0f, 52f);
-            UWPickBody lODoor = new UWPickBody { Mesh = new UWPickMesh(lOLeaf.Positions, lOLeaf.Triangles) };
-            bool lbFront = UWPicker.MeetBody(lODoor, new UWVector3(0f, 20f, -30f), msPickAhead, 4000f, out UWPickHit lOFront);
-            bool lbBack = UWPicker.MeetBody(lODoor, new UWVector3(0f, 20f, 30f), new UWVector3(0f, 0f, -1f), 4000f, out UWPickHit lOBack);
+            UWDoorShape leaf = UWDoorGeometry.Leaf(16f, 0f, 52f);
+            UWPickBody door = new UWPickBody { Mesh = new UWPickMesh(leaf.Positions, leaf.Triangles) };
+            bool frontMet = UWPicker.MeetBody(door, new UWVector3(0f, 20f, -30f), s_pickAhead, 4000f, out UWPickHit front);
+            bool backMet = UWPicker.MeetBody(door, new UWVector3(0f, 20f, 30f), new UWVector3(0f, 0f, -1f), 4000f, out UWPickHit back);
 
-            fWallThat(lbFront && lbBack && fPickNear(lOFront.SurfaceDistance, 30f - UWDoorGeometry.LeafHalfDepth) && fPickNear(lOBack.SurfaceDistance, 30f - UWDoorGeometry.LeafHalfDepth)
-                && lOFront.Normal.Z == -1f && lOBack.Normal.Z == 1f,
+            WallThat(frontMet && backMet && PickNear(front.SurfaceDistance, 30f - UWDoorGeometry.LeafHalfDepth) && PickNear(back.SurfaceDistance, 30f - UWDoorGeometry.LeafHalfDepth)
+                && front.Normal.Z == -1f && back.Normal.Z == 1f,
                 "pick: a door's leaf is met from either broad side, at its own depth",
-                (lbFront ? lOFront.SurfaceDistance.ToString() : "not met") + " and " + (lbBack ? lOBack.SurfaceDistance.ToString() : "not met"));
+                (frontMet ? front.SurfaceDistance.ToString() : "not met") + " and " + (backMet ? back.SurfaceDistance.ToString() : "not met"));
         }
 
         /// <summary>What a body made by hand is drawn as.</summary>
@@ -211,29 +209,29 @@ namespace UnderworldRevisited.Tools
             /// <summary>The quad from its point: 16 wide, 16 tall, standing on the point. Drawn in its left half only.</summary>
             public UWPickMesh PickModel => Model;
 
-            public bool TryGetPictureBounds(out float pfMinX, out float pfMaxX, out float pfMinY, out float pfMaxY)
+            public bool TryGetPictureBounds(out float minX, out float maxX, out float minY, out float maxY)
             {
-                pfMinX = -8f;
-                pfMaxX = 8f;
-                pfMinY = 0f;
-                pfMaxY = 16f;
+                minX = -8f;
+                maxX = 8f;
+                minY = 0f;
+                maxY = 16f;
 
                 return HasPicture;
             }
 
-            public bool TryGetPictureQuad(out float pfLeft, out float pfBottom, out float pfWidth, out float pfHeight)
+            public bool TryGetPictureQuad(out float left, out float bottom, out float width, out float height)
             {
-                pfLeft = -8f;
-                pfBottom = 0f;
-                pfWidth = 16f;
-                pfHeight = 16f;
+                left = -8f;
+                bottom = 0f;
+                width = 16f;
+                height = 16f;
 
                 return HasPicture;
             }
 
-            public bool IsPictureOpaque(float pfAcross, float pfUp)
+            public bool IsPictureOpaque(float across, float up)
             {
-                return pfAcross < 0.5f;
+                return across < 0.5f;
             }
         }
 
@@ -245,234 +243,234 @@ namespace UnderworldRevisited.Tools
 
             public float PlaneY;
 
-            public bool TryGetDeck(UWVector3 pOWorld, out float pfPlaneY)
+            public bool TryGetDeck(UWVector3 world, out float planeY)
             {
-                UWPicker.TileOf(pOWorld, out int liX, out int liZ);
+                UWPicker.TileOf(world, out int x, out int z);
 
-                pfPlaneY = PlaneY;
+                planeY = PlaneY;
 
-                return liX == TileX && liZ == TileZ;
+                return x == TileX && z == TileZ;
             }
         }
 
-        private static void fPickSiftRules()
+        private static void PickSiftRules()
         {
-            UWVector3 lOEye = default(UWVector3);
+            UWVector3 eye = default(UWVector3);
 
             // A logic volume is looked through: what stands behind it is the frontmost.
-            UWPickBody lOVolume = fPickBox(0f, 0f, 10f, 4f, 0);
+            UWPickBody volume = PickBox(0f, 0f, 10f, 4f, 0);
 
-            lOVolume.WalkedThrough = true;
+            volume.WalkedThrough = true;
 
-            UWPickBody lOBehind = fPickThing(fPickBox(0f, 0f, 30f, 4f, 1), PickBarrelId);
-            UWPickResult lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOVolume, lOBehind);
+            UWPickBody behind = PickThing(PickBox(0f, 0f, 30f, 4f, 1), PickBarrelId);
+            UWPickResult result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, volume, behind);
 
-            fWallThat(lOResult.Hits.Count == 1 && lOResult.HasFrontmost && lOResult.FrontmostHit.Body == lOBehind,
-                "pick: a body one walks through that stands for nothing is looked through", fPickText(lOResult));
+            WallThat(result.Hits.Count == 1 && result.HasFrontmost && result.FrontmostHit.Body == behind,
+                "pick: a body one walks through that stands for nothing is looked through", PickText(result));
 
             // A model: its box is met at 80, its one drawn face stands at 100; beside the face nothing of it counts.
-            UWPickBody lOModel = fPickThing(fPickBox(0f, 0f, 100f, 40f, 0), PickBarrelId);
+            UWPickBody model = PickThing(PickBox(0f, 0f, 100f, 40f, 0), PickBarrelId);
 
-            lOModel.EntityIsModel = true;
-            lOModel.ByModelShape = true;
-            lOModel.Drawn = new PickDrawn
+            model.EntityIsModel = true;
+            model.ByModelShape = true;
+            model.Drawn = new PickDrawn
             {
                 Model = new UWPickMesh(new List<UWVector3> { new UWVector3(-5f, -5f, 0f), new UWVector3(5f, -5f, 0f), new UWVector3(0f, 5f, 0f) },
                     new List<int> { 0, 1, 2 })
             };
 
-            lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOModel);
+            result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, model);
 
-            UWPickResult lOBeside = fPickAlong(lOEye, new UWVector3(15f, 0f, 100f), msPickLevelView, null, lOModel);
+            UWPickResult beside = PickAlong(eye, new UWVector3(15f, 0f, 100f), s_pickLevelView, null, model);
 
-            fWallThat(lOResult.Hits.Count == 1 && lOResult.Hits[0].Distance == 100f && lOResult.Hits[0].SurfaceDistance == 80f && lOBeside.Hits.Count == 0,
+            WallThat(result.Hits.Count == 1 && result.Hits[0].Distance == 100f && result.Hits[0].SurfaceDistance == 80f && beside.Hits.Count == 0,
                 "pick: a model counts where the ray first crosses a drawn face (either side of it), not at its box, and not beside its faces",
-                fPickText(lOResult) + "; beside: " + fPickText(lOBeside));
+                PickText(result) + "; beside: " + PickText(beside));
 
             // A thing under a table: the table's box is nearer, its face farther - the thing is read first.
-            UWPickBody lOUnder = fPickThing(fPickBox(0f, 0f, 90f, 4f, 1), PickCoinId, true);
+            UWPickBody under = PickThing(PickBox(0f, 0f, 90f, 4f, 1), PickCoinId, true);
 
-            lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOModel, lOUnder);
+            result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, model, under);
 
-            fWallThat(lOResult.Hits.Count == 2 && lOResult.Hits[0].Body == lOUnder && lOResult.HasPickable && lOResult.PickableHit.Body == lOUnder,
-                "pick: what lies inside a model's box before its first face is read before the model", fPickText(lOResult));
+            WallThat(result.Hits.Count == 2 && result.Hits[0].Body == under && result.HasPickable && result.PickableHit.Body == under,
+                "pick: what lies inside a model's box before its first face is read before the model", PickText(result));
 
             // Two bodies at one distance: the one that came into the world later is read first.
-            UWPickBody lOLater = fPickThing(fPickBox(0f, 0f, 50f, 4f, 5), PickCoinId, true);
-            UWPickBody lOEarlier = fPickThing(fPickBox(0f, 0f, 50f, 4f, 3), PickCoinId, true);
+            UWPickBody later = PickThing(PickBox(0f, 0f, 50f, 4f, 5), PickCoinId, true);
+            UWPickBody earlier = PickThing(PickBox(0f, 0f, 50f, 4f, 3), PickCoinId, true);
 
-            lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOLater, lOEarlier);
+            result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, later, earlier);
 
-            UWPickResult lOOtherWay = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOEarlier, lOLater);
+            UWPickResult otherWay = PickAlong(eye, s_pickAhead, s_pickLevelView, null, earlier, later);
 
-            fWallThat(lOResult.Hits.Count == 2 && lOResult.Hits[0].Body == lOLater && lOResult.PickableHit.Body == lOLater
-                && lOOtherWay.Hits.Count == 2 && lOOtherWay.Hits[0].Body == lOLater,
+            WallThat(result.Hits.Count == 2 && result.Hits[0].Body == later && result.PickableHit.Body == later
+                && otherWay.Hits.Count == 2 && otherWay.Hits[0].Body == later,
                 "pick: of two things at one distance the one that came into the world later is read first, whatever order they are given in",
-                fPickText(lOResult) + "; " + fPickText(lOOtherWay));
+                PickText(result) + "; " + PickText(otherWay));
 
             // A thing and bare stone at one distance (a door's leaf and its frame where they meet): the thing first,
             // though the stone came later.
-            UWPickBody lOStone = fPickBox(0f, 0f, 50f, 4f, 9);
+            UWPickBody stone = PickBox(0f, 0f, 50f, 4f, 9);
 
-            lOStone.HasEntity = true;
-            lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOStone, lOEarlier);
+            stone.HasEntity = true;
+            result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, stone, earlier);
 
             // The stone a hair nearer (its side at 47.995, the thing's at 48), and clearly nearer (at 47.9).
-            UWPickBody lOHairNearer = fPickBox(0f, 0f, 50f, 4.01f, 9);
-            UWPickBody lONearer = fPickBox(0f, 0f, 50f, 4.2f, 9);
+            UWPickBody hairNearer = PickBox(0f, 0f, 50f, 4.01f, 9);
+            UWPickBody nearer = PickBox(0f, 0f, 50f, 4.2f, 9);
 
-            lOHairNearer.HasEntity = true;
-            lONearer.HasEntity = true;
+            hairNearer.HasEntity = true;
+            nearer.HasEntity = true;
 
-            UWPickResult lOHair = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOHairNearer, lOEarlier, lOLater);
-            UWPickResult lOClear = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lONearer, lOEarlier);
+            UWPickResult hair = PickAlong(eye, s_pickAhead, s_pickLevelView, null, hairNearer, earlier, later);
+            UWPickResult clear = PickAlong(eye, s_pickAhead, s_pickLevelView, null, nearer, earlier);
 
-            fWallThat(lOResult.Hits.Count == 2 && lOResult.Hits[0].Body == lOEarlier && lOResult.Hits[1].Body == lOStone
-                && lOResult.FrontmostHit.Body == lOEarlier
-                && lOHair.Hits.Count == 3 && lOHair.Hits[0].Body == lOLater && lOHair.Hits[1].Body == lOEarlier && lOHair.Hits[2].Body == lOHairNearer
-                && lOClear.Hits.Count == 2 && lOClear.Hits[0].Body == lONearer && !lOClear.HasPickable,
+            WallThat(result.Hits.Count == 2 && result.Hits[0].Body == earlier && result.Hits[1].Body == stone
+                && result.FrontmostHit.Body == earlier
+                && hair.Hits.Count == 3 && hair.Hits[0].Body == later && hair.Hits[1].Body == earlier && hair.Hits[2].Body == hairNearer
+                && clear.Hits.Count == 2 && clear.Hits[0].Body == nearer && !clear.HasPickable,
                 "pick: a thing is read before bare stone (a frame, a wall) at its distance or within a hundredth of a unit before it, not before stone clearly nearer",
-                fPickText(lOResult) + "; " + fPickText(lOHair) + "; " + fPickText(lOClear));
+                PickText(result) + "; " + PickText(hair) + "; " + PickText(clear));
 
             // Switched off: not met.
-            lOLater.Enabled = false;
-            lOEarlier.Enabled = false;
-            lOResult = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOLater, lOEarlier);
+            later.Enabled = false;
+            earlier.Enabled = false;
+            result = PickAlong(eye, s_pickAhead, s_pickLevelView, null, later, earlier);
 
-            fWallThat(lOResult.Hits.Count == 0 && !lOResult.HasFrontmost, "pick: a body switched off (a thing in flight) is not met", fPickText(lOResult));
+            WallThat(result.Hits.Count == 0 && !result.HasFrontmost, "pick: a body switched off (a thing in flight) is not met", PickText(result));
         }
 
-        private static void fPickReadingRules()
+        private static void PickReadingRules()
         {
-            UWVector3 lOEye = default(UWVector3);
+            UWVector3 eye = default(UWVector3);
 
             // What a body is.
-            UWPickBody lOWall = fPickBox(0f, 0f, 60f, 4f, 9);
-            UWPickBody lOFrame = fPickBox(0f, 0f, 60f, 4f, 9);
+            UWPickBody wall = PickBox(0f, 0f, 60f, 4f, 9);
+            UWPickBody frame = PickBox(0f, 0f, 60f, 4f, 9);
 
-            lOFrame.HasEntity = true;
+            frame.HasEntity = true;
 
-            UWPickBody lODoor = fPickThing(fPickBox(0f, 0f, 60f, 4f, 9), 0x140);
+            UWPickBody door = PickThing(PickBox(0f, 0f, 60f, 4f, 9), 0x140);
 
-            lODoor.IsDoor = true;
+            door.IsDoor = true;
 
-            string lsKinds = UWPicker.Classify(lOWall) + " " + UWPicker.Classify(lOFrame) + " " + UWPicker.Classify(lODoor) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), PickGoblinId)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), UWObjectIds.Bridge)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), PickCoinId, true)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), PickSparksId)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), UWObjectMechanics.FountainWaterObjectId)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), UWSilverTreeRules.TreeObjectId)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), PickBarrelId)) + " "
-                + UWPicker.Classify(fPickThing(fPickBox(0f, 0f, 0f, 1f, 0), PickBarrelId, false, true));
+            string kinds = UWPicker.Classify(wall) + " " + UWPicker.Classify(frame) + " " + UWPicker.Classify(door) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), PickGoblinId)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), UWObjectIds.Bridge)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), PickCoinId, true)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), PickSparksId)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), UWObjectMechanics.FountainWaterObjectId)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), UWSilverTreeRules.TreeObjectId)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), PickBarrelId)) + " "
+                + UWPicker.Classify(PickThing(PickBox(0f, 0f, 0f, 1f, 0), PickBarrelId, false, true));
 
             Check.Str("pick: what a body is - a wall's faces, a frame, a door, a creature, a bridge, a thing to take, an effect, the fountain's water, the silver tree, a solid thing, a thing walked over",
-                lsKinds, "Geometry Geometry Door Creature Bridge Pickable PassThroughEffect AnimatedSolid AnimatedSolid Solid WalkOver");
+                kinds, "Geometry Geometry Door Creature Bridge Pickable PassThroughEffect AnimatedSolid AnimatedSolid Solid WalkOver");
 
             // Frontmost: an effect is looked past for a thing behind it, not for a wall.
-            UWPickBody lOSparks = fPickThing(fPickBox(0f, 0f, 10f, 4f, 0), PickSparksId);
-            UWPickBody lOGoblin = fPickThing(fPickBox(0f, 0f, 30f, 4f, 1), PickGoblinId);
-            UWPickResult lOPastEffect = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOSparks, lOGoblin, lOWall);
-            UWPickResult lOAtEffect = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOSparks, lOWall);
+            UWPickBody sparks = PickThing(PickBox(0f, 0f, 10f, 4f, 0), PickSparksId);
+            UWPickBody goblin = PickThing(PickBox(0f, 0f, 30f, 4f, 1), PickGoblinId);
+            UWPickResult pastEffect = PickAlong(eye, s_pickAhead, s_pickLevelView, null, sparks, goblin, wall);
+            UWPickResult atEffect = PickAlong(eye, s_pickAhead, s_pickLevelView, null, sparks, wall);
 
-            fWallThat(lOPastEffect.HasFrontmost && lOPastEffect.FrontmostHit.Body == lOGoblin && lOAtEffect.HasFrontmost && lOAtEffect.FrontmostHit.Body == lOSparks,
+            WallThat(pastEffect.HasFrontmost && pastEffect.FrontmostHit.Body == goblin && atEffect.HasFrontmost && atEffect.FrontmostHit.Body == sparks,
                 "pick: the frontmost looks past an effect at a creature behind it, and takes the effect when only a wall follows",
-                fPickText(lOPastEffect) + "; " + fPickText(lOAtEffect));
+                PickText(pastEffect) + "; " + PickText(atEffect));
 
             // Pickable: a thing walked over and an effect do not stop the search, a solid thing, a creature and a wall do.
-            UWPickBody lOBones = fPickThing(fPickBox(0f, 0f, 20f, 4f, 2), PickBarrelId, false, true);
-            UWPickBody lOCoin = fPickThing(fPickBox(0f, 0f, 40f, 4f, 3), PickCoinId, true);
-            UWPickBody lOBarrel = fPickThing(fPickBox(0f, 0f, 20f, 4f, 4), PickBarrelId);
-            UWPickResult lOThrough = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOSparks, lOBones, lOCoin);
-            UWPickResult lOStoppedBySolid = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOBarrel, lOCoin);
-            UWPickResult lOStoppedByCreature = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOGoblin, lOCoin);
+            UWPickBody bones = PickThing(PickBox(0f, 0f, 20f, 4f, 2), PickBarrelId, false, true);
+            UWPickBody coin = PickThing(PickBox(0f, 0f, 40f, 4f, 3), PickCoinId, true);
+            UWPickBody barrel = PickThing(PickBox(0f, 0f, 20f, 4f, 4), PickBarrelId);
+            UWPickResult through = PickAlong(eye, s_pickAhead, s_pickLevelView, null, sparks, bones, coin);
+            UWPickResult stoppedBySolid = PickAlong(eye, s_pickAhead, s_pickLevelView, null, barrel, coin);
+            UWPickResult stoppedByCreature = PickAlong(eye, s_pickAhead, s_pickLevelView, null, goblin, coin);
 
-            lOWall.Pose.Origin = new UWVector3(0f, 0f, 20f);
+            wall.Pose.Origin = new UWVector3(0f, 0f, 20f);
 
-            UWPickResult lOStoppedByWall = fPickAlong(lOEye, msPickAhead, msPickLevelView, null, lOWall, lOCoin);
+            UWPickResult stoppedByWall = PickAlong(eye, s_pickAhead, s_pickLevelView, null, wall, coin);
 
-            fWallThat(lOThrough.HasPickable && lOThrough.PickableHit.Body == lOCoin && !lOStoppedBySolid.HasPickable && !lOStoppedByCreature.HasPickable
-                && !lOStoppedByWall.HasPickable,
+            WallThat(through.HasPickable && through.PickableHit.Body == coin && !stoppedBySolid.HasPickable && !stoppedByCreature.HasPickable
+                && !stoppedByWall.HasPickable,
                 "pick: the taking reaches past an effect and a thing walked over, not through a solid thing, a creature or a wall",
-                fPickText(lOThrough) + "; " + fPickText(lOStoppedBySolid) + "; " + fPickText(lOStoppedByCreature) + "; " + fPickText(lOStoppedByWall));
+                PickText(through) + "; " + PickText(stoppedBySolid) + "; " + PickText(stoppedByCreature) + "; " + PickText(stoppedByWall));
         }
 
-        private static void fPickSpriteRules()
+        private static void PickSpriteRules()
         {
             // The sprite's frame: level view, and a view pitched 45 degrees down (its lean held at the original's bound).
-            bool lbLevel = UWPicker.TryGetSpriteFrame(msPickLevelView, out UWVector3 lOBack, out UWVector3 lORight, out UWVector3 lOUp, out float lfScale);
+            bool level = UWPicker.TryGetSpriteFrame(s_pickLevelView, out UWVector3 back, out UWVector3 right, out UWVector3 up, out float scale);
 
-            fWallThat(lbLevel && lOBack.Z == -1f && lORight.X == 1f && lOUp.Y == 1f && lfScale == 1f,
+            WallThat(level && back.Z == -1f && right.X == 1f && up.Y == 1f && scale == 1f,
                 "pick: in a level view a sprite stands upright across the view at its full height",
-                "back " + fPlaceText(lOBack) + ", right " + fPlaceText(lORight) + ", up " + fPlaceText(lOUp) + ", height " + lfScale);
+                "back " + PlaceText(back) + ", right " + PlaceText(right) + ", up " + PlaceText(up) + ", height " + scale);
 
-            float lfHalf = 0.70710678f;
-            UWPickView lODown = new UWPickView
+            float half = 0.70710678f;
+            UWPickView down = new UWPickView
             {
                 HasCamera = true,
-                ToCamera = new UWVector3(0f, lfHalf, -lfHalf),
-                UpY = lfHalf,
-                Ahead = new UWVector3(0f, -lfHalf, lfHalf)
+                ToCamera = new UWVector3(0f, half, -half),
+                UpY = half,
+                Ahead = new UWVector3(0f, -half, half)
             };
 
-            UWPicker.TryGetSpriteFrame(lODown, out lOBack, out lORight, out lOUp, out lfScale);
+            UWPicker.TryGetSpriteFrame(down, out back, out right, out up, out scale);
 
-            fWallThat(lOUp.Y == UWPicker.SpriteHeightFloor && fPickNear(UWPicker.Length(new UWVector3(lOUp.X, 0f, lOUp.Z)), UWPicker.SpriteLeanLimit)
-                && lfScale == UWPicker.SpriteHeightFloor && lORight.X == 1f,
+            WallThat(up.Y == UWPicker.SpriteHeightFloor && PickNear(UWPicker.Length(new UWVector3(up.X, 0f, up.Z)), UWPicker.SpriteLeanLimit)
+                && scale == UWPicker.SpriteHeightFloor && right.X == 1f,
                 "pick: looking down 45 degrees a sprite leans no further than 22.5 degrees and keeps cos 22.5 of its height",
-                "up " + fPlaceText(lOUp) + ", height " + lfScale);
+                "up " + PlaceText(up) + ", height " + scale);
 
-            fWallThat(!UWPicker.TryGetSpriteFrame(default(UWPickView), out lOBack, out lORight, out lOUp, out lfScale),
+            WallThat(!UWPicker.TryGetSpriteFrame(default(UWPickView), out back, out right, out up, out scale),
                 "pick: without a camera no sprite's pixels are asked", "no frame");
 
             // A sprite 16 wide on its point at z 50, drawn in its left half only; its box 16 all round.
-            UWVector3 lOEye = new UWVector3(0f, 8f, 0f);
-            UWPickBody lOSprite = fPickThing(fPickBox(0f, 0f, 50f, 16f, 0), PickCoinId, true);
+            UWVector3 eye = new UWVector3(0f, 8f, 0f);
+            UWPickBody sprite = PickThing(PickBox(0f, 0f, 50f, 16f, 0), PickCoinId, true);
 
-            lOSprite.BoxCentre = new UWVector3(0f, 8f, 0f);
-            lOSprite.Drawn = new PickDrawn { HasPicture = true };
+            sprite.BoxCentre = new UWVector3(0f, 8f, 0f);
+            sprite.Drawn = new PickDrawn { HasPicture = true };
 
-            UWPickResult lODrawn = fPickAlong(lOEye, new UWVector3(-4f, 8f, 50f), msPickLevelView, null, lOSprite);
-            UWPickResult lOEmpty = fPickAlong(lOEye, new UWVector3(4f, 8f, 50f), msPickLevelView, null, lOSprite);
-            UWPickResult lONoCamera = fPickAlong(lOEye, new UWVector3(4f, 8f, 50f), default(UWPickView), null, lOSprite);
+            UWPickResult drawn = PickAlong(eye, new UWVector3(-4f, 8f, 50f), s_pickLevelView, null, sprite);
+            UWPickResult empty = PickAlong(eye, new UWVector3(4f, 8f, 50f), s_pickLevelView, null, sprite);
+            UWPickResult noCamera = PickAlong(eye, new UWVector3(4f, 8f, 50f), default(UWPickView), null, sprite);
 
-            fWallThat(lODrawn.Hits.Count == 1 && lOEmpty.Hits.Count == 0 && lONoCamera.Hits.Count == 1,
+            WallThat(drawn.Hits.Count == 1 && empty.Hits.Count == 0 && noCamera.Hits.Count == 1,
                 "pick: a sprite counts where the ray meets a drawn pixel of its picture, not at an empty one of its box (by its box alone without a camera)",
-                fPickText(lODrawn) + "; " + fPickText(lOEmpty) + "; " + fPickText(lONoCamera));
+                PickText(drawn) + "; " + PickText(empty) + "; " + PickText(noCamera));
 
             // A creature: its box 4 wide, its picture 16 - beside the box it is met by its picture alone, at the picture's depth.
-            UWPickBody lOCreature = fPickThing(fPickBox(0f, 0f, 50f, 4f, 0), PickGoblinId);
+            UWPickBody creature = PickThing(PickBox(0f, 0f, 50f, 4f, 0), PickGoblinId);
 
-            lOCreature.BoxCentre = new UWVector3(0f, 8f, 0f);
-            lOCreature.BoxSize = new UWVector3(4f, 16f, 4f);
-            lOCreature.Drawn = new PickDrawn { HasPicture = true };
-            lOCreature.ByPictureAlone = true;
+            creature.BoxCentre = new UWVector3(0f, 8f, 0f);
+            creature.BoxSize = new UWVector3(4f, 16f, 4f);
+            creature.Drawn = new PickDrawn { HasPicture = true };
+            creature.ByPictureAlone = true;
 
-            UWPickResult lOArm = fPickAlong(lOEye, new UWVector3(-6f, 8f, 50f), msPickLevelView, null, lOCreature);
-            UWPickResult lOAir = fPickAlong(lOEye, new UWVector3(6f, 8f, 50f), msPickLevelView, null, lOCreature);
-            bool lbByPicture = lOArm.Hits.Count == 1 && lOArm.Hits[0].ByPicture && lOArm.Hits[0].Kind == UWPickKind.Creature;
+            UWPickResult arm = PickAlong(eye, new UWVector3(-6f, 8f, 50f), s_pickLevelView, null, creature);
+            UWPickResult air = PickAlong(eye, new UWVector3(6f, 8f, 50f), s_pickLevelView, null, creature);
+            bool byPicture = arm.Hits.Count == 1 && arm.Hits[0].ByPicture && arm.Hits[0].Kind == UWPickKind.Creature;
 
-            fWallThat(lbByPicture && lOArm.Hits[0].Point.X == 0f && lOArm.Hits[0].Point.Z == 50f && fPickNear(lOArm.Hits[0].Point.Y, 8f)
-                && fPickNear(lOArm.Hits[0].Distance, UWPicker.Length(new UWVector3(-6f, 0f, 50f))) && lOAir.Hits.Count == 0,
+            WallThat(byPicture && arm.Hits[0].Point.X == 0f && arm.Hits[0].Point.Z == 50f && PickNear(arm.Hits[0].Point.Y, 8f)
+                && PickNear(arm.Hits[0].Distance, UWPicker.Length(new UWVector3(-6f, 0f, 50f))) && air.Hits.Count == 0,
                 "pick: a creature is met by its picture beside its box - at the picture's depth, its point the creature's own spot - and not where the picture is empty",
-                fPickText(lOArm) + (lbByPicture ? " point " + fPlaceText(lOArm.Hits[0].Point) : string.Empty) + "; " + fPickText(lOAir));
+                PickText(arm) + (byPicture ? " point " + PlaceText(arm.Hits[0].Point) : string.Empty) + "; " + PickText(air));
 
-            lOCreature.ByPictureAlone = false;
-            lOArm = fPickAlong(lOEye, new UWVector3(-6f, 8f, 50f), msPickLevelView, null, lOCreature);
+            creature.ByPictureAlone = false;
+            arm = PickAlong(eye, new UWVector3(-6f, 8f, 50f), s_pickLevelView, null, creature);
 
-            fWallThat(lOArm.Hits.Count == 0, "pick: only a creature whose picture is shown is met beside its box", fPickText(lOArm));
+            WallThat(arm.Hits.Count == 0, "pick: only a creature whose picture is shown is met beside its box", PickText(arm));
 
             // A deck at height 20 over the sprite's tile: from above the deck the sprite under it is covered.
-            PickDeck lODeck = new PickDeck { TileX = 0, TileZ = 1, PlaneY = 20f };
-            UWVector3 lOAbove = new UWVector3(0f, 60f, 40f);
-            UWVector3 lOAim = new UWVector3(-4f, 8f, 50f);
-            UWPickResult lOCovered = fPickAlong(lOAbove, lOAim, msPickLevelView, lODeck, lOSprite);
-            UWPickResult lOOpen = fPickAlong(lOAbove, lOAim, msPickLevelView, null, lOSprite);
-            UWPickResult lOFromBelow = fPickAlong(new UWVector3(0f, 8f, 0f), lOAim, msPickLevelView, lODeck, lOSprite);
+            PickDeck deck = new PickDeck { TileX = 0, TileZ = 1, PlaneY = 20f };
+            UWVector3 above = new UWVector3(0f, 60f, 40f);
+            UWVector3 aim = new UWVector3(-4f, 8f, 50f);
+            UWPickResult covered = PickAlong(above, aim, s_pickLevelView, deck, sprite);
+            UWPickResult open = PickAlong(above, aim, s_pickLevelView, null, sprite);
+            UWPickResult fromBelow = PickAlong(new UWVector3(0f, 8f, 0f), aim, s_pickLevelView, deck, sprite);
 
-            fWallThat(lOCovered.Hits.Count == 0 && lOOpen.Hits.Count == 1 && lOFromBelow.Hits.Count == 1,
+            WallThat(covered.Hits.Count == 0 && open.Hits.Count == 1 && fromBelow.Hits.Count == 1,
                 "pick: a sprite under a bridge's deck is covered from above the deck, and met from below it",
-                fPickText(lOCovered) + "; without a deck " + fPickText(lOOpen) + "; from below " + fPickText(lOFromBelow));
+                PickText(covered) + "; without a deck " + PickText(open) + "; from below " + PickText(fromBelow));
         }
 
         // ------------------------------------------------- The short cuts
@@ -482,238 +480,238 @@ namespace UnderworldRevisited.Tools
         /// poses turned about the upright, and meshes large enough for squares - and rays through them from all sides,
         /// each measured with the first look by the ball and the squares along the ray, and without both.
         /// </summary>
-        private static void fPickShortcutRules()
+        private static void PickShortcutRules()
         {
-            uint liSeed = 20261203u;
+            uint seed = 20261203u;
 
-            float lfNext()
+            float LfNext()
             {
-                liSeed = (liSeed * 1664525u) + 1013904223u;
+                seed = (seed * 1664525u) + 1013904223u;
 
-                return (liSeed >> 8) / 16777216f;
+                return (seed >> 8) / 16777216f;
             }
 
-            List<UWPickBody> lOBodies = new List<UWPickBody>();
+            List<UWPickBody> bodies = new List<UWPickBody>();
 
-            for (int liAt = 0; liAt < 240; liAt++)
+            for (int at = 0; at < 240; at++)
             {
-                double ldTurn = lfNext() * Math.PI * 2.0;
-                float lfSin = (float)Math.Sin(ldTurn);
-                float lfCos = (float)Math.Cos(ldTurn);
-                UWPickBody lOBody = new UWPickBody
+                double turn = LfNext() * Math.PI * 2.0;
+                float sin = (float)Math.Sin(turn);
+                float cos = (float)Math.Cos(turn);
+                UWPickBody body = new UWPickBody
                 {
-                    Sequence = liAt,
+                    Sequence = at,
                     Pose = new UWPickPose
                     {
-                        Origin = new UWVector3((lfNext() * 800f) - 400f, (lfNext() * 200f) - 100f, (lfNext() * 800f) - 400f),
-                        Right = new UWVector3(lfCos, 0f, -lfSin),
+                        Origin = new UWVector3((LfNext() * 800f) - 400f, (LfNext() * 200f) - 100f, (LfNext() * 800f) - 400f),
+                        Right = new UWVector3(cos, 0f, -sin),
                         Up = new UWVector3(0f, 1f, 0f),
-                        Forward = new UWVector3(lfSin, 0f, lfCos)
+                        Forward = new UWVector3(sin, 0f, cos)
                     },
-                    BoxCentre = new UWVector3((lfNext() * 20f) - 10f, lfNext() * 20f, (lfNext() * 20f) - 10f),
-                    BoxSize = new UWVector3(1f + (lfNext() * 60f), 1f + (lfNext() * 60f), 1f + (lfNext() * 60f))
+                    BoxCentre = new UWVector3((LfNext() * 20f) - 10f, LfNext() * 20f, (LfNext() * 20f) - 10f),
+                    BoxSize = new UWVector3(1f + (LfNext() * 60f), 1f + (LfNext() * 60f), 1f + (LfNext() * 60f))
                 };
 
-                fPickThing(lOBody, liAt % 3 == 0 ? PickCoinId : PickBarrelId, liAt % 3 == 0, liAt % 7 == 0);
-                lOBodies.Add(lOBody);
+                PickThing(body, at % 3 == 0 ? PickCoinId : PickBarrelId, at % 3 == 0, at % 7 == 0);
+                bodies.Add(body);
             }
 
             // Four meshes of 12 by 12 squares of two triangles each, a rolling floor seen from above.
-            for (int liMesh = 0; liMesh < 4; liMesh++)
+            for (int mesh = 0; mesh < 4; mesh++)
             {
-                List<UWVector3> lOCorners = new List<UWVector3>();
-                List<int> liTriangles = new List<int>();
+                List<UWVector3> corners = new List<UWVector3>();
+                List<int> triangles = new List<int>();
 
-                for (int liZ = 0; liZ <= 12; liZ++)
+                for (int z = 0; z <= 12; z++)
                 {
-                    for (int liX = 0; liX <= 12; liX++)
-                        lOCorners.Add(new UWVector3((liX * 64f) - 384f, (lfNext() * 48f) - 160f - (liMesh * 30f), (liZ * 64f) - 384f));
+                    for (int x = 0; x <= 12; x++)
+                        corners.Add(new UWVector3((x * 64f) - 384f, (LfNext() * 48f) - 160f - (mesh * 30f), (z * 64f) - 384f));
                 }
 
-                for (int liZ = 0; liZ < 12; liZ++)
+                for (int z = 0; z < 12; z++)
                 {
-                    for (int liX = 0; liX < 12; liX++)
+                    for (int x = 0; x < 12; x++)
                     {
-                        int liCorner = (liZ * 13) + liX;
+                        int cornerIndex = (z * 13) + x;
 
-                        liTriangles.AddRange(new[] { liCorner, liCorner + 13, liCorner + 14, liCorner, liCorner + 14, liCorner + 1 });
+                        triangles.AddRange(new[] { cornerIndex, cornerIndex + 13, cornerIndex + 14, cornerIndex, cornerIndex + 14, cornerIndex + 1 });
                     }
                 }
 
-                lOBodies.Add(new UWPickBody
+                bodies.Add(new UWPickBody
                 {
-                    Sequence = 240 + liMesh,
+                    Sequence = 240 + mesh,
                     Pose = new UWPickPose
                     {
-                        Origin = new UWVector3(liMesh * 37f, 0f, liMesh * -53f),
+                        Origin = new UWVector3(mesh * 37f, 0f, mesh * -53f),
                         Right = new UWVector3(1f, 0f, 0f),
                         Up = new UWVector3(0f, 1f, 0f),
                         Forward = new UWVector3(0f, 0f, 1f)
                     },
-                    Mesh = new UWPickMesh(lOCorners, liTriangles)
+                    Mesh = new UWPickMesh(corners, triangles)
                 });
             }
 
-            foreach (UWPickBody lOBody in lOBodies)
-                lOBody.SettleBound();
+            foreach (UWPickBody body in bodies)
+                body.SettleBound();
 
-            UWPicker lOShort = new UWPicker();
-            UWPicker lOLong = new UWPicker { Shortcuts = false };
-            int liRays = 0;
-            int liHits = 0;
-            int liDiffer = 0;
-            int liPassed = 0;
+            UWPicker withShortcuts = new UWPicker();
+            UWPicker withoutShortcuts = new UWPicker { Shortcuts = false };
+            int rays = 0;
+            int hits = 0;
+            int differ = 0;
+            int passed = 0;
 
-            for (int liAt = 0; liAt < 4000; liAt++)
+            for (int at = 0; at < 4000; at++)
             {
-                UWVector3 lOEye = new UWVector3((lfNext() * 1200f) - 600f, (lfNext() * 400f) - 100f, (lfNext() * 1200f) - 600f);
-                UWVector3 lOAim = new UWVector3((lfNext() * 800f) - 400f, (lfNext() * 300f) - 200f, (lfNext() * 800f) - 400f);
-                UWVector3 lODirection = UWPicker.Normalized(lOAim - lOEye);
-                float lfRange = liAt % 5 == 0 ? 300f : 4000f;
-                UWPickResult lOA = lOShort.Measure(lOBodies, lOEye, lODirection, lfRange, default(UWPickView), null);
-                UWPickResult lOB = lOLong.Measure(lOBodies, lOEye, lODirection, lfRange, default(UWPickView), null);
-                bool lbSame = lOA.Hits.Count == lOB.Hits.Count && lOA.HasFrontmost == lOB.HasFrontmost && lOA.HasPickable == lOB.HasPickable
-                    && (!lOA.HasFrontmost || lOA.FrontmostHit.Body == lOB.FrontmostHit.Body)
-                    && (!lOA.HasPickable || lOA.PickableHit.Body == lOB.PickableHit.Body);
+                UWVector3 eye = new UWVector3((LfNext() * 1200f) - 600f, (LfNext() * 400f) - 100f, (LfNext() * 1200f) - 600f);
+                UWVector3 aim = new UWVector3((LfNext() * 800f) - 400f, (LfNext() * 300f) - 200f, (LfNext() * 800f) - 400f);
+                UWVector3 direction = UWPicker.Normalized(aim - eye);
+                float range = at % 5 == 0 ? 300f : 4000f;
+                UWPickResult a = withShortcuts.Measure(bodies, eye, direction, range, default(UWPickView), null);
+                UWPickResult b = withoutShortcuts.Measure(bodies, eye, direction, range, default(UWPickView), null);
+                bool same = a.Hits.Count == b.Hits.Count && a.HasFrontmost == b.HasFrontmost && a.HasPickable == b.HasPickable
+                    && (!a.HasFrontmost || a.FrontmostHit.Body == b.FrontmostHit.Body)
+                    && (!a.HasPickable || a.PickableHit.Body == b.PickableHit.Body);
 
-                for (int liHit = 0; lbSame && liHit < lOA.Hits.Count; liHit++)
-                    lbSame = lOA.Hits[liHit].Body == lOB.Hits[liHit].Body && lOA.Hits[liHit].Distance == lOB.Hits[liHit].Distance
-                        && lOA.Hits[liHit].Triangle == lOB.Hits[liHit].Triangle;
+                for (int hit = 0; same && hit < a.Hits.Count; hit++)
+                    same = a.Hits[hit].Body == b.Hits[hit].Body && a.Hits[hit].Distance == b.Hits[hit].Distance
+                        && a.Hits[hit].Triangle == b.Hits[hit].Triangle;
 
-                liRays++;
-                liHits += lOB.Hits.Count;
-                liPassed += lOBodies.Count - lOB.Hits.Count;
+                rays++;
+                hits += b.Hits.Count;
+                passed += bodies.Count - b.Hits.Count;
 
-                if (!lbSame)
-                    liDiffer++;
+                if (!same)
+                    differ++;
             }
 
-            fWallThat(liDiffer == 0 && liHits > liRays,
+            WallThat(differ == 0 && hits > rays,
                 "pick: the short cuts change no answer - the first look by a body's ball and the squares along the ray against every body by its shape and every triangle ("
-                + lOBodies.Count + " bodies, " + liRays + " rays, " + liHits + " hits)", liDiffer + " rays differ");
+                + bodies.Count + " bodies, " + rays + " rays, " + hits + " hits)", differ + " rays differ");
 
             // The ball holds its body: a ray aimed at a box's far corner is not let go.
-            UWPickBody lOCorner = fPickBox(0f, 0f, 100f, 40f, 0);
+            UWPickBody corner = PickBox(0f, 0f, 100f, 40f, 0);
 
-            lOCorner.SettleBound();
+            corner.SettleBound();
 
-            UWPickResult lOAtCorner = new UWPicker().Measure(new[] { lOCorner }, default(UWVector3), UWPicker.Normalized(new UWVector3(19.99f, 19.99f, 80f)), 4000f,
+            UWPickResult atCorner = new UWPicker().Measure(new[] { corner }, default(UWVector3), UWPicker.Normalized(new UWVector3(19.99f, 19.99f, 80f)), 4000f,
                 default(UWPickView), null);
 
-            fWallThat(lOAtCorner.Hits.Count == 1 && lOCorner.BoundRadius > 34.6f && lOCorner.BoundRadius < 35.3f,
+            WallThat(atCorner.Hits.Count == 1 && corner.BoundRadius > 34.6f && corner.BoundRadius < 35.3f,
                 "pick: a body's ball reaches a little beyond its shape's corners (half diagonal 34.64, a thousandth and half a unit more)",
-                "radius " + lOCorner.BoundRadius.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " + fPickText(lOAtCorner));
+                "radius " + corner.BoundRadius.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ", " + PickText(atCorner));
         }
 
         // ------------------------------------------------- The sweep over a level's own faces
 
-        private static readonly float[] msPickSweepPitches = { -40f, -15f, 5f, 30f };
+        private static readonly float[] s_pickSweepPitches = { -40f, -15f, 5f, 30f };
 
-        private static void fPickSweepOf(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private static void PickSweepOf(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            int liOffset = fFloorSliceOffset(pOData);
-            int liLevels = 0;
-            long liRays = 0;
-            long liCompared = 0;
-            int liSquaresDiffer = 0;
-            long liOpenAir = 0;
-            UWPicker lOPicker = new UWPicker();
+            int offset = FloorSliceOffset(data);
+            int levels = 0;
+            long rays = 0;
+            long compared = 0;
+            int squaresDiffer = 0;
+            long openAir = 0;
+            UWPicker picker = new UWPicker();
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(lOLevel, liOffset);
-                List<UWPickBody> lOBodies = new List<UWPickBody>();
-                List<UWPickBody> lOPlain = new List<UWPickBody>();
+                UWChunkGeometry[] chunks = UWLevelMeshBuilder.Build(data.Session.Game, level, offset);
+                List<UWPickBody> bodies = new List<UWPickBody>();
+                List<UWPickBody> plain = new List<UWPickBody>();
 
-                foreach (UWChunkGeometry lOChunk in lOChunks)
+                foreach (UWChunkGeometry chunk in chunks)
                 {
-                    if (lOChunk == null || lOChunk.IsEmpty)
+                    if (chunk == null || chunk.IsEmpty)
                         continue;
 
-                    lOBodies.Add(new UWPickBody { Owner = lOChunk, Sequence = lOBodies.Count, Mesh = new UWPickMesh(lOChunk.Positions, lOChunk.Triangles) });
-                    lOPlain.Add(new UWPickBody { Owner = lOChunk, Sequence = lOPlain.Count, Mesh = new UWPickMesh(lOChunk.Positions, lOChunk.Triangles, false) });
+                    bodies.Add(new UWPickBody { Owner = chunk, Sequence = bodies.Count, Mesh = new UWPickMesh(chunk.Positions, chunk.Triangles) });
+                    plain.Add(new UWPickBody { Owner = chunk, Sequence = plain.Count, Mesh = new UWPickMesh(chunk.Positions, chunk.Triangles, false) });
                 }
 
-                int liLevelRays = 0;
-                int liMet = 0;
-                string lsHash;
+                int levelRays = 0;
+                int met = 0;
+                string hash;
 
-                using (MemoryStream lOBytes = new MemoryStream())
-                using (BinaryWriter lOOut = new BinaryWriter(lOBytes))
-                using (SHA256 lOHash = SHA256.Create())
+                using (MemoryStream bytes = new MemoryStream())
+                using (BinaryWriter writer = new BinaryWriter(bytes))
+                using (SHA256 sha = SHA256.Create())
                 {
-                    for (int liZ = 2; liZ < UWWorldScale.TilesPerAxis; liZ += 4)
+                    for (int z = 2; z < UWWorldScale.TilesPerAxis; z += 4)
                     {
-                        for (int liX = 2; liX < UWWorldScale.TilesPerAxis; liX += 4)
+                        for (int x = 2; x < UWWorldScale.TilesPerAxis; x += 4)
                         {
-                            UWTile lOTile = lOLevel.GetTile(liX, liZ);
+                            UWTile tile = level.GetTile(x, z);
 
-                            if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+                            if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid)
                                 continue;
 
                             // Off the tile's middle, as the smoke step's eye: a diagonal tile's middle lies in its wall's plane.
-                            UWVector3 lOEye = new UWVector3(UWUnits.TileCentreToWorldAxis(liX) + 3.7f, lOTile.FloorHeight + 28f,
-                                UWUnits.TileCentreToWorldAxis(liZ) + 1.9f);
+                            UWVector3 eye = new UWVector3(UWUnits.TileCentreToWorldAxis(x) + 3.7f, tile.FloorHeight + 28f,
+                                UWUnits.TileCentreToWorldAxis(z) + 1.9f);
 
-                            for (int liYaw = 0; liYaw < 12; liYaw++)
+                            for (int yaw = 0; yaw < 12; yaw++)
                             {
-                                foreach (float lfPitch in msPickSweepPitches)
+                                foreach (float pitch in s_pickSweepPitches)
                                 {
-                                    double ldYaw = ((liYaw * 30.0) + 11.0) * Math.PI / 180.0;
-                                    double ldPitch = lfPitch * Math.PI / 180.0;
-                                    UWVector3 lODirection = new UWVector3((float)(Math.Sin(ldYaw) * Math.Cos(ldPitch)), (float)Math.Sin(ldPitch),
-                                        (float)(Math.Cos(ldYaw) * Math.Cos(ldPitch)));
-                                    UWPickResult lOResult = lOPicker.Measure(lOBodies, lOEye, lODirection, 4000f, default(UWPickView), null);
+                                    double yawRadians = ((yaw * 30.0) + 11.0) * Math.PI / 180.0;
+                                    double pitchRadians = pitch * Math.PI / 180.0;
+                                    UWVector3 direction = new UWVector3((float)(Math.Sin(yawRadians) * Math.Cos(pitchRadians)), (float)Math.Sin(pitchRadians),
+                                        (float)(Math.Cos(yawRadians) * Math.Cos(pitchRadians)));
+                                    UWPickResult result = picker.Measure(bodies, eye, direction, 4000f, default(UWPickView), null);
 
-                                    liLevelRays++;
+                                    levelRays++;
 
-                                    if (lOResult.HasFrontmost)
+                                    if (result.HasFrontmost)
                                     {
-                                        UWChunkGeometry lOChunk = (UWChunkGeometry)lOResult.FrontmostHit.Body.Owner;
+                                        UWChunkGeometry chunk = (UWChunkGeometry)result.FrontmostHit.Body.Owner;
 
-                                        liMet++;
-                                        lOOut.Write(lOChunk.TriangleToTile[lOResult.FrontmostHit.Triangle]);
-                                        lOOut.Write((int)Math.Floor(lOResult.FrontmostHit.Distance * 16f));
+                                        met++;
+                                        writer.Write(chunk.TriangleToTile[result.FrontmostHit.Triangle]);
+                                        writer.Write((int)Math.Floor(result.FrontmostHit.Distance * 16f));
                                     }
                                     else
-                                        lOOut.Write(-1);
+                                        writer.Write(-1);
 
                                     // The squares against every triangle, for every eighth ray.
-                                    if (liLevelRays % 8 == 0)
+                                    if (levelRays % 8 == 0)
                                     {
-                                        UWPickResult lOAll = lOPicker.Measure(lOPlain, lOEye, lODirection, 4000f, default(UWPickView), null);
+                                        UWPickResult all = picker.Measure(plain, eye, direction, 4000f, default(UWPickView), null);
 
-                                        liCompared++;
+                                        compared++;
 
-                                        if (lOAll.HasFrontmost != lOResult.HasFrontmost || (lOAll.HasFrontmost
-                                            && (lOAll.FrontmostHit.Distance != lOResult.FrontmostHit.Distance
-                                                || lOAll.FrontmostHit.Body.Owner != lOResult.FrontmostHit.Body.Owner)))
-                                            liSquaresDiffer++;
+                                        if (all.HasFrontmost != result.HasFrontmost || (all.HasFrontmost
+                                            && (all.FrontmostHit.Distance != result.FrontmostHit.Distance
+                                                || all.FrontmostHit.Body.Owner != result.FrontmostHit.Body.Owner)))
+                                            squaresDiffer++;
                                     }
                                 }
                             }
                         }
                     }
 
-                    lOOut.Flush();
-                    lsHash = Convert.ToHexString(lOHash.ComputeHash(lOBytes.ToArray())).Substring(0, 24);
+                    writer.Flush();
+                    hash = Convert.ToHexString(sha.ComputeHash(bytes.ToArray())).Substring(0, 24);
                 }
 
-                liLevels++;
-                liRays += liLevelRays;
-                liOpenAir += liLevelRays - liMet;
-                pONow[string.Format("{0} level {1:D2}", psGame, lOLevel.LevelNumber)] = liLevelRays + " rays, " + liMet + " meet a face, " + lsHash;
+                levels++;
+                rays += levelRays;
+                openAir += levelRays - met;
+                now[string.Format("{0} level {1:D2}", game, level.LevelNumber)] = levelRays + " rays, " + met + " meet a face, " + hash;
             }
 
-            fWallThat(liSquaresDiffer == 0 && liCompared > 0,
-                "pick: " + psGame + ": a chunk's squares give what testing every triangle gives (" + liLevels + " levels, " + liRays + " rays from open tiles, "
-                + liCompared + " of them compared, " + liOpenAir + " meet no face)",
-                liSquaresDiffer + " differ");
+            WallThat(squaresDiffer == 0 && compared > 0,
+                "pick: " + game + ": a chunk's squares give what testing every triangle gives (" + levels + " levels, " + rays + " rays from open tiles, "
+                + compared + " of them compared, " + openAir + " meet no face)",
+                squaresDiffer + " differ");
         }
     }
 }

@@ -67,7 +67,7 @@ second game's pictures are a later step.
    font): painted out (UWPictureWords.Erase) and drawn as its lines, following the key F. The map's "Level" is
    set a column closer than FONTCHAR (Box.Spacing -1), as the picture.
 3. **BUILT 2026-11-08**: UWPicturePack (names, the PNG size from its header, the colours to the picture's
-   palette), IUWPictureFiles read on the Unity side (UWPictureFiles, Texture2D.LoadImage), put in force with
+   palette), IUWPictureFilesPort read on the Unity side (UWPictureFiles, Texture2D.LoadImage), put in force with
    the language; a language's picture wins in UWPictureWords.Localize, another size is left out and named.
    The cutscene view reads WIN1 through GetTextureByType now. uwdump picture-template exports the 63
    pictures (OPTBTNS' 52, PANELS 2, BLNKMAP, OPBTN 0-7, WIN1), uwdump pictures exports PANELS.GR and the

@@ -7,13 +7,11 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE SHAPES OF A DOORWAY'S PARTS, IN THE CORE (cleanup plan 2, phase D2 step W12c, 2026-12-02): UWDoorGeometry
-        /// took over the corners and triangles of a door's leaf, a portcullis' bars and the frame from the spawner's
-        /// spawn methods. Before the old builders went, the running game built every door of both games with both and
-        /// compared the meshes value by value (smoke step 'door meshes'); from then on the shapes are pinned here - for
+        /// THE SHAPES OF A DOORWAY'S PARTS, IN THE CORE: UWDoorGeometry
+        /// builds the corners and triangles of a door's leaf, a portcullis' bars and the frame. They are pinned here - for
         /// every door object of every level its leaf or bars and its three frame parts at the height the door is drawn
         /// at, as a hash per level in Pins/door-geometry.txt. A door's leaf is pinned at the size without a picture (its
         /// real width and height are the opaque part of its picture, which the engine side measures). Beside the pin,
@@ -22,286 +20,286 @@ namespace UnderworldRevisited.Tools
         /// middle, and each frame part has two faces for the wall's picture and one for the reveal. Re-record with
         /// --only DoorGeometry --record when a change is meant.
         /// </summary>
-        private static void fCheckDoorGeometry(CheckContext pOContext)
+        private static void CheckDoorGeometry(CheckContext context)
         {
             Check.Group("DoorGeometry (the shapes of a door's leaf, a portcullis' bars and the frame: pinned per level, the rules in numbers)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            fDoorGeometryRules();
+            DoorGeometryRules();
 
-            if (pOContext.Data != null && pOContext.Data.Levels != null)
-                fDoorGeometryOf("uw1", pOContext.Data, lONow);
+            if (context.Data != null && context.Data.Session.World.Levels != null)
+                DoorGeometryOf("uw1", context.Data, now);
 
-            if (pOContext.Uw2DataPath != null)
-                fDoorGeometryOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), lONow);
+            if (context.Uw2DataPath != null)
+                DoorGeometryOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), now);
             else
                 Check.Pass("door geometry: uw2", "no second game here: skipped");
 
-            fComparePins(pOContext, "door-geometry.txt", "door geometry", lONow, lsKey => lsKey.Substring(0, 3));
+            ComparePins(context, "door-geometry.txt", "door geometry", now, key => key.Substring(0, 3));
         }
 
-        private static void fWriteShape(BinaryWriter pOOut, UWDoorShape pOShape)
+        private static void WriteShape(BinaryWriter writer, UWDoorShape shape)
         {
-            fWrite(pOOut, pOShape.Positions);
-            fWrite(pOOut, pOShape.Triangles);
-            fWrite(pOOut, pOShape.QuadTags);
+            Write(writer, shape.Positions);
+            Write(writer, shape.Triangles);
+            Write(writer, shape.QuadTags);
         }
 
-        private static void fDoorGeometryOf(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private static void DoorGeometryOf(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            int liLevels = 0;
-            int liDoors = 0;
+            int levels = 0;
+            int doors = 0;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                int liLevelDoors = 0;
-                int liLevelBars = 0;
-                string lsHash;
+                int levelDoors = 0;
+                int levelBars = 0;
+                string hash;
 
-                using (MemoryStream lOBytes = new MemoryStream())
-                using (BinaryWriter lOOut = new BinaryWriter(lOBytes))
-                using (SHA256 lOHash = SHA256.Create())
+                using (MemoryStream bytes = new MemoryStream())
+                using (BinaryWriter writer = new BinaryWriter(bytes))
+                using (SHA256 sha = SHA256.Create())
                 {
-                    for (int liAt = 0; liAt < lOLevel.TileData.Length; liAt++)
+                    for (int at = 0; at < level.TileData.Length; at++)
                     {
-                        UWTile lOTile = lOLevel.TileData[liAt];
+                        UWTile tile = level.TileData[at];
 
-                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                        if (tile == null || tile.ObjectsInTile == null)
                             continue;
 
-                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        foreach (UWObject obj in tile.ObjectsInTile)
                         {
-                            if (lOObject == null || lOObject.GetCategory() != UWObject.ObjectCategoryEnum.Doors)
+                            if (obj == null || obj.GetCategory() != UWObject.ObjectCategoryEnum.Doors)
                                 continue;
 
-                            float lfBottom = UWUnits.ZPosToWorld(UWDoorRules.DrawnZPos(lOObject));
-                            float lfTop = lfBottom + UWDoorGeometry.DoorHeight;
-                            bool lbBars = UWObjectIds.IsPortcullis(lOObject.ID);
+                            float bottom = UWUnits.ZPosToWorld(new UWDoorRecord(obj).DrawnZPos);
+                            float top = bottom + UWDoorGeometry.DoorHeight;
+                            bool bars = UWObjectIds.IsPortcullis(obj.ID);
 
-                            lOOut.Write(liAt);
-                            lOOut.Write(lOObject.ID);
-                            fWriteShape(lOOut, lbBars
-                                ? UWDoorGeometry.Portcullis(UWDoorGeometry.DoorHalfWidth, lfBottom, lfTop)
-                                : UWDoorGeometry.Leaf(UWDoorGeometry.DoorHalfWidth, lfBottom, lfTop));
-                            fWriteShape(lOOut, UWDoorGeometry.FrameRight(lfBottom, lfTop));
-                            fWriteShape(lOOut, UWDoorGeometry.FrameLeft(lfBottom, lfTop));
-                            fWriteShape(lOOut, UWDoorGeometry.Lintel(lfTop, UWWorldScale.CeilingHeight));
+                            writer.Write(at);
+                            writer.Write(obj.ID);
+                            WriteShape(writer, bars
+                                ? UWDoorGeometry.Portcullis(UWDoorGeometry.DoorHalfWidth, bottom, top)
+                                : UWDoorGeometry.Leaf(UWDoorGeometry.DoorHalfWidth, bottom, top));
+                            WriteShape(writer, UWDoorGeometry.FrameRight(bottom, top));
+                            WriteShape(writer, UWDoorGeometry.FrameLeft(bottom, top));
+                            WriteShape(writer, UWDoorGeometry.Lintel(top, UWWorldScale.CeilingHeight));
 
-                            liLevelDoors++;
+                            levelDoors++;
 
-                            if (lbBars)
-                                liLevelBars++;
+                            if (bars)
+                                levelBars++;
                         }
                     }
 
-                    lOOut.Flush();
-                    lsHash = Convert.ToHexString(lOHash.ComputeHash(lOBytes.ToArray())).Substring(0, 24);
+                    writer.Flush();
+                    hash = Convert.ToHexString(sha.ComputeHash(bytes.ToArray())).Substring(0, 24);
                 }
 
-                liLevels++;
-                liDoors += liLevelDoors;
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = liLevelDoors + " doors (" + liLevelBars + " portcullises), " + lsHash;
+                levels++;
+                doors += levelDoors;
+                now[string.Format("{0} level {1:00}", game, levelIndex + 1)] = levelDoors + " doors (" + levelBars + " portcullises), " + hash;
             }
 
-            Check.Pass("door geometry: " + psGame, liLevels + " levels, " + liDoors + " doors with their frames");
+            Check.Pass("door geometry: " + game, levels + " levels, " + doors + " doors with their frames");
         }
 
         /// <summary>The corner of a quad.</summary>
-        private static UWVector3 fDoorCorner(UWDoorShape pOShape, int piQuad, int piCorner)
+        private static UWVector3 DoorCorner(UWDoorShape shape, int quad, int corner)
         {
-            return pOShape.Positions[(piQuad * 4) + piCorner];
+            return shape.Positions[(quad * 4) + corner];
         }
 
         /// <summary>The middle of a quad's four corners.</summary>
-        private static UWVector3 fDoorQuadMiddle(UWDoorShape pOShape, int piQuad)
+        private static UWVector3 DoorQuadMiddle(UWDoorShape shape, int quad)
         {
-            return (fDoorCorner(pOShape, piQuad, 0) + fDoorCorner(pOShape, piQuad, 1) + fDoorCorner(pOShape, piQuad, 2)
-                + fDoorCorner(pOShape, piQuad, 3)) / 4f;
+            return (DoorCorner(shape, quad, 0) + DoorCorner(shape, quad, 1) + DoorCorner(shape, quad, 2)
+                + DoorCorner(shape, quad, 3)) / 4f;
         }
 
         /// <summary>The side a quad's first triangle faces (the engine's winding: the cross of its two edges from the
         /// first corner), and whether the second triangle faces the same side.</summary>
-        private static UWVector3 fDoorQuadFacing(UWDoorShape pOShape, int piQuad, out bool pbBothAlike)
+        private static UWVector3 DoorQuadFacing(UWDoorShape shape, int quad, out bool bothAlike)
         {
-            UWVector3 lOA = fDoorCorner(pOShape, piQuad, 0);
-            UWVector3 lOFirst = UWVector3.Cross(fDoorCorner(pOShape, piQuad, 1) - lOA, fDoorCorner(pOShape, piQuad, 2) - lOA);
-            UWVector3 lOSecond = UWVector3.Cross(fDoorCorner(pOShape, piQuad, 2) - lOA, fDoorCorner(pOShape, piQuad, 3) - lOA);
+            UWVector3 a = DoorCorner(shape, quad, 0);
+            UWVector3 first = UWVector3.Cross(DoorCorner(shape, quad, 1) - a, DoorCorner(shape, quad, 2) - a);
+            UWVector3 second = UWVector3.Cross(DoorCorner(shape, quad, 2) - a, DoorCorner(shape, quad, 3) - a);
 
-            pbBothAlike = UWVector3.Dot(lOFirst, lOSecond) > 0f;
+            bothAlike = UWVector3.Dot(first, second) > 0f;
 
-            return lOFirst;
+            return first;
         }
 
-        private static void fDoorBox(UWDoorShape pOShape, Func<int, bool> pOOfQuad, out UWVector3 pOMin, out UWVector3 pOMax)
+        private static void DoorBox(UWDoorShape shape, Func<int, bool> ofQuad, out UWVector3 min, out UWVector3 max)
         {
-            pOMin = new UWVector3(float.MaxValue, float.MaxValue, float.MaxValue);
-            pOMax = new UWVector3(float.MinValue, float.MinValue, float.MinValue);
+            min = new UWVector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            max = new UWVector3(float.MinValue, float.MinValue, float.MinValue);
 
-            for (int liQuad = 0; liQuad < pOShape.QuadCount; liQuad++)
+            for (int quad = 0; quad < shape.QuadCount; quad++)
             {
-                if (pOOfQuad != null && !pOOfQuad(liQuad))
+                if (ofQuad != null && !ofQuad(quad))
                     continue;
 
-                for (int liCorner = 0; liCorner < 4; liCorner++)
+                for (int corner = 0; corner < 4; corner++)
                 {
-                    UWVector3 lOAt = fDoorCorner(pOShape, liQuad, liCorner);
+                    UWVector3 at = DoorCorner(shape, quad, corner);
 
-                    pOMin = new UWVector3(Math.Min(pOMin.X, lOAt.X), Math.Min(pOMin.Y, lOAt.Y), Math.Min(pOMin.Z, lOAt.Z));
-                    pOMax = new UWVector3(Math.Max(pOMax.X, lOAt.X), Math.Max(pOMax.Y, lOAt.Y), Math.Max(pOMax.Z, lOAt.Z));
+                    min = new UWVector3(Math.Min(min.X, at.X), Math.Min(min.Y, at.Y), Math.Min(min.Z, at.Z));
+                    max = new UWVector3(Math.Max(max.X, at.X), Math.Max(max.Y, at.Y), Math.Max(max.Z, at.Z));
                 }
             }
         }
 
-        /// <summary>How many of a shape's quads face away from pOFrom (the first triangle's side against the line from
-        /// pOFrom to the quad's middle), and whether every quad's two triangles face alike.</summary>
-        private static int fDoorFacingAway(UWDoorShape pOShape, UWVector3 pOFrom, out bool pbAllAlike)
+        /// <summary>How many of a shape's quads face away from from (the first triangle's side against the line from
+        /// from to the quad's middle), and whether every quad's two triangles face alike.</summary>
+        private static int DoorFacingAway(UWDoorShape shape, UWVector3 from, out bool allAlike)
         {
-            int liAway = 0;
+            int away = 0;
 
-            pbAllAlike = true;
+            allAlike = true;
 
-            for (int liQuad = 0; liQuad < pOShape.QuadCount; liQuad++)
+            for (int quad = 0; quad < shape.QuadCount; quad++)
             {
-                bool lbAlike;
-                UWVector3 lOFacing = fDoorQuadFacing(pOShape, liQuad, out lbAlike);
+                bool alike;
+                UWVector3 facing = DoorQuadFacing(shape, quad, out alike);
 
-                pbAllAlike &= lbAlike;
+                allAlike &= alike;
 
-                if (UWVector3.Dot(lOFacing, fDoorQuadMiddle(pOShape, liQuad) - pOFrom) > 0f)
-                    liAway++;
+                if (UWVector3.Dot(facing, DoorQuadMiddle(shape, quad) - from) > 0f)
+                    away++;
             }
 
-            return liAway;
+            return away;
         }
 
-        private static string fBoxText(UWVector3 pOMin, UWVector3 pOMax)
+        private static string BoxText(UWVector3 min, UWVector3 max)
         {
-            return fPlaceText(pOMin) + " to " + fPlaceText(pOMax);
+            return PlaceText(min) + " to " + PlaceText(max);
         }
 
-        private static void fDoorGeometryRules()
+        private static void DoorGeometryRules()
         {
-            const float lfBottom = 32f;
-            const float lfTop = lfBottom + UWDoorGeometry.DoorHeight;
-            UWVector3 lOMin;
-            UWVector3 lOMax;
-            bool lbAlike;
+            const float Bottom = 32f;
+            const float Top = Bottom + UWDoorGeometry.DoorHeight;
+            UWVector3 min;
+            UWVector3 max;
+            bool alike;
 
             // ------------------------------------------------- The leaf
-            UWDoorShape lOLeaf = UWDoorGeometry.Leaf(UWDoorGeometry.DoorHalfWidth, lfBottom, lfTop);
-            bool lbTags = lOLeaf.QuadCount == 6;
+            UWDoorShape leaf = UWDoorGeometry.Leaf(UWDoorGeometry.DoorHalfWidth, Bottom, Top);
+            bool tags = leaf.QuadCount == 6;
 
-            for (int liQuad = 0; liQuad < lOLeaf.QuadCount; liQuad++)
-                lbTags &= lOLeaf.QuadTags[liQuad] == liQuad;
+            for (int quad = 0; quad < leaf.QuadCount; quad++)
+                tags &= leaf.QuadTags[quad] == quad;
 
-            fWallThat(lbTags && lOLeaf.Positions.Count == 24 && lOLeaf.Triangles.Count == 36
+            WallThat(tags && leaf.Positions.Count == 24 && leaf.Triangles.Count == 36
                 && UWDoorGeometry.LeafFront == 0 && UWDoorGeometry.LeafBack == 1 && UWDoorGeometry.LeafBottom == 5,
                 "door geometry: a leaf is six quads in the order front, back, left, right, top, bottom",
-                lOLeaf.QuadCount + " quads, " + lOLeaf.Positions.Count + " corners, " + lOLeaf.Triangles.Count + " triangle corners");
+                leaf.QuadCount + " quads, " + leaf.Positions.Count + " corners, " + leaf.Triangles.Count + " triangle corners");
 
-            fDoorBox(lOLeaf, null, out lOMin, out lOMax);
+            DoorBox(leaf, null, out min, out max);
 
-            fWallThat(lOMin.X == -16f && lOMax.X == 16f && lOMin.Y == lfBottom && lOMax.Y == lfBottom + 52f && lOMin.Z == -1f && lOMax.Z == 1f,
-                "door geometry: without a picture a leaf is 32 wide, 52 high and 2 thick", fBoxText(lOMin, lOMax));
+            WallThat(min.X == -16f && max.X == 16f && min.Y == Bottom && max.Y == Bottom + 52f && min.Z == -1f && max.Z == 1f,
+                "door geometry: without a picture a leaf is 32 wide, 52 high and 2 thick", BoxText(min, max));
 
-            int liAway = fDoorFacingAway(lOLeaf, (lOMin + lOMax) / 2f, out lbAlike);
+            int away = DoorFacingAway(leaf, (min + max) / 2f, out alike);
 
-            fWallThat(liAway == 6 && lbAlike, "door geometry: every face of a leaf looks outwards", liAway + " of 6 look away from the middle");
+            WallThat(away == 6 && alike, "door geometry: every face of a leaf looks outwards", away + " of 6 look away from the middle");
 
             // ------------------------------------------------- The portcullis
-            UWDoorShape lOBars = UWDoorGeometry.Portcullis(UWDoorGeometry.DoorHalfWidth, lfBottom, lfTop);
-            int liStanding = 0;
-            int liLying = 0;
-            bool lbStripes = true;
+            UWDoorShape bars = UWDoorGeometry.Portcullis(UWDoorGeometry.DoorHalfWidth, Bottom, Top);
+            int standing = 0;
+            int lying = 0;
+            bool stripes = true;
 
-            for (int liQuad = 0; liQuad < lOBars.QuadCount; liQuad++)
+            for (int quad = 0; quad < bars.QuadCount; quad++)
             {
-                int liTag = lOBars.QuadTags[liQuad];
-                bool lbLies = (liTag & UWDoorGeometry.PortcullisHorizontal) != 0;
-                int liStripe = liTag & UWDoorGeometry.PortcullisStripeMask;
+                int tag = bars.QuadTags[quad];
+                bool lies = (tag & UWDoorGeometry.PortcullisHorizontal) != 0;
+                int stripe = tag & UWDoorGeometry.PortcullisStripeMask;
 
-                if (lbLies)
-                    liLying++;
+                if (lies)
+                    lying++;
                 else
-                    liStanding++;
+                    standing++;
 
-                lbStripes &= liStripe >= 0 && liStripe < (lbLies ? UWDoorGeometry.HorizontalStripes : UWDoorGeometry.VerticalStripes);
+                stripes &= stripe >= 0 && stripe < (lies ? UWDoorGeometry.HorizontalStripes : UWDoorGeometry.VerticalStripes);
             }
 
-            fWallThat(liStanding == 3 * 2 * 6 && liLying == 4 * 2 * 7 && lbStripes,
+            WallThat(standing == 3 * 2 * 6 && lying == 4 * 2 * 7 && stripes,
                 "door geometry: a portcullis is three standing bars of six stripes and four lying ones of seven, each with a front and a back",
-                liStanding + " standing and " + liLying + " lying quads");
+                standing + " standing and " + lying + " lying quads");
 
-            liAway = fDoorFacingAway(lOBars, new UWVector3(0f, 0f, 0f), out lbAlike);
+            away = DoorFacingAway(bars, new UWVector3(0f, 0f, 0f), out alike);
 
-            bool lbTowardsMiddle = lbAlike;
+            bool towardsMiddle = alike;
 
-            for (int liQuad = 0; liQuad < lOBars.QuadCount; liQuad++)
+            for (int quad = 0; quad < bars.QuadCount; quad++)
             {
-                bool lbQuadAlike;
-                UWVector3 lOFacing = fDoorQuadFacing(lOBars, liQuad, out lbQuadAlike);
+                bool quadAlike;
+                UWVector3 facing = DoorQuadFacing(bars, quad, out quadAlike);
 
                 // A face in front of the middle plane (z below zero) looks towards z above zero and the other way round.
-                lbTowardsMiddle &= lOFacing.X == 0f && lOFacing.Y == 0f && (lOFacing.Z * fDoorQuadMiddle(lOBars, liQuad).Z) < 0f;
+                towardsMiddle &= facing.X == 0f && facing.Y == 0f && (facing.Z * DoorQuadMiddle(bars, quad).Z) < 0f;
             }
 
-            fWallThat(lbTowardsMiddle, "door geometry: every face of a bar looks towards the middle plane, so the one seen is the far one",
-                lOBars.QuadCount + " quads");
+            WallThat(towardsMiddle, "door geometry: every face of a bar looks towards the middle plane, so the one seen is the far one",
+                bars.QuadCount + " quads");
 
-            fDoorBox(lOBars, liQuad => (lOBars.QuadTags[liQuad] & UWDoorGeometry.PortcullisHorizontal) == 0, out lOMin, out lOMax);
+            DoorBox(bars, quad => (bars.QuadTags[quad] & UWDoorGeometry.PortcullisHorizontal) == 0, out min, out max);
 
-            fWallThat(lOMin.X == -16f + 6.25f - 1.25f && lOMax.X == 16f - 6.25f + 1.25f && lOMin.Y == lfBottom && lOMax.Y == lfTop
-                && lOMin.Z == -0.5f && lOMax.Z == 0.5f,
+            WallThat(min.X == -16f + 6.25f - 1.25f && max.X == 16f - 6.25f + 1.25f && min.Y == Bottom && max.Y == Top
+                && min.Z == -0.5f && max.Z == 0.5f,
                 "door geometry: the standing bars are 2.5 wide with the outer ones' middles 6.25 from the edge, as high as the door, half a unit off the middle plane",
-                fBoxText(lOMin, lOMax));
+                BoxText(min, max));
 
-            fDoorBox(lOBars, liQuad => (lOBars.QuadTags[liQuad] & UWDoorGeometry.PortcullisHorizontal) != 0, out lOMin, out lOMax);
+            DoorBox(bars, quad => (bars.QuadTags[quad] & UWDoorGeometry.PortcullisHorizontal) != 0, out min, out max);
 
-            fWallThat(lOMin.X == -16f && lOMax.X == 16f && lOMin.Y == lfBottom + 8.5f - 1.75f && lOMax.Y == lfBottom + 8.5f + 33f + 1.75f
-                && lOMin.Z == -1f && lOMax.Z == 1f,
+            WallThat(min.X == -16f && max.X == 16f && min.Y == Bottom + 8.5f - 1.75f && max.Y == Bottom + 8.5f + 33f + 1.75f
+                && min.Z == -1f && max.Z == 1f,
                 "door geometry: the lying bars span the opening, 3.5 high from 8.5 above the bottom every 11, one unit off the middle plane (behind the standing ones' far faces)",
-                fBoxText(lOMin, lOMax));
+                BoxText(min, max));
 
             // ------------------------------------------------- The frame
-            UWDoorShape lORight = UWDoorGeometry.FrameRight(lfBottom, lfTop);
-            UWDoorShape lOLeft = UWDoorGeometry.FrameLeft(lfBottom, lfTop);
-            UWDoorShape lOLintel = UWDoorGeometry.Lintel(lfTop, UWWorldScale.CeilingHeight);
-            bool lbParts = true;
-            bool lbOutwards = true;
+            UWDoorShape right = UWDoorGeometry.FrameRight(Bottom, Top);
+            UWDoorShape left = UWDoorGeometry.FrameLeft(Bottom, Top);
+            UWDoorShape lintel = UWDoorGeometry.Lintel(Top, UWWorldScale.CeilingHeight);
+            bool parts = true;
+            bool outwards = true;
 
-            foreach (UWDoorShape lOPart in new[] { lORight, lOLeft, lOLintel })
+            foreach (UWDoorShape part in new[] { right, left, lintel })
             {
-                lbParts &= lOPart.QuadCount == 3 && lOPart.QuadTags[0] == UWDoorGeometry.FrameTextured
-                    && lOPart.QuadTags[1] == UWDoorGeometry.FrameTextured && lOPart.QuadTags[2] == UWDoorGeometry.FrameSolid;
+                parts &= part.QuadCount == 3 && part.QuadTags[0] == UWDoorGeometry.FrameTextured
+                    && part.QuadTags[1] == UWDoorGeometry.FrameTextured && part.QuadTags[2] == UWDoorGeometry.FrameSolid;
 
-                fDoorBox(lOPart, null, out lOMin, out lOMax);
-                lbOutwards &= fDoorFacingAway(lOPart, (lOMin + lOMax) / 2f, out lbAlike) == 3 && lbAlike;
+                DoorBox(part, null, out min, out max);
+                outwards &= DoorFacingAway(part, (min + max) / 2f, out alike) == 3 && alike;
             }
 
-            fWallThat(lbParts, "door geometry: each frame part is two faces with the wall's picture and then one of the reveal's colour", "three parts");
-            fWallThat(lbOutwards, "door geometry: every face of a frame part looks outwards (the reveal into the opening, the lintel's down)", "three parts");
+            WallThat(parts, "door geometry: each frame part is two faces with the wall's picture and then one of the reveal's colour", "three parts");
+            WallThat(outwards, "door geometry: every face of a frame part looks outwards (the reveal into the opening, the lintel's down)", "three parts");
 
-            fDoorBox(lORight, null, out lOMin, out lOMax);
+            DoorBox(right, null, out min, out max);
 
-            bool lbPosts = lOMin.X == -32f && lOMax.X == -16f && lOMin.Y == lfBottom && lOMax.Y == lfTop && lOMin.Z == -1f && lOMax.Z == 1f;
-            string lsPosts = fBoxText(lOMin, lOMax);
+            bool posts = min.X == -32f && max.X == -16f && min.Y == Bottom && max.Y == Top && min.Z == -1f && max.Z == 1f;
+            string postsText = BoxText(min, max);
 
-            fDoorBox(lOLeft, null, out lOMin, out lOMax);
-            lbPosts &= lOMin.X == 16f && lOMax.X == 32f && lOMin.Y == lfBottom && lOMax.Y == lfTop && lOMin.Z == -1f && lOMax.Z == 1f;
+            DoorBox(left, null, out min, out max);
+            posts &= min.X == 16f && max.X == 32f && min.Y == Bottom && max.Y == Top && min.Z == -1f && max.Z == 1f;
 
-            fWallThat(lbPosts, "door geometry: the posts fill the tile's width beside the opening, 16 to 32 on either side, as high as the door",
-                lsPosts + " and " + fBoxText(lOMin, lOMax));
+            WallThat(posts, "door geometry: the posts fill the tile's width beside the opening, 16 to 32 on either side, as high as the door",
+                postsText + " and " + BoxText(min, max));
 
-            fDoorBox(lOLintel, null, out lOMin, out lOMax);
+            DoorBox(lintel, null, out min, out max);
 
-            fWallThat(lOMin.X == -32f && lOMax.X == 32f && lOMin.Y == lfTop && lOMax.Y == UWWorldScale.CeilingHeight && lOMin.Z == -1f && lOMax.Z == 1f,
-                "door geometry: the lintel spans the tile from the door's top to the ceiling", fBoxText(lOMin, lOMax));
+            WallThat(min.X == -32f && max.X == 32f && min.Y == Top && max.Y == UWWorldScale.CeilingHeight && min.Z == -1f && max.Z == 1f,
+                "door geometry: the lintel spans the tile from the door's top to the ceiling", BoxText(min, max));
         }
     }
 }

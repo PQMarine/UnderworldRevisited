@@ -6,149 +6,145 @@ using System.Text.RegularExpressions;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE UNITY TIME LINT (cleanup plan 2, phase E step E0, 2026-12-04): Unity is to be no rule clock (decision D20: one
-    /// session clock on the original's pattern), so every read of Unity's time in Assets/UWScripts is counted per file
-    /// and kind and pinned in Pins/unity-time.txt:
+    /// THE UNITY TIME LINT: Unity is no rule clock (one session clock on the original's pattern), so every read of Unity's
+    /// time in Assets/UWScripts is counted per file and kind and pinned in Pins/unity-time.txt:
     ///
     ///   time, deltaTime, unscaledTime, unscaledDeltaTime, realtimeSinceStartup (and AsDouble), timeScale, the fixed
     ///   and smooth variants, and a new WaitForSeconds or WaitForSecondsRealtime.
     ///
     /// Time.frameCount is not counted: it is no time, the screens use it to tell "this frame" from the last.
     ///
-    /// THE FILES ARE SORTED BY WHAT THEIR READS DECIDE, from the survey of 2026-12-04: RULE files, where a read decides a
-    /// wait, a duration or a pace of the game (some of their reads are drawing - the file is the unit here); UNCLEAR
-    /// files, where a fade or a hold decides when something of the game happens, to be sorted when their step comes; the
-    /// rest is drawing and input. Phase E moves the rule reads onto the session clock: the rule files' count falls step
-    /// by step, and a file that has none left is taken off the list here.
+    /// THE FILES ARE SORTED BY WHAT THEIR READS DECIDE: RULE files, where a read decides a wait, a duration or a pace of
+    /// the game (some of their reads are drawing - the file is the unit here); UNCLEAR files, where a fade or a hold
+    /// decides when something of the game happens; the rest is drawing and input. The rule reads belong on the session
+    /// clock: the rule files' count falls step by step, and a file that has none left is taken off the list here.
     ///
-    /// It starts with today's sites as the allow-list and only stops new ones: a count that grows, or a file and kind
-    /// that is new, fails; a count that falls fails too until it is recorded again (--only UnityTime --record), so the
-    /// list stays exact. A new read in a drawing file is fine - it is recorded and the pin file's diff shows it to the
-    /// review. Comments and strings are left out of the count.
+    /// The pin is an allow-list of the existing sites and only stops new ones: a count that grows, or a file and kind that
+    /// is new, fails; a count that falls fails too until it is recorded again (--only UnityTime --record), so the list
+    /// stays exact. A new read in a drawing file is fine - it is recorded and the pin file's diff shows it to the review.
+    /// Comments and strings are left out of the count.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const string UnityScriptsFolder = "Assets/UWScripts";
 
-        private static readonly Regex msUnityTimeRead = new Regex(
+        private static readonly Regex s_unityTimeRead = new Regex(
             @"\bTime\s*\.\s*(time|timeAsDouble|deltaTime|smoothDeltaTime|unscaledTime|unscaledTimeAsDouble|unscaledDeltaTime|"
             + @"realtimeSinceStartup|realtimeSinceStartupAsDouble|fixedTime|fixedDeltaTime|fixedUnscaledTime|fixedUnscaledDeltaTime|"
             + @"timeSinceLevelLoad|timeScale)\b", RegexOptions.Compiled);
 
-        private static readonly Regex msUnityTimeWait = new Regex(@"\bnew\s+(WaitForSeconds|WaitForSecondsRealtime)\s*\(", RegexOptions.Compiled);
+        private static readonly Regex s_unityTimeWait = new Regex(@"\bnew\s+(WaitForSeconds|WaitForSecondsRealtime)\s*\(", RegexOptions.Compiled);
 
         /// <summary>The files where a read of Unity's time decides a wait, a duration or a pace of the game.</summary>
-        private static readonly string[] msUnityTimeRuleFiles =
+        private static readonly string[] s_unityTimeRuleFiles =
         {
-            "UWSessionClockFeed.cs",   // THE ONE CONVERSION (step E1a): the frame's real time to the session clock - it stays
+            "UWSessionClockFeed.cs",   // THE ONE CONVERSION: the frame's real time to the session clock - it stays
         };
 
         /// <summary>The files where a fade, a hold or a repeat on Unity's time decides when something of the game
         /// happens - to be sorted into rule or drawing when their step comes.</summary>
-        private static readonly string[] msUnityTimeUnclearFiles =
+        private static readonly string[] s_unityTimeUnclearFiles =
         {
-            "UWConversationController.cs",  // when the talk closes and the hold ends
-            "UWConversationScreenUw2.cs",   // the same in the second game
-            "UWDeathUw2.cs",                // a pause before the main menu
+            "UWConversationScreen.cs",      // when the talk closes and the hold ends
             "UWPlayerInput.cs",             // the easy step's repeat, each step 64 ticks of world
             "UWRoamingSight.cs",            // the eye's move, its tile counts for the second game's timers
         };
 
-        private static void fCheckUnityTime(CheckContext pOContext)
+        private static void CheckUnityTime(CheckContext context)
         {
             Check.Group("Unity time lint (every read of Unity's time in the scripts, pinned; the rule files' reads are phase E's)");
 
-            string lsRoot = CheckContext.ProjectRoot;
-            string lsScripts = lsRoot != null ? Path.Combine(lsRoot, UnityScriptsFolder.Replace('/', Path.DirectorySeparatorChar)) : null;
+            string root = CheckContext.ProjectRoot;
+            string scripts = root != null ? Path.Combine(root, UnityScriptsFolder.Replace('/', Path.DirectorySeparatorChar)) : null;
 
-            if (lsScripts == null || !Directory.Exists(lsScripts))
+            if (scripts == null || !Directory.Exists(scripts))
             {
                 Check.Pass("unity time", "no source tree here, nothing to check");
 
                 return;
             }
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            Dictionary<string, int> lOTotals = new Dictionary<string, int>(StringComparer.Ordinal);
-            HashSet<string> lsSeen = new HashSet<string>(StringComparer.Ordinal);
-            string[] lsFiles = Directory.GetFiles(lsScripts, "*.cs", SearchOption.AllDirectories);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            Dictionary<string, int> totals = new Dictionary<string, int>(StringComparer.Ordinal);
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+            string[] files = Directory.GetFiles(scripts, "*.cs", SearchOption.AllDirectories);
 
-            Array.Sort(lsFiles, StringComparer.Ordinal);
+            Array.Sort(files, StringComparer.Ordinal);
 
-            foreach (string lsPath in lsFiles)
+            foreach (string path in files)
             {
-                string lsRelative = Path.GetRelativePath(lsRoot, lsPath).Replace('\\', '/');
-                string lsCode = fLintStripCommentsAndStrings(File.ReadAllText(lsPath));
-                SortedDictionary<string, int> lOCounts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+                string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+                string code = LintStripCommentsAndStrings(File.ReadAllText(path));
+                SortedDictionary<string, int> counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-                foreach (Match lOMatch in msUnityTimeRead.Matches(lsCode))
-                    lOCounts[lOMatch.Groups[1].Value] = (lOCounts.TryGetValue(lOMatch.Groups[1].Value, out int liHad) ? liHad : 0) + 1;
+                foreach (Match match in s_unityTimeRead.Matches(code))
+                    counts[match.Groups[1].Value] = (counts.TryGetValue(match.Groups[1].Value, out int had) ? had : 0) + 1;
 
-                foreach (Match lOMatch in msUnityTimeWait.Matches(lsCode))
-                    lOCounts[lOMatch.Groups[1].Value] = (lOCounts.TryGetValue(lOMatch.Groups[1].Value, out int liHad) ? liHad : 0) + 1;
+                foreach (Match match in s_unityTimeWait.Matches(code))
+                    counts[match.Groups[1].Value] = (counts.TryGetValue(match.Groups[1].Value, out int had) ? had : 0) + 1;
 
-                lsSeen.Add(Path.GetFileName(lsPath));
+                seen.Add(Path.GetFileName(path));
 
-                string lsSort = fUnityTimeSortOf(lsRelative);
+                string sort = UnityTimeSortOf(relative);
 
-                foreach (KeyValuePair<string, int> lOCount in lOCounts)
+                foreach (KeyValuePair<string, int> count in counts)
                 {
-                    lONow[lsRelative + " | " + lOCount.Key] = lOCount.Value.ToString();
-                    lOTotals[lsSort] = (lOTotals.TryGetValue(lsSort, out int liSum) ? liSum : 0) + lOCount.Value;
+                    now[relative + " | " + count.Key] = count.Value.ToString();
+                    totals[sort] = (totals.TryGetValue(sort, out int sum) ? sum : 0) + count.Value;
                 }
             }
 
-            Check.Pass("unity time: script files read", lsFiles.Length.ToString());
+            Check.Pass("unity time: script files read", files.Length.ToString());
 
             // The lists name files that exist and that still read the time: one that moved or has no read left is
             // taken off, so the lists say what is left to do.
-            foreach (string lsNamed in fUnityTimeNamedFiles())
+            foreach (string named in UnityTimeNamedFiles())
             {
-                bool lbReads = false;
+                bool reads = false;
 
-                foreach (string lsKey in lONow.Keys)
-                    if (lsKey.StartsWith(UnityScriptsFolder + "/", StringComparison.Ordinal) && fUnityTimeFileOf(lsKey) == lsNamed)
-                        lbReads = true;
+                foreach (string key in now.Keys)
+                    if (key.StartsWith(UnityScriptsFolder + "/", StringComparison.Ordinal) && UnityTimeFileOf(key) == named)
+                        reads = true;
 
-                if (!lsSeen.Contains(lsNamed))
-                    Check.Fail("unity time: " + lsNamed, "is on the lint's list but not in " + UnityScriptsFolder);
-                else if (!lbReads)
-                    Check.Fail("unity time: " + lsNamed, "is on the lint's list but reads Unity's time no longer - take it off");
+                if (!seen.Contains(named))
+                    Check.Fail("unity time: " + named, "is on the lint's list but not in " + UnityScriptsFolder);
+                else if (!reads)
+                    Check.Fail("unity time: " + named, "is on the lint's list but reads Unity's time no longer - take it off");
             }
 
-            foreach (string lsSort in new[] { "rule", "unclear", "drawing and input" })
-                Check.Pass("unity time: reads in " + lsSort + " files", (lOTotals.TryGetValue(lsSort, out int liTotal) ? liTotal : 0).ToString());
+            foreach (string sort in new[] { "rule", "unclear", "drawing and input" })
+                Check.Pass("unity time: reads in " + sort + " files", (totals.TryGetValue(sort, out int total) ? total : 0).ToString());
 
             // The family of a line is its file's sort, so the pass lines read "rule: 21 as pinned".
-            fComparePins(pOContext, "unity-time.txt", "unity time", lONow, lsKey => fUnityTimeSortOf(lsKey));
+            ComparePins(context, "unity-time.txt", "unity time", now, key => UnityTimeSortOf(key));
         }
 
-        private static IEnumerable<string> fUnityTimeNamedFiles()
+        private static IEnumerable<string> UnityTimeNamedFiles()
         {
-            foreach (string lsFile in msUnityTimeRuleFiles)
-                yield return lsFile;
+            foreach (string file in s_unityTimeRuleFiles)
+                yield return file;
 
-            foreach (string lsFile in msUnityTimeUnclearFiles)
-                yield return lsFile;
+            foreach (string file in s_unityTimeUnclearFiles)
+                yield return file;
         }
 
         /// <summary>The file's name of a pin key ("Assets/UWScripts/X.cs | kind") or of a path.</summary>
-        private static string fUnityTimeFileOf(string psKeyOrPath)
+        private static string UnityTimeFileOf(string keyOrPath)
         {
-            int liBar = psKeyOrPath.IndexOf(" | ", StringComparison.Ordinal);
-            string lsPath = liBar > 0 ? psKeyOrPath.Substring(0, liBar) : psKeyOrPath;
+            int bar = keyOrPath.IndexOf(" | ", StringComparison.Ordinal);
+            string path = bar > 0 ? keyOrPath.Substring(0, bar) : keyOrPath;
 
-            return lsPath.Substring(lsPath.LastIndexOf('/') + 1);
+            return path.Substring(path.LastIndexOf('/') + 1);
         }
 
-        private static string fUnityTimeSortOf(string psKeyOrPath)
+        private static string UnityTimeSortOf(string keyOrPath)
         {
-            string lsFile = fUnityTimeFileOf(psKeyOrPath);
+            string file = UnityTimeFileOf(keyOrPath);
 
-            if (Array.IndexOf(msUnityTimeRuleFiles, lsFile) >= 0)
+            if (Array.IndexOf(s_unityTimeRuleFiles, file) >= 0)
                 return "rule";
 
-            if (Array.IndexOf(msUnityTimeUnclearFiles, lsFile) >= 0)
+            if (Array.IndexOf(s_unityTimeUnclearFiles, file) >= 0)
                 return "unclear";
 
             return "drawing and input";

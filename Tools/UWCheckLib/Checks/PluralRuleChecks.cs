@@ -5,16 +5,16 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// TRANSLATION WAVE 4 (2026-10-26): the CLDR plural table (UWPluralRules) against CLDR's own
-    /// integer samples of plurals.xml (read 2026-10-26): every sample number of every category of
+    /// TRANSLATION WAVE 4: the CLDR plural table (UWPluralRules) against CLDR's own
+    /// integer samples of plurals.xml: every sample number of every category of
     /// every code of the table (en de nl sv fi no nb nn da hu tr fr pt pt-PT es it ca ru uk pl cs sk
     /// ja zh ko) gives that category; the categories a language takes; a region and an unknown code.
     /// Data-free.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>CLDR's integer samples per rule: "category: numbers; ...", ranges a~b.</summary>
-        private static readonly string[][] msPluralSamples =
+        private static readonly string[][] s_pluralSamples =
         {
             new[] { "en de nl sv fi it ca pt-PT", "one: 1", "other: 0, 2~16, 100, 1000, 10000, 100000" },
             new[] { "no nb nn da hu tr", "one: 1", "other: 0, 2~16, 100, 1000, 10000, 100000, 1000000" },
@@ -27,37 +27,37 @@ namespace UnderworldRevisited.Tools
             new[] { "ja zh ko", "other: 0~15, 100, 1000, 10000, 100000, 1000000" }
         };
 
-        private static void fCheckPluralRules()
+        private static void CheckPluralRules()
         {
             Check.Group("Plural categories (UWPluralRules, CLDR's integer samples - translation wave 4)");
 
-            StringBuilder lOWrong = new StringBuilder();
-            int liSamples = 0;
+            StringBuilder wrong = new StringBuilder();
+            int samples = 0;
 
-            foreach (string[] lsRow in msPluralSamples)
+            foreach (string[] row in s_pluralSamples)
             {
-                foreach (string lsCode in lsRow[0].Split(' '))
+                foreach (string code in row[0].Split(' '))
                 {
-                    for (int liAt = 1; liAt < lsRow.Length; liAt++)
+                    for (int at = 1; at < row.Length; at++)
                     {
-                        int liColon = lsRow[liAt].IndexOf(':');
-                        string lsCategory = lsRow[liAt].Substring(0, liColon);
+                        int colon = row[at].IndexOf(':');
+                        string category = row[at].Substring(0, colon);
 
-                        foreach (long llNumber in fPluralNumbers(lsRow[liAt].Substring(liColon + 1)))
+                        foreach (long number in PluralNumbers(row[at].Substring(colon + 1)))
                         {
-                            liSamples++;
+                            samples++;
 
-                            string lsGot = UWPluralRules.Category(lsCode, llNumber);
+                            string got = UWPluralRules.Category(code, number);
 
-                            if (lsGot != lsCategory)
-                                lOWrong.Append(lsCode).Append(' ').Append(llNumber).Append(": ").Append(lsGot).Append(" not ").Append(lsCategory).Append("; ");
+                            if (got != category)
+                                wrong.Append(code).Append(' ').Append(number).Append(": ").Append(got).Append(" not ").Append(category).Append("; ");
                         }
                     }
                 }
             }
 
-            Check.Str("plural: every CLDR integer sample in its category (" + liSamples + " samples over " + UWPluralRules.Codes.Length + " codes)",
-                lOWrong.ToString(), string.Empty);
+            Check.Str("plural: every CLDR integer sample in its category (" + samples + " samples over " + UWPluralRules.Codes.Length + " codes)",
+                wrong.ToString(), string.Empty);
             Check.Str("plural: the categories a language takes", string.Join(" ", UWPluralRules.CategoriesOf("en")) + "|"
                 + string.Join(" ", UWPluralRules.CategoriesOf("fr")) + "|" + string.Join(" ", UWPluralRules.CategoriesOf("ru")) + "|"
                 + string.Join(" ", UWPluralRules.CategoriesOf("cs")) + "|" + string.Join(" ", UWPluralRules.CategoriesOf("ja")),
@@ -71,30 +71,30 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>The numbers of a sample list "2~4, 22, 100".</summary>
-        private static List<long> fPluralNumbers(string psList)
+        private static List<long> PluralNumbers(string list)
         {
-            List<long> lONumbers = new List<long>();
+            List<long> numbers = new List<long>();
 
-            foreach (string lsPart in psList.Split(','))
+            foreach (string part in list.Split(','))
             {
-                string lsItem = lsPart.Trim();
-                int liTilde = lsItem.IndexOf('~');
+                string item = part.Trim();
+                int tilde = item.IndexOf('~');
 
-                if (liTilde < 0)
+                if (tilde < 0)
                 {
-                    lONumbers.Add(long.Parse(lsItem, System.Globalization.CultureInfo.InvariantCulture));
+                    numbers.Add(long.Parse(item, System.Globalization.CultureInfo.InvariantCulture));
 
                     continue;
                 }
 
-                long llFrom = long.Parse(lsItem.Substring(0, liTilde), System.Globalization.CultureInfo.InvariantCulture);
-                long llTo = long.Parse(lsItem.Substring(liTilde + 1), System.Globalization.CultureInfo.InvariantCulture);
+                long from = long.Parse(item.Substring(0, tilde), System.Globalization.CultureInfo.InvariantCulture);
+                long to = long.Parse(item.Substring(tilde + 1), System.Globalization.CultureInfo.InvariantCulture);
 
-                for (long llNumber = llFrom; llNumber <= llTo; llNumber++)
-                    lONumbers.Add(llNumber);
+                for (long number = from; number <= to; number++)
+                    numbers.Add(number);
             }
 
-            return lONumbers;
+            return numbers;
         }
     }
 }

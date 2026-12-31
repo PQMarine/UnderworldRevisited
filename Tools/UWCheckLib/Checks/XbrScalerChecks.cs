@@ -2,14 +2,14 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE TEXTURES' xBR SCALER (UWXbrScaler, per user 2026-11-22): twice the size per pass; a flat image stays
+        /// THE TEXTURES' xBR SCALER (UWXbrScaler): twice the size per pass; a flat image stays
         /// flat; a hard diagonal edge gets half-blended corners on the edge and nowhere else; the textures repeat, so
         /// the right edge reads the left.
         /// </summary>
-        private static void fCheckXbrScaler()
+        private static void CheckXbrScaler()
         {
             Check.Group("The textures' xBR scaler (level 1)");
 
@@ -17,132 +17,132 @@ namespace UnderworldRevisited.Tools
             const uint White = 0xFFFFFFFFu;
             const uint Grey = 0xFF808080u;
 
-            uint[] lOFlat = new uint[16];
+            uint[] flatImage = new uint[16];
 
-            for (int i = 0; i < lOFlat.Length; i++)
-                lOFlat[i] = Grey;
+            for (int i = 0; i < flatImage.Length; i++)
+                flatImage[i] = Grey;
 
-            uint[] lOFlat4 = UWXbrScaler.Scale(lOFlat, 4, 4, 2);
-            bool lbFlat = lOFlat4.Length == 256;
+            uint[] flat4 = UWXbrScaler.Scale(flatImage, 4, 4, 2);
+            bool flat = flat4.Length == 256;
 
-            foreach (uint luPixel in lOFlat4)
-                lbFlat &= luPixel == Grey;
+            foreach (uint pixel in flat4)
+                flat &= pixel == Grey;
 
-            Check.Bool("xbr: two passes give 4x and a flat image stays flat", lbFlat, true);
+            Check.Bool("xbr: two passes give 4x and a flat image stays flat", flat, true);
 
             // An 8x8 image, white below the diagonal x + y >= 8, black above it.
-            uint[] lODiagonal = new uint[64];
+            uint[] diagonal = new uint[64];
 
             for (int y = 0; y < 8; y++)
                 for (int x = 0; x < 8; x++)
-                    lODiagonal[y * 8 + x] = x + y >= 8 ? White : Black;
+                    diagonal[y * 8 + x] = x + y >= 8 ? White : Black;
 
-            uint[] lOScaled = UWXbrScaler.Scale2x(lODiagonal, 8, 8);
-            int liBlended = 0;
-            int liOffEdge = 0;
+            uint[] scaled = UWXbrScaler.Scale2x(diagonal, 8, 8);
+            int blended = 0;
+            int offEdge = 0;
 
             for (int y = 0; y < 16; y++)
                 for (int x = 0; x < 16; x++)
                 {
-                    uint luPixel = lOScaled[y * 16 + x];
+                    uint pixel = scaled[y * 16 + x];
 
-                    if (luPixel != Black && luPixel != White)
+                    if (pixel != Black && pixel != White)
                     {
-                        liBlended++;
+                        blended++;
 
                         // A blended quarter lies at a source pixel next to the edge; the border rows and columns
                         // are left out, as the image repeats and meets itself there.
-                        int liSum = (x / 2) + (y / 2);
-                        bool lbInside = x / 2 > 0 && x / 2 < 7 && y / 2 > 0 && y / 2 < 7;
+                        int sum = (x / 2) + (y / 2);
+                        bool inside = x / 2 > 0 && x / 2 < 7 && y / 2 > 0 && y / 2 < 7;
 
-                        if (lbInside && (liSum < 6 || liSum > 9))
-                            liOffEdge++;
+                        if (inside && (sum < 6 || sum > 9))
+                            offEdge++;
                     }
                 }
 
-            Check.Bool("xbr: a diagonal edge is blended along it and nowhere else (" + liBlended + " blended, " + liOffEdge + " off the edge)",
-                liBlended > 0 && liOffEdge == 0, true);
+            Check.Bool("xbr: a diagonal edge is blended along it and nowhere else (" + blended + " blended, " + offEdge + " off the edge)",
+                blended > 0 && offEdge == 0, true);
 
-            // THE SPRITES (UWXbrScaler.ScaleSprite, per user 2026-11-22, the hard edge): a diamond of opaque grey on clear,
+            // THE SPRITES (UWXbrScaler.ScaleSprite, the hard edge): a diamond of opaque grey on clear,
             // 9x9. Scaled 4x every pixel is shown or clear (no half opacity), the shown ones keep their colour or a mix of
             // greys only (no seam towards black), the middle stays shown, the corners of the picture stay clear, and the
             // steps of the outline are rounded: more shown pixels than the plain 4x, within one source pixel of it.
             const int Size = 9;
-            uint[] lODiamond = new uint[Size * Size];
+            uint[] diamond = new uint[Size * Size];
 
             for (int y = 0; y < Size; y++)
                 for (int x = 0; x < Size; x++)
-                    lODiamond[y * Size + x] = System.Math.Abs(x - 4) + System.Math.Abs(y - 4) <= 3 ? Grey : 0u;
+                    diamond[y * Size + x] = System.Math.Abs(x - 4) + System.Math.Abs(y - 4) <= 3 ? Grey : 0u;
 
-            uint[] lOSprite = UWXbrScaler.ScaleSprite(lODiamond, Size, Size, 2);
-            int liShown = 0;
-            bool lbHard = lOSprite.Length == Size * Size * 16;
-            bool lbNoSeam = true;
+            uint[] sprite = UWXbrScaler.ScaleSprite(diamond, Size, Size, 2);
+            int shown = 0;
+            bool hard = sprite.Length == Size * Size * 16;
+            bool noSeam = true;
 
-            foreach (uint luPixel in lOSprite)
+            foreach (uint pixel in sprite)
             {
-                uint luAlpha = luPixel >> 24;
+                uint alpha = pixel >> 24;
 
-                lbHard &= luAlpha == 0 || luAlpha == 255;
+                hard &= alpha == 0 || alpha == 255;
 
-                if (luAlpha == 255)
+                if (alpha == 255)
                 {
-                    liShown++;
-                    lbNoSeam &= luPixel == Grey;
+                    shown++;
+                    noSeam &= pixel == Grey;
                 }
             }
 
-            int liPlain = 0;
+            int plain = 0;
 
-            foreach (uint luPixel in lODiamond)
-                if (luPixel != 0)
-                    liPlain += 16;
+            foreach (uint pixel in diamond)
+                if (pixel != 0)
+                    plain += 16;
 
-            int liWide = Size * 4;
+            int wide = Size * 4;
 
-            Check.Bool("xbr sprite: 4x, every pixel shown or clear", lbHard, true);
-            Check.Bool("xbr sprite: no darker seam against the clear", lbNoSeam, true);
+            Check.Bool("xbr sprite: 4x, every pixel shown or clear", hard, true);
+            Check.Bool("xbr sprite: no darker seam against the clear", noSeam, true);
             Check.Bool("xbr sprite: the middle shown, the picture's corners clear",
-                lOSprite[(liWide / 2) * liWide + liWide / 2] == Grey && lOSprite[0] == 0u && lOSprite[liWide * liWide - 1] == 0u, true);
-            Check.Bool("xbr sprite: the outline's steps rounded (" + liShown + " shown against " + liPlain + " plain)",
-                liShown != liPlain && System.Math.Abs(liShown - liPlain) < liPlain / 4, true);
+                sprite[(wide / 2) * wide + wide / 2] == Grey && sprite[0] == 0u && sprite[wide * wide - 1] == 0u, true);
+            Check.Bool("xbr sprite: the outline's steps rounded (" + shown + " shown against " + plain + " plain)",
+                shown != plain && System.Math.Abs(shown - plain) < plain / 4, true);
 
             // A picture without clear pixels (a door) with its edges clamped: no corner rounds off into a hole.
-            uint[] lOSolid = new uint[36];
+            uint[] solid = new uint[36];
 
-            for (int i = 0; i < lOSolid.Length; i++)
-                lOSolid[i] = (i % 6) < 3 ? Grey : White;
+            for (int i = 0; i < solid.Length; i++)
+                solid[i] = (i % 6) < 3 ? Grey : White;
 
-            bool lbWhole = true;
+            bool whole = true;
 
-            foreach (uint luPixel in UWXbrScaler.ScaleSprite(lOSolid, 6, 6, 2, true))
-                lbWhole &= luPixel >> 24 == 255;
+            foreach (uint pixel in UWXbrScaler.ScaleSprite(solid, 6, 6, 2, true))
+                whole &= pixel >> 24 == 255;
 
-            Check.Bool("xbr sprite: a picture without clear pixels, edges clamped, stays whole", lbWhole, true);
+            Check.Bool("xbr sprite: a picture without clear pixels, edges clamped, stays whole", whole, true);
 
             // A figure with a translucent shadow under it (the second game's people): the diamond as above, its bottom row
             // replaced by a half-clear shadow. The figure is rounded as without the shadow, the shadow's pixels are there,
             // enlarged, where the figure leaves them.
             const uint Shadow = 0x80202020u;
-            uint[] lOFigure = (uint[])lODiamond.Clone();
+            uint[] figure = (uint[])diamond.Clone();
 
             for (int x = 0; x < Size; x++)
-                lOFigure[(Size - 1) * Size + x] = Shadow;
+                figure[(Size - 1) * Size + x] = Shadow;
 
-            uint[] lOWithShadow = UWXbrScaler.ScaleSpriteKeepingTranslucent(lOFigure, Size, Size, 2);
-            int liShadowPixels = 0;
-            bool lbFigureKept = true;
+            uint[] withShadow = UWXbrScaler.ScaleSpriteKeepingTranslucent(figure, Size, Size, 2);
+            int shadowPixels = 0;
+            bool figureKept = true;
 
-            for (int i = 0; i < lOWithShadow.Length; i++)
+            for (int i = 0; i < withShadow.Length; i++)
             {
-                if (lOWithShadow[i] == Shadow)
-                    liShadowPixels++;
-                else if (i < (Size - 1) * 4 * liWide)
-                    lbFigureKept &= lOWithShadow[i] == lOSprite[i];
+                if (withShadow[i] == Shadow)
+                    shadowPixels++;
+                else if (i < (Size - 1) * 4 * wide)
+                    figureKept &= withShadow[i] == sprite[i];
             }
 
-            Check.Bool("xbr sprite: a translucent shadow enlarged beside the rounded figure (" + liShadowPixels + " shadow pixels)",
-                lbFigureKept && liShadowPixels > 0 && liShadowPixels <= Size * 16, true);
+            Check.Bool("xbr sprite: a translucent shadow enlarged beside the rounded figure (" + shadowPixels + " shadow pixels)",
+                figureKept && shadowPixels > 0 && shadowPixels <= Size * 16, true);
         }
     }
 }

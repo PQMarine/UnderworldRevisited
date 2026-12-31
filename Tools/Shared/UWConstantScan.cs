@@ -11,160 +11,149 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// EVERY CONSTANT of the engine-free layer by name and value: the const fields and the static
     /// readonly scalars and primitive arrays (the tables), and all of UWClassicLayout. The same
-    /// scan as the self-check's constant pin (Pins/rule-constants.txt, PinChecks.fCheckConstants),
-    /// shared here so `uwdump constants` prints exactly that list (cleanup 9.2, 2026-10-25, as
-    /// rules-template until cleanup phase 10); the pin check uses it too since cleanup 9.6 (the
-    /// same day), so the two lists cannot drift apart.
+    /// scan as the self-check's constant pin (Pins/rule-constants.txt, CheckConstants in PinChecks.cs),
+    /// shared here so `uwdump constants` prints exactly that list; the pin check uses it too,
+    /// so the two lists cannot drift apart.
     ///
-    /// It is the inventory the rule set (UWRules, section 6 of the cleanup plan) is cut from
+    /// It is the inventory the rule set (UWRules) is cut from
     /// domain by domain; `uwdump rules-template` prints the rule set itself.
     /// </summary>
     internal static class UWConstantScan
     {
-        /// <summary>Static readonly arrays that are state, not constants: the path search's scratch
-        /// buffers and the creature motion's per-session quirk. They change while the game runs.</summary>
-        private static readonly HashSet<string> msState = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "UWTilePath.miStamp", "UWTilePath.miDistance", "UWTilePath.miQueue", "UWTilePath.miWaveCount",
-        };
-
-        /// <summary>Name to value, sorted ordinally; piTypesSkipped counts the types that could
+        /// <summary>Name to value, sorted ordinally; typesSkipped counts the types that could
         /// not be reflected.</summary>
-        public static SortedDictionary<string, string> Scan(out int piTypesSkipped)
+        public static SortedDictionary<string, string> Scan(out int typesSkipped)
         {
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            piTypesSkipped = 0;
+            typesSkipped = 0;
 
-            foreach (Type lOType in typeof(DataImport).Assembly.GetTypes())
+            foreach (Type type in typeof(DataImport).Assembly.GetTypes())
             {
-                FieldInfo[] lOFields;
+                FieldInfo[] fields;
 
                 try
                 {
-                    lOFields = lOType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
+                    fields = type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
                 }
                 catch
                 {
-                    piTypesSkipped++;
+                    typesSkipped++;
 
                     continue;
                 }
 
-                foreach (FieldInfo lOField in lOFields)
+                foreach (FieldInfo field in fields)
                 {
-                    string lsName = TypeName(lOType) + "." + lOField.Name;
-
-                    if (msState.Contains(lsName))
-                        continue;
+                    string name = TypeName(type) + "." + field.Name;
 
                     try
                     {
-                        if (lOField.IsLiteral)
-                            lONow[lsName] = Format(lOField.GetRawConstantValue());
-                        else if (lOField.IsInitOnly && (fIsPinnable(lOField.FieldType) || fIsLayoutTable(lOType)))
-                            lONow[lsName] = Format(lOField.GetValue(null));
+                        if (field.IsLiteral)
+                            now[name] = Format(field.GetRawConstantValue());
+                        else if (field.IsInitOnly && (IsPinnable(field.FieldType) || IsLayoutTable(type)))
+                            now[name] = Format(field.GetValue(null));
                     }
-                    catch (Exception lOException)
+                    catch (Exception exception)
                     {
-                        lONow[lsName] = "<unreadable: " + lOException.GetType().Name + ">";
+                        now[name] = "<unreadable: " + exception.GetType().Name + ">";
                     }
                 }
             }
 
-            return lONow;
+            return now;
         }
 
-        public static string TypeName(Type pOType)
+        public static string TypeName(Type type)
         {
-            if (pOType.DeclaringType != null)
-                return TypeName(pOType.DeclaringType) + "." + pOType.Name;
+            if (type.DeclaringType != null)
+                return TypeName(type.DeclaringType) + "." + type.Name;
 
-            return pOType.Name;
+            return type.Name;
         }
 
-        /// <summary>UWClassicLayout (cleanup 5.3, 2026-10-19) is the classic screen's pixel home: all
+        /// <summary>UWClassicLayout is the classic screen's pixel home: all
         /// of it is listed, its rectangles, colours and point tables too.</summary>
-        private static bool fIsLayoutTable(Type pOType)
+        private static bool IsLayoutTable(Type type)
         {
-            return pOType.DeclaringType == typeof(UWClassicLayout) || pOType.DeclaringType == typeof(UWClassicLayoutUw2);
+            return type.DeclaringType == typeof(UWClassicLayout) || type.DeclaringType == typeof(UWClassicLayoutUw2);
         }
 
-        private static bool fIsPinnable(Type pOType)
+        private static bool IsPinnable(Type type)
         {
-            if (pOType.IsArray)
+            if (type.IsArray)
             {
-                Type lOElement = pOType.GetElementType();
+                Type element = type.GetElementType();
 
-                return lOElement != null && (lOElement.IsPrimitive || lOElement == typeof(string) || lOElement.IsEnum)
-                    || (lOElement != null && lOElement.IsArray && fIsPinnable(lOElement));
+                return element != null && (element.IsPrimitive || element == typeof(string) || element.IsEnum)
+                    || (element != null && element.IsArray && IsPinnable(element));
             }
 
-            return pOType.IsPrimitive || pOType == typeof(string) || pOType == typeof(decimal) || pOType.IsEnum;
+            return type.IsPrimitive || type == typeof(string) || type == typeof(decimal) || type.IsEnum;
         }
 
-        public static string Format(object pOValue)
+        public static string Format(object value)
         {
-            if (pOValue == null)
+            if (value == null)
                 return "null";
 
-            if (pOValue is string lsText)
-                return "\"" + lsText.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
+            if (value is string text)
+                return "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
 
-            if (pOValue is float lfValue)
-                return lfValue.ToString("R", CultureInfo.InvariantCulture) + "f";
+            if (value is float floatValue)
+                return floatValue.ToString("R", CultureInfo.InvariantCulture) + "f";
 
-            if (pOValue is double ldValue)
-                return ldValue.ToString("R", CultureInfo.InvariantCulture) + "d";
+            if (value is double doubleValue)
+                return doubleValue.ToString("R", CultureInfo.InvariantCulture) + "d";
 
-            if (pOValue is char lcValue)
-                return "'" + lcValue + "'";
+            if (value is char charValue)
+                return "'" + charValue + "'";
 
-            if (pOValue is Array lOArray)
+            if (value is Array array)
             {
                 // Rows flattened; a two-dimensional table prints as one row (its shape is in the
                 // length).
-                StringBuilder lOText = new StringBuilder("[");
-                bool lbFirst = true;
+                StringBuilder builder = new StringBuilder("[");
+                bool first = true;
 
-                foreach (object lOElement in lOArray)
+                foreach (object element in array)
                 {
-                    if (!lbFirst)
-                        lOText.Append(", ");
+                    if (!first)
+                        builder.Append(", ");
 
-                    lbFirst = false;
-                    lOText.Append(Format(lOElement));
+                    first = false;
+                    builder.Append(Format(element));
                 }
 
-                return lOText.Append("]").ToString();
+                return builder.Append("]").ToString();
             }
 
-            if (pOValue is IFormattable lOFormattable)
-                return lOFormattable.ToString(null, CultureInfo.InvariantCulture);
+            if (value is IFormattable formattable)
+                return formattable.ToString(null, CultureInfo.InvariantCulture);
 
             // A struct of the layout table (UWRectInt, UWColor32): its public fields by name. A
             // value tuple prints itself.
-            Type lOValueType = pOValue.GetType();
+            Type valueType = value.GetType();
 
-            if (lOValueType.IsValueType && !lOValueType.IsPrimitive && !lOValueType.IsEnum
-                && !lOValueType.FullName.StartsWith("System.ValueTuple", StringComparison.Ordinal))
+            if (valueType.IsValueType && !valueType.IsPrimitive && !valueType.IsEnum
+                && !valueType.FullName.StartsWith("System.ValueTuple", StringComparison.Ordinal))
             {
-                StringBuilder lOText = new StringBuilder("{");
-                bool lbFirst = true;
+                StringBuilder builder = new StringBuilder("{");
+                bool first = true;
 
-                foreach (FieldInfo lOField in lOValueType.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                foreach (FieldInfo field in valueType.GetFields(BindingFlags.Public | BindingFlags.Instance))
                 {
-                    if (!lbFirst)
-                        lOText.Append(", ");
+                    if (!first)
+                        builder.Append(", ");
 
-                    lbFirst = false;
-                    lOText.Append(lOField.Name).Append('=').Append(Format(lOField.GetValue(pOValue)));
+                    first = false;
+                    builder.Append(field.Name).Append('=').Append(Format(field.GetValue(value)));
                 }
 
-                return lOText.Append("}").ToString();
+                return builder.Append("}").ToString();
             }
 
-            return pOValue.ToString();
+            return value.ToString();
         }
     }
 }

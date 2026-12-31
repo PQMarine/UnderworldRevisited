@@ -7,12 +7,12 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// BUGS OF THE ORIGINAL THAT OURS ALREADY AVOIDS (bug plan D and E1, 2026-11-03): guards, so
+    /// BUGS OF THE ORIGINAL THAT OURS AVOIDS: guards, so
     /// that a later change cannot bring them back.
     ///
     /// D, THE DISK VERSION'S INVENTORY BUG: there a full level could cost carried objects on a level
     /// change. Ours keeps the inventory apart; arriving, it takes its numbers and culls only far,
-    /// worthless world objects to make room (UWLevelChangeRules.Arrive, UWObjectLimitRules.
+    /// worthless world objects to make room (UWWorldEdit.ArriveInLevel, UWObjectLimitRules.
     /// MakeRoomForInventory), as the CD version does.
     ///
     /// E1, THE STACK SPLIT LEAK (UnderworldExhumed issue 9): the original cuts a floor stack for
@@ -22,16 +22,16 @@ namespace UnderworldRevisited.Tools
     /// level writer numbers world objects from the reachable ones and the file's free list, so a
     /// split never leaves a slot that is neither free nor reachable.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckOriginalBugGuards(CheckContext pOContext)
+        private void CheckOriginalBugGuards(CheckContext context)
         {
             Check.Group("Bugs of the original already avoided (bug plan D, E1)");
 
-            DataImport lOData = pOContext.Data;
-            UWLevel lOLevel = lOData.Levels != null && lOData.Levels.Count > 1 ? lOData.Levels[1] : null;
+            DataImport data = context.Data;
+            UWLevel level = data.Session.World.Levels != null && data.Session.World.Levels.Count > 1 ? data.Session.World.Levels[1] : null;
 
-            if (lOLevel == null || lOLevel.TileData == null || lOData.CommonObjectProperties == null)
+            if (level == null || level.TileData == null || data.GameData.CommonObjectProperties == null)
             {
                 Check.Fail("bug guards", "no level 2 or no COMOBJ.DAT");
 
@@ -39,10 +39,10 @@ namespace UnderworldRevisited.Tools
             }
 
             // E2 first: it builds blocks from the level as loaded, which D and E1 then change.
-            fCheckLeakedCopyTidy(pOContext, lOLevel);
-            fCheckDebrisSpell(lOData.CommonObjectProperties);
-            fCheckFullLevelInventoryGuard(lOData, lOLevel);
-            fCheckStackSplitGuard(pOContext, lOData, lOLevel);
+            CheckLeakedCopyTidy(context, level);
+            CheckDebrisSpell(data.GameData.CommonObjectProperties);
+            CheckFullLevelInventoryGuard(data, level);
+            CheckStackSplitGuard(context, data, level);
         }
 
         /// <summary>
@@ -52,126 +52,126 @@ namespace UnderworldRevisited.Tools
         /// the copy on top of the free list and the balance is whole again; without it the block stays
         /// as it was; the unknown orphan stays either way, with a warning.
         /// </summary>
-        private static void fCheckLeakedCopyTidy(CheckContext pOContext, UWLevel pOLevel)
+        private void CheckLeakedCopyTidy(CheckContext context, UWLevel level)
         {
-            string lsArk = pOContext.DataPath != null ? Path.Combine(pOContext.DataPath, "LEV.ARK") : null;
+            string arkPath = context.DataPath != null ? Path.Combine(context.DataPath, "LEV.ARK") : null;
 
-            if (lsArk == null || !File.Exists(lsArk) || UWRules.Current == null)
+            if (arkPath == null || !File.Exists(arkPath) || Session.Rules == null)
             {
                 Check.Fail("bug guard E2", "no LEV.ARK or no rules");
 
                 return;
             }
 
-            byte[] lyArk = File.ReadAllBytes(lsArk);
-            uint luOffset = BitConverter.ToUInt32(lyArk, 2 + (UWLevArkFile.Uw1.MapBlock(pOLevel.LevelNumber - 1) * 4));
-            byte[] lyClean = new byte[UWLevArkFile.Uw1.BlockSize];
+            byte[] ark = File.ReadAllBytes(arkPath);
+            uint offset = BitConverter.ToUInt32(ark, 2 + (UWLevArkFile.Uw1.MapBlock(level.LevelNumber - 1) * 4));
+            byte[] clean = new byte[UWLevArkFile.Uw1.BlockSize];
 
-            Array.Copy(lyArk, (int)luOffset, lyClean, 0, lyClean.Length);
+            Array.Copy(ark, (int)offset, clean, 0, clean.Length);
 
             // A stack lying in a tile to copy, and the top of the static free list to leak into.
-            HashSet<UWObject> lOInTiles = new HashSet<UWObject>();
+            HashSet<UWObject> inTiles = new HashSet<UWObject>();
 
-            foreach (UWTile lOTile in pOLevel.TileData)
+            foreach (UWTile tile in level.TileData)
             {
-                if (lOTile != null && lOTile.ObjectsInTile != null)
-                    lOInTiles.UnionWith(lOTile.ObjectsInTile);
+                if (tile != null && tile.ObjectsInTile != null)
+                    inTiles.UnionWith(tile.ObjectsInTile);
             }
 
-            int liStack = -1;
+            int stack = -1;
 
-            for (int liIndex = UWLevArkLayout.MobileCount; liIndex < UWLevArkLayout.ObjectCount && liStack < 0; liIndex++)
+            for (int index = UWLevArkLayout.MobileCount; index < UWLevArkLayout.ObjectCount && stack < 0; index++)
             {
-                int liAt = UWLevArkLayout.ObjectOffset(liIndex);
-                int liCount = UWObjectRecordCodec.ReadQuantityOrLink(lyClean, liAt);
+                int at = UWLevArkLayout.ObjectOffset(index);
+                int count = UWObjectRecordCodec.ReadQuantityOrLink(clean, at);
 
-                if (UWObjectRecordCodec.ReadIsQuantity(lyClean, liAt) && liCount > 1 && liCount < UWStackRules.SpecialPropertyThreshold
-                    && pOLevel.Masterlist != null && liIndex < pOLevel.Masterlist.Count && lOInTiles.Contains(pOLevel.Masterlist[liIndex]))
-                    liStack = liIndex;
+                if (UWObjectRecordCodec.ReadIsQuantity(clean, at) && count > 1 && count < UWObject.SpecialPropertyThreshold
+                    && level.Masterlist != null && index < level.Masterlist.Count && inTiles.Contains(level.Masterlist[index]))
+                    stack = index;
             }
 
-            List<int> lOFree = UWLevArkCodec.ReadStaticFreeList(lyClean, 0);
+            List<int> free = UWLevArkCodec.ReadStaticFreeList(clean, 0);
 
-            if (liStack < 0 || lOFree.Count == 0)
+            if (stack < 0 || free.Count == 0)
             {
                 Check.Fail("bug guard E2", "level 2 has no stack in a tile or no free static slot");
 
                 return;
             }
 
-            int liLeak = lOFree[lOFree.Count - 1];
-            int liLeakAt = UWLevArkLayout.ObjectOffset(liLeak);
-            byte[] lyLeaked = (byte[])lyClean.Clone();
+            int leak = free[free.Count - 1];
+            int leakAt = UWLevArkLayout.ObjectOffset(leak);
+            byte[] leaked = (byte[])clean.Clone();
 
-            Array.Copy(lyLeaked, UWLevArkLayout.ObjectOffset(liStack), lyLeaked, liLeakAt, UWLevArkLayout.StaticRecordSize);
-            UWBinary.Write16(lyLeaked, liLeakAt + 4, UWBinary.Read16(lyLeaked, liLeakAt + 4) & 0x3F);
-            lOFree.RemoveAt(lOFree.Count - 1);
-            UWLevArkCodec.WriteStaticFreeList(lyLeaked, 0, lOFree);
+            Array.Copy(leaked, UWLevArkLayout.ObjectOffset(stack), leaked, leakAt, UWLevArkLayout.StaticRecordSize);
+            UWBinary.Write16(leaked, leakAt + 4, UWBinary.Read16(leaked, leakAt + 4) & 0x3F);
+            free.RemoveAt(free.Count - 1);
+            UWLevArkCodec.WriteStaticFreeList(leaked, 0, free);
 
-            List<int> lOUnknown;
+            List<int> unknownCopies;
 
-            Check.Str("guard E2: the leaked copy of stack " + liStack + " in slot " + liLeak + " is found, nothing else",
-                string.Join(",", UWLevelWriter.FindLeakedCopies(lyLeaked, null, out lOUnknown)) + " / " + string.Join(",", lOUnknown),
-                liLeak + " / ");
-            Check.Int("guard E2: ... the leaked block is one short of the balance", fSlotBalance(lyLeaked), fSlotBalance(lyClean) - 1);
+            Check.Str("guard E2: the leaked copy of stack " + stack + " in slot " + leak + " is found, nothing else",
+                string.Join(",", UWLevelWriter.FindLeakedCopies(leaked, null, out unknownCopies)) + " / " + string.Join(",", unknownCopies),
+                leak + " / ");
+            Check.Int("guard E2: ... the leaked block is one short of the balance", SlotBalance(leaked), SlotBalance(clean) - 1);
 
-            UWRulesDeviations lODeviations = UWRules.Current.Deviations;
-            bool lbBefore = lODeviations.TidyLeakedObjects;
+            UWRulesDeviations deviations = Session.Rules.Deviations;
+            bool before = deviations.TidyLeakedObjects;
 
             // The level as it is read from those bytes: the leaked slot is not on its free list either (the writer goes
-            // by the level's own list since 2026-12-03, slots at creation).
-            bool lbWasFree = pOLevel.ClaimStaticSlot(liLeak);
+            // by the level's own list, slots at creation).
+            bool wasFree = level.ClaimStaticSlot(leak);
 
             try
             {
-                lODeviations.TidyLeakedObjects = true;
+                deviations.TidyLeakedObjects = true;
 
-                byte[] lyTidied = UWLevelWriter.BuildBlock(pOLevel, lyLeaked);
-                List<int> lOFreeAfter = UWLevArkCodec.ReadStaticFreeList(lyTidied, 0);
+                byte[] tidied = Session.LevelWriter.BuildBlock(level, leaked);
+                List<int> freeAfter = UWLevArkCodec.ReadStaticFreeList(tidied, 0);
 
-                Check.Int("guard E2: saved with the fix, the balance is whole", fSlotBalance(lyTidied), fSlotBalance(lyClean));
+                Check.Int("guard E2: saved with the fix, the balance is whole", SlotBalance(tidied), SlotBalance(clean));
                 Check.Int("guard E2: ... the copy's slot on top of the free list",
-                    lOFreeAfter.Count > 0 ? lOFreeAfter[lOFreeAfter.Count - 1] : -1, liLeak);
+                    freeAfter.Count > 0 ? freeAfter[freeAfter.Count - 1] : -1, leak);
 
-                lODeviations.TidyLeakedObjects = false;
+                deviations.TidyLeakedObjects = false;
                 Check.Bool("guard E2: saved without it, the block stays as the original wrote it",
-                    fSameBytes(UWLevelWriter.BuildBlock(pOLevel, lyLeaked), lyLeaked), true);
+                    SameBytes(Session.LevelWriter.BuildBlock(level, leaked), leaked), true);
 
                 // An orphan that holds no stack: left alone and reported, with the fix on.
-                byte[] lyUnknown = (byte[])lyLeaked.Clone();
+                byte[] unknown = (byte[])leaked.Clone();
 
-                UWBinary.Write16(lyUnknown, liLeakAt, UWBinary.Read16(lyUnknown, liLeakAt) & ~UWObjectRecordCodec.IsQuantityBit);
-                UWBinary.Write16(lyUnknown, liLeakAt + 6, 0);
-                lODeviations.TidyLeakedObjects = true;
-                UWLevelWriter.Warnings.Clear();
+                UWBinary.Write16(unknown, leakAt, UWBinary.Read16(unknown, leakAt) & ~UWObjectRecordCodec.IsQuantityBit);
+                UWBinary.Write16(unknown, leakAt + 6, 0);
+                deviations.TidyLeakedObjects = true;
+                Session.LevelWriter.Warnings.Clear();
 
-                byte[] lyKept = UWLevelWriter.BuildBlock(pOLevel, lyUnknown);
+                byte[] kept = Session.LevelWriter.BuildBlock(level, unknown);
 
                 Check.Bool("guard E2: an orphan that holds no stack stays, with a warning",
-                    fSameBytes(lyKept, lyUnknown) && UWLevelWriter.Warnings.Exists(psLine => psLine.Contains("neither free nor reachable")), true);
-                UWLevelWriter.Warnings.Clear();
+                    SameBytes(kept, unknown) && Session.LevelWriter.Warnings.Exists(line => line.Contains("neither free nor reachable")), true);
+                Session.LevelWriter.Warnings.Clear();
             }
             finally
             {
-                lODeviations.TidyLeakedObjects = lbBefore;
+                deviations.TidyLeakedObjects = before;
 
-                if (lbWasFree)
-                    pOLevel.ReturnStaticSlot(liLeak);
+                if (wasFree)
+                    level.ReturnStaticSlot(leak);
             }
         }
 
         /// <summary>
-        /// THE DEBRIS THAT KEEPS A POTION'S SPELL (UWObjectDamageRules.DebrisLosesSpellApplied,
-        /// 2026-11-07): a potion as the levels carry it (the quantity bit, flags 12 with the enchanted
+        /// THE DEBRIS THAT KEEPS A POTION'S SPELL (UWObjectDamageRules.DebrisLosesSpellApplied):
+        /// a potion as the levels carry it (the quantity bit, flags 12 with the enchanted
         /// bit, 512 plus rune spell 30 in the quantity field) becomes a fresh pile, as the blast and a
         /// smashed thing leave one, and a pile in place, as a thing in flight becomes one. With
         /// deviations.debrisLosesSpell no pile carries a spell; without it both carry the potion's
         /// spell, uncharged, as the original's SET_ITEM keeps it. A pile of something without the
         /// quantity bit (a wand) keeps nothing either way.
         /// </summary>
-        private static void fCheckDebrisSpell(UWCommonObjectProperties pOCommon)
+        private void CheckDebrisSpell(UWCommonObjectProperties common)
         {
-            if (UWRules.Current == null)
+            if (Session.Rules == null)
             {
                 Check.Fail("debris spell", "no rules");
 
@@ -181,68 +181,68 @@ namespace UnderworldRevisited.Tools
             const int Potion = 0xBB;
             const int Wand = 0x98;
             const int SpellField = 512 + 30;
-            int liDebris = UWObjectDamageRules.FirstDebrisObjectId;
+            int debris = UWObjectDamageRules.FirstDebrisObjectId;
 
-            UWObject fPotion()
+            UWObject MakePotion()
             {
-                UWObject lOPotion = UWObjectFactory.Create(Potion, pOCommon);
+                UWObject potion = new UWObjectFactory(common, null).Create(Potion);
 
-                lOPotion.HasQuantity = true;
-                lOPotion.Quantity = SpellField;
-                lOPotion.Flags = 12;
+                potion.HasQuantity = true;
+                potion.Quantity = SpellField;
+                potion.Flags = 12;
 
-                return lOPotion;
+                return potion;
             }
 
-            string fSpellOf(UWObject pOPile)
+            string SpellOf(UWObject pile)
             {
-                UWObject lOSpell = UWObjectMechanics.FindSpellObject(pOPile, null);
+                UWObject spell = Session.ObjectMechanics.FindSpellObject(pile);
 
-                return lOSpell != null ? "spell " + (lOSpell.Quantity & 0x3F) : "none";
+                return spell != null ? "spell " + (spell.Quantity & 0x3F) : "none";
             }
 
-            UWRulesDeviations lODeviations = UWRules.Current.Deviations;
-            bool lbBefore = lODeviations.DebrisLosesSpell;
+            UWRulesDeviations deviations = Session.Rules.Deviations;
+            bool before = deviations.DebrisLosesSpell;
 
             try
             {
-                Check.Str("debris spell: the potion itself carries rune spell 30", fSpellOf(fPotion()), "spell 30");
+                Check.Str("debris spell: the potion itself carries rune spell 30", SpellOf(MakePotion()), "spell 30");
 
-                foreach (bool lbFix in new[] { false, true })
+                foreach (bool fix in new[] { false, true })
                 {
-                    lODeviations.DebrisLosesSpell = lbFix;
+                    deviations.DebrisLosesSpell = fix;
 
-                    string lsExpected = lbFix ? "none" : "spell 30";
-                    string lsWhich = lbFix ? "with the fix" : "as the original";
-                    UWObject lOFresh = UWObjectFactory.Create(liDebris, pOCommon);
+                    string expected = fix ? "none" : "spell 30";
+                    string which = fix ? "with the fix" : "as the original";
+                    UWObject fresh = new UWObjectFactory(common, null).Create(debris);
 
-                    UWObjectDamageRules.CarryIntoPile(fPotion(), lOFresh, pOCommon);
-                    Check.Str("debris spell " + lsWhich + ": the fresh pile of a blast", fSpellOf(lOFresh), lsExpected);
+                    Session.ObjectDamageRules.CarryIntoPile(MakePotion(), fresh, common);
+                    Check.Str("debris spell " + which + ": the fresh pile of a blast", SpellOf(fresh), expected);
 
-                    UWObject lOInPlace = fPotion();
+                    UWObject inPlace = MakePotion();
 
-                    lOInPlace.ID = (ushort)liDebris;
-                    UWObjectDamageRules.DropCarriedSpell(lOInPlace, pOCommon);
-                    Check.Str("debris spell " + lsWhich + ": the pile a thing in flight becomes", fSpellOf(lOInPlace), lsExpected);
+                    inPlace.ID = (ushort)debris;
+                    Session.ObjectDamageRules.DropCarriedSpell(inPlace, common);
+                    Check.Str("debris spell " + which + ": the pile a thing in flight becomes", SpellOf(inPlace), expected);
 
-                    UWObject lOFreshPile = UWObjectFactory.Create(liDebris, pOCommon);
+                    UWObject freshPile = new UWObjectFactory(common, null).Create(debris);
 
-                    Check.Bool("debris spell " + lsWhich + ": ... the dropped spell leaves a plain pile's quantity",
-                        !lbFix || (lOInPlace.HasQuantity == lOFreshPile.HasQuantity && lOInPlace.Quantity == lOFreshPile.Quantity
-                            && !lOInPlace.IsEnchanted), true);
+                    Check.Bool("debris spell " + which + ": ... the dropped spell leaves a plain pile's quantity",
+                        !fix || (inPlace.HasQuantity == freshPile.HasQuantity && inPlace.Quantity == freshPile.Quantity
+                            && !inPlace.IsEnchanted), true);
 
-                    UWObject lOWand = UWObjectFactory.Create(Wand, pOCommon);
-                    UWObject lOWandPile = UWObjectFactory.Create(liDebris, pOCommon);
+                    UWObject wand = new UWObjectFactory(common, null).Create(Wand);
+                    UWObject wandPile = new UWObjectFactory(common, null).Create(debris);
 
-                    lOWand.HasQuantity = false;
-                    lOWand.Quantity = 5;
-                    UWObjectDamageRules.CarryIntoPile(lOWand, lOWandPile, pOCommon);
-                    Check.Str("debris spell " + lsWhich + ": a wand's pile keeps nothing", fSpellOf(lOWandPile), "none");
+                    wand.HasQuantity = false;
+                    wand.Quantity = 5;
+                    Session.ObjectDamageRules.CarryIntoPile(wand, wandPile, common);
+                    Check.Str("debris spell " + which + ": a wand's pile keeps nothing", SpellOf(wandPile), "none");
                 }
             }
             finally
             {
-                lODeviations.DebrisLosesSpell = lbBefore;
+                deviations.DebrisLosesSpell = before;
             }
         }
 
@@ -253,15 +253,15 @@ namespace UnderworldRevisited.Tools
         /// nothing that holds against the highest culling range goes, and afterwards level and
         /// inventory fit the static slots.
         /// </summary>
-        private static void fCheckFullLevelInventoryGuard(DataImport pOData, UWLevel pOLevel)
+        private void CheckFullLevelInventoryGuard(DataImport data, UWLevel level)
         {
-            UWCommonObjectProperties lOProperties = pOData.CommonObjectProperties;
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(pOLevel, pOData));
-            int liHighestRange = UWObjectLimitRules.CullRange + UWLiquidCulling.RangeDice - 1;
-            int liJunk = fFindCullableId(lOProperties, liHighestRange);
-            UWTilePos lOPlayer = fFirstOpenTile(pOLevel, 32, 32);
+            UWCommonObjectProperties properties = data.GameData.CommonObjectProperties;
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session));
+            int highestRange = UWObjectLimitRules.CullRange + UWLiquidCulling.RangeDice - 1;
+            int junk = FindCullableId(properties, highestRange);
+            UWTilePos player = FirstOpenTile(level, 32, 32);
 
-            if (liJunk < 0 || !lOPlayer.IsOnMap)
+            if (junk < 0 || !player.IsOnMap)
             {
                 Check.Fail("bug guard D", "no cullable object id or no open tile on level 2");
 
@@ -269,107 +269,106 @@ namespace UnderworldRevisited.Tools
             }
 
             Check.Bool("guard D: a key holds against the highest culling range",
-                UWObjectLimitRules.IsTenacious(new UWObject(0x100), liHighestRange, lOProperties), true);
+                UWObjectLimitRules.IsTenacious(new UWObject(0x100), highestRange, properties), true);
 
             // The level to its last static slot: near junk first, then far junk with a key every 25th.
-            int liMobile;
-            int liStatic;
+            int mobile;
+            int staticCount;
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStatic);
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
 
-            List<UWObject> lONear = new List<UWObject>();
-            List<UWObject> lOFarKeys = new List<UWObject>();
-            int liToFill = UWObjectLimitRules.StaticSlots - liStatic;
-            int liPlaced = 0;
+            List<UWObject> near = new List<UWObject>();
+            List<UWObject> farKeys = new List<UWObject>();
+            int toFill = UWObjectLimitRules.StaticSlots - staticCount;
+            int placed = 0;
 
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis && liPlaced < liToFill; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis && placed < toFill; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis && liPlaced < liToFill; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis && placed < toFill; x++)
                 {
-                    UWTile lOTile = pOLevel.GetTile(liX, liY);
+                    UWTile tile = level.GetTile(x, y);
 
-                    if (lOTile == null || lOTile.TileType != UWTile.TileTypeEnum.open)
+                    if (tile == null || tile.TileType != UWTile.TileTypeEnum.open)
                         continue;
 
-                    bool lbFar = UWObjectLimitRules.TileQualifies(liX, liY, lOPlayer.X, lOPlayer.Y, UWObjectLimitRules.CullRange);
+                    bool far = UWObjectLimitRules.TileQualifies(x, y, player.X, player.Y, UWObjectLimitRules.CullRange);
 
-                    for (int liPer = 0; liPer < 4 && liPlaced < liToFill; liPer++)
+                    for (int per = 0; per < 4 && placed < toFill; per++)
                     {
-                        bool lbKey = lbFar && liPlaced % 25 == 24;
-                        UWObject lOFill = UWObjectFactory.Create(lbKey ? 0x100 : liJunk, lOProperties);
+                        bool key = far && placed % 25 == 24;
+                        UWObject fill = new UWObjectFactory(properties, null).Create(key ? 0x100 : junk);
 
-                        if (lOEdit.Place(lOFill, liX, liY, 3, 3, 0, false, UWWorldEdit.Arrival.Created)
+                        if (edit.Place(fill, x, y, 3, 3, 0, false, UWWorldEdit.Arrival.Created)
                             != UWWorldEdit.PlaceResult.Placed)
                             continue;
 
-                        liPlaced++;
+                        placed++;
 
-                        if (!lbFar)
-                            lONear.Add(lOFill);
-                        else if (lbKey)
-                            lOFarKeys.Add(lOFill);
+                        if (!far)
+                            near.Add(fill);
+                        else if (key)
+                            farKeys.Add(fill);
                     }
                 }
             }
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStatic);
-            Check.Int("guard D: level 2 holds an object in every static slot", liStatic, UWObjectLimitRules.StaticSlots);
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
+            Check.Int("guard D: level 2 holds an object in every static slot", staticCount, UWObjectLimitRules.StaticSlots);
 
             // The inventory: a sack of twenty, thirty loose things, every tenth a key.
-            UWObject lOSack = UWObjectFactory.Create(UWObjectIds.FirstContainer, lOProperties);
+            UWObject sack = new UWObjectFactory(properties, null).Create(UWObjectIds.FirstContainer);
 
-            lOSack.HasQuantity = false;
-            lOSack.Quantity = 0;
-            lOSack.EnsureContentsLoaded(pOLevel.Masterlist);
+            sack.HasQuantity = false;
+            sack.Quantity = 0;
 
-            for (int liAt = 0; liAt < 20; liAt++)
-                lOSack.Contents.Add(UWObjectFactory.Create(1 + (liAt % 2), lOProperties));
+            for (int at = 0; at < 20; at++)
+                sack.Contents.Add(new UWObjectFactory(properties, null).Create(1 + (at % 2)));
 
-            List<UWObject> lOChain = new List<UWObject> { lOSack };
+            List<UWObject> chain = new List<UWObject> { sack };
 
-            for (int liAt = 0; liAt < 30; liAt++)
-                lOChain.Add(UWObjectFactory.Create(liAt % 10 == 9 ? 0x100 : 1, lOProperties));
+            for (int at = 0; at < 30; at++)
+                chain.Add(new UWObjectFactory(properties, null).Create(at % 10 == 9 ? 0x100 : 1));
 
-            HashSet<UWObject> lOCarried = new HashSet<UWObject>(lOChain);
+            HashSet<UWObject> carried = new HashSet<UWObject>(chain);
 
-            lOCarried.UnionWith(lOSack.Contents);
+            carried.UnionWith(sack.Contents);
 
-            int liCarried = UWObjectLimitRules.CountObjects(lOChain);
-            List<UWObject> lORemoved = new List<UWObject>();
-            List<UWTilePos> lORemovedAt = new List<UWTilePos>();
+            int carriedCount = UWObjectLimitRules.CountObjects(chain);
+            List<UWObject> removed = new List<UWObject>();
+            List<UWTilePos> removedAt = new List<UWTilePos>();
 
-            lOEdit.ObjectRemoved += pOObject =>
+            edit.ObjectRemoved += obj =>
             {
-                lORemoved.Add(pOObject);
-                lORemovedAt.Add(new UWTilePos(pOObject.TileX, pOObject.TileY));
+                removed.Add(obj);
+                removedAt.Add(new UWTilePos(obj.TileX, obj.TileY));
             };
 
-            int liCulled = UWLevelChangeRules.Arrive(lOEdit, lOChain, liCarried, lOPlayer.X, lOPlayer.Y);
+            int culled = edit.ArriveInLevel(chain, carriedCount, player.X, player.Y);
 
-            Check.Bool("guard D: arriving with " + liCarried + " carried objects in a full level culls (" + liCulled + ")",
-                liCulled > 0 && liCulled == lORemoved.Count, true);
-            Check.Bool("guard D: ... no carried object among them", lORemoved.TrueForAll(pOObject => !lOCarried.Contains(pOObject)), true);
+            Check.Bool("guard D: arriving with " + carriedCount + " carried objects in a full level culls (" + culled + ")",
+                culled > 0 && culled == removed.Count, true);
+            Check.Bool("guard D: ... no carried object among them", removed.TrueForAll(obj => !carried.Contains(obj)), true);
             Check.Bool("guard D: ... the inventory whole, the sack with its twenty",
-                lOChain.Count == 31 && lOSack.Contents.Count == 20 && UWObjectLimitRules.CountObjects(lOChain) == liCarried, true);
+                chain.Count == 31 && sack.Contents.Count == 20 && UWObjectLimitRules.CountObjects(chain) == carriedCount, true);
 
-            bool lbFarOnly = true;
+            bool farOnly = true;
 
-            for (int liAt = 0; liAt < lORemovedAt.Count; liAt++)
-                lbFarOnly &= UWObjectLimitRules.TileQualifies(lORemovedAt[liAt].X, lORemovedAt[liAt].Y, lOPlayer.X, lOPlayer.Y,
+            for (int at = 0; at < removedAt.Count; at++)
+                farOnly &= UWObjectLimitRules.TileQualifies(removedAt[at].X, removedAt[at].Y, player.X, player.Y,
                     UWObjectLimitRules.CullRange);
 
-            Check.Bool("guard D: ... only from tiles beyond the culling distance", lbFarOnly, true);
-            Check.Bool("guard D: ... nothing near the player", lONear.TrueForAll(pOObject => !lORemoved.Contains(pOObject)), true);
-            Check.Bool("guard D: ... no key of the level (" + lOFarKeys.Count + " far ones)",
-                lOFarKeys.Count > 0 && lOFarKeys.TrueForAll(pOObject => !lORemoved.Contains(pOObject)), true);
+            Check.Bool("guard D: ... only from tiles beyond the culling distance", farOnly, true);
+            Check.Bool("guard D: ... nothing near the player", near.TrueForAll(obj => !removed.Contains(obj)), true);
+            Check.Bool("guard D: ... no key of the level (" + farKeys.Count + " far ones)",
+                farKeys.Count > 0 && farKeys.TrueForAll(obj => !removed.Contains(obj)), true);
             Check.Bool("guard D: ... nothing that holds against the highest culling range",
-                lORemoved.TrueForAll(pOObject => !UWObjectLimitRules.IsTenacious(pOObject, liHighestRange, lOProperties)), true);
+                removed.TrueForAll(obj => !UWObjectLimitRules.IsTenacious(obj, highestRange, properties)), true);
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStatic);
-            Check.Bool("guard D: ... until level and inventory fit (" + liStatic + " + " + liCarried + ")",
-                liStatic + liCarried <= UWObjectLimitRules.StaticSlots, true);
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
+            Check.Bool("guard D: ... until level and inventory fit (" + staticCount + " + " + carriedCount + ")",
+                staticCount + carriedCount <= UWObjectLimitRules.StaticSlots, true);
 
-            UWLevelChangeRules.Leave(lOEdit, lOChain);
+            edit.LeaveLevel(chain);
         }
 
         /// <summary>
@@ -378,53 +377,53 @@ namespace UnderworldRevisited.Tools
         /// one cuts the stack, keeps the count, and the saved block holds no slot that is neither
         /// free nor reachable - nor after the piece is put down elsewhere.
         /// </summary>
-        private static void fCheckStackSplitGuard(CheckContext pOContext, DataImport pOData, UWLevel pOLevel)
+        private void CheckStackSplitGuard(CheckContext context, DataImport data, UWLevel level)
         {
-            string lsArk = pOContext.DataPath != null ? Path.Combine(pOContext.DataPath, "LEV.ARK") : null;
+            string arkPath = context.DataPath != null ? Path.Combine(context.DataPath, "LEV.ARK") : null;
 
-            if (lsArk == null || !File.Exists(lsArk) || pOData.Session.PlayerState.Record.CharacterUw1 == null)
+            if (arkPath == null || !File.Exists(arkPath) || data.Session.PlayerState.Record.FileUw1 == null)
             {
                 Check.Fail("bug guard E1", "no LEV.ARK or no player");
 
                 return;
             }
 
-            UWCommonObjectProperties lOProperties = pOData.CommonObjectProperties;
-            byte[] lyArk = File.ReadAllBytes(lsArk);
-            uint luOffset = BitConverter.ToUInt32(lyArk, 2 + (UWLevArkFile.Uw1.MapBlock(pOLevel.LevelNumber - 1) * 4));
-            byte[] lyOriginal = new byte[UWLevArkFile.Uw1.BlockSize];
+            UWCommonObjectProperties properties = data.GameData.CommonObjectProperties;
+            byte[] ark = File.ReadAllBytes(arkPath);
+            uint offset = BitConverter.ToUInt32(ark, 2 + (UWLevArkFile.Uw1.MapBlock(level.LevelNumber - 1) * 4));
+            byte[] original = new byte[UWLevArkFile.Uw1.BlockSize];
 
-            Array.Copy(lyArk, (int)luOffset, lyOriginal, 0, lyOriginal.Length);
+            Array.Copy(ark, (int)offset, original, 0, original.Length);
 
             // A character with 400 tenth-stones, as in the pickup check; the runner reloads afterwards.
-            byte[] lyPlain = (byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone();
+            UWPlayerRecordUw1 strong = UWPlayerRecordUw1.FromPlain(data.Session.PlayerState.Record.FileUw1.ToPlain());
 
-            UWBinary.Write16(lyPlain, 0x4C, 400);
-            pOData.ReplaceInitialPlayer(UWPlayerData.FromPlain(lyPlain));
+            UWBinary.Write16(strong.Record, UWPlayerRecordLayout.MaxWeight, 400);
+            data.Session.PlayerState.Record.Replace(strong);
 
-            UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => null);
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            int liCapacity = pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
-            UWCommonObjectProperties.Entry lOEntry;
+            UWInventoryModel model = new UWInventoryModel(() => data, () => null, Session);
+            int stone = UWObjectMechanics.SlingStoneObjectId;
+            int capacity = data.Session.PlayerState.Record.FileUw1.MaxWeight - model.GetCarriedTenthStones();
+            UWCommonObjectProperties.Entry entry;
 
-            if (!lOProperties.TryGet(liStone, out lOEntry) || lOEntry.MassTenthStones <= 0 || liCapacity <= 0)
+            if (!properties.TryGet(stone, out entry) || entry.MassTenthStones <= 0 || capacity <= 0)
             {
                 Check.Fail("bug guard E1", "no sling stone mass or no capacity");
 
                 return;
             }
 
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(pOLevel, pOData));
-            UWTilePos lOAt = fFirstOpenTile(pOLevel, 32, 32);
-            UWTilePos lOElsewhere = fFirstOpenTile(pOLevel, lOAt.X + 1, lOAt.Y);
-            int liStack = (liCapacity / lOEntry.MassTenthStones) + 3;
-            UWObject lOStack = UWObjectFactory.Create(liStone, lOProperties);
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session));
+            UWTilePos at = FirstOpenTile(level, 32, 32);
+            UWTilePos elsewhere = FirstOpenTile(level, at.X + 1, at.Y);
+            int stackSize = (capacity / entry.MassTenthStones) + 3;
+            UWObject stack = new UWObjectFactory(properties, null).Create(stone);
 
-            lOStack.HasQuantity = true;
-            lOStack.Quantity = (ushort)liStack;
+            stack.HasQuantity = true;
+            stack.Quantity = (ushort)stackSize;
 
-            if (!lOAt.IsOnMap || !lOElsewhere.IsOnMap
-                || lOEdit.Place(lOStack, lOAt.X, lOAt.Y, 3, 3, 0, false,
+            if (!at.IsOnMap || !elsewhere.IsOnMap
+                || edit.Place(stack, at.X, at.Y, 3, 3, 0, false,
                     UWWorldEdit.Arrival.Created) != UWWorldEdit.PlaceResult.Placed)
             {
                 Check.Fail("bug guard E1", "the stack found no open tile on level 2");
@@ -432,86 +431,86 @@ namespace UnderworldRevisited.Tools
                 return;
             }
 
-            UWLevel lOCarriedBefore = UWCarriedSlots.Level;
+            UWLevel carriedBefore = Session.World.CurrentLevel;
 
-            UWCarriedSlots.Level = pOLevel;
+            Session.World.CurrentLevel = level;
 
             try
             {
-                byte[] lyBefore = UWLevelWriter.BuildBlock(pOLevel, lyOriginal);
-                int liBalance = fSlotBalance(lyBefore);
-                int liReach = fReachableSlots(lyBefore);
+                byte[] before = Session.LevelWriter.BuildBlock(level, original);
+                int balance = SlotBalance(before);
+                int reach = ReachableSlots(before);
 
                 // Too heavy: refused by the weight check, which comes before any cut.
-                int liTooMany = liStack - 1;
+                int tooMany = stackSize - 1;
 
-                Check.Int("guard E1: " + liTooMany + " of " + liStack + " stones near the weight limit are too heavy",
-                    (int)UWPickupRules.Check(lOStack, liTooMany, true, lOModel).Outcome, (int)UWPickupRules.Outcome.TooHeavy);
-                Check.Int("guard E1: ... the stack untouched", lOStack.Quantity, liStack);
+                Check.Int("guard E1: " + tooMany + " of " + stackSize + " stones near the weight limit are too heavy",
+                    (int)Session.PickupRules.Check(stack, tooMany, true, model).Outcome, (int)UWPickupRules.Outcome.TooHeavy);
+                Check.Int("guard E1: ... the stack untouched", stack.Quantity, stackSize);
                 Check.Bool("guard E1: ... and the saved block is the same as before",
-                    fSameBytes(UWLevelWriter.BuildBlock(pOLevel, lyOriginal), lyBefore), true);
+                    SameBytes(Session.LevelWriter.BuildBlock(level, original), before), true);
 
                 // One stone fits: the cut keeps the count, and no slot leaks.
-                Check.Bool("guard E1: one stone can be taken", UWPickupRules.Check(lOStack, 1, true, lOModel).CanTake, true);
-                Check.Bool("guard E1: ... cut from the stack", lOModel.TakeFromStack(lOStack, 1), true);
+                Check.Bool("guard E1: one stone can be taken", Session.PickupRules.Check(stack, 1, true, model).CanTake, true);
+                Check.Bool("guard E1: ... cut from the stack", model.TakeFromStack(stack, 1), true);
                 Check.Int("guard E1: ... stack and pointer hold the whole count",
-                    lOStack.Quantity + (lOModel.CursorItem != null ? lOModel.CursorItem.Quantity : 0), liStack);
+                    stack.Quantity + (model.CursorItem != null ? model.CursorItem.Quantity : 0), stackSize);
 
-                byte[] lyCut = UWLevelWriter.BuildBlock(pOLevel, lyOriginal);
+                byte[] cut = Session.LevelWriter.BuildBlock(level, original);
 
-                Check.Int("guard E1: ... the saved block: reachable plus free slots as before", fSlotBalance(lyCut), liBalance);
-                Check.Int("guard E1: ... the same objects reachable (the piece is on the pointer)", fReachableSlots(lyCut), liReach);
+                Check.Int("guard E1: ... the saved block: reachable plus free slots as before", SlotBalance(cut), balance);
+                Check.Int("guard E1: ... the same objects reachable (the piece is on the pointer)", ReachableSlots(cut), reach);
 
                 // Put down on the next tile: one slot more reachable, one less free, the balance held.
-                UWObject lOPiece = lOModel.CursorItem;
+                UWObject piece = model.CursorItem;
 
                 Check.Bool("guard E1: the piece put down elsewhere",
-                    lOPiece != null && lOEdit.Place(lOPiece, lOElsewhere.X, lOElsewhere.Y, 3, 3,
+                    piece != null && edit.Place(piece, elsewhere.X, elsewhere.Y, 3, 3,
                         0, false, UWWorldEdit.Arrival.PutDown)
                     == UWWorldEdit.PlaceResult.Placed, true);
 
-                byte[] lyDown = UWLevelWriter.BuildBlock(pOLevel, lyOriginal);
+                byte[] down = Session.LevelWriter.BuildBlock(level, original);
 
-                Check.Int("guard E1: ... the saved block: one more reachable", fReachableSlots(lyDown), liReach + 1);
-                Check.Int("guard E1: ... reachable plus free slots as before", fSlotBalance(lyDown), liBalance);
+                Check.Int("guard E1: ... the saved block: one more reachable", ReachableSlots(down), reach + 1);
+                Check.Int("guard E1: ... reachable plus free slots as before", SlotBalance(down), balance);
 
-                lOEdit.Remove(lOPiece);
-                lOEdit.Remove(lOStack);
+                edit.Remove(piece);
+                edit.Remove(stack);
             }
             finally
             {
-                UWCarriedSlots.Level = lOCarriedBefore;
+                Session.World.CurrentLevel = carriedBefore;
             }
         }
 
         /// <summary>An object id the culling test can take even at its highest range, for filler.</summary>
-        private static int fFindCullableId(UWCommonObjectProperties pOProperties, int piHighestRange)
+        private static int FindCullableId(UWCommonObjectProperties properties, int highestRange)
         {
-            for (int liId = 0xB0; liId < 0x140; liId++)
+            for (int id = 0xB0; id < 0x140; id++)
             {
-                UWCommonObjectProperties.Entry lOEntry;
+                UWCommonObjectProperties.Entry entry;
 
-                if (!pOProperties.TryGet(liId, out lOEntry))
+                if (!properties.TryGet(id, out entry))
                     continue;
 
-                if (!UWObjectLimitRules.IsTenacious(new UWObject((ushort)liId), piHighestRange, pOProperties))
-                    return liId;
+                if (!UWObjectLimitRules.IsTenacious(new UWObject((ushort)id), highestRange, properties))
+                    return id;
             }
 
             return -1;
         }
 
         /// <summary>The first open tile from the given one on, row by row; off the map when none.</summary>
-        private static UWTilePos fFirstOpenTile(UWLevel pOLevel, int piFromX, int piFromY)
+        private static UWTilePos FirstOpenTile(UWLevel level, int fromX, int fromY)
         {
-            for (int liAt = (piFromY * UWWorldScale.TilesPerAxis) + piFromX; liAt < UWLevArkLayout.TileCount; liAt++)
+            for (int at = (fromY * UWWorldScale.TilesPerAxis) + fromX; at < UWLevArkLayout.TileCount; at++)
             {
-                int liX = liAt % UWWorldScale.TilesPerAxis;
-                int liY = liAt / UWWorldScale.TilesPerAxis;
-                UWTile lOTile = pOLevel.GetTile(liX, liY);
+                int x = at % UWWorldScale.TilesPerAxis;
+                int y = at / UWWorldScale.TilesPerAxis;
+                UWTile tile = level.GetTile(x, y);
 
-                if (lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.open)
-                    return new UWTilePos(liX, liY);
+                if (tile != null && tile.TileType == UWTile.TileTypeEnum.open)
+                    return new UWTilePos(x, y);
             }
 
             return new UWTilePos(-1, -1);
@@ -519,47 +518,47 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>Slots a block reaches from its tiles - chains and, without the quantity bit,
         /// the special link - as the original's object list check walks them.</summary>
-        private static int fReachableSlots(byte[] pyBlock)
+        private static int ReachableSlots(byte[] block)
         {
-            HashSet<int> lOReach = new HashSet<int>();
-            Stack<int> lOStack = new Stack<int>();
+            HashSet<int> reach = new HashSet<int>();
+            Stack<int> stack = new Stack<int>();
 
-            for (int liTile = 0; liTile < UWLevArkLayout.TileCount; liTile++)
+            for (int tile = 0; tile < UWLevArkLayout.TileCount; tile++)
             {
-                int liHead = (int)(BitConverter.ToUInt32(pyBlock, liTile * UWLevArkLayout.TileRecordSize)
+                int head = (int)(BitConverter.ToUInt32(block, tile * UWLevArkLayout.TileRecordSize)
                     >> UWLevArkLayout.TileFirstObjectShift);
 
-                if (liHead != 0)
-                    lOStack.Push(liHead);
+                if (head != 0)
+                    stack.Push(head);
             }
 
-            while (lOStack.Count > 0)
+            while (stack.Count > 0)
             {
-                int liIndex = lOStack.Pop();
+                int index = stack.Pop();
 
-                if (liIndex <= 0 || liIndex >= UWLevArkLayout.ObjectCount || !lOReach.Add(liIndex))
+                if (index <= 0 || index >= UWLevArkLayout.ObjectCount || !reach.Add(index))
                     continue;
 
-                int liOffset = UWLevArkLayout.ObjectOffset(liIndex);
-                int liNext = UWObjectRecordCodec.ReadLink(pyBlock, liOffset);
-                int liSpecial = UWObjectRecordCodec.ReadQuantityOrLink(pyBlock, liOffset);
+                int offset = UWLevArkLayout.ObjectOffset(index);
+                int next = UWObjectRecordCodec.ReadLink(block, offset);
+                int special = UWObjectRecordCodec.ReadQuantityOrLink(block, offset);
 
-                if (liNext != 0)
-                    lOStack.Push(liNext);
+                if (next != 0)
+                    stack.Push(next);
 
-                if (!UWObjectRecordCodec.ReadIsQuantity(pyBlock, liOffset) && liSpecial != 0)
-                    lOStack.Push(liSpecial);
+                if (!UWObjectRecordCodec.ReadIsQuantity(block, offset) && special != 0)
+                    stack.Push(special);
             }
 
-            return lOReach.Count;
+            return reach.Count;
         }
 
         /// <summary>Reachable slots plus both free lists: a leak lowers it, a slot both free and
         /// reachable raises it.</summary>
-        private static int fSlotBalance(byte[] pyBlock)
+        private static int SlotBalance(byte[] block)
         {
-            return fReachableSlots(pyBlock) + UWLevArkCodec.ReadMobileFreeList(pyBlock, 0).Count
-                + UWLevArkCodec.ReadStaticFreeList(pyBlock, 0).Count;
+            return ReachableSlots(block) + UWLevArkCodec.ReadMobileFreeList(block, 0).Count
+                + UWLevArkCodec.ReadStaticFreeList(block, 0).Count;
         }
     }
 }

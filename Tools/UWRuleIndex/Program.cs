@@ -13,39 +13,39 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     internal static class Program
     {
-        private static int Main(string[] psArgs)
+        private static int Main(string[] args)
         {
-            string lsRoot = psArgs.Length > 0 ? psArgs[0] : UWRuleIndexScan.FindProjectRoot();
+            string root = args.Length > 0 ? args[0] : UWRuleIndexScan.FindProjectRoot();
 
-            if (lsRoot == null || !Directory.Exists(Path.Combine(lsRoot, "Assets")))
+            if (root == null || !Directory.Exists(Path.Combine(root, "Assets")))
             {
                 Console.WriteLine("uwruleindex [project root] - the folder with Assets and Docs");
 
                 return 1;
             }
 
-            UWRuleIndexScan.Result lOResult = UWRuleIndexScan.Scan(lsRoot);
+            UWRuleIndexScan.Result result = UWRuleIndexScan.Scan(root);
 
-            if (lOResult == null)
+            if (result == null)
             {
                 Console.WriteLine("no citations of the original found - has the comment style changed?");
 
                 return 1;
             }
 
-            string lsPath = UWRuleIndexScan.GetIndexPath(lsRoot);
+            string path = UWRuleIndexScan.GetIndexPath(root);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(lsPath));
-            File.WriteAllText(lsPath, lOResult.Markdown, new UTF8Encoding(false));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, result.Markdown, new UTF8Encoding(false));
 
-            Console.WriteLine($"{lOResult.Citations} citations, {lOResult.Places} places of the original, "
-                + $"{lOResult.Shared} of them in more than one engine-free file, {lOResult.Suspects.Count} of those "
+            Console.WriteLine($"{result.Citations} citations, {result.Places} places of the original, "
+                + $"{result.Shared} of them in more than one engine-free file, {result.Suspects.Count} of those "
                 + "between rule classes - look at those first");
 
-            foreach (string lsSuspect in lOResult.Suspects)
-                Console.WriteLine("  " + lsSuspect);
+            foreach (string suspect in result.Suspects)
+                Console.WriteLine("  " + suspect);
 
-            Console.WriteLine("written: " + lsPath);
+            Console.WriteLine("written: " + path);
 
             return 0;
         }

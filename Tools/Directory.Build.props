@@ -1,0 +1,8 @@
+<Project>
+  <!-- The naming rules of /.editorconfig are part of the build here: a name in the wrong style fails it.
+       The Unity side is held to them by the self-check group Naming. -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <WarningsAsErrors>$(WarningsAsErrors);IDE1006</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

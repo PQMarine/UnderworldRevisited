@@ -6,134 +6,132 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MODERN WINDOWS' MODELS, PINNED (cleanup plan 2 step F-i, 2026-12-15): the three view models that left the
-    /// modern windows for the core - UWCharacterRows (the Character tab's rows), UWSpellList (the Spells tab's entries,
-    /// both games, nothing hidden shown and everything shown) and UWConversationHistory (the history's parts and the
-    /// heads' marks for a few fixed conversations: a short one, one past a part's letters, heads with and without a
-    /// picture, the player's indented lines, rich text escaped). Kept in Pins/modern-models.txt, recorded from the new
-    /// classes after a transcription of the windows' old code gave the same over every mask of the hidden spells and
-    /// 20000 random conversations.
+    /// THE MODERN WINDOWS' MODELS, PINNED: the three view models of the modern windows, in the core - UWCharacterRows (the
+    /// Character tab's rows), UWSpellList (the Spells tab's entries, both games, nothing hidden shown and everything
+    /// shown) and UWConversationHistory (the history's parts and the heads' marks for a few fixed conversations: a short
+    /// one, one past a part's letters, heads with and without a picture, the player's indented lines, rich text escaped).
+    /// Kept in Pins/modern-models.txt.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckModernModelPin(CheckContext pOContext)
+        private void CheckModernModelPin(CheckContext context)
         {
             Check.Group("The modern windows' models (character rows, spell list, conversation history)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (int liPage in new[] { 0, 75, 80, 128 })
-                lONow["rows.page " + liPage.ToString("D3")] = "head " + UWCharacterRows.Rows(true, liPage) + " without " + UWCharacterRows.Rows(false, liPage);
+            foreach (int page in new[] { 0, 75, 80, 128 })
+                now["rows.page " + page.ToString("D3")] = "head " + UWCharacterRows.Rows(true, page) + " without " + UWCharacterRows.Rows(false, page);
 
-            StringBuilder lOCells = new StringBuilder();
+            StringBuilder cells = new StringBuilder();
 
-            for (int liValue = 0; liValue < UWCharacterSheet.ValueCount; liValue++)
-                lOCells.Append(UWCharacterRows.ValueColumn(liValue)).Append(',').Append(UWCharacterRows.ValueLine(liValue)).Append(' ');
+            for (int value = 0; value < UWCharacterSheet.ValueCount; value++)
+                cells.Append(UWCharacterRows.ValueColumn(value)).Append(',').Append(UWCharacterRows.ValueLine(value)).Append(' ');
 
-            lONow["rows.values"] = lOCells.ToString().TrimEnd();
-            lOCells.Clear();
+            now["rows.values"] = cells.ToString().TrimEnd();
+            cells.Clear();
 
-            for (int liEntry = 0; liEntry < UWCharacterSheet.SkillEntries; liEntry++)
-                lOCells.Append(UWCharacterRows.SkillColumn(liEntry)).Append(',').Append(UWCharacterRows.SkillRow(liEntry)).Append(' ');
+            for (int entry = 0; entry < UWCharacterSheet.SkillEntries; entry++)
+                cells.Append(UWCharacterRows.SkillColumn(entry)).Append(',').Append(UWCharacterRows.SkillRow(entry)).Append(' ');
 
-            lONow["rows.skills"] = lOCells.ToString().TrimEnd();
-            lONow["rows.class lines"] = string.Join(" | ", UWCharacterRows.ClassLines("Fighter, level 3", "Fighter", "3"));
+            now["rows.skills"] = cells.ToString().TrimEnd();
+            now["rows.class lines"] = string.Join(" | ", UWCharacterRows.ClassLines("Fighter, level 3", "Fighter", "3"));
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                foreach (IUWGameProfile lIProfile in UWGameProfiles.All)
+                foreach (IUWGameProfile profile in UWGameProfiles.All)
                 {
-                    UWGameSession.MakeCurrent(new UWGameSession(lIProfile));
+                    Session = new UWGameSession(profile);
 
-                    string lsGame = lIProfile == UWGameProfiles.Uw1 ? "uw1" : "uw2";
+                    string game = profile == UWGameProfiles.Uw1 ? "uw1" : "uw2";
 
-                    foreach (int liShown in new[] { 0, (1 << UWKnowledgeSources.HiddenSpells.Length) - 1 })
+                    foreach (int shown in new[] { 0, (1 << UWKnowledgeSources.HiddenSpells.Length) - 1 })
                     {
-                        StringBuilder lOText = new StringBuilder();
-                        List<UWSpellList.Entry> lOEntries = UWSpellList.Build(liShown, out int liRows);
+                        StringBuilder text = new StringBuilder();
+                        List<UWSpellList.Entry> entries = UWSpellList.Build(Session.RunicMagic, shown, out int rows);
 
-                        foreach (UWSpellList.Entry lOEntry in lOEntries)
+                        foreach (UWSpellList.Entry entry in entries)
                         {
-                            lOText.Append(lOEntry.IsHeading ? "c" + lOEntry.Circle + "/" + lOEntry.ManaCost
-                                : lOEntry.Spell.Index.ToString()).Append('@').Append(lOEntry.Top).Append(' ');
+                            text.Append(entry.IsHeading ? "c" + entry.Circle + "/" + entry.ManaCost
+                                : entry.Spell.Index.ToString()).Append('@').Append(entry.Top).Append(' ');
                         }
 
-                        lONow["spells." + lsGame + " shown " + liShown] = lOText.Append("rows ").Append(liRows).ToString();
+                        now["spells." + game + " shown " + shown] = text.Append("rows ").Append(rows).ToString();
                     }
                 }
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
 
-            object lOHeadA = "A";
-            object lOHeadB = "B";
-            Func<int, object> lOHeadOf = piPicture => piPicture == 1 ? lOHeadA : piPicture == 2 ? lOHeadB : null;
-            Func<UWConversationSession.Line, string> lOHexOf = pOLine => pOLine.IsNpc ? "#N" : pOLine.IsPlayer ? "#P" : "#T";
+            object headA = "A";
+            object headB = "B";
+            Func<int, object> headOf = picture => picture == 1 ? headA : picture == 2 ? headB : null;
+            Func<UWConversationSession.Line, string> hexOf = line => line.IsNpc ? "#N" : line.IsPlayer ? "#P" : "#T";
 
-            foreach ((string Name, UWConversationSession.Line[] Lines, int Shown, int Size) lOCase in fHistoryCases())
+            foreach ((string Name, UWConversationSession.Line[] Lines, int Shown, int Size) testCase in HistoryCases())
             {
-                List<UWConversationHistory.Mark<object>> lOMarks = new List<UWConversationHistory.Mark<object>>();
-                List<string> lOParts = UWConversationHistory.Parts(lOCase.Lines, lOCase.Shown, lOCase.Size, lOHeadOf, "[ROOM]", lOHexOf, lOMarks);
-                StringBuilder lOText = new StringBuilder();
+                List<UWConversationHistory.Mark<object>> marks = new List<UWConversationHistory.Mark<object>>();
+                List<string> parts = UWConversationHistory.Parts(testCase.Lines, testCase.Shown, testCase.Size, headOf, "[ROOM]", hexOf, marks);
+                StringBuilder text = new StringBuilder();
 
-                lOText.Append(lOParts.Count).Append(" parts");
+                text.Append(parts.Count).Append(" parts");
 
-                foreach (string lsPart in lOParts)
-                    lOText.Append(" | ").Append(lsPart.Length).Append(':').Append(UWConversationHistory.Letters(lsPart)).Append(':')
-                        .Append(fShortHash(lsPart));
+                foreach (string part in parts)
+                    text.Append(" | ").Append(part.Length).Append(':').Append(UWConversationHistory.Letters(part)).Append(':')
+                        .Append(ShortHash(part));
 
-                foreach (UWConversationHistory.Mark<object> lOMark in lOMarks)
-                    lOText.Append(" | head ").Append(lOMark.Head).Append(" part ").Append(lOMark.Part).Append(" after ")
-                        .Append(fShortHash(lOMark.TextBefore));
+                foreach (UWConversationHistory.Mark<object> mark in marks)
+                    text.Append(" | head ").Append(mark.Head).Append(" part ").Append(mark.Part).Append(" after ")
+                        .Append(ShortHash(mark.TextBefore));
 
-                lONow["history." + lOCase.Name] = lOText.ToString();
+                now["history." + testCase.Name] = text.ToString();
             }
 
-            fComparePins(pOContext, "modern-models.txt", "modern models", lONow, psKey => psKey.Substring(0, psKey.IndexOf('.')));
+            ComparePins(context, "modern-models.txt", "modern models", now, key => key.Substring(0, key.IndexOf('.')));
         }
 
-        private static IEnumerable<(string, UWConversationSession.Line[], int, int)> fHistoryCases()
+        private static IEnumerable<(string, UWConversationSession.Line[], int, int)> HistoryCases()
         {
-            UWConversationSession.Line fLine(string psText, int piWho) => new UWConversationSession.Line
+            UWConversationSession.Line Line(string text, int who) => new UWConversationSession.Line
             {
-                Text = psText, IsNpc = piWho == 0, IsPlayer = piWho == 1
+                Text = text, IsNpc = who == 0, IsPlayer = who == 1
             };
 
-            UWConversationSession.Line fHead(int piPicture) => new UWConversationSession.Line { Picture = piPicture };
+            UWConversationSession.Line Head(int picture) => new UWConversationSession.Line { Picture = picture };
 
             yield return ("empty", new UWConversationSession.Line[0], 0, 20);
-            yield return ("short", new[] { fLine("Hello, stranger.", 0), fLine("Who are you?\nAnd where am I?", 1), fLine("A <b>quiet</b> place.", 2) }, 3, 20);
-            yield return ("shown less", new[] { fLine("One.", 0), fLine("Two.", 1), fLine("Three.", 0) }, 2, 9);
-            yield return ("empty and null", new[] { fLine(null, 0), fLine(string.Empty, 1), fLine("Only this.", 0) }, 3, 30);
-            yield return ("heads", new[] { fLine("Before.", 0), fHead(1), fLine("Under the first head.", 0), fHead(3), fLine("No head here.", 1),
-                fHead(2), fHead(1), fLine("Two heads before me.", 0) }, 8, 24);
+            yield return ("short", new[] { Line("Hello, stranger.", 0), Line("Who are you?\nAnd where am I?", 1), Line("A <b>quiet</b> place.", 2) }, 3, 20);
+            yield return ("shown less", new[] { Line("One.", 0), Line("Two.", 1), Line("Three.", 0) }, 2, 9);
+            yield return ("empty and null", new[] { Line(null, 0), Line(string.Empty, 1), Line("Only this.", 0) }, 3, 30);
+            yield return ("heads", new[] { Line("Before.", 0), Head(1), Line("Under the first head.", 0), Head(3), Line("No head here.", 1),
+                Head(2), Head(1), Line("Two heads before me.", 0) }, 8, 24);
 
-            List<UWConversationSession.Line> lOLong = new List<UWConversationSession.Line>();
+            List<UWConversationSession.Line> longLines = new List<UWConversationSession.Line>();
 
-            for (int liLine = 0; liLine < 12; liLine++)
-                lOLong.Add(fLine(new string('w', 150 + (liLine * 20)) + " end " + liLine, liLine % 2));
+            for (int line = 0; line < 12; line++)
+                longLines.Add(Line(new string('w', 150 + (line * 20)) + " end " + line, line % 2));
 
-            lOLong.Insert(7, fHead(2));
+            longLines.Insert(7, Head(2));
 
-            yield return ("long", lOLong.ToArray(), lOLong.Count, 18);
+            yield return ("long", longLines.ToArray(), longLines.Count, 18);
         }
 
         /// <summary>A short, stable hash of a text (FNV-1a over its chars), so a pin line stays readable.</summary>
-        private static string fShortHash(string psText)
+        private static string ShortHash(string text)
         {
-            uint luHash = 2166136261u;
+            uint hash = 2166136261u;
 
-            foreach (char lcChar in psText)
+            foreach (char ch in text)
             {
-                luHash ^= lcChar;
-                luHash *= 16777619u;
+                hash ^= ch;
+                hash *= 16777619u;
             }
 
-            return luHash.ToString("X8");
+            return hash.ToString("X8");
         }
     }
 }

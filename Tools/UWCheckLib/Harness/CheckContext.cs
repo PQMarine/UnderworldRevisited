@@ -8,7 +8,7 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// What a check group may ask for: the data folder, the loaded data (loaded once, by the
     /// "Load" group or on first use), a fresh world after a group has changed one, a level by
-    /// index. Everything a group used to fetch for itself.
+    /// index.
     /// </summary>
     public sealed class CheckContext
     {
@@ -35,13 +35,25 @@ namespace UnderworldRevisited.Tools
         /// <summary>--uw2-saves: a folder of the second game's save games, or null.</summary>
         public string Uw2SavesPath;
 
-        private DataImport mOData;
-        private bool mbLoadTried;
-        private string msLoadError;
+        private UWGameSession _session;
 
-        public CheckContext(string psDataPath)
+        /// <summary>
+        /// THE SESSION THE CHECKS RUN ON: the loaded game's, or the one a check put in its place for a while. Never null: without
+        /// data, or after null, it is an empty session of the first game.
+        /// </summary>
+        public UWGameSession Session
         {
-            DataPath = psDataPath;
+            get { return _session ?? (_session = new UWGameSession(UWGameProfiles.Uw1)); }
+            set { _session = value; }
+        }
+
+        private DataImport _data;
+        private bool _loadTried;
+        private string _loadError;
+
+        public CheckContext(string dataPath)
+        {
+            DataPath = dataPath;
         }
 
         /// <summary>--root: the project root the checks of the source tree and the pins use,
@@ -60,10 +72,10 @@ namespace UnderworldRevisited.Tools
         {
             get
             {
-                if (!mbLoadTried)
+                if (!_loadTried)
                     TryLoad(out _);
 
-                return mOData;
+                return _data;
             }
         }
 
@@ -75,43 +87,41 @@ namespace UnderworldRevisited.Tools
         /// <summary>Why the load failed, for the "Load" group's report.</summary>
         public string LoadError
         {
-            get { return msLoadError; }
+            get { return _loadError; }
         }
 
         /// <summary>Loads once; later calls return the first result.</summary>
-        public bool TryLoad(out long plMilliseconds)
+        public bool TryLoad(out long milliseconds)
         {
-            plMilliseconds = 0;
+            milliseconds = 0;
 
-            if (mbLoadTried)
-                return mOData != null;
+            if (_loadTried)
+                return _data != null;
 
-            mbLoadTried = true;
+            _loadTried = true;
 
             if (string.IsNullOrEmpty(DataPath))
             {
-                msLoadError = "no data folder";
+                _loadError = "no data folder";
 
                 return false;
             }
 
             try
             {
-                Stopwatch lOWatch = Stopwatch.StartNew();
+                Stopwatch watch = Stopwatch.StartNew();
 
-                mOData = new DataImport(DataPath, null, null, UWGameProfiles.Uw1);
-                lOWatch.Stop();
+                _data = new DataImport(DataPath, null, null, UWGameProfiles.Uw1);
+                watch.Stop();
 
-                // As the game does at every start: the loaded game is the current session, so the
-                // statics that forward to it read and write this world's session.
-                UWGameSession.MakeCurrent(mOData.Session);
-                plMilliseconds = lOWatch.ElapsedMilliseconds;
+                Session = _data.Session;
+                milliseconds = watch.ElapsedMilliseconds;
 
                 return true;
             }
-            catch (Exception lOException)
+            catch (Exception exception)
             {
-                msLoadError = lOException.Message;
+                _loadError = exception.Message;
 
                 return false;
             }
@@ -125,20 +135,20 @@ namespace UnderworldRevisited.Tools
         /// </summary>
         public void FreshData()
         {
-            if (mOData != null)
+            if (_data != null)
             {
-                mOData.LoadGame(null);
-                UWGameSession.MakeCurrent(mOData.Session);
+                _data.LoadGame(null);
+                Session = _data.Session;
             }
         }
 
         /// <summary>The level with that 0-based index, or null when the data or the level is missing.</summary>
-        public UWLevel Level(int piIndex)
+        public UWLevel Level(int index)
         {
-            DataImport lOData = Data;
+            DataImport data = Data;
 
-            return lOData != null && lOData.Levels != null && lOData.Levels.Count > piIndex && piIndex >= 0
-                ? lOData.Levels[piIndex]
+            return data != null && data.Session.World.Levels != null && data.Session.World.Levels.Count > index && index >= 0
+                ? data.Session.World.Levels[index]
                 : null;
         }
     }

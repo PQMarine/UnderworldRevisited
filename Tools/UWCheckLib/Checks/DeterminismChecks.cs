@@ -7,12 +7,12 @@ using System.Text.RegularExpressions;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE DETERMINISM LINT (cleanup plan 2, phase A step 4, 2026-11-28): the engine-free core (Assets/UWDataImport) must
+    /// THE DETERMINISM LINT: the engine-free core (Assets/UWDataImport) must
     /// give the same result on every machine and in the coming C++ twin, so these constructs are counted per file and
     /// pinned in Pins/determinism.txt:
     ///
     ///   round          Math.Round / MathF.Round - banker's rounding by default; UWRounding names the rule instead (and is
-    ///                  the one file left out of this count, since phase C step 1)
+    ///                  the one file left out of this count)
     ///   float math     Math(F).Sin, Cos, Tan, Atan, Atan2, Pow, Sqrt, Exp, Log - the original uses integer tables
     ///   dictionary     foreach over a Dictionary or HashSet (or its Keys, Values) declared in the same file - its order
     ///                  is the runtime's, not the data's
@@ -20,14 +20,14 @@ namespace UnderworldRevisited.Tools
     ///   system random  new Random( / new System.Random( - the runtime's algorithm; UWSessionRandom is the original's
     ///   next double    .NextDouble( - a float draw no original roll makes
     ///
-    /// It starts with today's sites as the allow-list and only stops new ones: a count that grows, or a file and kind
+    /// The pin file is the allow-list of the sites that exist and only stops new ones: a count that grows, or a file and kind
     /// that is new, fails. A count that falls fails too until it is recorded again (--only Determinism --record), so the
-    /// list stays exact; phase C empties it. Comments and strings are left out of the count. A heuristic, not a
+    /// list stays exact. Comments and strings are left out of the count. A heuristic, not a
     /// parser: a site it cannot see (a dictionary passed in from another file) stays the review's.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static readonly (string Kind, Regex Pattern)[] msLintPatterns =
+        private static readonly (string Kind, Regex Pattern)[] s_lintPatterns =
         {
             ("round", new Regex(@"\bMath[F]?\s*\.\s*Round\s*\(", RegexOptions.Compiled)),
             ("float math", new Regex(@"\bMath[F]?\s*\.\s*(Sin|Cos|Tan|Atan|Atan2|Pow|Sqrt|Exp|Log)\s*\(", RegexOptions.Compiled)),
@@ -37,153 +37,153 @@ namespace UnderworldRevisited.Tools
         };
 
         /// <summary>A field, a local or a parameter declared as a Dictionary or a HashSet: its name.</summary>
-        private static readonly Regex msLintUnorderedDeclaration = new Regex(
-            @"\b(?:Sorted)?(?:Dictionary|HashSet|ConcurrentDictionary)\s*<(?:[^<>]|<[^<>]*>)*>\s+(\w+)\s*[;=,)]", RegexOptions.Compiled);
+        private static readonly Regex s_lintUnorderedDeclaration = new Regex(
+            @"\b(?:Sorted)?(?:Dictionary|HashSet|ConcurrentDictionary)\s*<(?:[^<>]|<[^<>]*>)*>\??\s+(\w+)\s*[;=,)]", RegexOptions.Compiled);
 
-        private static readonly Regex msLintForeach = new Regex(@"\bforeach\s*\([^)]*?\bin\s+(?:this\.)?(\w+)(?:\s*\.\s*(?:Keys|Values))?\s*\)",
+        private static readonly Regex s_lintForeach = new Regex(@"\bforeach\s*\([^)]*?\bin\s+(?:this\.)?(\w+)(?:\s*\.\s*(?:Keys|Values))?\s*\)",
             RegexOptions.Compiled);
 
-        private static void fCheckDeterminism(CheckContext pOContext)
+        private static void CheckDeterminism(CheckContext context)
         {
             Check.Group("Determinism lint (the core's rounding, float math, unordered loops, sorts and generators, pinned)");
 
-            string lsRoot = CheckContext.ProjectRoot;
+            string root = CheckContext.ProjectRoot;
 
-            if (lsRoot == null)
+            if (root == null)
             {
                 Check.Pass("determinism", "no source tree here, nothing to check");
 
                 return;
             }
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            int liFiles = 0;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            int files = 0;
 
-            // THE RULES ONLY (cleanup plan 2, phase C step 7): the files of Core/Rules/UWRules.csproj, the set a C++ twin
+            // THE RULES ONLY: the files of Core/Rules/UWRules.csproj, the set a C++ twin
             // mirrors; sound, art, installation and the UI models are not counted.
-            foreach (string lsRelative in RulesFiles(out _))
+            foreach (string relative in RulesFiles(out _))
             {
-                string lsPath = Path.Combine(lsRoot, lsRelative);
-                string lsCode = fLintStripCommentsAndStrings(File.ReadAllText(lsPath));
-                Dictionary<string, int> lOCounts = fLintCount(lsCode);
+                string path = Path.Combine(root, relative);
+                string code = LintStripCommentsAndStrings(File.ReadAllText(path));
+                Dictionary<string, int> counts = LintCount(code);
 
-                liFiles++;
+                files++;
 
-                // UWRounding is where the rounding rules are named, the one place Math.Round belongs (phase C step 1).
-                if (Path.GetFileName(lsPath) == "UWRounding.cs")
-                    lOCounts.Remove("round");
+                // UWRounding is where the rounding rules are named, the one place Math.Round belongs.
+                if (Path.GetFileName(path) == "UWRounding.cs")
+                    counts.Remove("round");
 
-                foreach (KeyValuePair<string, int> lOCount in lOCounts)
-                    if (lOCount.Value > 0)
-                        lONow[lsRelative + " | " + lOCount.Key] = lOCount.Value.ToString();
+                foreach (KeyValuePair<string, int> count in counts)
+                    if (count.Value > 0)
+                        now[relative + " | " + count.Key] = count.Value.ToString();
             }
 
-            Check.Pass("determinism: core files read", liFiles.ToString());
+            Check.Pass("determinism: core files read", files.ToString());
 
             // The family of a line is its kind, so the pass lines read "round: 12 as pinned".
-            fComparePins(pOContext, "determinism.txt", "determinism", lONow,
-                lsKey => lsKey.Substring(lsKey.IndexOf(" | ", StringComparison.Ordinal) + 3));
+            ComparePins(context, "determinism.txt", "determinism", now,
+                key => key.Substring(key.IndexOf(" | ", StringComparison.Ordinal) + 3));
         }
 
         /// <summary>The kinds counted in one file (comments and strings already gone).</summary>
-        private static Dictionary<string, int> fLintCount(string psCode)
+        private static Dictionary<string, int> LintCount(string code)
         {
-            Dictionary<string, int> lOCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
-            foreach ((string lsKind, Regex lOPattern) in msLintPatterns)
-                lOCounts[lsKind] = lOPattern.Matches(psCode).Count;
+            foreach ((string kind, Regex pattern) in s_lintPatterns)
+                counts[kind] = pattern.Matches(code).Count;
 
-            HashSet<string> lOUnordered = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> unordered = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (Match lOMatch in msLintUnorderedDeclaration.Matches(psCode))
-                if (!lOMatch.Value.StartsWith("Sorted", StringComparison.Ordinal))
-                    lOUnordered.Add(lOMatch.Groups[1].Value);
+            foreach (Match match in s_lintUnorderedDeclaration.Matches(code))
+                if (!match.Value.StartsWith("Sorted", StringComparison.Ordinal))
+                    unordered.Add(match.Groups[1].Value);
 
-            int liLoops = 0;
+            int loops = 0;
 
-            foreach (Match lOMatch in msLintForeach.Matches(psCode))
-                if (lOUnordered.Contains(lOMatch.Groups[1].Value))
-                    liLoops++;
+            foreach (Match match in s_lintForeach.Matches(code))
+                if (unordered.Contains(match.Groups[1].Value))
+                    loops++;
 
-            lOCounts["dictionary"] = liLoops;
+            counts["dictionary"] = loops;
 
-            return lOCounts;
+            return counts;
         }
 
         /// <summary>The code without // and /* */ comments and without the contents of string and char literals (verbatim
         /// and interpolated strings included, roughly), so a word in a comment or a message is not counted.</summary>
-        private static string fLintStripCommentsAndStrings(string psCode)
+        private static string LintStripCommentsAndStrings(string code)
         {
-            StringBuilder lOText = new StringBuilder(psCode.Length);
-            int liAt = 0;
+            StringBuilder text = new StringBuilder(code.Length);
+            int at = 0;
 
-            while (liAt < psCode.Length)
+            while (at < code.Length)
             {
-                char lcNow = psCode[liAt];
-                char lcNext = liAt + 1 < psCode.Length ? psCode[liAt + 1] : '\0';
+                char now = code[at];
+                char next = at + 1 < code.Length ? code[at + 1] : '\0';
 
-                if (lcNow == '/' && lcNext == '/')
+                if (now == '/' && next == '/')
                 {
-                    while (liAt < psCode.Length && psCode[liAt] != '\n')
-                        liAt++;
+                    while (at < code.Length && code[at] != '\n')
+                        at++;
 
                     continue;
                 }
 
-                if (lcNow == '/' && lcNext == '*')
+                if (now == '/' && next == '*')
                 {
-                    int liEnd = psCode.IndexOf("*/", liAt + 2, StringComparison.Ordinal);
+                    int end = code.IndexOf("*/", at + 2, StringComparison.Ordinal);
 
-                    liAt = liEnd < 0 ? psCode.Length : liEnd + 2;
+                    at = end < 0 ? code.Length : end + 2;
 
                     continue;
                 }
 
-                bool lbVerbatim = (lcNow == '@' && lcNext == '"') || (lcNow == '$' && lcNext == '@' && liAt + 2 < psCode.Length && psCode[liAt + 2] == '"')
-                    || (lcNow == '@' && lcNext == '$' && liAt + 2 < psCode.Length && psCode[liAt + 2] == '"');
+                bool verbatim = (now == '@' && next == '"') || (now == '$' && next == '@' && at + 2 < code.Length && code[at + 2] == '"')
+                    || (now == '@' && next == '$' && at + 2 < code.Length && code[at + 2] == '"');
 
-                if (lbVerbatim)
+                if (verbatim)
                 {
-                    liAt = psCode.IndexOf('"', liAt) + 1;
+                    at = code.IndexOf('"', at) + 1;
 
-                    while (liAt < psCode.Length)
+                    while (at < code.Length)
                     {
-                        if (psCode[liAt] == '"' && liAt + 1 < psCode.Length && psCode[liAt + 1] == '"')
-                            liAt += 2;
-                        else if (psCode[liAt] == '"')
+                        if (code[at] == '"' && at + 1 < code.Length && code[at + 1] == '"')
+                            at += 2;
+                        else if (code[at] == '"')
                         {
-                            liAt++;
+                            at++;
                             break;
                         }
                         else
-                            liAt++;
+                            at++;
                     }
 
-                    lOText.Append("\"\"");
+                    text.Append("\"\"");
 
                     continue;
                 }
 
-                if (lcNow == '"' || lcNow == '\'')
+                if (now == '"' || now == '\'')
                 {
-                    char lcQuote = lcNow;
+                    char quote = now;
 
-                    liAt++;
+                    at++;
 
-                    while (liAt < psCode.Length && psCode[liAt] != lcQuote && psCode[liAt] != '\n')
-                        liAt += psCode[liAt] == '\\' ? 2 : 1;
+                    while (at < code.Length && code[at] != quote && code[at] != '\n')
+                        at += code[at] == '\\' ? 2 : 1;
 
-                    liAt++;
-                    lOText.Append(lcQuote).Append(lcQuote);
+                    at++;
+                    text.Append(quote).Append(quote);
 
                     continue;
                 }
 
-                lOText.Append(lcNow);
-                liAt++;
+                text.Append(now);
+                at++;
             }
 
-            return lOText.ToString();
+            return text.ToString();
         }
     }
 }

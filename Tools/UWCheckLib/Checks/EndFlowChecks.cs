@@ -5,75 +5,111 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup plan 2 phase E2 step E10e (2026-12-12): the end once (UWEndFlow) with each game's rows - what it asks of the
-    /// scene in order, the end marked once, the menu or, without one, the clock let go.
+    /// The end once (UWEndFlow) with each game's rows - what it asks of the front end's ports in order, the end marked once,
+    /// the menu or, without one, the clock let go; without a port the end runs through.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        /// <summary>An end's seat that writes each call; the cutscenes and the screens end at once.</summary>
-        private sealed class RecordingEndSeat : IUWEndSeat
+        /// <summary>The end's port that writes each call; the screens end at once.</summary>
+        private sealed class RecordingEndPort : IUWEndPort
         {
-            public readonly List<string> Calls = new List<string>();
+            private readonly List<string> _log;
+
+            private readonly UWProgramRun _program;
+
+            public RecordingEndPort(List<string> log, UWProgramRun program)
+            {
+                _log = log;
+                _program = program;
+            }
 
             public bool HasMenu = true;
 
-            public void Log(string psLine) => Calls.Add("log");
-
-            public void HoldClock() => Calls.Add("hold");
-
-            public void ReleaseClock() => Calls.Add("release");
-
-            public void MenuTheme() => Calls.Add("theme");
-
-            public void PlayCutscene(int piCutscene, Action pOThen)
+            public void ShowEndScreens(Action then)
             {
-                Calls.Add("cutscene " + piCutscene);
-                pOThen();
-            }
-
-            public void PlayScreens(Action pOThen)
-            {
-                Calls.Add("screens");
-                pOThen();
+                _log.Add("screens" + (_program.ClockHolds.IsHeldBy(UWClockHolds.VictoryHold) ? " held" : ""));
+                then();
             }
 
             public bool LeaveToMenu()
             {
-                Calls.Add(HasMenu ? "menu" : "no menu");
+                _log.Add(HasMenu ? "menu" : "no menu");
 
                 return HasMenu;
             }
         }
 
-        private static string fRunEnd(IUWGameProfile pIGame, RecordingEndSeat pOSeat, out UWGameSession pOSession)
+        /// <summary>The cutscene's port that writes each call; a cutscene ends at once.</summary>
+        private sealed class RecordingSequencePort : IUWSequencePort
         {
-            pOSession = new UWGameSession(pIGame, 1);
+            private readonly List<string> _log;
 
-            bool lbRan = new UWEndFlow(pOSession, pIGame.End, pOSeat).Run();
+            public RecordingSequencePort(List<string> log)
+            {
+                _log = log;
+            }
 
-            return lbRan + ": " + string.Join(", ", pOSeat.Calls) + (pOSession.Flow.IsEnding ? " (ending)" : "");
+            public bool CanShow { get; set; } = true;
+
+            public void Show(int cutscene, Action ended)
+            {
+                _log.Add("cutscene " + cutscene.ToString("X"));
+                ended();
+            }
+
+            public void Stop(int cutscene)
+            {
+            }
         }
 
-        private static void fCheckEndFlow()
+        private static string RunEnd(IUWGameProfile game, bool withPorts, bool hasMenu, List<string> log, out UWGameSession session)
         {
-            Check.Group("The end once (UWEndFlow, IUWEndSeat, UWEndRows - cleanup plan 2 E10e)");
+            session = new UWGameSession(game, 1);
 
-            RecordingEndSeat lOSeat = new RecordingEndSeat();
+            if (withPorts)
+            {
+                session.Ports.Presentation = new LoggingPresentation(log);
+                session.Ports.Sequence = new RecordingSequencePort(log);
+                session.Ports.End = new RecordingEndPort(log, session.Program) { HasMenu = hasMenu };
+            }
+
+            bool ran = session.PlayEnd();
+
+            // Without a port the cutscenes are the session's until someone ends them.
+            while (session.Sequence.IsPlaying)
+            {
+                log.Add("plays " + session.Sequence.Cutscene.ToString("X"));
+                session.Sequence.End();
+            }
+
+            string report = ran + ": " + string.Join(", ", log) + (session.Flow.IsEnding ? " (ending)" : "")
+                + (session.Program.ClockHolds.IsHeldBy(UWClockHolds.VictoryHold) ? " held" : "");
+
+            return report;
+        }
+
+        private static void CheckEndFlow()
+        {
+            Check.Group("The end once (UWEndFlow, IUWEndPort, UWEndRows)");
+
+            List<string> log = new List<string>();
 
             Check.Str("end, UW1: the world stands, cutscene 1, the two screens, the menu; no credits, no theme",
-                fRunEnd(UWGameProfiles.Uw1, lOSeat, out UWGameSession lOSession), "True: log, hold, cutscene 1, screens, menu (ending)");
+                RunEnd(UWGameProfiles.Uw1, true, true, log, out UWGameSession session), "True: cutscene 1, screens held, menu (ending) held");
 
-            lOSeat.Calls.Clear();
-            Check.Str("end, UW1: a second end while one runs does nothing",
-                new UWEndFlow(lOSession, UWGameProfiles.Uw1.End, lOSeat).Run() + " " + lOSeat.Calls.Count, "False 0");
+            log.Clear();
+            Check.Str("end, UW1: a second end while one runs does nothing", session.PlayEnd() + " " + log.Count, "False 0");
 
             Check.Str("end, UW1: without a menu the clock is let go and the end ends",
-                fRunEnd(UWGameProfiles.Uw1, new RecordingEndSeat { HasMenu = false }, out lOSession),
-                "True: log, hold, cutscene 1, screens, no menu, release");
+                RunEnd(UWGameProfiles.Uw1, true, false, new List<string>(), out session),
+                "True: cutscene 1, screens held, no menu");
 
             Check.Str("end, UW2: the menu's theme, cutscene 2, the two screens, the credits (10), the menu",
-                fRunEnd(UWGameProfiles.Uw2, new RecordingEndSeat(), out lOSession),
-                "True: log, hold, theme, cutscene 2, screens, cutscene 10, menu (ending)");
+                RunEnd(UWGameProfiles.Uw2, true, true, new List<string>(), out session),
+                "True: theme 1, cutscene 2, screens held, cutscene A, menu (ending) held");
+
+            Check.Str("end, UW2: without a front end the two cutscenes and the game goes on",
+                RunEnd(UWGameProfiles.Uw2, false, true, new List<string>(), out session), "True: plays 2, plays A");
         }
     }
 }

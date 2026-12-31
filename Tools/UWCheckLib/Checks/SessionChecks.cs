@@ -10,301 +10,301 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 2.7 (2026-10-14): the game session. Two sessions share nothing (no store, no
+    /// The game session. Two sessions share nothing (no store, no
     /// holder, no list is the same object, and what one session's statics write the other does not
     /// read), and starting a game - New Game, Load, New Game again - resets every session-owned
-    /// value, the three B21 leaks (lava quirk, cast pause, light colours) included. Every value is
-    /// read back through the old static facades, so the check also proves they forward.
+    /// value, the lava quirk, the cast pause and the light colours included. Every value is
+    /// read back through the static facades, so the check also proves they forward.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSession(CheckContext pOContext)
+        private void CheckSession(CheckContext context)
         {
             Check.Group("Game session (UWGameSession: two sessions share nothing, a start resets everything)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                fCheckSessionsShareNothing(pOContext);
-                fCheckSessionStartResets(pOContext);
-                fCheckSessionPlayer(pOContext);
-                fCheckLightAsStatus();
-                fCheckSessionAvatar(pOContext);
-                fCheckPlayerHostAttach(pOContext);
+                CheckSessionsShareNothing(context);
+                CheckSessionStartResets(context);
+                CheckSessionPlayer(context);
+                CheckLightAsStatus();
+                CheckSessionAvatar(context);
+                CheckPlayerHostAttach(context);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        private static void fCheckSessionsShareNothing(CheckContext pOContext)
+        private void CheckSessionsShareNothing(CheckContext context)
         {
-            DataImport lOData = pOContext.Data;
-            UWGameSession lOFirst = new UWGameSession(lOData.GameData);
-            UWGameSession lOSecond = new UWGameSession(lOData.GameData);
+            DataImport data = context.Data;
+            UWGameSession first = new UWGameSession(data.GameData);
+            UWGameSession second = new UWGameSession(data.GameData);
 
             // Structurally: every store, holder and list of one session is its own object.
-            List<string> lsShared = new List<string>();
+            List<string> shared = new List<string>();
 
-            fCollectShared(lOFirst, lOSecond, "session", lsShared, 0);
+            CollectShared(first, second, "session", shared, 0);
 
-            Check.Bool("session: two sessions share no object (" + string.Join(", ", lsShared) + ")", lsShared.Count == 0, true);
-            Check.Bool("session: both run on the same installation", ReferenceEquals(lOFirst.Data, lOSecond.Data), true);
+            Check.Bool("session: two sessions share no object (" + string.Join(", ", shared) + ")", shared.Count == 0, true);
+            Check.Bool("session: both run on the same installation", ReferenceEquals(first.Data, second.Data), true);
 
-            // Behaviourally: what the statics write into one is not read from the other.
-            UWGameSession.MakeCurrent(lOFirst);
+            // Behaviourally: what is written into one is not read from the other.
+            Session = first;
 
-            string lsEmpty = fDescribeSession();
+            string empty = DescribeSession();
 
-            fDirtySession(pOContext);
+            DirtySession(context);
 
-            string lsDirty = fDescribeSession();
+            string dirty = DescribeSession();
 
-            Check.Bool("session: the statics write into the current session", lsDirty != lsEmpty, true);
+            Check.Bool("session: the values are written into the session at hand", dirty != empty, true);
 
-            UWGameSession.MakeCurrent(lOSecond);
-            Check.Str("session: the second session still reads empty", fDescribeSession(), lsEmpty);
+            Session = second;
+            Check.Str("session: the second session still reads empty", DescribeSession(), empty);
 
-            UWGameSession.MakeCurrent(lOFirst);
-            Check.Str("session: the first session kept its values", fDescribeSession(), lsDirty);
+            Session = first;
+            Check.Str("session: the first session kept its values", DescribeSession(), dirty);
         }
 
         /// <summary>
-        /// Cleanup plan 2 phase E step E2a (2026-12-04): the session's player. A new session has none; what one is
-        /// handed the other does not hold; a cleared one answers nothing. And the player's light, whose rule moved
-        /// from UWLighting into the core with this step: the larger of the carried and the cast brightness, the remote
+        /// The session's player. A new session has none; what one is
+        /// handed the other does not hold; a cleared one answers nothing. And the player's light, whose rule is in
+        /// the core: the larger of the carried and the cast brightness, the remote
         /// views' 6, the place's minimum where it counts, the cap at SHADES.DAT's eight entries.
         /// </summary>
-        private static void fCheckSessionPlayer(CheckContext pOContext)
+        private void CheckSessionPlayer(CheckContext context)
         {
-            DataImport lOData = pOContext.Data;
-            UWGameSession lOFirst = new UWGameSession(lOData.GameData);
-            UWGameSession lOSecond = new UWGameSession(lOData.GameData);
-            UWSessionPlayer lOPlayer = lOFirst.PlayerState;
+            DataImport data = context.Data;
+            UWGameSession first = new UWGameSession(data.GameData);
+            UWGameSession second = new UWGameSession(data.GameData);
+            UWSessionPlayer player = first.PlayerState;
 
             Check.Bool("session player: a new session has no vitals, status, inventory or motion",
-                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null, true);
+                player.Vitals == null && player.Status == null && player.Inventory == null && player.Motion == null, true);
 
-            // The light is the session player's own from the start (G-f2), with the data's light sources.
-            UWPlayerLight lOLight = lOPlayer.Light;
+            // The light is the session player's own from the start, with the data's light sources.
+            UWPlayerLight light = player.Light;
 
             Check.Bool("session player: a new session makes its own light, with OBJECTS.DAT's sources",
-                lOLight != null && !ReferenceEquals(lOLight, lOSecond.PlayerState.Light)
-                && ReferenceEquals(lOLight.ObjectProperties, lOData.ObjectProperties), true);
+                light != null && !ReferenceEquals(light, second.PlayerState.Light)
+                && ReferenceEquals(light.ObjectProperties, data.GameData.ObjectProperties), true);
 
-            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
-            UWArmourProtection.Status lOStatus = new UWArmourProtection.Status();
-            UWInventoryModel lOInventory = new UWInventoryModel(() => lOData, () => null);
+            UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
+            UWArmourProtection.Status status = new UWArmourProtection.Status();
+            UWInventoryModel inventory = new UWInventoryModel(() => data, () => null, Session);
 
-            lOPlayer.TakeVitals(lOVitals, lOStatus);
-            lOPlayer.TakeInventory(lOInventory);
+            player.TakeVitals(vitals, status);
+            player.TakeInventory(inventory);
 
             Check.Bool("session player: it holds the very objects it was handed",
-                ReferenceEquals(lOPlayer.Vitals, lOVitals) && ReferenceEquals(lOPlayer.Status, lOStatus) && ReferenceEquals(lOPlayer.Inventory, lOInventory)
-                && ReferenceEquals(lOPlayer.Light, lOLight), true);
+                ReferenceEquals(player.Vitals, vitals) && ReferenceEquals(player.Status, status) && ReferenceEquals(player.Inventory, inventory)
+                && ReferenceEquals(player.Light, light), true);
             Check.Bool("session player: the other session holds none of them",
-                lOSecond.PlayerState.Vitals == null && lOSecond.PlayerState.Status == null && lOSecond.PlayerState.Inventory == null, true);
+                second.PlayerState.Vitals == null && second.PlayerState.Status == null && second.PlayerState.Inventory == null, true);
 
-            // The inventory's carried light reaches the session's light (G-f2; UWLighting heard it until then).
-            lOInventory.ApplyCarriedLight();
-            Check.Int("session player: an inventory with no burning light leaves the light dark", lOLight.CarriedLightObjectId, 0);
-            Check.Bool("session player: each session has its own", ReferenceEquals(lOFirst.PlayerState, lOSecond.PlayerState), false);
+            // The inventory's carried light reaches the session's light.
+            inventory.ApplyCarriedLight();
+            Check.Int("session player: an inventory with no burning light leaves the light dark", light.CarriedLightObjectId, 0);
+            Check.Bool("session player: each session has its own", ReferenceEquals(first.PlayerState, second.PlayerState), false);
 
-            // The view's pitch (step E2c): straight ahead in a new session, each session's own, straight again once cleared.
-            Check.Int("session player: a new session looks straight ahead", lOPlayer.ViewPitch, 0);
-            lOPlayer.Pitch.Take(-0x400);
-            Check.Int("session player: it holds the view's pitch it was handed", lOPlayer.ViewPitch, -0x400);
-            Check.Int("session player: the other session's view is not tilted with it", lOSecond.PlayerState.ViewPitch, 0);
+            // The view's pitch: straight ahead in a new session, each session's own, straight again once cleared.
+            Check.Int("session player: a new session looks straight ahead", player.ViewPitch, 0);
+            player.Pitch.Take(-0x400);
+            Check.Int("session player: it holds the view's pitch it was handed", player.ViewPitch, -0x400);
+            Check.Int("session player: the other session's view is not tilted with it", second.PlayerState.ViewPitch, 0);
 
-            lOPlayer.Clear();
+            player.Clear();
             Check.Bool("session player: cleared, it answers nothing and its light is a fresh one",
-                lOPlayer.Vitals == null && lOPlayer.Status == null && lOPlayer.Inventory == null && lOPlayer.Motion == null
-                && lOPlayer.Light != null && !ReferenceEquals(lOPlayer.Light, lOLight)
-                && ReferenceEquals(lOPlayer.Light.ObjectProperties, lOData.ObjectProperties) && lOPlayer.ViewPitch == 0, true);
+                player.Vitals == null && player.Status == null && player.Inventory == null && player.Motion == null
+                && player.Light != null && !ReferenceEquals(player.Light, light)
+                && ReferenceEquals(player.Light.ObjectProperties, data.GameData.ObjectProperties) && player.ViewPitch == 0, true);
 
             // The light's rule.
-            const int liLitTorch = 0x95;
-            int liTorch = lOData.ObjectProperties != null ? lOData.ObjectProperties.GetLightBrightness(liLitTorch) : 0;
-            UWPlayerLight lOSeen = new UWPlayerLight();
+            const int LitTorch = 0x95;
+            int torch = data.GameData.ObjectProperties != null ? data.GameData.ObjectProperties.GetLightBrightness(LitTorch) : 0;
+            UWPlayerLight seen = new UWPlayerLight();
 
-            Check.Int("player light: nothing carried, nothing cast is level 0", lOSeen.RuleLevel, 0);
+            Check.Int("player light: nothing carried, nothing cast is level 0", seen.RuleLevel, 0);
 
-            lOSeen.CarriedLightObjectId = liLitTorch;
-            Check.Int("player light: a carried source is dark without the data", lOSeen.RuleLevel, 0);
+            seen.CarriedLightObjectId = LitTorch;
+            Check.Int("player light: a carried source is dark without the data", seen.RuleLevel, 0);
 
-            lOSeen.ObjectProperties = lOData.ObjectProperties;
-            Check.Int("player light: the carried source's brightness is OBJECTS.DAT's", lOSeen.CarriedBrightness, liTorch);
-            Check.Int("player light: and the level with it", lOSeen.RuleLevel, liTorch);
+            seen.ObjectProperties = data.GameData.ObjectProperties;
+            Check.Int("player light: the carried source's brightness is OBJECTS.DAT's", seen.CarriedBrightness, torch);
+            Check.Int("player light: and the level with it", seen.RuleLevel, torch);
 
-            lOSeen.MagicBrightness = 5;
-            Check.Int("player light: the larger of carried and cast, not their sum", lOSeen.RuleLevel, Math.Max(liTorch, 5));
+            seen.MagicBrightness = 5;
+            Check.Int("player light: the larger of carried and cast, not their sum", seen.RuleLevel, Math.Max(torch, 5));
 
-            lOSeen.CarriedLightObjectId = 0;
-            lOSeen.MagicBrightness = 3;
-            lOSeen.LevelMinimum = 4;
-            Check.Int("player light: the place's minimum lifts the rules' level", lOSeen.RuleLevel, 4);
-            Check.Int("player light: a picture that draws it as ambient leaves it out", lOSeen.Level(false), 3);
+            seen.CarriedLightObjectId = 0;
+            seen.MagicBrightness = 3;
+            seen.LevelMinimum = 4;
+            Check.Int("player light: the place's minimum lifts the rules' level", seen.RuleLevel, 4);
+            Check.Int("player light: a picture that draws it as ambient leaves it out", seen.Level(false), 3);
 
-            lOSeen.RoamingSight = true;
-            Check.Int("player light: Roaming Sight sees by level 6", lOSeen.RuleLevel, UWMiscSpellRules.RemoteViewLightLevel);
+            seen.RoamingSight = true;
+            Check.Int("player light: Roaming Sight sees by level 6", seen.RuleLevel, UWMiscSpellRules.RemoteViewLightLevel);
 
-            lOSeen.RoamingSight = false;
-            lOSeen.CrystalBallViews = 1;
-            Check.Int("player light: a crystal ball's vision too", lOSeen.RuleLevel, UWMiscSpellRules.RemoteViewLightLevel);
+            seen.RoamingSight = false;
+            seen.CrystalBallViews = 1;
+            Check.Int("player light: a crystal ball's vision too", seen.RuleLevel, UWMiscSpellRules.RemoteViewLightLevel);
 
-            lOSeen.LevelMinimum = 7;
-            Check.Int("player light: a minimum above the remote view's 6 wins", lOSeen.RuleLevel, 7);
+            seen.LevelMinimum = 7;
+            Check.Int("player light: a minimum above the remote view's 6 wins", seen.RuleLevel, 7);
 
-            lOSeen.CrystalBallViews = 0;
-            lOSeen.LevelMinimum = UWDarknessUw2.NoMinimum;
-            lOSeen.MagicBrightness = 12;
-            Check.Int("player light: capped at SHADES.DAT's last entry", lOSeen.RuleLevel, UWShades.EntryCount - 1);
-            Check.Int("player light: the brightness itself is not capped", lOSeen.Brightness(true), 12);
+            seen.CrystalBallViews = 0;
+            seen.LevelMinimum = UWDarknessUw2.NoMinimum;
+            seen.MagicBrightness = 12;
+            Check.Int("player light: capped at SHADES.DAT's last entry", seen.RuleLevel, UWShades.EntryCount - 1);
+            Check.Int("player light: the brightness itself is not capped", seen.Brightness(true), 12);
 
-            lOSeen.MagicBrightness = 0;
-            Check.Int("player light: no minimum is not a negative level", lOSeen.RuleLevel, 0);
+            seen.MagicBrightness = 0;
+            Check.Int("player light: no minimum is not a negative level", seen.RuleLevel, 0);
 
-            lOSeen.FullBrightness = true;
-            Check.Int("player light: the debug's full brightness is the last entry", lOSeen.RuleLevel, UWShades.EntryCount - 1);
+            seen.FullBrightness = true;
+            Check.Int("player light: the debug's full brightness is the last entry", seen.RuleLevel, UWShades.EntryCount - 1);
         }
 
         /// <summary>
-        /// THE LIGHT AS THE PLAYER'S STATUS (cleanup plan 2 phase E step E3g, 2026-12-05): the session's player writes the
+        /// THE LIGHT AS THE PLAYER'S STATUS: the session's player writes the
         /// status's brightness on every refresh and Roaming Sight from the vitals' active spells into its light, in both
-        /// games - each game's component wrote them into UWLighting before. Whichever of host, vitals and light comes last
+        /// games. Whichever of host, vitals and light comes last
         /// brings the light up to date; a change is told once, none for the same value; after the scene nothing is heard.
         /// </summary>
-        private static void fCheckLightAsStatus()
+        private void CheckLightAsStatus()
         {
-            UWSessionPlayer lOPlayer = new UWSessionPlayer();
-            UWPlayerHost lOHost = new UWPlayerHost(false, 1);
-            UWPlayerLight lOLight = lOPlayer.Light;
-            int liTold = 0;
+            UWSessionPlayer player = new UWSessionPlayer(Session);
+            UWPlayerHost host = new UWPlayerHost(Session, false, 1);
+            UWPlayerLight light = player.Light;
+            int told = 0;
 
-            lOLight.Changed += () => liTold++;
-            lOHost.Status.Brightness = 3;
-            lOPlayer.TakeHost(lOHost);
+            light.Changed += () => told++;
+            host.Status.Brightness = 3;
+            player.TakeHost(host);
             Check.Str("light as status: the player's light takes a host's status's brightness at once, told once",
-                lOLight.MagicBrightness + " " + liTold, "3 1");
+                light.MagicBrightness + " " + told, "3 1");
 
-            lOHost.Status.Brightness = 5;
-            lOHost.RefreshStatus();
-            Check.Str("light as status: a refresh of the status brings its brightness", lOLight.MagicBrightness + " " + liTold, "5 2");
+            host.Status.Brightness = 5;
+            host.RefreshStatus();
+            Check.Str("light as status: a refresh of the status brings its brightness", light.MagicBrightness + " " + told, "5 2");
 
-            lOHost.RefreshStatus();
-            Check.Int("light as status: the same brightness again is not told", liTold, 2);
+            host.RefreshStatus();
+            Check.Int("light as status: the same brightness again is not told", told, 2);
 
-            UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost());
+            UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost(), Session);
 
-            lOPlayer.TakeVitals(lOVitals, lOHost.Status);
+            player.TakeVitals(vitals, host.Status);
             Check.Bool("light as status: vitals without Roaming Sight leave the light at the status's",
-                !lOLight.RoamingSight && lOLight.RuleLevel == 5, true);
+                !light.RoamingSight && light.RuleLevel == 5, true);
 
-            lOVitals.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
+            vitals.Spells.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
             Check.Str("light as status: Roaming Sight cast lights the view at level 6 at once",
-                lOLight.RoamingSight + " " + lOLight.RuleLevel + " " + liTold, "True " + UWMiscSpellRules.RemoteViewLightLevel + " 3");
+                light.RoamingSight + " " + light.RuleLevel + " " + told, "True " + UWMiscSpellRules.RemoteViewLightLevel + " 3");
 
-            lOVitals.EndAllSpells();
-            Check.Str("light as status: its end takes it away", lOLight.RoamingSight + " " + lOLight.RuleLevel, "False 5");
+            vitals.Spells.EndAllSpells();
+            Check.Str("light as status: its end takes it away", light.RoamingSight + " " + light.RuleLevel, "False 5");
 
             // New vitals that hold the spell already (the second game's load): the light takes it when they are handed.
-            UWPlayerVitals lOLoaded = new UWPlayerVitals(new FakeVitalsHost());
+            UWPlayerVitals loaded = new UWPlayerVitals(new FakeVitalsHost(), Session);
 
-            lOLoaded.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
-            lOPlayer.TakeVitals(lOLoaded, lOHost.Status);
-            Check.Bool("light as status: vitals handed with Roaming Sight running light the view", lOLight.RoamingSight, true);
+            loaded.Spells.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
+            player.TakeVitals(loaded, host.Status);
+            Check.Bool("light as status: vitals handed with Roaming Sight running light the view", light.RoamingSight, true);
 
-            lOVitals.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
-            lOVitals.EndAllSpells();
-            Check.Bool("light as status: the vitals handed before are no longer heard", lOLight.RoamingSight, true);
+            vitals.Spells.TryAddActiveSpell(UWMiscSpellRules.MajorClass, UWMiscSpellRules.RoamingSightEffectMinor, 3);
+            vitals.Spells.EndAllSpells();
+            Check.Bool("light as status: the vitals handed before are no longer heard", light.RoamingSight, true);
 
-            lOPlayer.Clear();
-            lOHost.Status.Brightness = 1;
-            lOHost.RefreshStatus();
-            lOLoaded.EndAllSpells();
+            player.Clear();
+            host.Status.Brightness = 1;
+            host.RefreshStatus();
+            loaded.Spells.EndAllSpells();
             Check.Str("light as status: after the scene neither host nor vitals reach the light",
-                lOLight.MagicBrightness + " " + lOLight.RoamingSight, "5 True");
+                light.MagicBrightness + " " + light.RoamingSight, "5 True");
         }
 
         /// <summary>
-        /// Cleanup plan 2 phase E step E2b (2026-12-04): the core's avatar, IUWPlayerAvatar from the session's player
-        /// with no scene. Without a motion core there is no body and every answer is the empty one; with one the
-        /// spots are the core's tile and cell at the floor's and the feet's height, the place and the heading the
-        /// core's, and the vitals, the inventory and the immunities the session's player's.
-        /// </summary>
-        /// <summary>
-        /// ONE PLAYER HOST, STEP H2 (2026-12-15): UWPlayerHost.Attach hands the vitals and itself to the session with the
+        /// ONE PLAYER HOST: UWPlayerHost.Attach hands the vitals and itself to the session with the
         /// game's wear, and wires the shared events - here the five-minute block, which the session trace's 90 seconds do
         /// not reach: once in 24 player ticks it asks the game's world (UWPlayerHostRules.FiveMinuteBlock), and the swim
         /// check runs on every tick with the game's row after it.
         /// </summary>
-        private static void fCheckPlayerHostAttach(CheckContext pOContext)
+        private void CheckPlayerHostAttach(CheckContext context)
         {
-            UWGameSession lOSession = new UWGameSession(pOContext.Data.GameData);
-            UWGameSession.MakeCurrent(lOSession);
+            UWGameSession session = new UWGameSession(context.Data.GameData);
+            Session = session;
 
-            HostPolicyStub lOPolicy = new HostPolicyStub { Data = pOContext.Data };
-            UWPlayerHost lOHost = new UWPlayerHost(true, UWPlayerTick.PitTicks);
+            HostPolicyStub policy = new HostPolicyStub { Data = context.Data };
+            UWPlayerHost host = new UWPlayerHost(Session, true, UWPlayerTick.PitTicks);
 
-            lOHost.Use(lOPolicy);
+            host.Use(policy);
 
-            UWPlayerVitals lOVitals = fWoundedVitals(lOHost);
+            UWPlayerVitals vitals = WoundedVitals(host);
 
-            lOPolicy.Vitals = lOVitals;
+            policy.Vitals = vitals;
 
             // The world's questions of the host's block counted between a listener before the host's and one after it
             // (an event calls its listeners in order); the vitals' own questions (the mana's level) fall outside.
-            int liMark = 0;
-            int liByBlock = 0;
-            int liBlocks = 0;
+            int mark = 0;
+            int byBlock = 0;
+            int blocks = 0;
 
-            lOVitals.FiveMinuteBlockDue += () => liMark = lOPolicy.WorldAsked;
-            lOHost.Attach(lOSession.PlayerState, lOVitals);
-            lOVitals.FiveMinuteBlockDue += () =>
+            vitals.FiveMinuteBlockDue += () => mark = policy.WorldAsked;
+            host.Attach(session.PlayerState, vitals);
+            vitals.FiveMinuteBlockDue += () =>
             {
-                liBlocks++;
-                liByBlock += lOPolicy.WorldAsked - liMark;
+                blocks++;
+                byBlock += policy.WorldAsked - mark;
             };
 
-            lOSession.PlayerState.Defender.WearOnCriticalHit(3);
+            session.PlayerState.Defender.WearOnCriticalHit(3);
             Check.Str("one player host: the vitals and the host to the session, the wear the game's",
-                (lOSession.PlayerState.Vitals == lOVitals) + " " + (lOSession.PlayerState.Host == lOHost) + " "
-                + string.Join(",", lOPolicy.Calls), "True True wear 3");
+                (session.PlayerState.Vitals == vitals) + " " + (session.PlayerState.Host == host) + " "
+                + string.Join(",", policy.Calls), "True True wear 3");
 
             const int Ticks = 60;
 
-            for (int liTick = 0; liTick < Ticks; liTick++)
-                lOVitals.RunGameTick(0);
+            for (int tick = 0; tick < Ticks; tick++)
+                vitals.RunGameTick(0);
 
             Check.Str("one player host: 60 player ticks - each five-minute block asks the game's world once, the swim check runs every tick",
-                (liBlocks > 0) + " " + (liByBlock == liBlocks) + " " + lOPolicy.SwimChecks, "True True " + Ticks);
+                (blocks > 0) + " " + (byBlock == blocks) + " " + policy.SwimChecks, "True True " + Ticks);
         }
 
-        private static void fCheckSessionAvatar(CheckContext pOContext)
+        /// <summary>
+        /// The core's avatar, IUWPlayerAvatar from the session's player
+        /// with no scene. Without a motion core there is no body and every answer is the empty one; with one the
+        /// spots are the core's tile and cell at the floor's and the feet's height, the place and the heading the
+        /// core's, and the vitals, the inventory and the immunities the session's player's.
+        /// </summary>
+        private void CheckSessionAvatar(CheckContext context)
         {
-            DataImport lOData = pOContext.Data;
-            UWGameSession lOSession = new UWGameSession(lOData.GameData);
-            int liLeft = 0;
-            UWSessionAvatar lOAvatar = new UWSessionAvatar(lOSession, () => liLeft++);
+            DataImport data = context.Data;
+            UWGameSession session = new UWGameSession(data.GameData);
+            int left = 0;
+            UWSessionAvatar avatar = new UWSessionAvatar(session, () => left++);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            Check.Bool("core avatar: no body without a motion core", lOAvatar.HasBody, false);
-            Check.Bool("core avatar: ... its spots are nowhere", !lOAvatar.FloorSpot.IsOnMap && !lOAvatar.FeetSpot.IsOnMap, true);
-            Check.Bool("core avatar: ... on the ground, not swimming, not on lava", lOAvatar.IsOnGround && !lOAvatar.IsSwimming && !lOAvatar.IsOnLava, true);
-            Check.Bool("core avatar: ... a jump does nothing", lOAvatar.Jump(4, false, 0), false);
+            Check.Bool("core avatar: no body without a motion core", avatar.HasBody, false);
+            Check.Bool("core avatar: ... its spots are nowhere", !avatar.FloorSpot.IsOnMap && !avatar.FeetSpot.IsOnMap, true);
+            Check.Bool("core avatar: ... on the ground, not swimming, not on lava", avatar.IsOnGround && !avatar.IsSwimming && !avatar.IsOnLava, true);
+            Check.Bool("core avatar: ... a jump does nothing", avatar.Jump(4, false, 0), false);
 
-            lOAvatar.BounceUp(3);
-            lOAvatar.FollowFloor(1, 2, true);
+            avatar.BounceUp(3);
+            avatar.FollowFloor(1, 2, true);
             Check.Bool("core avatar: ... no vitals, no inventory, no immunities",
-                lOAvatar.Vitals == null && lOAvatar.Inventory == null && lOAvatar.DamageTypeProof == 0, true);
-            Check.Near("core avatar: ... heading 0", lOAvatar.ViewYawDegrees, 0f, 0.0);
+                avatar.Vitals == null && avatar.Inventory == null && avatar.DamageTypeProof == 0, true);
+            Check.Near("core avatar: ... heading 0", avatar.ViewYawDegrees, 0f, 0.0);
 
-            UWLevel lOLevel = lOData.Levels != null && lOData.Levels.Count > 0 ? lOData.Levels[0] : null;
+            UWLevel level = data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null)
+            if (level == null)
             {
                 Check.Bool("core avatar: a level to stand on", false, true);
 
@@ -312,310 +312,300 @@ namespace UnderworldRevisited.Tools
             }
 
             // A flat open tile with a floor above 0, and a slope to the north.
-            int liFlatX = -1;
-            int liFlatY = -1;
-            int liSlopeX = -1;
-            int liSlopeY = -1;
+            int flatX = -1;
+            int flatY = -1;
+            int slopeX = -1;
+            int slopeY = -1;
 
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOAt = lOLevel.GetTile(liX, liY);
+                    UWTile at = level.GetTile(x, y);
 
-                    if (lOAt == null)
+                    if (at == null)
                         continue;
 
-                    if (liFlatX < 0 && lOAt.TileType == UWTile.TileTypeEnum.open && lOAt.FloorHeight > 0)
+                    if (flatX < 0 && at.TileType == UWTile.TileTypeEnum.open && at.FloorHeight > 0)
                     {
-                        liFlatX = liX;
-                        liFlatY = liY;
+                        flatX = x;
+                        flatY = y;
                     }
 
-                    if (liSlopeX < 0 && lOAt.TileType == UWTile.TileTypeEnum.slope_n && lOAt.Slope >= 2 * UWWorldScale.ZPosStep)
+                    if (slopeX < 0 && at.TileType == UWTile.TileTypeEnum.slope_n && at.Slope >= 2 * UWWorldScale.ZPosStep)
                     {
-                        liSlopeX = liX;
-                        liSlopeY = liY;
+                        slopeX = x;
+                        slopeY = y;
                     }
                 }
             }
 
-            Check.Bool("core avatar: the first level has a flat tile and a slope to stand on", liFlatX >= 0 && liSlopeX >= 0, true);
+            Check.Bool("core avatar: the first level has a flat tile and a slope to stand on", flatX >= 0 && slopeX >= 0, true);
 
-            if (liFlatX < 0 || liSlopeX < 0)
+            if (flatX < 0 || slopeX < 0)
                 return;
 
-            lOSession.World.CurrentLevel = lOLevel;
+            session.World.CurrentLevel = level;
 
-            UWTile lOFlat = lOLevel.GetTile(liFlatX, liFlatY);
-            int liFloor = UWMath.Clamp(UWUnits.WorldToZPos(lOFlat.FloorHeight), 0, 127);
-            UWPlayerMotion lOMotion = new UWPlayerMotion(new FakeMotionWorld(), lOData.CommonObjectProperties);
+            UWTile flat = level.GetTile(flatX, flatY);
+            int floor = UWMath.Clamp(UWUnits.WorldToZPos(flat.FloorHeight), 0, 127);
+            UWPlayerMotion motion = new UWPlayerMotion(new FakeMotionWorld(_context), data.GameData.CommonObjectProperties);
 
             // In the second eighth towards the east and the last towards the north, feet two zpos above the floor.
-            lOMotion.PlaceAt((liFlatX << 8) + 0x25, (liFlatY << 8) + 0xE1, (liFloor + 2) << 3, 0x4000);
-            lOSession.PlayerState.TakeMotion(lOMotion);
+            motion.PlaceAt((flatX << 8) + 0x25, (flatY << 8) + 0xE1, (floor + 2) << 3, 0x4000);
+            session.PlayerState.TakeMotion(motion);
 
-            UWSpot lOFloorSpot = lOAvatar.FloorSpot;
-            UWSpot lOFeetSpot = lOAvatar.FeetSpot;
+            UWSpot floorSpot = avatar.FloorSpot;
+            UWSpot feetSpot = avatar.FeetSpot;
 
-            Check.Bool("core avatar: a body with a motion core", lOAvatar.HasBody, true);
+            Check.Bool("core avatar: a body with a motion core", avatar.HasBody, true);
             Check.Str("core avatar: the floor spot is the core's tile and cell at the floor's zpos",
-                lOFloorSpot.Tile.X + "/" + lOFloorSpot.Tile.Y + " " + lOFloorSpot.FineX + "/" + lOFloorSpot.FineY + " at " + lOFloorSpot.ZPos,
-                liFlatX + "/" + liFlatY + " 1/7 at " + liFloor);
+                floorSpot.Tile.X + "/" + floorSpot.Tile.Y + " " + floorSpot.FineX + "/" + floorSpot.FineY + " at " + floorSpot.ZPos,
+                flatX + "/" + flatY + " 1/7 at " + floor);
             Check.Str("core avatar: the feet spot is the same cell at the feet's zpos",
-                lOFeetSpot.Tile.X + "/" + lOFeetSpot.Tile.Y + " " + lOFeetSpot.FineX + "/" + lOFeetSpot.FineY + " at " + lOFeetSpot.ZPos,
-                liFlatX + "/" + liFlatY + " 1/7 at " + (liFloor + 2));
+                feetSpot.Tile.X + "/" + feetSpot.Tile.Y + " " + feetSpot.FineX + "/" + feetSpot.FineY + " at " + feetSpot.ZPos,
+                flatX + "/" + flatY + " 1/7 at " + (floor + 2));
 
-            lOAvatar.GetEyePosition(out float lfX, out float lfZ);
-            Check.Near("core avatar: the place towards the east, in the world's units", lfX,
-                (((liFlatX << 8) + 0x25) * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize, 0.0);
-            Check.Near("core avatar: ... and towards the north", lfZ,
-                (((liFlatY << 8) + 0xE1) * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize, 0.0);
-            Check.Near("core avatar: the heading east is 90 degrees", lOAvatar.ViewYawDegrees, 90f, 0.0);
+            avatar.GetEyePosition(out float eyeX, out float z);
+            Check.Near("core avatar: the place towards the east, in the world's units", eyeX,
+                (((flatX << 8) + 0x25) * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize, 0.0);
+            Check.Near("core avatar: ... and towards the north", z,
+                (((flatY << 8) + 0xE1) * UWWorldScale.UnitsPerOriginalUnit) - UWWorldScale.TileHalfSize, 0.0);
+            Check.Near("core avatar: the heading east is 90 degrees", avatar.ViewYawDegrees, 90f, 0.0);
 
             // A slope to the north: the floor under the low edge and under the high edge.
-            UWTile lOSlope = lOLevel.GetTile(liSlopeX, liSlopeY);
-            int liLow = UWMath.Clamp(UWUnits.WorldToZPos(lOSlope.FloorHeight), 0, 127);
-            int liHigh = UWMath.Clamp(UWUnits.WorldToZPos(lOSlope.FloorHeight + (lOSlope.Slope * (0xFF / 256f))), 0, 127);
+            UWTile slope = level.GetTile(slopeX, slopeY);
+            int low = UWMath.Clamp(UWUnits.WorldToZPos(slope.FloorHeight), 0, 127);
+            int high = UWMath.Clamp(UWUnits.WorldToZPos(slope.FloorHeight + (slope.Slope * (0xFF / 256f))), 0, 127);
 
-            lOMotion.PlaceAt((liSlopeX << 8) + 0x80, liSlopeY << 8, liLow << 3, 0);
-            Check.Int("core avatar: on a slope the floor's zpos at the low edge", lOAvatar.FloorSpot.ZPos, liLow);
+            motion.PlaceAt((slopeX << 8) + 0x80, slopeY << 8, low << 3, 0);
+            Check.Int("core avatar: on a slope the floor's zpos at the low edge", avatar.FloorSpot.ZPos, low);
 
-            lOMotion.PlaceAt((liSlopeX << 8) + 0x80, (liSlopeY << 8) + 0xFF, liHigh << 3, 0);
-            Check.Int("core avatar: ... and at the high edge", lOAvatar.FloorSpot.ZPos, liHigh);
-            Check.Bool("core avatar: ... which is higher", liHigh > liLow, true);
+            motion.PlaceAt((slopeX << 8) + 0x80, (slopeY << 8) + 0xFF, high << 3, 0);
+            Check.Int("core avatar: ... and at the high edge", avatar.FloorSpot.ZPos, high);
+            Check.Bool("core avatar: ... which is higher", high > low, true);
 
             // The session's player's numbers.
-            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
-            UWArmourProtection.Status lOStatus = new UWArmourProtection.Status { DamageTypeProof = 5 };
-            UWInventoryModel lOInventory = new UWInventoryModel(() => lOData, () => lOLevel);
+            UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
+            UWArmourProtection.Status status = new UWArmourProtection.Status { DamageTypeProof = 5 };
+            UWInventoryModel inventory = new UWInventoryModel(() => data, () => level, Session);
 
-            lOSession.PlayerState.TakeVitals(lOVitals, lOStatus);
-            lOSession.PlayerState.TakeInventory(lOInventory);
+            session.PlayerState.TakeVitals(vitals, status);
+            session.PlayerState.TakeInventory(inventory);
 
             Check.Bool("core avatar: the vitals and the inventory are the session's player's",
-                ReferenceEquals(lOAvatar.Vitals, lOVitals) && ReferenceEquals(lOAvatar.Inventory, lOInventory), true);
-            Check.Int("core avatar: the immunities are the worn status's", lOAvatar.DamageTypeProof, 5);
+                ReferenceEquals(avatar.Vitals, vitals) && ReferenceEquals(avatar.Inventory, inventory), true);
+            Check.Int("core avatar: the immunities are the worn status's", avatar.DamageTypeProof, 5);
 
-            lOAvatar.LeaveCombatMode();
-            Check.Int("core avatar: leaving the combat mode is the game's around it", liLeft, 1);
+            avatar.LeaveCombatMode();
+            Check.Int("core avatar: leaving the combat mode is the game's around it", left, 1);
 
             Check.Bool("core avatar: on the ground is the core's not airborne, not hovering, not in water",
-                lOAvatar.IsOnGround == (!lOMotion.IsAirborne && !lOMotion.IsInWater
-                    && lOMotion.CurrentState != UWPlayerMotion.State.Levitating && lOMotion.CurrentState != UWPlayerMotion.State.Flying), true);
+                avatar.IsOnGround == (!motion.IsAirborne && !motion.IsInWater
+                    && motion.CurrentState != UWPlayerMotion.State.Levitating && motion.CurrentState != UWPlayerMotion.State.Flying), true);
 
-            // THE PLAYER AS A BLOW'S DEFENDER (UWPlayerDefender, step E3a): one for the session, over its player's vitals,
-            // worn status and inventory - what UWPlayerCombatant and the second game's nested class answered, each over
-            // its own component.
-            UWPlayerDefender lODefender = lOSession.PlayerState.Defender;
-            int liWorn = 0;
+            // THE PLAYER AS A BLOW'S DEFENDER (UWPlayerDefender): one for the session, over its player's vitals,
+            // worn status and inventory.
+            UWPlayerDefender defender = session.PlayerState.Defender;
+            int worn = 0;
 
-            lOVitals.SetSkillByNumber(UWPlayerVitals.DefenceSkillNumber, 9);
-            lOVitals.SetSkillByNumber(UWPlayerVitals.FirstNamedSkillNumber + (int)UWPlayerData.Skill.Axe, 7);
-            lOStatus.WeaponSkill = UWPlayerData.Skill.Axe;
-            lOStatus.Armour[UWArmourProtection.PartBody] = 6;
-            lOStatus.Protection[UWArmourProtection.PartLegs] = 3;
-            lODefender.WearOnCriticalHit = piPart => liWorn += 10 + piPart;
+            vitals.Skills.SetSkillByNumber(UWPlayerSkills.DefenceSkillNumber, 9);
+            vitals.Skills.SetSkillByNumber(UWPlayerSkills.FirstNamedSkillNumber + (int)UWSkill.Axe, 7);
+            status.WeaponSkill = UWSkill.Axe;
+            status.Armour[UWArmourProtection.PartBody] = 6;
+            status.Protection[UWArmourProtection.PartLegs] = 3;
+            defender.WearOnCriticalHit = part => worn += 10 + part;
 
             Check.Bool("defender: the session's player has one, the player's kind",
-                ReferenceEquals(lODefender, lOSession.PlayerState.Defender) && lODefender.DefenderKind == UWDefenderKind.Player, true);
-            Check.Int("defender: the check value is Defence and half the skill of the weapon in hand", lODefender.Defence, 9 + (7 / 2));
+                ReferenceEquals(defender, session.PlayerState.Defender) && defender.DefenderKind == UWDefenderKind.Player, true);
+            Check.Int("defender: the check value is Defence and half the skill of the weapon in hand", defender.Defence, 9 + (7 / 2));
             Check.Str("defender: the armour and the protection of a part are the worn status's",
-                lODefender.ArmourAt(UWArmourProtection.PartBody) + " " + lODefender.ArmourAt(UWArmourProtection.PartLegs) + " "
-                + lODefender.ProtectionAt(UWArmourProtection.PartLegs) + " " + lODefender.ProtectionAt(UWArmourProtection.PartBody), "6 0 3 0");
-            Check.Str("defender: no part, no armour and no protection", lODefender.ArmourAt(-1) + " " + lODefender.ProtectionAt(99), "0 0");
-            Check.Bool("defender: an empty slot is no metal", lODefender.IsArmourMetalAt(UWArmourProtection.PartBody), false);
+                defender.ArmourAt(UWArmourProtection.PartBody) + " " + defender.ArmourAt(UWArmourProtection.PartLegs) + " "
+                + defender.ProtectionAt(UWArmourProtection.PartLegs) + " " + defender.ProtectionAt(UWArmourProtection.PartBody), "6 0 3 0");
+            Check.Str("defender: no part, no armour and no protection", defender.ArmourAt(-1) + " " + defender.ProtectionAt(99), "0 0");
+            Check.Bool("defender: an empty slot is no metal", defender.IsArmourMetalAt(UWArmourProtection.PartBody), false);
 
-            lOInventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = new UWObject(0x20);
-            Check.Bool("defender: leather on the part is no metal", lODefender.IsArmourMetalAt(UWArmourProtection.PartBody), false);
-            lOInventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = new UWObject(0x21);
-            Check.Bool("defender: mail on the part is metal", lODefender.IsArmourMetalAt(UWArmourProtection.PartBody), true);
-            Check.Bool("defender: ... and only on that part", lODefender.IsArmourMetalAt(UWArmourProtection.PartLegs), false);
-            lOInventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = null;
+            inventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = new UWObject(0x20);
+            Check.Bool("defender: leather on the part is no metal", defender.IsArmourMetalAt(UWArmourProtection.PartBody), false);
+            inventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = new UWObject(0x21);
+            Check.Bool("defender: mail on the part is metal", defender.IsArmourMetalAt(UWArmourProtection.PartBody), true);
+            Check.Bool("defender: ... and only on that part", defender.IsArmourMetalAt(UWArmourProtection.PartLegs), false);
+            inventory.EquipSlots[(int)UWArmorItemMap.BodySlot.Chest] = null;
 
-            lODefender.OnCriticalHit(2);
-            Check.Int("defender: a critical hit wears the part's piece the game's way", liWorn, 12);
+            defender.OnCriticalHit(2);
+            Check.Int("defender: a critical hit wears the part's piece the game's way", worn, 12);
 
-            lOSession.PlayerState.Clear();
-            lODefender.OnCriticalHit(2);
+            session.PlayerState.Clear();
+            defender.OnCriticalHit(2);
             Check.Str("defender: the scene gone - no wear, no defence, no armour",
-                liWorn + " " + lODefender.Defence + " " + lODefender.ArmourAt(UWArmourProtection.PartBody), "12 0 0");
-            lOSession.PlayerState.TakeVitals(lOVitals, lOStatus);
-            lOSession.PlayerState.TakeInventory(lOInventory);
+                worn + " " + defender.Defence + " " + defender.ArmourAt(UWArmourProtection.PartBody), "12 0 0");
+            session.PlayerState.TakeVitals(vitals, status);
+            session.PlayerState.TakeInventory(inventory);
 
-            fCheckPlayerHostRules(lOData, lOLevel);
+            CheckPlayerHostRules(data, level);
 
             // Another session's avatar knows nothing of this player.
-            UWSessionAvatar lOOther = new UWSessionAvatar(new UWGameSession(lOData.GameData), null);
+            UWSessionAvatar other = new UWSessionAvatar(new UWGameSession(data.GameData), null);
 
-            Check.Bool("core avatar: another session's has no body", lOOther.HasBody, false);
-            lOOther.LeaveCombatMode();
+            Check.Bool("core avatar: another session's has no body", other.HasBody, false);
+            other.LeaveCombatMode();
         }
 
         /// <summary>
-        /// THE PLAYER HOST'S RULES BOTH GAMES' HOSTS CALL (UWPlayerHostRules, cleanup plan 2, phase E step E3b): the status
+        /// THE PLAYER HOST'S RULES BOTH GAMES' HOSTS CALL (UWPlayerHostRules): the status
         /// made anew with its stealth onto the vitals, the worn curse's strike of the status pass, and the loop of the
-        /// player ticks that came due with the carried lights burning on each. Until that step each host had these lines
-        /// of its own (UWCharacter, UWVitalsUw2). Runs inside a current session (the lights' last quality is the game's).
+        /// player ticks that came due with the carried lights burning on each. Runs inside a current session (the lights' last
+        /// quality is the game's).
         /// </summary>
-        private static void fCheckPlayerHostRules(DataImport pOData, UWLevel pOLevel)
+        private void CheckPlayerHostRules(DataImport data, UWLevel level)
         {
-            UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
-            UWArmourProtection.Status lOStatus = new UWArmourProtection.Status();
+            UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
+            UWArmourProtection.Status status = new UWArmourProtection.Status();
 
             // THE STATUS: class 3 minor 2 is the first of the stealth spells, bit 2 of the bonus.
-            lOVitals.TryAddActiveSpell(3, 2, 3);
-            lOStatus.Armour[UWArmourProtection.PartBody] = 6;
-            UWPlayerHostRules.ComputeStatus(lOVitals, null, pOData, lOStatus);
+            vitals.Spells.TryAddActiveSpell(3, 2, 3);
+            status.Armour[UWArmourProtection.PartBody] = 6;
+            Session.PlayerHostRules.ComputeStatus(vitals, null, data, status);
             Check.Str("host rules: the status is made anew from what is cast, its stealth on the vitals at once",
-                lOStatus.Armour[UWArmourProtection.PartBody] + " " + lOStatus.StealthBonus + " " + lOVitals.StealthBonus, "0 2 2");
+                status.Armour[UWArmourProtection.PartBody] + " " + status.StealthBonus + " " + vitals.Noise.StealthBonus, "0 2 2");
 
-            lOStatus.Armour[UWArmourProtection.PartBody] = 6;
-            UWPlayerHostRules.ComputeStatus(null, null, pOData, lOStatus);
-            Check.Int("host rules: without vitals the status stays as it is", lOStatus.Armour[UWArmourProtection.PartBody], 6);
+            status.Armour[UWArmourProtection.PartBody] = 6;
+            Session.PlayerHostRules.ComputeStatus(null, null, data, status);
+            Check.Int("host rules: without vitals the status stays as it is", status.Armour[UWArmourProtection.PartBody], 6);
 
             // THE TICKS: each counts one and wears the spell by one.
-            int liCycle = lOVitals.TickInCycle;
+            int cycle = vitals.TickInCycle;
 
-            UWPlayerHostRules.RunPlayerTicks(2, lOVitals, lOStatus, null);
+            Session.PlayerHostRules.RunPlayerTicks(2, vitals, status, null);
             Check.Str("host rules: two ticks count two and wear the spell by two",
-                (lOVitals.TickInCycle - liCycle) + " " + lOVitals.ActiveSpells.Count + " " + lOVitals.ActiveSpells[0].Stability, "2 1 1");
+                (vitals.TickInCycle - cycle) + " " + vitals.Spells.ActiveSpells.Count + " " + vitals.Spells.ActiveSpells[0].Stability, "2 1 1");
 
-            UWPlayerHostRules.RunPlayerTicks(1, lOVitals, lOStatus, null);
-            Check.Int("host rules: the third tick ends the spell", lOVitals.ActiveSpells.Count, 0);
+            Session.PlayerHostRules.RunPlayerTicks(1, vitals, status, null);
+            Check.Int("host rules: the third tick ends the spell", vitals.Spells.ActiveSpells.Count, 0);
 
-            UWPlayerHostRules.RunPlayerTicks(0, lOVitals, lOStatus, null);
-            UWPlayerHostRules.RunPlayerTicks(3, null, lOStatus, null);
-            UWPlayerHostRules.RunPlayerTicks(3, lOVitals, null, null);
-            Check.Int("host rules: no ticks, no vitals or no status - nothing runs", lOVitals.TickInCycle - liCycle, 3);
+            Session.PlayerHostRules.RunPlayerTicks(0, vitals, status, null);
+            Session.PlayerHostRules.RunPlayerTicks(3, null, status, null);
+            Session.PlayerHostRules.RunPlayerTicks(3, vitals, null, null);
+            Check.Int("host rules: no ticks, no vitals or no status - nothing runs", vitals.TickInCycle - cycle, 3);
 
             // THE LIGHTS BURN ON EACH TICK AND ITS COUNTER: a lit light in a hand through the loop loses what the same
             // light loses on the same ticks one by one.
-            int liLit = -1;
+            int lit = -1;
 
-            for (int liId = UWObjectMechanics.FirstUnlitLightId + UWObjectMechanics.LitLightOffset;
-                liId <= UWObjectMechanics.LastUnlitLightId + UWObjectMechanics.LitLightOffset && liLit < 0; liId++)
+            for (int id = UWObjectMechanics.FirstUnlitLightId + UWObjectMechanics.LitLightOffset;
+                id <= UWObjectMechanics.LastUnlitLightId + UWObjectMechanics.LitLightOffset && lit < 0; id++)
             {
-                if (pOData.ObjectProperties != null && pOData.ObjectProperties.GetLightDuration(liId) > 0)
-                    liLit = liId;
+                if (data.GameData.ObjectProperties != null && data.GameData.ObjectProperties.GetLightDuration(id) > 0)
+                    lit = id;
             }
 
-            UWInventoryModel lOByLoop = new UWInventoryModel(() => pOData, () => pOLevel);
-            UWInventoryModel lOByHand = new UWInventoryModel(() => pOData, () => pOLevel);
-            UWPlayerVitals lOLoopVitals = fWoundedVitals(new FakeVitalsHost());
-            UWPlayerVitals lOHandVitals = fWoundedVitals(new FakeVitalsHost());
-            UWObject lOLoopLight = new UWObject((ushort)Math.Max(0, liLit)) { Quality = 60 };
-            UWObject lOHandLight = new UWObject((ushort)Math.Max(0, liLit)) { Quality = 60 };
+            UWInventoryModel byLoop = new UWInventoryModel(() => data, () => level, Session);
+            UWInventoryModel byHand = new UWInventoryModel(() => data, () => level, Session);
+            UWPlayerVitals loopVitals = WoundedVitals(new FakeVitalsHost());
+            UWPlayerVitals handVitals = WoundedVitals(new FakeVitalsHost());
+            UWObject loopLight = new UWObject((ushort)Math.Max(0, lit)) { Quality = 60 };
+            UWObject handLight = new UWObject((ushort)Math.Max(0, lit)) { Quality = 60 };
 
-            lOByLoop.EquipSlots[(int)UWArmorItemMap.BodySlot.RightHandSlot] = lOLoopLight;
-            lOByHand.EquipSlots[(int)UWArmorItemMap.BodySlot.RightHandSlot] = lOHandLight;
+            byLoop.EquipSlots[(int)UWArmorItemMap.BodySlot.RightHandSlot] = loopLight;
+            byHand.EquipSlots[(int)UWArmorItemMap.BodySlot.RightHandSlot] = handLight;
 
-            UWPlayerHostRules.RunPlayerTicks(24, lOLoopVitals, lOStatus, lOByLoop);
+            Session.PlayerHostRules.RunPlayerTicks(24, loopVitals, status, byLoop);
 
-            for (int liTick = 0; liTick < 24; liTick++)
+            for (int tick = 0; tick < 24; tick++)
             {
-                lOHandVitals.RunGameTick(lOStatus.DamageTypeProof);
-                lOByHand.BurnTick(1, lOHandVitals.TickInCycle);
+                handVitals.RunGameTick(status.DamageTypeProof);
+                byHand.BurnTick(1, handVitals.TickInCycle);
             }
 
-            Check.Bool("host rules: a lit light in the hand burns over a cycle of ticks (quality " + lOLoopLight.Quality + " of 60)",
-                liLit >= 0 && lOLoopLight.Quality < 60, true);
-            Check.Int("host rules: ... as on the same ticks one by one", lOLoopLight.Quality, lOHandLight.Quality);
+            Check.Bool("host rules: a lit light in the hand burns over a cycle of ticks (quality " + loopLight.Quality + " of 60)",
+                lit >= 0 && loopLight.Quality < 60, true);
+            Check.Int("host rules: ... as on the same ticks one by one", loopLight.Quality, handLight.Quality);
 
             // THE WORN CURSE: no dice is no roll and no strike (the first game's host asked every pass, the second's only
             // with dice - the same), with dice the backfire's rule.
-            RecordingRandom lORolls = new RecordingRandom(1, 1);
+            RecordingRandom rolls = new RecordingRandom(1, 1);
 
-            UWRandom.Use(lORolls);
+            Session.Random.Use(rolls);
 
             try
             {
-                int liBefore = lOVitals.CurrentHP;
+                int before = vitals.CurrentHP;
 
-                lOStatus.CurseDice = 0;
-                UWPlayerHostRules.StrikeWornCurse(lOVitals, lOStatus);
+                status.CurseDice = 0;
+                Session.PlayerHostRules.StrikeWornCurse(vitals, status);
                 Check.Str("host rules: no worn curse - no dice rolled, nothing struck",
-                    lORolls.Ranges.Count + " " + (liBefore - lOVitals.CurrentHP), "0 0");
+                    rolls.Ranges.Count + " " + (before - vitals.CurrentHP), "0 0");
 
-                lOStatus.CurseDice = 2;
-                UWPlayerHostRules.StrikeWornCurse(lOVitals, lOStatus);
-                Check.Bool("host rules: a worn curse of two dice rolls two and strikes (" + liBefore + " to " + lOVitals.CurrentHP + ")",
-                    lORolls.Ranges.Count == 2 && lOVitals.CurrentHP < liBefore && lOVitals.CurrentHP >= 3, true);
+                status.CurseDice = 2;
+                Session.PlayerHostRules.StrikeWornCurse(vitals, status);
+                Check.Bool("host rules: a worn curse of two dice rolls two and strikes (" + before + " to " + vitals.CurrentHP + ")",
+                    rolls.Ranges.Count == 2 && vitals.CurrentHP < before && vitals.CurrentHP >= 3, true);
 
-                UWPlayerHostRules.StrikeWornCurse(null, lOStatus);
-                UWPlayerHostRules.StrikeWornCurse(lOVitals, null);
-                Check.Int("host rules: no vitals or no status - no curse", lORolls.Ranges.Count, 2);
+                Session.PlayerHostRules.StrikeWornCurse(null, status);
+                Session.PlayerHostRules.StrikeWornCurse(vitals, null);
+                Check.Int("host rules: no vitals or no status - no curse", rolls.Ranges.Count, 2);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            fCheckPlayerHost(pOData);
-            fCheckPlayerStoreUw2();
+            CheckPlayerHost(data);
+            CheckPlayerStoreUw2();
         }
 
         /// <summary>
-        /// THE SECOND GAME'S PLAYER STORE (UWPlayerStore, cleanup plan 2 phase E step E3e): one announcement for another
-        /// record, none for the same one; the character read once for a record and anew after a replacement; the session's
-        /// old property is the store's; the record outlives the scene's end.
+        /// THE SECOND GAME'S PLAYER STORE (UWPlayerStore): one announcement for another
+        /// record, none for the same one; the drawn weapon is the record's; the record outlives the scene's end.
         /// </summary>
-        private static void fCheckPlayerStoreUw2()
+        private static void CheckPlayerStoreUw2()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw2);
-            UWPlayerStore lOStore = lOSession.PlayerState.Record;
-            UWPlayerFile lOFirst = UWPlayerRecordUw2.NewWithoutSave();
-            UWPlayerFile lOSecond = UWPlayerRecordUw2.NewWithoutSave();
-            int liReplaced = 0;
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw2);
+            UWPlayerStore store = session.PlayerState.Record;
+            UWPlayerRecordUw2 first = UWPlayerRecordUw2.NewWithoutSave();
+            UWPlayerRecordUw2 second = UWPlayerRecordUw2.NewWithoutSave();
+            int replaced = 0;
 
-            lOStore.Replaced += () => liReplaced++;
+            store.Replaced += () => replaced++;
 
-            UWPlayerData lOEmpty = lOStore.Character;
+            store.Replace(first);
+            store.Replace(first);
 
-            lOStore.Replace(lOFirst);
-            lOStore.Replace(lOFirst);
+            Check.Str("store: one announcement for a new record, none for the same again", replaced + " " + (store.File == first), "1 True");
 
-            UWPlayerData lOCharacter = lOStore.Character;
+            store.Replace(second);
+            Check.Str("store: another record - another announcement", replaced + " " + (store.File == second), "2 True");
 
-            Check.Str("store: one announcement for a new record, none for the same again; the character read once for it",
-                liReplaced + " " + (lOStore.File == lOFirst) + " " + (lOCharacter != lOEmpty) + " " + (lOStore.Character == lOCharacter)
-                + " " + (lOStore.ReadCharacter() != lOCharacter), "1 True True True True");
+            // THE DRAWN WEAPON IS THE RECORD'S BIT: bit 0 of the state word 0x60, the poison above it untouched.
+            second.Record[UWPlayerRecordUw2.StateWordOffset] = (byte)(5 << 1);
 
-            lOStore.Replace(lOSecond);
-            Check.Str("store: another record - another announcement, the character anew",
-                liReplaced + " " + (lOStore.File == lOSecond) + " " + (lOStore.Character != lOCharacter), "2 True True");
+            int stateBefore = second.Record[UWPlayerRecordUw2.StateWordOffset];
 
-            // THE DRAWN WEAPON IS THE RECORD'S BIT (E5e): bit 0 of the state word 0x60, the poison above it untouched.
-            lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] = (byte)(5 << 1);
+            session.PlayerState.DrawWeapon(true);
 
-            int liStateBefore = lOSecond.Record[UWPlayerRecordUw2.StateWordOffset];
+            bool drawn = session.PlayerState.IsWeaponDrawn && second.Record[UWPlayerRecordUw2.StateWordOffset] == (stateBefore | 1)
+                && second.Poison == 5;
 
-            lOSession.PlayerState.DrawWeapon(true);
-
-            bool lbDrawn = lOSession.PlayerState.IsWeaponDrawn && lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] == (liStateBefore | 1)
-                && UWPlayerRecordUw2.Poison(lOSecond) == 5;
-
-            lOSession.PlayerState.DrawWeapon(false);
+            session.PlayerState.DrawWeapon(false);
             Check.Str("store: the drawn weapon is bit 0 of the record's state word, the poison kept",
-                lbDrawn + " " + lOSession.PlayerState.IsWeaponDrawn + " " + (lOSecond.Record[UWPlayerRecordUw2.StateWordOffset] == (liStateBefore & ~1)),
+                drawn + " " + session.PlayerState.IsWeaponDrawn + " " + (second.Record[UWPlayerRecordUw2.StateWordOffset] == (stateBefore & ~1)),
                 "True False True");
 
             // A load puts a drawn weapon away and remembers it for the music (punt_fightmode after a restore); not again.
-            lOSession.PlayerState.DrawWeapon(true);
-            lOSession.PlayerState.PutWeaponAwayOnLoad();
+            session.PlayerState.DrawWeapon(true);
+            session.PlayerState.PutWeaponAwayOnLoad();
 
-            string lsFirst = lOSession.PlayerState.WeaponPutAwayOnLoad + " " + lOSession.PlayerState.IsWeaponDrawn;
+            string firstState = session.PlayerState.WeaponPutAwayOnLoad + " " + session.PlayerState.IsWeaponDrawn;
 
-            lOSession.PlayerState.PutWeaponAwayOnLoad();
+            session.PlayerState.PutWeaponAwayOnLoad();
             Check.Str("store: a load puts a drawn weapon away and says so, a sheathed one not",
-                lsFirst + " " + lOSession.PlayerState.WeaponPutAwayOnLoad, "True False False");
+                firstState + " " + session.PlayerState.WeaponPutAwayOnLoad, "True False False");
 
-            lOSession.PlayerState.Clear();
-            Check.Bool("store: the scene's end leaves the record", lOStore.File == lOSecond, true);
+            session.PlayerState.Clear();
+            Check.Bool("store: the scene's end leaves the record", store.File == second, true);
 
-            lOStore.Replace(null);
-            Check.Str("store: no record - announced, an empty character", liReplaced + " " + (lOStore.File == null) + " "
-                + (lOStore.Character != null), "3 True True");
+            store.Replace(null);
+            Check.Str("store: no record - announced", replaced + " " + (store.File == null), "3 True");
         }
 
         /// <summary>The game's side of the player's host for the check: fixed objects, a fixed frame time, and its parts
@@ -643,7 +633,7 @@ namespace UnderworldRevisited.Tools
 
             public int SwimChecks;
 
-            public void WearOnCriticalHit(int piPart) => Calls.Add("wear " + piPart);
+            public void WearOnCriticalHit(int part) => Calls.Add("wear " + part);
 
             public void OnVitalsChanged()
             {
@@ -655,27 +645,27 @@ namespace UnderworldRevisited.Tools
             {
             }
 
-            public void OnDamaged(UWDamageRequest pORequest, UWDamageOutcome pOOutcome)
+            public void OnDamaged(UWDamageRequest request, UWDamageOutcome outcome)
             {
             }
 
-            public void OnCombatShake(int piLevel)
+            public void OnCombatShake(int level)
             {
             }
 
-            public void OnUnsteadyShake(int piDuration)
+            public void OnUnsteadyShake(int duration)
             {
             }
 
-            public void OnMessage(string psMessage)
+            public void OnMessage(string message)
             {
             }
 
-            public void OnKill(bool pbRewarded)
+            public void OnKill(bool rewarded)
             {
             }
 
-            public void OnActiveSpellsChanged(bool pbHastened, bool pbRoamingSight, bool pbTimeFrozen, bool pbTelekinesis)
+            public void OnActiveSpellsChanged(bool hastened, bool roamingSight, bool timeFrozen, bool telekinesis)
             {
             }
 
@@ -683,7 +673,7 @@ namespace UnderworldRevisited.Tools
 
             public readonly List<string> Calls = new List<string>();
 
-            public int TakeFrameTicks(UWSessionClock pOClock)
+            public int TakeFrameTicks(UWSessionClock clock)
             {
                 Calls.Add("time");
 
@@ -692,587 +682,583 @@ namespace UnderworldRevisited.Tools
 
             public void OnFrameStart() => Calls.Add("start");
 
-            public void OnClockAdvanced(int piFrameTicks) => Calls.Add("clock " + piFrameTicks + " at " + Vitals.ClockValue);
+            public void OnClockAdvanced(int frameTicks) => Calls.Add("clock " + frameTicks + " at " + Vitals.ClockValue);
 
-            public void OnTicksCounted(int piTicks) => Calls.Add("counted " + piTicks);
+            public void OnTicksCounted(int ticks) => Calls.Add("counted " + ticks);
 
-            public void OnTicksRun(int piTicks) => Calls.Add("ran " + piTicks + " spell " + Vitals.ActiveSpells.Count);
+            public void OnTicksRun(int ticks) => Calls.Add("ran " + ticks + " spell " + Vitals.Spells.ActiveSpells.Count);
         }
 
         /// <summary>
-        /// THE PLAYER'S HOST (UWPlayerHost, cleanup plan 2, phase E step E3c): the status made anew and told, the stale
-        /// mark and the status pass's due mark as both games' components kept them, the curse once per pass.
+        /// THE PLAYER'S HOST (UWPlayerHost): the status made anew and told, the stale
+        /// mark and the status pass's due mark as both games' components keep them, the curse once per pass.
         /// </summary>
-        private static void fCheckPlayerHost(DataImport pOData)
+        private void CheckPlayerHost(DataImport data)
         {
-            HostPolicyStub lOPolicy = new HostPolicyStub { Vitals = fWoundedVitals(new FakeVitalsHost()), Data = pOData };
-            UWPlayerHost lOFirst = new UWPlayerHost(true, UWPlayerTick.PitTicks);
-            UWPlayerHost lOSecond = new UWPlayerHost(false, UWPlayerVariantUw2.TickPitTicks);
-            int liTold = 0;
-            bool lbListenerReady = false;
+            HostPolicyStub policy = new HostPolicyStub { Vitals = WoundedVitals(new FakeVitalsHost()), Data = data };
+            UWPlayerHost first = new UWPlayerHost(Session, true, UWPlayerTick.PitTicks);
+            UWPlayerHost second = new UWPlayerHost(Session, false, UWPlayerVariantUw2.TickPitTicks);
+            int told = 0;
+            bool listenerReady = false;
 
-            lOFirst.Use(lOPolicy);
-            lOFirst.StatusRefreshed += pOStatus =>
+            first.Use(policy);
+            first.StatusRefreshed += status =>
             {
-                liTold++;
+                told++;
 
-                // A listener that is not there yet keeps the status stale, as the first game's light, movement and loader.
-                if (!lbListenerReady)
-                    lOFirst.MarkStatusStale();
+                // A listener that is not there yet keeps the status stale, as the first game's light and movement.
+                if (!listenerReady)
+                    first.MarkStatusStale();
             };
 
             Check.Str("host: the first game's starts stale, the second game's not, neither with a pass due",
-                lOFirst.IsStatusStale + " " + lOSecond.IsStatusStale + " " + lOFirst.IsStatusPassDue, "True False False");
+                first.IsStatusStale + " " + second.IsStatusStale + " " + first.IsStatusPassDue, "True False False");
 
-            lOPolicy.Vitals.TryAddActiveSpell(3, 2, 3);
-            lOFirst.RefreshStatusIfStale();
+            policy.Vitals.Spells.TryAddActiveSpell(3, 2, 3);
+            first.RefreshStatusIfStale();
             Check.Str("host: a stale status is made anew and told, its stealth on the vitals",
-                liTold + " " + lOFirst.Status.StealthBonus + " " + lOPolicy.Vitals.StealthBonus, "1 2 2");
-            Check.Bool("host: ... and stays stale while a listener could not take it", lOFirst.IsStatusStale, true);
+                told + " " + first.Status.StealthBonus + " " + policy.Vitals.Noise.StealthBonus, "1 2 2");
+            Check.Bool("host: ... and stays stale while a listener could not take it", first.IsStatusStale, true);
 
-            lbListenerReady = true;
-            lOFirst.RefreshStatusIfStale();
-            lOFirst.RefreshStatusIfStale();
-            Check.Str("host: once every listener took it, it is no longer stale - no third refresh", liTold + " " + lOFirst.IsStatusStale, "2 False");
+            listenerReady = true;
+            first.RefreshStatusIfStale();
+            first.RefreshStatusIfStale();
+            Check.Str("host: once every listener took it, it is no longer stale - no third refresh", told + " " + first.IsStatusStale, "2 False");
 
-            lOFirst.MarkStatusStale();
-            lOFirst.RefreshStatusIfStale();
-            Check.Int("host: marked stale, the next look makes it anew", liTold, 3);
+            first.MarkStatusStale();
+            first.RefreshStatusIfStale();
+            Check.Int("host: marked stale, the next look makes it anew", told, 3);
 
-            RecordingRandom lORolls = new RecordingRandom(1, 1, 1, 1);
+            RecordingRandom rolls = new RecordingRandom(1, 1, 1, 1);
 
-            UWRandom.Use(lORolls);
+            Session.Random.Use(rolls);
 
             try
             {
-                lOFirst.RunStatusPass();
-                Check.Str("host: no pass due - no refresh, no roll", liTold + " " + lORolls.Ranges.Count, "3 0");
+                first.RunStatusPass();
+                Check.Str("host: no pass due - no refresh, no roll", told + " " + rolls.Ranges.Count, "3 0");
 
-                lOFirst.Status.CurseDice = 9;
-                lOFirst.RequestStatusPass();
-                lOFirst.RequestStatusPass();
-                lOFirst.RunStatusPass();
-                Check.Str("host: a pass asked twice runs once - made anew (no curse worn), no dice", liTold + " " + lORolls.Ranges.Count + " "
-                    + lOFirst.IsStatusPassDue, "4 0 False");
+                first.Status.CurseDice = 9;
+                first.RequestStatusPass();
+                first.RequestStatusPass();
+                first.RunStatusPass();
+                Check.Str("host: a pass asked twice runs once - made anew (no curse worn), no dice", told + " " + rolls.Ranges.Count + " "
+                    + first.IsStatusPassDue, "4 0 False");
 
-                lOFirst.RunStatusPass();
-                Check.Int("host: ... and not again", liTold, 4);
+                first.RunStatusPass();
+                Check.Int("host: ... and not again", told, 4);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            lOSecond.RefreshStatus();
+            second.RefreshStatus();
             Check.Str("host: without a game nothing is computed and the status stays empty",
-                lOSecond.Status.StealthBonus + " " + lOSecond.IsStatusStale, "0 False");
+                second.Status.StealthBonus + " " + second.IsStatusStale, "0 False");
 
             // THE FRAME'S ORDER (RunFrame): the game's start, the stale status, the time onto the vitals' clock, the game's
             // after the clock, the count, the game's after the count, the ticks (a spell of stability 1 ends on the first),
             // the status pass the ending asked for, the game's after the ticks.
-            HostPolicyStub lOGame = new HostPolicyStub { Vitals = fWoundedVitals(new FakeVitalsHost()), Data = pOData };
-            UWPlayerHost lOHost = new UWPlayerHost(true, UWPlayerTick.PitTicks);
-            int liRefreshed = 0;
+            HostPolicyStub game = new HostPolicyStub { Vitals = WoundedVitals(new FakeVitalsHost()), Data = data };
+            UWPlayerHost host = new UWPlayerHost(Session, true, UWPlayerTick.PitTicks);
+            int refreshed = 0;
 
-            lOHost.Use(lOGame);
-            lOHost.StatusRefreshed += pOStatus => lOGame.Calls.Add("status");
-            lOHost.StatusRefreshed += pOStatus => liRefreshed++;
-            lOGame.Vitals.StatusPassDue += lOHost.RequestStatusPass;
-            lOGame.Vitals.TryAddActiveSpell(3, 2, 1);
-            lOGame.Calls.Clear();
+            host.Use(game);
+            host.StatusRefreshed += status => game.Calls.Add("status");
+            host.StatusRefreshed += status => refreshed++;
+            game.Vitals.StatusPassDue += host.RequestStatusPass;
+            game.Vitals.Spells.TryAddActiveSpell(3, 2, 1);
+            game.Calls.Clear();
 
-            int liClock = lOGame.Vitals.ClockValue;
+            int clock = game.Vitals.ClockValue;
 
-            lOGame.FrameTicks = UWPlayerTick.PitTicks - 1;
-            lOHost.RunFrame(null);
+            game.FrameTicks = UWPlayerTick.PitTicks - 1;
+            host.RunFrame(null);
             Check.Str("host frame: a frame short of a tick - the stale status first, the pass the new spell asked for after the count",
-                string.Join(", ", lOGame.Calls), "start, status, time, clock " + (UWPlayerTick.PitTicks - 1) + " at " + (liClock + UWPlayerTick.PitTicks - 1)
+                string.Join(", ", game.Calls), "start, status, time, clock " + (UWPlayerTick.PitTicks - 1) + " at " + (clock + UWPlayerTick.PitTicks - 1)
                 + ", counted 0, status, ran 0 spell 1");
 
-            lOGame.Calls.Clear();
-            lOGame.FrameTicks = 1;
-            lOHost.RunFrame(null);
+            game.Calls.Clear();
+            game.FrameTicks = 1;
+            host.RunFrame(null);
             Check.Str("host frame: the frame the tick comes due - the spell ends, the pass makes the status anew after the ticks",
-                string.Join(", ", lOGame.Calls), "start, time, clock 1 at " + (liClock + UWPlayerTick.PitTicks) + ", counted 1, status, ran 1 spell 0");
-            Check.Str("host frame: the count handed on, nothing stale left", lOHost.TicksFed + " " + lOHost.IsStatusStale + " " + lOHost.IsStatusPassDue,
+                string.Join(", ", game.Calls), "start, time, clock 1 at " + (clock + UWPlayerTick.PitTicks) + ", counted 1, status, ran 1 spell 0");
+            Check.Str("host frame: the count handed on, nothing stale left", host.TicksFed + " " + host.IsStatusStale + " " + host.IsStatusPassDue,
                 UWPlayerTick.PitTicks + " False False");
 
-            lOGame.Calls.Clear();
-            lOGame.FrameTicks = 0;
-            lOHost.PreloadTicks(UWPlayerTick.PitTicks);
-            lOHost.RunFrame(null);
-            lOGame.FrameTicks = 1;
-            lOHost.RunFrame(null);
+            game.Calls.Clear();
+            game.FrameTicks = 0;
+            host.PreloadTicks(UWPlayerTick.PitTicks);
+            host.RunFrame(null);
+            game.FrameTicks = 1;
+            host.RunFrame(null);
             Check.Str("host frame: a whole tick preloaded - a held frame counts nothing, the next frame's time brings the tick",
-                string.Join(", ", lOGame.Calls), "start, time, clock 0 at " + (liClock + UWPlayerTick.PitTicks) + ", counted 0, ran 0 spell 0, start, time, clock 1 at "
-                + (liClock + UWPlayerTick.PitTicks + 1) + ", counted 1, ran 1 spell 0");
+                string.Join(", ", game.Calls), "start, time, clock 0 at " + (clock + UWPlayerTick.PitTicks) + ", counted 0, ran 0 spell 0, start, time, clock 1 at "
+                + (clock + UWPlayerTick.PitTicks + 1) + ", counted 1, ran 1 spell 0");
 
-            UWPlayerHost lOIdle = new UWPlayerHost(true, UWPlayerTick.PitTicks);
+            UWPlayerHost idle = new UWPlayerHost(Session, true, UWPlayerTick.PitTicks);
 
-            lOIdle.RunFrame(null);
-            Check.Str("host frame: without a game nothing runs", lOIdle.TicksFed + " " + lOIdle.IsStatusStale, "0 True");
+            idle.RunFrame(null);
+            Check.Str("host frame: without a game nothing runs", idle.TicksFed + " " + idle.IsStatusStale, "0 True");
 
-            fCheckPlayerHostNoise(pOData);
+            CheckPlayerHostNoise(data);
         }
 
         /// <summary>
-        /// THE HOST'S NOISE (step E3c; its own call at the terrain's stage since E5e, UWPlayerHost.TickNoise): the clock's
+        /// THE HOST'S NOISE (its own call at the terrain's stage, UWPlayerHost.TickNoise): the clock's
         /// running frames since the last call go to the vitals' noise rule - held frames bring none, a new clock (a new or loaded game) none either. A reference fed by hand
         /// with the same ticks shows the same noise.
         /// </summary>
-        private static void fCheckPlayerHostNoise(DataImport pOData)
+        private void CheckPlayerHostNoise(DataImport data)
         {
-            NoiseHost lONoise = new NoiseHost { IsMoving = true, MovementFraction = 1f };
-            UWPlayerVitals lOVitals = new UWPlayerVitals(lONoise);
-            UWPlayerVitals lOReference = new UWPlayerVitals(lONoise);
-            UWPlayerHost lOHost = new UWPlayerHost(false, UWPlayerTick.PitTicks);
-            UWSessionClock lOClock = new UWSessionClock();
+            NoiseHost noise = new NoiseHost { IsMoving = true, MovementFraction = 1f };
+            UWPlayerVitals vitals = new UWPlayerVitals(noise, Session);
+            UWPlayerVitals reference = new UWPlayerVitals(noise, Session);
+            UWPlayerHost host = new UWPlayerHost(Session, false, UWPlayerTick.PitTicks);
+            UWSessionClock clock = new UWSessionClock();
             const int FrameTicks = 8;
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
-            lOReference.Initialise(null, UWPlayerVitals.StartValues.Default);
-            lOHost.Use(new HostPolicyStub { Vitals = lOVitals, Data = pOData });
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            reference.Initialise(null, UWPlayerVitals.StartValues.Default);
+            host.Use(new HostPolicyStub { Vitals = vitals, Data = data });
 
-            lOHost.TickNoise(null);
+            host.TickNoise(null);
 
-            int liWithoutClock = lOVitals.Quietness;
+            int withoutClock = vitals.Noise.Quietness;
 
             // A quarter second of walking, frame by frame.
-            for (int liFrame = 0; liFrame < 4; liFrame++)
+            for (int frame = 0; frame < 4; frame++)
             {
-                lOClock.BeginFrameTicks(FrameTicks, true);
-                lOHost.TickNoise(lOClock);
+                clock.BeginFrameTicks(FrameTicks, true);
+                host.TickNoise(clock);
             }
 
-            lOReference.TickQuietness(4 * FrameTicks);
+            reference.Noise.TickQuietness(4 * FrameTicks);
 
-            int liWalked = lOVitals.Quietness;
+            int walked = vitals.Noise.Quietness;
 
             // Standing: forty held frames, then forty running ones.
-            lONoise.IsMoving = false;
+            noise.IsMoving = false;
 
-            for (int liFrame = 0; liFrame < 40; liFrame++)
+            for (int frame = 0; frame < 40; frame++)
             {
-                lOClock.BeginFrameTicks(FrameTicks, false);
-                lOHost.TickNoise(lOClock);
+                clock.BeginFrameTicks(FrameTicks, false);
+                host.TickNoise(clock);
             }
 
-            int liHeld = lOVitals.Quietness;
+            int held = vitals.Noise.Quietness;
 
-            lOReference.TickQuietness(0);
+            reference.Noise.TickQuietness(0);
 
-            for (int liFrame = 0; liFrame < 40; liFrame++)
+            for (int frame = 0; frame < 40; frame++)
             {
-                lOClock.BeginFrameTicks(FrameTicks, true);
-                lOHost.TickNoise(lOClock);
+                clock.BeginFrameTicks(FrameTicks, true);
+                host.TickNoise(clock);
             }
 
-            lOReference.TickQuietness(40 * FrameTicks);
+            reference.Noise.TickQuietness(40 * FrameTicks);
 
-            int liStood = lOVitals.Quietness;
+            int stood = vitals.Noise.Quietness;
 
             // A new clock starts below the last count: no time has passed.
-            UWSessionClock lONewClock = new UWSessionClock();
+            UWSessionClock newClock = new UWSessionClock();
 
-            lONewClock.BeginFrameTicks(FrameTicks * 40, true);
-            lOHost.TickNoise(lONewClock);
+            newClock.BeginFrameTicks(FrameTicks * 40, true);
+            host.TickNoise(newClock);
 
             Check.Str("host noise: no clock, walking, held, standing, a new clock",
-                liWithoutClock + " " + (liWalked > 0) + " " + (liHeld == liWalked) + " " + (liStood < liWalked) + " " + (lOVitals.Quietness == liStood),
+                withoutClock + " " + (walked > 0) + " " + (held == walked) + " " + (stood < walked) + " " + (vitals.Noise.Quietness == stood),
                 "0 True True True True");
-            Check.Int("host noise: the same as the noise rule fed the clock's running ticks by hand", lOVitals.Quietness, lOReference.Quietness);
+            Check.Int("host noise: the same as the noise rule fed the clock's running ticks by hand", vitals.Noise.Quietness, reference.Noise.Quietness);
 
-            // The player's frame leaves the noise alone (E5e): the attack's noise after the noise call is the frame's last.
-            lOVitals.MakeNoise(UWPlayerVitals.ChargingNoise);
-            lONewClock.BeginFrameTicks(FrameTicks * 40, true);
-            lOHost.RunFrame(lONewClock);
-            Check.Int("host noise: the player's frame does not run the noise", lOVitals.Quietness, UWPlayerVitals.ChargingNoise);
+            // The player's frame leaves the noise alone: the attack's noise after the noise call is the frame's last.
+            vitals.Noise.MakeNoise(UWPlayerNoise.ChargingNoise);
+            newClock.BeginFrameTicks(FrameTicks * 40, true);
+            host.RunFrame(newClock);
+            Check.Int("host noise: the player's frame does not run the noise", vitals.Noise.Quietness, UWPlayerNoise.ChargingNoise);
         }
 
-        private static void fCheckSessionStartResets(CheckContext pOContext)
+        private void CheckSessionStartResets(CheckContext context)
         {
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            UWGameSession.Begin(lOData.GameData);
+            Session = new UWGameSession(data.GameData);
 
-            string lsEmpty = fDescribeSession();
+            string empty = DescribeSession();
 
             // NEW GAME: everything of the previous game is gone, with a new character seeded.
-            fDirtySession(pOContext);
-            UWGameSession.Begin(lOData.GameData);
-            Check.Str("session: New Game starts with every session value reset", fDescribeSession(), lsEmpty);
+            DirtySession(context);
+            Session = new UWGameSession(data.GameData);
+            Check.Str("session: New Game starts with every session value reset", DescribeSession(), empty);
 
-            UWPlayerData lONewCharacter = UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter()));
+            UWPlayerRecordUw1 newCharacter = UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules));
 
-            UWGameSession.Current.SeedFrom(lONewCharacter);
-            fExpectSeeded("session: New Game", lONewCharacter);
+            Session.PlayerState.Record.Replace(newCharacter);
+            ExpectSeeded("session: New Game", newCharacter);
 
             // LOAD: the same, seeded from each save game.
-            List<string> lsSaves = new List<string>();
+            List<string> saves = new List<string>();
 
-            if (!string.IsNullOrEmpty(pOContext.SavesPath) && Directory.Exists(pOContext.SavesPath))
-                foreach (string lsSave in Directory.GetDirectories(pOContext.SavesPath).OrderBy(psPath => psPath, StringComparer.Ordinal))
-                    if (File.Exists(Path.Combine(lsSave, "PLAYER.DAT")))
-                        lsSaves.Add(lsSave);
+            if (!string.IsNullOrEmpty(context.SavesPath) && Directory.Exists(context.SavesPath))
+                foreach (string save in Directory.GetDirectories(context.SavesPath).OrderBy(path => path, StringComparer.Ordinal))
+                    if (File.Exists(Path.Combine(save, "PLAYER.DAT")))
+                        saves.Add(save);
 
-            foreach (string lsSave in lsSaves)
+            foreach (string save in saves)
             {
-                UWPlayerData lOPlayer = new UWPlayerData(lsSave);
-                string lsName = Path.GetFileName(lsSave);
+                UWPlayerRecordUw1 player = UWPlayerRecordUw1.Load(save);
+                string name = Path.GetFileName(save);
 
-                fDirtySession(pOContext);
-                UWGameSession.Begin(lOData.GameData);
-                Check.Str("session: Load " + lsName + " starts with every session value reset", fDescribeSession(), lsEmpty);
+                DirtySession(context);
+                Session = new UWGameSession(data.GameData);
+                Check.Str("session: Load " + name + " starts with every session value reset", DescribeSession(), empty);
 
-                UWGameSession.Current.SeedFrom(lOPlayer);
-                fExpectSeeded("session: Load " + lsName, lOPlayer);
+                Session.PlayerState.Record.Replace(UWPlayerRecordUw1.Load(save));
+                ExpectSeeded("session: Load " + name, player);
             }
 
-            if (lsSaves.Count == 0)
+            if (saves.Count == 0)
                 Check.Pass("session: Load", "no saves given (--saves <folder>)");
 
             // AND A NEW GAME AFTER THE LOAD: nothing of the loaded game survives.
-            fDirtySession(pOContext);
-            UWGameSession.Begin(lOData.GameData);
-            Check.Str("session: New Game after Load starts with every session value reset", fDescribeSession(), lsEmpty);
+            DirtySession(context);
+            Session = new UWGameSession(data.GameData);
+            Check.Str("session: New Game after Load starts with every session value reset", DescribeSession(), empty);
         }
 
-        /// <summary>The seeded stores hold exactly what PLAYER.DAT holds; nothing else was set.</summary>
-        private static void fExpectSeeded(string psName, UWPlayerData pOPlayer)
+        /// <summary>The stores over the record hold exactly what PLAYER.DAT holds; nothing else was set.</summary>
+        private void ExpectSeeded(string name, UWPlayerRecordUw1 player)
         {
-            bool lbQuests = UWQuestFlags.All.Count == Enumerable.Range(0, pOPlayer.QuestFlags).Count(piAt => pOPlayer.GetQuestFlag(piAt) != 0);
-            bool lbVariables = UWGameVariables.All.Count == Enumerable.Range(0, pOPlayer.GameVariables).Count(piAt => pOPlayer.GetGameVariable(piAt) != 0);
+            bool quests = Session.Quests.All.Count == Enumerable.Range(0, UWPlayerRecordUw1.QuestCount).Count(at => player.GetQuest(at) != 0);
+            bool variables = Session.Variables.All.Count == Enumerable.Range(0, UWPlayerRecordUw1.VariableCount).Count(at => player.GetVariable(at) != 0);
 
-            for (int liAt = 0; liAt < pOPlayer.QuestFlags; liAt++)
-                lbQuests &= UWQuestFlags.Get(liAt) == pOPlayer.GetQuestFlag(liAt);
+            for (int at = 0; at < UWPlayerRecordUw1.QuestCount; at++)
+                quests &= Session.Quests.Get(at) == player.GetQuest(at);
 
-            for (int liAt = 0; liAt < pOPlayer.GameVariables; liAt++)
-                lbVariables &= UWGameVariables.Get(liAt) == (pOPlayer.GetGameVariable(liAt) & UWGameVariables.ValueMask);
+            for (int at = 0; at < UWPlayerRecordUw1.VariableCount; at++)
+                variables &= Session.Variables.Get(at) == player.GetVariable(at);
 
-            Check.Bool(psName + ": the quest flags are the save game's", lbQuests, true);
-            Check.Bool(psName + ": the game variables are the save game's", lbVariables, true);
-            Check.Bool(psName + ": the story flags are the save game's",
-                UWGameFlags.TalismansDestroyable == pOPlayer.TalismansDestroyable
-                && UWGameFlags.GaramonBuried == pOPlayer.GaramonBuried
-                && UWGameFlags.CupOfWonderFound == pOPlayer.CupOfWonderFound
-                && UWGameFlags.KeyOfTruthGiven == pOPlayer.KeyOfTruthGiven
-                && UWGameFlags.OrbDestroyed == pOPlayer.OrbDestroyed
-                && UWGameFlags.OrbManaBackup == pOPlayer.OrbManaBackup
-                && UWGameFlags.SilverTreeLevel == pOPlayer.SilverTreeLevel
-                && UWGameFlags.MoonstoneLevel == pOPlayer.MoonstoneLevel, true);
+            Check.Bool(name + ": the quest flags are the save game's", quests, true);
+            Check.Bool(name + ": the game variables are the save game's", variables, true);
+            Check.Bool(name + ": the story flags are the save game's",
+                Session.Story.TalismansDestroyable == player.GetBit(UWPlayerRecordUw1.EndgameBitsOffset, UWPlayerRecordUw1.TalismansDestroyableBit)
+                && Session.Story.GaramonBuried == player.GetBit(UWPlayerRecordUw1.EndgameBitsOffset, UWPlayerRecordUw1.GaramonBuriedBit)
+                && Session.Story.CupOfWonderFound == player.GetBit(UWPlayerRecordUw1.StoryBitsOffset, UWPlayerRecordUw1.CupOfWonderBit)
+                && Session.Story.KeyOfTruthGiven == player.GetBit(UWPlayerRecordUw1.StoryBitsOffset, UWPlayerRecordUw1.KeyOfTruthBit)
+                && Session.Story.OrbDestroyed == player.GetBit(UWPlayerRecordUw1.StoryBitsOffset, UWPlayerRecordUw1.OrbDestroyedBit)
+                && Session.Story.OrbManaBackup == player.Record[UWPlayerRecordUw1.OrbManaOffset]
+                && Session.Story.SilverTreeLevel == player.SilverTreeLevel
+                && Session.Story.MoonstoneLevel == player.MoonstoneLevel, true);
         }
 
         /// <summary>Gives every session-owned value something other than its start value, through
-        /// the statics the game uses (the quirks without a static writer directly).</summary>
-        private static void fDirtySession(CheckContext pOContext)
+        /// the rules the game uses.</summary>
+        private void DirtySession(CheckContext context)
         {
-            DataImport lOData = pOContext.Data;
+            DataImport data = context.Data;
 
-            UWQuestFlags.Set(5, 3);
-            UWGameVariables.Set(31, 7);
-            UWGameFlags.TalismansDestroyable = true;
-            UWGameFlags.GaramonBuried = true;
-            UWGameFlags.CupOfWonderFound = true;
-            UWGameFlags.KeyOfTruthGiven = true;
-            UWGameFlags.OrbDestroyed = true;
-            UWGameFlags.OrbManaBackup = 42;
-            UWGameFlags.SilverTreeLevel = 4;
-            UWGameFlags.MoonstoneLevel = 2;
-            UWCarriedSlots.Level = pOContext.Level(0);
-            UWArmourProtection.ResistBlowsAddsArmour = true;
+            Session.Quests.Set(5, 3);
+            Session.Variables.Set(31, 7);
+            Session.Story.TalismansDestroyable = true;
+            Session.Story.GaramonBuried = true;
+            Session.Story.CupOfWonderFound = true;
+            Session.Story.KeyOfTruthGiven = true;
+            Session.Story.OrbDestroyed = true;
+            Session.Story.OrbManaBackup = 42;
+            Session.Story.SilverTreeLevel = 4;
+            Session.Story.MoonstoneLevel = 2;
+            Session.World.CurrentLevel = context.Level(0);
+            Session.ArmourProtection.ResistBlowsAddsArmour = true;
 
-            UWSessionQuirks lOQuirks = UWGameSession.Current.Quirks;
+            UWSessionQuirks quirks = Session.Quirks;
 
-            for (int liKind = 0; liKind < lOQuirks.LavaFlagKept.Length; liKind++)
-                lOQuirks.LavaFlagKept[liKind] = true;
+            for (int kind = 0; kind < quirks.LavaFlagKept.Length; kind++)
+                quirks.LavaFlagKept[kind] = true;
 
-            lOQuirks.LastCastTicks = 3200;
-            lOQuirks.CastDelayTicks = 64;
+            quirks.LastCastTicks = 3200;
+            quirks.CastDelayTicks = 64;
 
-            UWObjectLightColour.TryGet(lOData, UWObjectIds.FirstCreature - 1, out _, out _, out _);
+            Session.ObjectLightColour.TryGet(UWObjectIds.FirstCreature - 1, out _, out _, out _);
 
-            UWTrapLog.Detail = "dirty";
-            UWTrapLog.Record(new UWObject(0x180), null, lOData, true);
-            UWLevelWriter.Warnings.Add("dirty");
+            Session.TrapLog.Detail = "dirty";
+            Session.TrapLog.Record(new UWObject(0x180), null, true);
+            Session.LevelWriter.Warnings.Add("dirty");
 
-            UWGameSession.Current.CritterClock.Advance(64, false);
-            UWGameSession.Current.CritterAlarm.Kind = 3;
-            UWGameSession.Current.CritterAlarm.Index = 7;
+            Session.CritterClock.Advance(64, false);
+            Session.CritterAlarm.Kind = 3;
+            Session.CritterAlarm.Index = 7;
         }
 
-        /// <summary>Every session-owned value, read through the statics where there is one.</summary>
-        private static string fDescribeSession()
+        /// <summary>Every session-owned value.</summary>
+        private string DescribeSession()
         {
-            UWGameSession lOSession = UWGameSession.Current;
-            StringBuilder lOText = new StringBuilder();
+            UWGameSession session = Session;
+            StringBuilder text = new StringBuilder();
 
-            lOText.Append("quests ").Append(string.Join(",", UWQuestFlags.All.OrderBy(pO => pO.Key).Select(pO => pO.Key + "=" + pO.Value)));
-            lOText.Append("; variables ").Append(string.Join(",", UWGameVariables.All.OrderBy(pO => pO.Key).Select(pO => pO.Key + "=" + pO.Value)));
-            lOText.Append("; story ").Append(UWGameFlags.TalismansDestroyable).Append(UWGameFlags.GaramonBuried)
-                .Append(UWGameFlags.CupOfWonderFound).Append(UWGameFlags.KeyOfTruthGiven).Append(UWGameFlags.OrbDestroyed)
-                .Append(' ').Append(UWGameFlags.OrbManaBackup).Append(' ').Append(UWGameFlags.SilverTreeLevel)
-                .Append(' ').Append(UWGameFlags.MoonstoneLevel).Append(' ').Append(UWSilverTreeRules.TreeLevel);
-            lOText.Append("; carried level ").Append(UWCarriedSlots.Level != null);
-            lOText.Append("; resist blows ").Append(UWArmourProtection.ResistBlowsAddsArmour);
-            lOText.Append("; lava ").Append(UWCreatureMotion.LavaFlagKept(UWCreatureMotion.Kind.Land))
-                .Append(UWCreatureMotion.LavaFlagKept(UWCreatureMotion.Kind.Flier))
-                .Append(UWCreatureMotion.LavaFlagKept(UWCreatureMotion.Kind.Swimmer));
-            lOText.Append("; cast pause ").Append(lOSession.Quirks.LastCastTicks).Append('+').Append(lOSession.Quirks.CastDelayTicks);
-            lOText.Append("; light colours ").Append(lOSession.LightColours.Count);
-            lOText.Append("; trap log ").Append(UWTrapLog.Entries.Count).Append(' ').Append(UWTrapLog.Detail ?? "-");
-            lOText.Append("; writer warnings ").Append(UWLevelWriter.Warnings.Count);
-            lOText.Append("; critter clock ").Append(lOSession.CritterClock.Clock).Append('/').Append(lOSession.CritterClock.Phase);
-            lOText.Append("; alarm ").Append(lOSession.CritterAlarm.Kind).Append('/').Append(lOSession.CritterAlarm.Index);
+            text.Append("quests ").Append(string.Join(",", Session.Quests.All.OrderBy(o => o.Key).Select(o => o.Key + "=" + o.Value)));
+            text.Append("; variables ").Append(string.Join(",", Session.Variables.All.OrderBy(o => o.Key).Select(o => o.Key + "=" + o.Value)));
+            text.Append("; story ").Append(Session.Story.TalismansDestroyable).Append(Session.Story.GaramonBuried)
+                .Append(Session.Story.CupOfWonderFound).Append(Session.Story.KeyOfTruthGiven).Append(Session.Story.OrbDestroyed)
+                .Append(' ').Append(Session.Story.OrbManaBackup).Append(' ').Append(Session.Story.SilverTreeLevel)
+                .Append(' ').Append(Session.Story.MoonstoneLevel).Append(' ').Append(Session.Story.SilverTreeLevel);
+            text.Append("; carried level ").Append(Session.World.CurrentLevel != null);
+            text.Append("; resist blows ").Append(Session.ArmourProtection.ResistBlowsAddsArmour);
+            text.Append("; lava ").Append(Session.Quirks.LavaFlagKept[(int)UWCreatureMotion.Kind.Land])
+                .Append(Session.Quirks.LavaFlagKept[(int)UWCreatureMotion.Kind.Flier])
+                .Append(Session.Quirks.LavaFlagKept[(int)UWCreatureMotion.Kind.Swimmer]);
+            text.Append("; cast pause ").Append(session.Quirks.LastCastTicks).Append('+').Append(session.Quirks.CastDelayTicks);
+            text.Append("; light colours ").Append(session.LightColours.Count);
+            text.Append("; trap log ").Append(Session.TrapLog.Entries.Count).Append(' ').Append(Session.TrapLog.Detail ?? "-");
+            text.Append("; writer warnings ").Append(Session.LevelWriter.Warnings.Count);
+            text.Append("; critter clock ").Append(session.CritterClock.Clock).Append('/').Append(session.CritterClock.Phase);
+            text.Append("; alarm ").Append(session.CritterAlarm.Kind).Append('/').Append(session.CritterAlarm.Index);
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
         /// <summary>
-        /// Cleanup step 2.8 (2026-10-14): the session's generator is the original's rand
+        /// The session's generator is the original's rand
         /// (UWOriginalRandom) with the original's way of taking a range (rand() % n), every call one
         /// roll; the same seed repeats the sequence, two sessions draw independently, a scripted
-        /// source sits in front without moving the generator, and UWRandom forwards to the current
-        /// session.
+        /// source sits in front without moving the generator.
         /// </summary>
-        private static void fCheckSessionRandom()
+        private void CheckSessionRandom()
         {
             Check.Group("Session random (UWSessionRandom: the original's rand, one per session)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                UWSessionRandom lORandom = new UWSessionRandom(1);
+                UWSessionRandom random = new UWSessionRandom(1);
 
                 Check.Seq("session rng: seed 1 rolls the original's 346, 130, 10982",
-                    new[] { lORandom.Next(UWOriginalRandom.Range), lORandom.Next(UWOriginalRandom.Range), lORandom.Next(UWOriginalRandom.Range) },
+                    new[] { random.Next(UWOriginalRandom.Range), random.Next(UWOriginalRandom.Range), random.Next(UWOriginalRandom.Range) },
                     new[] { 346, 130, 10982 });
 
                 // Every way of drawing is one roll of the original's generator, taken as it takes it.
-                UWSessionRandom lOSession = new UWSessionRandom(0x4D2);
-                UWOriginalRandom lOOriginal = new UWOriginalRandom(0x4D2);
-                bool lbSame = true;
+                UWSessionRandom session = new UWSessionRandom(0x4D2);
+                UWOriginalRandom original = new UWOriginalRandom(0x4D2);
+                bool same = true;
 
-                for (int liAt = 0; liAt < 200; liAt++)
+                for (int at = 0; at < 200; at++)
                 {
-                    lbSame &= lOSession.Next(7) == lOOriginal.Next() % 7;
-                    lbSame &= lOSession.Next(8) == (lOOriginal.Next() & 7);
-                    lbSame &= lOSession.Next(-3, 4) == -3 + (lOOriginal.Next() % 7);
-                    lbSame &= lOSession.Next(1) == 0 && lOOriginal.Next() >= 0;
+                    same &= session.Next(7) == original.Next() % 7;
+                    same &= session.Next(8) == (original.Next() & 7);
+                    same &= session.Next(-3, 4) == -3 + (original.Next() % 7);
+                    same &= session.Next(1) == 0 && original.Next() >= 0;
                 }
 
-                Check.Bool("session rng: Next(n) is rand() % n, Next(a, b) a + rand() % (b - a), one roll each", lbSame, true);
+                Check.Bool("session rng: Next(n) is rand() % n, Next(a, b) a + rand() % (b - a), one roll each", same, true);
 
-                int liWide = new UWSessionRandom(5).Next(1 << 20);
-                UWOriginalRandom lOWide = new UWOriginalRandom(5);
-                int liExpected = (int)((((long)lOWide.Next() << 15) | (long)lOWide.Next()) % (1 << 20));
+                int wide = new UWSessionRandom(5).Next(1 << 20);
+                UWOriginalRandom originalRandom = new UWOriginalRandom(5);
+                int expected = (int)((((long)originalRandom.Next() << 15) | (long)originalRandom.Next()) % (1 << 20));
 
-                Check.Int("session rng: a range beyond 0x8000 takes two rolls", liWide, liExpected);
+                Check.Int("session rng: a range beyond 0x8000 takes two rolls", wide, expected);
 
                 // The seed: the same seed repeats, the lower word counts (InitRNG), Reseed restarts.
-                int[] liFirst = fDraw(new UWSessionRandom(77), 12);
+                int[] first = Draw(new UWSessionRandom(77), 12);
 
-                Check.Seq("session rng: the same seed draws the same sequence", fDraw(new UWSessionRandom(77), 12), liFirst);
-                Check.Seq("session rng: only the seed's lower word counts, as InitRNG takes it", fDraw(new UWSessionRandom(77 + 0x10000), 12), liFirst);
+                Check.Seq("session rng: the same seed draws the same sequence", Draw(new UWSessionRandom(77), 12), first);
+                Check.Seq("session rng: only the seed's lower word counts, as InitRNG takes it", Draw(new UWSessionRandom(77 + 0x10000), 12), first);
 
-                UWSessionRandom lOAgain = new UWSessionRandom(3);
+                UWSessionRandom again = new UWSessionRandom(3);
 
-                fDraw(lOAgain, 5);
-                lOAgain.Reseed(77);
-                Check.Seq("session rng: Reseed starts the sequence again", fDraw(lOAgain, 12), liFirst);
+                Draw(again, 5);
+                again.Reseed(77);
+                Check.Seq("session rng: Reseed starts the sequence again", Draw(again, 12), first);
 
                 // A scripted source in front; taken away, the generator continues where it was.
-                UWSessionRandom lOScripted = new UWSessionRandom(77);
-                int[] liHead = fDraw(lOScripted, 4);
+                UWSessionRandom scripted = new UWSessionRandom(77);
+                int[] head = Draw(scripted, 4);
 
-                lOScripted.Use(new ConstantRandom(5));
-                Check.Seq("session rng: a scripted source answers while it is in front", fDraw(lOScripted, 3), new[] { 5, 5, 5 });
+                scripted.Use(new ConstantRandom(5));
+                Check.Seq("session rng: a scripted source answers while it is in front", Draw(scripted, 3), new[] { 5, 5, 5 });
 
-                lOScripted.Use(null);
+                scripted.Use(null);
                 Check.Seq("session rng: without it the generator continues where it was",
-                    liHead.Concat(fDraw(lOScripted, 8)).ToArray(), liFirst);
+                    head.Concat(Draw(scripted, 8)).ToArray(), first);
 
-                // Two sessions: each its own generator, the statics draw from the current one.
-                UWGameSession lOA = new UWGameSession(UWGameProfiles.Uw1, 77);
-                UWGameSession lOB = new UWGameSession(UWGameProfiles.Uw1, 77);
+                // Two sessions: each its own generator.
+                UWGameSession a = new UWGameSession(UWGameProfiles.Uw1, 77);
+                UWGameSession b = new UWGameSession(UWGameProfiles.Uw1, 77);
 
-                UWGameSession.MakeCurrent(lOA);
-                int[] liFromStatics = new int[6];
+                Session = a;
+                int[] fromFirst = new int[6];
 
-                for (int liAt = 0; liAt < liFromStatics.Length; liAt++)
-                    liFromStatics[liAt] = UWRandom.Next(UWOriginalRandom.Range);
+                for (int at = 0; at < fromFirst.Length; at++)
+                    fromFirst[at] = Session.Random.Next(UWOriginalRandom.Range);
 
-                Check.Seq("session rng: UWRandom draws from the current session's generator", liFromStatics, liFirst.Take(6).ToArray());
-                Check.Seq("session rng: the other session's generator did not move", fDraw(lOB.Random, 12), liFirst);
-                Check.Bool("session rng: UWRandom.Source is the current session's generator", ReferenceEquals(UWRandom.Source, lOA.Random), true);
+                Check.Seq("session rng: a session draws from its own generator", fromFirst, first.Take(6).ToArray());
+                Check.Seq("session rng: the other session's generator did not move", Draw(b.Random, 12), first);
+                Check.Bool("session rng: without a script the active source is the generator itself", ReferenceEquals(Session.Random.Active, a.Random), true);
 
-                UWRandom.UseSeed(77);
-                Check.Seq("session rng: UWRandom.UseSeed reseeds the current session", fDraw(lOA.Random, 12), liFirst);
+                Session.Random.Reseed(77);
+                Check.Seq("session rng: Reseed on the session starts its sequence again", Draw(a.Random, 12), first);
 
-                // THE DRAWING'S OWN GENERATOR (cleanup plan 2, section 2 item 2, 2026-11-28): pictures rolled between two
+                // THE DRAWING'S OWN GENERATOR: pictures rolled between two
                 // rule draws leave the rules' sequence as it was.
-                UWGameSession lOC = new UWGameSession(UWGameProfiles.Uw1, 77);
-                UWGameSession lOD = new UWGameSession(UWGameProfiles.Uw1, 77);
-                int[] liPlain = fDraw(lOC.Random, 6);
-                int[] liWithPictures = new int[6];
+                UWGameSession c = new UWGameSession(UWGameProfiles.Uw1, 77);
+                UWGameSession d = new UWGameSession(UWGameProfiles.Uw1, 77);
+                int[] plain = Draw(c.Random, 6);
+                int[] withPictures = new int[6];
 
-                UWGameSession.MakeCurrent(lOD);
+                Session = d;
 
-                for (int liAt = 0; liAt < liWithPictures.Length; liAt++)
+                for (int at = 0; at < withPictures.Length; at++)
                 {
-                    for (int liPicture = 0; liPicture < liAt + 3; liPicture++)
-                        UWPresentationRandom.Next(0, 8);
+                    for (int picture = 0; picture < at + 3; picture++)
+                        Session.PresentationRandom.Next(0, 8);
 
-                    liWithPictures[liAt] = UWRandom.Next(UWOriginalRandom.Range);
+                    withPictures[at] = Session.Random.Next(UWOriginalRandom.Range);
                 }
 
-                Check.Seq("presentation rng: pictures drawn between the rules' rolls leave them as they were", liWithPictures, liPlain);
+                Check.Seq("presentation rng: pictures drawn between the rules' rolls leave them as they were", withPictures, plain);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>
-        /// THE LIZARD WORDS' ANSWERS follow the menu (GitHub issue 20, user test 2026-11-08): the VM clears and
-        /// refills one list for every menu, and the shown answers were cached by that list and its count - so
-        /// Sseetharee's second menu, four answers as the first, showed the first's, and 4 chosen there was
-        /// "Why not?". Her conversation is run with All through its first menus: the shown answers are always
-        /// the pending ones with their meanings.
+        /// THE LIZARD WORDS' ANSWERS follow the menu (GitHub issue 20): the VM clears and
+        /// refills one list for every menu, so the shown answers must not be cached by that list and its count - Sseetharee's
+        /// second menu has four answers as the first, and 4 chosen there is not "Why not?". Her conversation is run with All
+        /// through its first menus: the shown answers are always the pending ones with their meanings.
         /// </summary>
-        private static void fCheckLizardChoices(CheckContext pOContext)
+        private void CheckLizardChoices(CheckContext context)
         {
             Check.Group("Lizard words: the answers shown are the menu's (Sseetharee, slot 15)");
 
-            UWLevel lOLevel = pOContext.Level(0);
-            IUWGameHost lOOld = UWProgramRun.Current.Host;
+            UWLevel level = context.Level(0);
+            IUWChoicesPort old = Session.Program.Choices;
 
-            if (lOLevel == null)
+            if (level == null)
             {
                 Check.Fail("lizard answers", "no level");
 
                 return;
             }
 
-            UWProgramRun.Current.Host = new FakeGameHost { LizardWords = UWLizardWordsEnum.All };
+            Session.Program.Choices = new FakeChoicesPort { LizardWords = UWLizardWordsEnum.All };
 
             try
             {
-                UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 15 };
-                UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 15,
-                    ConversationHostStub.Create(lOLevel), UWGameSession.Current);
-                List<string> lsMenus = new List<string>();
-                int liStale = 0;
+                UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature) { WhoAmI = 15 };
+                UWConversationSession conversation = TalkOn(level, context.Data, npc, 15);
+                List<string> menus = new List<string>();
+                int stale = 0;
 
-                lOConversation.Advance();
+                conversation.Advance();
 
-                for (int liMenu = 0; liMenu < 3 && !lOConversation.IsFinished && lOConversation.Choices.Count > 0; liMenu++)
+                for (int menu = 0; menu < 3 && !conversation.IsFinished && conversation.Choices.Count > 0; menu++)
                 {
                     // Asked twice, as the views ask every frame: the second answer comes from the cache.
-                    IReadOnlyList<string> lsFirst = lOConversation.Choices;
-                    string lsShown = string.Join(" | ", lOConversation.Choices);
-                    string lsWanted = string.Join(" | ", lOConversation.RawChoices.Select(psChoice =>
-                        UWLizardWords.Shown(psChoice, UWGameSession.Current.Knowledge)));
+                    IReadOnlyList<string> first = conversation.Choices;
+                    string shown = string.Join(" | ", conversation.Choices);
+                    string wanted = string.Join(" | ", conversation.RawChoices.Select(choice =>
+                        UWLizardWords.Shown(Session.Program.LizardWords, choice, Session.Knowledge)));
 
-                    if (lsShown != lsWanted)
-                        liStale++;
+                    if (shown != wanted)
+                        stale++;
 
-                    lsMenus.Add(lsShown);
-                    lOConversation.Choose(lsFirst.Count);
+                    menus.Add(shown);
+                    conversation.Choose(first.Count);
                 }
 
-                Check.Bool("lizard answers: at least two menus run (" + string.Join(" / ", lsMenus) + ")", lsMenus.Count >= 2, true);
-                Check.Int("lizard answers: menus whose shown answers were not the pending ones", liStale, 0);
+                Check.Bool("lizard answers: at least two menus run (" + string.Join(" / ", menus) + ")", menus.Count >= 2, true);
+                Check.Int("lizard answers: menus whose shown answers were not the pending ones", stale, 0);
             }
             finally
             {
-                UWProgramRun.Current.Host = lOOld;
+                Session.Program.Choices = old;
             }
         }
 
         /// <summary>
-        /// A CALL TO 65535 ENDS THE CONVERSATION (per user in DOSBox, 2026-11-08): Sseetharee's answer
-        /// "Why not?" calls the jump target the data never got; the original ends the conversation, ours
-        /// stopped with "Instruction pointer 65535 lies outside the program". Every answer path of her
+        /// A CALL TO 65535 ENDS THE CONVERSATION: Sseetharee's answer
+        /// "Why not?" calls the jump target the data never got; the original ends the conversation, so we end it too
+        /// instead of stopping with "Instruction pointer 65535 lies outside the program". Every answer path of her
         /// conversation (to eight answers deep) is run: none may end in an error, and "Why not?" ends it.
         /// </summary>
-        private static void fCheckConversationNoTarget(CheckContext pOContext)
+        private void CheckConversationNoTarget(CheckContext context)
         {
             Check.Group("A conversation's CALL 65535 ends it (Sseetharee, slot 15)");
 
-            UWLevel lOLevel = pOContext.Level(0);
+            UWLevel level = context.Level(0);
 
-            if (lOLevel == null)
+            if (level == null)
             {
                 Check.Fail("call 65535", "no level");
 
                 return;
             }
 
-            Queue<List<int>> lOPaths = new Queue<List<int>>();
-            List<string> lsErrors = new List<string>();
-            int liRuns = 0;
-            int liEndedOnWhyNot = 0;
+            Queue<List<int>> paths = new Queue<List<int>>();
+            List<string> errors = new List<string>();
+            int runs = 0;
+            int endedOnWhyNot = 0;
 
-            lOPaths.Enqueue(new List<int>());
+            paths.Enqueue(new List<int>());
 
-            while (lOPaths.Count > 0 && liRuns < 3000)
+            while (paths.Count > 0 && runs < 3000)
             {
-                List<int> liPath = lOPaths.Dequeue();
-                UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 15 };
-                UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 15,
-                    ConversationHostStub.Create(lOLevel), UWGameSession.Current);
+                List<int> path = paths.Dequeue();
+                UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature) { WhoAmI = 15 };
+                UWConversationSession conversation = TalkOn(level, context.Data, npc, 15);
 
-                liRuns++;
-                lOConversation.Advance();
+                runs++;
+                conversation.Advance();
 
-                foreach (int liPick in liPath)
+                foreach (int pick in path)
                 {
-                    if (!lOConversation.IsFinished)
-                        lOConversation.Choose(liPick);
+                    if (!conversation.IsFinished)
+                        conversation.Choose(pick);
                 }
 
-                if (!string.IsNullOrEmpty(lOConversation.Error))
+                if (!string.IsNullOrEmpty(conversation.Error))
                 {
-                    lsErrors.Add(string.Join(",", liPath) + ": " + lOConversation.Error);
+                    errors.Add(string.Join(",", path) + ": " + conversation.Error);
 
                     continue;
                 }
 
-                if (lOConversation.IsFinished)
+                if (conversation.IsFinished)
                 {
-                    if (lOConversation.Lines.Count > 0 && lOConversation.Lines[lOConversation.Lines.Count - 1].Text == "Why not?")
-                        liEndedOnWhyNot++;
+                    if (conversation.Lines.Count > 0 && conversation.Lines[conversation.Lines.Count - 1].Text == "Why not?")
+                        endedOnWhyNot++;
 
                     continue;
                 }
 
-                if (liPath.Count >= 8)
+                if (path.Count >= 8)
                     continue;
 
-                for (int k = 1; k <= lOConversation.RawChoices.Count; k++)
-                    lOPaths.Enqueue(new List<int>(liPath) { k });
+                for (int k = 1; k <= conversation.RawChoices.Count; k++)
+                    paths.Enqueue(new List<int>(path) { k });
             }
 
-            Check.Str("call 65535: no answer path ends in an error (" + liRuns + " runs)", string.Join(" / ", lsErrors), string.Empty);
-            Check.Bool("call 65535: \"Why not?\" ends the conversation (" + liEndedOnWhyNot + " paths)", liEndedOnWhyNot > 0, true);
+            Check.Str("call 65535: no answer path ends in an error (" + runs + " runs)", string.Join(" / ", errors), string.Empty);
+            Check.Bool("call 65535: \"Why not?\" ends the conversation (" + endedOnWhyNot + " paths)", endedOnWhyNot > 0, true);
         }
 
         /// <summary>
-        /// MURGO'S LESSONS TEACH THE WORDS (GitHub issue 20, user test 2026-11-08): his mimes come by print, not
-        /// say, and only say reported what was seen - so nothing was learned. His conversation is run until the
+        /// MURGO'S LESSONS TEACH THE WORDS (GitHub issue 20): his mimes come by print, not
+        /// say, and only say reports what was seen, so the lesson must be learned through print as well. His conversation is run until the
         /// lesson menu, "What does "sseth" mean?" is chosen, and then "Other..." with "Urgo" typed: both words
         /// must be known afterwards, in a knowledge of its own.
         /// </summary>
-        private static void fCheckLizardLessons(CheckContext pOContext)
+        private void CheckLizardLessons(CheckContext context)
         {
             Check.Group("Lizard words: Murgo's lessons teach them (slot 24)");
 
-            UWLevel lOLevel = pOContext.Level(0);
-            UWKnowledge lOOld = UWGameSession.Current.Knowledge;
+            UWLevel level = context.Level(0);
+            UWKnowledge old = Session.Knowledge;
 
-            if (lOLevel == null)
+            if (level == null)
             {
                 Check.Fail("lizard lessons", "no level");
 
@@ -1281,261 +1267,255 @@ namespace UnderworldRevisited.Tools
 
             try
             {
-                Queue<List<int>> lOPaths = new Queue<List<int>>();
-                string lsFound = null;
-                int liRuns = 0;
+                Queue<List<int>> paths = new Queue<List<int>>();
+                string found = null;
+                int runs = 0;
 
-                lOPaths.Enqueue(new List<int>());
+                paths.Enqueue(new List<int>());
 
-                while (lOPaths.Count > 0 && liRuns < 5000 && lsFound == null)
+                while (paths.Count > 0 && runs < 5000 && found == null)
                 {
-                    List<int> liPath = lOPaths.Dequeue();
+                    List<int> path = paths.Dequeue();
 
-                    UWGameSession.Current.Knowledge = new UWKnowledge();
+                    Session.Knowledge = new UWKnowledge();
 
-                    UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 24 };
-                    UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 24,
-                        ConversationHostStub.Create(lOLevel), UWGameSession.Current);
+                    UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature) { WhoAmI = 24 };
+                    UWConversationSession conversation = TalkOn(level, context.Data, npc, 24);
 
-                    liRuns++;
-                    lOConversation.Advance();
+                    runs++;
+                    conversation.Advance();
 
-                    foreach (int liPick in liPath)
+                    foreach (int pick in path)
                     {
-                        if (!lOConversation.IsFinished && !lOConversation.IsAskingText)
-                            lOConversation.Choose(liPick);
+                        if (!conversation.IsFinished && !conversation.IsAskingText)
+                            conversation.Choose(pick);
                     }
 
-                    if (lOConversation.IsFinished || lOConversation.IsAskingText)
+                    if (conversation.IsFinished || conversation.IsAskingText)
                         continue;
 
-                    int liSseth = -1;
-                    int liOther = -1;
+                    int sseth = -1;
+                    int other = -1;
 
-                    for (int k = 0; k < lOConversation.RawChoices.Count; k++)
+                    for (int k = 0; k < conversation.RawChoices.Count; k++)
                     {
-                        if (lOConversation.RawChoices[k].Contains("\"sseth\""))
-                            liSseth = k + 1;
-                        else if (lOConversation.RawChoices[k].StartsWith("Other"))
-                            liOther = k + 1;
+                        if (conversation.RawChoices[k].Contains("\"sseth\""))
+                            sseth = k + 1;
+                        else if (conversation.RawChoices[k].StartsWith("Other"))
+                            other = k + 1;
                     }
 
-                    if (liSseth > 0 && liOther > 0)
+                    if (sseth > 0 && other > 0)
                     {
-                        lOConversation.Choose(liSseth);
+                        conversation.Choose(sseth);
 
-                        for (int k = 0; k < lOConversation.RawChoices.Count; k++)
+                        for (int k = 0; k < conversation.RawChoices.Count; k++)
                         {
-                            if (lOConversation.RawChoices[k].StartsWith("Other"))
-                                liOther = k + 1;
+                            if (conversation.RawChoices[k].StartsWith("Other"))
+                                other = k + 1;
                         }
 
-                        lOConversation.Choose(liOther);
+                        conversation.Choose(other);
 
-                        if (lOConversation.IsAskingText)
-                            lOConversation.SupplyText("Urgo");
+                        if (conversation.IsAskingText)
+                            conversation.SupplyText("Urgo");
 
-                        lsFound = "sseth " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("sseth").Flag)
-                            + ", urgo " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("urgo").Flag)
-                            + ", bica " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.Find("bica").Flag);
+                        found = "sseth " + Session.Knowledge.HasFlag(UWLizardWords.Find("sseth").Flag)
+                            + ", urgo " + Session.Knowledge.HasFlag(UWLizardWords.Find("urgo").Flag)
+                            + ", bica " + Session.Knowledge.HasFlag(UWLizardWords.Find("bica").Flag);
                         continue;
                     }
 
-                    if (liPath.Count >= 9)
+                    if (path.Count >= 9)
                         continue;
 
-                    for (int k = 1; k <= lOConversation.RawChoices.Count; k++)
-                        lOPaths.Enqueue(new List<int>(liPath) { k });
+                    for (int k = 1; k <= conversation.RawChoices.Count; k++)
+                        paths.Enqueue(new List<int>(path) { k });
                 }
 
-                Check.Str("lizard lessons: the menu reached (" + liRuns + " runs) and the words learned", lsFound,
+                Check.Str("lizard lessons: the menu reached (" + runs + " runs) and the words learned", found,
                     "sseth True, urgo True, bica False");
 
-                // His name guessed right ("Murgo" typed at "Thy name is ...") teaches urgo as well (per user).
-                string lsName = null;
-                string lsWrong = null;
+                // His name guessed right ("Murgo" typed at "Thy name is ...") teaches urgo as well.
+                string name = null;
+                string wrong = null;
 
-                lOPaths.Clear();
-                lOPaths.Enqueue(new List<int>());
-                liRuns = 0;
+                paths.Clear();
+                paths.Enqueue(new List<int>());
+                runs = 0;
 
-                while (lOPaths.Count > 0 && liRuns < 5000 && (lsName == null || lsWrong == null))
+                while (paths.Count > 0 && runs < 5000 && (name == null || wrong == null))
                 {
-                    List<int> liPath = lOPaths.Dequeue();
+                    List<int> path = paths.Dequeue();
 
-                    liRuns++;
+                    runs++;
 
-                    foreach (string lsTyped in new[] { "Murgo", "Gurgo" })
+                    foreach (string typed in new[] { "Murgo", "Gurgo" })
                     {
-                        UWGameSession.Current.Knowledge = new UWKnowledge();
+                        Session.Knowledge = new UWKnowledge();
 
-                        UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCwhoami = 24 };
-                        UWConversationSession lOConversation = new UWConversationSession(pOContext.Data, lONpc, 24,
-                            ConversationHostStub.Create(lOLevel), UWGameSession.Current);
+                        UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature) { WhoAmI = 24 };
+                        UWConversationSession conversation = TalkOn(level, context.Data, npc, 24);
 
-                        lOConversation.Advance();
+                        conversation.Advance();
 
-                        foreach (int liPick in liPath)
+                        foreach (int pick in path)
                         {
-                            if (!lOConversation.IsFinished && !lOConversation.IsAskingText)
-                                lOConversation.Choose(liPick);
+                            if (!conversation.IsFinished && !conversation.IsAskingText)
+                                conversation.Choose(pick);
                         }
 
-                        if (!lOConversation.IsAskingText || !lOConversation.Lines[lOConversation.Lines.Count - 1].Text.StartsWith("I have it."))
+                        if (!conversation.IsAskingText || !conversation.Lines[conversation.Lines.Count - 1].Text.StartsWith("I have it."))
                         {
-                            if (lsTyped == "Murgo" && !lOConversation.IsFinished && !lOConversation.IsAskingText && liPath.Count < 6)
+                            if (typed == "Murgo" && !conversation.IsFinished && !conversation.IsAskingText && path.Count < 6)
                             {
-                                for (int k = 1; k <= lOConversation.RawChoices.Count; k++)
-                                    lOPaths.Enqueue(new List<int>(liPath) { k });
+                                for (int k = 1; k <= conversation.RawChoices.Count; k++)
+                                    paths.Enqueue(new List<int>(path) { k });
                             }
 
                             break;
                         }
 
-                        lOConversation.SupplyText(lsTyped);
+                        conversation.SupplyText(typed);
 
-                        string lsKnown = "urgo " + UWGameSession.Current.Knowledge.HasFlag(UWLizardWords.FlagPrefix + UWLizardWords.NameWord);
+                        string known = "urgo " + Session.Knowledge.HasFlag(UWLizardWords.FlagPrefix + UWLizardWords.NameWord);
 
-                        if (lsTyped == "Murgo")
-                            lsName = lsKnown;
+                        if (typed == "Murgo")
+                            name = known;
                         else
-                            lsWrong = lsKnown;
+                            wrong = known;
                     }
                 }
 
                 Check.Str("lizard lessons: his name guessed right teaches urgo, a wrong guess not",
-                    lsName + " / " + lsWrong, "urgo True / urgo False");
+                    name + " / " + wrong, "urgo True / urgo False");
             }
             finally
             {
-                UWGameSession.Current.Knowledge = lOOld;
+                Session.Knowledge = old;
             }
         }
 
         /// <summary>
-        /// Cleanup step 2.8 (2026-10-14), the barter's global draw: once the four slots are full,
+        /// The barter's global draw: once the four slots are full,
         /// setup_to_barter (BARTER.C) passes over an item when the global rand masked to three bits
-        /// is below five - five in eight, from the session's generator (ours rolled 0..6, five in
-        /// seven, from the static). A scripted source answers 4, 5 and 7 for the three items after
+        /// is below five - five in eight, from the session's generator. A scripted source answers 4, 5 and 7 for the three items after
         /// the first four: the first is passed over, the other two take slots 0 and 1.
         /// </summary>
-        private static void fCheckBarterOverflow(CheckContext pOContext)
+        private void CheckBarterOverflow(CheckContext context)
         {
             Check.Group("Barter overflow (setup_to_barter: five in eight from the session's generator)");
 
-            DataImport lOData = pOContext.Data;
-            UWLevel lOLevel = pOContext.Level(0);
-            List<int> liValuable = new List<int>();
-            UWCommonObjectProperties.Entry lOEntry;
+            DataImport data = context.Data;
+            UWLevel level = context.Level(0);
+            List<int> valuable = new List<int>();
+            UWCommonObjectProperties.Entry entry;
 
             // Valuable things of a minor class other than 0 (the first of minor class 0 is kept back).
-            for (int liId = 0x80; liId < 0x140 && liValuable.Count < 7; liId++)
-                if (((liId >> 4) & 3) != 0 && lOData.CommonObjectProperties.TryGet(liId, out lOEntry) && lOEntry.Value > 0)
-                    liValuable.Add(liId);
+            for (int id = 0x80; id < 0x140 && valuable.Count < 7; id++)
+                if (((id >> 4) & 3) != 0 && data.GameData.CommonObjectProperties.TryGet(id, out entry) && entry.Value > 0)
+                    valuable.Add(id);
 
-            if (lOLevel == null || liValuable.Count < 7)
+            if (level == null || valuable.Count < 7)
             {
                 Check.Fail("barter overflow", "no level or fewer than seven valuable objects");
 
                 return;
             }
 
-            UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature) { NPCLootSpawned = true };
+            UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature) { LootSpawned = true };
 
-            lONpc.EnsureContentsLoaded(null);
-
-            foreach (int liId in liValuable)
-                lONpc.Contents.Add(new UWObject((ushort)liId));
+            foreach (int id in valuable)
+                npc.Contents.Add(new UWObject((ushort)id));
 
             // Any conversation will do: the function is called the way the machine calls it, by name.
-            UWConversationSession lOConversation = new UWConversationSession(lOData, lONpc, 1, ConversationHostStub.Create(lOLevel),
-                UWGameSession.Current);
-            UWConversationTrade lOTrade = lOConversation.Trade;
-            RecordingRandom lOScript = new RecordingRandom(4, 5, 7);
+            UWConversationSession conversation = TalkOn(level, data, npc, 1);
+            UWConversationTrade trade = conversation.Trade;
+            RecordingRandom script = new RecordingRandom(4, 5, 7);
 
-            if (lOTrade == null)
+            if (trade == null)
             {
-                Check.Fail("barter overflow", "no trade: " + lOConversation.Error);
+                Check.Fail("barter overflow", "no trade: " + conversation.Error);
 
                 return;
             }
 
-            UWRandom.Use(lOScript);
+            Session.Random.Use(script);
 
             try
             {
-                lOConversation.CallUnknown("setup_to_barter", 0, Array.Empty<int>(), Array.Empty<int>(), null);
+                conversation.CallUnknown("setup_to_barter", 0, Array.Empty<int>(), Array.Empty<int>(), null);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            Check.Str("barter overflow: three rolls, each one of eight", string.Join(" ", lOScript.Ranges), "8 8 8");
+            Check.Str("barter overflow: three rolls, each one of eight", string.Join(" ", script.Ranges), "8 8 8");
             Check.Seq("barter overflow: the slots hold items 6, 7, 3 and 4 (item 5 rolled 4, passed over)",
-                lOTrade.NpcItems.Select(pOItem => pOItem == null ? -1 : liValuable.IndexOf(pOItem.ID) + 1).ToArray(),
+                trade.NpcItems.Select(item => item == null ? -1 : valuable.IndexOf(item.ID) + 1).ToArray(),
                 new[] { 6, 7, 3, 4 });
         }
 
-        private static int[] fDraw(UWSessionRandom pORandom, int piCount)
+        private static int[] Draw(UWSessionRandom random, int count)
         {
-            int[] liRolls = new int[piCount];
+            int[] rolls = new int[count];
 
-            for (int liAt = 0; liAt < piCount; liAt++)
-                liRolls[liAt] = pORandom.Next(UWOriginalRandom.Range);
+            for (int at = 0; at < count; at++)
+                rolls[at] = random.Next(UWOriginalRandom.Range);
 
-            return liRolls;
+            return rolls;
         }
 
         /// <summary>Walks the public properties and fields of two sessions side by side and lists
         /// every reference both hold (the installation's data excepted - that one is shared on
         /// purpose). Holders of the engine-free layer are walked one level further.</summary>
-        private static void fCollectShared(object pOFirst, object pOSecond, string psPath, List<string> psShared, int piDepth)
+        private static void CollectShared(object first, object second, string path, List<string> shared, int depth)
         {
-            if (pOFirst == null || pOSecond == null || piDepth > 2)
+            if (first == null || second == null || depth > 2)
                 return;
 
-            Type lOType = pOFirst.GetType();
-            List<(string Name, object First, object Second)> lOMembers = new List<(string, object, object)>();
+            Type type = first.GetType();
+            List<(string Name, object First, object Second)> members = new List<(string, object, object)>();
 
-            foreach (PropertyInfo lOProperty in lOType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-                if (lOProperty.GetIndexParameters().Length == 0)
-                    lOMembers.Add((lOProperty.Name, lOProperty.GetValue(pOFirst), lOProperty.GetValue(pOSecond)));
+            foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                if (property.GetIndexParameters().Length == 0)
+                    members.Add((property.Name, property.GetValue(first), property.GetValue(second)));
 
-            foreach (FieldInfo lOField in lOType.GetFields(BindingFlags.Public | BindingFlags.Instance))
-                lOMembers.Add((lOField.Name, lOField.GetValue(pOFirst), lOField.GetValue(pOSecond)));
+            foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                members.Add((field.Name, field.GetValue(first), field.GetValue(second)));
 
-            foreach ((string lsName, object lOA, object lOB) in lOMembers)
+            foreach ((string name, object a, object b) in members)
             {
                 // The installation's data and the game's profile are shared by design: read once,
-                // never changed (the profile one instance per game, UW2 plan phase 0); OBJECTS.DAT's table among them,
-                // which the player's light reads (G-f2); the installation's pictures too, which the weapon hand shows (its
-                // frames and the power gem, G-f3d-2).
-                if (lOA == null || lOB == null || lOA is string || lOA.GetType().IsValueType || lOA is UWGameData || lOA is IUWGameProfile
-                    || lOA is UWObjectProperties || lOA is UWTexture)
+                // never changed (the profile one instance per game); OBJECTS.DAT's table among them,
+                // which the player's light reads; the installation's pictures too, which the weapon hand shows (its
+                // frames and the power gem); the game's texts and its spell table (UWMagicFacts.Spells).
+                if (a == null || b == null || a is string || a.GetType().IsValueType || a is UWGameData || a is UWGameTexts || a is IUWGameProfile
+                    || a is UWObjectProperties || a is UWTexture || a is IReadOnlyList<UWRunicMagic.Spell>)
                     continue;
 
-                if (ReferenceEquals(lOA, lOB))
-                    psShared.Add(psPath + "." + lsName);
-                else if (lOA.GetType().Namespace == typeof(UWGameSession).Namespace)
-                    fCollectShared(lOA, lOB, psPath + "." + lsName, psShared, piDepth + 1);
+                if (ReferenceEquals(a, b))
+                    shared.Add(path + "." + name);
+                else if (a.GetType().Namespace == typeof(UWGameSession).Namespace)
+                    CollectShared(a, b, path + "." + name, shared, depth + 1);
             }
         }
 
-        /// <summary>UWOriginalRandom (2026-09-29): RNG_seg005_DE7 is Borland's rand, InitRNG sets
+        /// <summary>UWOriginalRandom: RNG_seg005_DE7 is Borland's rand, InitRNG sets
         /// the seed. The Gray Goblin #234 of level 1 seeds its barter with its object number: its
         /// threshold nibble 9 gives 54, moved by -2 percent to 53.</summary>
-        private static void fCheckOriginalRandom()
+        private static void CheckOriginalRandom()
         {
             Check.Group("Original random generator");
 
-            UWOriginalRandom lORandom = new UWOriginalRandom(1);
+            UWOriginalRandom random = new UWOriginalRandom(1);
 
-            fExpectInt("rng: seed 1, first roll", lORandom.Next(), 346);
-            fExpectInt("rng: seed 1, second roll", lORandom.Next(), 130);
-            fExpectInt("rng: seed 1, third roll", lORandom.Next(), 10982);
+            ExpectInt("rng: seed 1, first roll", random.Next(), 346);
+            ExpectInt("rng: seed 1, second roll", random.Next(), 130);
+            ExpectInt("rng: seed 1, third roll", random.Next(), 10982);
 
-            fExpectInt("rng: goblin #234 threshold 9 * 6 with noise -25 to 25",
+            ExpectInt("rng: goblin #234 threshold 9 * 6 with noise -25 to 25",
                 new UWOriginalRandom(234).Noise(54, -25, 25), 53);
         }
     }

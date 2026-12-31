@@ -9,218 +9,218 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MODS' EXTENDED PICTURES (Docs/WIDESCREEN-WEAPONS-PLAN.md step 2, 2026-11-09) on a made-up pack around the
+    /// THE MODS' EXTENDED PICTURES (Docs/WIDESCREEN-WEAPONS-PLAN.md) on a made-up pack around the
     /// player's own weapon pictures: the PNG reader (every row filter, four-bit indexed with tRNS, grAb, what it
     /// refuses), the shift's precedence (extend.json's entry, grAb, the default), the original winning where both
     /// have a pixel, the left hand mirrored from the right, a later mod winning, broken files reported, the
     /// originals untouched.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckPictureExtension(DataImport pOData)
+        private static void CheckPictureExtension(DataImport data)
         {
             Check.Group("Mods: extended pictures (UWPictureExtensions, UWPictureExtension, UWPngReader)");
 
-            UWTextures lOTextures = pOData?.Textures;
+            UWTextures textures = data?.GameData.Textures;
 
-            if (lOTextures == null || lOTextures.Game != UWGame.Uw1)
+            if (textures == null || textures.Game != UWGame.Uw1)
             {
                 Check.Fail("extended pictures", "no textures of the first game");
 
                 return;
             }
 
-            UWTexture.TextureTypes leWeapons = UWTexture.TextureTypes.WEAPONS;
-            UWTexture lO0 = lOTextures.GetOriginalTextureByType(leWeapons, 0);
-            UWTexture lO1 = lOTextures.GetOriginalTextureByType(leWeapons, 1);
-            UWTexture lO2 = lOTextures.GetOriginalTextureByType(leWeapons, 2);
-            UWTexture lO70 = lOTextures.GetOriginalTextureByType(leWeapons, 0x70);
-            string lsBefore = fIndicesHash(lO0) + " " + fIndicesHash(lO70);
-            UWColor32[] lyPalette = lO0.PaletteColours();
-            int liClear = UWPictureExtension.TransparentIndex(lO0);
+            UWTexture.TextureTypes weapons = UWTexture.TextureTypes.WEAPONS;
+            UWTexture texture0 = textures.GetOriginalTextureByType(weapons, 0);
+            UWTexture texture1 = textures.GetOriginalTextureByType(weapons, 1);
+            UWTexture texture2 = textures.GetOriginalTextureByType(weapons, 2);
+            UWTexture texture70 = textures.GetOriginalTextureByType(weapons, 0x70);
+            string before = IndicesHash(texture0) + " " + IndicesHash(texture70);
+            UWColor32[] palette = texture0.PaletteColours();
+            int clear = UWPictureExtension.TransparentIndex(texture0);
 
-            Check.Bool("the weapon pictures' palette has a transparent colour", liClear >= 0, true);
+            Check.Bool("the weapon pictures' palette has a transparent colour", clear >= 0, true);
 
             // A colour of the palette no lower index shares, so it maps back to itself.
-            int liColour = -1;
+            int colour = -1;
 
-            for (int liAt = 1; liAt < lyPalette.Length && liColour < 0; liAt++)
+            for (int at = 1; at < palette.Length && colour < 0; at++)
             {
-                if (lyPalette[liAt].A == 0)
+                if (palette[at].A == 0)
                     continue;
 
-                bool lbUnique = true;
+                bool unique = true;
 
-                for (int liLower = 0; liLower < liAt && lbUnique; liLower++)
-                    lbUnique = !(lyPalette[liLower].R == lyPalette[liAt].R && lyPalette[liLower].G == lyPalette[liAt].G && lyPalette[liLower].B == lyPalette[liAt].B);
+                for (int lower = 0; lower < at && unique; lower++)
+                    unique = !(palette[lower].R == palette[at].R && palette[lower].G == palette[at].G && palette[lower].B == palette[at].B);
 
-                if (lbUnique)
-                    liColour = liAt;
+                if (unique)
+                    colour = at;
             }
 
-            UWColor32 lOC = lyPalette[liColour];
-            string lsRoot = Path.Combine(Path.GetTempPath(), "uwselfcheck-pictures-" + Guid.NewGuid().ToString("N"));
+            UWColor32 c = palette[colour];
+            string root = Path.Combine(Path.GetTempPath(), "uwselfcheck-pictures-" + Guid.NewGuid().ToString("N"));
 
             try
             {
-                string lsWide = Path.Combine(lsRoot, "wide");
-                string lsGr = Path.Combine(lsWide, "pictures", "UW1", "WEAPONS.GR");
+                string wide = Path.Combine(root, "wide");
+                string gr = Path.Combine(wide, "pictures", "UW1", "WEAPONS.GR");
 
-                Directory.CreateDirectory(lsGr);
-                Directory.CreateDirectory(Path.Combine(lsWide, "pictures", "UW1", "NOPE.GR"));
-                File.WriteAllText(Path.Combine(lsWide, UWModManifest.FileName),
+                Directory.CreateDirectory(gr);
+                Directory.CreateDirectory(Path.Combine(wide, "pictures", "UW1", "NOPE.GR"));
+                File.WriteAllText(Path.Combine(wide, UWModManifest.FileName),
                     "{ \"id\": \"t.wide\", \"version\": \"1.0\", \"games\": [\"uw1\"], \"credit\": \"Wide test\" }", new UTF8Encoding(false));
-                File.WriteAllText(Path.Combine(lsGr, "extend.json"),
+                File.WriteAllText(Path.Combine(gr, "extend.json"),
                     "{ \"default\": { \"left\": 2, \"top\": 1 }, \"pictures\": { \"002\": { \"left\": 1, \"top\": 0 } } }", new UTF8Encoding(false));
 
                 // 000: RGBA, every row filter, all one colour; the default shift.
-                int liW0 = lO0.Width + 5, liH0 = lO0.Height + 1;
-                byte[] ly000 = fTestPng(liW0, liH0, 6, 8, fFill(liW0 * liH0, lOC), null, null, false, 0, 0, false);
+                int w0 = texture0.Width + 5, h0 = texture0.Height + 1;
+                byte[] bytes000 = TestPng(w0, h0, 6, 8, Fill(w0 * h0, c), null, null, false, 0, 0, false);
 
-                File.WriteAllBytes(Path.Combine(lsGr, "000.png"), ly000);
+                File.WriteAllBytes(Path.Combine(gr, "000.png"), bytes000);
 
                 // 001: four-bit indexed, index 0 clear by tRNS, a grAb of 3, 0 - over the default.
-                int liW1 = lO1.Width + 3, liH1 = lO1.Height;
-                byte[] lyPacked = new byte[((liW1 + 1) / 2) * liH1];
+                int w1 = texture1.Width + 3, h1 = texture1.Height;
+                byte[] packed = new byte[((w1 + 1) / 2) * h1];
 
-                for (int y = 0; y < liH1; y++)
+                for (int y = 0; y < h1; y++)
                 {
                     for (int x = 0; x < 3; x++)
-                        lyPacked[(y * ((liW1 + 1) / 2)) + (x / 2)] |= (byte)(1 << (x % 2 == 0 ? 4 : 0));
+                        packed[(y * ((w1 + 1) / 2)) + (x / 2)] |= (byte)(1 << (x % 2 == 0 ? 4 : 0));
                 }
 
-                File.WriteAllBytes(Path.Combine(lsGr, "001.png"), fTestPng(liW1, liH1, 3, 4, null, lyPacked,
-                    new byte[] { 0, 0, 0, lOC.R, lOC.G, lOC.B }, true, 3, 0, false));
+                File.WriteAllBytes(Path.Combine(gr, "001.png"), TestPng(w1, h1, 3, 4, null, packed,
+                    new byte[] { 0, 0, 0, c.R, c.G, c.B }, true, 3, 0, false));
 
                 // 002: a grAb of 5, 5, but its own entry in extend.json (1, 0) wins.
-                int liW2 = lO2.Width + 1, liH2 = lO2.Height;
+                int w2 = texture2.Width + 1, h2 = texture2.Height;
 
-                File.WriteAllBytes(Path.Combine(lsGr, "002.png"), fTestPng(liW2, liH2, 6, 8, fFill(liW2 * liH2, lOC), null, null, true, 5, 5, false));
-                File.WriteAllBytes(Path.Combine(lsGr, "003.png"), Encoding.ASCII.GetBytes("no picture at all"));
-                File.WriteAllBytes(Path.Combine(lsWide, "pictures", "UW1", "NOPE.GR", "000.png"), ly000);
+                File.WriteAllBytes(Path.Combine(gr, "002.png"), TestPng(w2, h2, 6, 8, Fill(w2 * h2, c), null, null, true, 5, 5, false));
+                File.WriteAllBytes(Path.Combine(gr, "003.png"), Encoding.ASCII.GetBytes("no picture at all"));
+                File.WriteAllBytes(Path.Combine(wide, "pictures", "UW1", "NOPE.GR", "000.png"), bytes000);
 
                 // A later mod (zip) with 001 of its own, clear but for one pixel, no shift.
-                using (ZipArchive lOZip = ZipFile.Open(Path.Combine(lsRoot, "later.zip"), ZipArchiveMode.Create))
+                using (ZipArchive zip = ZipFile.Open(Path.Combine(root, "later.zip"), ZipArchiveMode.Create))
                 {
-                    fZipText(lOZip, UWModManifest.FileName, "{ \"id\": \"u.later\", \"games\": [\"uw1\"] }");
+                    ZipText(zip, UWModManifest.FileName, "{ \"id\": \"u.later\", \"games\": [\"uw1\"] }");
 
-                    UWColor32[] lyOne = fFill(lO1.Width * lO1.Height, new UWColor32(0, 0, 0, 0));
+                    UWColor32[] one = Fill(texture1.Width * texture1.Height, new UWColor32(0, 0, 0, 0));
 
-                    lyOne[0] = lOC;
+                    one[0] = c;
 
-                    using (Stream lOEntry = lOZip.CreateEntry("pictures/UW1/WEAPONS.GR/001.png").Open())
+                    using (Stream entry = zip.CreateEntry("pictures/UW1/WEAPONS.GR/001.png").Open())
                     {
-                        byte[] lyBytes = fTestPng(lO1.Width, lO1.Height, 6, 8, lyOne, null, null, false, 0, 0, false);
+                        byte[] bytes = TestPng(texture1.Width, texture1.Height, 6, 8, one, null, null, false, 0, 0, false);
 
-                        lOEntry.Write(lyBytes, 0, lyBytes.Length);
+                        entry.Write(bytes, 0, bytes.Length);
                     }
                 }
 
                 // The reader.
-                UWPngReader.Image lOImage = UWPngReader.Read(ly000, out string lsError);
+                UWPngReader.Image image = UWPngReader.Read(bytes000, out string error);
 
-                Check.Str("png: RGBA with every row filter read back", lOImage == null ? lsError
-                    : lOImage.Width + "x" + lOImage.Height + " " + fSame(lOImage.Pixels, fFill(liW0 * liH0, lOC)), liW0 + "x" + liH0 + " True");
+                Check.Str("png: RGBA with every row filter read back", image == null ? error
+                    : image.Width + "x" + image.Height + " " + Same(image.Pixels, Fill(w0 * h0, c)), w0 + "x" + h0 + " True");
 
-                UWPngReader.Image lO001 = UWPngReader.Read(File.ReadAllBytes(Path.Combine(lsGr, "001.png")), out lsError);
+                UWPngReader.Image image001 = UWPngReader.Read(File.ReadAllBytes(Path.Combine(gr, "001.png")), out error);
 
-                Check.Str("png: four-bit indexed with tRNS and grAb", lO001 == null ? lsError
-                    : lO001.Pixels[0].A + " " + lO001.Pixels[2].R + " " + lO001.Pixels[3].A + " grAb " + lO001.HasGrab + " " + lO001.GrabX + "," + lO001.GrabY,
-                    "255 " + lOC.R + " 0 grAb True 3,0");
-                UWPngReader.Read(fTestPng(4, 4, 6, 8, fFill(16, lOC), null, null, false, 0, 0, true), out lsError);
-                Check.Str("png: interlaced refused with a hint", lsError, "interlaced - save it without interlacing");
-                UWPngReader.Read(Encoding.ASCII.GetBytes("no picture at all, not even close"), out lsError);
-                Check.Str("png: not a PNG", lsError, "not a PNG");
+                Check.Str("png: four-bit indexed with tRNS and grAb", image001 == null ? error
+                    : image001.Pixels[0].A + " " + image001.Pixels[2].R + " " + image001.Pixels[3].A + " grAb " + image001.HasGrab + " " + image001.GrabX + "," + image001.GrabY,
+                    "255 " + c.R + " 0 grAb True 3,0");
+                UWPngReader.Read(TestPng(4, 4, 6, 8, Fill(16, c), null, null, false, 0, 0, true), out error);
+                Check.Str("png: interlaced refused with a hint", error, "interlaced - save it without interlacing");
+                UWPngReader.Read(Encoding.ASCII.GetBytes("no picture at all, not even close"), out error);
+                Check.Str("png: not a PNG", error, "not a PNG");
 
                 // The set.
-                UWModCatalog lOCatalog = UWModCatalog.Scan(lsRoot);
-                UWPictureExtensions lOSet = lOTextures.MakeExtensions(lOCatalog.SetFor("uw1"));
+                UWModCatalog catalog = UWModCatalog.Scan(root);
+                UWPictureExtensions set = textures.MakeExtensions(catalog.SetFor("uw1"));
 
-                Check.Str("set: pictures counted, credits in order", lOSet.Count + " " + string.Join("|", lOSet.Credits), "4 Wide test|u.later");
+                Check.Str("set: pictures counted, credits in order", set.Count + " " + string.Join("|", set.Credits), "4 Wide test|u.later");
 
-                UWExtendedPicture lOX0 = lOSet.Get(leWeapons, 0);
+                UWExtendedPicture x0 = set.Get(weapons, 0);
 
                 Check.Str("000: the default shift, the size covering both",
-                    lOX0 == null ? string.Join(" | ", lOSet.Problems) : lOX0.Picture.Width + "x" + lOX0.Picture.Height + " at " + lOX0.Left + "," + lOX0.Top + " " + lOX0.ModId,
-                    liW0 + "x" + liH0 + " at 2,1 t.wide");
-                Check.Str("000: the original's pixels win, the pack fills the rest", fComposeErrors(lOX0, lO0, lOC, true), "0 errors");
+                    x0 == null ? string.Join(" | ", set.Problems) : x0.Picture.Width + "x" + x0.Picture.Height + " at " + x0.Left + "," + x0.Top + " " + x0.ModId,
+                    w0 + "x" + h0 + " at 2,1 t.wide");
+                Check.Str("000: the original's pixels win, the pack fills the rest", ComposeErrors(x0, texture0, c, true), "0 errors");
 
-                UWExtendedPicture lOX1 = lOSet.Get(leWeapons, 1);
+                UWExtendedPicture x1 = set.Get(weapons, 1);
 
                 Check.Str("001: the later mod wins, with its own shift",
-                    lOX1 == null ? string.Join(" | ", lOSet.Problems) : lOX1.ModId + " at " + lOX1.Left + "," + lOX1.Top, "u.later at 0,0");
+                    x1 == null ? string.Join(" | ", set.Problems) : x1.ModId + " at " + x1.Left + "," + x1.Top, "u.later at 0,0");
 
-                UWExtendedPicture lOX2 = lOSet.Get(leWeapons, 2);
+                UWExtendedPicture x2 = set.Get(weapons, 2);
 
-                Check.Str("002: extend.json's entry over the PNG's grAb", lOX2 == null ? string.Join(" | ", lOSet.Problems) : lOX2.Left + "," + lOX2.Top, "1,0");
+                Check.Str("002: extend.json's entry over the PNG's grAb", x2 == null ? string.Join(" | ", set.Problems) : x2.Left + "," + x2.Top, "1,0");
 
-                UWExtendedPicture lOX70 = lOSet.Get(leWeapons, 0x70);
+                UWExtendedPicture x70 = set.Get(weapons, 0x70);
 
                 Check.Str("left hand: 070 is 000's extension mirrored around the left-hand original",
-                    lOX70 == null ? string.Join(" | ", lOSet.Problems)
-                    : lOX70.Mirrored + " " + lOX70.ModId + " " + lOX70.Picture.Width + "x" + lOX70.Picture.Height + " at " + lOX70.Left + "," + lOX70.Top,
-                    "True t.wide " + liW0 + "x" + liH0 + " at " + (liW0 - 2 - lO0.Width) + "," + 1);
-                Check.Str("left hand: the original's pixels win there too", fComposeErrors(lOX70, lO70, lOC, true), "0 errors");
+                    x70 == null ? string.Join(" | ", set.Problems)
+                    : x70.Mirrored + " " + x70.ModId + " " + x70.Picture.Width + "x" + x70.Picture.Height + " at " + x70.Left + "," + x70.Top,
+                    "True t.wide " + w0 + "x" + h0 + " at " + (w0 - 2 - texture0.Width) + "," + 1);
+                Check.Str("left hand: the original's pixels win there too", ComposeErrors(x70, texture70, c, true), "0 errors");
                 Check.Str("left hand: 071 mirrors the later mod's 001, a picture the pack lacks entirely has none",
-                    (lOSet.Get(leWeapons, 0x71)?.ModId ?? "none") + " " + lOSet.Has(leWeapons, 0x74) + " " + (lOSet.Get(leWeapons, 4) == null), "u.later False True");
+                    (set.Get(weapons, 0x71)?.ModId ?? "none") + " " + set.Has(weapons, 0x74) + " " + (set.Get(weapons, 4) == null), "u.later False True");
 
-                bool lbNo003 = lOSet.Get(leWeapons, 3) == null;
-                string lsProblems = string.Join(" | ", lOSet.Problems);
+                bool no003 = set.Get(weapons, 3) == null;
+                string problems = string.Join(" | ", set.Problems);
 
                 Check.Str("broken: 003 not used and reported, a file of no picture reported",
-                    lbNo003 + " " + lsProblems.Contains("WEAPONS.GR/003.png - not a PNG") + " "
-                    + lsProblems.Contains("NOPE.GR/000.png is no picture"), "True True True");
+                    no003 + " " + problems.Contains("WEAPONS.GR/003.png - not a PNG") + " "
+                    + problems.Contains("NOPE.GR/000.png is no picture"), "True True True");
                 Check.Str("all at once: three painted, three mirrored, 003 and its twin not; a folder mod read anew at each load",
-                    lOSet.ComposeAll() + " " + lOSet.FromFolder, "6 True");
+                    set.ComposeAll() + " " + set.FromFolder, "6 True");
                 Check.Str("the weapon frames carry their kind and number (the view asks by them)",
-                    lO0.TextureType + " " + lO0.Index + " " + lO70.TextureType + " " + lO70.Index.ToString("X2"), "WEAPONS 0 WEAPONS 70");
+                    texture0.TextureType + " " + texture0.Index + " " + texture70.TextureType + " " + texture70.Index.ToString("X2"), "WEAPONS 0 WEAPONS 70");
                 // pack-strip and pack-check: the extended 000 as a whole painted picture, found, stripped, composed again.
-                UWColor32[] lyPainted = lOX0.Picture.GetUWColor32();
-                int liPw = lOX0.Picture.Width, liPh = lOX0.Picture.Height;
-                bool lbFound = UWPictureExtension.TryFindOriginal(lO0, lyPainted, liPw, liPh, out int liFoundLeft, out int liFoundTop, out int liChanged);
-                UWColor32[] lyStripped = UWPictureExtension.Strip(lO0, lyPainted, liPw, liPh, liFoundLeft, liFoundTop,
-                    out int liSw, out int liSh, out int liSl, out int liSt, out int liNew);
-                UWExtendedPicture lOAgain = UWPictureExtension.Compose(lO0, lyStripped, liSw, liSh, liSl, liSt, out _);
-                int liOpaque = 0;
+                UWColor32[] painted = x0.Picture.GetUWColor32();
+                int pw = x0.Picture.Width, ph = x0.Picture.Height;
+                bool found = UWPictureExtension.TryFindOriginal(texture0, painted, pw, ph, out int foundLeft, out int foundTop, out int changed);
+                UWColor32[] stripped = UWPictureExtension.Strip(texture0, painted, pw, ph, foundLeft, foundTop,
+                    out int sw, out int sh, out int sl, out int st, out int newPixels);
+                UWExtendedPicture again = UWPictureExtension.Compose(texture0, stripped, sw, sh, sl, st, out _);
+                int opaque = 0;
 
-                foreach (byte lyIndex in lO0.PaletteIndices)
+                foreach (byte index in texture0.PaletteIndices)
                 {
-                    if (lyPalette[lyIndex].A != 0)
-                        liOpaque++;
+                    if (palette[index].A != 0)
+                        opaque++;
                 }
 
-                Check.Str("strip: the original found where it lies, unchanged", lbFound + " " + liFoundLeft + "," + liFoundTop + " " + liChanged, "True 2,1 0");
+                Check.Str("strip: the original found where it lies, unchanged", found + " " + foundLeft + "," + foundTop + " " + changed, "True 2,1 0");
                 Check.Str("strip: only the new pixels kept, composed again the same picture",
-                    liNew + " " + (lOAgain != null && fIndicesEqual(lOAgain.Picture, lOX0.Picture) && lOAgain.Left == lOX0.Left && lOAgain.Top == lOX0.Top),
-                    (liPw * liPh - liOpaque) + " True");
+                    newPixels + " " + (again != null && IndicesEqual(again.Picture, x0.Picture) && again.Left == x0.Left && again.Top == x0.Top),
+                    (pw * ph - opaque) + " True");
 
-                for (int liAt = 0, liDone = 0; liAt < lO0.PaletteIndices.Length && liDone < 3; liAt++)
+                for (int at = 0, done = 0; at < texture0.PaletteIndices.Length && done < 3; at++)
                 {
-                    if (lyPalette[lO0.PaletteIndices[liAt]].A == 0)
+                    if (palette[texture0.PaletteIndices[at]].A == 0)
                         continue;
 
-                    lyPainted[((liAt / lO0.Width + 1) * liPw) + (liAt % lO0.Width) + 2] = new UWColor32(1, 2, 3, 255);
-                    liDone++;
+                    painted[((at / texture0.Width + 1) * pw) + (at % texture0.Width) + 2] = new UWColor32(1, 2, 3, 255);
+                    done++;
                 }
 
-                UWPictureExtension.TryFindOriginal(lO0, lyPainted, liPw, liPh, out liFoundLeft, out liFoundTop, out liChanged);
-                Check.Str("strip: three of the original's pixels painted over are counted", liFoundLeft + "," + liFoundTop + " " + liChanged, "2,1 3");
+                UWPictureExtension.TryFindOriginal(texture0, painted, pw, ph, out foundLeft, out foundTop, out changed);
+                Check.Str("strip: three of the original's pixels painted over are counted", foundLeft + "," + foundTop + " " + changed, "2,1 3");
 
-                UWColor32[] lyFull = fFill(liW0 * liH0, lOC);
+                UWColor32[] full = Fill(w0 * h0, c);
 
                 Check.Str("check: the palette's colour is none outside, another is; the pixels over the original counted; half-clear",
-                    UWPictureExtension.CountOutsidePalette(lO0, lyFull) + " " + (UWPictureExtension.CountOutsidePalette(lO0, new[] { new UWColor32(1, 2, 3, 255) }) == 1)
-                    + " " + (UWPictureExtension.CountOverlap(lO0, lyFull, liW0, liH0, 2, 1) == liOpaque)
+                    UWPictureExtension.CountOutsidePalette(texture0, full) + " " + (UWPictureExtension.CountOutsidePalette(texture0, new[] { new UWColor32(1, 2, 3, 255) }) == 1)
+                    + " " + (UWPictureExtension.CountOverlap(texture0, full, w0, h0, 2, 1) == opaque)
                     + " " + UWPictureExtension.CountHalfClear(new[] { new UWColor32(1, 1, 1, 0), new UWColor32(1, 1, 1, 90), new UWColor32(1, 1, 1, 255) }),
                     "0 True True 1");
-                Check.Str("the originals untouched", fIndicesHash(lO0) + " " + fIndicesHash(lO70), lsBefore);
-                Check.Bool("the textures hand out none while no set is given", lOTextures.Extensions == null && lOTextures.GetExtendedByType(leWeapons, 0) == null, true);
+                Check.Str("the originals untouched", IndicesHash(texture0) + " " + IndicesHash(texture70), before);
+                Check.Bool("the textures hand out none while no set is given", textures.Extensions == null && textures.GetExtendedByType(weapons, 0) == null, true);
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsRoot, true);
+                    Directory.Delete(root, true);
                 }
                 catch (IOException)
                 {
@@ -229,84 +229,84 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>Pixels of the extended picture that break the rule: where the original has a pixel it must be the
-        /// original's index, elsewhere the pack's colour (pbFilled: the pack is filled with it wherever it is clear).</summary>
-        private static string fComposeErrors(UWExtendedPicture pOMade, UWTexture pOOriginal, UWColor32 pOColour, bool pbFilled)
+        /// original's index, elsewhere the pack's colour (filled: the pack is filled with it wherever it is clear).</summary>
+        private static string ComposeErrors(UWExtendedPicture made, UWTexture original, UWColor32 colour, bool filled)
         {
-            if (pOMade == null)
+            if (made == null)
                 return "none made";
 
-            UWColor32[] lyPalette = pOOriginal.PaletteColours();
-            int liErrors = 0;
+            UWColor32[] palette = original.PaletteColours();
+            int errors = 0;
 
-            for (int y = 0; y < pOMade.Picture.Height; y++)
+            for (int y = 0; y < made.Picture.Height; y++)
             {
-                for (int x = 0; x < pOMade.Picture.Width; x++)
+                for (int x = 0; x < made.Picture.Width; x++)
                 {
-                    byte lyGot = pOMade.Picture.PaletteIndices[(y * pOMade.Picture.Width) + x];
-                    int liOx = x - pOMade.Left, liOy = y - pOMade.Top;
-                    bool lbInside = liOx >= 0 && liOy >= 0 && liOx < pOOriginal.Width && liOy < pOOriginal.Height;
-                    byte lyOriginal = lbInside ? pOOriginal.PaletteIndices[(liOy * pOOriginal.Width) + liOx] : (byte)0;
+                    byte gotIndex = made.Picture.PaletteIndices[(y * made.Picture.Width) + x];
+                    int ox = x - made.Left, oy = y - made.Top;
+                    bool inside = ox >= 0 && oy >= 0 && ox < original.Width && oy < original.Height;
+                    byte originalIndex = inside ? original.PaletteIndices[(oy * original.Width) + ox] : (byte)0;
 
-                    if (lbInside && lyPalette[lyOriginal].A != 0)
+                    if (inside && palette[originalIndex].A != 0)
                     {
-                        if (lyGot != lyOriginal)
-                            liErrors++;
+                        if (gotIndex != originalIndex)
+                            errors++;
                     }
-                    else if (pbFilled)
+                    else if (filled)
                     {
-                        UWColor32 lOGot = lyPalette[lyGot];
+                        UWColor32 got = palette[gotIndex];
 
-                        if (lOGot.A == 0 || lOGot.R != pOColour.R || lOGot.G != pOColour.G || lOGot.B != pOColour.B)
-                            liErrors++;
+                        if (got.A == 0 || got.R != colour.R || got.G != colour.G || got.B != colour.B)
+                            errors++;
                     }
                 }
             }
 
-            return liErrors + " errors";
+            return errors + " errors";
         }
 
-        private static bool fIndicesEqual(UWTexture pOA, UWTexture pOB)
+        private static bool IndicesEqual(UWTexture a, UWTexture b)
         {
-            if (pOA.Width != pOB.Width || pOA.Height != pOB.Height || pOA.PaletteIndices.Length != pOB.PaletteIndices.Length)
+            if (a.Width != b.Width || a.Height != b.Height || a.PaletteIndices.Length != b.PaletteIndices.Length)
                 return false;
 
-            for (int liAt = 0; liAt < pOA.PaletteIndices.Length; liAt++)
+            for (int at = 0; at < a.PaletteIndices.Length; at++)
             {
-                if (pOA.PaletteIndices[liAt] != pOB.PaletteIndices[liAt])
+                if (a.PaletteIndices[at] != b.PaletteIndices[at])
                     return false;
             }
 
             return true;
         }
 
-        private static string fIndicesHash(UWTexture pOPicture)
+        private static string IndicesHash(UWTexture picture)
         {
-            uint liHash = 2166136261u;
+            uint hash = 2166136261u;
 
-            foreach (byte lyByte in pOPicture.PaletteIndices)
-                liHash = (liHash ^ lyByte) * 16777619u;
+            foreach (byte paletteIndex in picture.PaletteIndices)
+                hash = (hash ^ paletteIndex) * 16777619u;
 
-            return pOPicture.Width + "x" + pOPicture.Height + ":" + liHash.ToString("X8");
+            return picture.Width + "x" + picture.Height + ":" + hash.ToString("X8");
         }
 
-        private static UWColor32[] fFill(int piCount, UWColor32 pOColour)
+        private static UWColor32[] Fill(int count, UWColor32 colour)
         {
-            UWColor32[] lyPixels = new UWColor32[piCount];
+            UWColor32[] pixels = new UWColor32[count];
 
-            for (int liAt = 0; liAt < piCount; liAt++)
-                lyPixels[liAt] = pOColour;
+            for (int at = 0; at < count; at++)
+                pixels[at] = colour;
 
-            return lyPixels;
+            return pixels;
         }
 
-        private static bool fSame(UWColor32[] pyA, UWColor32[] pyB)
+        private static bool Same(UWColor32[] a, UWColor32[] b)
         {
-            if (pyA.Length != pyB.Length)
+            if (a.Length != b.Length)
                 return false;
 
-            for (int liAt = 0; liAt < pyA.Length; liAt++)
+            for (int at = 0; at < a.Length; at++)
             {
-                if (pyA[liAt].R != pyB[liAt].R || pyA[liAt].G != pyB[liAt].G || pyA[liAt].B != pyB[liAt].B || pyA[liAt].A != pyB[liAt].A)
+                if (a[at].R != b[at].R || a[at].G != b[at].G || a[at].B != b[at].B || a[at].A != b[at].A)
                     return false;
             }
 
@@ -314,119 +314,119 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>
-        /// A PNG for the checks: RGBA (colour type 6, from pyPixels) or packed rows as given (pyRows, e.g. four-bit
+        /// A PNG for the checks: RGBA (colour type 6, from pixels) or packed rows as given (rows, e.g. four-bit
         /// indexed), each row with filter (row number mod 5) so every filter is read back; PLTE, tRNS (index 0 clear)
         /// and grAb where asked. The CRCs are left 0 - the reader does not check them.
         /// </summary>
-        private static byte[] fTestPng(int piWidth, int piHeight, int piColourType, int piDepth, UWColor32[] pyPixels, byte[] pyRows,
-            byte[] pyPalette, bool pbGrab, int piGrabX, int piGrabY, bool pbInterlaced)
+        private static byte[] TestPng(int width, int height, int colourType, int depth, UWColor32[] pixels, byte[] rows,
+            byte[] palette, bool grab, int grabX, int grabY, bool interlaced)
         {
-            int liStep;
-            int liStride;
-            byte[] lyRows;
+            int step;
+            int stride;
+            byte[] rowData;
 
-            if (pyPixels != null)
+            if (pixels != null)
             {
-                liStep = 4;
-                liStride = piWidth * 4;
-                lyRows = new byte[liStride * piHeight];
+                step = 4;
+                stride = width * 4;
+                rowData = new byte[stride * height];
 
-                for (int liAt = 0; liAt < pyPixels.Length; liAt++)
+                for (int at = 0; at < pixels.Length; at++)
                 {
-                    lyRows[(liAt * 4) + 0] = pyPixels[liAt].R;
-                    lyRows[(liAt * 4) + 1] = pyPixels[liAt].G;
-                    lyRows[(liAt * 4) + 2] = pyPixels[liAt].B;
-                    lyRows[(liAt * 4) + 3] = pyPixels[liAt].A;
+                    rowData[(at * 4) + 0] = pixels[at].R;
+                    rowData[(at * 4) + 1] = pixels[at].G;
+                    rowData[(at * 4) + 2] = pixels[at].B;
+                    rowData[(at * 4) + 3] = pixels[at].A;
                 }
             }
             else
             {
-                liStep = 1;
-                liStride = pyRows.Length / piHeight;
-                lyRows = pyRows;
+                step = 1;
+                stride = rows.Length / height;
+                rowData = rows;
             }
 
-            byte[] lyCompressed;
+            byte[] compressed;
 
-            using (MemoryStream lOBuffer = new MemoryStream())
+            using (MemoryStream buffer = new MemoryStream())
             {
-                using (ZLibStream lOZlib = new ZLibStream(lOBuffer, CompressionLevel.Optimal, true))
+                using (ZLibStream zlib = new ZLibStream(buffer, CompressionLevel.Optimal, true))
                 {
-                    for (int y = 0; y < piHeight; y++)
+                    for (int y = 0; y < height; y++)
                     {
-                        int liFilter = y % 5;
+                        int filter = y % 5;
 
-                        lOZlib.WriteByte((byte)liFilter);
+                        zlib.WriteByte((byte)filter);
 
-                        for (int x = 0; x < liStride; x++)
+                        for (int x = 0; x < stride; x++)
                         {
-                            int liRaw = lyRows[(y * liStride) + x];
-                            int liLeft = x >= liStep ? lyRows[(y * liStride) + x - liStep] : 0;
-                            int liUp = y > 0 ? lyRows[((y - 1) * liStride) + x] : 0;
-                            int liCorner = y > 0 && x >= liStep ? lyRows[((y - 1) * liStride) + x - liStep] : 0;
-                            int liPredicted = liFilter == 1 ? liLeft : liFilter == 2 ? liUp : liFilter == 3 ? (liLeft + liUp) >> 1
-                                : liFilter == 4 ? UWPngReader.Paeth(liLeft, liUp, liCorner) : 0;
+                            int raw = rowData[(y * stride) + x];
+                            int left = x >= step ? rowData[(y * stride) + x - step] : 0;
+                            int up = y > 0 ? rowData[((y - 1) * stride) + x] : 0;
+                            int corner = y > 0 && x >= step ? rowData[((y - 1) * stride) + x - step] : 0;
+                            int predicted = filter == 1 ? left : filter == 2 ? up : filter == 3 ? (left + up) >> 1
+                                : filter == 4 ? UWPngReader.Paeth(left, up, corner) : 0;
 
-                            lOZlib.WriteByte((byte)(liRaw - liPredicted));
+                            zlib.WriteByte((byte)(raw - predicted));
                         }
                     }
                 }
 
-                lyCompressed = lOBuffer.ToArray();
+                compressed = buffer.ToArray();
             }
 
-            using (MemoryStream lOPng = new MemoryStream())
+            using (MemoryStream png = new MemoryStream())
             {
-                lOPng.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
+                png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
 
-                byte[] lyHeader = new byte[13];
+                byte[] header = new byte[13];
 
-                fBigEndian(lyHeader, 0, piWidth);
-                fBigEndian(lyHeader, 4, piHeight);
-                lyHeader[8] = (byte)piDepth;
-                lyHeader[9] = (byte)piColourType;
-                lyHeader[12] = (byte)(pbInterlaced ? 1 : 0);
-                fChunk(lOPng, "IHDR", lyHeader);
+                BigEndian(header, 0, width);
+                BigEndian(header, 4, height);
+                header[8] = (byte)depth;
+                header[9] = (byte)colourType;
+                header[12] = (byte)(interlaced ? 1 : 0);
+                Chunk(png, "IHDR", header);
 
-                if (pyPalette != null)
+                if (palette != null)
                 {
-                    fChunk(lOPng, "PLTE", pyPalette);
-                    fChunk(lOPng, "tRNS", new byte[] { 0 });
+                    Chunk(png, "PLTE", palette);
+                    Chunk(png, "tRNS", new byte[] { 0 });
                 }
 
-                if (pbGrab)
+                if (grab)
                 {
-                    byte[] lyGrab = new byte[8];
+                    byte[] grabChunk = new byte[8];
 
-                    fBigEndian(lyGrab, 0, piGrabX);
-                    fBigEndian(lyGrab, 4, piGrabY);
-                    fChunk(lOPng, "grAb", lyGrab);
+                    BigEndian(grabChunk, 0, grabX);
+                    BigEndian(grabChunk, 4, grabY);
+                    Chunk(png, "grAb", grabChunk);
                 }
 
-                fChunk(lOPng, "IDAT", lyCompressed);
-                fChunk(lOPng, "IEND", new byte[0]);
+                Chunk(png, "IDAT", compressed);
+                Chunk(png, "IEND", new byte[0]);
 
-                return lOPng.ToArray();
+                return png.ToArray();
             }
         }
 
-        private static void fChunk(Stream pOStream, string psType, byte[] pyData)
+        private static void Chunk(Stream stream, string type, byte[] data)
         {
-            byte[] lyLength = new byte[4];
+            byte[] length = new byte[4];
 
-            fBigEndian(lyLength, 0, pyData.Length);
-            pOStream.Write(lyLength, 0, 4);
-            pOStream.Write(Encoding.ASCII.GetBytes(psType), 0, 4);
-            pOStream.Write(pyData, 0, pyData.Length);
-            pOStream.Write(new byte[4], 0, 4);
+            BigEndian(length, 0, data.Length);
+            stream.Write(length, 0, 4);
+            stream.Write(Encoding.ASCII.GetBytes(type), 0, 4);
+            stream.Write(data, 0, data.Length);
+            stream.Write(new byte[4], 0, 4);
         }
 
-        private static void fBigEndian(byte[] pyData, int piAt, int piValue)
+        private static void BigEndian(byte[] data, int at, int value)
         {
-            pyData[piAt] = (byte)(piValue >> 24);
-            pyData[piAt + 1] = (byte)(piValue >> 16);
-            pyData[piAt + 2] = (byte)(piValue >> 8);
-            pyData[piAt + 3] = (byte)piValue;
+            data[at] = (byte)(value >> 24);
+            data[at + 1] = (byte)(value >> 16);
+            data[at + 2] = (byte)(value >> 8);
+            data[at + 3] = (byte)value;
         }
     }
 }

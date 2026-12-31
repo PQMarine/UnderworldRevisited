@@ -64,6 +64,7 @@
     "MouseInvertY": false,
     "WalkSlowToggle": false,
     "AutoKey": true,
+    "ShowWardRunes": true,
     "FreeOpensCharacter": false,
     "FreeOpensRunes": false,
     "FreeOpensBags": false,

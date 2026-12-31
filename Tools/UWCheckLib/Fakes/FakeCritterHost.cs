@@ -8,30 +8,30 @@ namespace UnderworldRevisited.Tools
     /// The creature brain's world for the brain checks: one creature on a flat floor, the player
     /// where the check puts him, scripted rolls, every event as a line.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
         /// A world for one creature: a flat 16 x 16 floor, a scripted RNG (a queue of values,
         /// then a default), the player as object 1 wherever the check puts him, the outcome of
         /// the last step as the check sets it, and every event the brain raises as a line.
         /// The path search steps one tile towards the destination, x first.
-        /// The level's services too (ICritterServices, cleanup step 4.13, 2026-10-19): the clock, the
-        /// alarm, the path slots and the scripted rolls as an IUWRandom (ScriptedRolls); fMakeBrain
+        /// The level's services too (ICritterServices): the clock, the
+        /// alarm, the path slots and the scripted rolls as an IUWRandom (ScriptedRolls); MakeBrain
         /// hands them, the own height and the velocities to a brain and listens to its goal changes.
         /// </summary>
         private sealed class FakeCritterHost : ICritterHost, ICritterServices
         {
             public long ClockValue;
 
-            private readonly ScriptedRolls mORolls = new ScriptedRolls();
+            private readonly ScriptedRolls _rolls = new ScriptedRolls();
 
-            public Queue<int> Rolls => mORolls.Queue;
+            public Queue<int> Rolls => _rolls.Queue;
 
             /// <summary>What Random answers when the queue is empty, taken modulo n.</summary>
             public int DefaultRoll
             {
-                get { return mORolls.Default; }
-                set { mORolls.Default = value; }
+                get { return _rolls.Default; }
+                set { _rolls.Default = value; }
             }
 
             public readonly UWCritterAlarm AlarmValue = new UWCritterAlarm();
@@ -48,26 +48,26 @@ namespace UnderworldRevisited.Tools
 
             public readonly List<string> Events = new List<string>();
 
-            private readonly int[] miFloors = new int[16 * 16];
+            private readonly int[] _floors = new int[16 * 16];
 
             public long Clock => ClockValue;
 
-            public IUWRandom Random => mORolls;
+            public IUWRandom Random => _rolls;
 
             public UWCritterAlarm Alarm => AlarmValue;
 
-            public int FloorLevelAt(int piTileX, int piTileY)
+            public int FloorLevelAt(int tileX, int tileY)
             {
-                return piTileX < 0 || piTileY < 0 || piTileX >= 16 || piTileY >= 16 ? 0 : miFloors[(piTileY * 16) + piTileX];
+                return tileX < 0 || tileY < 0 || tileX >= 16 || tileY >= 16 ? 0 : _floors[(tileY * 16) + tileX];
             }
 
-            public bool IsMagicBlockedAt(int piTileX, int piTileY) => false;
+            public bool IsMagicBlockedAt(int tileX, int tileY) => false;
 
             public int DungeonLevel { get; set; } = 1;
 
             public bool TybalOrbStands => false;
 
-            /// <summary>The own object height a brain of this fake gets (fMakeBrain).</summary>
+            /// <summary>The own object height a brain of this fake gets (MakeBrain).</summary>
             public int OwnObjectHeight => 16;
 
             /// <summary>The ammunition velocities a brain of this fake gets: 20 each.</summary>
@@ -75,27 +75,27 @@ namespace UnderworldRevisited.Tools
             {
                 get
                 {
-                    int[] liVelocities = new int[UWObjectProperties.RangedObjectCount];
+                    int[] velocities = new int[UWObjectProperties.RangedObjectCount];
 
-                    for (int liAt = 0; liAt < liVelocities.Length; liAt++)
-                        liVelocities[liAt] = 20;
+                    for (int at = 0; at < velocities.Length; at++)
+                        velocities[at] = 20;
 
-                    return liVelocities;
+                    return velocities;
                 }
             }
 
             public UWTilePos ViewTile { get; set; } = new UWTilePos(-100, -100);
 
-            public CritterTarget GetObject(int piIndex)
+            public CritterTarget GetObject(int index)
             {
-                CritterTarget lOTarget;
+                CritterTarget target;
 
-                return Objects.TryGetValue(piIndex, out lOTarget) ? lOTarget : default;
+                return Objects.TryGetValue(index, out target) ? target : default;
             }
 
-            public bool HasLineOfSight(int piX0, int piY0, int piZ0, int piX1, int piY1, int piZ1) => LineOfSight;
+            public bool HasLineOfSight(int x0, int y0, int z0, int x1, int y1, int z1) => LineOfSight;
 
-            public bool IsStraightLineClear(int piToTileX, int piToTileY) => StraightClear;
+            public bool IsStraightLineClear(int toTileX, int toTileY) => StraightClear;
 
             /// <summary>A square the found path passes between start and destination; -1 for a
             /// path straight from the start to the destination.</summary>
@@ -118,33 +118,33 @@ namespace UnderworldRevisited.Tools
 
             public IUWGameProfile Game { get; set; } = UWGameProfiles.Uw1;
 
-            public bool TryFindPath(int piFromX, int piFromY, int piFromHeight, int piToTileX, int piToTileY, int piToHeight,
-                int piRangeBudget, List<UWTilePos> pOSquares, List<bool> pOJumps)
+            public bool TryFindPath(int fromX, int fromY, int fromHeight, int toTileX, int toTileY, int toHeight,
+                int rangeBudget, List<UWTilePos> squares, List<bool> jumps)
             {
-                pOSquares.Clear();
-                pOJumps.Clear();
+                squares.Clear();
+                jumps.Clear();
                 PathSearches++;
 
                 if (!PathAvailable)
                     return false;
 
-                pOSquares.Add(new UWTilePos(piFromX, piFromY));
+                squares.Add(new UWTilePos(fromX, fromY));
 
                 if (NextPathTileX >= 0)
-                    pOSquares.Add(new UWTilePos(NextPathTileX, NextPathTileY));
+                    squares.Add(new UWTilePos(NextPathTileX, NextPathTileY));
 
-                pOSquares.Add(new UWTilePos(piToTileX, piToTileY));
+                squares.Add(new UWTilePos(toTileX, toTileY));
 
-                for (int liAt = 0; liAt < pOSquares.Count; liAt++)
-                    pOJumps.Add(PathJumps != null && liAt < PathJumps.Length && PathJumps[liAt]);
+                for (int at = 0; at < squares.Count; at++)
+                    jumps.Add(PathJumps != null && at < PathJumps.Length && PathJumps[at]);
 
                 return true;
             }
 
             /// <summary>The floor level of one tile of the 16 x 16 floor.</summary>
-            public void SetFloor(int piTileX, int piTileY, int piLevel)
+            public void SetFloor(int tileX, int tileY, int level)
             {
-                miFloors[(piTileY * 16) + piTileX] = piLevel;
+                _floors[(tileY * 16) + tileX] = level;
             }
 
             public StepResult RunMotion()
@@ -152,42 +152,42 @@ namespace UnderworldRevisited.Tools
                 return Step;
             }
 
-            public bool Teleport(int piTileX, int piTileY)
+            public bool Teleport(int tileX, int tileY)
             {
-                Events.Add("teleport " + piTileX + "/" + piTileY);
+                Events.Add("teleport " + tileX + "/" + tileY);
 
                 return true;
             }
 
-            public bool UseDoor(int piDoorIndex)
+            public bool UseDoor(int doorIndex)
             {
-                Events.Add("use door " + piDoorIndex);
+                Events.Add("use door " + doorIndex);
 
                 return false;
             }
 
-            public void PickDoor(int piDoorIndex, int piSkill) => Events.Add("pick door " + piDoorIndex);
+            public void PickDoor(int doorIndex, int skill) => Events.Add("pick door " + doorIndex);
 
-            public void BashDoor(int piDoorIndex, int piDamage) => Events.Add("bash door " + piDoorIndex + " " + piDamage);
+            public void BashDoor(int doorIndex, int damage) => Events.Add("bash door " + doorIndex + " " + damage);
 
-            public void OnSwingStarted(int piAttack) => Events.Add("swing " + piAttack);
+            public void OnSwingStarted(int attack) => Events.Add("swing " + attack);
 
-            public void OnBlow(int piTargetIndex, int piAttack, int piCharge, int piSwingType, int piFlank)
-                => Events.Add("blow " + piTargetIndex + " " + piAttack + " charge " + piCharge + " flank " + piFlank);
+            public void OnBlow(int targetIndex, int attack, int charge, int swingType, int flank)
+                => Events.Add("blow " + targetIndex + " " + attack + " charge " + charge + " flank " + flank);
 
-            public void OnMissileLaunched(int piAmmoIndex, int piPitch) => Events.Add("missile " + piAmmoIndex);
+            public void OnMissileLaunched(int ammoIndex, int pitch) => Events.Add("missile " + ammoIndex);
 
-            public void OnSpellCast(int piSpellIndex, int piPitch) => Events.Add("spell " + piSpellIndex);
+            public void OnSpellCast(int spellIndex, int pitch) => Events.Add("spell " + spellIndex);
 
             public void OnTalk() => Events.Add("talk");
 
-            public void PlaySound(int piSound) => Events.Add("sound " + piSound);
+            public void PlaySound(int sound) => Events.Add("sound " + sound);
 
-            public void PlayMusic(int piTheme, bool pbSwing) => Events.Add("music " + piTheme);
+            public void PlayMusic(int theme, bool swing) => Events.Add("music " + theme);
 
             public void OnDrowned() => Events.Add("drowned");
 
-            public void OnDeathStarted(bool pbByPlayer) => Events.Add("death");
+            public void OnDeathStarted(bool byPlayer) => Events.Add("death");
 
             /// <summary>Whether a named creature refuses its death (UWSpecialDeaths: the golem).</summary>
             public bool Vetoes;
@@ -196,10 +196,10 @@ namespace UnderworldRevisited.Tools
 
             public void OnDeathFinished() => Events.Add("removed");
 
-            public void OnGoalChanged(int piOldGoal, int piNewGoal, int piGTarg) => Events.Add("goal " + piOldGoal + ">" + piNewGoal);
+            public void OnGoalChanged(int oldGoal, int newGoal, int gTarg) => Events.Add("goal " + oldGoal + ">" + newGoal);
 
             /// <summary>The player at a position in eighths, on the floor, looking this way.</summary>
-            public void PlacePlayer(int piX, int piY, int piFacing = 0, int piLoudness = 8, int piVisibility = 8, bool pbWeaponDrawn = false)
+            public void PlacePlayer(int x, int y, int facing = 0, int loudness = 8, int visibility = 8, bool weaponDrawn = false)
             {
                 Objects[1] = new CritterTarget
                 {
@@ -208,65 +208,65 @@ namespace UnderworldRevisited.Tools
                     IsPlayer = true,
                     IsCreature = true,
                     ItemId = 0x7F,
-                    X = piX,
-                    Y = piY,
+                    X = x,
+                    Y = y,
                     ZPos = 0,
-                    TileX = piX >> 3,
-                    TileY = piY >> 3,
+                    TileX = x >> 3,
+                    TileY = y >> 3,
                     ObjectHeight = 16,
-                    FacingEighth = piFacing,
-                    Loudness = piLoudness,
-                    Visibility = piVisibility,
+                    FacingEighth = facing,
+                    Loudness = loudness,
+                    Visibility = visibility,
                     HitPoints = 30,
                     Goal = 0,
                     Kind = 0,
-                    WeaponDrawn = pbWeaponDrawn
+                    WeaponDrawn = weaponDrawn
                 };
             }
 
-            public bool HasEvent(string psPrefix)
+            public bool HasEvent(string prefix)
             {
-                foreach (string lsEvent in Events)
+                foreach (string recorded in Events)
                 {
-                    if (lsEvent.StartsWith(psPrefix, StringComparison.Ordinal))
+                    if (recorded.StartsWith(prefix, StringComparison.Ordinal))
                         return true;
                 }
 
                 return false;
             }
 
-            public int CountEvents(string psPrefix)
+            public int CountEvents(string prefix)
             {
-                int liCount = 0;
+                int count = 0;
 
-                foreach (string lsEvent in Events)
+                foreach (string recorded in Events)
                 {
-                    if (lsEvent.StartsWith(psPrefix, StringComparison.Ordinal))
-                        liCount++;
+                    if (recorded.StartsWith(prefix, StringComparison.Ordinal))
+                        count++;
                 }
 
-                return liCount;
+                return count;
             }
         }
 
         /// <summary>The scripted RNG of FakeCritterHost: a queue of values, then a default, each
-        /// taken modulo n (cleanup step 4.13, 2026-10-19; FakeCritterHost.Random until then).</summary>
+        /// taken modulo n.</summary>
         private sealed class ScriptedRolls : IUWRandom
         {
             public readonly Queue<int> Queue = new Queue<int>();
 
             public int Default;
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
-                int liValue = Queue.Count > 0 ? Queue.Dequeue() : Default;
+                int value = Queue.Count > 0 ? Queue.Dequeue() : Default;
 
-                return piMaxExclusive <= 0 ? 0 : liValue % piMaxExclusive;
+                return maxExclusive <= 0 ? 0 : value % maxExclusive;
             }
 
-            public int Next(int piMin, int piMaxExclusive)
+            public int Next(int min, int maxExclusive)
             {
-                return piMin + Next(piMaxExclusive - piMin);
+                return min + Next(maxExclusive - min);
             }
         }
     }

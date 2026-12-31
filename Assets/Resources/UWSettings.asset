@@ -11,9 +11,9 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7ec6a245419b62a4dba5d7b37ae6a3f6, type: 3}
   m_Name: UWSettings
-  m_EditorClassIdentifier: Assembly-CSharp::UnderworldRevisited.UWSettings
+  m_EditorClassIdentifier: UnderworldRevisited::UnderworldRevisited.Shared.UWSettings
   GogInstallPath: 
-  mDataPath: 
+  _dataPath: 
   SavegameFolder: 
   ForceFirstRunSetup: 0
   TextureFilterMode: 0
@@ -63,10 +63,6 @@ MonoBehaviour:
   DoorSubTileReference: 3.5
   UseDoorSubTilePosition: 1
   LogAttacks: 1
-  EyesPosition: {x: -22, y: -4}
-  EyesSeconds: 4
-  EyesFadeSeconds: 0.3
-  EyesFramesPerSecond: 8
   HitEffectHeightOffset: 0
   HitEffectHeightVariation: 8
   HitEffectDelaySeconds: 0

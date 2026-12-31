@@ -5,354 +5,337 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// TIME PASSING FOR THE CREATURES (2026-10-15, reference audit round 2): the level pass of
+    /// TIME PASSING FOR THE CREATURES: the level pass of
     /// CRITTIME.C (update_all_critters_whilst_player_snoozes, up_crit) on a level change and after
     /// a night - healing half way to the average, the transient bits, the record written so the
-    /// mind sees it at once (B16) - and the five-minute block's yearly_checkup.
+    /// mind sees it at once - and the five-minute block's yearly_checkup.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckCreatureTimePass(DataImport pOData)
+        private void CheckCreatureTimePass(DataImport data)
         {
             Check.Group("Creature time pass (CRITTIME.C up_crit)");
 
             // up_crit: (hp + avghit) / 2 below the average, never above it.
-            fExpectInt("heal: avghit 20, hp 18 -> 19", UWLevelExit.HealedHitPoints(18, 20), 19);
-            fExpectInt("heal: avghit 20, hp 2 -> 11", UWLevelExit.HealedHitPoints(2, 20), 11);
-            fExpectInt("heal: avghit 30, hp 28 -> 29", UWLevelExit.HealedHitPoints(28, 30), 29);
-            fExpectInt("heal: at the average nothing", UWLevelExit.HealedHitPoints(20, 20), 20);
-            fExpectInt("heal: above the average nothing", UWLevelExit.HealedHitPoints(25, 20), 25);
-            fExpectInt("mood: hostile counts -1", UWLevelExit.MoodOf(0), -1);
-            fExpectInt("mood: friendly counts +1", UWLevelExit.MoodOf(3), 1);
-            fExpectInt("mood: upset and mellow count nothing", UWLevelExit.MoodOf(1) + UWLevelExit.MoodOf(2), 0);
-            fExpectInt("mood: clamped at hostile", UWLevelExit.ShiftedAttitude(1, -3), 0);
-            fExpectInt("mood: clamped at friendly", UWLevelExit.ShiftedAttitude(2, 4), 3);
+            ExpectInt("heal: avghit 20, hp 18 -> 19", UWLevelExit.HealedHitPoints(18, 20), 19);
+            ExpectInt("heal: avghit 20, hp 2 -> 11", UWLevelExit.HealedHitPoints(2, 20), 11);
+            ExpectInt("heal: avghit 30, hp 28 -> 29", UWLevelExit.HealedHitPoints(28, 30), 29);
+            ExpectInt("heal: at the average nothing", UWLevelExit.HealedHitPoints(20, 20), 20);
+            ExpectInt("heal: above the average nothing", UWLevelExit.HealedHitPoints(25, 20), 25);
+            ExpectInt("mood: hostile counts -1", UWLevelExit.MoodOf(0), -1);
+            ExpectInt("mood: friendly counts +1", UWLevelExit.MoodOf(3), 1);
+            ExpectInt("mood: upset and mellow count nothing", UWLevelExit.MoodOf(1) + UWLevelExit.MoodOf(2), 0);
+            ExpectInt("mood: clamped at hostile", UWLevelExit.ShiftedAttitude(1, -3), 0);
+            ExpectInt("mood: clamped at friendly", UWLevelExit.ShiftedAttitude(2, 4), 3);
 
-            UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+            UWLevel level = data != null && data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null)
+            if (level == null)
             {
-                fExpectBool("time pass: level 1 loaded", false, true);
+                ExpectBool("time pass: level 1 loaded", false, true);
                 return;
             }
 
-            UWTileQueries lOQueries = new UWTileQueries(lOLevel, pOData);
-            UWWorldEdit lOEdit = new UWWorldEdit(lOQueries);
+            UWTileQueries queries = new UWTileQueries(level, data, Session);
+            UWWorldEdit edit = new UWWorldEdit(queries);
 
-            if (!fFindMovableCreature(lOQueries, out UWNpc lONpc, out UWTilePos lOAway, out UWObjectClassProperties.Critter lOStats))
+            if (!FindMovableCreature(queries, out UWNpc npc, out UWTilePos away, out UWObjectClassProperties.Critter stats))
             {
-                fExpectBool("time pass: a creature with a free home post on level 1", false, true);
+                ExpectBool("time pass: a creature with a free home post on level 1", false, true);
                 return;
             }
 
-            UWNpc lOTemporary = fFindOtherCreature(lOQueries, lONpc);
+            UWNpc temporary = FindOtherCreature(queries, npc);
 
-            UWCritterRecord lORecord = new UWCritterRecord(lONpc);
-            int liHomeX = lORecord.HomeX;
-            int liHomeY = lORecord.HomeY;
+            int homeX = npc.HomeX;
+            int homeY = npc.HomeY;
 
             // Pushed off its post, wounded, an ally that had seen the player and made a stand.
-            lOEdit.Move(lONpc, lOAway.X, lOAway.Y);
-            lORecord.TileX = lOAway.X;
-            lORecord.TileY = lOAway.Y;
-            lORecord.HitPoints = 1;
-            lORecord.IsAlly = true;
-            lORecord.Fed = true;
-            lORecord.TargetConfirmed = true;
-            lORecord.HeardSomething = true;
-            lORecord.MadeStand = true;
-            lORecord.Relentless = true;
-            lORecord.SpellSlot = 2;
-            lORecord.Goal = UWNpc.GoalWantToTalk;
+            edit.Move(npc, away.X, away.Y);
+            npc.RecordTileX = away.X;
+            npc.RecordTileY = away.Y;
+            npc.HitPoints = 1;
+            npc.IsAlly = true;
+            npc.Fed = true;
+            npc.TargetConfirmed = true;
+            npc.HeardSomething = true;
+            npc.MadeStand = true;
+            npc.Relentless = true;
+            npc.SpellSlot = 2;
+            npc.Goal = UWNpc.GoalWantToTalk;
 
-            if (lOTemporary != null)
-                lOTemporary.NPCSpawned = true;
+            if (temporary != null)
+                temporary.IsTemporary = true;
 
-            RecordingTimeHost lOHost = new RecordingTimeHost(lOEdit);
+            RecordingTimeHost host = new RecordingTimeHost(edit);
 
-            UWLevelExit.PassTime(lOEdit, lOHost, out int liRemoved, UWGameProfiles.Uw1);
+            Session.LevelExit.PassTime(edit, host, out int removed, UWGameProfiles.Uw1);
 
-            // A fresh record over the same bytes: what a creature built on re-entry reads.
-            UWCritterRecord lOAfter = new UWCritterRecord(lONpc);
+            ExpectBool("time pass: sent home in the record's word 0x16", npc.RecordTileX == homeX && npc.RecordTileY == homeY, true);
+            ExpectBool("time pass: ... and in the home tile's list", level.GetTile(homeX, homeY).ObjectsInTile.Contains(npc), true);
+            ExpectBool("time pass: ... and out of the other's", level.GetTile(away.X, away.Y).ObjectsInTile.Contains(npc), false);
+            ExpectInt("time pass: healed half way in the record", npc.HitPoints, (1 + stats.Vitality) / 2);
+            ExpectBool("time pass: the ally bit cleared in the record", npc.IsAlly, false);
+            ExpectBool("time pass: fed cleared", npc.Fed, false);
+            ExpectBool("time pass: bits 0, 1, 4, 5 cleared",
+                npc.TargetConfirmed || npc.HeardSomething || npc.MadeStand || npc.Relentless, false);
+            ExpectInt("time pass: the spell slot (bits 2-3) kept", npc.SpellSlot, 2);
+            ExpectInt("time pass: the goal kept (goal 10 too)", npc.Goal, UWNpc.GoalWantToTalk);
+            ExpectBool("time pass: the host was told", host.Changed.Contains(npc), true);
 
-            fExpectBool("time pass: sent home in the record's word 0x16", lOAfter.TileX == liHomeX && lOAfter.TileY == liHomeY, true);
-            fExpectBool("time pass: ... and in the home tile's list", lOLevel.GetTile(liHomeX, liHomeY).ObjectsInTile.Contains(lONpc), true);
-            fExpectBool("time pass: ... and out of the other's", lOLevel.GetTile(lOAway.X, lOAway.Y).ObjectsInTile.Contains(lONpc), false);
-            fExpectInt("time pass: healed half way in the record", lOAfter.HitPoints, (1 + lOStats.Vitality) / 2);
-            fExpectInt("time pass: ... and in the data the save writes", lONpc.HitPoints, (1 + lOStats.Vitality) / 2);
-            fExpectBool("time pass: the ally bit cleared in the record", lOAfter.IsAlly, false);
-            fExpectBool("time pass: ... and in the data", lONpc.NPCIsAlly, false);
-            fExpectBool("time pass: fed cleared", lOAfter.Fed, false);
-            fExpectBool("time pass: bits 0, 1, 4, 5 cleared",
-                lOAfter.TargetConfirmed || lOAfter.HeardSomething || lOAfter.MadeStand || lOAfter.Relentless, false);
-            fExpectInt("time pass: the spell slot (bits 2-3) kept", lOAfter.SpellSlot, 2);
-            fExpectInt("time pass: the goal kept (goal 10 too)", lOAfter.Goal, UWNpc.GoalWantToTalk);
-            fExpectInt("time pass: the record's attitude is the data's", lOAfter.Attitude, lONpc.NPCAttitude);
-            fExpectBool("time pass: the host was told", lOHost.Changed.Contains(lONpc), true);
-
-            if (lOTemporary != null)
+            if (temporary != null)
             {
-                fExpectInt("time pass: the temporary creature removed", liRemoved, 1);
-                fExpectBool("time pass: ... out of every tile list", lOQueries.FindTileHolding(lOTemporary) == null, true);
-                fExpectBool("time pass: ... through the host", lOHost.Removed.Contains(lOTemporary), true);
+                ExpectInt("time pass: the temporary creature removed", removed, 1);
+                ExpectBool("time pass: ... out of every tile list", queries.FindTileHolding(temporary) == null, true);
+                ExpectBool("time pass: ... through the host", host.Removed.Contains(temporary), true);
             }
 
-            // THE PLAYER IN THE WAY (per user 2026-11-29: a vorz of Talorus at home on the sleeper's tile was set down on
-            // him and he stuck; in the original his object lies in the tile lists and can_place refuses): pushed off again,
+            // THE PLAYER IN THE WAY: a vorz of Talorus at home on the sleeper's tile must not be set down on
+            // him (in the original his object lies in the tile lists and can_place refuses): pushed off again,
             // the player on the home spot keeps it where it is; the same player high above it does not.
-            UWTile lOHomeTile = lOLevel.GetTile(liHomeX, liHomeY);
-            int liHomeZ = Math.Max(0, Math.Min(127, UWUnits.RoundToInt(lOHomeTile.FloorHeight / UWWorldScale.ZPosStep)));
+            UWTile homeTile = level.GetTile(homeX, homeY);
+            int homeZ = Math.Max(0, Math.Min(127, UWUnits.RoundToInt(homeTile.FloorHeight / UWWorldScale.ZPosStep)));
 
-            foreach (bool lbHigh in new[] { false, true })
+            foreach (bool high in new[] { false, true })
             {
-                lOEdit.Move(lONpc, lOAway.X, lOAway.Y);
+                edit.Move(npc, away.X, away.Y);
 
-                UWCritterRecord lOPushed = new UWCritterRecord(lONpc);
+                npc.RecordTileX = away.X;
+                npc.RecordTileY = away.Y;
 
-                lOPushed.TileX = lOAway.X;
-                lOPushed.TileY = lOAway.Y;
+                UWSleepRules.TryGetAmbushSpot(homeTile.TileType, out int subX, out int subY);
 
-                UWSleepRules.TryGetAmbushSpot(lOHomeTile.TileType, out int liSubX, out int liSubY);
-
-                RecordingTimeHost lOSleeper = new RecordingTimeHost(lOEdit)
+                RecordingTimeHost sleeper = new RecordingTimeHost(edit)
                 {
-                    PlayerSpot = new UWSpot(new UWTilePos(liHomeX, liHomeY), liSubX, liSubY, liHomeZ + (lbHigh ? 100 : 0))
+                    PlayerSpot = new UWSpot(new UWTilePos(homeX, homeY), subX, subY, homeZ + (high ? 100 : 0))
                 };
 
-                UWLevelExit.PassTime(lOEdit, lOSleeper, out _, UWGameProfiles.Uw1);
+                Session.LevelExit.PassTime(edit, sleeper, out _, UWGameProfiles.Uw1);
 
-                UWCritterRecord lOStayed = new UWCritterRecord(lONpc);
-                bool lbHome = lOStayed.TileX == liHomeX && lOStayed.TileY == liHomeY;
+                bool home = npc.RecordTileX == homeX && npc.RecordTileY == homeY;
 
-                fExpectBool(lbHigh ? "time pass: the player high above the home spot does not keep it away"
+                ExpectBool(high ? "time pass: the player high above the home spot does not keep it away"
                     : "time pass: the player on the home spot keeps it where it is (in the record and the list)",
-                    lbHigh ? lbHome : !lbHome && lOLevel.GetTile(lOAway.X, lOAway.Y).ObjectsInTile.Contains(lONpc), true);
+                    high ? home : !home && level.GetTile(away.X, away.Y).ObjectsInTile.Contains(npc), true);
             }
         }
 
         /// <summary>yearly_checkup (CRITTIME.C) from the 24th player tick (PLAYTIME.C).</summary>
-        private static void fCheckYearlyCheckup(DataImport pOData)
+        private void CheckYearlyCheckup(DataImport data)
         {
             Check.Group("Five-minute checkup (CRITTIME.C yearly_checkup)");
 
-            FakeVitalsHost lOVitalsHost = new FakeVitalsHost();
-            UWPlayerVitals lOVitals = lOVitalsHost.Watch(new UWPlayerVitals(lOVitalsHost));
+            FakeVitalsHost vitalsHost = new FakeVitalsHost();
+            UWPlayerVitals vitals = vitalsHost.Watch(new UWPlayerVitals(vitalsHost, Session));
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
 
-            for (int liTick = 0; liTick < UWPlayerTick.FiveMinuteTicks - 1; liTick++)
-                lOVitals.RunGameTick(0);
+            for (int tick = 0; tick < UWPlayerTick.FiveMinuteTicks - 1; tick++)
+                vitals.RunGameTick(0);
 
-            fExpectInt("checkup: nothing for 23 ticks", lOVitalsHost.FiveMinuteBlocks, 0);
-            lOVitals.RunGameTick(0);
-            fExpectInt("checkup: the level's share on the 24th", lOVitalsHost.FiveMinuteBlocks, 1);
+            ExpectInt("checkup: nothing for 23 ticks", vitalsHost.FiveMinuteBlocks, 0);
+            vitals.RunGameTick(0);
+            ExpectInt("checkup: the level's share on the 24th", vitalsHost.FiveMinuteBlocks, 1);
 
-            UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+            UWLevel level = data != null && data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null)
+            if (level == null)
             {
-                fExpectBool("checkup: level 1 loaded", false, true);
+                ExpectBool("checkup: level 1 loaded", false, true);
                 return;
             }
 
-            UWTileQueries lOQueries = new UWTileQueries(lOLevel, pOData);
-            UWNpc lONpc = fFindOtherCreature(lOQueries, null);
-            UWCritterRecord lORecord = new UWCritterRecord(lONpc);
+            UWTileQueries queries = new UWTileQueries(level, data, Session);
+            UWNpc npc = FindOtherCreature(queries, null);
 
             try
             {
                 // rand() % 2 == 1 fed; rand() % 4 == 1 keeps the ally bit.
-                lORecord.IsAlly = true;
-                lORecord.Fed = false;
-                UWRandom.Use(new ConstantRandom(1));
-                UWLevelExit.YearlyCheckup(lOQueries);
-                fExpectBool("checkup: a 1 feeds it", lORecord.Fed, true);
-                fExpectBool("checkup: ... and a 1 of four keeps the ally", lORecord.IsAlly, true);
+                npc.IsAlly = true;
+                npc.Fed = false;
+                Session.Random.Use(new ConstantRandom(1));
+                Session.LevelExit.YearlyCheckup(queries);
+                ExpectBool("checkup: a 1 feeds it", npc.Fed, true);
+                ExpectBool("checkup: ... and a 1 of four keeps the ally", npc.IsAlly, true);
 
-                UWRandom.Use(new ConstantRandom(3));
-                UWLevelExit.YearlyCheckup(lOQueries);
-                fExpectBool("checkup: a 3 of four clears the ally bit", lORecord.IsAlly, false);
-                fExpectBool("checkup: ... in the data the save writes too", lONpc.NPCIsAlly, false);
+                Session.Random.Use(new ConstantRandom(3));
+                Session.LevelExit.YearlyCheckup(queries);
+                ExpectBool("checkup: a 3 of four clears the ally bit", npc.IsAlly, false);
 
-                UWRandom.Use(new ConstantRandom(0));
-                UWLevelExit.YearlyCheckup(lOQueries);
-                fExpectBool("checkup: a 0 leaves it unfed", lORecord.Fed, false);
+                Session.Random.Use(new ConstantRandom(0));
+                Session.LevelExit.YearlyCheckup(queries);
+                ExpectBool("checkup: a 0 leaves it unfed", npc.Fed, false);
 
                 // The same block's wandering monsters: (rand() & 3) == 0.
-                fExpectBool("wandering monsters: a 0 of four calls them", UWRespawnRules.RollOpportunity(), true);
-                UWRandom.Use(new ConstantRandom(1));
-                fExpectBool("wandering monsters: ... a 1 does not", UWRespawnRules.RollOpportunity(), false);
+                ExpectBool("wandering monsters: a 0 of four calls them", Session.RespawnRules.RollOpportunity(), true);
+                Session.Random.Use(new ConstantRandom(1));
+                ExpectBool("wandering monsters: ... a 1 does not", Session.RespawnRules.RollOpportunity(), false);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
         }
 
         /// <summary>A25: a dying creature captured before a save or a level change stays in its
         /// tile list with 0 hit points (critter_ai keeps it until frame 3).</summary>
-        private static void fCheckDyingCreatureKept(DataImport pOData)
+        private void CheckDyingCreatureKept(DataImport data)
         {
             Check.Group("A dying creature stays in the data (AI.C critter_ai)");
 
-            UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+            UWLevel level = data != null && data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null)
+            if (level == null)
             {
-                fExpectBool("dying: level 1 loaded", false, true);
+                ExpectBool("dying: level 1 loaded", false, true);
                 return;
             }
 
-            UWTileQueries lOQueries = new UWTileQueries(lOLevel, pOData);
-            UWNpc lONpc = fFindOtherCreature(lOQueries, null);
-            UWTile lOTile = lOQueries.FindTileHolding(lONpc);
+            UWTileQueries queries = new UWTileQueries(level, data, Session);
+            UWNpc npc = FindOtherCreature(queries, null);
+            UWTile tile = queries.FindTileHolding(npc);
 
-            UWWorldCapture.CaptureCritter(lOQueries, new UWCritterRecord(lONpc), true, 20, false);
+            Session.WorldCapture.CaptureCritter(queries, npc, true, false);
 
-            fExpectBool("dying: still in its tile list", lOTile != null && lOTile.ObjectsInTile.Contains(lONpc), true);
-            fExpectInt("dying: with 0 hit points", lONpc.HitPoints, 0);
+            ExpectBool("dying: still in its tile list", tile != null && tile.ObjectsInTile.Contains(npc), true);
+            ExpectInt("dying: with 0 hit points", npc.HitPoints, 0);
         }
 
         /// <summary>damage_critter (AI.C) with from 0 - the ward rune, a damage trap, the lava:
         /// the tally grows, but no attacker, no kin alarm, no music; a kill is nobody's.</summary>
-        private static void fCheckDamageWithoutAttacker()
+        private void CheckDamageWithoutAttacker()
         {
             Check.Group("Damage without an attacker (AI.C damage_critter, who 0)");
 
-            FakeCritterHost lOHost = new FakeCritterHost();
-            UWCritterRecord lORecord = fMakeRecord(5, 5, 0, 2);
-            UWCritterBrain lOBrain = fMakeBrain(lORecord, fMakeRow(3, 20, 5, 4), 5, lOHost);
+            FakeCritterHost host = new FakeCritterHost();
+            UWNpc npc = MakeRecord(5, 5, 0, 2);
+            UWCritterBrain brain = MakeBrain(npc, MakeRow(3, 20, 5, 4), 5, host);
 
-            lOHost.ClockValue = 1000;
-            lOHost.PlacePlayer((6 << 3) + 4, 44);
-            lOBrain.OnDamaged(lOHost, 0, 3);
+            host.ClockValue = 1000;
+            host.PlacePlayer((6 << 3) + 4, 44);
+            brain.OnDamaged(host, 0, 3);
 
-            fExpectInt("no attacker: the tally grows", lORecord.DamageTaken, 3);
-            fExpectInt("no attacker: ... the hit points fall", lORecord.HitPoints, 17);
-            fExpectInt("no attacker: no attacker recorded", lORecord.Attacker, 0);
-            fExpectInt("no attacker: no kin alarm", lOHost.Alarm.Kind, UWCritterAlarm.NoKind);
-            fExpectBool("no attacker: no combat music", lOHost.HasEvent("music"), false);
+            ExpectInt("no attacker: the tally grows", npc.DamageTaken, 3);
+            ExpectInt("no attacker: ... the hit points fall", npc.HitPoints, 17);
+            ExpectInt("no attacker: no attacker recorded", npc.Attacker, 0);
+            ExpectInt("no attacker: no kin alarm", host.Alarm.Kind, UWCritterAlarm.NoKind);
+            ExpectBool("no attacker: no combat music", host.HasEvent("music"), false);
 
-            lOBrain.OnDamaged(lOHost, 0, 30);
-            fExpectBool("no attacker: it can still die", lOHost.HasEvent("death"), true);
+            brain.OnDamaged(host, 0, 30);
+            ExpectBool("no attacker: it can still die", host.HasEvent("death"), true);
         }
 
         /// <summary>critter_ai (AI.C:1133-1135): goals 3 and 11 skip the animation machine, so a
         /// flutterer that dies never reaches frame 3 - no removal, however long it runs; a further
-        /// blow starts no second death (2026-10-17, audit round 2 B11, per user in the original).
-        /// A goal-8 creature beside it finishes as before.</summary>
-        private static void fCheckEndlessDying()
+        /// blow starts no second death.
+        /// A goal-8 creature beside it finishes as usual.</summary>
+        private void CheckEndlessDying()
         {
             Check.Group("Endless dying of goals 3 and 11 (AI.C critter_ai)");
 
-            fExpectBool("goal 3 skips the animation machine", UWCritterRules.SkipsAnimationMachine(3), true);
-            fExpectBool("goal 11 too", UWCritterRules.SkipsAnimationMachine(11), true);
-            fExpectBool("goal 8 does not", UWCritterRules.SkipsAnimationMachine(8), false);
+            ExpectBool("goal 3 skips the animation machine", UWCritterRules.SkipsAnimationMachine(3), true);
+            ExpectBool("goal 11 too", UWCritterRules.SkipsAnimationMachine(11), true);
+            ExpectBool("goal 8 does not", UWCritterRules.SkipsAnimationMachine(8), false);
 
-            foreach (int liGoal in new[] { 11, 8 })
+            foreach (int goal in new[] { 11, 8 })
             {
-                FakeCritterHost lOHost = new FakeCritterHost { DefaultRoll = 1 };
-                UWCritterRecord lORecord = fMakeRecord(5, 5, liGoal, 2, -1, -1, 3);
-                UWCritterBrain lOBrain = fMakeBrain(lORecord, fMakeRow(), 5, lOHost);
+                FakeCritterHost host = new FakeCritterHost { DefaultRoll = 1 };
+                UWNpc npc = MakeRecord(5, 5, goal, 2, -1, -1, 3);
+                UWCritterBrain brain = MakeBrain(npc, MakeRow(), 5, host);
 
-                lOHost.PlacePlayer((9 << 3) + 4, (9 << 3) + 4);
-                lOBrain.OnDamaged(lOHost, 0, 10);
+                host.PlacePlayer((9 << 3) + 4, (9 << 3) + 4);
+                brain.OnDamaged(host, 0, 10);
 
-                bool lbRemoved = false;
+                bool removed = false;
 
-                for (int liAt = 0; liAt < 20 && !lbRemoved; liAt++)
-                    lbRemoved = lOBrain.Update(lOHost).Removed;
+                for (int at = 0; at < 20 && !removed; at++)
+                    removed = brain.Update(host).Removed;
 
-                string lsWho = "goal " + liGoal;
+                string who = "goal " + goal;
 
-                fExpectInt(lsWho + ": dying with 0 hit points", lORecord.HitPoints, 0);
-                fExpectBool(lsWho + ": removed within 20 updates", lbRemoved, liGoal == 8);
+                ExpectInt(who + ": dying with 0 hit points", npc.HitPoints, 0);
+                ExpectBool(who + ": removed within 20 updates", removed, goal == 8);
 
-                if (liGoal != 11)
+                if (goal != 11)
                     continue;
 
-                fExpectInt(lsWho + ": still the death animation", lORecord.Animation, UWCritterBrain.AnimDying);
-                fExpectInt(lsWho + ": goal unchanged", lORecord.Goal, 11);
+                ExpectInt(who + ": still the death animation", npc.Animation(Session.Game.Critter), UWCritterBrain.AnimDying);
+                ExpectInt(who + ": goal unchanged", npc.Goal, 11);
 
-                lOHost.Events.Clear();
-                lOBrain.OnDamaged(lOHost, 0, 5);
-                fExpectBool(lsWho + ": a further blow starts no second death", lOHost.HasEvent("death"), false);
+                host.Events.Clear();
+                brain.OnDamaged(host, 0, 5);
+                ExpectBool(who + ": a further blow starts no second death", host.HasEvent("death"), false);
             }
         }
 
-        /// <summary>CRITTIME.C set_creatures_to/from_saved_game (2026-10-17, audit round 2 C7):
+        /// <summary>CRITTIME.C set_creatures_to/from_saved_game:
         /// the kin alarm goes into PLAYER.DAT 0xBA-0xC1 with its time as a game clock value and
         /// comes back on loading as old as it was, against a critter clock that restarted at 0.</summary>
-        private static void fCheckKinAlarmSaved()
+        private void CheckKinAlarmSaved()
         {
             Check.Group("Kin alarm in the save (CRITTIME.C set_creatures_to/from_saved_game)");
 
-            string lsFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
                 "UWSelfCheck-alarm-" + Guid.NewGuid().ToString("N"));
 
             try
             {
-                System.IO.Directory.CreateDirectory(lsFolder);
+                System.IO.Directory.CreateDirectory(folder);
 
-                byte[] lyPlain = UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = "Selfcheck" });
+                UWPlayerRecordUw1 record = UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = "Selfcheck" });
 
-                fExpectInt("fresh character: no victim", UWPlayerData.FromPlain(lyPlain).AlarmIndex, 0);
-                fExpectInt("fresh character: kind 0xFF", UWPlayerData.FromPlain(lyPlain).AlarmKind, UWCritterAlarm.NoKind);
+                ExpectInt("fresh character: no victim", record.AlarmIndex, 0);
+                ExpectInt("fresh character: kind 0xFF", record.AlarmKind, UWCritterAlarm.NoKind);
 
                 // The blow 0x80 ticks before saving, on a critter clock at 5000 and a game clock at 90000 - written into the
-                // record at the save's moment (UWCritterAlarm.WriteInto, phase E step E11a-5).
-                UWCritterAlarm lOAlarm = new UWCritterAlarm();
+                // record at the save's moment (UWCritterAlarm.WriteInto).
+                UWCritterAlarm alarm = new UWCritterAlarm();
 
-                lOAlarm.Record(37, 4, 12, 50, 2, 5000 - 0x80);
-                UWBinary.Write32(lyPlain, UWPlayerRecordUw1.ClockOffset, 90000);
-                lOAlarm.WriteInto(lyPlain, 5000, 90000);
+                alarm.Record(37, 4, 12, 50, 2, 5000 - 0x80);
+                record.GameClock = 90000;
+                alarm.WriteInto(record, 5000);
 
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(lsFolder, "PLAYER.DAT"), UWPlayerData.Encrypt(lyPlain, 0x2A));
+                string playerFile = System.IO.Path.Combine(folder, UWSaveCodec.PlayerFileName);
 
-                string lsError = UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0);
+                System.IO.File.WriteAllBytes(playerFile, record.ToBytes());
 
-                fExpectBool("the writer accepts the scratch save", lsError == null, true);
+                UWPlayerRecordUw1 loaded = UWPlayerRecordUw1.Load(folder);
 
-                UWPlayerData lOLoaded = new UWPlayerData(lsFolder);
-
-                fExpectInt("0xBA: the victim", lOLoaded.AlarmIndex, 37);
-                fExpectInt("0xBB: its kind", lOLoaded.AlarmKind, 4);
-                fExpectInt("0xBC: the game clock at the blow", (int)lOLoaded.AlarmTime, 90000 - 0x80);
-                fExpectInt("0xC0: the tile x", lOLoaded.AlarmTileX, 12);
-                fExpectInt("0xC1: the tile y", lOLoaded.AlarmTileY, 50);
+                ExpectInt("0xBA: the victim", loaded.AlarmIndex, 37);
+                ExpectInt("0xBB: its kind", loaded.AlarmKind, 4);
+                ExpectInt("0xBC: the game clock at the blow", (int)loaded.AlarmTime, 90000 - 0x80);
+                ExpectInt("0xC0: the tile x", loaded.AlarmTileX, 12);
+                ExpectInt("0xC1: the tile y", loaded.AlarmTileY, 50);
 
                 // Loaded on a fresh critter clock: the same age, so fresh while under 0x180 more ticks.
-                UWCritterAlarm lORestored = new UWCritterAlarm();
+                UWCritterAlarm restored = new UWCritterAlarm();
 
-                lORestored.RestoreFrom(lOLoaded, 0, 3);
+                restored.RestoreFrom(loaded, 0, 3);
 
-                fExpectInt("restored: the victim", lORestored.Index, 37);
-                fExpectInt("restored: the floor level from the caller", lORestored.FloorLevel, 3);
-                fExpectBool("restored: fresh right after loading", lORestored.IsFresh(0), true);
-                fExpectBool("restored: fresh up to the window's end", lORestored.IsFresh(0x17F), true);
-                fExpectBool("restored: stale after it", lORestored.IsFresh(0x180), false);
+                ExpectInt("restored: the victim", restored.Index, 37);
+                ExpectInt("restored: the floor level from the caller", restored.FloorLevel, 3);
+                ExpectBool("restored: fresh right after loading", restored.IsFresh(0), true);
+                ExpectBool("restored: fresh up to the window's end", restored.IsFresh(0x17F), true);
+                ExpectBool("restored: stale after it", restored.IsFresh(0x180), false);
 
                 // A level change before saving: victim and kind cleared, time and tile left.
-                string lsPlayerFile = System.IO.Path.Combine(lsFolder, "PLAYER.DAT");
-                byte[] lyCleared = UWPlayerData.Decrypt(System.IO.File.ReadAllBytes(lsPlayerFile));
+                loaded.GameClock = 95000;
+                new UWCritterAlarm().WriteInto(loaded, 0);
+                System.IO.File.WriteAllBytes(playerFile, loaded.ToBytes());
+                loaded = UWPlayerRecordUw1.Load(folder);
 
-                UWBinary.Write32(lyCleared, UWPlayerRecordUw1.ClockOffset, 95000);
-                new UWCritterAlarm().WriteInto(lyCleared, 0, 95000);
-                System.IO.File.WriteAllBytes(lsPlayerFile, UWPlayerData.Encrypt(lyCleared, UWPlayerData.KeyFor(lyCleared)));
-                lOLoaded = new UWPlayerData(lsFolder);
+                ExpectInt("level change: no victim", loaded.AlarmIndex, 0);
+                ExpectInt("level change: kind 0xFF", loaded.AlarmKind, UWCritterAlarm.NoKind);
+                ExpectInt("level change: the stale time stays", (int)loaded.AlarmTime, 90000 - 0x80);
 
-                fExpectInt("level change: no victim", lOLoaded.AlarmIndex, 0);
-                fExpectInt("level change: kind 0xFF", lOLoaded.AlarmKind, UWCritterAlarm.NoKind);
-                fExpectInt("level change: the stale time stays", (int)lOLoaded.AlarmTime, 90000 - 0x80);
-
-                lORestored.RestoreFrom(lOLoaded, 0, 3);
-                fExpectBool("level change: nothing restored", lORestored.IsFresh(0), false);
+                restored.RestoreFrom(loaded, 0, 3);
+                ExpectBool("level change: nothing restored", restored.IsFresh(0), false);
             }
             finally
             {
                 try
                 {
-                    System.IO.Directory.Delete(lsFolder, true);
+                    System.IO.Directory.Delete(folder, true);
                 }
                 catch (System.IO.IOException)
                 {
@@ -362,47 +345,46 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>A creature with stats, not a loner, below whose post an open tile with no
         /// other creature lies, and an open tile next to the post to push it to.</summary>
-        private static bool fFindMovableCreature(UWTileQueries pOQueries, out UWNpc pONpc, out UWTilePos pOAway,
-            out UWObjectClassProperties.Critter pOStats)
+        private bool FindMovableCreature(UWTileQueries queries, out UWNpc npc, out UWTilePos away,
+            out UWObjectClassProperties.Critter stats)
         {
-            pONpc = null;
-            pOAway = default;
-            pOStats = default;
+            npc = null;
+            away = default;
+            stats = default;
 
-            foreach (UWTile lOTile in pOQueries.Level.TileData)
+            foreach (UWTile tile in queries.Level.TileData)
             {
-                if (lOTile == null || lOTile.ObjectsInTile == null)
+                if (tile == null || tile.ObjectsInTile == null)
                     continue;
 
-                foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                foreach (UWObject obj in tile.ObjectsInTile)
                 {
-                    UWNpc lONpc = lOObject as UWNpc;
+                    UWNpc candidate = obj as UWNpc;
 
-                    if (lONpc == null || lONpc.NPCSpawned
-                        || !pOQueries.Data.ObjectClassProperties.TryGetCritter(lONpc.ID, out UWObjectClassProperties.Critter lOStats)
-                        || lOStats.Vitality < 4)
+                    if (candidate == null || candidate.IsTemporary
+                        || !queries.Data.GameData.ObjectClassProperties.TryGetCritter(candidate.ID, out UWObjectClassProperties.Critter candidateStats)
+                        || candidateStats.Vitality < 4)
                         continue;
 
-                    UWCritterRecord lORecord = new UWCritterRecord(lONpc);
-                    UWTile lOHome = pOQueries.GetTile(lORecord.HomeX, lORecord.HomeY);
+                    UWTile home = queries.GetTile(candidate.HomeX, candidate.HomeY);
 
-                    if (lORecord.AttitudeLocked || lOHome == null || lOHome.TileType != UWTile.TileTypeEnum.open
-                        || lORecord.TileX != lORecord.HomeX || lORecord.TileY != lORecord.HomeY)
+                    if (candidate.AttitudeLocked || home == null || home.TileType != UWTile.TileTypeEnum.open
+                        || candidate.RecordTileX != candidate.HomeX || candidate.RecordTileY != candidate.HomeY)
                         continue;
 
-                    bool lbAlone = true;
+                    bool alone = true;
 
-                    foreach (UWObject lOOther in lOHome.ObjectsInTile)
-                        lbAlone &= lOOther == lONpc || !(lOOther is UWNpc);
+                    foreach (UWObject other in home.ObjectsInTile)
+                        alone &= other == candidate || !(other is UWNpc);
 
-                    UWTile lONext = pOQueries.GetTile(lORecord.HomeX + 1, lORecord.HomeY);
+                    UWTile next = queries.GetTile(candidate.HomeX + 1, candidate.HomeY);
 
-                    if (!lbAlone || lONext == null || lONext.TileType != UWTile.TileTypeEnum.open)
+                    if (!alone || next == null || next.TileType != UWTile.TileTypeEnum.open)
                         continue;
 
-                    pONpc = lONpc;
-                    pOAway = new UWTilePos(lORecord.HomeX + 1, lORecord.HomeY);
-                    pOStats = lOStats;
+                    npc = candidate;
+                    away = new UWTilePos(candidate.HomeX + 1, candidate.HomeY);
+                    stats = candidateStats;
 
                     return true;
                 }
@@ -411,17 +393,17 @@ namespace UnderworldRevisited.Tools
             return false;
         }
 
-        private static UWNpc fFindOtherCreature(UWTileQueries pOQueries, UWNpc pONot)
+        private static UWNpc FindOtherCreature(UWTileQueries queries, UWNpc not)
         {
-            foreach (UWTile lOTile in pOQueries.Level.TileData)
+            foreach (UWTile tile in queries.Level.TileData)
             {
-                if (lOTile == null || lOTile.ObjectsInTile == null)
+                if (tile == null || tile.ObjectsInTile == null)
                     continue;
 
-                foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                foreach (UWObject obj in tile.ObjectsInTile)
                 {
-                    if (lOObject is UWNpc lONpc && lONpc != pONot)
-                        return lONpc;
+                    if (obj is UWNpc npc && npc != not)
+                        return npc;
                 }
             }
 

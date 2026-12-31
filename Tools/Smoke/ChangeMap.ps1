@@ -18,7 +18,7 @@ Every file changed since then - committed or not - is sorted by the rules below;
           Linux or a Mac when the packaging changed).
   READ    the texts (string tables, translations, the text code): read the changed texts where they show.
 
-Not the game's (no point): Tools, Docs, Markdown files, the test runs (UWSmokeRun, UWSessionTraceRun). The rest -
+Not the game's (no point): Tools, Docs, Markdown files, the test runs (Assets/UWScripts/Diagnostics). The rest -
 the rules, the data, the core - the self-check, the smoke run and the trace cover.
 
 Decision D103 (a), 2026-12-16: a release needs no hand test beyond what this map names.
@@ -47,7 +47,7 @@ if (-not $Base) {
 $Files = @(git -C $Repo diff --name-only $Base) | Where-Object { $_ -ne "" } | Sort-Object -Unique
 
 # Not the game's: nothing by hand.
-$NotGame = '^(Tools/|Docs/|Core/Rules/)|\.md$|^\.git|(^|/)UWSmokeRun\.cs$|(^|/)UWSessionTraceRun\.cs$|\.meta$'
+$NotGame = '^(Tools/|Docs/|Core/Rules/)|\.md$|^\.git|^Assets/UWScripts/Diagnostics/|\.meta$'
 
 # The points, each a rule on the path; the first word is shown.
 $Rules = [ordered]@{

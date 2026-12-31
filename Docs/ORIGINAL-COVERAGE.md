@@ -18,8 +18,8 @@ Built from a disassembly of 4,907,953 bytes, sha256 32192dce6f0c517e. If that fi
 | In the disassembly | 1795 |
 | Named in our sources | 194 |
 | In a segment we set aside (engine, presentation, physics, conversation) | 1312 |
-| Plumbing by name and company (fIsPlumbing) | 3 |
-| Judged one by one (msJudged) | 7 |
+| Plumbing by name and company (IsPlumbing) | 3 |
+| Judged one by one (s_judged) | 7 |
 | Left to judge | 0 |
 
 ## Left to judge
@@ -112,7 +112,7 @@ None.
 | seg022 | 20 | 12 | 0 | built: combat, on the player's side too |
 | seg023 | 6 | 0 | 0 | built: damage to objects and doors (UWDamageTypes, UWDamageable, the door bashing) |
 | seg024 | 33 | 5 | 0 | built: the player commands and the tick driver, each routine checked 2026-09-21 |
-| seg025 | 8 | 6 | 0 | built: preparing a projectile - the one path every flying thing takes (UWLevelLoader.SpawnProjectile) |
+| seg025 | 8 | 6 | 0 | built: preparing a projectile - the one path every flying thing takes (UWEffectPictures.ShowFlying) |
 | seg026 | 14 | 3 | 0 | physics: placing objects and sorting collisions |
 | seg027 | 29 | 3 | 0 | storage: the object arrays, free lists and chains - we keep lists and rebuild the layout on save |
 | seg028 | 5 | 4 | 0 | built: cancelling an active spell |

@@ -85,6 +85,8 @@ setting.ModernFont.hint	Schriftrolle, Gespräche und die übrigen Texte des Spie
 setting.ModernPointerHold	Rechte Taste halten zum Umsehen (modern)
 setting.ModernPointerHold.hint	Aus: Die rechte Taste wechselt zwischen Umsehen und freiem Zeiger. An: Der Zeiger ist frei, und die Sicht dreht sich nur, solange die rechte Taste gehalten wird. Der rechte Stick des Gamepads schaltet immer um, wie mit dieser Option aus.
 setting.AutoKey.hint	An: Benutzen öffnet eine verschlossene Tür mit dem passenden Schlüssel aus den Taschen, und das Fadenkreuz zeigt den Schlüssel neben der Tür. Aus: Du benutzt den Schlüssel selbst an der Tür, wie im Original.
+setting.ShowWardRunes	Gelegte Schutzrunen zeigen (modern)
+setting.ShowWardRunes.hint	An: Eine Schutzrune (Rune of Warding), die du in Ultima Underworld gelegt hast, leuchtet am Boden, bis eine Kreatur sie auslöst. Aus: Sie ist unsichtbar, wie im Original.
 setting.FreeOpensCharacter	Charakterfenster
 setting.FreeOpensCharacter.hint	Die hier gewählten Fenster sind sofort da, ohne hereinzugleiten, solange der Zeiger frei ist, und schließen sich wieder, wenn er gesperrt wird. Die Taschen öffnen sich mit den zuletzt offenen Behältern. Ein Fenster, das du selbst geöffnet hast, bleibt offen, und mit seiner Taste gleitet es wie gewohnt herein.
 setting.FreeOpensRunes	Runenfenster

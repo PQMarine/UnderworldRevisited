@@ -1,17 +1,17 @@
 using System;
 using System.IO;
 using System.Text;
+using UnderworldRevisited.Shared;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// THE TYPING LOCK'S SET, RECORDED (cleanup step 7.4, 2026-10-25): which actions of a live UWControls
-/// fall silent while text is typed (UWControls.SetTextEntryActive) and which stay - every action of
+/// THE TYPING LOCK'S SET, RECORDED: which actions of a live UWControls
+/// fall silent while text is typed (UWInput.SetTextEntryActive) and which stay - every action of
 /// the three maps in their order, with its binding count, once without the lock and once with it. The
-/// oracle of the lock's move from the hand-written list (UWTextEntryState.LockedPlayerActions,
-/// LockedNoclipActions and the whole debug map) onto the input contexts (UWInputContexts): the dump
-/// before and after must be the same. It also pins the maps' action names and binding counts that
+/// oracle of the lock's definition on the input contexts (UWInputContexts): the dump
+/// before and after a change must be the same. It also pins the maps' action names and binding counts that
 /// settings.json's "Map|Action|BindingIndex|path" lines and UWActionTable depend on.
 ///
 /// Menu: UW / Check input lock. Batch: -executeMethod UWInputLockCheck.Run; UW_RECORD=1 records
@@ -26,122 +26,123 @@ public static class UWInputLockCheck
     [MenuItem("UW/Check input lock")]
     public static void Run()
     {
-        bool lbRecord = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
-        string lsOut = Environment.GetEnvironmentVariable("UW_INPUT_LOCK_OUT");
-        string lsExpected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
-        int liFailures = 0;
-        string lsDump;
+        bool record = Environment.GetEnvironmentVariable("UW_RECORD") == "1";
+        string outputPath = Environment.GetEnvironmentVariable("UW_INPUT_LOCK_OUT");
+        string expected = Path.Combine(Directory.GetParent(Application.dataPath).FullName, ExpectedFile.Replace('/', Path.DirectorySeparatorChar));
+        int failures = 0;
+        string dump;
 
         try
         {
-            lsDump = Dump();
+            dump = Dump();
         }
-        catch (Exception lOError)
+        catch (Exception error)
         {
-            Debug.LogError("Input lock: the dump threw - " + lOError);
-            lsDump = null;
-            liFailures++;
+            Debug.LogError("Input lock: the dump threw - " + error);
+            dump = null;
+            failures++;
         }
 
-        if (lsDump != null)
+        if (dump != null)
         {
-            if (!string.IsNullOrEmpty(lsOut))
-                File.WriteAllText(lsOut, lsDump);
+            if (!string.IsNullOrEmpty(outputPath))
+                File.WriteAllText(outputPath, dump);
 
-            if (lbRecord)
+            if (record)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(lsExpected));
-                File.WriteAllText(lsExpected, lsDump);
+                Directory.CreateDirectory(Path.GetDirectoryName(expected));
+                File.WriteAllText(expected, dump);
                 Debug.Log("Input lock: recorded " + ExpectedFile);
             }
-            else if (!File.Exists(lsExpected))
+            else if (!File.Exists(expected))
             {
                 Debug.LogError("Input lock: no " + ExpectedFile + " - record once with UW_RECORD=1");
-                liFailures++;
+                failures++;
             }
             else
             {
-                string lsRecorded = File.ReadAllText(lsExpected).Replace("\r\n", "\n");
+                string recorded = File.ReadAllText(expected).Replace("\r\n", "\n");
 
-                if (lsRecorded == lsDump)
+                if (recorded == dump)
                     Debug.Log("Input lock: every action as recorded");
                 else
                 {
-                    liFailures++;
-                    Debug.LogError("Input lock: differs from " + ExpectedFile + "\n" + fDiff(lsRecorded, lsDump));
+                    failures++;
+                    Debug.LogError("Input lock: differs from " + ExpectedFile + "\n" + Diff(recorded, dump));
                 }
             }
         }
 
         if (Application.isBatchMode)
-            EditorApplication.Exit(liFailures == 0 ? 0 : 1);
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
     }
 
     /// <summary>Every action per map: "Map|Action (bindings) free|silent", without the lock, then
-    /// with it. The lock is a static of UWControls; it is put back as it was.</summary>
+    /// with it. The lock is the program's (UWInput); it is put back as it was.</summary>
     public static string Dump()
     {
-        bool lbBefore = UWControls.IsTextEntryActive;
-        StringBuilder lOText = new StringBuilder();
-        UWControls lOControls = new UWControls();
+        UWSceneObjects scene = UWProgramStart.Scene;
+        bool before = scene.Input.IsTextEntryActive;
+        StringBuilder text = new StringBuilder();
+        UWControls controls = new UWControls(scene);
 
         try
         {
-            lOControls.Enable();
+            controls.Enable();
 
-            foreach (bool lbLocked in new[] { false, true })
+            foreach (bool locked in new[] { false, true })
             {
-                UWControls.SetTextEntryActive(lbLocked);
+                scene.Input.SetTextEntryActive(locked);
 
-                lOText.Append("==== ").Append(lbLocked ? "typing" : "not typing").Append('\n');
+                text.Append("==== ").Append(locked ? "typing" : "not typing").Append('\n');
 
-                foreach (string lsMap in new[] { "Player", "Noclip", "Debug" })
+                foreach (string mapName in new[] { "Player", "Noclip", "Debug" })
                 {
-                    InputActionMap lOMap = lOControls.FindAction(lsMap, fFirstAction(lsMap)).actionMap;
+                    InputActionMap map = controls.FindAction(mapName, FirstAction(mapName)).actionMap;
 
-                    foreach (InputAction lOAction in lOMap.actions)
+                    foreach (InputAction action in map.actions)
                     {
-                        lOText.Append(lsMap).Append('|').Append(lOAction.name).Append(" (").Append(lOAction.bindings.Count)
-                            .Append(") ").Append(lOAction.enabled ? "free" : "silent").Append('\n');
+                        text.Append(mapName).Append('|').Append(action.name).Append(" (").Append(action.bindings.Count)
+                            .Append(") ").Append(action.enabled ? "free" : "silent").Append('\n');
                     }
                 }
             }
         }
         finally
         {
-            UWControls.SetTextEntryActive(lbBefore);
-            lOControls.Dispose();
+            scene.Input.SetTextEntryActive(before);
+            controls.Dispose();
         }
 
-        return lOText.ToString();
+        return text.ToString();
     }
 
     /// <summary>An action every map has first, to reach the map through FindAction.</summary>
-    private static string fFirstAction(string psMap)
+    private static string FirstAction(string map)
     {
-        return psMap == "Debug" ? "ToggleOverlay" : "Move";
+        return map == "Debug" ? "ToggleOverlay" : "Move";
     }
 
     /// <summary>The first lines that differ, for the log.</summary>
-    private static string fDiff(string psRecorded, string psNow)
+    private static string Diff(string recorded, string now)
     {
-        string[] lsRecorded = psRecorded.Split('\n');
-        string[] lsNow = psNow.Split('\n');
-        StringBuilder lOText = new StringBuilder();
-        int liShown = 0;
+        string[] recordedLines = recorded.Split('\n');
+        string[] nowLines = now.Split('\n');
+        StringBuilder text = new StringBuilder();
+        int shown = 0;
 
-        for (int liLine = 0; liLine < Math.Max(lsRecorded.Length, lsNow.Length) && liShown < 20; liLine++)
+        for (int line = 0; line < Math.Max(recordedLines.Length, nowLines.Length) && shown < 20; line++)
         {
-            string lsWas = liLine < lsRecorded.Length ? lsRecorded[liLine] : "<none>";
-            string lsIs = liLine < lsNow.Length ? lsNow[liLine] : "<none>";
+            string was = line < recordedLines.Length ? recordedLines[line] : "<none>";
+            string nowLine = line < nowLines.Length ? nowLines[line] : "<none>";
 
-            if (lsWas == lsIs)
+            if (was == nowLine)
                 continue;
 
-            lOText.Append("line ").Append(liLine + 1).Append(": recorded '").Append(lsWas).Append("', now '").Append(lsIs).Append("'\n");
-            liShown++;
+            text.Append("line ").Append(line + 1).Append(": recorded '").Append(was).Append("', now '").Append(nowLine).Append("'\n");
+            shown++;
         }
 
-        return lOText.ToString();
+        return text.ToString();
     }
 }

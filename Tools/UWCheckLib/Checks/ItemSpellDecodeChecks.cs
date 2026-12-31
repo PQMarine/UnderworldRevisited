@@ -6,118 +6,119 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE ITEM SPELL DECODE, PINNED (cleanup plan 2 phase B step 11, its first cluster, 2026-11-29): every object of the
-    /// shipped levels of both games, put through each way a thing's spell is read - the spell object found, the rune spell
-    /// and the item class spell an item casts, the enchantment's classes, and decode_obj_spell with its roll on one seed -
-    /// and the answers kept per object in Pins/item-spell-decode.txt. Recorded before the copies were merged into one
-    /// decoder, so the merge keeps every answer. Objects with no spell anywhere are counted, not listed.
+    /// THE ITEM SPELL DECODE, PINNED: every object of the shipped levels of both games, put through
+    /// each way a thing's spell is read - the spell object found, the rune spell and the item class
+    /// spell an item casts, the enchantment's classes, and decode_obj_spell with its roll on one
+    /// seed - and the answers kept per object in Pins/item-spell-decode.txt. Objects with no spell
+    /// anywhere are counted, not listed.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckItemSpellDecode(CheckContext pOContext)
+        private void CheckItemSpellDecode(CheckContext context)
         {
             Check.Group("Item spell decode (every shipped object of both games through each reading of its spell)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
-            int liPlain = 0;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            int plain = 0;
 
-            if (pOContext.Data == null)
+            if (context.Data == null)
             {
                 Check.Fail("item spell decode: data", "not loaded");
 
                 return;
             }
 
-            liPlain += fDecodeLevels("uw1", pOContext.Data.Levels, lONow);
+            plain += DecodeLevels("uw1", context.Data.Session.World.Levels, now);
 
-            if (pOContext.Uw2DataPath != null)
-                liPlain += fDecodeLevels("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2).Levels, lONow);
+            if (context.Uw2DataPath != null)
+                plain += DecodeLevels("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2).Session.World.Levels, now);
 
-            lONow["~ objects with no spell"] = liPlain.ToString();
-            fExpectBool("item spell decode: both games read", pOContext.Uw2DataPath == null || lONow.Count > 2, true);
-            fComparePins(pOContext, "item-spell-decode.txt", "item spell decode", lONow, psKey => psKey.Substring(0, 3));
+            now["~ objects with no spell"] = plain.ToString();
+            ExpectBool("item spell decode: both games read", context.Uw2DataPath == null || now.Count > 2, true);
+            ComparePins(context, "item-spell-decode.txt", "item spell decode", now, key => key.Substring(0, 3));
         }
 
         /// <summary>The answers of every object of the levels with a spell anywhere; the count of those without.</summary>
-        private static int fDecodeLevels(string psGame, IList<UWLevel> pOLevels, SortedDictionary<string, string> pONow)
+        private int DecodeLevels(string game, IList<UWLevel> levels, SortedDictionary<string, string> now)
         {
-            int liPlain = 0;
-            IUWRandom lIBefore = UWRandom.Source;
+            int plain = 0;
+            IUWRandom before = Session.Random.Active;
 
             try
             {
-                for (int liLevel = 0; liLevel < pOLevels.Count; liLevel++)
+                for (int levelIndex = 0; levelIndex < levels.Count; levelIndex++)
                 {
-                    UWLevel lOLevel = pOLevels[liLevel];
+                    UWLevel level = levels[levelIndex];
 
-                    if (lOLevel == null || lOLevel.Masterlist == null)
+                    if (level == null || level.Masterlist == null)
                         continue;
 
-                    List<UWObject> lOList = lOLevel.Masterlist;
+                    List<UWObject> list = level.Masterlist;
 
-                    for (int liAt = 0; liAt < lOList.Count; liAt++)
+                    for (int at = 0; at < list.Count; at++)
                     {
-                        UWObject lOThing = lOList[liAt];
+                        UWObject obj = list[at];
 
-                        if (lOThing == null)
+                        // A trap or trigger has no contents, its link names what it works on.
+                        if (obj == null || UWObjectIds.Major(obj.ID) == UWObjectMechanics.TrapMajorClass)
                             continue;
 
-                        string lsAnswers = fDecodeAnswers(lOThing, lOList, (liLevel * 1024) + liAt);
+                        string answers = DecodeAnswers(obj, list, (levelIndex * 1024) + at);
 
-                        if (lsAnswers == null)
-                            liPlain++;
+                        if (answers == null)
+                            plain++;
                         else
-                            pONow[psGame + " L" + (liLevel + 1).ToString("D2") + " #" + liAt.ToString("D4") + " 0x" + lOThing.ID.ToString("X3")] = lsAnswers;
+                            now[game + " L" + (levelIndex + 1).ToString("D2") + " #" + at.ToString("D4") + " 0x" + obj.ID.ToString("X3")] = answers;
                     }
                 }
             }
             finally
             {
-                UWRandom.Use(lIBefore);
+                Session.Random.Use(before);
             }
 
-            return liPlain;
+            return plain;
         }
 
         /// <summary>One object's answers, null when none of the readings finds a spell.</summary>
-        private static string fDecodeAnswers(UWObject pOThing, List<UWObject> pOList, int piSeed)
+        private string DecodeAnswers(UWObject obj, List<UWObject> list, int seed)
         {
-            UWObject lOFound = UWObjectMechanics.FindSpellObject(pOThing, pOList);
-            int liRune = UWObjectMechanics.GetObjectSpellIndex(pOThing, pOList, out int liCharges);
-            bool lbClass = UWObjectMechanics.TryGetItemClassSpell(pOThing, pOList, out int liClassMajor, out int liClassMinor);
+            UWObject found = Session.ObjectMechanics.FindSpellObject(obj);
+            int rune = Session.ObjectMechanics.GetObjectSpellIndex(obj, out int charges);
+            bool hasClassSpell = Session.ObjectMechanics.TryGetItemClassSpell(obj, out int classMajor, out int classMinor);
 
-            UWRandom.UseSeed(piSeed);
-            bool lbEnchant = UWObjectMechanics.TryGetEnchantmentClass(pOThing, pOList, out int liEnchantMajor, out int liEnchantMinor);
-            int liAfterEnchant = UWRandom.Next(1000);
+            Session.Random.Reseed(seed);
+            bool enchant = Session.ObjectMechanics.TryGetEnchantmentClass(obj, out int enchantMajor, out int enchantMinor);
+            int afterEnchant = Session.Random.Next(1000);
 
-            UWRandom.UseSeed(piSeed);
-            bool lbDecode = UWObjectMechanics.TryDecodeSpell(pOThing, pOList, false, out UWObject lODecoded, out int liMajor, out int liEffect, out bool lbOnUse);
-            int liAfterDecode = UWRandom.Next(1000);
+            Session.Random.Reseed(seed);
+            bool decode = Session.ObjectMechanics.TryDecodeSpell(obj, false, out UWObject decoded, out int major, out int effect, out bool onUse);
+            int afterDecode = Session.Random.Next(1000);
 
-            UWObject lOChained = UWObjectMechanics.FindChainedSpellObject(pOThing, pOList);
+            UWObject chained = UWObjectMechanics.FindChainedSpellObject(obj);
 
-            if (lOFound == null && liRune < 0 && !lbClass && !lbEnchant && !lbDecode && lOChained == null)
+            if (found == null && rune < 0 && !hasClassSpell && !enchant && !decode && chained == null)
                 return null;
 
-            StringBuilder lOText = new StringBuilder();
+            StringBuilder text = new StringBuilder();
 
-            lOText.Append("find ").Append(fSpellPlace(lOFound, pOThing, pOList));
-            lOText.Append(" | rune ").Append(liRune).Append('/').Append(liCharges);
-            lOText.Append(" | class ").Append(lbClass ? liClassMajor + "/" + liClassMinor : "-");
-            lOText.Append(" | enchant ").Append(lbEnchant ? liEnchantMajor + "/" + liEnchantMinor : "-").Append(" r").Append(liAfterEnchant);
-            lOText.Append(" | decode ").Append(lbDecode ? fSpellPlace(lODecoded, pOThing, pOList) + " " + liMajor + "/" + liEffect + (lbOnUse ? " use" : " worn") : "-")
-                .Append(" r").Append(liAfterDecode);
-            lOText.Append(" | chain ").Append(fSpellPlace(lOChained, pOThing, pOList));
+            text.Append("find ").Append(SpellPlace(found, obj, list));
+            text.Append(" | rune ").Append(rune).Append('/').Append(charges);
+            text.Append(" | class ").Append(hasClassSpell ? classMajor + "/" + classMinor : "-");
+            text.Append(" | enchant ").Append(enchant ? enchantMajor + "/" + enchantMinor : "-").Append(" r").Append(afterEnchant);
+            text.Append(" | decode ").Append(decode ? SpellPlace(decoded, obj, list) + " " + major + "/" + effect + (onUse ? " use" : " worn") : "-")
+                .Append(" r").Append(afterDecode);
+            text.Append(" | chain ").Append(SpellPlace(chained, obj, list));
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
-        private static string fSpellPlace(UWObject pOSpell, UWObject pOThing, List<UWObject> pOList)
+        private static string SpellPlace(UWObject spell, UWObject obj, List<UWObject> list)
         {
-            if (pOSpell == null)
+            if (spell == null)
                 return "-";
 
-            return pOSpell == pOThing ? "self" : "#" + pOList.IndexOf(pOSpell);
+            return spell == obj ? "self" : "#" + list.IndexOf(spell);
         }
     }
 }

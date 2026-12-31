@@ -1,0 +1,9 @@
+<Project>
+  <!-- The naming rules of /.editorconfig are part of the build here: a name in the wrong style fails it.
+       The Unity side is held to them by the self-check group Naming. The null warnings fail it as well: every core
+       file opens with "#nullable enable", which the self-check group NullTests holds them to. -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <WarningsAsErrors>$(WarningsAsErrors);IDE1006;nullable</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -10,32 +10,43 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-31
+
+### Added
+
+- Ultima Underworld, modern scheme: a Rune of Warding you have laid glows on the floor until a creature sets it off. "Show laid Runes of Warding" in the Gameplay window switches it, on by default.
+- Ultima Underworld II: tracking, with F9 or the button in the modern scheme's character panel.
+
 ### Closer to the original
 
-- A swing at a texture-mapped object (the original's tmap objects) is a hit that does no harm, as in the original. It counted as a miss. Both games.
-- A missile, a shot or a throw needs a free place among the level's moving objects, as in the original. In a level where all are taken none is made. A full list of lying things no longer stops one or clears things away for it. Both games.
-- Missiles, shots and throws start from where the player stands in the game, not from the drawn view, which can lag a little behind while moving. Both games.
-- Classic scheme: aiming shots, throws and spells follows the view you set and no longer the screen shake or the swimming sway. Both games.
-- Fishing, and in Ultima Underworld planting the silver seed, aim at the spot in front of you as the original picks it. Near a square's edge or at a slant the spot can be on another square than before.
-- Putting a thing down in front of you measures from where you stand in the game, as the original does, not from the drawn view.
-- Using, looking at and taking things follow the original's routines in both games, where our two versions answered otherwise. For example, in Ultima Underworld a thing in the world does its own effect before its trigger, wands, food and books lying in the world do nothing until picked up, and the anvil and the oil check the reach first ("You cannot reach that."). In Ultima Underworld II the stoppered bottle and the horn work where they lie, and taking part of a stack counts as a theft like taking a whole thing.
-- A question (yes or no, how many, the mantra) holds the game and its input until the button that answered it is let go, as in the original. The click that answered could also act in the world, differently in the two games.
-- Using a bridge says "You see a bridge." with the floor it is made of, as in the original. Ultima Underworld said nothing, Ultima Underworld II described it in full. Both games.
-- Ultima Underworld: Armageddon is noted in the saved game, as the original notes it. A game saved after it is the same as the original's and loads that way in the original too.
-- Ultima Underworld II: how dark the world is drawn at least follows the square the player stands on, not the square the view is in.
-- Ultima Underworld II: waking in the castle's jail puts a drawn weapon away, as in the original.
+- Using, looking at, taking and putting down things follow the original's routines. Both games.
+- Missiles, shots and throws start where the player stands and need a free place among the level's moving objects. In the classic scheme screen shake and swimming no longer move the aim. Both games.
+- Questions hold the game until the button that answered is let go. Partway through an action the command icons do nothing, and options and saving are refused. Both games.
+- Conversations: pauses, [MORE], text colours, typed answers and the trade slots work as in the original. Both games.
+- Classic scheme: many details of the mouse buttons, waiting spells, things in use, dragging and the panels. Both games.
+- A thing on the pointer always falls near the player at a death. The fight music goes on or ends as in the original when the weapon is put away. Both games.
+- Ultima Underworld: Armageddon is noted in the saved game, the bones of a player who dies in the air fall to the floor, and the gargoyle's eyes move in steps after a hit.
+- Ultima Underworld II: what the light does not reach can be neither used nor taken, long look texts wait with [MORE], and a container cannot be traded.
 
 ### Fixed
 
-- Ultima Underworld II: waking from the Ethereal Void after sleeping on a bridge puts you back on the bridge. The original puts you on the floor under it. With "Fix bugs of the original" off it stays as the original.
-- Remastered: the Ethereal Void of Ultima Underworld II and level 9 of Ultima Underworld are drawn bright in full colour, as the original draws them unlit. They were dark without a light. A carried light, spells and shadows still show.
+- Bugs of the original, with "Fix bugs of the original" on: a gift is no longer lost when you hold something on the pointer (both games), a Rune of Warding cast at a wall no longer lies inside it (Ultima Underworld), the delgnigzator and Altara's rod can no longer be destroyed, and waking from the Ethereal Void puts you back on the bridge you slept on (Ultima Underworld II).
+- Remastered: the Ethereal Void is drawn bright in full colour. It was dark without a light. Both games.
+- General MIDI music: Ultima Underworld II plays with all its instruments, and the levels match the MT-32 in both games.
+- Ultima Underworld, classic scheme: dying with a thing on the pointer no longer leaves it stuck there.
+- Ultima Underworld II, modern scheme: shots, spells and wands go through the crosshair with every layout, and the final death's sequence plays in the middle of the screen.
+- Ultima Underworld: a save without a readable PLAYER.DAT is refused. It started and ran into the ending.
+- Main menu: switching from Ultima Underworld II back to Ultima Underworld starts its own music.
+- Debug tools: a jump to a tile without room turns noclip on, it killed the player. Typing no longer triggers the noclip keys.
 
 ### Changed
 
-- "Remove exploits of the original" also keeps a thing held on the pointer out of Ultima Underworld II's Ethereal Void. In the original it goes along into the dream and can be put down there, for example a moonstone at the Shrine of Spirituality early on. With the option on, the dream first puts it into the pack, or at the sleeper's feet when the pack is full.
-- The Game window says in one highlighted line that "Fix bugs of the original" and "Remove exploits of the original" take effect only at the next start or load.
-- The ninth part of the second code cleanup: where a thing put into the world lies, missiles, a blast on a square, what is left of a slain creature, the player's strike and shot, fishing, planting and the waking from the Void each run once in the engine-free core for both games. Apart from the entries above nothing plays differently.
-- The tenth part of the second code cleanup: using, taking, dropping and looking, the questions, the command icons, talking, the start of a game and the level's build, the triggers and the travel, the creatures' world, the attack and the health and mana flasks each run in the engine-free core for both games. The whole game can now run without Unity, and an automatic test checks that it plays exactly as with Unity. The music's random choices no longer change the game's random numbers. Apart from the entries above nothing plays differently.
+- Ultima Underworld II, modern scheme: keys, menus and the gamepad behave as in Ultima Underworld.
+- Modern scheme: where windows overlap, only the topmost takes the click and the mouse wheel. Both games.
+- Escape closes the map in every scheme of both games. In Ultima Underworld II, M opens it only with a map in the pack, and Ctrl+O is gone.
+- Controls window: the button or key pressed as the new binding no longer operates the window as well.
+- "Remove exploits of the original" also keeps a thing held on the pointer out of Ultima Underworld II's Ethereal Void.
+- The code cleanup is finished: the rules of both games run once in an engine-free core that also plays without Unity. For forks and mods with code of their own: nearly all names, folders and namespaces are new, and the game's assembly is `UnderworldRevisited.dll`.
 
 ## [0.32.0] - 2026-12-16
 

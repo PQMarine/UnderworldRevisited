@@ -5,899 +5,1007 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE PLAYER'S USE IN THE WORLD (cleanup plan 2, phase G step G-f3e-2, 2026-12-20; D164 to D166 (a)): player_3duse and
+    /// THE PLAYER'S USE IN THE WORLD: player_3duse and
     /// UseObj from the world, one core path for both games (UWSessionUse with UWUseDispatch and the game's IUWUseVariant) on a
     /// real level of each game. A plain thing used with its tail; too far with the game's line, a texture map object silent;
-    /// the handlers through the seat (container, barrel, use mode, the light's line, the fountain's line, the switch, the
+    /// the handlers (container, barrel, use mode, the light's line, the fountain's line, the switch, the
     /// game's own: the first game's shrine, glowing rock and incense, the second game's bed and rune); the things without a
-    /// tail (wand, food, book, the second game's potion); and the session's sight band (UWSightBand) by its rows. Since
-    /// G-f3e-3a the carried use through the same session and seat (fCheckCarriedUseOfGame).
+    /// tail (wand, food, book, the second game's potion); and the session's sight band (UWSightBand) by its rows. The carried
+    /// use goes through the same session and port (CheckCarriedUseOfGame).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        /// <summary>The seat: what the use asks of the scene, written down.</summary>
-        private sealed class RecordingUseScene : IUWUseScene
+        /// <summary>The ports of the use, the talk and the lines in one: what the use asks of the front end, written
+        /// down.</summary>
+        private sealed class RecordingUsePort : SilentPresentationPort, IUWUsePort, IUWTalkPort, IUWSequencePort
         {
-            public readonly List<string> Log = new List<string>();
+            public readonly List<string> Log;
 
-            public void Say(int piGeneralString) => Log.Add("say " + piGeneralString);
+            public RecordingUsePort(List<string> log = null)
+            {
+                Log = log ?? new List<string>();
+            }
 
-            public void SayLine(string psLine) => Log.Add("line");
+            /// <summary>The session speaks and shows through this one from now on.</summary>
+            public void Register(UWGameSession session)
+            {
+                session.Ports.Use = this;
+                session.Ports.Talk = this;
+                session.Ports.Presentation = this;
+                session.Ports.Sequence = this;
+                session.Sleep.UseNightForChecks(Night);
+                session.World.Traps.UseHostsForChecks(RecordsTriggers ? new RecordingTrapHosts(Log) : null);
+            }
 
-            public void PlaySoundAt(int piEffect, UWObject pOThing) => Log.Add("sound " + piEffect);
+            public static void Remove(UWGameSession session)
+            {
+                session.Ports.Use = null;
+                session.Ports.Talk = null;
+                session.Ports.Presentation = null;
+                session.Ports.Sequence = null;
+                session.Sleep.UseNightForChecks(null);
+                session.World.Traps.UseHostsForChecks(null);
+            }
 
-            /// <summary>Whether the trap hosts are handed out (they write "trigger" and fire nothing); none until a check
-            /// asks for them.</summary>
+            public override void AddGeneralMessage(int index) => Log.Add("say " + index);
+
+            /// <summary>The lines' own words, for the checks that ask for them (the log says "line").</summary>
+            public readonly List<string> Lines = new List<string>();
+
+            public override void AddMessage(string message)
+            {
+                Log.Add("line");
+                Lines.Add(message);
+            }
+
+            public void PlaySoundAt(int effect, UWObject obj) => Log.Add("sound " + effect);
+
+            /// <summary>Whether the session's trap hosts are replaced by ones that write "trigger" and fire nothing.</summary>
             public bool RecordsTriggers;
 
-            public IUWTrapHosts TrapHosts => RecordsTriggers ? new RecordingTrapHosts(Log) : null;
+            public bool KeyUsedAutomatically { get; set; }
 
-            public void UseDoor(UWObject pODoor) => Log.Add("door");
+            public bool CanShow => true;
 
-            public void UseContainer(UWObject pOBag) => Log.Add("container");
-
-            public void Chant(string psMantra) => Log.Add("chant " + psMantra);
-
-            public void Camp(bool pbBedroll) => Log.Add(pbBedroll ? "camp bedroll" : "camp ground");
-
-            public void BeginUseOn(UWObject pOTool) => Log.Add("useon");
-
-            public void Sleep() => Log.Add("sleep");
-
-            public void RectLook(UWObject pOPicture) => Log.Add("look");
-
-            public void BurnIncense(UWObject pOIncense) => Log.Add("incense");
-
-            public bool TakeSilverTree(UWObject pOTree)
+            /// <summary>The cutscene's port: it ends at once.</summary>
+            public void Show(int cutscene, System.Action ended)
             {
-                Log.Add("tree");
+                Log.Add("cutscene " + cutscene.ToString("X"));
+                ended();
+            }
+
+            public void Stop(int cutscene)
+            {
+            }
+
+            /// <summary>The night asked for, not slept.</summary>
+            private bool Night(bool passedOut, bool bedroll, bool bed)
+            {
+                Log.Add(passedOut ? "pass out" : bed ? "sleep" : bedroll ? "camp bedroll" : "camp ground");
 
                 return true;
             }
 
-            public void TouchRune(UWObject pORune) => Log.Add("rune");
+            public void BeginUseOn(UWObject tool) => Log.Add("useon");
 
-            public void CastOnPlayer(int piMajor, int piMinor) => Log.Add("cast " + piMajor + "/" + piMinor);
+            public void RectLook(UWObject picture) => Log.Add("look");
 
-            public void CheckSpell(UWObject pOThing) => Log.Add("spell");
+            public bool PicksUpIntoBags { get; set; }
 
-            /// <summary>The first game's item host for the carried bodies; null leaves them undone.</summary>
-            public IUWItemUseHost Host;
+            /// <summary>Where a used-up piece leaves from: wherever it lies, as from the modern scheme.</summary>
+            public UWUsedFrom UsedFrom { get; set; } = UWUsedFrom.Pack;
 
-            public bool CastsOnUse;
+            public void UseUpClicked(UWObject item) => Log.Add("clicked slot");
 
-            public void OpenContainer(UWObject pOBag) => Log.Add("open");
+            public void OpenContainer(UWObject bag) => Log.Add("open");
 
-            public void OpenRuneBag(UWObject pORuneBag) => Log.Add("runes");
+            public void OpenRuneBag(UWObject runeBag) => Log.Add("runes");
 
-            public void ToggleLight(UWObject pOLight) => Log.Add("light");
-
-            public void BeginUseOnCarried(UWObject pOTool) => Log.Add("useon carried");
-
-            public bool CheckCarriedSpell(UWObject pOThing)
-            {
-                Log.Add("carried spell");
-
-                return CastsOnUse;
-            }
+            public void BeginUseOnCarried(UWObject tool) => Log.Add("useon carried");
 
             public void OpenMap() => Log.Add("map");
 
-            public bool ReadBook(UWObject pOBook)
+            public bool ReadBook(UWObject book)
             {
                 Log.Add("read");
 
                 return true;
             }
 
-            public void ShowReading(UWObject pOBook, UWReadRulesUw2.Reading pORead) => Log.Add("reading " + pORead.Kind);
+            public void ShowReading(UWObject book, UWReadRulesUw2.Reading read) => Log.Add("reading " + read.Kind);
 
-            public IUWItemUseHost CarriedHost(UWObject pOThing) => Host;
-
-            public void SleepInBedroll() => Log.Add("bedroll");
-
-            public void UseTool(UWObject pOTool) => Log.Add("tool");
-
-            public void PassOut() => Log.Add("pass out");
-
-            public bool CastFromThing(int piMajor, int piEffect)
+            public bool UseTool(UWObject tool)
             {
-                Log.Add("cast " + piMajor + "/" + piEffect);
+                Log.Add("tool");
 
                 return true;
             }
-
-            public void ShowRunes() => Log.Add("runes shown");
 
             public void UseOnEnded() => Log.Add("ended");
 
-            public IUWItemActionHost ActionHost => new RecordingActionHost(Log);
+            public override void ShakeScreen(int duration) => Log.Add("shake " + duration);
 
-            public void Repair(UWObject pOThing) => Log.Add("repair");
+            public override void PlaySoundAtPlayer(int effect, int volume = 0) => Log.Add("sound " + effect + "/" + volume);
 
-            public void BreakRock(UWObject pOBoulder, UWToolRows pORows, List<UWToolRules.RockPiece> pOPieces) => Log.Add("rock pieces");
+            public void SayLook(UWObject obj) => Log.Add("look line");
 
-            public void Shake(int piRounds) => Log.Add("shake " + piRounds);
+            public void SayCarriedLook(UWObject obj) => Log.Add("carried look");
 
-            public void PlaySoundVolume(int piEffect, int piVolume) => Log.Add("sound " + piEffect + "/" + piVolume);
+            public void SayPlainLook(UWObject obj, bool carried) => Log.Add(carried ? "plain carried look" : "plain look");
 
-            public void SayLook(UWObject pOThing) => Log.Add("look line");
+            public bool CanOpen { get; set; } = true;
 
-            public void SayCarriedLook(UWObject pOThing) => Log.Add("carried look");
-
-            public void DisarmTrap(UWObject pOThing, int piSkill) => Log.Add("disarm");
-
-            public bool OpenConversation(UWNpc pOPartner, int piSlot)
+            public bool Open(UWNpc partner, int slot)
             {
-                Log.Add("talk " + piSlot);
+                Log.Add("talk " + slot);
 
                 return true;
             }
+
+            public string DescribeItem(UWObject item, int detail) => null;
+
+            public bool ShowLookText(string text) => false;
         }
 
         /// <summary>The trap hosts: a set-off that reaches them writes "trigger"; they fire nothing.</summary>
         private sealed class RecordingTrapHosts : IUWTrapHosts
         {
-            private readonly List<string> mOLog;
+            private readonly List<string> _log;
 
-            public RecordingTrapHosts(List<string> pOLog)
+            public RecordingTrapHosts(List<string> log)
             {
-                mOLog = pOLog;
+                _log = log;
             }
 
             public IUWTrapHost ThroughInteraction()
             {
-                mOLog.Add("trigger");
+                _log.Add("trigger");
 
                 return null;
             }
 
-            public IUWTrapHost IntoScroll(UWTrapRules.Setter peSetter)
+            public IUWTrapHost IntoScroll(UWTrapRules.Setter setter)
             {
-                mOLog.Add("trigger");
+                _log.Add("trigger");
 
                 return null;
             }
         }
 
-        /// <summary>The first game's item applications' host, written into the seat's log.</summary>
-        private sealed class RecordingActionHost : IUWItemActionHost
-        {
-            private readonly List<string> mOLog;
-
-            public RecordingActionHost(List<string> pOLog)
-            {
-                mOLog = pOLog;
-            }
-
-            public void Say(int piGeneralString) => mOLog.Add("say " + piGeneralString);
-
-            public bool SetOff(UWTriggerKind peKind, UWObject pOThing)
-            {
-                mOLog.Add("set off " + peKind);
-
-                return false;
-            }
-
-            public bool FireTrigger(UWObject pOTrigger)
-            {
-                mOLog.Add("trigger");
-
-                return false;
-            }
-
-            public void TalkTo(UWNpc pONpc, int piConversation) => mOLog.Add("talk " + piConversation);
-        }
-
-        private static void fCheckSessionUse(CheckContext pOContext)
+        private void CheckSessionUse(CheckContext context)
         {
             Check.Group("Session use (G-f3e-2 to G-f3e-4b: use in the world, from the pack and on another thing, the questions, look and talk, the command mode and camp, one core path for both games)");
 
-            fCheckSightBandRows();
+            CheckSightBandRows();
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
-                    fCheckUseOfGame(new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1));
+                if (context.Data != null && context.Data.Session.World.Levels != null)
+                    CheckUseOfGame(new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1));
                 else
                     Check.Pass("session use: the first game", "no data here: skipped");
 
-                if (pOContext.Uw2DataPath != null)
-                    fCheckUseOfGame(new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2));
+                if (context.Uw2DataPath != null)
+                    CheckUseOfGame(new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2));
                 else
                     Check.Pass("session use: the second game", "no second game here: skipped");
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The band by its rows: the quadrant snapped from the yaw, the rows ahead counted against the distance,
         /// what lies behind always in it.</summary>
-        private static void fCheckSightBandRows()
+        private static void CheckSightBandRows()
         {
-            UWSightEye lONorth = new UWSightEye(new UWTilePos(10, 10), 0);
-            UWSightEye lOEast = new UWSightEye(new UWTilePos(10, 10), 0x4000);
+            UWSightEye north = new UWSightEye(new UWTilePos(10, 10), 0);
+            UWSightEye east = new UWSightEye(new UWTilePos(10, 10), 0x4000);
 
             Check.Str("sight band: the quadrant of north, a hair east of north, east, south, west, a hair west of north",
                 UWSightBand.QuadrantOf(0) + " " + UWSightBand.QuadrantOf(0x1FFF) + " " + UWSightBand.QuadrantOf(0x4000) + " "
                 + UWSightBand.QuadrantOf(0x8000) + " " + UWSightBand.QuadrantOf(0xC000) + " " + UWSightBand.QuadrantOf(0xF000),
                 "0 0 1 2 3 0");
             Check.Str("sight band: north, three rows ahead in a band of three, four not, behind always",
-                UWSightBand.Reaches(lONorth, new UWTilePos(10, 13), 3) + " " + UWSightBand.Reaches(lONorth, new UWTilePos(10, 14), 3) + " "
-                + UWSightBand.Reaches(lONorth, new UWTilePos(10, 2), 3), "True False True");
+                UWSightBand.Reaches(north, new UWTilePos(10, 13), 3) + " " + UWSightBand.Reaches(north, new UWTilePos(10, 14), 3) + " "
+                + UWSightBand.Reaches(north, new UWTilePos(10, 2), 3), "True False True");
             Check.Str("sight band: east counts the columns, a tile far to the side in the first row",
-                UWSightBand.Reaches(lOEast, new UWTilePos(14, 10), 4) + " " + UWSightBand.Reaches(lOEast, new UWTilePos(15, 10), 4) + " "
-                + UWSightBand.Reaches(lOEast, new UWTilePos(11, 30), 4), "True False True");
+                UWSightBand.Reaches(east, new UWTilePos(14, 10), 4) + " " + UWSightBand.Reaches(east, new UWTilePos(15, 10), 4) + " "
+                + UWSightBand.Reaches(east, new UWTilePos(11, 30), 4), "True False True");
         }
 
-        private static void fCheckUseOfGame(DataImport pOData)
+        private void CheckUseOfGame(DataImport data)
         {
-            IUWGameProfile lOGame = pOData.GameData.Profile;
-            bool lbUw2 = lOGame.Game == UWGame.Uw2;
-            string lsGame = lbUw2 ? "UW2" : "UW1";
-            UWLevel lOLevel = pOData.Levels[0];
-            UWGameSession lOSession = pOData.Session ?? new UWGameSession(pOData.GameData, 0x4A2);
-            UWSessionPlayer lOPlayer = lOSession.PlayerState;
-            UWSessionWorld lOWorld = lOSession.World;
-            RecordingUseScene lOScene = new RecordingUseScene();
-            IUWUseVariant lIUse = lOGame.Use;
+            IUWGameProfile game = data.GameData.Profile;
+            bool isUw2 = game.Game == UWGame.Uw2;
+            string gameName = isUw2 ? "UW2" : "UW1";
+            UWLevel level = data.Session.World.Levels[0];
+            UWGameSession session = data.Session ?? new UWGameSession(data.GameData, 0x4A2);
+            UWSessionPlayer player = session.PlayerState;
+            UWSessionWorld world = session.World;
+            RecordingUsePort port = new RecordingUsePort { RecordsTriggers = true };
+            IUWUseVariant useVariant = game.Use;
+            UWUseFacts useVariantFacts = game.Facts.Use;
 
-            UWGameSession.MakeCurrent(lOSession);
-            lOWorld.Actors.BuildFrom(lOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, lOGame.Game,
-                fActorWorld(pOData, lOLevel), lOSession);
-            lOWorld.EnterLevel(0, lOLevel, pOData);
-            lOWorld.MakeMotion(lOSession, pOData);
-            lOWorld.Bodies.MakeAllFor(lOLevel, pOData.CommonObjectProperties);
-            lOWorld.IsLevelBuilt = true;
-            lOPlayer.MakeMotion(lOWorld.Motion, pOData.CommonObjectProperties);
+            Session = session;
+            world.Actors.BuildFrom(level, data.GameData.ObjectClassProperties, data.GameData.CommonObjectProperties, game.Game,
+                ActorWorld(data, level), session);
+            world.EnterLevel(0, level, data);
+            world.MakeMotion(data);
+            world.Bodies.MakeAllFor(level, data.GameData.CommonObjectProperties);
+            world.IsLevelBuilt = true;
+            player.MakeMotion(world.Motion, data.GameData.CommonObjectProperties);
 
-            UWPlayerData.NewCharacter lONew = new UWPlayerData.NewCharacter
+            UWNewCharacter newCharacter = new UWNewCharacter(Session.Rules)
             {
                 Name = "Selfcheck", CharacterClass = 5, Body = 3, Difficulty = 1, Strength = 10, Dexterity = 18, Intelligence = 16,
-                Attack = 9, Defense = 7, MaxVitality = 35, MaxMana = 4, Skills = new int[UWPlayerData.SkillCount]
+                Attack = 9, Defense = 7, MaxVitality = 35, MaxMana = 4, Skills = new int[UWPlayerFile.SkillCount]
             };
 
-            if (lbUw2)
+            if (isUw2)
             {
-                lOPlayer.Record.Replace(UWPlayerRecordUw2.NewCharacter(lONew));
-                lOPlayer.BeginSecondGame(pOData);
+                player.Record.Replace(UWPlayerRecordUw2.NewCharacter(newCharacter));
+                player.BeginSecondGame(data);
             }
             else
             {
-                lOPlayer.Record.TakeFirstGame(UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(lONew)));
-                lOPlayer.BeginFirstGame(pOData).Initialise(pOData, UWPlayerVitals.StartValues.Default, lOPlayer.Record.CharacterUw1);
+                player.Record.Replace(UWPlayerRecordUw1.NewCharacter(newCharacter));
+                player.BeginFirstGame(data).Initialise(UWPlayerVitals.StartValues.Default, player.Record.FileUw1);
             }
 
-            UWInventoryModel lOInventory = lOPlayer.MakeInventory(() => pOData, () => lOLevel);
+            UWInventoryModel inventory = player.MakeInventory(() => data, () => level);
 
-            bool lbRoom = fFindHandRoom(lOWorld, lOLevel, out int liRoomX, out int liRoomY);
-            bool lbWall = fFindHandWall(lOWorld, lOLevel, out int liWallX, out int liWallY);
+            bool room = FindHandRoom(world, level, out int roomX, out int roomY);
+            bool wall = FindHandWall(world, level, out int wallX, out int wallY);
 
-            Check.Bool("session use " + lsGame + ": a room and a wall on level 1", lbRoom && lbWall, true);
+            Check.Bool("session use " + gameName + ": a room and a wall on level 1", room && wall, true);
 
-            if (!lbRoom || !lbWall)
+            if (!room || !wall)
                 return;
 
             // A coin put down in front by the hand: the spot every other thing below is used at.
-            fStandHand(lOPlayer, liRoomX, liRoomY);
+            StandHand(player, roomX, roomY);
 
-            UWObject lOCoin = new UWObject((ushort)HandCoinId) { Quality = 0x28 };
+            UWObject coin = new UWObject((ushort)HandCoinId) { Quality = 0x28 };
 
-            lOInventory.PickUpToCursor(lOCoin);
-            lOSession.Hand.DropOrThrow(HandDropX, 0);
+            inventory.PickUpToCursor(coin);
+            session.Hand.DropOrThrow(HandDropX, 0);
 
-            UWSessionUse lOUse = lOSession.Use;
+            UWSessionUse use = session.Use;
 
-            // WITHOUT A SEAT the rules run, nothing is shown.
-            Check.Str("session use " + lsGame + ": without a seat a plain thing is used", lOUse.Use(lOCoin).ToString(), "Used");
+            // WITHOUT A PORT the rules run, nothing is shown.
+            Check.Str("session use " + gameName + ": without a port a plain thing is used", use.Use(coin).ToString(), "Used");
 
-            lOUse.UseScene(lOScene);
+            port.Register(session);
 
-            string lsPlain = fUseLog(lOUse, lOScene, lOCoin);
+            string plain = UseLog(use, port, coin);
 
-            Check.Str("session use " + lsGame + ": a plain thing does nothing, its tail runs (the spell)", lsPlain, "Used [spell]");
+            Check.Str("session use " + gameName + ": a plain thing does nothing, its tail runs (the spell)", plain, "Used [trigger]");
 
             // TOO FAR: the game's line; the texture map objects say nothing.
-            fStandHand(lOPlayer, liWallX, liWallY);
+            StandHand(player, wallX, wallY);
 
-            string lsFar = fUseLog(lOUse, lOScene, lOCoin);
-            string lsMap = fUseLog(lOUse, lOScene, fUseThingAt(UWUseDispatch.TextureMapObjectId, lOCoin));
+            string far = UseLog(use, port, coin);
+            string map = UseLog(use, port, UseThingAt(UWUseDispatch.TextureMapObjectId, coin));
 
-            Check.Str("session use " + lsGame + ": too far, the game's line (" + lIUse.UnableToUseString + "); a texture map object silent",
-                lsFar + " | " + lsMap, "Refused [say " + lIUse.UnableToUseString + "] | Refused []");
+            Check.Str("session use " + gameName + ": too far, the game's line (" + useVariantFacts.UnableToUseString + "); a texture map object silent",
+                far + " | " + map, "Refused [say " + useVariantFacts.UnableToUseString + "] | Refused []");
 
-            fStandHand(lOPlayer, liRoomX, liRoomY);
+            StandHand(player, roomX, roomY);
 
             // FROM AFAR (a rule that works it, the second game's pole): no reach measured.
-            fStandHand(lOPlayer, liWallX, liWallY);
-            lOScene.Log.Clear();
+            StandHand(player, wallX, wallY);
+            port.Log.Clear();
 
-            UWUseOutcome leAfar = lOUse.Use(lOCoin, false);
+            UWUseOutcome afar = use.Use(coin, false);
 
-            Check.Str("session use " + lsGame + ": worked from afar, the reach is not asked", leAfar + " [" + string.Join(", ", lOScene.Log) + "]",
-                "Used [spell]");
+            Check.Str("session use " + gameName + ": worked from afar, the reach is not asked", afar + " [" + string.Join(", ", port.Log) + "]",
+                "Used [trigger]");
 
-            fStandHand(lOPlayer, liRoomX, liRoomY);
+            StandHand(player, roomX, roomY);
 
-            // THE HANDLERS through the seat, each with its tail.
-            Check.Str("session use " + lsGame + ": a sack is the container's, a barrel too, a door the door's",
-                fUseLog(lOUse, lOScene, fUseThingAt(0x80, lOCoin)) + " | " + fUseLog(lOUse, lOScene, fUseThingAt(UWUseDispatch.BarrelId, lOCoin))
-                + " | " + fUseLog(lOUse, lOScene, fUseThingAt(0x140, lOCoin)),
-                "Used [container, spell] | Used [container, spell] | Used [door, spell]");
-            Check.Str("session use " + lsGame + ": an anvil begins the use mode, a torch says the light's line",
-                fUseLog(lOUse, lOScene, fUseThingAt(UWObjectMechanics.AnvilObjectId, lOCoin)) + " | "
-                + fUseLog(lOUse, lOScene, fUseThingAt(UWObjectMechanics.TorchObjectId, lOCoin)),
-                "Used [useon, spell] | Used [say " + lIUse.LightsOnlyEquippedString + ", spell]");
-            Check.Str("session use " + lsGame + ": wand, food and book have no tail",
-                fUseLog(lOUse, lOScene, fUseThingAt(0x98, lOCoin)) + " | " + fUseLog(lOUse, lOScene, fUseThingAt(0xB0, lOCoin)) + " | "
-                + fUseLog(lOUse, lOScene, fUseThingAt(0x130, lOCoin)), "Used [] | Used [] | Used []");
+            // THE HANDLERS through the port, each with its tail.
+            Check.Str("session use " + gameName + ": a sack and a barrel say they are empty, a door unknown to the session does nothing",
+                UseLog(use, port, UseThingAt(0x80, coin)) + " | " + UseLog(use, port, UseThingAt(UWUseDispatch.BarrelId, coin))
+                + " | " + UseLog(use, port, UseThingAt(0x140, coin)),
+                "Used [line, trigger] | Used [line, trigger] | Used [trigger]");
+            Check.Str("session use " + gameName + ": an anvil begins the use mode, a torch says the light's line",
+                UseLog(use, port, UseThingAt(UWObjectMechanics.AnvilObjectId, coin)) + " | "
+                + UseLog(use, port, UseThingAt(UWObjectMechanics.TorchObjectId, coin)),
+                "Used [useon, trigger] | Used [say " + useVariantFacts.LightsOnlyEquippedString + ", trigger]");
+            Check.Str("session use " + gameName + ": wand, food and book have no tail",
+                UseLog(use, port, UseThingAt(0x98, coin)) + " | " + UseLog(use, port, UseThingAt(0xB0, coin)) + " | "
+                + UseLog(use, port, UseThingAt(0x130, coin)), "Used [] | Used [] | Used []");
 
             // A FOUNTAIN without a spell: its line, nothing cast.
-            UWObject lOFountain = fUseThingAt(lbUw2 ? UWToolRulesUw2.Fountain : UWObjectMechanics.FountainObjectId, lOCoin);
-            int liFountainLine = lIUse.FountainLine(lOFountain, lOLevel.Masterlist, out bool lbCast, out int liMajor, out int liMinor);
+            UWObject fountain = UseThingAt(isUw2 ? UWToolRulesUw2.Fountain : UWObjectMechanics.FountainObjectId, coin);
+            int fountainLine = useVariant.FountainLine(Session, fountain, level.Masterlist, out bool cast, out int major, out int minor);
 
-            Check.Str("session use " + lsGame + ": a fountain without a spell says its line (" + liFountainLine + ") and casts nothing",
-                fUseLog(lOUse, lOScene, lOFountain) + " " + lbCast, "Used [say " + liFountainLine + ", spell] False");
+            Check.Str("session use " + gameName + ": a fountain without a spell says its line (" + fountainLine + ") and casts nothing",
+                UseLog(use, port, fountain) + " " + cast, "Used [say " + fountainLine + ", trigger] False");
 
-            if (lbUw2)
+            if (isUw2)
             {
-                Check.Str("session use UW2: a fountain without a spell is dry (the line is one)", (liFountainLine >= 0).ToString(), "True");
+                Check.Str("session use UW2: a fountain without a spell is dry (the line is one)", (fountainLine >= 0).ToString(), "True");
                 Check.Str("session use UW2: a bed sleeps, a rune is touched without its tail, a potion has no tail, a gravestone looks",
-                    fUseLog(lOUse, lOScene, fUseThingAt(0x167, lOCoin)) + " | " + fUseLog(lOUse, lOScene, fUseThingAt(UWRuneRulesUw2.FlameRuneId, lOCoin)) + " | "
-                    + fUseLog(lOUse, lOScene, fUseThingAt(0xE1, lOCoin)) + " | " + fUseLog(lOUse, lOScene, fUseThingAt(0x165, lOCoin)),
-                    "Used [sleep, spell] | Used [rune] | Used [] | Used [look, spell]");
-                Check.Str("session use UW2: a switch with no hosts moves nothing and runs its tail",
-                    fUseLog(lOUse, lOScene, fUseThingAt(0x170, lOCoin)), "Used [spell]");
+                    UseLog(use, port, UseThingAt(0x167, coin)) + " | " + UseLog(use, port, UseThingAt(UWRuneRulesUw2.FlameRuneId, coin)) + " | "
+                    + UseLog(use, port, UseThingAt(0xE1, coin)) + " | " + UseLog(use, port, UseThingAt(0x165, coin)),
+                    "Used [sleep, trigger] | Used [] | Used [] | Used [look, trigger]");
+                Check.Str("session use UW2: a switch asks for its traps and runs its tail",
+                    UseLog(use, port, UseThingAt(0x170, coin)), "Used [trigger, trigger]");
+
+                // THE FLAM RUNE burns the one who touches it and is gone from its tile.
+                UWObject rune = WorldThingAt(level, UWRuneRulesUw2.FlameRuneId, coin);
+                int vitality = player.Vitals.CurrentHP;
+
+                use.Use(rune);
+                Check.Str("session use UW2: a flam rune touched burns the player and is gone",
+                    (player.Vitals.CurrentHP < vitality) + " " + LiesInWorld(level, rune), "True False");
+                player.Vitals.HealFully();
             }
             else
             {
-                Check.Str("session use UW1: the fountain refreshes (no spell)", liFountainLine.ToString(),
+                Check.Str("session use UW1: the fountain refreshes (no spell)", fountainLine.ToString(),
                     UWObjectMechanics.FountainRefreshMessageIndex.ToString());
-                string lsShrine = fUseLog(lOUse, lOScene, fUseThingAt(UWShrineRules.ShrineObjectId, lOCoin)) + " "
-                    + lOSession.Prompt.IsTyping + " " + lOSession.Prompt.TextPrompt.Length;
+                string shrine = UseLog(use, port, UseThingAt(UWShrineRules.ShrineObjectId, coin)) + " "
+                    + session.Prompt.IsTyping + " " + session.Prompt.TextPrompt.Length;
 
-                lOSession.Prompt.DropText();
+                session.Prompt.DropText();
 
-                Check.Str("session use UW1: the shrine asks the mantra (the session's text question)", lsShrine,
-                    "Used [spell] True " + UWShrineRules.Prompt.Length);
+                Check.Str("session use UW1: the shrine asks the mantra (the session's text question)", shrine,
+                    "Used [trigger] True " + UWShrineRules.Prompt.Length);
                 Check.Str("session use UW1: the cauldron its line, the incense burns, a gravestone looks",
-                    fUseLog(lOUse, lOScene, fUseThingAt(UWObjectMechanics.CauldronObjectId, lOCoin)) + " | "
-                    + fUseLog(lOUse, lOScene, fUseThingAt(UWItemUse.BurningIncenseObjectId, lOCoin)) + " | "
-                    + fUseLog(lOUse, lOScene, fUseThingAt(UWEndgameRules.GravestoneObjectId, lOCoin)),
-                    "Used [say " + UWObjectMechanics.CauldronMessageIndex + ", spell] | Used [incense, spell] | Used [look, spell]");
-                Check.Str("session use UW1: a button clicks and runs its tail, the silver tree taken has none, a bed does nothing",
-                    fUseLog(lOUse, lOScene, fUseThingAt(0x170, lOCoin)) + " | " + fUseLog(lOUse, lOScene, fUseThingAt(UWSilverTreeRules.TreeObjectId, lOCoin))
-                    + " | " + fUseLog(lOUse, lOScene, fUseThingAt(0x167, lOCoin)),
-                    "Used [sound " + UWSoundEffectId.Lockpick + ", spell] | Used [tree] | Used [spell]");
+                    UseLog(use, port, UseThingAt(UWObjectMechanics.CauldronObjectId, coin)) + " | "
+                    + UseLog(use, port, UseThingAt(UWItemUse.BurningIncenseObjectId, coin)) + " | "
+                    + UseLog(use, port, UseThingAt(UWEndgameRules.GravestoneObjectId, coin)),
+                    "Used [say " + UWObjectMechanics.CauldronMessageIndex + ", trigger] | Used [cutscene D, trigger] | Used [look, trigger]");
+                Check.Str("session use UW1: a button clicks and runs its tail, a silver tree that is no longer there stays, a bed does nothing",
+                    UseLog(use, port, UseThingAt(0x170, coin)) + " | " + UseLog(use, port, UseThingAt(UWSilverTreeRules.TreeObjectId, coin))
+                    + " | " + UseLog(use, port, UseThingAt(0x167, coin)),
+                    "Used [sound " + UWSoundEffectId.Lockpick + ", trigger] | Used [trigger] | Used [trigger]");
+
+                // THE BLOCK BURNS WHERE IT LIES: debris in the same place of the same tile's list.
+                UWObject incense = WorldThingAt(level, UWItemUse.BurningIncenseObjectId, coin);
+                int listIndex = session.World.Edit.ListIndexOf(incense);
+
+                use.Use(incense);
+                Check.Str("session use UW1: the incense lying there is debris in its place",
+                    incense.ID + " " + LiesInWorld(level, incense) + " " + (session.World.Edit.ListIndexOf(incense) == listIndex)
+                    + " " + (listIndex >= 0), "213 True True True");
+
+                CheckSilverTreeTaken(session, port, level, coin);
 
                 // THE GLOWING ROCK with none carried stays; with one carried it joins it and leaves its tile.
-                UWObject lORock = new UWObject((ushort)UWGlowingRockRules.GlowingRockId);
+                UWObject rock = new UWObject((ushort)UWGlowingRockRules.GlowingRockId);
 
-                lOInventory.PickUpToCursor(lORock);
-                lOSession.Hand.DropOrThrow(HandDropX, 0);
+                inventory.PickUpToCursor(rock);
+                session.Hand.DropOrThrow(HandDropX, 0);
 
-                string lsAlone = fUseLog(lOUse, lOScene, lORock) + " " + fLiesInWorld(lOLevel, lORock);
+                string alone = UseLog(use, port, rock) + " " + LiesInWorld(level, rock);
 
-                Check.Str("session use UW1: a glowing rock with none carried stays", lsAlone, "Used [spell] True");
+                Check.Str("session use UW1: a glowing rock with none carried stays", alone, "Used [trigger] True");
 
-                UWObject lOCarried = new UWObject((ushort)UWGlowingRockRules.GlowingRockId);
+                UWObject carried = new UWObject((ushort)UWGlowingRockRules.GlowingRockId);
 
-                lOInventory.PickUpToCursor(lOCarried);
-                lOInventory.DropCursorItemInFirstFreeBackpackSlot();
+                inventory.PickUpToCursor(carried);
+                inventory.DropCursorItemInFirstFreeBackpackSlot();
 
-                string lsJoined = fUseLog(lOUse, lOScene, lORock) + " " + fLiesInWorld(lOLevel, lORock);
+                string joined = UseLog(use, port, rock) + " " + LiesInWorld(level, rock);
 
-                Check.Str("session use UW1: with one carried it joins it and leaves its tile", lsJoined, "Used [spell] False");
+                Check.Str("session use UW1: with one carried it joins it and leaves its tile", joined, "Used [trigger] False");
             }
 
-            fCheckCarriedUseOfGame(lOUse, lOScene, lbUw2, lsGame);
-            fCheckUseOnOfGame(lOSession, lOScene, lOLevel, lOCoin, lbUw2, lsGame, () => fStandHand(lOPlayer, liWallX, liWallY),
-                () => fStandHand(lOPlayer, liRoomX, liRoomY));
-            fCheckLookAndTalkOfGame(lOSession, lOScene, lOLevel, lOCoin, pOData, lbUw2, lsGame);
-            fCheckQuestionsAndCommandOfGame(lOSession, lOScene, lsGame);
+            CheckCarriedUseOfGame(session, use, port, isUw2, gameName);
+            CheckWorldUseOfGame(session, port, level, coin, isUw2, gameName);
+            CheckUseOnOfGame(session, port, level, coin, isUw2, gameName, () => StandHand(player, wallX, wallY),
+                () => StandHand(player, roomX, roomY));
+            CheckLookAndTalkOfGame(session, port, level, coin, data, isUw2, gameName);
+            CheckQuestionsAndCommandOfGame(session, port, gameName);
+            CheckTargetSpellsOfGame(session, port, level, coin, isUw2, gameName);
 
-            lOUse.LeaveScene(lOScene);
+            if (isUw2)
+                CheckWeaponPowersUw2(session, port, level, coin);
 
-            Check.Bool("session use " + lsGame + ": the seat leaves with its scene", lOUse.Scene == null, true);
+            CheckCastingOfGame(session, isUw2, gameName);
+            CheckMagicRefusalOfGame(data, session, isUw2, gameName);
+
+            RecordingUsePort.Remove(session);
+        }
+
+        /// <summary>The silver tree withers with its line and no tail, its level is forgotten, and a tenacious seed goes to the
+        /// pointer - into the bags where the scheme picks up so.</summary>
+        private static void CheckSilverTreeTaken(UWGameSession session, RecordingUsePort port, UWLevel level, UWObject coin)
+        {
+            UWInventoryModel inventory = session.PlayerState.Inventory;
+            UWObject tree = WorldThingAt(level, UWSilverTreeRules.TreeObjectId, coin);
+
+            session.Story.SilverTreeLevel = 1;
+
+            string taken = UseLog(session.Use, port, tree);
+            UWObject seed = inventory.CursorItem;
+
+            Check.Str("session use UW1: the silver tree withers without a tail, a tenacious seed on the pointer, its level forgotten",
+                taken + " " + LiesInWorld(level, tree) + " " + (seed != null && seed.ID == UWSilverTreeRules.SeedObjectId && seed.DoorDirection)
+                + " " + session.Story.SilverTreeLevel, "Used [say " + UWSilverTreeRules.WithersMessage + "] False True 0");
+            inventory.TakeCursorItem();
+
+            tree = WorldThingAt(level, UWSilverTreeRules.TreeObjectId, coin);
+            port.PicksUpIntoBags = true;
+            session.Use.Use(tree);
+            port.PicksUpIntoBags = false;
+            seed = System.Array.Find(inventory.Backpack, item => item != null && item.ID == UWSilverTreeRules.SeedObjectId);
+
+            Check.Bool("session use UW1: ... into the bags where the scheme picks up so", inventory.CursorItem == null && seed != null, true);
+
+            if (seed != null)
+                inventory.RemoveItem(seed);
         }
 
         /// <summary>
-        /// THE CARRIED USE (G-f3e-3a, D167 (a)): UseObj with how 1 through the same session and seat - the container, the
+        /// THE CARRIED USE: UseObj with how 1 through the same session and port - the container, the
         /// rune bag, the light, the two-object use, each with its tail (no trap hosts here: the tail shows as the spell);
         /// a plain thing Plain with its tail, a broken wand without; the map; in a conversation only a container; a spell
         /// cast on use makes the plain thing Used; each game's own bodies.
         /// </summary>
-        private static void fCheckCarriedUseOfGame(UWSessionUse pOUse, RecordingUseScene pOScene, bool pbUw2, string psGame)
+        private static void CheckCarriedUseOfGame(UWGameSession session, UWSessionUse use, RecordingUsePort port, bool isUw2, string game)
         {
-            string lsPre = "session carried use " + psGame + ": ";
+            string pre = "session carried use " + game + ": ";
 
-            Check.Str(lsPre + "a sack opens, the rune bag shows its runes, a torch is lit, a lockpick waits for its lock",
-                fCarriedLog(pOUse, pOScene, 0x80) + " | " + fCarriedLog(pOUse, pOScene, UWObjectIds.RuneBag) + " | "
-                + fCarriedLog(pOUse, pOScene, UWObjectMechanics.TorchObjectId) + " | " + fCarriedLog(pOUse, pOScene, UWObjectMechanics.LockpickObjectId),
-                "Used [open, carried spell] | Used [runes, carried spell] | Used [light, carried spell] | Used [useon carried, carried spell]");
-            Check.Str(lsPre + "a coin and the lock have no use of their own (the tail runs), a broken wand nothing at all",
-                fCarriedLog(pOUse, pOScene, HandCoinId) + " | " + fCarriedLog(pOUse, pOScene, UWObjectMechanics.LockObjectId) + " | "
-                + fCarriedLog(pOUse, pOScene, 0x9C), "Plain [carried spell] | Plain [carried spell] | Plain []");
-            Check.Str(lsPre + "the anvil and the bones wait for their target",
-                fCarriedLog(pOUse, pOScene, UWObjectMechanics.AnvilObjectId) + " | " + fCarriedLog(pOUse, pOScene, 0xC2),
-                "Used [useon carried, carried spell] | Used [useon carried, carried spell]");
+            Check.Str(pre + "a sack opens, the rune bag shows its runes, a torch not in a hand says so, a lockpick waits for its lock",
+                CarriedLog(use, port, 0x80) + " | " + CarriedLog(use, port, UWObjectIds.RuneBag) + " | "
+                + CarriedLog(use, port, UWObjectMechanics.TorchObjectId) + " | " + CarriedLog(use, port, UWObjectMechanics.LockpickObjectId),
+                "Used [open, trigger] | Used [runes, trigger] | Used [say "
+                + (isUw2 ? 139 : 125) + ", trigger] | Used [useon carried, trigger]");
+            Check.Str(pre + "a coin and the lock have no use of their own (the tail runs), a broken wand nothing at all",
+                CarriedLog(use, port, HandCoinId) + " | " + CarriedLog(use, port, UWObjectMechanics.LockObjectId) + " | "
+                + CarriedLog(use, port, 0x9C), "Plain [trigger] | Plain [trigger] | Plain []");
+            Check.Str(pre + "the anvil and the bones wait for their target",
+                CarriedLog(use, port, UWObjectMechanics.AnvilObjectId) + " | " + CarriedLog(use, port, 0xC2),
+                "Used [useon carried, trigger] | Used [useon carried, trigger]");
 
-            pOScene.CastsOnUse = true;
+            // A SPELL OF ITS OWN (a ring's): cast on use, one charge spent, and the thing counts as used.
+            UWObject ring = new UWObject((ushort)HandCoinId);
+            UWObject charge = new UWObject(UWEnchantSpellRulesUw2.SpellObjectId)
+            {
+                HasQuantity = true, Quality = 2, Quantity = 512 + 8, Flags = 0x4 | 0x8
+            };
 
-            Check.Str(lsPre + "a coin casting its spell on use is used", fCarriedLog(pOUse, pOScene, HandCoinId), "Used [carried spell]");
+            ring.Contents.Add(charge);
+            port.Log.Clear();
+            Check.Str(pre + "a coin casting its spell on use is used, a charge goes",
+                use.UseCarried(ring) + " " + LogOf(port) + " " + charge.Quality, "Used [trigger] 1");
 
-            pOScene.CastsOnUse = false;
+            Check.Str(pre + "a conversation refuses the containers but the rune bag onto the pointer",
+                UWConversationTrade.RefusesContainer(new UWObject(0x80)) + " " + UWConversationTrade.RefusesContainer(new UWObject((ushort)UWObjectIds.RuneBag))
+                + " " + UWConversationTrade.RefusesContainer(new UWObject((ushort)HandCoinId)), "True False False");
 
-            UWClockHolds.SetTalking(true);
+            session.Program.ClockHolds.SetTalking(true);
 
             try
             {
-                Check.Str(lsPre + "in a conversation only a container answers (not the rune bag)",
-                    fCarriedLog(pOUse, pOScene, HandCoinId) + " | " + fCarriedLog(pOUse, pOScene, 0x80) + " | "
-                    + fCarriedLog(pOUse, pOScene, UWObjectIds.RuneBag), "Refused [] | Used [open, carried spell] | Refused []");
+                Check.Str(pre + "in a conversation only a container answers (not the rune bag)",
+                    CarriedLog(use, port, HandCoinId) + " | " + CarriedLog(use, port, 0x80) + " | "
+                    + CarriedLog(use, port, UWObjectIds.RuneBag), "Refused [] | Used [open, trigger] | Refused []");
             }
             finally
             {
-                UWClockHolds.SetTalking(false);
+                session.Program.ClockHolds.SetTalking(false);
             }
 
-            Check.Str(lsPre + "null is refused", pOUse.UseCarried(null).ToString(), "Refused");
+            Check.Str(pre + "null is refused", use.UseCarried(null).ToString(), "Refused");
 
-            if (pbUw2)
+            if (isUw2)
             {
-                Check.Str(lsPre + "the map unrolls (" + (UWReadRulesUw2.UnrollString + 1) + "), a book is read, class 0xD does nothing",
-                    fCarriedLog(pOUse, pOScene, UWReadRulesUw2.Map) + " | " + fCarriedLog(pOUse, pOScene, 0x130) + " | "
-                    + fCarriedLog(pOUse, pOScene, 0x13D), "Used [say " + (UWReadRulesUw2.UnrollString + 1) + ", map] | Used [reading "
+                Check.Str(pre + "the map unrolls (" + (UWReadRulesUw2.UnrollString + 1) + "), a book is read, class 0xD does nothing",
+                    CarriedLog(use, port, UWReadRulesUw2.Map) + " | " + CarriedLog(use, port, 0x130) + " | "
+                    + CarriedLog(use, port, 0x13D), "Used [say " + (UWReadRulesUw2.UnrollString + 1) + ", map] | Used [reading "
                     + UWReadRulesUw2.Use(new UWObject(0x130), true).Kind + "] | Plain []");
-                Check.Str(lsPre + "the watch and the crystal speak, the bottle and the horn are tools, the bedroll sleeps, a key gem waits",
-                    fCarriedLog(pOUse, pOScene, UWReadRulesUw2.Pocketwatch) + " | " + fCarriedLog(pOUse, pOScene, UWReadRulesUw2.StorageCrystal)
-                    + " | " + fCarriedLog(pOUse, pOScene, UWToolRulesUw2.StopperedBottle) + " | " + fCarriedLog(pOUse, pOScene, UWToolRulesUw2.Horn)
-                    + " | " + fCarriedLog(pOUse, pOScene, UWSleepRules.BedrollObjectId) + " | " + fCarriedLog(pOUse, pOScene, 0x118),
-                    "Used [line, carried spell] | Used [line, carried spell] | Used [tool, carried spell] | Used [tool, carried spell]"
-                    + " | Used [bedroll, carried spell] | Used [useon carried, carried spell]");
-                Check.Str(lsPre + "a potion of UseReag and an apple are eaten without the tail, a plant with it",
-                    fCarriedLog(pOUse, pOScene, 0xE1) + " | " + fCarriedLog(pOUse, pOScene, 0xB0) + " | " + fCarriedLog(pOUse, pOScene, 0xCE),
-                    "Used [sound 30, line] | Used [line] | Used [sound 37, line, carried spell]");
+                Check.Str(pre + "the watch and the crystal speak, the bottle and the horn are tools, the bedroll sleeps, a key gem waits",
+                    CarriedLog(use, port, UWReadRulesUw2.Pocketwatch) + " | " + CarriedLog(use, port, UWReadRulesUw2.StorageCrystal)
+                    + " | " + CarriedLog(use, port, UWToolRulesUw2.StopperedBottle) + " | " + CarriedLog(use, port, UWToolRulesUw2.Horn)
+                    + " | " + CarriedLog(use, port, UWSleepRules.BedrollObjectId) + " | " + CarriedLog(use, port, 0x118),
+                    "Used [line, trigger] | Used [line, trigger] | Used [tool, trigger] | Used [tool, trigger]"
+                    + " | Used [camp bedroll, trigger] | Used [useon carried, trigger]");
+                Check.Str(pre + "a potion of UseReag and an apple are eaten without the tail but with the meal's own traps, a plant with both",
+                    CarriedLog(use, port, 0xE1) + " | " + CarriedLog(use, port, 0xB0) + " | " + CarriedLog(use, port, 0xCE),
+                    "Used [sound 30, line, trigger] | Used [line] | Used [sound 37, line, trigger, trigger]");
             }
             else
             {
-                pOScene.Host = new BookHost();
-
-                Check.Str(lsPre + "the map opens without a word, a book is read, the bedroll without sleep is plain",
-                    fCarriedLog(pOUse, pOScene, UWObjectMechanics.MapObjectId) + " | " + fCarriedLog(pOUse, pOScene, 0x130) + " | "
-                    + fCarriedLog(pOUse, pOScene, UWItemUse.BedrollObjectId), "Used [map] | Used [read] | Plain [carried spell]");
-                Check.Str(lsPre + "an apple is eaten without the tail, the dead rotworm with it",
-                    fCarriedLog(pOUse, pOScene, 0xB0) + " | " + fCarriedLog(pOUse, pOScene, 0xD9), "Used [] | Used [carried spell]");
-
-                pOScene.Host = null;
+                Check.Str(pre + "the map opens without a word, a book is read, the bedroll makes camp",
+                    CarriedLog(use, port, UWObjectMechanics.MapObjectId) + " | " + CarriedLog(use, port, 0x130) + " | "
+                    + CarriedLog(use, port, UWItemUse.BedrollObjectId), "Used [map] | Used [read] | Used [camp bedroll, trigger]");
+                Check.Str(pre + "an apple is eaten without the tail, the dead rotworm with it",
+                    CarriedLog(use, port, 0xB0) + " | " + CarriedLog(use, port, 0xD9), "Used [say 127] | Used [say 235, trigger]");
             }
         }
 
-        /// <summary>A carried thing of piId used, with what the seat was asked.</summary>
         /// <summary>
-        /// USE-ON (G-f3e-3b, D170 to D172 (a)): UseThing's wait and ObjectActor in the core for both games - the line, the
+        /// USE-ON: UseThing's wait and ObjectActor in the core for both games - the line, the
         /// cancel, a click in reach, too far with the game's line for every waiting thing (the anvil too), a click on
         /// nothing, the pole staying after a carried target and its switch used from afar with the tail, the anvil's repair,
         /// the rock hammer by the core's rule, a door's lock from the session's doors.
         /// </summary>
-        private static void fCheckUseOnOfGame(UWGameSession pOSession, RecordingUseScene pOScene, UWLevel pOLevel, UWObject pOCoin,
-            bool pbUw2, string psGame, System.Action pfStandFar, System.Action pfStandNear)
+        private static void CheckUseOnOfGame(UWGameSession session, RecordingUsePort port, UWLevel level, UWObject coin,
+            bool isUw2, string game, System.Action standFar, System.Action standNear)
         {
-            UWSessionUse lOUse = pOSession.Use;
-            string lsPre = "session use-on " + psGame + ": ";
-            int liFar = pOSession.Game.Objects.CannotReachToTakeString;
-            UWObject lOKey = new UWObject(0x102);
-            UWObject lOPole = new UWObject((ushort)UWObjectMechanics.PoleObjectId);
-            UWObject lOAnvil = new UWObject((ushort)UWObjectMechanics.AnvilObjectId);
+            UWSessionUse use = session.Use;
+            string pre = "session use-on " + game + ": ";
+            int far = session.Game.Facts.Objects.CannotReachToTakeString;
+            UWObject key = new UWObject(0x102);
+            UWObject pole = new UWObject((ushort)UWObjectMechanics.PoleObjectId);
+            UWObject anvil = new UWObject((ushort)UWObjectMechanics.AnvilObjectId);
 
-            pOScene.Log.Clear();
-            lOUse.BeginUseOn(lOKey);
+            port.Log.Clear();
+            use.BeginUseOn(key);
 
-            string lsBegin = fLogOf(pOScene) + " " + (lOUse.Waiting == lOKey);
+            string begin = LogOf(port) + " " + (use.Waiting == key);
 
-            lOUse.CancelUseOn();
-            Check.Str(lsPre + "the key waits with its line, a cancel ends it", lsBegin + " | " + fLogOf(pOScene) + " " + (lOUse.Waiting == null),
+            use.CancelUseOn();
+            Check.Str(pre + "the key waits with its line, a cancel ends it", begin + " | " + LogOf(port) + " " + (use.Waiting == null),
                 "[line] True | [line, ended] True");
 
-            Check.Str(lsPre + "the key on a thing in reach (no lock), on nothing, too far (the game's line)",
-                fUseOnWorldLog(lOUse, pOScene, lOKey, pOCoin) + " | " + fUseOnWorldLog(lOUse, pOScene, lOKey, null) + " | "
-                + fFar(pfStandFar, pfStandNear, () => fUseOnWorldLog(lOUse, pOScene, lOKey, pOCoin)),
-                "[line, ended, say 4] | [line, ended] | [line, ended, say " + liFar + "]");
-            Check.Str(lsPre + "the anvil in the view: nothing in reach, the reach's line too far; on a carried thing the repair",
-                fUseOnWorldLog(lOUse, pOScene, lOAnvil, pOCoin) + " | "
-                + fFar(pfStandFar, pfStandNear, () => fUseOnWorldLog(lOUse, pOScene, lOAnvil, pOCoin)) + " | "
-                + fUseOnCarriedLog(lOUse, pOScene, lOAnvil, new UWObject(0x04)),
-                "[line, ended] | [line, ended, say " + liFar + "] | [line, ended, repair]");
+            Check.Str(pre + "the key on a thing in reach (no lock), on nothing, too far (the game's line)",
+                UseOnWorldLog(use, port, key, coin) + " | " + UseOnWorldLog(use, port, key, null) + " | "
+                + Far(standFar, standNear, () => UseOnWorldLog(use, port, key, coin)),
+                "[line, ended, say 4] | [line, ended] | [line, ended, say " + far + "]");
+            Check.Str(pre + "the anvil in the view: nothing in reach, the reach's line too far; on a carried sword the repair's question",
+                UseOnWorldLog(use, port, anvil, coin) + " | "
+                + Far(standFar, standNear, () => UseOnWorldLog(use, port, anvil, coin)) + " | "
+                + UseOnCarriedLog(use, port, anvil, new UWObject(RepairSwordId) { Quality = 20 }) + " " + session.Prompt.IsAskingYesNo,
+                "[line, ended] | [line, ended, say " + far + "] | [line, ended] True");
+            session.Prompt.Answer(false);
 
-            pOScene.Log.Clear();
-            lOUse.BeginUseOn(lOPole);
-            lOUse.ApplyOnCarried(pOCoin);
+            port.Log.Clear();
+            use.BeginUseOn(pole);
+            use.ApplyOnCarried(coin);
 
-            string lsPoleStays = fLogOf(pOScene) + " " + (lOUse.Waiting == lOPole);
+            string poleStays = LogOf(port) + " " + (use.Waiting == pole);
 
-            pOScene.Log.Clear();
-            lOUse.ApplyOnCarried(null);
-            Check.Str(lsPre + "the pole on a carried thing refuses and stays (both games), an empty place ends it",
-                lsPoleStays + " | " + fLogOf(pOScene) + " " + (lOUse.Waiting == null),
-                "[line, say " + (pbUw2 ? UWToolRulesUw2.PoleCannotString : UWItemTargetRules.PoleCannotBeUsedMessage) + "] True | [ended] True");
-            Check.Str(lsPre + "the pole on a switch: the line, then the switch used from afar with its tail",
-                fUseOnWorldLog(lOUse, pOScene, lOPole, fUseThingAt(0x170, pOCoin)), pbUw2
-                    ? "[line, ended, say " + UWToolRulesUw2.PoleTriggersString + ", spell]"
-                    : "[line, ended, say " + UWItemTargetRules.PoleTriggersSwitchMessage + ", sound " + UWSoundEffectId.Lockpick + ", spell]");
-            Check.Str(lsPre + "the rock hammer: no effect on a coin, a boulder breaks (the core's rule, the pieces the seat's)",
-                fUseOnWorldLog(lOUse, pOScene, new UWObject((ushort)UWObjectMechanics.RockHammerObjectId), pOCoin) + " | "
-                + fUseOnWorldLog(lOUse, pOScene, new UWObject((ushort)UWObjectMechanics.RockHammerObjectId),
-                    fUseThingAt(UWObjectIds.MediumBoulder, pOCoin)),
-                "[line, ended, say " + fRows(pbUw2).NoEffectLine + "] | [line, ended, say " + fRows(pbUw2).RockBreaksLine + ", rock pieces]");
-            Check.Str(lsPre + "the oil flask on a carried coin, the bones on a coin",
-                fUseOnCarriedLog(lOUse, pOScene, new UWObject((ushort)UWObjectMechanics.OilFlaskObjectId), new UWObject(0xA0)) + " | "
-                + fUseOnWorldLog(lOUse, pOScene, new UWObject((ushort)UWEndgameRules.FirstBonesObjectId), pOCoin),
-                "[line, ended, say " + (pbUw2 ? 193 : 178) + "] | [line, ended, say " + fRows(pbUw2).NoEffectLine + "]");
+            port.Log.Clear();
+            use.ApplyOnCarried(null);
+            Check.Str(pre + "the pole on a carried thing refuses and stays (both games), an empty place ends it",
+                poleStays + " | " + LogOf(port) + " " + (use.Waiting == null),
+                "[line, say " + (isUw2 ? UWToolRulesUw2.PoleCannotString : UWItemTargetRules.PoleCannotBeUsedMessage) + "] True | [ended] True");
+            Check.Str(pre + "the pole on a switch: the line, then the switch used from afar with its tail",
+                UseOnWorldLog(use, port, pole, UseThingAt(0x170, coin)), isUw2
+                    ? "[line, ended, say " + UWToolRulesUw2.PoleTriggersString + ", trigger, trigger]"
+                    : "[line, ended, say " + UWItemTargetRules.PoleTriggersSwitchMessage + ", sound " + UWSoundEffectId.Lockpick + ", trigger]");
+
+            UWObject boulder = WorldThingAt(level, UWObjectIds.MediumBoulder, coin);
+
+            Check.Str(pre + "the rock hammer: no effect on a coin, a boulder breaks and is gone",
+                UseOnWorldLog(use, port, new UWObject((ushort)UWObjectMechanics.RockHammerObjectId), coin) + " | "
+                + UseOnWorldLog(use, port, new UWObject((ushort)UWObjectMechanics.RockHammerObjectId),
+                    boulder) + " " + LiesInWorld(level, boulder),
+                "[line, ended, say " + Rows(isUw2).NoEffectLine + "] | [line, ended, say " + Rows(isUw2).RockBreaksLine + "] False");
+            Check.Str(pre + "the oil flask on a carried coin, the bones on a coin",
+                UseOnCarriedLog(use, port, new UWObject((ushort)UWObjectMechanics.OilFlaskObjectId), new UWObject(0xA0)) + " | "
+                + UseOnWorldLog(use, port, new UWObject((ushort)UWEndgameRules.FirstBonesObjectId), coin),
+                "[line, ended, say " + (isUw2 ? 193 : 178) + "] | [line, ended, say " + Rows(isUw2).NoEffectLine + "]");
 
             // A DOOR from the session's doors: the key and the spike find it there.
-            UWObject lODoor = fUseThingAt(0x140, pOCoin);
+            UWObject door = UseThingAt(0x140, coin);
 
-            pOSession.World.Doors.Add(new UWDoorActor(lODoor, UWDoorMotion.Door(), null,
-                new FakeDoorHost { Level = pOLevel, Session = pOSession }));
-            Check.Str(lsPre + "a closed door from the session's doors: the key, the spike",
-                fUseOnWorldLog(lOUse, pOScene, lOKey, lODoor) + " | "
-                + fUseOnWorldLog(lOUse, pOScene, new UWObject((ushort)UWObjectMechanics.SpikeObjectId), lODoor),
-                pbUw2 ? "[line, ended, say 4] | [line, ended]" : "[line, ended, say 4] | [line, ended, say 130]");
+            session.World.Doors.Add(new UWDoorActor(door, UWDoorMotion.Door(), null,
+                new FakeDoorHost { Level = level, Session = session }));
+            Check.Str(pre + "a closed door from the session's doors: the key, the spike",
+                UseOnWorldLog(use, port, key, door) + " | "
+                + UseOnWorldLog(use, port, new UWObject((ushort)UWObjectMechanics.SpikeObjectId), door),
+                isUw2 ? "[line, ended, say 4] | [line, ended]" : "[line, ended, say 4] | [line, ended, say 130]");
         }
 
         /// <summary>
-        /// THE QUESTION, THE LOOK AND THE TALK (G-f3e-4a, D173 to D174 (a)): the session's yes or no question holds the game
+        /// THE QUESTION, THE LOOK AND THE TALK: the session's yes or no question holds the game
         /// until the frame after its answer and takes one at a time; the bridge's use speaks (the core's RectLook), the
         /// second game's bottle and horn work from the world; the look in the world says its lines and then sets off the
         /// look trigger, in the pack the trigger first; TalkTo for both games - nothing, a thing, the game's own (the first
         /// game's shrine and silent decal, the second game's wisp), a creature turned against the player, one that answers
         /// on its slot.
         /// </summary>
-        private static void fCheckLookAndTalkOfGame(UWGameSession pOSession, RecordingUseScene pOScene, UWLevel pOLevel, UWObject pOCoin,
-            DataImport pOData, bool pbUw2, string psGame)
+        private static void CheckLookAndTalkOfGame(UWGameSession session, RecordingUsePort port, UWLevel level, UWObject coin,
+            DataImport data, bool isUw2, string game)
         {
-            UWSessionUse lOUse = pOSession.Use;
-            UWSessionPrompt lOPrompt = pOSession.Prompt;
-            bool? lbAnswer = null;
+            UWSessionUse use = session.Use;
+            UWSessionPrompt prompt = session.Prompt;
+            bool? answer = null;
 
             // THE QUESTION: one at a time, the game held until the frame after the answer.
-            bool lbFirst = lOPrompt.Ask("Smoke? ", pbYes => lbAnswer = pbYes);
-            bool lbSecond = lOPrompt.Ask("Again? ", null);
-            string lsShown = lOPrompt.Question.PromptText;
-            bool lbHeld = UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
+            bool first = prompt.Ask("Smoke? ", yes => answer = yes);
+            bool second = prompt.Ask("Again? ", null);
+            string shown = prompt.Question.PromptText;
+            bool held = session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
 
-            lOPrompt.Answer(false);
+            prompt.Answer(false);
 
-            bool lbHeldInFrame = UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
+            bool heldInFrame = session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
 
-            pOSession.BeginFrame(new UWFrameInput(0.01, false, false));
+            session.BeginFrame(new UWFrameInput(0.01, false, false));
 
-            Check.Str("session question " + psGame + ": asked once, the second refused, \"Yes\" shown, the game held, the answer no",
-                lbFirst + " " + lbSecond + " " + lsShown + " " + lbHeld + " " + lbAnswer, "True False Smoke? Yes True False");
-            Check.Str("session question " + psGame + ": still held in the answer's frame, free from the next",
-                lbHeldInFrame + " " + UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold), "True False");
+            Check.Str("session question " + game + ": asked once, the second refused, \"Yes\" shown, the game held, the answer no",
+                first + " " + second + " " + shown + " " + held + " " + answer, "True False Smoke? Yes True False");
+            Check.Str("session question " + game + ": still held in the answer's frame, free from the next",
+                heldInFrame + " " + session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold), "True False");
 
             // THE BRIDGE'S USE (RectLook with -1): "You see a bridge.", with flags of 2 and more the floor they name.
-            UWObject lOBridge = fUseThingAt(0x164, pOCoin);
-            UWObject lOFloorBridge = fUseThingAt(0x164, pOCoin);
+            UWObject bridge = UseThingAt(0x164, coin);
+            UWObject floorBridge = UseThingAt(0x164, coin);
 
-            lOFloorBridge.Flags = 2;
+            floorBridge.Flags = 2;
 
-            Check.Str("session use " + psGame + ": a bridge says its line (" + pOSession.Game.Use.BridgeString + "), one with flags 2 its floor",
-                fUseLog(lOUse, pOScene, lOBridge) + " | " + fUseLog(lOUse, pOScene, lOFloorBridge),
-                "Used [say " + pOSession.Game.Use.BridgeString + ", spell] | Used [line, spell]");
+            Check.Str("session use " + game + ": a bridge says its line (" + session.Game.Facts.Use.BridgeString + "), one with flags 2 its floor",
+                UseLog(use, port, bridge) + " | " + UseLog(use, port, floorBridge),
+                "Used [say " + session.Game.Facts.Use.BridgeString + ", trigger] | Used [line, trigger]");
 
-            if (pbUw2)
+            if (isUw2)
                 Check.Str("session use UW2: the stoppered bottle and the horn work from the world (UseUnique asks no how)",
-                    fUseLog(lOUse, pOScene, fUseThingAt(UWToolRulesUw2.StopperedBottle, pOCoin)) + " | "
-                    + fUseLog(lOUse, pOScene, fUseThingAt(UWToolRulesUw2.Horn, pOCoin)), "Used [tool, spell] | Used [tool, spell]");
+                    UseLog(use, port, UseThingAt(UWToolRulesUw2.StopperedBottle, coin)) + " | "
+                    + UseLog(use, port, UseThingAt(UWToolRulesUw2.Horn, coin)), "Used [tool, trigger] | Used [tool, trigger]");
 
             // THE LOOK: in the world the lines, then the trigger (no trap on a coin); in the pack the trigger first.
-            UWSessionLook lOLook = pOSession.Look;
+            UWSessionLook look = session.Look;
 
-            pOScene.RecordsTriggers = true;
-            pOScene.Log.Clear();
-            lOLook.LookAtWorld(pOCoin, true);
+            port.Log.Clear();
+            look.LookAtWorld(coin, true);
 
-            string lsWorld = fLogOf(pOScene);
+            string world = LogOf(port);
 
-            pOScene.Log.Clear();
-            lOLook.LookAtCarried(pOCoin);
+            port.Log.Clear();
+            look.LookAtCarried(coin);
 
-            string lsCarried = fLogOf(pOScene);
+            string carried = LogOf(port);
 
-            pOScene.RecordsTriggers = false;
-
-            Check.Str("session look " + psGame + ": in the world the lines and then the trigger, in the pack the trigger first",
-                lsWorld + " | " + lsCarried, "[look line, trigger] | [trigger, carried look]");
+            Check.Str("session look " + game + ": in the world the lines and then the trigger, in the pack the trigger first",
+                world + " | " + carried, "[look line, trigger] | [trigger, carried look]");
 
             // THE TALK: nothing, a thing, the game's own, a creature against the player, one that answers.
-            UWSessionTalk lOTalk = pOSession.Talk;
-            IUWConversationVariant lIVariant = pOSession.Game.Conversation;
-            string lsNothing = lIVariant.NothingToTalkString > 0 ? "say " + lIVariant.NothingToTalkString : "line";
+            UWSessionTalk talk = session.Talk;
+            IUWConversationVariant variant = session.Game.Conversation;
+            UWConversationFacts variantFacts = session.Game.Facts.Conversation;
+            string nothing = "say " + variantFacts.NothingToTalkString;
+            UWObjectFacts objectFacts = session.Game.Facts.Objects;
 
-            Check.Str("session talk " + psGame + ": nothing and a coin cannot be talked to", fTalkLog(lOTalk, pOScene, null) + " | "
-                + fTalkLog(lOTalk, pOScene, pOCoin), "False [" + lsNothing + "] | False [line]");
+            Check.Str("click lines " + game + ": use, get and talk on nothing, get on what is not taken",
+                data.GameData.Texts.General(objectFacts.NothingToUseString) + " " + data.GameData.Texts.General(objectFacts.NothingToGetString)
+                + " " + data.GameData.Texts.General(variantFacts.NothingToTalkString) + " " + data.GameData.Texts.General(objectFacts.CannotPickUpString),
+                "You cannot use that. Nothing to get. You cannot talk to that. You cannot pick that up.");
 
-            if (pbUw2)
+            // Who is talked to: a creature in both, a wisp in the second game, the shrine by the modern E in the first.
+            UWObject wisp = new UWObject((ushort)UWTalkRulesUw2.WispId);
+            UWObject shrineThing = new UWObject((ushort)UWShrineRules.ShrineObjectId);
+
+            Check.Str("talk by a drag " + game + ": a creature, a coin, a wisp; the modern use talks to: a coin, the shrine",
+                variant.IsTalkedTo(new UWNpc(0x44) { ID = 0x44 }) + " " + variant.IsTalkedTo(coin) + " " + variant.IsTalkedTo(wisp) + " "
+                + variant.AnswersTalk(session, coin) + " " + variant.AnswersTalk(session, shrineThing),
+                isUw2 ? "True False True False False" : "True False False False True");
+
+            Check.Str("session talk " + game + ": nothing and a coin cannot be talked to", TalkLog(talk, port, null) + " | "
+                + TalkLog(talk, port, coin), "False [" + nothing + "] | False [line]");
+
+            if (isUw2)
                 Check.Str("session talk UW2: a wisp talks through its stand-in (slot 0x30)",
-                    fTalkLog(lOTalk, pOScene, new UWObject((ushort)UWTalkRulesUw2.WispId)), "True [talk " + UWTalkRulesUw2.WispWhoami + "]");
+                    TalkLog(talk, port, new UWObject((ushort)UWTalkRulesUw2.WispId)), "True [talk " + UWTalkRulesUw2.WispWhoami + "]");
             else
             {
-                string lsShrine = fTalkLog(lOTalk, pOScene, new UWObject((ushort)UWShrineRules.ShrineObjectId)) + " " + pOSession.Prompt.IsTyping;
+                string shrine = TalkLog(talk, port, new UWObject((ushort)UWShrineRules.ShrineObjectId)) + " " + session.Prompt.IsTyping;
 
-                // The mantra typed and answered: the seat chants it.
-                foreach (char lcLetter in "Ra")
-                    pOSession.Prompt.Type(lcLetter);
+                // The mantra typed and answered: the shrine's rules chant it.
+                foreach (char letter in "Ra")
+                    session.Prompt.Type(letter);
 
-                pOSession.Prompt.AnswerText();
+                session.Prompt.AnswerText();
 
                 Check.Str("session talk UW1: the shrine asks the mantra and chants the answer, the decal without the princess says nothing",
-                    lsShrine + " " + fLogOf(pOScene) + " | " + fTalkLog(lOTalk, pOScene, new UWObject((ushort)UWClickRules.SpecialDecorationObjectId)),
-                    "False [] True [chant Ra] | False []");
+                    shrine + " " + LogOf(port) + " | " + TalkLog(talk, port, new UWObject((ushort)UWClickRules.SpecialDecorationObjectId)),
+                    "False [] True [say 27, line] | False []");
             }
 
-            UWNpc lOAgainst = new UWNpc(0x44) { ID = 0x44, NPCwhoami = 0, NPCGoal = 5, NPCGTarg = 1, NPCAttitude = 1 };
+            UWNpc against = new UWNpc(0x44) { ID = 0x44, WhoAmI = 0, Goal = 5, GTarg = 1, Attitude = 1 };
 
-            Check.Str("session talk " + psGame + ": a creature fighting the player gives no response", fTalkLog(lOTalk, pOScene, lOAgainst),
+            Check.Str("session talk " + game + ": a creature fighting the player gives no response", TalkLog(talk, port, against),
                 "False [line]");
 
-            UWNpc lOPartner = null;
-            int liSlot = 0;
+            UWNpc partner = null;
+            int slot = 0;
 
-            foreach (UWObject lOThing in pOLevel.Masterlist)
+            foreach (UWObject obj in level.Masterlist)
             {
-                if (lOThing is UWNpc lONpc && lONpc.NPCwhoami != 0 && UWTalkRules.Answer(lONpc, pOData.Conversations, false, lIVariant,
-                    out liSlot) == UWTalkRules.AnswerEnum.Talks)
+                if (obj is UWNpc npc && npc.WhoAmI != 0 && new UWTalkRules(session.Game).Answer(npc, data.GameData.Conversations, false, out slot) == UWTalkRules.AnswerEnum.Talks)
                 {
-                    lOPartner = lONpc;
+                    partner = npc;
                     break;
                 }
             }
 
-            Check.Str("session talk " + psGame + ": the first willing creature of level 1 talks on its whoami's slot",
-                lOPartner != null ? fTalkLog(lOTalk, pOScene, lOPartner) + " " + (liSlot == lOPartner.NPCwhoami) : "none",
-                "True [talk " + liSlot + "] True");
-            Check.Str("session talk: the slot of a creature without whoami is its class's", UWTalkRules.SlotOf(new UWNpc(0x4A) { ID = 0x4A })
+            Check.Str("session talk " + game + ": the first willing creature of level 1 talks on its whoami's slot",
+                partner != null ? TalkLog(talk, port, partner) + " " + (slot == partner.WhoAmI) : "none",
+                "True [talk " + slot + "] True");
+            Check.Str("session talk: the slot of a creature without whoami is its class's", new UWTalkRules(UWGameProfiles.Uw1).SlotOf(new UWNpc(0x4A) { ID = 0x4A })
                 .ToString("X"), "10A");
         }
 
         /// <summary>
-        /// THE COUNT, THE TEXT, THE HOLD, THE COMMAND AND THE CAMP (G-f3e-4b, D174 (b), D175 (a)): "Move how many?" and the
+        /// THE COUNT, THE TEXT, THE HOLD, THE COMMAND AND THE CAMP: "Move how many?" and the
         /// typed text are the session's questions beside the yes or no one, one at a time; the input stays the question's
         /// through the answer's frame and, when a mouse button answered, until the buttons are up, the clock with it; the
         /// command mode is deal_with_icons for both games (the lit icon off again, the fight the record's drawn weapon, any
         /// other icon sheathes it, the weapon hand's toggle); camp sleeps in a carried bedroll, else on the ground, and not
         /// while a night is shown.
         /// </summary>
-        private static void fCheckQuestionsAndCommandOfGame(UWGameSession pOSession, RecordingUseScene pOScene, string psGame)
+        private static void CheckQuestionsAndCommandOfGame(UWGameSession session, RecordingUsePort port, string game)
         {
-            UWSessionPrompt lOPrompt = pOSession.Prompt;
-            int liCounted = -1;
+            UWSessionPrompt prompt = session.Prompt;
+            int counted = -1;
 
             // THE COUNT: one at a time, the number clamped to the stack, a cancel takes nothing.
-            bool lbAsked = lOPrompt.AskCount(5, piCount => liCounted = piCount);
-            bool lbOther = lOPrompt.Ask("Smoke? ", null);
+            bool asked = prompt.AskCount(5, count => counted = count);
+            bool other = prompt.Ask("Smoke? ", null);
 
-            lOPrompt.AnswerCount(9);
+            prompt.AnswerCount(9);
 
-            int liClamped = liCounted;
+            int clamped = counted;
 
-            lOPrompt.AskCount(5, piCount => liCounted = piCount);
-            lOPrompt.AnswerCount(0);
+            prompt.AskCount(5, count => counted = count);
+            prompt.AnswerCount(0);
 
-            Check.Str("session question " + psGame + ": the count asked, a yes or no refused meanwhile, 9 of 5 takes 5, a cancel none",
-                lbAsked + " " + lbOther + " " + liClamped + " " + liCounted, "True False 5 0");
+            Check.Str("session question " + game + ": the count asked, a yes or no refused meanwhile, 9 of 5 takes 5, a cancel none",
+                asked + " " + other + " " + clamped + " " + counted, "True False 5 0");
 
             // THE TEXT: ten letters at most, backspace, the empty answer, the drop tells nobody.
-            string lsTyped = null;
+            string typed = null;
 
-            lOPrompt.AskText("Chant: ", 3, psText => lsTyped = psText);
+            prompt.AskText("Chant: ", 3, text => typed = text);
 
-            foreach (char lcLetter in "Ohm!")
-                lOPrompt.Type(lcLetter);
+            foreach (char letter in "Ohm!")
+                prompt.Type(letter);
 
-            string lsFull = lOPrompt.Text;
+            string full = prompt.Text;
 
-            lOPrompt.Backspace();
-            lOPrompt.AnswerText();
+            prompt.Backspace();
+            prompt.AnswerText();
 
-            string lsAnswered = lsTyped;
+            string answered = typed;
 
-            lOPrompt.AskText("Chant: ", 3, psText => lsTyped = psText);
-            lOPrompt.Type('X');
-            lOPrompt.AnswerText(true);
+            prompt.AskText("Chant: ", 3, text => typed = text);
+            prompt.Type('X');
+            prompt.AnswerText(true);
 
-            string lsEmpty = lsTyped;
+            string empty = typed;
 
-            lsTyped = "untouched";
-            lOPrompt.AskText("Chant: ", 3, psText => lsTyped = psText);
-            lOPrompt.DropText();
+            typed = "untouched";
+            prompt.AskText("Chant: ", 3, text => typed = text);
+            prompt.DropText();
 
-            Check.Str("session question " + psGame + ": the text keeps three of four letters, backspace, the empty answer, a drop answers nothing",
-                lsFull + " " + lsAnswered + " [" + lsEmpty + "] " + lsTyped, "Ohm Oh [] untouched");
+            Check.Str("session question " + game + ": the text keeps three of four letters, backspace, the empty answer, a drop answers nothing",
+                full + " " + answered + " [" + empty + "] " + typed, "Ohm Oh [] untouched");
 
             // THE HOLD: through the answer's frame; answered by a button, until the buttons are up.
-            pOSession.BeginFrame(new UWFrameInput(0.01, false, false));
-            lOPrompt.Ask("Smoke? ", null);
+            session.BeginFrame(new UWFrameInput(0.01, false, false));
+            prompt.Ask("Smoke? ", null);
 
-            bool lbAsking = lOPrompt.HoldsInput && UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
+            bool asking = prompt.HoldsInput && session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
 
-            lOPrompt.Answer(true, true);
+            prompt.Answer(true, true);
 
-            bool lbAnswerFrame = lOPrompt.HoldsInput;
+            bool answerFrame = prompt.HoldsInput;
 
-            pOSession.BeginFrame(new UWFrameInput(0.01, false, false, true));
+            session.BeginFrame(new UWFrameInput(0.01, false, false, true));
 
-            bool lbButtonHeld = lOPrompt.HoldsInput && UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
+            bool buttonHeld = prompt.HoldsInput && session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
 
-            pOSession.BeginFrame(new UWFrameInput(0.01, false, false, false));
+            session.BeginFrame(new UWFrameInput(0.01, false, false, false));
 
-            bool lbFree = !lOPrompt.HoldsInput && !UWClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
+            bool free = !prompt.HoldsInput && !session.Program.ClockHolds.IsHeldBy(UWClockHolds.QuestionHold);
 
-            lOPrompt.AskCount(3, null);
-            lOPrompt.AnswerCount(1);
+            prompt.AskCount(3, null);
+            prompt.AnswerCount(1);
 
-            bool lbKeyFrame = lOPrompt.HoldsInput;
+            bool keyFrame = prompt.HoldsInput;
 
-            pOSession.BeginFrame(new UWFrameInput(0.01, false, false, true));
+            session.BeginFrame(new UWFrameInput(0.01, false, false, true));
 
-            Check.Str("session question " + psGame + ": asked held, the answer's frame held, a button answer held while the button is, then free; a key answer free the next frame",
-                lbAsking + " " + lbAnswerFrame + " " + lbButtonHeld + " " + lbFree + " " + lbKeyFrame + " " + lOPrompt.HoldsInput,
+            Check.Str("session question " + game + ": asked held, the answer's frame held, a button answer held while the button is, then free; a key answer free the next frame",
+                asking + " " + answerFrame + " " + buttonHeld + " " + free + " " + keyFrame + " " + prompt.HoldsInput,
                 "True True True True True False");
 
             // THE COMMAND MODE.
-            UWSessionCommand lOCommand = pOSession.Command;
-            List<string> lOChanges = new List<string>();
-            System.Action<UWCommandMode> lFChanged = peBefore => lOChanges.Add(peBefore + ">" + lOCommand.Mode);
+            UWSessionCommand command = session.Command;
+            FightMusicPort music = new FightMusicPort();
+            IUWPresentationPort shownBefore = session.Ports.Presentation;
 
-            lOCommand.Reset();
-            lOCommand.Changed += lFChanged;
+            session.Ports.Presentation = music;
 
             try
             {
-                lOCommand.Choose(UWCommandMode.Look);
+                command.Choose(UWCommandMode.Look);
 
-                string lsLook = lOCommand.Mode + " " + lOCommand.ShowsRedX;
+                string look = command.Mode + " " + command.ShowsRedX;
 
-                lOCommand.Choose(UWCommandMode.Look);
-                lOCommand.Choose(UWCommandMode.Talk);
-                lOCommand.Choose(UWCommandMode.Fight);
+                command.Choose(UWCommandMode.Look);
 
-                string lsFight = lOCommand.Mode + " " + pOSession.PlayerState.IsWeaponDrawn;
+                string off = command.Mode.ToString();
 
-                lOCommand.Choose(UWCommandMode.Use);
+                command.Choose(UWCommandMode.Talk);
+                command.Choose(UWCommandMode.Fight);
 
-                string lsUse = lOCommand.Mode + " " + pOSession.PlayerState.IsWeaponDrawn;
+                string fight = command.Mode + " " + session.PlayerState.IsWeaponDrawn;
 
-                lOCommand.Choose(UWCommandMode.Options);
-                lOCommand.ToggleFight();
-                lOCommand.ToggleFight();
+                command.Choose(UWCommandMode.Use);
 
-                Check.Str("session command " + psGame + ": look lit (the red X), off again, talk, the fight draws, use sheathes, options nothing, the hand toggles",
-                    lsLook + " | " + lsFight + " | " + lsUse + " | " + lOCommand.Mode + " | " + string.Join(" ", lOChanges),
-                    "Look True | Fight True | Use False | None | None>Look Look>None None>Talk Talk>Fight Fight>Use Use>Fight Fight>None");
+                string use = command.Mode + " " + session.PlayerState.IsWeaponDrawn;
+
+                command.Choose(UWCommandMode.Options);
+                command.ToggleFight();
+                command.ToggleFight();
+
+                Check.Str("session command " + game + ": look lit (the red X), off again, talk, the fight draws, use sheathes, options nothing, the hand toggles; the music hears of each fight",
+                    look + " | " + off + " | " + fight + " | " + use + " | " + command.Mode + " | " + string.Join(" ", music.Changes),
+                    "Look True | None | Fight True | Use False | None | Drawn Sheathed Drawn PutAway");
+
+                // A begun strike is dropped by every change, the icon's and the hand's.
+                command.PickFight();
+                session.PlayerState.Attack.BlowPending = true;
+                command.Choose(UWCommandMode.Look);
+
+                bool afterIcon = session.PlayerState.Attack.BlowPending;
+
+                command.PickFight();
+                session.PlayerState.Attack.BlowPending = true;
+                command.ToggleFight();
+
+                // The second game's hand ends the swing itself, which needs one under way: the session tick's check.
+                if (session.Game.Facts.Combat.PuntForgetsTheSwing)
+                    Check.Str("session command " + game + ": the strike under way is dropped by the icon and by the hand",
+                        afterIcon + " " + session.PlayerState.Attack.BlowPending, "False False");
             }
             finally
             {
-                lOCommand.Changed -= lFChanged;
-                lOCommand.Reset();
+                session.Ports.Presentation = shownBefore;
             }
 
             // CAMP: on the ground, with a bedroll in it, not while a night is shown.
-            UWInventoryModel lOInventory = pOSession.PlayerState.Inventory;
+            UWInventoryModel inventory = session.PlayerState.Inventory;
 
-            pOScene.Log.Clear();
-            pOSession.Use.Camp();
+            port.Log.Clear();
+            session.Use.Camp();
 
-            UWObject lOBedroll = new UWObject((ushort)UWSleepRules.BedrollObjectId);
+            UWObject bedroll = new UWObject((ushort)UWSleepRules.BedrollObjectId);
 
-            lOInventory.PickUpToCursor(lOBedroll);
-            lOInventory.DropCursorItemInFirstFreeBackpackSlot();
-            pOSession.Use.Camp();
-            UWClockHolds.Hold(UWClockHolds.NightHold);
+            inventory.PickUpToCursor(bedroll);
+            inventory.DropCursorItemInFirstFreeBackpackSlot();
+            session.Use.Camp();
+            session.Program.ClockHolds.Hold(UWClockHolds.NightHold);
 
-            bool lbNight;
-
-            try
-            {
-                lbNight = pOSession.Use.Camp();
-            }
-            finally
-            {
-                UWClockHolds.Release(UWClockHolds.NightHold);
-            }
-
-            Check.Str("session camp " + psGame + ": on the ground, in a carried bedroll, refused while a night is shown",
-                fLogOf(pOScene) + " " + lbNight, "[camp ground, camp bedroll] False");
-        }
-
-        private static string fTalkLog(UWSessionTalk pOTalk, RecordingUseScene pOScene, UWObject pOThing)
-        {
-            pOScene.Log.Clear();
-
-            bool lbTalks = pOTalk.TalkTo(pOThing);
-
-            return lbTalks + " " + fLogOf(pOScene);
-        }
-
-        private static UWToolRows fRows(bool pbUw2)
-        {
-            return pbUw2 ? UWToolRows.Uw2 : UWToolRows.Uw1;
-        }
-
-        private static string fLogOf(RecordingUseScene pOScene)
-        {
-            return "[" + string.Join(", ", pOScene.Log) + "]";
-        }
-
-        /// <summary>pOThing waits and the click in the view names pOTarget (null: nothing).</summary>
-        private static string fUseOnWorldLog(UWSessionUse pOUse, RecordingUseScene pOScene, UWObject pOThing, UWObject pOTarget)
-        {
-            pOScene.Log.Clear();
-            pOUse.BeginUseOn(pOThing);
-            pOUse.ApplyOnWorld(pOTarget);
-
-            return fLogOf(pOScene);
-        }
-
-        /// <summary>pOThing waits and the click in the pack names pOTarget; the mode ended after, or not.</summary>
-        private static string fUseOnCarriedLog(UWSessionUse pOUse, RecordingUseScene pOScene, UWObject pOThing, UWObject pOTarget)
-        {
-            pOScene.Log.Clear();
-            pOUse.BeginUseOn(pOThing);
-            pOUse.ApplyOnCarried(pOTarget);
-
-            string lsLog = fLogOf(pOScene);
-
-            pOUse.CancelUseOn();
-
-            return lsLog;
-        }
-
-        private static string fFar(System.Action pfStandFar, System.Action pfStandNear, System.Func<string> pfDo)
-        {
-            pfStandFar();
+            bool night;
 
             try
             {
-                return pfDo();
+                night = session.Use.Camp();
             }
             finally
             {
-                pfStandNear();
+                session.Program.ClockHolds.Release(UWClockHolds.NightHold);
+            }
+
+            Check.Str("session camp " + game + ": on the ground, in a carried bedroll, refused while a night is shown",
+                LogOf(port) + " " + night, "[camp ground, camp bedroll] False");
+
+            // The key and the button ask CanCamp: a character with an inventory, and in the second game no paralysis.
+            string able = session.Use.CanCamp.ToString();
+            UWPlayerRecordUw2 paralysed = session.PlayerState.Record.FileUw2;
+
+            if (paralysed != null)
+            {
+                paralysed.SetParalysis(3);
+                able += " " + session.Use.CanCamp;
+                paralysed.SetParalysis(0);
+            }
+
+            Check.Str("session camp " + game + ": CanCamp, paralysed", able, paralysed != null ? "True False" : "True");
+
+            // The track key asks CanTrack: in the second game neither paralysed nor in the black of a night.
+            string track = session.Casting.CanTrack.ToString();
+
+            session.Program.ClockHolds.Hold(UWClockHolds.NightHold);
+            track += " " + session.Casting.CanTrack;
+            session.Program.ClockHolds.Release(UWClockHolds.NightHold);
+
+            if (paralysed != null)
+            {
+                paralysed.SetParalysis(3);
+                track += " " + session.Casting.CanTrack;
+                paralysed.SetParalysis(0);
+            }
+
+            Check.Str("session track " + game + ": CanTrack, in a night, paralysed", track, paralysed != null ? "True False False" : "True True");
+        }
+
+        private static string TalkLog(UWSessionTalk talk, RecordingUsePort port, UWObject obj)
+        {
+            port.Log.Clear();
+
+            bool talks = talk.TalkTo(obj);
+
+            return talks + " " + LogOf(port);
+        }
+
+        private static UWToolRows Rows(bool isUw2)
+        {
+            return isUw2 ? UWToolRows.Uw2 : UWToolRows.Uw1;
+        }
+
+        private static string LogOf(RecordingUsePort port)
+        {
+            return "[" + string.Join(", ", port.Log) + "]";
+        }
+
+        /// <summary>obj waits and the click in the view names target (null: nothing).</summary>
+        private static string UseOnWorldLog(UWSessionUse use, RecordingUsePort port, UWObject obj, UWObject target)
+        {
+            port.Log.Clear();
+            use.BeginUseOn(obj);
+            use.ApplyOnWorld(target);
+
+            return LogOf(port);
+        }
+
+        /// <summary>obj waits and the click in the pack names target; the mode ended after, or not.</summary>
+        private static string UseOnCarriedLog(UWSessionUse use, RecordingUsePort port, UWObject obj, UWObject target)
+        {
+            port.Log.Clear();
+            use.BeginUseOn(obj);
+            use.ApplyOnCarried(target);
+
+            string log = LogOf(port);
+
+            use.CancelUseOn();
+
+            return log;
+        }
+
+        private static string Far(System.Action standFar, System.Action standNear, System.Func<string> act)
+        {
+            standFar();
+
+            try
+            {
+                return act();
+            }
+            finally
+            {
+                standNear();
             }
         }
 
-        private static string fCarriedLog(UWSessionUse pOUse, RecordingUseScene pOScene, int piId)
+        /// <summary>A carried thing of id used, with what the port was asked.</summary>
+        private static string CarriedLog(UWSessionUse use, RecordingUsePort port, int id)
         {
-            pOScene.Log.Clear();
+            port.Log.Clear();
 
-            UWUseOutcome leOutcome = pOUse.UseCarried(new UWObject((ushort)piId));
+            UWUseOutcome outcome = use.UseCarried(new UWObject((ushort)id));
 
-            return leOutcome + " [" + string.Join(", ", pOScene.Log) + "]";
+            return outcome + " [" + string.Join(", ", port.Log) + "]";
         }
 
-        /// <summary>A thing of piId lying where pOAt lies (the record's tile and spot: what the reach measures).</summary>
-        private static UWObject fUseThingAt(int piId, UWObject pOAt)
+        /// <summary>A thing of id lying where at lies (the record's tile and spot: what the reach measures).</summary>
+        private static UWObject UseThingAt(int id, UWObject at)
         {
-            return new UWObject((ushort)piId)
+            return new UWObject((ushort)id)
             {
-                TileX = pOAt.TileX, TileY = pOAt.TileY, XPos = pOAt.XPos, YPos = pOAt.YPos, ZPos = pOAt.ZPos
+                TileX = at.TileX, TileY = at.TileY, XPos = at.XPos, YPos = at.YPos, ZPos = at.ZPos
             };
         }
 
-        private static string fUseLog(UWSessionUse pOUse, RecordingUseScene pOScene, UWObject pOThing)
+        private static string UseLog(UWSessionUse use, RecordingUsePort port, UWObject obj)
         {
-            pOScene.Log.Clear();
+            port.Log.Clear();
 
-            UWUseOutcome leOutcome = pOUse.Use(pOThing);
+            UWUseOutcome outcome = use.Use(obj);
 
-            return leOutcome + " [" + string.Join(", ", pOScene.Log) + "]";
+            return outcome + " [" + string.Join(", ", port.Log) + "]";
         }
     }
 }

@@ -4,26 +4,24 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MOTION CORE ON A SMALL MAP (stage 1 of the motion rework, 2026-10-05): real motion
+    /// THE MOTION CORE ON A SMALL MAP: real motion
     /// steps of thrown objects on synthetic tiles with the real COMOBJ.DAT, a fake world that
-    /// records what the host would do, and the original's own RNG so a run is repeatable. These
-    /// are the first checks that move anything; until then the self-check only scripted the
-    /// outcome of a step.
+    /// records what the host would do, and the original's own RNG so a run is repeatable.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A thrown item of the player from tile 8/8, eighth 4/4, on the floor, heading
         /// north (+y) with the pitch; false when the launch finds no room.</summary>
-        private static bool fThrow(FakeMotionWorld pOWorld, UWMobileObjectMotion pOMotion, DataImport pOData,
-            int piItemId, int piPitch, int piHeading8, out UWMobileRecord pORecord, int piLauncherZPos = 16)
+        private static bool Throw(FakeMotionWorld world, UWMobileObjectMotion motion, DataImport data,
+            int itemId, int pitch, int heading8, out UWMobileRecord record, int launcherZPos = 16)
         {
-            UWCommonObjectProperties.Entry lOPlayer;
+            UWCommonObjectProperties.Entry player;
 
-            pOData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out lOPlayer);
+            data.GameData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out player);
 
-            pORecord = new UWMobileRecord { Object = new UWObject((ushort)piItemId), Index = 1024 };
+            record = new UWMobileRecord { Object = new UWObject((ushort)itemId), Index = 1024 };
 
-            UWMobileObjectMotion.Launcher lOLauncher = new UWMobileObjectMotion.Launcher
+            UWMobileObjectMotion.Launcher launcher = new UWMobileObjectMotion.Launcher
             {
                 Index = 1,
                 IsCreature = true,
@@ -32,34 +30,34 @@ namespace UnderworldRevisited.Tools
                 TileY = 8,
                 XPos = 4,
                 YPos = 4,
-                ZPos = piLauncherZPos,
-                Octant = (piHeading8 >> 5) & 7,
-                FineHeadingBits = piHeading8 & 0x1F,
-                Height = lOPlayer.Height,
-                Radius = lOPlayer.Radius
+                ZPos = launcherZPos,
+                Octant = (heading8 >> 5) & 7,
+                FineHeadingBits = heading8 & 0x1F,
+                Height = player.Height,
+                Radius = player.Radius
             };
 
-            if (!pOMotion.TryLaunch(pORecord, lOLauncher, true, 0, piPitch, 0x0F))
+            if (!motion.TryLaunch(record, launcher, true, 0, pitch, 0x0F))
                 return false;
 
-            pORecord.Hp = 0x28;
+            record.Hp = 0x28;
 
             return true;
         }
 
         /// <summary>Steps until the object rests or is removed; the steps taken, or -1 when it
         /// never stopped.</summary>
-        private static int fFly(FakeMotionWorld pOWorld, UWMobileObjectMotion pOMotion, UWMobileRecord pORecord, out int piLowestZ)
+        private static int Fly(FakeMotionWorld world, UWMobileObjectMotion motion, UWMobileRecord record, out int lowestZ)
         {
-            piLowestZ = int.MaxValue;
+            lowestZ = int.MaxValue;
 
-            for (int liStep = 0; liStep < 600; liStep++)
+            for (int step = 0; step < 600; step++)
             {
-                if (!pOMotion.Step(pORecord))
-                    return liStep + 1;
+                if (!motion.Step(record))
+                    return step + 1;
 
-                if (pORecord.ZPos < piLowestZ)
-                    piLowestZ = pORecord.ZPos;
+                if (record.ZPos < lowestZ)
+                    lowestZ = record.ZPos;
             }
 
             return -1;
@@ -73,296 +71,296 @@ namespace UnderworldRevisited.Tools
 
         private const int ValuableThing = 0xE1;
 
-        private static void fCheckObjectMotion(DataImport pOData)
+        private void CheckObjectMotion(DataImport data)
         {
             Check.Group("Object motion (the engine-free core on a small map)");
 
             // The sine table: the binary's own words, not a rounded sine (entry 45 would be 29268).
-            int liSin;
-            int liCos;
+            int sin;
+            int cos;
 
-            UWMotionTables.SinCos(0x100, out liSin, out liCos);
-            fExpectInt("motion: sine of one step", liSin, 804);
-            UWMotionTables.SinCos(0x2D00, out liSin, out liCos);
-            fExpectInt("motion: sine entry 45 is the table's 29269", liSin, 29269);
-            UWMotionTables.SinCos(0x4000, out liSin, out liCos);
-            fExpectInt("motion: sine of a quarter turn", liSin, 32767);
-            fExpectInt("motion: cosine of a quarter turn", liCos, 0);
-            UWMotionTables.SinCos(0x0080, out liSin, out liCos);
-            fExpectInt("motion: half a step interpolates to 402", liSin, 402);
+            UWMotionTables.SinCos(0x100, out sin, out cos);
+            ExpectInt("motion: sine of one step", sin, 804);
+            UWMotionTables.SinCos(0x2D00, out sin, out cos);
+            ExpectInt("motion: sine entry 45 is the table's 29269", sin, 29269);
+            UWMotionTables.SinCos(0x4000, out sin, out cos);
+            ExpectInt("motion: sine of a quarter turn", sin, 32767);
+            ExpectInt("motion: cosine of a quarter turn", cos, 0);
+            UWMotionTables.SinCos(0x0080, out sin, out cos);
+            ExpectInt("motion: half a step interpolates to 402", sin, 402);
 
             // GetCoordinateInDirection: the table over 0x80, times the distance, over 0x100, then
             // pushed away from zero.
-            int liX = 100;
-            int liY = 100;
+            int x = 100;
+            int y = 100;
 
-            UWMobileObjectMotion.StepInDirection(0, 7, ref liX, ref liY);
-            fExpectInt("motion: a step north of 7 moves y by 7", liY, 107);
-            fExpectInt("motion: ... and x not at all", liX, 100);
-            UWMobileObjectMotion.StepInDirection(0x40, 7, ref liX, ref liY);
-            fExpectInt("motion: a step east of 7 moves x by 7", liX, 107);
-            UWMobileObjectMotion.StepInDirection(0x20, 7, ref liX, ref liY);
-            fExpectInt("motion: a step north-east of 7 moves x by 5", liX, 112);
-            fExpectInt("motion: ... and y by 5", liY, 112);
+            UWMobileObjectMotion.StepInDirection(0, 7, ref x, ref y);
+            ExpectInt("motion: a step north of 7 moves y by 7", y, 107);
+            ExpectInt("motion: ... and x not at all", x, 100);
+            UWMobileObjectMotion.StepInDirection(0x40, 7, ref x, ref y);
+            ExpectInt("motion: a step east of 7 moves x by 7", x, 107);
+            UWMobileObjectMotion.StepInDirection(0x20, 7, ref x, ref y);
+            ExpectInt("motion: a step north-east of 7 moves x by 5", x, 112);
+            ExpectInt("motion: ... and y by 5", y, 112);
 
-            if (pOData == null || pOData.CommonObjectProperties == null)
+            if (data == null || data.GameData.CommonObjectProperties == null)
             {
-                fFail("motion", "no COMOBJ.DAT");
+                Fail("motion", "no COMOBJ.DAT");
 
                 return;
             }
 
-            UWCommonObjectProperties.Entry lOCommon;
-            UWCommonObjectProperties.Entry lOValuable;
+            UWCommonObjectProperties.Entry common;
+            UWCommonObjectProperties.Entry valuable;
 
-            pOData.CommonObjectProperties.TryGet(CommonThing, out lOCommon);
-            pOData.CommonObjectProperties.TryGet(ValuableThing, out lOValuable);
-            fExpectBool("motion: the common thing is what the water takes",
-                lOCommon.ProjectileCulling == 0 && UWLiquidCulling.AlwaysSwallows(lOCommon.CullingPriority), true);
-            fExpectBool("motion: the valuable thing is what it keeps",
-                lOValuable.ProjectileCulling == 0 && UWLiquidCulling.NeverSwallows(lOValuable.CullingPriority), true);
+            data.GameData.CommonObjectProperties.TryGet(CommonThing, out common);
+            data.GameData.CommonObjectProperties.TryGet(ValuableThing, out valuable);
+            ExpectBool("motion: the common thing is what the water takes",
+                common.ProjectileCulling == 0 && UWLiquidCulling.AlwaysSwallows(common.CullingPriority), true);
+            ExpectBool("motion: the valuable thing is what it keeps",
+                valuable.ProjectileCulling == 0 && UWLiquidCulling.NeverSwallows(valuable.CullingPriority), true);
 
-            fCheckThrowAhead(pOData, CommonThing);
-            fCheckWallMirror(pOData, CommonThing);
-            fCheckWater(pOData, CommonThing, ValuableThing);
-            fCheckDropOff(pOData, CommonThing);
-            fCheckStraightDrop(pOData, CommonThing);
-            fCheckLaunchRoom(pOData, CommonThing);
-            fCheckSchedule(pOData, CommonThing);
-            fCheckMissileAtCreature(pOData);
-            fCheckBlowTarget(pOData);
+            CheckThrowAhead(data, CommonThing);
+            CheckWallMirror(data, CommonThing);
+            CheckWater(data, CommonThing, ValuableThing);
+            CheckDropOff(data, CommonThing);
+            CheckStraightDrop(data, CommonThing);
+            CheckLaunchRoom(data, CommonThing);
+            CheckSchedule(data, CommonThing);
+            CheckMissileAtCreature(data);
+            CheckBlowTarget(data);
         }
 
-        private static void fCheckThrowAhead(DataImport pOData, int piItemId)
+        private void CheckThrowAhead(DataImport data, int itemId)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-            UWMobileRecord lORecord;
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+            UWMobileRecord record;
 
-            fExpectBool("motion: a throw on open floor finds room", fThrow(lOWorld, lOMotion, pOData, piItemId, 2, 0, out lORecord), true);
+            ExpectBool("motion: a throw on open floor finds room", Throw(world, motion, data, itemId, 2, 0, out record), true);
 
-            int liStartY = (lORecord.TileY * 8) + lORecord.YPos;
-            int liLowest;
-            int liSteps = fFly(lOWorld, lOMotion, lORecord, out liLowest);
+            int startY = (record.TileY * 8) + record.YPos;
+            int lowest;
+            int steps = Fly(world, motion, record, out lowest);
 
-            fExpectBool("motion: the thrown thing comes to rest", liSteps > 0, true);
-            fExpectInt("motion: it is placed as a lying object", lOWorld.Rested, 1);
-            fExpectInt("motion: nothing removed it", lOWorld.Removed, 0);
-            fExpectBool("motion: it lies ahead of the thrower (north)", (lOWorld.RestTileY * 8) + lOWorld.RestYPos > liStartY + 8, true);
-            fExpectInt("motion: it rests on the floor", lOWorld.RestZPos, 16);
-            fExpectBool("motion: it never went below the floor", liLowest >= 16, true);
-            fExpectBool("motion: the floor sounded at least once", lOWorld.LandingSounds >= 1, true);
-            fExpectInt("motion: it keeps its quality", lOWorld.RestQuality, 0x28);
+            ExpectBool("motion: the thrown thing comes to rest", steps > 0, true);
+            ExpectInt("motion: it is placed as a lying object", world.Rested, 1);
+            ExpectInt("motion: nothing removed it", world.Removed, 0);
+            ExpectBool("motion: it lies ahead of the thrower (north)", (world.RestTileY * 8) + world.RestYPos > startY + 8, true);
+            ExpectInt("motion: it rests on the floor", world.RestZPos, 16);
+            ExpectBool("motion: it never went below the floor", lowest >= 16, true);
+            ExpectBool("motion: the floor sounded at least once", world.LandingSounds >= 1, true);
+            ExpectInt("motion: it keeps its quality", world.RestQuality, 0x28);
 
             // The same seed, the same flight: repeatable.
-            FakeMotionWorld lOAgain = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotionAgain = new UWMobileObjectMotion(lOAgain, lOAgain, pOData.CommonObjectProperties);
-            UWMobileRecord lORecordAgain;
+            FakeMotionWorld again = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motionAgain = new UWMobileObjectMotion(again, again, data.GameData.CommonObjectProperties);
+            UWMobileRecord recordAgain;
 
-            fThrow(lOAgain, lOMotionAgain, pOData, piItemId, 2, 0, out lORecordAgain);
+            Throw(again, motionAgain, data, itemId, 2, 0, out recordAgain);
 
-            int liStepsAgain = fFly(lOAgain, lOMotionAgain, lORecordAgain, out liLowest);
+            int stepsAgain = Fly(again, motionAgain, recordAgain, out lowest);
 
-            fExpectBool("motion: the same seed gives the same flight",
-                liStepsAgain == liSteps && lOAgain.RestTileX == lOWorld.RestTileX && lOAgain.RestTileY == lOWorld.RestTileY
-                && lOAgain.RestXPos == lOWorld.RestXPos && lOAgain.RestYPos == lOWorld.RestYPos, true);
+            ExpectBool("motion: the same seed gives the same flight",
+                stepsAgain == steps && again.RestTileX == world.RestTileX && again.RestTileY == world.RestTileY
+                && again.RestXPos == world.RestXPos && again.RestYPos == world.RestYPos, true);
         }
 
-        private static void fCheckWallMirror(DataImport pOData, int piItemId)
+        private void CheckWallMirror(DataImport data, int itemId)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-            UWMobileRecord lORecord;
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+            UWMobileRecord record;
 
             // A wall across the way two tiles ahead.
-            lOWorld.Paint(1, 11, FakeMotionWorld.Size - 2, 11, 0, 0, 0);
+            world.Paint(1, 11, FakeMotionWorld.Size - 2, 11, 0, 0, 0);
 
-            fThrow(lOWorld, lOMotion, pOData, piItemId, 1, 0, out lORecord);
+            Throw(world, motion, data, itemId, 1, 0, out record);
 
-            bool lbMirrored = false;
-            bool lbInsideWall = false;
+            bool mirrored = false;
+            bool insideWall = false;
 
-            for (int liStep = 0; liStep < 600 && !lbInsideWall; liStep++)
+            for (int step = 0; step < 600 && !insideWall; step++)
             {
-                if (!lOMotion.Step(lORecord))
+                if (!motion.Step(record))
                     break;
 
-                if (lORecord.HeadingByte == 0x80)
-                    lbMirrored = true;
+                if (record.HeadingByte == 0x80)
+                    mirrored = true;
 
-                lbInsideWall = lORecord.TileY >= 11;
+                insideWall = record.TileY >= 11;
             }
 
-            fExpectBool("motion: never inside the wall", lbInsideWall, false);
-            fExpectBool("motion: a head-on wall hit mirrors the heading (north to south)", lbMirrored, true);
-            fExpectInt("motion: it rests before the wall", lOWorld.Rested, 1);
-            fExpectBool("motion: ... in front of it", lOWorld.RestTileY < 11, true);
+            ExpectBool("motion: never inside the wall", insideWall, false);
+            ExpectBool("motion: a head-on wall hit mirrors the heading (north to south)", mirrored, true);
+            ExpectInt("motion: it rests before the wall", world.Rested, 1);
+            ExpectBool("motion: ... in front of it", world.RestTileY < 11, true);
         }
 
-        private static void fCheckWater(DataImport pOData, int piCommon, int piValuable)
+        private void CheckWater(DataImport data, int common, int valuable)
         {
             // Water from two tiles ahead on: the common thing splashes and is gone, the valuable
             // one splashes and lies on the water floor.
-            for (int liRound = 0; liRound < 2; liRound++)
+            for (int round = 0; round < 2; round++)
             {
-                FakeMotionWorld lOWorld = new FakeMotionWorld();
-                UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-                UWMobileRecord lORecord;
+                FakeMotionWorld world = new FakeMotionWorld(_context);
+                UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+                UWMobileRecord record;
 
-                lOWorld.Paint(1, 10, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 2, 1);
+                world.Paint(1, 10, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 2, 1);
 
-                int liItem = liRound == 0 ? piCommon : piValuable;
+                int item = round == 0 ? common : valuable;
 
-                fThrow(lOWorld, lOMotion, pOData, liItem, 2, 0, out lORecord);
+                Throw(world, motion, data, item, 2, 0, out record);
 
-                int liLowest;
+                int lowest;
 
-                fFly(lOWorld, lOMotion, lORecord, out liLowest);
+                Fly(world, motion, record, out lowest);
 
-                string lsWhat = liRound == 0 ? "a common thing" : "a valuable thing";
+                string what = round == 0 ? "a common thing" : "a valuable thing";
 
-                fExpectInt("motion: " + lsWhat + " thrown into water splashes", lOWorld.Splashes, 1);
-                fExpectInt("motion: " + lsWhat + " is " + (liRound == 0 ? "taken by the water" : "not taken"),
-                    lOWorld.Removed, liRound == 0 ? 1 : 0);
-                fExpectInt("motion: " + lsWhat + (liRound == 0 ? " does not lie there" : " lies on the water floor"),
-                    lOWorld.Rested, liRound == 0 ? 0 : 1);
+                ExpectInt("motion: " + what + " thrown into water splashes", world.Splashes, 1);
+                ExpectInt("motion: " + what + " is " + (round == 0 ? "taken by the water" : "not taken"),
+                    world.Removed, round == 0 ? 1 : 0);
+                ExpectInt("motion: " + what + (round == 0 ? " does not lie there" : " lies on the water floor"),
+                    world.Rested, round == 0 ? 0 : 1);
             }
         }
 
-        private static void fCheckDropOff(DataImport pOData, int piItemId)
+        private void CheckDropOff(DataImport data, int itemId)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-            UWMobileRecord lORecord;
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+            UWMobileRecord record;
 
             // The thrower stands on a plateau of height 6 that ends two tiles ahead; beyond it the
             // floor is 2 - the thing lands on the plateau or flies over its edge, and comes to rest
             // on the lower floor.
-            lOWorld.Paint(1, 1, FakeMotionWorld.Size - 2, 10, 1, 6, 0);
+            world.Paint(1, 1, FakeMotionWorld.Size - 2, 10, 1, 6, 0);
 
-            UWCommonObjectProperties.Entry lOPlayer;
+            UWCommonObjectProperties.Entry player;
 
-            pOData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out lOPlayer);
+            data.GameData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out player);
 
-            lORecord = new UWMobileRecord { Object = new UWObject((ushort)piItemId), Index = 1024 };
+            record = new UWMobileRecord { Object = new UWObject((ushort)itemId), Index = 1024 };
 
-            UWMobileObjectMotion.Launcher lOLauncher = new UWMobileObjectMotion.Launcher
+            UWMobileObjectMotion.Launcher launcher = new UWMobileObjectMotion.Launcher
             {
                 Index = 1, IsCreature = true, IsPlayer = true, TileX = 8, TileY = 8, XPos = 4, YPos = 4, ZPos = 48,
-                Octant = 0, FineHeadingBits = 0, Height = lOPlayer.Height, Radius = lOPlayer.Radius
+                Octant = 0, FineHeadingBits = 0, Height = player.Height, Radius = player.Radius
             };
 
-            fExpectBool("motion: a throw from the plateau finds room", lOMotion.TryLaunch(lORecord, lOLauncher, true, 0, 1, 0x0F), true);
+            ExpectBool("motion: a throw from the plateau finds room", motion.TryLaunch(record, launcher, true, 0, 1, 0x0F), true);
 
-            int liLowest;
-            int liSteps = fFly(lOWorld, lOMotion, lORecord, out liLowest);
+            int lowest;
+            int steps = Fly(world, motion, record, out lowest);
 
-            fExpectBool("motion: the thing comes to rest beyond the edge", liSteps > 0 && lOWorld.Rested == 1, true);
-            fExpectBool("motion: ... on the lower floor", lOWorld.RestTileY > 10, true);
-            fExpectInt("motion: ... at the lower floor's height", lOWorld.RestZPos, 16);
+            ExpectBool("motion: the thing comes to rest beyond the edge", steps > 0 && world.Rested == 1, true);
+            ExpectBool("motion: ... on the lower floor", world.RestTileY > 10, true);
+            ExpectInt("motion: ... at the lower floor's height", world.RestZPos, 16);
 
             // The owner byte at the launch (missile_fire, combat/MISSILE.C:290-300): the player's 1;
             // a source that is no creature - the trap's spot (UWMissileWorld.LaunchFromSpot) - 0.
-            UWMobileRecord lOTrapArrow = new UWMobileRecord { Object = new UWObject(0x12), Index = 1025 };
-            UWMobileObjectMotion.Launcher lOSpot = new UWMobileObjectMotion.Launcher
+            UWMobileRecord trapArrow = new UWMobileRecord { Object = new UWObject(0x12), Index = 1025 };
+            UWMobileObjectMotion.Launcher spot = new UWMobileObjectMotion.Launcher
             {
                 Index = 0, TileX = 8, TileY = 8, XPos = 4, YPos = 4, ZPos = 60, Octant = 0, FineHeadingBits = 0, Height = 0,
                 Radius = 0
             };
 
-            fExpectBool("motion: the player's throw is his (owner 1), a trap's arrow nobody's (owner 0)",
-                lORecord.Owner == UWMissileHitRules.PlayerOwner && lOMotion.TryLaunch(lOTrapArrow, lOSpot, true, 0, 0, 0x14)
-                && lOTrapArrow.Owner == 0, true);
+            ExpectBool("motion: the player's throw is his (owner 1), a trap's arrow nobody's (owner 0)",
+                record.Owner == UWMissileHitRules.PlayerOwner && motion.TryLaunch(trapArrow, spot, true, 0, 0, 0x14)
+                && trapArrow.Owner == 0, true);
         }
 
-        private static void fCheckStraightDrop(DataImport pOData, int piItemId)
+        private void CheckStraightDrop(DataImport data, int itemId)
         {
             // The rounding of a descending step: with gravity the vertical speed becomes -256,
             // the rate 64, dz -0x1000 - an exact multiple of 0x800, which the original rounds to
             // THREE coarse z instead of two (motion-core.md 9, quirk 4).
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
 
-            lOWorld.Paint(1, 1, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 0, 0);
+            world.Paint(1, 1, FakeMotionWorld.Size - 2, FakeMotionWorld.Size - 2, 1, 0, 0);
 
-            UWMobileRecord lORecord = new UWMobileRecord
+            UWMobileRecord record = new UWMobileRecord
             {
-                Object = new UWObject((ushort)piItemId), Index = 1024, TileX = 8, TileY = 8, XPos = 4, YPos = 4, ZPos = 40,
+                Object = new UWObject((ushort)itemId), Index = 1024, TileX = 8, TileY = 8, XPos = 4, YPos = 4, ZPos = 40,
                 FineX = (8 << 8) + (4 << 5) + 0xF, FineY = (8 << 8) + (4 << 5) + 0xF, FineZ = 40 << 3,
                 HeadingByte = 0, SpeedByte = 0, GravityBit = true, VzField = 13, Period = 1, Phase = 1, Hp = 0x28
             };
 
-            fExpectBool("motion: a straight drop steps", lOMotion.Step(lORecord), true);
-            fExpectInt("motion: ... three coarse z in the first step, not two", lORecord.ZPos, 37);
-            fExpectInt("motion: ... keeps its place", lORecord.XPos, 4);
-            fExpectInt("motion: ... stores the vertical speed in steps of 64", lORecord.VzField, 12);
+            ExpectBool("motion: a straight drop steps", motion.Step(record), true);
+            ExpectInt("motion: ... three coarse z in the first step, not two", record.ZPos, 37);
+            ExpectInt("motion: ... keeps its place", record.XPos, 4);
+            ExpectInt("motion: ... stores the vertical speed in steps of 64", record.VzField, 12);
         }
 
-        private static void fCheckLaunchRoom(DataImport pOData, int piItemId)
+        private void CheckLaunchRoom(DataImport data, int itemId)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-            UWMobileRecord lORecord;
-            UWCommonObjectProperties.Entry lOPlayer;
-            UWCommonObjectProperties.Entry lOItem;
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+            UWMobileRecord record;
+            UWCommonObjectProperties.Entry player;
+            UWCommonObjectProperties.Entry item;
 
-            pOData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out lOPlayer);
-            pOData.CommonObjectProperties.TryGet(piItemId, out lOItem);
+            data.GameData.CommonObjectProperties.TryGet(UWObjectMechanics.AdventurerObjectId, out player);
+            data.GameData.CommonObjectProperties.TryGet(itemId, out item);
 
             // The start lies both radii plus four eighths ahead.
-            fThrow(lOWorld, lOMotion, pOData, piItemId, 0, 0, out lORecord);
+            Throw(world, motion, data, itemId, 0, 0, out record);
 
-            int liExpected = (8 * 8) + 4 + lOPlayer.Radius + lOItem.Radius + 4;
+            int expected = (8 * 8) + 4 + player.Radius + item.Radius + 4;
 
-            fExpectInt("motion: the start lies radii + 4 eighths ahead", (lORecord.TileY * 8) + lORecord.YPos, liExpected);
-            fExpectInt("motion: ... five sixths of the thrower's height up", lORecord.ZPos, 16 + ((lOPlayer.Height * 5) / 6));
-            fExpectInt("motion: ... due one unit after the clock", lORecord.Phase, 1);
-            fExpectInt("motion: ... every unit", lORecord.Period, 1);
+            ExpectInt("motion: the start lies radii + 4 eighths ahead", (record.TileY * 8) + record.YPos, expected);
+            ExpectInt("motion: ... five sixths of the thrower's height up", record.ZPos, 16 + ((player.Height * 5) / 6));
+            ExpectInt("motion: ... due one unit after the clock", record.Phase, 1);
+            ExpectInt("motion: ... every unit", record.Period, 1);
 
             // A wall right ahead: no room.
-            FakeMotionWorld lOBlocked = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotionBlocked = new UWMobileObjectMotion(lOBlocked, lOBlocked, pOData.CommonObjectProperties);
+            FakeMotionWorld blocked = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motionBlocked = new UWMobileObjectMotion(blocked, blocked, data.GameData.CommonObjectProperties);
 
-            lOBlocked.Paint(1, 9, FakeMotionWorld.Size - 2, 9, 0, 0, 0);
-            fExpectBool("motion: a throw into a wall finds no room", fThrow(lOBlocked, lOMotionBlocked, pOData, piItemId, 0, 0, out lORecord), false);
+            blocked.Paint(1, 9, FakeMotionWorld.Size - 2, 9, 0, 0, 0);
+            ExpectBool("motion: a throw into a wall finds no room", Throw(blocked, motionBlocked, data, itemId, 0, 0, out record), false);
 
             // A man-sized creature standing at the start (height 23, up to the missile's z): no
             // room either. A short one is flown over - a level fireball passes a bloodworm.
-            FakeMotionWorld lOCrowded = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotionCrowded = new UWMobileObjectMotion(lOCrowded, lOCrowded, pOData.CommonObjectProperties);
+            FakeMotionWorld crowded = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motionCrowded = new UWMobileObjectMotion(crowded, crowded, data.GameData.CommonObjectProperties);
 
-            lOCrowded.AddBody(8, 9, new UWMotionBody { Index = 7, ItemId = UWObjectMechanics.AdventurerObjectId, XPos = 4, YPos = 3, ZPos = 16, IsMobile = true, IsCreature = true });
-            fExpectBool("motion: a throw into a man-sized creature finds no room", fThrow(lOCrowded, lOMotionCrowded, pOData, piItemId, 0, 0, out lORecord), false);
+            crowded.AddBody(8, 9, new UWMotionBody { Index = 7, ItemId = UWObjectMechanics.AdventurerObjectId, XPos = 4, YPos = 3, ZPos = 16, IsMobile = true, IsCreature = true });
+            ExpectBool("motion: a throw into a man-sized creature finds no room", Throw(crowded, motionCrowded, data, itemId, 0, 0, out record), false);
 
-            FakeMotionWorld lOLow = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotionLow = new UWMobileObjectMotion(lOLow, lOLow, pOData.CommonObjectProperties);
+            FakeMotionWorld low = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motionLow = new UWMobileObjectMotion(low, low, data.GameData.CommonObjectProperties);
 
-            lOLow.AddBody(8, 9, new UWMotionBody { Index = 7, ItemId = UWObjectMechanics.AdventurerObjectId, XPos = 4, YPos = 3, ZPos = 2, IsMobile = true, IsCreature = true });
-            fExpectBool("motion: a throw over a creature's head finds room", fThrow(lOLow, lOMotionLow, pOData, piItemId, 0, 0, out lORecord), true);
+            low.AddBody(8, 9, new UWMotionBody { Index = 7, ItemId = UWObjectMechanics.AdventurerObjectId, XPos = 4, YPos = 3, ZPos = 2, IsMobile = true, IsCreature = true });
+            ExpectBool("motion: a throw over a creature's head finds room", Throw(low, motionLow, data, itemId, 0, 0, out record), true);
         }
 
-        private static void fCheckSchedule(DataImport pOData, int piItemId)
+        private void CheckSchedule(DataImport data, int itemId)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-            UWMobileRecord lORecord;
-            UWCritterClock lOClock = new UWCritterClock();
+            FakeMotionWorld world = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+            UWMobileRecord record;
+            UWCritterClock clock = new UWCritterClock();
 
-            fThrow(lOWorld, lOMotion, pOData, piItemId, 3, 0, out lORecord);
+            Throw(world, motion, data, itemId, 3, 0, out record);
 
             // Launched at clock 0 it is due at 1 - and the due test wants the clock PAST the
             // phase, so the first unit leaves it, the second steps it (seg007_1798_3825).
-            lOClock.Advance(16, false);
-            fExpectBool("motion: the first clock unit leaves a launched missile", lOMotion.RunDueSteps(lORecord, lOClock), true);
-            fExpectInt("motion: ... its phase stays", lORecord.Phase, 1);
-            lOClock.Advance(16, false);
-            lOMotion.RunDueSteps(lORecord, lOClock);
-            fExpectInt("motion: the second unit steps it, a unit on", lORecord.Phase, 2);
+            clock.Advance(16, false);
+            ExpectBool("motion: the first clock unit leaves a launched missile", motion.RunDueSteps(record, clock), true);
+            ExpectInt("motion: ... its phase stays", record.Phase, 1);
+            clock.Advance(16, false);
+            motion.RunDueSteps(record, clock);
+            ExpectInt("motion: the second unit steps it, a unit on", record.Phase, 2);
 
             // Speed halves the world: 32 ticks are one unit.
-            lOClock.Advance(32, true);
-            lOMotion.RunDueSteps(lORecord, lOClock);
-            fExpectInt("motion: under Speed 32 ticks are one step", lORecord.Phase, 3);
+            clock.Advance(32, true);
+            motion.RunDueSteps(record, clock);
+            ExpectInt("motion: under Speed 32 ticks are one step", record.Phase, 3);
         }
         /// <summary>
         /// A magic missile (0x17: weightless, elasticity 0, culling 8) at a goblin on the floor, shot
@@ -373,56 +371,56 @@ namespace UnderworldRevisited.Tools
         /// above onto a creature's HEAD the vertical pass lands on it and, the creature being nothing
         /// to stand on, the missile HOPS off (DoCollision, see the hop in UWMotionCore) and vanishes
         /// where it lands - the mountainman is 18 high, one below the launch height, so a shot a
-        /// little down at one lands on its head (per user, 2026-10-05: the missile bounced off).
+        /// little down at one lands on its head.
         /// </summary>
-        private static void fCheckMissileAtCreature(DataImport pOData)
+        private void CheckMissileAtCreature(DataImport data)
         {
-            foreach (int liCase in new[] { 0x1700, 0x17FF, 0x17FE, 0x1600 })
+            foreach (int packed in new[] { 0x1700, 0x17FF, 0x17FE, 0x1600 })
             {
-                int liItemId = liCase >> 8;
-                int liPitch = (sbyte)(liCase & 0xFF);
-                FakeMotionWorld lOWorld = new FakeMotionWorld();
-                UWMobileObjectMotion lOMotion = new UWMobileObjectMotion(lOWorld, lOWorld, pOData.CommonObjectProperties);
-                UWMobileRecord lORecord;
+                int itemId = packed >> 8;
+                int pitch = (sbyte)(packed & 0xFF);
+                FakeMotionWorld world = new FakeMotionWorld(_context);
+                UWMobileObjectMotion motion = new UWMobileObjectMotion(world, world, data.GameData.CommonObjectProperties);
+                UWMobileRecord record;
 
-                lOWorld.AddBody(8, 10, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
+                world.AddBody(8, 10, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
 
-                fThrow(lOWorld, lOMotion, pOData, liItemId, liPitch, 0, out lORecord);
+                Throw(world, motion, data, itemId, pitch, 0, out record);
 
-                int liLowest;
-                int liSteps = fFly(lOWorld, lOMotion, lORecord, out liLowest);
-                string lsName = (liItemId == 0x17 ? "magic missile" : "acid") + " at pitch " + liPitch;
+                int lowest;
+                int steps = Fly(world, motion, record, out lowest);
+                string name = (itemId == 0x17 ? "magic missile" : "acid") + " at pitch " + pitch;
 
-                fExpectBool("motion: the " + lsName + " hits the creature", lOWorld.Log.Contains("missile 1024 hits 5"), true);
-                fExpectInt("motion: ... is removed", lOWorld.Removed, 1);
-                fExpectInt("motion: ... never lies down", lOWorld.Rested, 0);
-                fExpectBool("motion: ... within " + (liItemId == 0x17 ? "six" : "twelve") + " steps (" + liSteps + ")",
-                    liSteps > 0 && liSteps <= (liItemId == 0x17 ? 6 : 12), true);
-                fExpectBool("motion: ... at the creature's tile", lORecord.TileY == 10, true);
+                ExpectBool("motion: the " + name + " hits the creature", world.Log.Contains("missile 1024 hits 5"), true);
+                ExpectInt("motion: ... is removed", world.Removed, 1);
+                ExpectInt("motion: ... never lies down", world.Rested, 0);
+                ExpectBool("motion: ... within " + (itemId == 0x17 ? "six" : "twelve") + " steps (" + steps + ")",
+                    steps > 0 && steps <= (itemId == 0x17 ? 6 : 12), true);
+                ExpectBool("motion: ... at the creature's tile", record.TileY == 10, true);
             }
 
             // From a ledge onto the goblin's head: the hop.
-            FakeMotionWorld lOAbove = new FakeMotionWorld();
-            UWMobileObjectMotion lOMotionAbove = new UWMobileObjectMotion(lOAbove, lOAbove, pOData.CommonObjectProperties);
-            UWMobileRecord lORecordAbove;
+            FakeMotionWorld above = new FakeMotionWorld(_context);
+            UWMobileObjectMotion motionAbove = new UWMobileObjectMotion(above, above, data.GameData.CommonObjectProperties);
+            UWMobileRecord recordAbove;
 
-            lOAbove.AddBody(8, 10, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
-            fThrow(lOAbove, lOMotionAbove, pOData, 0x17, -5, 0, out lORecordAbove, 40);
+            above.AddBody(8, 10, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
+            Throw(above, motionAbove, data, 0x17, -5, 0, out recordAbove, 40);
 
-            bool lbHopped = false;
+            bool hopped = false;
 
-            for (int liStep = 0; liStep < 60; liStep++)
+            for (int step = 0; step < 60; step++)
             {
-                if (!lOMotionAbove.Step(lORecordAbove))
+                if (!motionAbove.Step(recordAbove))
                     break;
 
-                if (lORecordAbove.SpeedByte == 5 && lORecordAbove.GravityBit)
-                    lbHopped = true;
+                if (recordAbove.SpeedByte == 5 && recordAbove.GravityBit)
+                    hopped = true;
             }
 
-            fExpectBool("motion: a magic missile coming down on the creature's head hits it", lOAbove.Log.Contains("missile 1024 hits 5"), true);
-            fExpectBool("motion: ... and hops off (speed 5, gravity on)", lbHopped, true);
-            fExpectInt("motion: ... and is removed where it lands", lOAbove.Removed, 1);
+            ExpectBool("motion: a magic missile coming down on the creature's head hits it", above.Log.Contains("missile 1024 hits 5"), true);
+            ExpectBool("motion: ... and hops off (speed 5, gravity on)", hopped, true);
+            ExpectInt("motion: ... and is removed where it lands", above.Removed, 1);
         }
 
         /// <summary>The open door 0x14C (radius 3, height 128) and the goblin of audit B5, as SAVE4
@@ -430,56 +428,56 @@ namespace UnderworldRevisited.Tools
         /// at 96. The map here is shifted: the player's tile 13/43 is 13/13.</summary>
         private const int BlowDoorKind = 0x14C;
 
-        private static int fBlow(FakeMotionWorld pOWorld, DataImport pOData, int piX8, int piY8, int piZ, int piAttackerX8,
-            int piAttackerY8, out UWMotionCore pOCore)
+        private static int Blow(FakeMotionWorld world, DataImport data, int x8, int y8, int z, int attackerX8,
+            int attackerY8, out UWMotionCore core)
         {
-            pOCore = new UWMotionCore(pOWorld, pOData.CommonObjectProperties);
-            pOCore.Mover = new UWMotionBody { Index = 1, ItemId = 0x7F, IsMobile = true, IsCreature = true };
+            core = new UWMotionCore(world, data.GameData.CommonObjectProperties);
+            core.Mover = new UWMotionBody { Index = 1, ItemId = 0x7F, IsMobile = true, IsCreature = true };
 
             // The fist's radius 2: the probe's radius 3 and height (2 * 2 + 1) * 4.
-            pOCore.SetCalc(piX8, piY8, piZ, 3, 20, 1);
+            core.SetCalc(x8, y8, z, 3, 20, 1);
 
-            return UWPlayerAttack.PickBlowTarget(pOCore, piAttackerX8, piAttackerY8, null);
+            return UWPlayerAttack.PickBlowTarget(core, attackerX8, attackerY8, null);
         }
 
-        private static void fCheckBlowTarget(DataImport pOData)
+        private void CheckBlowTarget(DataImport data)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
+            FakeMotionWorld world = new FakeMotionWorld(_context);
 
-            lOWorld.AddBody(12, 14, new UWMotionBody { Index = 4096, ItemId = BlowDoorKind, XPos = 3, YPos = 3, ZPos = 120 });
-            lOWorld.AddBody(12, 14, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 3, YPos = 3, ZPos = 96, IsMobile = true, IsCreature = true });
+            world.AddBody(12, 14, new UWMotionBody { Index = 4096, ItemId = BlowDoorKind, XPos = 3, YPos = 3, ZPos = 120 });
+            world.AddBody(12, 14, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 3, YPos = 3, ZPos = 96, IsMobile = true, IsCreature = true });
 
             // From the load position (fine 4/4 of tile 13/13, heading 315 degrees) move_along puts
             // the probe 5 eighths ahead at 104/112; a slash's bottom is 96 + 23 / 3.
-            UWMotionCore lOCore;
-            int liFound = fBlow(lOWorld, pOData, 104, 112, 103, 108, 108, out lOCore);
+            UWMotionCore core;
+            int found = Blow(world, data, 104, 112, 103, 108, 108, out core);
 
-            fExpectInt("blow: from the load spot the door's box is struck (B5)",
-                liFound >= 0 ? lOCore.Records[liFound].Body.Index : liFound, 4096);
+            ExpectInt("blow: from the load spot the door's box is struck (B5)",
+                found >= 0 ? core.Records[found].Body.Index : found, 4096);
 
             // A stab's probe (bottom 96, top 116) passes below the raised open door.
-            liFound = fBlow(lOWorld, pOData, 104, 112, 96, 108, 108, out lOCore);
-            fExpectInt("blow: ... a stab passes below the open door, no wall test", liFound, UWPlayerAttack.BlowStruckNothing);
+            found = Blow(world, data, 104, 112, 96, 108, 108, out core);
+            ExpectInt("blow: ... a stab passes below the open door, no wall test", found, UWPlayerAttack.BlowStruckNothing);
 
             // Two eighths closer to the corner the goblin's box (radius 2 less one) is in reach too;
             // it lies as near as the door and comes first by its lower bottom.
-            liFound = fBlow(lOWorld, pOData, 102, 114, 103, 106, 110, out lOCore);
-            fExpectInt("blow: closer to the corner the goblin is struck (B5)",
-                liFound >= 0 ? lOCore.Records[liFound].Body.Index : liFound, 5);
+            found = Blow(world, data, 102, 114, 103, 106, 110, out core);
+            ExpectInt("blow: closer to the corner the goblin is struck (B5)",
+                found >= 0 ? core.Records[found].Body.Index : found, 5);
 
             // In the open room nothing is in the probe: the terrain decides.
-            liFound = fBlow(lOWorld, pOData, 160, 160, 103, 164, 156, out lOCore);
-            fExpectInt("blow: nothing in the probe leaves it to the wall test", liFound, UWPlayerAttack.BlowFoundNothing);
+            found = Blow(world, data, 160, 160, 103, 164, 156, out core);
+            ExpectInt("blow: nothing in the probe leaves it to the wall test", found, UWPlayerAttack.BlowFoundNothing);
 
             // An ally is struck only as the last record with nothing before it.
-            FakeMotionWorld lOAllies = new FakeMotionWorld();
+            FakeMotionWorld allies = new FakeMotionWorld(_context);
 
-            lOAllies.AddBody(12, 14, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 3, YPos = 3, ZPos = 96, IsMobile = true, IsCreature = true });
-            lOCore = new UWMotionCore(lOAllies, pOData.CommonObjectProperties);
-            lOCore.Mover = new UWMotionBody { Index = 1, ItemId = 0x7F, IsMobile = true, IsCreature = true };
-            lOCore.SetCalc(102, 114, 103, 3, 20, 1);
-            liFound = UWPlayerAttack.PickBlowTarget(lOCore, 106, 110, pOBody => pOBody.Index == 5);
-            fExpectInt("blow: an ally alone in the probe is struck", liFound >= 0 ? lOCore.Records[liFound].Body.Index : liFound, 5);
+            allies.AddBody(12, 14, new UWMotionBody { Index = 5, ItemId = GoblinKind, XPos = 3, YPos = 3, ZPos = 96, IsMobile = true, IsCreature = true });
+            core = new UWMotionCore(allies, data.GameData.CommonObjectProperties);
+            core.Mover = new UWMotionBody { Index = 1, ItemId = 0x7F, IsMobile = true, IsCreature = true };
+            core.SetCalc(102, 114, 103, 3, 20, 1);
+            found = UWPlayerAttack.PickBlowTarget(core, 106, 110, body => body.Index == 5);
+            ExpectInt("blow: an ally alone in the probe is struck", found >= 0 ? core.Records[found].Body.Index : found, 5);
         }
     }
 }

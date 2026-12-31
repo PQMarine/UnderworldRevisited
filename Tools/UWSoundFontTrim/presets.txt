@@ -1,0 +1,48 @@
+# The presets and keys of Assets/StreamingAssets/UWMusic/UWGeneralMidi.sf2, for uwsoundfonttrim (see Program.cs):
+# what the MT-32 pieces of both games play through UWGmMusicDriver.Mt32ToGm, the melodic ranges two keys wider.
+# Source: FluidR3_GM.sf2 of the Debian package fluid-soundfont-gm 3.1-6 (MIT; the package file's sha256 is
+# 9965fbcc6acee17d6f72b685d28c7f968ec64eba14645445b476d5c6cc2eee4c). NOT the copy of 1999, which forbids redistribution.
+
+0:6=48-96                          # Harpsichord
+0:8=34-89                          # Celesta
+0:11=58-86                         # Vibraphone
+0:12=36-76                         # Marimba
+0:13=63-85                         # Xylophone
+0:19=41-56                         # Church Organ
+0:24=58-89                         # Nylon String Guitar
+0:35=22-41                         # Fretless Bass
+0:40=58-98                         # Violin
+0:42=22-65                         # Cello
+0:43=30-38                         # Contrabass
+0:45=0-96                          # Pizzicato Section
+0:46=47-98                         # Harp
+0:47=0-127                         # Timpani
+0:48=0-98                          # Strings
+0:49=39-101                        # Slow Strings
+0:52=61-78                         # Ahh Choir
+0:55=0-96                          # Orchestra Hit
+0:56=60-87                         # Trumpet
+0:57=0-96                          # Trombone
+0:58=27-45                         # Tuba
+0:60=0-96                          # French Horns
+0:61=28-81                         # Brass Section
+0:62=22-89                         # Synth Brass 1
+0:63=0-127                         # Synth Brass 2
+0:68=0-81                          # Oboe
+0:69=0-89                          # English Horn
+0:70=41-84                         # Bassoon
+0:71=49-92                         # Clarinet
+0:72=0-93                          # Piccolo
+0:73=0-127                         # Flute
+0:75=0-103                         # Pan Flute
+0:77=0-127                         # Shakuhachi
+0:78=0-127                         # Whistle
+0:88=0-108                         # Fantasia
+0:89=0-108                         # Warm Pad
+0:97=0-108                         # Soundtrack
+0:98=0-92                          # Crystal
+0:107=22-68                        # Koto
+0:108=57-84                        # Kalimba
+0:112=0-85                         # Tinker Bell
+0:116=0-127                        # Taiko Drum
+128:0=35-36,38,42,46,49,54,60-64,70,73,75,90 # Standard

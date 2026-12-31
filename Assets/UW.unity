@@ -326,9 +326,6 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 100004, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 795809852}
-    - targetCorrespondingSourceObject: {fileID: 100004, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 795809858}
     - targetCorrespondingSourceObject: {fileID: 100004, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
       insertIndex: -1
@@ -342,22 +339,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 100004, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}
   m_PrefabInstance: {fileID: 174640233}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &795809852
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 795809850}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 34493e35cd298104893f71ff624b3fe1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  mbLogUseAttempts: 0
-  mfSpellProjectileSpeedFactor: 10.7
-  mfSpellProjectileRange: 2000
-  mfSpellProjectileOffset: 50
 --- !u!114 &795809858
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -713,15 +694,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d78731c210a768b428fc3431b58fc94b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  mfThrowFlightDuration: 0.4
-  mfThrowFlightArcHeight: 24
-  miLevelIndex: 0
-  mbAlwaysFireCreateObjectTraps: 0
-  mOPlayerStart: {x: 2020, y: 230, z: 128}
-  mOBakedLevels: []
-  mOObjectAtlas: {fileID: 0}
-  mODungeonMaterial: {fileID: 0}
-  mfImpactHoverSeconds: 0.25
+  _alwaysFireCreateObjectTraps: 0
 --- !u!1 &1590772440
 GameObject:
   m_ObjectHideFlags: 0
@@ -880,11 +853,11 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c8933a059c96b974eb25c08bf2b8089c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UWNoclipCamera
-  mfSpeed: 400
-  mfSprintMultiplier: 3
-  mfSensitivityX: 5
-  mfSensitivityY: 5
+  m_EditorClassIdentifier: UnderworldRevisited::UnderworldRevisited.World.UWNoclipCamera
+  _speed: 400
+  _sprintMultiplier: 3
+  _sensitivityX: 5
+  _sensitivityY: 5
 --- !u!4 &1663204068 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 400002, guid: 9d4133d5d30b644bd87802a347eaccbe, type: 3}

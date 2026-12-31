@@ -6,10 +6,10 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE MOBILE WORLD, THE CORE'S (cleanup plan 2, phase D step W6, 2026-12-02): UWMobileWorld on every level of both
+        /// THE MOBILE WORLD, THE CORE'S: UWMobileWorld on every level of both
         /// games, with the creatures the level build makes joined in its order (UWLevelActors.BuildFrom) - per level the
         /// bodies of every tile as the collision scans see them, the closing door's test on every door and the player's blow
         /// probe at every creature, pinned in Pins/mobile-world.txt. Then its rules on the first level: the transient indices,
@@ -17,31 +17,31 @@ namespace UnderworldRevisited.Tools
         /// (the pacer's one firing per clock unit, one entry per mover), the touch at a launch, the second game's plates and
         /// the timers' clock. Re-record with --only MobileWorld --record when a change is meant.
         /// </summary>
-        private static void fCheckMobileWorld(CheckContext pOContext)
+        private void CheckMobileWorld(CheckContext context)
         {
             Check.Group("Mobile world (bodies of every tile, door and blow probes per level pinned; indices, flights, queues, plates)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fMobileWorldOf("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fMobileWorldRules(pOContext.Data, UWGame.Uw1);
+                    MobileWorldOf("uw1", context.Data, UWGame.Uw1, now);
+                    MobileWorldRules(context.Data, UWGame.Uw1);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fMobileWorldOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    MobileWorldOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, now);
                 else
                     Check.Pass("mobile world: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "mobile-world.txt", "mobile world", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "mobile-world.txt", "mobile world", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
@@ -70,21 +70,21 @@ namespace UnderworldRevisited.Tools
 
             public int PlayerZ;
 
-            public MobileFixture(DataImport pOData, UWLevel pOLevel, UWGameSession pOSession, bool pbSecondGame)
+            public MobileFixture(DataImport data, UWLevel level, UWGameSession session, bool isUw2)
             {
-                Level = pOLevel;
-                Session = pOSession;
-                Properties = pOData.CommonObjectProperties;
-                Terrain = pOData.Terrain;
-                IsSecondGame = pbSecondGame;
+                Level = level;
+                Session = session;
+                Properties = data.GameData.CommonObjectProperties;
+                Terrain = data.GameData.Terrain;
+                IsSecondGame = isUw2;
                 Mobile = new UWMobileWorld(this, this);
             }
 
-            public bool TryGetPlayerBody(out int piTileX, out int piTileY, out UWMotionBody pOBody)
+            public bool TryGetPlayerBody(out int tileX, out int tileY, out UWMotionBody body)
             {
-                piTileX = PlayerX8 >> 3;
-                piTileY = PlayerY8 >> 3;
-                pOBody = new UWMotionBody
+                tileX = PlayerX8 >> 3;
+                tileY = PlayerY8 >> 3;
+                body = new UWMotionBody
                 {
                     Index = UWMobileWorld.PlayerIndex,
                     ItemId = UWObjectMechanics.AdventurerObjectId,
@@ -98,347 +98,347 @@ namespace UnderworldRevisited.Tools
                 return HasPlayer;
             }
 
-            public bool TryGetPlayerEighths(out int piX8, out int piY8, out int piFeetZ)
+            public bool TryGetPlayerEighths(out int x8, out int y8, out int feetZ)
             {
-                piX8 = PlayerX8;
-                piY8 = PlayerY8;
-                piFeetZ = PlayerZ;
+                x8 = PlayerX8;
+                y8 = PlayerY8;
+                feetZ = PlayerZ;
 
                 return HasPlayer;
             }
 
-            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties pOProperties) => new UWCharacterMotor(this, pOProperties);
+            public IUWModernMotor CreateModernMotor(UWCommonObjectProperties properties) => new UWCharacterMotor(this, properties);
 
-            public bool TryGetTile(int piTileX, int piTileY, out int piType, out int piFloorNibble, out int piTerrain)
-                => Mobile.TryGetTile(piTileX, piTileY, out piType, out piFloorNibble, out piTerrain);
+            public bool TryGetTile(int tileX, int tileY, out int type, out int floorNibble, out int terrain)
+                => Mobile.TryGetTile(tileX, tileY, out type, out floorNibble, out terrain);
 
-            public void GetBodiesInTile(int piTileX, int piTileY, List<UWMotionBody> pOInto) => Mobile.GetBodiesInTile(piTileX, piTileY, pOInto);
+            public void GetBodiesInTile(int tileX, int tileY, List<UWMotionBody> into) => Mobile.GetBodiesInTile(tileX, tileY, into);
 
             public int Random() => 0;
 
-            public void UseOnMover(int piOtherIndex, int piMoverIndex, int piHitTileX, int piHitTileY)
+            public void UseOnMover(int otherIndex, int moverIndex, int hitTileX, int hitTileY)
             {
             }
 
-            public int TriggerMove(int piMoverIndex, int piOtherIndex, int piHitTileX, int piHitTileY) => 2;
+            public int TriggerMove(int moverIndex, int otherIndex, int hitTileX, int hitTileY) => 2;
 
-            public bool MissileHits(int piMoverIndex, int piOtherIndex, int piMoverTileX, int piMoverTileY) => false;
+            public bool MissileHits(int moverIndex, int otherIndex, int moverTileX, int moverTileY) => false;
 
-            public void PushObject(int piOtherIndex, int piHeading, int piSpeed, int piVz, int piHitTileX, int piHitTileY)
+            public void PushObject(int otherIndex, int heading, int speed, int vz, int hitTileX, int hitTileY)
             {
             }
 
-            public void PlaySoundAt(int piSound, int piX8, int piY8, int piVolume)
+            public void PlaySoundAt(int sound, int x8, int y8, int volume)
             {
             }
         }
 
         /// <summary>A session made current with the level's creatures joined as the level build makes them; the fixture on it.</summary>
-        private static MobileFixture fMobileFixture(DataImport pOData, UWLevel pOLevel, UWGame peGame)
+        private MobileFixture MakeMobileFixture(DataImport data, UWLevel level, UWGame game)
         {
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 0x1234);
+            UWGameSession session = new UWGameSession(data.GameData, 0x1234);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            UWLevelActors lOActors = lOSession.World.Actors;
+            UWLevelActors actors = session.World.Actors;
 
             // With a world of the level, so every actor has its master-list index, as in the game.
-            // The level build joins them in its walk (UWLevelActors.BuildFrom, phase G step G-f1a).
-            lOActors.BuildFrom(pOLevel, pOData.ObjectClassProperties, pOData.CommonObjectProperties, peGame, fActorWorld(pOData, pOLevel),
-                lOSession);
+            // The level build joins them in its walk (UWLevelActors.BuildFrom).
+            actors.BuildFrom(level, data.GameData.ObjectClassProperties, data.GameData.CommonObjectProperties, game, ActorWorld(data, level),
+                session);
 
-            return new MobileFixture(pOData, pOLevel, lOSession, peGame == UWGame.Uw2);
+            return new MobileFixture(data, level, session, game == UWGame.Uw2);
         }
 
-        private static void fMobileWorldOf(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void MobileWorldOf(string gameName, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            int liBodies = 0;
-            int liDoors = 0;
-            int liBlows = 0;
-            List<UWMotionBody> lOBodies = new List<UWMotionBody>();
+            int bodyCount = 0;
+            int doorCount = 0;
+            int blows = 0;
+            List<UWMotionBody> bodies = new List<UWMotionBody>();
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-                UWMobileWorld lOMobile = lOFixture.Mobile;
-                StringBuilder lOText = new StringBuilder();
-                int liLevelBodies = 0;
-                int liLevelCreatures = 0;
-                int liLevelDoors = 0;
-                int liBlocked = 0;
-                List<UWObject> lODoors = new List<UWObject>();
+                MobileFixture fixture = MakeMobileFixture(data, level, game);
+                UWMobileWorld mobile = fixture.Mobile;
+                StringBuilder text = new StringBuilder();
+                int levelBodies = 0;
+                int levelCreatures = 0;
+                int levelDoors = 0;
+                int blockedCount = 0;
+                List<UWObject> doors = new List<UWObject>();
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        lOBodies.Clear();
-                        lOMobile.GetBodiesInTile(liX, liY, lOBodies);
+                        bodies.Clear();
+                        mobile.GetBodiesInTile(x, y, bodies);
 
-                        if (lOBodies.Count > 0)
-                            lOText.Append(liX).Append('/').Append(liY).Append(':');
+                        if (bodies.Count > 0)
+                            text.Append(x).Append('/').Append(y).Append(':');
 
-                        foreach (UWMotionBody lOBody in lOBodies)
+                        foreach (UWMotionBody body in bodies)
                         {
-                            liLevelBodies++;
+                            levelBodies++;
 
-                            if (lOBody.IsCreature)
-                                liLevelCreatures++;
+                            if (body.IsCreature)
+                                levelCreatures++;
 
-                            lOText.Append(lOBody.Index).Append(',').Append(lOBody.ItemId).Append(',').Append(lOBody.XPos).Append(',')
-                                .Append(lOBody.YPos).Append(',').Append(lOBody.ZPos).Append(',').Append(lOBody.IsMobile ? 'm' : 's')
-                                .Append(lOBody.IsCreature ? 'c' : 'o').Append(lOBody.Direction).Append(';');
+                            text.Append(body.Index).Append(',').Append(body.ItemId).Append(',').Append(body.XPos).Append(',')
+                                .Append(body.YPos).Append(',').Append(body.ZPos).Append(',').Append(body.IsMobile ? 'm' : 's')
+                                .Append(body.IsCreature ? 'c' : 'o').Append(body.Direction).Append(';');
                         }
 
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile != null && lOTile.ObjectsInTile != null)
-                            foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                                if (lOObject != null && lOObject.ID >= 0x140 && lOObject.ID <= 0x14F)
-                                    lODoors.Add(lOObject);
+                        if (tile != null && tile.ObjectsInTile != null)
+                            foreach (UWObject obj in tile.ObjectsInTile)
+                                if (obj != null && obj.ID >= 0x140 && obj.ID <= 0x14F)
+                                    doors.Add(obj);
                     }
                 }
 
                 // The closing door's test on every door, as it stands in the level data.
-                lOText.Append("|doors:");
+                text.Append("|doors:");
 
-                foreach (UWObject lODoor in lODoors)
+                foreach (UWObject door in doors)
                 {
-                    bool lbBlocked = lOMobile.ClosedDoorBlocked(lODoor);
+                    bool blocked = mobile.ClosedDoorBlocked(door);
 
-                    liLevelDoors++;
+                    levelDoors++;
 
-                    if (lbBlocked)
-                        liBlocked++;
+                    if (blocked)
+                        blockedCount++;
 
-                    lOText.Append(lODoor.TileX).Append('/').Append(lODoor.TileY).Append(lbBlocked ? 'b' : 'f').Append(';');
+                    text.Append(door.TileX).Append('/').Append(door.TileY).Append(blocked ? 'b' : 'f').Append(';');
                 }
 
                 // The player's blow probe at every creature: centred on its record, the player one tile west of it.
-                lOText.Append("|blows:");
+                text.Append("|blows:");
 
-                int liLevelBlows = 0;
-                int liHits = 0;
-                UWLevelActors lOActors = lOFixture.Session.World.Actors;
+                int levelBlows = 0;
+                int hits = 0;
+                UWLevelActors actors = fixture.Session.World.Actors;
 
-                for (int liAt = 0; liAt < lOActors.Count; liAt++)
+                for (int at = 0; at < actors.Count; at++)
                 {
-                    UWCritterRecord lORecord = lOActors.Active[liAt].Record;
-                    int liX8 = (lORecord.TileX << 3) + lORecord.FineX;
-                    int liY8 = (lORecord.TileY << 3) + lORecord.FineY;
-                    int liFound = lOMobile.FindBlowTarget(liX8, liY8, lORecord.ZPos, 2, 24, liX8 - 8, liY8, out UWObject lOObject,
-                        out UWCreatureActor lOHit);
+                    UWNpc npc = actors.Active[at].Npc;
+                    int x8 = (npc.RecordTileX << 3) + npc.FineX;
+                    int y8 = (npc.RecordTileY << 3) + npc.FineY;
+                    int found = mobile.FindBlowTarget(x8, y8, npc.ZPos, 2, 24, x8 - 8, y8, out UWObject thingHit,
+                        out UWCreatureActor hit);
 
-                    liLevelBlows++;
+                    levelBlows++;
 
-                    if (lOObject != null || lOHit != null)
-                        liHits++;
+                    if (thingHit != null || hit != null)
+                        hits++;
 
-                    lOText.Append(liFound).Append(lOHit != null ? "c" + lOHit.Index : lOObject != null ? "o" + lOObject.ID : "-").Append(';');
+                    text.Append(found).Append(hit != null ? "c" + hit.Index : thingHit != null ? "o" + thingHit.ID : "-").Append(';');
                 }
 
-                liBodies += liLevelBodies;
-                liDoors += liLevelDoors;
-                liBlows += liLevelBlows;
+                bodyCount += levelBodies;
+                doorCount += levelDoors;
+                blows += levelBlows;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format(
-                    "{0} bodies ({1} creatures), {2} doors ({3} blocked), {4} blows ({5} hit), {6}", liLevelBodies, liLevelCreatures,
-                    liLevelDoors, liBlocked, liLevelBlows, liHits, fGoldenHash(lOText.ToString()));
+                now[string.Format("{0} level {1:00}", gameName, levelIndex + 1)] = string.Format(
+                    "{0} bodies ({1} creatures), {2} doors ({3} blocked), {4} blows ({5} hit), {6}", levelBodies, levelCreatures,
+                    levelDoors, blockedCount, levelBlows, hits, GoldenHash(text.ToString()));
             }
 
-            Check.Pass("mobile world: " + psGame, liBodies + " bodies, " + liDoors + " doors tested, " + liBlows + " blow probes");
+            Check.Pass("mobile world: " + gameName, bodyCount + " bodies, " + doorCount + " doors tested, " + blows + " blow probes");
         }
 
-        private static void fMobileWorldRules(DataImport pOData, UWGame peGame)
+        private void MobileWorldRules(DataImport data, UWGame game)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            UWLevel lOOther = pOData.Levels.Count > 1 ? pOData.Levels[1] : null;
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-            UWMobileWorld lOMobile = lOFixture.Mobile;
-            UWObject lOLying = null;
-            UWObject lOPlayerTrigger = null;
-            UWObject lOThingTrigger = null;
-            IUWTrapVariant lITraps = lOFixture.Session.Game.Traps;
+            UWLevel level = data.Session.World.Levels[0];
+            UWLevel other = data.Session.World.Levels.Count > 1 ? data.Session.World.Levels[1] : null;
+            MobileFixture fixture = MakeMobileFixture(data, level, game);
+            UWMobileWorld mobile = fixture.Mobile;
+            UWObject lying = null;
+            UWObject playerTrigger = null;
+            UWObject thingTrigger = null;
+            IUWTrapVariant traps = fixture.Session.Game.Traps;
 
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
+                    UWTile tile = level.GetTile(x, y);
 
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                    if (tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null || lOObject is UWNpc)
+                        if (obj == null || obj is UWNpc)
                             continue;
 
-                        if (lOLying == null && !lITraps.IsMoveTrigger(lOObject.ID))
-                            lOLying = lOObject;
+                        if (lying == null && !traps.IsMoveTrigger(obj.ID))
+                            lying = obj;
 
-                        if (lOPlayerTrigger == null && lITraps.IsMoveTrigger(lOObject.ID) && lITraps.MaySetOff(lOObject, UWTrapRules.Setter.Player))
-                            lOPlayerTrigger = lOObject;
+                        if (playerTrigger == null && traps.IsMoveTrigger(obj.ID) && traps.MaySetOff(obj, UWTrapRules.Setter.Player))
+                            playerTrigger = obj;
 
-                        if (lOThingTrigger == null && lITraps.IsMoveTrigger(lOObject.ID) && lITraps.MaySetOff(lOObject, UWTrapRules.Setter.Thing))
-                            lOThingTrigger = lOObject;
+                        if (thingTrigger == null && traps.IsMoveTrigger(obj.ID) && traps.MaySetOff(obj, UWTrapRules.Setter.Thing))
+                            thingTrigger = obj;
                     }
                 }
             }
 
             // THE TRANSIENT INDICES: the lying things from 4096, the same object the same index, a forgotten one a fresh index,
             // another level afresh; the flights from 1024.
-            int liFirst = lOMobile.StaticIndexOf(lOLying);
+            int first = mobile.StaticIndexOf(lying);
 
-            Check.Int("mobile world: the first lying thing asked has index 4096", liFirst, UWMobileWorld.FirstStaticIndex);
-            Check.Int("mobile world: asked again, the same index", lOMobile.StaticIndexOf(lOLying), liFirst);
-            Check.Bool("mobile world: the index answers its object", lOMobile.StaticObjectAt(liFirst) == lOLying, true);
-            lOMobile.ForgetStatic(liFirst);
-            Check.Bool("mobile world: a forgotten index answers nothing", lOMobile.StaticObjectAt(liFirst) == null, true);
-            Check.Int("mobile world: the forgotten thing gets a fresh index", lOMobile.StaticIndexOf(lOLying), liFirst + 1);
-            Check.Int("mobile world: the first flight index is 1024", lOMobile.NewFlightIndex(), UWMobileWorld.FirstFlightIndex);
-            Check.Int("mobile world: the next one 1025", lOMobile.NewFlightIndex(), UWMobileWorld.FirstFlightIndex + 1);
+            Check.Int("mobile world: the first lying thing asked has index 4096", first, UWMobileWorld.FirstStaticIndex);
+            Check.Int("mobile world: asked again, the same index", mobile.StaticIndexOf(lying), first);
+            Check.Bool("mobile world: the index answers its object", mobile.StaticObjectAt(first) == lying, true);
+            mobile.ForgetStatic(first);
+            Check.Bool("mobile world: a forgotten index answers nothing", mobile.StaticObjectAt(first) == null, true);
+            Check.Int("mobile world: the forgotten thing gets a fresh index", mobile.StaticIndexOf(lying), first + 1);
+            Check.Int("mobile world: the first flight index is 1024", mobile.NewFlightIndex(), UWMobileWorld.FirstFlightIndex);
+            Check.Int("mobile world: the next one 1025", mobile.NewFlightIndex(), UWMobileWorld.FirstFlightIndex + 1);
             Check.Bool("mobile world: creature indices lie between the player and the flights",
                 !UWMobileWorld.IsCreatureIndex(1) && UWMobileWorld.IsCreatureIndex(2) && UWMobileWorld.IsCreatureIndex(1023)
                 && !UWMobileWorld.IsCreatureIndex(1024) && UWMobileWorld.IsStaticIndex(4096) && !UWMobileWorld.IsStaticIndex(4095), true);
 
-            if (lOOther != null)
+            if (other != null)
             {
-                lOFixture.Level = lOOther;
-                Check.Int("mobile world: another level starts its indices afresh", lOMobile.StaticIndexOf(lOLying), UWMobileWorld.FirstStaticIndex);
-                Check.Bool("mobile world: the old level's index answers nothing there", lOMobile.StaticObjectAt(liFirst + 1) == null, true);
-                lOFixture.Level = lOLevel;
+                fixture.Level = other;
+                Check.Int("mobile world: another level starts its indices afresh", mobile.StaticIndexOf(lying), UWMobileWorld.FirstStaticIndex);
+                Check.Bool("mobile world: the old level's index answers nothing there", mobile.StaticObjectAt(first + 1) == null, true);
+                fixture.Level = level;
             }
 
             // A FLIGHT holds a mobile slot while it flies and gives it back; at rest its old number is forgotten. Its body is in
-            // its tile; a flight no longer shown counts as gone.
-            int liFree = lOLevel.FreeMobileSlots.Count;
-            UWObject lOArrow = UWObject.Clone(lOLying);
-            UWMobileRecord lORecord = new UWMobileRecord { Object = lOArrow, Index = lOMobile.NewFlightIndex(), TileX = lOLying.TileX,
-                TileY = lOLying.TileY, XPos = 3, YPos = 4, ZPos = lOLying.ZPos };
-            UWFlight lOFlight = new UWFlight(lORecord, 5, UWDamageTypes.Physical, -1, null, null, false);
-            List<UWMotionBody> lOBodies = new List<UWMotionBody>();
-            List<UWFlight> lOEnded = new List<UWFlight>();
+            // its tile.
+            int free = level.FreeMobileSlots.Count;
+            UWObject arrow = UWObject.Clone(lying);
+            UWMobileRecord record = new UWMobileRecord { Object = arrow, Index = mobile.NewFlightIndex(), TileX = lying.TileX,
+                TileY = lying.TileY, XPos = 3, YPos = 4, ZPos = lying.ZPos };
+            UWFlight flight = new UWFlight(record, 5, UWDamageTypes.Physical, -1, false, null, false);
+            List<UWMotionBody> bodies = new List<UWMotionBody>();
+            List<UWFlight> endedFlights = new List<UWFlight>();
 
-            lOMobile.AddFlight(lOFlight);
+            mobile.AddFlight(flight);
 
-            int liSlot = lORecord.Slot;
+            int slot = record.Slot;
 
             Check.Bool("mobile world: a flight takes a mobile slot and is in flight",
-                liSlot > 0 && lOLevel.Masterlist[liSlot] == lOArrow && lOLevel.InFlight.Contains(lORecord)
-                && lOLevel.FreeMobileSlots.Count == liFree - 1 && UWMobileWorld.HoldsSlot(lOLevel, lORecord), true);
-            Check.Bool("mobile world: FlightAt finds it by its index", lOMobile.FlightAt(lORecord.Index) == lOFlight, true);
-            lOMobile.GetBodiesInTile(lORecord.TileX, lORecord.TileY, lOBodies);
-            Check.Bool("mobile world: its body is among its tile's", lOBodies.Exists(b => b.Index == lORecord.Index), true);
-            lOMobile.EndFlight(lORecord, false, pOEnded => lOEnded.Add(pOEnded));
+                slot > 0 && level.Masterlist[slot] == arrow && level.InFlight.Contains(record)
+                && level.FreeMobileSlots.Count == free - 1 && UWMobileWorld.HoldsSlot(level, record), true);
+            Check.Bool("mobile world: FlightAt finds it by its index", mobile.FlightAt(record.Index) == flight, true);
+            mobile.GetBodiesInTile(record.TileX, record.TileY, bodies);
+            Check.Bool("mobile world: its body is among its tile's", bodies.Exists(b => b.Index == record.Index), true);
+            mobile.EndFlight(record, false, ended => endedFlights.Add(ended));
             Check.Bool("mobile world: ended, its slot is free again and its picture told",
-                lORecord.Slot == 0 && !lOLevel.InFlight.Contains(lORecord) && lOLevel.FreeMobileSlots.Count == liFree
-                && lOEnded.Count == 1 && lOMobile.FlightCount == 0, true);
+                record.Slot == 0 && !level.InFlight.Contains(record) && level.FreeMobileSlots.Count == free
+                && endedFlights.Count == 1 && mobile.FlightCount == 0, true);
 
-            lOMobile.AddFlight(lOFlight);
-            liSlot = lORecord.Slot;
-            lOMobile.EndFlight(lORecord, true, null);
-            Check.Bool("mobile world: come to rest, its old mobile number is forgotten", liSlot > 0 && lOLevel.Masterlist[liSlot] == null
-                && lORecord.Slot == 0, true);
+            mobile.AddFlight(flight);
+            slot = record.Slot;
+            mobile.EndFlight(record, true, null);
+            Check.Bool("mobile world: come to rest, its old mobile number is forgotten", slot > 0 && level.Masterlist[slot] == null
+                && record.Slot == 0, true);
 
-            // G-a2 (2026-12-17): a flight is the core's - without a picture it is still found and has its body, and only its
-            // own end takes it off the list (until then a flight whose picture was gone counted as gone).
-            lOMobile.AddFlight(lOFlight);
-            lOFlight.View = null;
-            lOBodies.Clear();
-            lOMobile.GetBodiesInTile(lORecord.TileX, lORecord.TileY, lOBodies);
+            // A flight is the core's - without a picture it is still found and has its body, and only its
+            // own end takes it off the list.
+            mobile.AddFlight(flight);
+            flight.View = null;
+            bodies.Clear();
+            mobile.GetBodiesInTile(record.TileX, record.TileY, bodies);
             Check.Bool("mobile world: a flight without a picture is found and has its body",
-                lOMobile.FlightAt(lORecord.Index) == lOFlight && lOBodies.Exists(b => b.Index == lORecord.Index), true);
-            lOMobile.EndFlight(null, false, null);
-            Check.Int("mobile world: another end leaves it on the list", lOMobile.FlightCount, 1);
-            lOMobile.EndFlight(lORecord, false, null);
-            Check.Bool("mobile world: its own end takes it off", lOMobile.FlightCount == 0 && lORecord.Slot == 0, true);
+                mobile.FlightAt(record.Index) == flight && bodies.Exists(b => b.Index == record.Index), true);
+            mobile.EndFlight(null, false, null);
+            Check.Int("mobile world: another end leaves it on the list", mobile.FlightCount, 1);
+            mobile.EndFlight(record, false, null);
+            Check.Bool("mobile world: its own end takes it off", mobile.FlightCount == 0 && record.Slot == 0, true);
 
             // THE PLAYER is a body of his tile; his touch of a missile at its launch ends when he is out of its reach.
-            lOFixture.HasPlayer = true;
-            lOFixture.PlayerX8 = (lORecord.TileX << 3) + 3;
-            lOFixture.PlayerY8 = (lORecord.TileY << 3) + 4;
-            lOFixture.PlayerZ = lORecord.ZPos;
-            lOBodies.Clear();
-            lOMobile.GetBodiesInTile(lORecord.TileX, lORecord.TileY, lOBodies);
-            Check.Bool("mobile world: the player is a body of his tile", lOBodies.Exists(b => b.Index == UWMobileWorld.PlayerIndex), true);
-            lOFlight.TouchingPlayer = lOMobile.InPlayerReach(lORecord);
-            lOMobile.UpdatePlayerTouch(lOFlight);
-            Check.Bool("mobile world: a missile on the player touches him, and keeps touching while he stays", lOFlight.TouchingPlayer, true);
-            lOFixture.PlayerX8 += 24;
-            lOMobile.UpdatePlayerTouch(lOFlight);
-            Check.Bool("mobile world: three tiles away the touch has ended", lOFlight.TouchingPlayer, false);
-            lOFixture.HasPlayer = false;
+            fixture.HasPlayer = true;
+            fixture.PlayerX8 = (record.TileX << 3) + 3;
+            fixture.PlayerY8 = (record.TileY << 3) + 4;
+            fixture.PlayerZ = record.ZPos;
+            bodies.Clear();
+            mobile.GetBodiesInTile(record.TileX, record.TileY, bodies);
+            Check.Bool("mobile world: the player is a body of his tile", bodies.Exists(b => b.Index == UWMobileWorld.PlayerIndex), true);
+            flight.TouchingPlayer = mobile.InPlayerReach(record);
+            mobile.UpdatePlayerTouch(flight);
+            Check.Bool("mobile world: a missile on the player touches him, and keeps touching while he stays", flight.TouchingPlayer, true);
+            fixture.PlayerX8 += 24;
+            mobile.UpdatePlayerTouch(flight);
+            Check.Bool("mobile world: three tiles away the touch has ended", flight.TouchingPlayer, false);
+            fixture.HasPlayer = false;
 
             // THE MOVE TRIGGERS: queued, fired once per batch and clock unit (the pacer), once per mover and trigger.
-            if (lOPlayerTrigger != null)
+            if (playerTrigger != null)
             {
-                List<UWObject> lOFired = new List<UWObject>();
-                int liTrigger = lOMobile.StaticIndexOf(lOPlayerTrigger);
+                List<UWObject> fired = new List<UWObject>();
+                int triggerIndex = mobile.StaticIndexOf(playerTrigger);
 
-                lOMobile.TriggerMove(UWMobileWorld.PlayerIndex, liTrigger);
-                lOMobile.TriggerMove(UWMobileWorld.PlayerIndex, liTrigger);
-                Check.Bool("mobile world: the player's move trigger waits", lOMobile.HasPendingPlayerTriggers, true);
-                lOMobile.FirePlayerTriggers(pOTrigger => lOFired.Add(pOTrigger));
-                Check.Int("mobile world: met twice, fired once", lOFired.Count, 1);
-                lOMobile.TriggerMove(UWMobileWorld.PlayerIndex, liTrigger);
-                lOMobile.FirePlayerTriggers(pOTrigger => lOFired.Add(pOTrigger));
-                Check.Int("mobile world: met again in the same clock unit, not fired", lOFired.Count, 1);
-                Check.Bool("mobile world: and no longer waiting", lOMobile.HasPendingPlayerTriggers, false);
+                mobile.TriggerMove(UWMobileWorld.PlayerIndex, triggerIndex);
+                mobile.TriggerMove(UWMobileWorld.PlayerIndex, triggerIndex);
+                Check.Bool("mobile world: the player's move trigger waits", mobile.HasPendingPlayerTriggers, true);
+                mobile.FirePlayerTriggers(trigger => fired.Add(trigger));
+                Check.Int("mobile world: met twice, fired once", fired.Count, 1);
+                mobile.TriggerMove(UWMobileWorld.PlayerIndex, triggerIndex);
+                mobile.FirePlayerTriggers(trigger => fired.Add(trigger));
+                Check.Int("mobile world: met again in the same clock unit, not fired", fired.Count, 1);
+                Check.Bool("mobile world: and no longer waiting", mobile.HasPendingPlayerTriggers, false);
             }
             else
             {
                 Check.Pass("mobile world: the player's move trigger", "none on this level: skipped");
             }
 
-            if (lOThingTrigger != null)
+            if (thingTrigger != null)
             {
-                List<string> lOFired = new List<string>();
-                int liTrigger = lOMobile.StaticIndexOf(lOThingTrigger);
+                List<string> fired = new List<string>();
+                int triggerIndex = mobile.StaticIndexOf(thingTrigger);
 
-                lOMobile.TriggerMove(2000, liTrigger);
-                lOMobile.TriggerMove(2000, liTrigger);
-                lOMobile.TriggerMove(2001, liTrigger);
-                Check.Int("mobile world: two things on one trigger wait once each", lOMobile.PendingOtherTriggers, 2);
-                lOMobile.FireOtherTriggers((pOTrigger, pOActor, piThing) => lOFired.Add(piThing + (pOActor != null ? "c" : "")));
-                Check.Str("mobile world: fired with each thing as the one struck", string.Join(",", lOFired), "2000,2001");
+                mobile.TriggerMove(2000, triggerIndex);
+                mobile.TriggerMove(2000, triggerIndex);
+                mobile.TriggerMove(2001, triggerIndex);
+                Check.Int("mobile world: two things on one trigger wait once each", mobile.PendingOtherTriggers, 2);
+                mobile.FireOtherTriggers((trigger, actor, thing) => fired.Add(thing + (actor != null ? "c" : "")));
+                Check.Str("mobile world: fired with each thing as the one struck", string.Join(",", fired), "2000,2001");
             }
             else
             {
                 Check.Pass("mobile world: a thing's move trigger", "none on this level: skipped");
             }
 
-            Check.Int("mobile world: a lying thing that is no trigger queues nothing", lOMobile.TriggerMove(UWMobileWorld.PlayerIndex,
-                lOMobile.StaticIndexOf(lOLying)) + (lOMobile.HasPendingPlayerTriggers ? 100 : 0), 2);
+            Check.Int("mobile world: a lying thing that is no trigger queues nothing", mobile.TriggerMove(UWMobileWorld.PlayerIndex,
+                mobile.StaticIndexOf(lying)) + (mobile.HasPendingPlayerTriggers ? 100 : 0), 2);
 
             // THE SECOND GAME'S PLATES: a move of the player's square is reported; after a set-up only the square he left.
-            List<string> lOPlates = new List<string>();
-            UWSpot lOFrom = new UWSpot(new UWTilePos(10, 10), 3, 3, 16);
-            UWSpot lOTo = new UWSpot(new UWTilePos(11, 10), 3, 3, 16);
-            Action<UWSpot, UWSpot, UWCreatureActor> lfMoved = (pOWas, pONow, pOActor) =>
+            List<string> plates = new List<string>();
+            UWSpot from = new UWSpot(new UWTilePos(10, 10), 3, 3, 16);
+            UWSpot to = new UWSpot(new UWTilePos(11, 10), 3, 3, 16);
+            Action<UWSpot, UWSpot, UWCreatureActor> moved = (was, now, actor) =>
             {
-                if (pOActor == null)
-                    lOPlates.Add("moved " + pOWas.Tile.X + ">" + pONow.Tile.X);
+                if (actor == null)
+                    plates.Add("moved " + was.Tile.X + ">" + now.Tile.X);
             };
-            Action<UWSpot> lfSetUp = pOWas => lOPlates.Add("set up from " + pOWas.Tile.X);
+            Action<UWSpot> setUp = was => plates.Add("set up from " + was.Tile.X);
 
-            lOMobile.FollowPlates(lOFrom, lfMoved, lfSetUp);
-            lOMobile.FollowPlates(lOFrom, lfMoved, lfSetUp);
-            lOMobile.FollowPlates(lOTo, lfMoved, lfSetUp);
-            lOMobile.PlayerSetUp();
-            lOMobile.FollowPlates(lOFrom, lfMoved, lfSetUp);
-            lOMobile.FollowPlates(lOFrom, lfMoved, lfSetUp);
-            Check.Str("mobile world: the plates follow the player, a set-up only leaves", string.Join(", ", lOPlates),
+            mobile.FollowPlates(from, moved, setUp);
+            mobile.FollowPlates(from, moved, setUp);
+            mobile.FollowPlates(to, moved, setUp);
+            mobile.PlayerSetUp();
+            mobile.FollowPlates(from, moved, setUp);
+            mobile.FollowPlates(from, moved, setUp);
+            Check.Str("mobile world: the plates follow the player, a set-up only leaves", string.Join(", ", plates),
                 "moved 10>11, set up from 11");
 
             // THE TIMERS' CLOCK: a step per 0x40 PIT ticks, the rest carried, a clock set back starts afresh.
-            Check.Str("mobile world: the timers' steps due", lOMobile.TimerStepsDue(1000) + " " + lOMobile.TimerStepsDue(1000 + 0x40 * 3 + 5)
-                + " " + lOMobile.TimerStepsDue(1000 + 0x40 * 4) + " " + lOMobile.TimerStepsDue(500) + " " + lOMobile.TimerStepsDue(500 + 0x40),
+            Check.Str("mobile world: the timers' steps due", mobile.TimerStepsDue(1000) + " " + mobile.TimerStepsDue(1000 + 0x40 * 3 + 5)
+                + " " + mobile.TimerStepsDue(1000 + 0x40 * 4) + " " + mobile.TimerStepsDue(500) + " " + mobile.TimerStepsDue(500 + 0x40),
                 "0 3 1 0 1");
         }
     }

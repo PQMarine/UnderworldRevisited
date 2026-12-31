@@ -9,21 +9,21 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// EVERY LOOK SENTENCE THE GAME CAN BUILD from the player's data (translation wave 2,
-    /// 2026-10-26): the names of block 4 in their four forms, the item look over every quality,
+    /// EVERY LOOK SENTENCE THE GAME CAN BUILD from the player's data: the names of block 4 in their four forms, the item
+    /// look over every quality,
     /// count, owner and detail, the enchantments (the item as carrier and a chained spell with and
     /// without charges), identify_inv's name, the creature look over every kind, whoami and
     /// attitude, the scenery and door look with every condition word and owner, the walls and
     /// floors of block 10, SpecialLook's key and bones lines, and every object the nine levels
     /// hold looked at as it lies. Built from the engine-free entry points the game calls
-    /// (UWItemDescriptions, UWText.ObjectName), so a change in the sentence building shows here.
+    /// (UWItemDescriptions, UWGameTexts.ObjectName), so a change in the sentence building shows here.
     ///
-    /// SINCE TRANSLATION STEP 3A (2026-10-26) also the other sentences the code builds around a
+    /// ALSO the other sentences the code builds around a
     /// game name or from pieces of the strings: the item messages (cannot be used, too full, locked,
     /// empty, use on what, read, taste, worn equipment, no ammunition, the theft that angers), the
     /// trap disarming, the anvil's estimate and outcome, the level-up line, the shrine's lines
     /// (advance, INSAHN's direction, the prompt) and the fixed lines of UW.EXE the engine-free code
-    /// prints - recorded before they moved into the grammar and the text ids.
+    /// prints.
     ///
     /// The self-check pins a hash per family (Pins/look-strings.txt), so English stays byte-exact
     /// while the grammar moves (IUWGrammar); `uwdump looks` prints the lines - with --strings and a
@@ -57,204 +57,204 @@ namespace UnderworldRevisited.Tools
         private const int CreatureLast = 0x7F;
 
         /// <summary>Every line of every family, in a fixed order.</summary>
-        public static List<Line> Build(DataImport pOData)
+        public static List<Line> Build(DataImport data)
         {
-            List<Line> lOLines = new List<Line>();
+            List<Line> lines = new List<Line>();
 
-            if (pOData == null)
-                return lOLines;
+            if (data == null)
+                return lines;
 
-            fNames(pOData, lOLines);
-            fQualities(pOData, lOLines);
-            fCounts(pOData, lOLines);
-            fOwners(pOData, lOLines);
-            fDetails(pOData, lOLines);
-            fEnchantments(pOData, lOLines);
-            fCharges(pOData, lOLines);
-            fIdentify(pOData, lOLines);
-            fCreatures(pOData, lOLines);
-            fScenery(pOData, lOLines);
-            fChunks(pOData, lOLines);
-            fSpecial(pOData, lOLines);
-            fWorld(pOData, lOLines);
-            fMessages(pOData, lOLines);
-            fTrapMessages(pOData, lOLines);
-            fRepair(pOData, lOLines);
-            fLevelUp(pOData, lOLines);
-            fShrine(pOData, lOLines);
-            fFixed(pOData, lOLines);
-            fLabels(pOData, lOLines);
+            Names(data, lines);
+            Qualities(data, lines);
+            Counts(data, lines);
+            Owners(data, lines);
+            Details(data, lines);
+            Enchantments(data, lines);
+            Charges(data, lines);
+            Identify(data, lines);
+            Creatures(data, lines);
+            Scenery(data, lines);
+            Chunks(data, lines);
+            Special(data, lines);
+            World(data, lines);
+            Messages(data, lines);
+            TrapMessages(data, lines);
+            Repair(data, lines);
+            LevelUp(data, lines);
+            Shrine(data, lines);
+            Fixed(data, lines);
+            Labels(data, lines);
 
-            return lOLines;
+            return lines;
         }
 
         /// <summary>Per family: "count sha256" over its lines (key TAB text, LF each), the first 16
         /// hex digits of the hash.</summary>
-        public static SortedDictionary<string, string> Hashes(List<Line> pOLines)
+        public static SortedDictionary<string, string> Hashes(List<Line> lines)
         {
-            Dictionary<string, StringBuilder> lOTexts = new Dictionary<string, StringBuilder>();
-            Dictionary<string, int> lOCounts = new Dictionary<string, int>();
+            Dictionary<string, StringBuilder> texts = new Dictionary<string, StringBuilder>();
+            Dictionary<string, int> counts = new Dictionary<string, int>();
 
-            foreach (Line lOLine in pOLines)
+            foreach (Line line in lines)
             {
-                if (!lOTexts.TryGetValue(lOLine.Family, out StringBuilder lOText))
+                if (!texts.TryGetValue(line.Family, out StringBuilder text))
                 {
-                    lOText = new StringBuilder();
-                    lOTexts[lOLine.Family] = lOText;
-                    lOCounts[lOLine.Family] = 0;
+                    text = new StringBuilder();
+                    texts[line.Family] = text;
+                    counts[line.Family] = 0;
                 }
 
-                lOText.Append(lOLine.Key).Append('\t').Append(lOLine.Text ?? "(null)").Append('\n');
-                lOCounts[lOLine.Family]++;
+                text.Append(line.Key).Append('\t').Append(line.Text ?? "(null)").Append('\n');
+                counts[line.Family]++;
             }
 
-            SortedDictionary<string, string> lOHashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            SortedDictionary<string, string> hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            using (SHA256 lOSha = SHA256.Create())
+            using (SHA256 sha = SHA256.Create())
             {
-                foreach (KeyValuePair<string, StringBuilder> lOPair in lOTexts)
+                foreach (KeyValuePair<string, StringBuilder> pair in texts)
                 {
-                    byte[] lyHash = lOSha.ComputeHash(Encoding.UTF8.GetBytes(lOPair.Value.ToString()));
-                    StringBuilder lOHex = new StringBuilder();
+                    byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(pair.Value.ToString()));
+                    StringBuilder hex = new StringBuilder();
 
-                    for (int liAt = 0; liAt < 8; liAt++)
-                        lOHex.Append(lyHash[liAt].ToString("x2", CultureInfo.InvariantCulture));
+                    for (int at = 0; at < 8; at++)
+                        hex.Append(hash[at].ToString("x2", CultureInfo.InvariantCulture));
 
-                    lOHashes[lOPair.Key] = lOCounts[lOPair.Key].ToString(CultureInfo.InvariantCulture) + " " + lOHex;
+                    hashes[pair.Key] = counts[pair.Key].ToString(CultureInfo.InvariantCulture) + " " + hex;
                 }
             }
 
-            return lOHashes;
+            return hashes;
         }
 
-        private static void fAdd(List<Line> pOLines, string psFamily, string psKey, string psText)
+        private static void Add(List<Line> lines, string family, string key, string text)
         {
-            pOLines.Add(new Line { Family = psFamily, Key = psKey, Text = psText });
+            lines.Add(new Line { Family = family, Key = key, Text = text });
         }
 
-        private static string fId(int piId)
+        private static string Id(int id)
         {
-            return "0x" + piId.ToString("X3", CultureInfo.InvariantCulture);
+            return "0x" + id.ToString("X3", CultureInfo.InvariantCulture);
         }
 
         // ------------------------------------------------- Names
 
-        /// <summary>UWText.ObjectName in its four forms, for every block 4 entry.</summary>
-        private static void fNames(DataImport pOData, List<Line> pOLines)
+        /// <summary>UWGameTexts.ObjectName in its four forms, for every block 4 entry.</summary>
+        private static void Names(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                fAdd(pOLines, "name", fId(liId) + " bare", UWText.ObjectName(pOData, liId));
-                fAdd(pOLines, "name", fId(liId) + " plural", UWText.ObjectName(pOData, liId, true));
-                fAdd(pOLines, "name", fId(liId) + " article", UWText.ObjectName(pOData, liId, false, true));
-                fAdd(pOLines, "name", fId(liId) + " article plural", UWText.ObjectName(pOData, liId, true, true));
+                Add(lines, "name", Id(id) + " bare", data.GameData.Texts.ObjectName(id));
+                Add(lines, "name", Id(id) + " plural", data.GameData.Texts.ObjectName(id, true));
+                Add(lines, "name", Id(id) + " article", data.GameData.Texts.ObjectName(id, false, true));
+                Add(lines, "name", Id(id) + " article plural", data.GameData.Texts.ObjectName(id, true, true));
             }
         }
 
         // ------------------------------------------------- The item look
 
         /// <summary>Every object at every quality, one piece, as it lies (detail 1).</summary>
-        private static void fQualities(DataImport pOData, List<Line> pOLines)
+        private static void Qualities(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                for (int liQuality = 0; liQuality < 64; liQuality++)
+                for (int quality = 0; quality < 64; quality++)
                 {
-                    UWObject lOItem = new UWObject((ushort)liId) { Quality = (ushort)liQuality };
+                    UWObject item = new UWObject((ushort)id) { Quality = (ushort)quality };
 
-                    fAdd(pOLines, "quality", fId(liId) + " q" + liQuality,
-                        UWItemDescriptions.DescribeItem(lOItem, pOData, 0, null, UWLoreCheck.ResultUnknown));
+                    Add(lines, "quality", Id(id) + " q" + quality,
+                        data.Session.ItemDescriptions.DescribeItem(item, 0, UWLoreCheck.ResultUnknown));
                 }
             }
         }
 
-        private static readonly int[] msCounts = { 0, 1, 2, 5, 13, 511 };
+        private static readonly int[] s_counts = { 0, 1, 2, 5, 13, 511 };
 
-        private static readonly int[] msSomeQualities = { 0, 12, 25, 40, 63 };
+        private static readonly int[] s_someQualities = { 0, 12, 25, 40, 63 };
 
         /// <summary>Every object as a pile of 0 to 511 at a few qualities.</summary>
-        private static void fCounts(DataImport pOData, List<Line> pOLines)
+        private static void Counts(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                foreach (int liCount in msCounts)
+                foreach (int count in s_counts)
                 {
-                    foreach (int liQuality in msSomeQualities)
+                    foreach (int quality in s_someQualities)
                     {
-                        UWObject lOItem = new UWObject((ushort)liId) { HasQuantity = true, Quantity = (ushort)liCount, Quality = (ushort)liQuality };
+                        UWObject item = new UWObject((ushort)id) { HasQuantity = true, Quantity = (ushort)count, Quality = (ushort)quality };
 
-                        fAdd(pOLines, "count", fId(liId) + " n" + liCount + " q" + liQuality,
-                            UWItemDescriptions.DescribeItem(lOItem, pOData, 0, null, UWLoreCheck.ResultUnknown));
+                        Add(lines, "count", Id(id) + " n" + count + " q" + quality,
+                            data.Session.ItemDescriptions.DescribeItem(item, 0, UWLoreCheck.ResultUnknown));
                     }
                 }
             }
         }
 
         /// <summary>Every object with every owner field, one piece and a pile.</summary>
-        private static void fOwners(DataImport pOData, List<Line> pOLines)
+        private static void Owners(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                for (int liOwner = 0; liOwner < 64; liOwner++)
+                for (int owner = 0; owner < 64; owner++)
                 {
-                    UWObject lOItem = new UWObject((ushort)liId) { Quality = 40, Owner = (ushort)liOwner };
-                    UWObject lOPile = new UWObject((ushort)liId) { Quality = 40, Owner = (ushort)liOwner, HasQuantity = true, Quantity = 3 };
+                    UWObject item = new UWObject((ushort)id) { Quality = 40, Owner = (ushort)owner };
+                    UWObject pile = new UWObject((ushort)id) { Quality = 40, Owner = (ushort)owner, HasQuantity = true, Quantity = 3 };
 
-                    fAdd(pOLines, "owner", fId(liId) + " o" + liOwner,
-                        UWItemDescriptions.DescribeItem(lOItem, pOData, 0, null, UWLoreCheck.ResultUnknown));
-                    fAdd(pOLines, "owner", fId(liId) + " o" + liOwner + " n3",
-                        UWItemDescriptions.DescribeItem(lOPile, pOData, 0, null, UWLoreCheck.ResultUnknown));
+                    Add(lines, "owner", Id(id) + " o" + owner,
+                        data.Session.ItemDescriptions.DescribeItem(item, 0, UWLoreCheck.ResultUnknown));
+                    Add(lines, "owner", Id(id) + " o" + owner + " n3",
+                        data.Session.ItemDescriptions.DescribeItem(pile, 0, UWLoreCheck.ResultUnknown));
                 }
             }
         }
 
         /// <summary>Every object at the detail levels 0 to 3 (the talismans name themselves at 3).</summary>
-        private static void fDetails(DataImport pOData, List<Line> pOLines)
+        private static void Details(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                for (int liDetail = 0; liDetail <= UWLoreCheck.ResultNamed; liDetail++)
+                for (int detail = 0; detail <= UWLoreCheck.ResultNamed; detail++)
                 {
-                    UWObject lOItem = new UWObject((ushort)liId) { Quality = 40 };
+                    UWObject item = new UWObject((ushort)id) { Quality = 40 };
 
-                    fAdd(pOLines, "detail", fId(liId) + " d" + liDetail,
-                        UWItemDescriptions.DescribeItem(lOItem, pOData, 0, null, liDetail));
+                    Add(lines, "detail", Id(id) + " d" + detail,
+                        data.Session.ItemDescriptions.DescribeItem(item, 0, detail));
                 }
             }
         }
 
         /// <summary>The objects an enchantment is shown on: weapons, armour, rings, wands, a few more.</summary>
-        private static IEnumerable<int> fEnchantable()
+        private static IEnumerable<int> Enchantable()
         {
-            for (int liId = 0x00; liId <= 0x0F; liId++)
-                yield return liId;
+            for (int id = 0x00; id <= 0x0F; id++)
+                yield return id;
 
-            for (int liId = 0x20; liId <= 0x3F; liId++)
-                yield return liId;
+            for (int id = 0x20; id <= 0x3F; id++)
+                yield return id;
 
-            foreach (int liId in new[] { 0x98, 0x99, 0x9A, 0x9B, 0xAA, 0x12, 0x17, 0x80, 0xB4, 0x138 })
-                yield return liId;
+            foreach (int id in new[] { 0x98, 0x99, 0x9A, 0x9B, 0xAA, 0x12, 0x17, 0x80, 0xB4, 0x138 })
+                yield return id;
         }
 
         /// <summary>An item that carries its own enchantment (the quantity field, every value) in
         /// both forms (Flags bit 2), at the detail levels 1 to 3, one piece and a pile.</summary>
-        private static void fEnchantments(DataImport pOData, List<Line> pOLines)
+        private static void Enchantments(DataImport data, List<Line> lines)
         {
-            foreach (int liId in fEnchantable())
+            foreach (int id in Enchantable())
             {
-                for (int liValue = 0; liValue < 0x200; liValue++)
+                for (int value = 0; value < 0x200; value++)
                 {
-                    foreach (int liFlags in new[] { 0x8, 0xC })
+                    foreach (int flags in new[] { 0x8, 0xC })
                     {
-                        for (int liDetail = UWLoreCheck.ResultUnknown; liDetail <= UWLoreCheck.ResultNamed; liDetail++)
+                        for (int detail = UWLoreCheck.ResultUnknown; detail <= UWLoreCheck.ResultNamed; detail++)
                         {
-                            UWObject lOItem = new UWObject((ushort)liId)
+                            UWObject item = new UWObject((ushort)id)
                             {
-                                HasQuantity = true, Quantity = (ushort)liValue, Flags = (ushort)liFlags, Quality = 30
+                                HasQuantity = true, Quantity = (ushort)value, Flags = (ushort)flags, Quality = 30
                             };
 
-                            fAdd(pOLines, "enchant", fId(liId) + " v" + liValue + " f" + liFlags + " d" + liDetail,
-                                UWItemDescriptions.DescribeItem(lOItem, pOData, 0, null, liDetail));
+                            Add(lines, "enchant", Id(id) + " v" + value + " f" + flags + " d" + detail,
+                                data.Session.ItemDescriptions.DescribeItem(item, 0, detail));
                         }
                     }
                 }
@@ -262,71 +262,75 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>A chained spell object (the wands): its value, both forms, charges 0, 1 and 7.</summary>
-        private static void fCharges(DataImport pOData, List<Line> pOLines)
+        private static void Charges(DataImport data, List<Line> lines)
         {
-            foreach (int liId in new[] { 0x98, 0x99, 0x04, 0x37 })
+            foreach (int id in new[] { 0x98, 0x99, 0x04, 0x37 })
             {
-                for (int liValue = 0; liValue < 0x200; liValue += 3)
+                for (int value = 0; value < 0x200; value += 3)
                 {
-                    foreach (int liFlags in new[] { 0x0, 0x4 })
+                    foreach (int flags in new[] { 0x0, 0x4 })
                     {
-                        foreach (int liCharges in new[] { 0, 1, 7 })
+                        foreach (int charges in new[] { 0, 1, 7 })
                         {
-                            List<UWObject> lOList = fSpellChain(liFlags, liValue, liCharges);
-                            UWObject lOItem = new UWObject((ushort)liId) { Quantity = 1, Quality = 40 };
+                            List<UWObject> list = SpellChain(flags, value, charges);
+                            UWObject item = new UWObject((ushort)id) { Quantity = 1, Quality = 40 };
 
-                            fAdd(pOLines, "charges", fId(liId) + " v" + liValue + " f" + liFlags + " c" + liCharges,
-                                UWItemDescriptions.DescribeItem(lOItem, pOData, 0, lOList, UWLoreCheck.ResultNamed));
+                            item.ResolveContents(list);
+
+                            Add(lines, "charges", Id(id) + " v" + value + " f" + flags + " c" + charges,
+                                data.Session.ItemDescriptions.DescribeItem(item, 0, UWLoreCheck.ResultNamed));
                         }
                     }
                 }
             }
         }
 
-        private static List<UWObject> fSpellChain(int piFlags, int piValue, int piCharges)
+        private static List<UWObject> SpellChain(int flags, int value, int charges)
         {
-            UWObject lOSpell = new UWObject((ushort)UWEnchantment.SpellObjectId)
+            UWObject spell = new UWObject((ushort)UWEnchantment.SpellObjectId)
             {
-                Flags = (ushort)piFlags,
-                Quantity = (ushort)piValue,
-                Quality = (ushort)piCharges
+                Flags = (ushort)flags,
+                Quantity = (ushort)value,
+                Quality = (ushort)charges
             };
 
-            return new List<UWObject> { new UWObject(0), lOSpell };
+            return new List<UWObject> { new UWObject(0), spell };
         }
 
         /// <summary>identify_inv's name: every object, counts, article or not, detail 0 to 3; and the
         /// enchanted objects magical, cursed and named.</summary>
-        private static void fIdentify(DataImport pOData, List<Line> pOLines)
+        private static void Identify(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                foreach (int liCount in new[] { 0, 1, 2, 7 })
+                foreach (int count in new[] { 0, 1, 2, 7 })
                 {
-                    foreach (bool lbArticle in new[] { false, true })
+                    foreach (bool article in new[] { false, true })
                     {
-                        UWObject lOItem = new UWObject((ushort)liId) { HasQuantity = liCount > 0, Quantity = (ushort)liCount, Quality = 40 };
+                        UWObject item = new UWObject((ushort)id) { HasQuantity = count > 0, Quantity = (ushort)count, Quality = 40 };
 
-                        fAdd(pOLines, "identify", fId(liId) + " n" + liCount + (lbArticle ? " a" : " -"),
-                            UWItemDescriptions.IdentifyName(lOItem, pOData, null, lbArticle, 0));
+                        Add(lines, "identify", Id(id) + " n" + count + (article ? " a" : " -"),
+                            data.Session.ItemDescriptions.IdentifyName(item, article, 0));
                     }
                 }
             }
 
-            foreach (int liId in fEnchantable())
+            foreach (int id in Enchantable())
             {
-                foreach (int liValue in new[] { 0x05, 0x25, 0x90, 0x91, 0x123, 0x1F0 })
+                foreach (int value in new[] { 0x05, 0x25, 0x90, 0x91, 0x123, 0x1F0 })
                 {
-                    foreach (int liCount in new[] { 1, 3 })
+                    foreach (int count in new[] { 1, 3 })
                     {
-                        foreach (bool lbArticle in new[] { false, true })
+                        foreach (bool article in new[] { false, true })
                         {
-                            for (int liDetail = 0; liDetail <= UWLoreCheck.ResultNamed; liDetail++)
+                            for (int detail = 0; detail <= UWLoreCheck.ResultNamed; detail++)
                             {
-                                UWObject lOItem = new UWObject((ushort)liId) { Quantity = (ushort)liCount, Quality = 40 };
+                                UWObject item = new UWObject((ushort)id) { Quantity = (ushort)count, Quality = 40 };
 
-                                fAdd(pOLines, "identify", fId(liId) + " v" + liValue + " n" + liCount + (lbArticle ? " a" : " -") + " d" + liDetail,
-                                    UWItemDescriptions.IdentifyName(lOItem, pOData, fSpellChain(0x4, liValue, 3), lbArticle, liDetail));
+                                item.ResolveContents(SpellChain(0x4, value, 3));
+
+                                Add(lines, "identify", Id(id) + " v" + value + " n" + count + (article ? " a" : " -") + " d" + detail,
+                                    data.Session.ItemDescriptions.IdentifyName(item, article, detail));
                             }
                         }
                     }
@@ -337,104 +341,104 @@ namespace UnderworldRevisited.Tools
         // ------------------------------------------------- Creatures, scenery, walls
 
         /// <summary>CritterLook: every creature kind (and none) with every whoami and attitude.</summary>
-        private static void fCreatures(DataImport pOData, List<Line> pOLines)
+        private static void Creatures(DataImport data, List<Line> lines)
         {
-            for (int liId = CreatureFirst - 1; liId <= CreatureLast; liId++)
+            for (int id = CreatureFirst - 1; id <= CreatureLast; id++)
             {
-                string lsRaw = liId < CreatureFirst ? string.Empty : UWText.RawObjectName(pOData, liId);
+                string raw = id < CreatureFirst ? string.Empty : data.GameData.Texts.RawObjectName(id);
 
-                for (int liWho = 0; liWho < 0x100; liWho++)
+                for (int who = 0; who < 0x100; who++)
                 {
-                    for (int liAttitude = 0; liAttitude <= UWNpc.MaxAttitude; liAttitude++)
+                    for (int attitude = 0; attitude <= UWNpc.MaxAttitude; attitude++)
                     {
-                        UWNpc lONpc = new UWNpc((ushort)Math.Max(liId, CreatureFirst)) { NPCwhoami = (byte)liWho, NPCAttitude = (byte)liAttitude };
+                        UWNpc npc = new UWNpc((ushort)Math.Max(id, CreatureFirst)) { WhoAmI = (byte)who, Attitude = (byte)attitude };
 
-                        fAdd(pOLines, "creature", fId(liId) + " w" + liWho + " a" + liAttitude,
-                            UWItemDescriptions.DescribeCreature(lONpc, lsRaw, pOData));
+                        Add(lines, "creature", Id(id) + " w" + who + " a" + attitude,
+                            data.Session.ItemDescriptions.DescribeCreature(npc, raw));
                     }
                 }
             }
         }
 
-        private static readonly int[] msSomeOwners = { 0, 0x20, 1, 6, 0x1B, 0x1C, 0x3F };
+        private static readonly int[] s_someOwners = { 0, 0x20, 1, 6, 0x1B, 0x1C, 0x3F };
 
         /// <summary>The scenery and door look: every object name with every condition word the game
         /// has (none included) and a few owners.</summary>
-        private static void fScenery(DataImport pOData, List<Line> pOLines)
+        private static void Scenery(DataImport data, List<Line> lines)
         {
-            List<string> lsWords = fConditionWords(pOData);
+            List<string> words = ConditionWords(data);
 
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                string lsRaw = UWText.RawObjectName(pOData, liId, null);
+                string raw = data.GameData.Texts.RawObjectName(id, null);
 
-                if (lsRaw == null)
+                if (raw == null)
                     continue;
 
-                for (int liWord = -1; liWord < lsWords.Count; liWord++)
+                for (int word = -1; word < words.Count; word++)
                 {
-                    foreach (int liOwner in msSomeOwners)
+                    foreach (int owner in s_someOwners)
                     {
-                        UWObject lOItem = new UWObject((ushort)liId) { Owner = (ushort)liOwner };
+                        UWObject item = new UWObject((ushort)id) { Owner = (ushort)owner };
 
-                        fAdd(pOLines, "scenery", fId(liId) + " c" + liWord + " o" + liOwner,
-                            UWItemDescriptions.DescribeScenery(lsRaw, liWord < 0 ? null : lsWords[liWord], lOItem, pOData));
+                        Add(lines, "scenery", Id(id) + " c" + word + " o" + owner,
+                            data.Session.ItemDescriptions.DescribeScenery(raw, word < 0 ? null : words[word], item));
                     }
                 }
 
-                fAdd(pOLines, "scenery", fId(liId) + " no item", UWItemDescriptions.DescribeScenery(lsRaw, null, null, pOData));
+                Add(lines, "scenery", Id(id) + " no item", data.Session.ItemDescriptions.DescribeScenery(raw, null, null));
             }
         }
 
         /// <summary>The condition words the game shows, each once, in the order first met: every
         /// object's quality from 0 to 63.</summary>
-        private static List<string> fConditionWords(DataImport pOData)
+        private static List<string> ConditionWords(DataImport data)
         {
-            List<string> lsWords = new List<string>();
-            HashSet<string> lOSeen = new HashSet<string>(StringComparer.Ordinal);
+            List<string> words = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
 
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                for (int liQuality = 0; liQuality < 64; liQuality++)
+                for (int quality = 0; quality < 64; quality++)
                 {
-                    string lsWord = UWItemDescriptions.GetItemConditionWord(new UWObject((ushort)liId) { Quality = (ushort)liQuality }, pOData);
+                    string word = data.Session.ItemDescriptions.GetItemConditionWord(new UWObject((ushort)id) { Quality = (ushort)quality });
 
-                    if (!string.IsNullOrEmpty(lsWord) && lOSeen.Add(lsWord))
-                        lsWords.Add(lsWord);
+                    if (!string.IsNullOrEmpty(word) && seen.Add(word))
+                        words.Add(word);
                 }
             }
 
-            return lsWords;
+            return words;
         }
 
         /// <summary>The walls and floors: every line of block 10.</summary>
-        private static void fChunks(DataImport pOData, List<Line> pOLines)
+        private static void Chunks(DataImport data, List<Line> lines)
         {
-            if (pOData.Strings == null || !pOData.Strings.Blocks.TryGetValue(10, out UWStringBlock lOBlock) || lOBlock == null)
+            if (data.GameData.Strings == null || !data.GameData.Strings.Blocks.TryGetValue(10, out UWStringBlock block) || block == null)
                 return;
 
-            for (int liIndex = 0; liIndex < lOBlock.Strings.Count; liIndex++)
+            for (int index = 0; index < block.Strings.Count; index++)
             {
-                string lsText = UWText.Block(pOData, 10, liIndex, null);
+                string text = data.GameData.Texts.Block(10, index, null);
 
-                if (lsText != null)
-                    fAdd(pOLines, "chunk", "10:" + liIndex, UWItemDescriptions.DescribeChunk(lsText, pOData));
+                if (text != null)
+                    Add(lines, "chunk", "10:" + index, data.Session.ItemDescriptions.DescribeChunk(text));
             }
         }
 
         /// <summary>SpecialLook: the keys and the bones with every owner field, one and more.</summary>
-        private static void fSpecial(DataImport pOData, List<Line> pOLines)
+        private static void Special(DataImport data, List<Line> lines)
         {
-            for (int liId = 0xC0; liId <= 0x10F; liId++)
+            for (int id = 0xC0; id <= 0x10F; id++)
             {
-                for (int liOwner = 0; liOwner < 64; liOwner++)
+                for (int owner = 0; owner < 64; owner++)
                 {
-                    foreach (int liCount in new[] { 1, 2 })
+                    foreach (int count in new[] { 1, 2 })
                     {
-                        UWObject lOItem = new UWObject((ushort)liId) { Owner = (ushort)liOwner, Quantity = (ushort)liCount };
+                        UWObject item = new UWObject((ushort)id) { Owner = (ushort)owner, Quantity = (ushort)count };
 
-                        fAdd(pOLines, "special", fId(liId) + " o" + liOwner + " n" + liCount,
-                            UWItemDescriptions.SpecialLookLine(lOItem, pOData));
+                        Add(lines, "special", Id(id) + " o" + owner + " n" + count,
+                            data.Session.ItemDescriptions.SpecialLookLine(item));
                     }
                 }
             }
@@ -444,45 +448,46 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>Every object of the nine levels: the item look at detail 1 and 3, identify_inv's
         /// name, the scenery look with its owner, SpecialLook; a creature's look.</summary>
-        private static void fWorld(DataImport pOData, List<Line> pOLines)
+        private static void World(DataImport data, List<Line> lines)
         {
-            if (pOData.Levels == null)
+            if (data.Session.World.Levels == null)
                 return;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.Masterlist == null)
+                if (level == null || level.Masterlist == null)
                     continue;
 
-                for (int liAt = 0; liAt < lOLevel.Masterlist.Count; liAt++)
+                for (int at = 0; at < level.Masterlist.Count; at++)
                 {
-                    UWObject lOObject = lOLevel.Masterlist[liAt];
+                    UWObject obj = level.Masterlist[at];
 
-                    if (lOObject == null || (lOObject.ID == 0 && liAt == 0))
+                    // Nobody looks at a trap or trigger; its link names what it works on.
+                    if (obj == null || (obj.ID == 0 && at == 0) || UWObjectIds.Major(obj.ID) == UWObjectMechanics.TrapMajorClass)
                         continue;
 
-                    string lsKey = (liLevel + 1) + ":" + liAt + " " + fId(lOObject.ID);
+                    string key = (levelIndex + 1) + ":" + at + " " + Id(obj.ID);
 
                     // The mobile slots hold items as well; a creature is one of the creature ids.
-                    if (lOObject is UWNpc lONpc && lOObject.ID >= CreatureFirst && lOObject.ID <= CreatureLast)
+                    if (obj is UWNpc npc && obj.ID >= CreatureFirst && obj.ID <= CreatureLast)
                     {
-                        fAdd(pOLines, "world", lsKey + " creature",
-                            UWItemDescriptions.DescribeCreature(lONpc, UWText.RawObjectName(pOData, lOObject.ID), pOData));
+                        Add(lines, "world", key + " creature",
+                            data.Session.ItemDescriptions.DescribeCreature(npc, data.GameData.Texts.RawObjectName(obj.ID)));
 
                         continue;
                     }
 
-                    fAdd(pOLines, "world", lsKey + " d1",
-                        UWItemDescriptions.DescribeItem(lOObject, pOData, 0, lOLevel.Masterlist, UWLoreCheck.ResultUnknown));
-                    fAdd(pOLines, "world", lsKey + " d3",
-                        UWItemDescriptions.DescribeItem(lOObject, pOData, 0, lOLevel.Masterlist, UWLoreCheck.ResultNamed));
-                    fAdd(pOLines, "world", lsKey + " identify",
-                        UWItemDescriptions.IdentifyName(lOObject, pOData, lOLevel.Masterlist, true, UWLoreCheck.ResultNamed));
-                    fAdd(pOLines, "world", lsKey + " scenery",
-                        UWItemDescriptions.DescribeScenery(UWText.RawObjectName(pOData, lOObject.ID), null, lOObject, pOData));
-                    fAdd(pOLines, "world", lsKey + " special", UWItemDescriptions.SpecialLookLine(lOObject, pOData));
+                    Add(lines, "world", key + " d1",
+                        data.Session.ItemDescriptions.DescribeItem(obj, 0, UWLoreCheck.ResultUnknown));
+                    Add(lines, "world", key + " d3",
+                        data.Session.ItemDescriptions.DescribeItem(obj, 0, UWLoreCheck.ResultNamed));
+                    Add(lines, "world", key + " identify",
+                        data.Session.ItemDescriptions.IdentifyName(obj, true, UWLoreCheck.ResultNamed));
+                    Add(lines, "world", key + " scenery",
+                        data.Session.ItemDescriptions.DescribeScenery(data.GameData.Texts.RawObjectName(obj.ID), null, obj));
+                    Add(lines, "world", key + " special", data.Session.ItemDescriptions.SpecialLookLine(obj));
                 }
             }
         }
@@ -492,136 +497,136 @@ namespace UnderworldRevisited.Tools
         /// <summary>Every object in the item messages: cannot be used on that, too full, locked,
         /// empty, use on what, the read header, the five tastes, worn equipment damaged and
         /// destroyed, no ammunition; a creature's theft line at every attitude.</summary>
-        private static void fMessages(DataImport pOData, List<Line> pOLines)
+        private static void Messages(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                string lsId = fId(liId);
+                string idText = Id(id);
 
-                fAdd(pOLines, "message", lsId + " cannot use", UWItemMessages.CannotBeUsedOnThat(pOData, liId));
-                fAdd(pOLines, "message", lsId + " too full", UWItemMessages.IsTooFull(pOData, liId));
-                fAdd(pOLines, "message", lsId + " locked", UWItemMessages.IsLocked(pOData, liId));
-                fAdd(pOLines, "message", lsId + " empty", UWItemMessages.IsEmpty(pOData, liId));
-                fAdd(pOLines, "message", lsId + " use on", UWItemMessages.UseOnWhat(pOData, liId));
-                fAdd(pOLines, "message", lsId + " read", UWItemMessages.ReadHeader(pOData, liId));
+                Add(lines, "message", idText + " cannot use", data.GameData.Texts.Items.CannotBeUsedOnThat(id));
+                Add(lines, "message", idText + " too full", data.GameData.Texts.Items.IsTooFull(id));
+                Add(lines, "message", idText + " locked", data.GameData.Texts.Items.IsLocked(id));
+                Add(lines, "message", idText + " empty", data.GameData.Texts.Items.IsEmpty(id));
+                Add(lines, "message", idText + " use on", data.GameData.Texts.Items.UseOnWhat(id));
+                Add(lines, "message", idText + " read", data.GameData.Texts.Items.ReadHeader(id));
 
-                for (int liStep = 0; liStep <= UWEating.LastTasteStep; liStep++)
-                    fAdd(pOLines, "message", lsId + " taste " + liStep, UWItemMessages.Taste(pOData, liId, liStep));
+                for (int step = 0; step <= UWEating.LastTasteStep; step++)
+                    Add(lines, "message", idText + " taste " + step, data.GameData.Texts.Items.Taste(id, step));
 
-                fAdd(pOLines, "message", lsId + " damaged", UWEquipmentWear.Message(pOData, liId, false));
-                fAdd(pOLines, "message", lsId + " destroyed", UWEquipmentWear.Message(pOData, liId, true));
-                fAdd(pOLines, "message", lsId + " no ammunition", UWItemMessages.NoAmmunition(pOData, liId));
+                Add(lines, "message", idText + " damaged", data.Session.EquipmentWear.Message(id, false));
+                Add(lines, "message", idText + " destroyed", data.Session.EquipmentWear.Message(id, true));
+                Add(lines, "message", idText + " no ammunition", data.GameData.Texts.Items.NoAmmunition(id));
             }
 
-            for (int liId = CreatureFirst; liId <= CreatureLast; liId++)
+            for (int id = CreatureFirst; id <= CreatureLast; id++)
             {
-                for (int liAttitude = 0; liAttitude <= UWNpc.MaxAttitude; liAttitude++)
-                    fAdd(pOLines, "message", fId(liId) + " angered a" + liAttitude, UWItemMessages.Angered(pOData, liId, liAttitude));
+                for (int attitude = 0; attitude <= UWNpc.MaxAttitude; attitude++)
+                    Add(lines, "message", Id(id) + " angered a" + attitude, data.GameData.Texts.Items.Angered(id, attitude));
             }
         }
 
         /// <summary>Every trap object disarmed on every object, and set off.</summary>
-        private static void fTrapMessages(DataImport pOData, List<Line> pOLines)
+        private static void TrapMessages(DataImport data, List<Line> lines)
         {
-            for (int liTrap = 0x180; liTrap <= 0x1BF; liTrap++)
+            for (int trap = 0x180; trap <= 0x1BF; trap++)
             {
-                fAdd(pOLines, "trap", fId(liTrap) + " set off", UWTrapDisarming.SetOffMessage(pOData, liTrap));
+                Add(lines, "trap", Id(trap) + " set off", data.Session.TrapDisarming.SetOffMessage(trap));
 
-                for (int liTarget = 0; liTarget < ObjectCount; liTarget++)
-                    fAdd(pOLines, "trap", fId(liTrap) + " on " + fId(liTarget), UWTrapDisarming.DisarmedMessage(pOData, liTrap, liTarget));
+                for (int target = 0; target < ObjectCount; target++)
+                    Add(lines, "trap", Id(trap) + " on " + Id(target), data.Session.TrapDisarming.DisarmedMessage(trap, target));
             }
 
-            fAdd(pOLines, "trap", "failed", UWTrapDisarming.FailedMessage);
+            Add(lines, "trap", "failed", UWTrapDisarming.FailedMessage);
         }
 
         /// <summary>The anvil: every object's estimate with each difficulty word, every outcome.</summary>
-        private static void fRepair(DataImport pOData, List<Line> pOLines)
+        private static void Repair(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                for (int liWord = 0; liWord < UWRepairRules.DifficultyWordCount; liWord++)
-                    fAdd(pOLines, "repair", fId(liId) + " estimate " + liWord, UWRepairRules.EstimateQuestion(pOData, liId, liWord, pOData.GameData.Profile.Game));
+                for (int word = 0; word < UWRepairRules.DifficultyWordCount; word++)
+                    Add(lines, "repair", Id(id) + " estimate " + word, data.Session.RepairRules.EstimateQuestion(id, word));
 
-                foreach (UWRepairRules.OutcomeEnum leOutcome in Enum.GetValues(typeof(UWRepairRules.OutcomeEnum)))
-                    fAdd(pOLines, "repair", fId(liId) + " " + leOutcome, UWRepairRules.ResultMessage(pOData, leOutcome, liId, pOData.GameData.Profile.Game));
+                foreach (UWRepairRules.OutcomeEnum outcome in Enum.GetValues(typeof(UWRepairRules.OutcomeEnum)))
+                    Add(lines, "repair", Id(id) + " " + outcome, data.Session.RepairRules.ResultMessage(outcome, id));
             }
         }
 
         /// <summary>The level-up line for the levels 0 to 20.</summary>
-        private static void fLevelUp(DataImport pOData, List<Line> pOLines)
+        private static void LevelUp(DataImport data, List<Line> lines)
         {
-            for (int liLevel = 0; liLevel <= 20; liLevel++)
-                fAdd(pOLines, "levelup", "level " + liLevel, UWPlayerVitals.LevelUpMessage(pOData, liLevel));
+            for (int level = 0; level <= 20; level++)
+                Add(lines, "levelup", "level " + level, data.GameData.Texts.LevelUp(level));
         }
 
         /// <summary>The shrine: the advance of every skill alone and in lists of two to four,
         /// INSAHN's line in every form, the prompt.</summary>
-        private static void fShrine(DataImport pOData, List<Line> pOLines)
+        private static void Shrine(DataImport data, List<Line> lines)
         {
-            for (int liSkill = 0; liSkill < UWPlayerVitals.SkillNumberCount; liSkill++)
+            for (int skill = 0; skill < UWPlayerSkills.SkillNumberCount; skill++)
             {
-                fAdd(pOLines, "shrine", "greatly " + liSkill, UWShrineRules.GetAdvancedGreatlyLine(pOData, liSkill));
+                Add(lines, "shrine", "greatly " + skill, data.Session.ShrineRules.GetAdvancedGreatlyLine(skill));
 
-                for (int liCount = 1; liCount <= 4; liCount++)
+                for (int count = 1; count <= 4; count++)
                 {
-                    List<string> lsNames = new List<string>();
+                    List<string> names = new List<string>();
 
-                    for (int liAt = 0; liAt < liCount; liAt++)
-                        lsNames.Add(UWCharacterText.SkillName(pOData.Strings, (liSkill + liAt) % UWPlayerVitals.SkillNumberCount));
+                    for (int at = 0; at < count; at++)
+                        names.Add(data.GameData.Texts.SkillName((skill + at) % UWPlayerSkills.SkillNumberCount));
 
-                    fAdd(pOLines, "shrine", "advanced " + liSkill + " x" + liCount, UWShrineRules.GetAdvancedLine(pOData, lsNames));
+                    Add(lines, "shrine", "advanced " + skill + " x" + count, data.Session.ShrineRules.GetAdvancedLine(names));
                 }
             }
 
-            for (int liCardinal = -1; liCardinal < 8; liCardinal++)
+            for (int cardinal = -1; cardinal < 8; cardinal++)
             {
-                for (int liDifference = -8; liDifference <= 8; liDifference++)
+                for (int difference = -8; difference <= 8; difference++)
                 {
-                    foreach (bool lbOther in new[] { false, true })
+                    foreach (bool other in new[] { false, true })
                     {
-                        foreach (bool lbNear in new[] { false, true })
+                        foreach (bool near in new[] { false, true })
                         {
-                            fAdd(pOLines, "shrine", "cup " + liCardinal + " " + liDifference + (lbOther ? " other" : " same") + (lbNear ? " near" : string.Empty),
-                                UWShrineRules.GetCupLine(pOData, liCardinal, lbOther, liDifference, lbNear));
+                            Add(lines, "shrine", "cup " + cardinal + " " + difference + (other ? " other" : " same") + (near ? " near" : string.Empty),
+                                data.Session.ShrineRules.GetCupLine(cardinal, other, difference, near));
                         }
                     }
                 }
             }
 
-            fAdd(pOLines, "shrine", "prompt", UWShrineRules.Prompt);
+            Add(lines, "shrine", "prompt", UWShrineRules.Prompt);
         }
 
         /// <summary>The modern bags' tooltip name: every object one, two and five, cursed or not; the
         /// talismans' names.</summary>
-        private static void fLabels(DataImport pOData, List<Line> pOLines)
+        private static void Labels(DataImport data, List<Line> lines)
         {
-            for (int liId = 0; liId < ObjectCount; liId++)
+            for (int id = 0; id < ObjectCount; id++)
             {
-                foreach (int liCount in new[] { 1, 2, 5 })
+                foreach (int count in new[] { 1, 2, 5 })
                 {
-                    foreach (bool lbCursed in new[] { false, true })
+                    foreach (bool cursed in new[] { false, true })
                     {
-                        fAdd(pOLines, "label", fId(liId) + " n" + liCount + (lbCursed ? " cursed" : string.Empty),
-                            UWText.ObjectLabel(pOData, liId, liCount, lbCursed));
+                        Add(lines, "label", Id(id) + " n" + count + (cursed ? " cursed" : string.Empty),
+                            data.GameData.Texts.ObjectLabel(id, count, cursed));
                     }
                 }
 
-                string lsTalisman = UWTalismans.GetName(liId, pOData.Strings);
+                string talisman = data.Session.Talismans.GetName(id, data.GameData.Strings);
 
-                if (!string.IsNullOrEmpty(lsTalisman))
-                    fAdd(pOLines, "label", fId(liId) + " talisman", UWGrammar.Of(pOData).LiteralLabel(lsTalisman));
+                if (!string.IsNullOrEmpty(talisman))
+                    Add(lines, "label", Id(id) + " talisman", data.GameData.Texts.Grammar.LiteralLabel(talisman));
             }
         }
 
         /// <summary>The fixed lines of UW.EXE (and a few of the port's) the engine-free code shows.</summary>
-        private static void fFixed(DataImport pOData, List<Line> pOLines)
+        private static void Fixed(DataImport data, List<Line> lines)
         {
-            fAdd(pOLines, "fixed", "exploding book", UWExplodingBook.Message);
-            fAdd(pOLines, "fixed", "not a spell", UWSpellCasting.NotASpellText);
-            fAdd(pOLines, "fixed", "rune missing", UWSpellCasting.RuneMissingText);
-            fAdd(pOLines, "fixed", "yes", UWYesNoQuestion.YesWord);
-            fAdd(pOLines, "fixed", "no", UWYesNoQuestion.NoWord);
-            fAdd(pOLines, "fixed", "unnamed item", UWItemMessages.UnnamedItem);
+            Add(lines, "fixed", "exploding book", UWExplodingBook.Message);
+            Add(lines, "fixed", "not a spell", UWSpellCasting.NotASpellText);
+            Add(lines, "fixed", "rune missing", UWSpellCasting.RuneMissingText);
+            Add(lines, "fixed", "yes", UWYesNoQuestion.YesWord);
+            Add(lines, "fixed", "no", UWYesNoQuestion.NoWord);
+            Add(lines, "fixed", "unnamed item", UWItemMessages.UnnamedItem);
         }
     }
 }

@@ -4,182 +4,181 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE OIL FLASK AND THE ROCK HAMMER (UWToolRules over UWToolRows, twins Z4, 2026-12-16: both games' UseOilOn and
-        /// UseRockHammerOn as one rule). Neither the smoke run nor the trace uses them, so the rows are checked here for
-        /// both games: each oil case with its line, the stack the second game splits and the first oils whole, the rock
-        /// hammer's scaled coin rolls, the pieces' spread, and the lines' texts in each game's string block 1.
+        /// THE OIL FLASK AND THE ROCK HAMMER (UWToolRules over UWToolRows: both games' UseOilOn and UseRockHammerOn as one
+        /// rule). Neither the smoke run nor the trace uses them, so the rows are checked here for both games: each oil case
+        /// with its line, the stack the second game splits and the first oils whole, the rock hammer's scaled coin rolls, the
+        /// pieces' spread, and the lines' texts in each game's string block 1.
         /// </summary>
-        private static void fCheckTools(CheckContext pOContext)
+        private void CheckTools(CheckContext context)
         {
             Check.Group("Tools (UWToolRules: uw1 and uw2 obj/USEITEMS.C UseOilOn, UseRockHammerOn)");
 
-            string fOil(int piId, int piQuality, UWToolRows pORows)
+            string Oil(int id, int quality, UWToolRows rows)
             {
-                UWToolRules.OilResult lOResult = UWToolRules.Oil(piId, piQuality, pORows);
-                string lsQuality = lOResult.NewQuality < 0 ? "kept" : lOResult.NewQuality.ToString("X");
+                UWToolRules.OilResult result = Session.ToolRules.Oil(id, quality, rows);
+                string qualityText = result.NewQuality < 0 ? "kept" : result.NewQuality.ToString("X");
 
-                return string.Format("{0:X}:{1}{2}", lOResult.Message - 1, lOResult.Changes ? string.Format("->{0:X}/{1}", lOResult.NewId, lsQuality) : "",
-                    lOResult.FlaskUsed ? "+" : "");
+                return string.Format("{0:X}:{1}{2}", result.Message - 1, result.Changes ? string.Format("->{0:X}/{1}", result.NewId, qualityText) : "",
+                    result.FlaskUsed ? "+" : "");
             }
 
-            string fOilCases(UWToolRows pORows)
+            string OilCases(UWToolRows rows)
             {
-                int liLitCandle = UWObjectIds.Candle + UWObjectIds.LitLightOffset;
+                int litCandle = UWObjectIds.Candle + UWObjectIds.LitLightOffset;
 
-                return string.Join(" ", fOil(0xCC, 0x11, pORows), fOil(0x90, 0x10, pORows), fOil(0x91, 0x30, pORows), fOil(0x90, 0x3F, pORows),
-                    fOil(0x94, 5, pORows), fOil(0x95, 5, pORows), fOil(liLitCandle, 5, pORows), fOil(1, 40, pORows));
+                return string.Join(" ", Oil(0xCC, 0x11, rows), Oil(0x90, 0x10, rows), Oil(0x91, 0x30, rows), Oil(0x90, 0x3F, rows),
+                    Oil(0x94, 5, rows), Oil(0x95, 5, rows), Oil(litCandle, 5, rows), Oil(1, 40, rows));
             }
 
             // The lines are the game's, the lantern's lit, refuelled and full in a row and the torch's four after; a lit candle
-            // is no lit lantern or torch in either original and gets the refusal (ours sent it to the lit torch's line until
-            // twins Z4).
+            // is no lit lantern or torch in either original and gets the refusal.
             Check.Str("uw1 oil: wood -> torch keeping its quality, lantern +0x20, torch capped at 0x3F, full, lit lantern, lit torch, lit candle, other",
-                fOilCases(UWToolRows.Uw1), "B5:->91/kept+ B3:->90/30+ B7:->91/3F+ B4: B2: B6: B1: B1:");
+                OilCases(UWToolRows.Uw1), "B5:->91/kept+ B3:->90/30+ B7:->91/3F+ B4: B2: B6: B1: B1:");
             Check.Str("uw2 oil: wood -> torch of 0x28, the rest as the first game with its own lines",
-                fOilCases(UWToolRows.Uw2), "C4:->91/28+ C2:->90/30+ C6:->91/3F+ C3: C1: C5: C0: C0:");
+                OilCases(UWToolRows.Uw2), "C4:->91/28+ C2:->90/30+ C6:->91/3F+ C3: C1: C5: C0: C0:");
 
-            fOilStack(UWToolRows.Uw1, "uw1", "torch x3 of 11 in the pack, the pointer empty");
-            fOilStack(UWToolRows.Uw2, "uw2", "wood x2 of 11 in the pack, torch x1 of 28 on the pointer");
+            OilStack(UWToolRows.Uw1, "uw1", "torch x3 of 11 in the pack, the pointer empty");
+            OilStack(UWToolRows.Uw2, "uw2", "wood x2 of 11 in the pack, torch x1 of 28 on the pointer");
 
-            // The coin is rand() * 2 / 0x8000, the draw's high bit: a draw of 1 is 0 (rand() % 2 read it as 1 until twins Z4).
-            UWRandom.Use(new ScriptedAreaRandom(0x4000, 1, 0x4000, 0x7FFF, 0x3FFF, 0, 0x4000, 0x4000, 2));
+            // The coin is rand() * 2 / 0x8000, the draw's high bit: a draw of 1 is 0.
+            Session.Random.Use(new ScriptedAreaRandom(0x4000, 1, 0x4000, 0x7FFF, 0x3FFF, 0, 0x4000, 0x4000, 2));
 
             try
             {
                 // Large 0x153: 1 + 2 + 1 = 4 pieces, sizes 0, 1, 1, 0 -> 0x154, 0x155, 0x155, 0x154.
-                List<UWToolRules.RockPiece> lOLarge = UWToolRules.BreakRock(0x153, out bool lbLarge);
+                List<UWToolRules.RockPiece> large = Session.ToolRules.BreakRock(0x153, out bool largeBroken);
                 // Small 0x156: 0 - 1 + 1 = 0 pieces (the draw 0); again with 1: one piece, size 1 -> 0x158, beyond the small
                 // boulder: a pile of 2 + 3 = 5 sling stones.
-                List<UWToolRules.RockPiece> lOGone = UWToolRules.BreakRock(0x156, out bool lbGone);
-                List<UWToolRules.RockPiece> lOSmall = UWToolRules.BreakRock(0x156, out bool lbSmall);
+                List<UWToolRules.RockPiece> gone = Session.ToolRules.BreakRock(0x156, out bool goneBroken);
+                List<UWToolRules.RockPiece> small = Session.ToolRules.BreakRock(0x156, out bool smallBroken);
 
-                string fPieces(List<UWToolRules.RockPiece> pOPieces)
+                string Pieces(List<UWToolRules.RockPiece> pieces)
                 {
-                    List<string> lOText = new List<string>();
+                    List<string> text = new List<string>();
 
-                    foreach (UWToolRules.RockPiece lOPiece in pOPieces)
-                        lOText.Add(lOPiece.ObjectId.ToString("X") + (lOPiece.Quantity > 0 ? "x" + lOPiece.Quantity : ""));
+                    foreach (UWToolRules.RockPiece piece in pieces)
+                        text.Add(piece.ObjectId.ToString("X") + (piece.Quantity > 0 ? "x" + piece.Quantity : ""));
 
-                    return string.Join(",", lOText);
+                    return string.Join(",", text);
                 }
 
-                UWToolRules.BreakRock(0x10, out bool lbOther);
+                Session.ToolRules.BreakRock(0x10, out bool other);
                 Check.Str("rock hammer: large boulder in 4 by the scaled coins, small boulder gone or a pile of sling stones, else nothing",
-                    lbLarge + " " + fPieces(lOLarge) + " | " + lbGone + " " + fPieces(lOGone) + " | " + lbSmall + " " + fPieces(lOSmall) + " | " + lbOther,
+                    largeBroken + " " + Pieces(large) + " | " + goneBroken + " " + Pieces(gone) + " | " + smallBroken + " " + Pieces(small) + " | " + other,
                     "True 154,155,155,154 | True  | True 10x5 | False");
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
 
-            fCheckBrokenBoulder(UWObjectIds.LargeBoulderA, 3, 4);
-            fCheckBrokenBoulder(UWObjectIds.LargeBoulderB, 2, 3);
-            fCheckBrokenBoulder(UWObjectIds.MediumBoulder, 1, 2);
-            fCheckBrokenBoulder(UWObjectIds.SmallBoulder, 0, 1);
+            CheckBrokenBoulder(UWObjectIds.LargeBoulderA, 3, 4);
+            CheckBrokenBoulder(UWObjectIds.LargeBoulderB, 2, 3);
+            CheckBrokenBoulder(UWObjectIds.MediumBoulder, 1, 2);
+            CheckBrokenBoulder(UWObjectIds.SmallBoulder, 0, 1);
 
             Check.Str("rows: the first game's pieces copy the boulder and it goes last, the second game's are new and it goes first",
                 UWToolRows.Uw1.PiecesCopyBoulder + " " + UWToolRows.Uw2.PiecesCopyBoulder, "True False");
 
             // The lines' texts: the same sentences in both games' string block 1.
-            DataImport lOUw1 = pOContext.Data;
-            DataImport lOUw2 = pOContext.Uw2DataPath != null ? new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2) : null;
+            DataImport uw1 = context.Data;
+            DataImport uw2 = context.Uw2DataPath != null ? new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2) : null;
 
-            Check.Str("uw1 lines: no oil, no effect, the rock breaks", fToolTexts(lOUw1, UWToolRows.Uw1),
+            Check.Str("uw1 lines: no oil, no effect, the rock breaks", ToolTexts(uw1, UWToolRows.Uw1),
                 "You cannot use oil on that.|It seems to have no effect.|The rock breaks into smaller pieces.");
 
-            if (lOUw2 == null)
+            if (uw2 == null)
             {
                 Check.Pass("uw2 lines", "no second game here: skipped");
 
                 return;
             }
 
-            Check.Str("uw2 lines: the same", fToolTexts(lOUw2, UWToolRows.Uw2),
+            Check.Str("uw2 lines: the same", ToolTexts(uw2, UWToolRows.Uw2),
                 "You cannot use oil on that.|It seems to have no effect.|The rock breaks into smaller pieces.");
 
-            List<string> lODiffer = new List<string>();
+            List<string> differ = new List<string>();
 
-            for (int liAt = 0; liAt <= 8; liAt++)
+            for (int at = 0; at <= 8; at++)
             {
-                string lsFirst = UWText.Block(lOUw1, 1, UWToolRows.Uw1.CannotOilLine + liAt);
-                string lsSecond = UWText.Block(lOUw2, 1, UWToolRows.Uw2.CannotOilLine + liAt);
+                string first = uw1.GameData.Texts.Block(1, UWToolRows.Uw1.CannotOilLine + at);
+                string second = uw2.GameData.Texts.Block(1, UWToolRows.Uw2.CannotOilLine + at);
 
-                if (lsFirst != lsSecond || lsFirst.Length == 0)
-                    lODiffer.Add(liAt + ": " + lsFirst + " / " + lsSecond);
+                if (first != second || first.Length == 0)
+                    differ.Add(at + ": " + first + " / " + second);
             }
 
-            Check.Str("oil: the nine lines read the same in both games", string.Join(" | ", lODiffer), "");
-            Check.Str("oil: the wood's line is the torch's", UWText.Block(lOUw2, 1, UWToolRows.Uw2.WoodTorchLine),
+            Check.Str("oil: the nine lines read the same in both games", string.Join(" | ", differ), "");
+            Check.Str("oil: the wood's line is the torch's", uw2.GameData.Texts.Block(1, UWToolRows.Uw2.WoodTorchLine),
                 "Dousing a cloth with oil and applying it to the wood, you make a torch.");
         }
 
-        private static string fToolTexts(DataImport pOData, UWToolRows pORows)
+        private static string ToolTexts(DataImport data, UWToolRows rows)
         {
-            return UWText.Block(pOData, 1, pORows.CannotOilLine) + "|" + UWText.Block(pOData, 1, pORows.NoEffectLine) + "|"
-                + UWText.Block(pOData, 1, pORows.RockBreaksLine);
+            return data.GameData.Texts.Block(1, rows.CannotOilLine) + "|" + data.GameData.Texts.Block(1, rows.NoEffectLine) + "|"
+                + data.GameData.Texts.Block(1, rows.RockBreaksLine);
         }
 
         /// <summary>Oil on a pile of three pieces of wood in the pack: the second game takes one onto the free pointer and
         /// makes that the torch, the first makes the whole pile a torch. The flask is used up either way.</summary>
-        private static void fOilStack(UWToolRows pORows, string psGame, string psExpected)
+        private void OilStack(UWToolRows rows, string game, string expected)
         {
-            UWInventoryModel lOModel = new UWInventoryModel(() => null, () => null);
-            UWObject lOWood = new UWObject(0xCC) { HasQuantity = true, Quantity = 3, Quality = 0x11 };
-            List<int> lOLines = new List<int>();
-            bool lbUsed = false;
+            UWInventoryModel model = new UWInventoryModel(() => null, () => null, Session);
+            UWObject wood = new UWObject(0xCC) { HasQuantity = true, Quantity = 3, Quality = 0x11 };
+            List<int> lines = new List<int>();
+            bool used = false;
 
-            lOModel.Backpack[0] = lOWood;
-            UWToolRules.ApplyOil(new UWObject(0x12D), lOWood, pORows, null, lOModel, pOFlask => lbUsed = true, lOLines.Add);
+            model.Backpack[0] = wood;
+            Session.ToolRules.ApplyOil(new UWObject(0x12D), wood, rows, null, model, flask => used = true, lines.Add);
 
-            string fPile(UWObject pOPile) => pOPile == null ? "none"
-                : (pOPile.ID == UWObjectIds.Torch ? "torch" : "wood") + " x" + UWStackRules.CountAtLeastOne(pOPile) + " of " + pOPile.Quality.ToString("X");
+            string Pile(UWObject pile) => pile == null ? "none"
+                : (pile.ID == UWObjectIds.Torch ? "torch" : "wood") + " x" + pile.PieceCount + " of " + pile.Quality.ToString("X");
 
-            UWObject lOCursor = lOModel.CursorItem;
+            UWObject cursor = model.CursorItem;
 
-            Check.Str(psGame + " oil on a pile: " + psExpected,
-                fPile(lOModel.Backpack[0]) + " in the pack, " + (lOCursor == null ? "the pointer empty" : fPile(lOCursor) + " on the pointer"),
-                psExpected);
-            Check.Str(psGame + " oil on a pile: ... the wood's line, the flask used", string.Join(",", lOLines) + " " + lbUsed,
-                pORows.WoodTorchLine + " True");
+            Check.Str(game + " oil on a pile: " + expected,
+                Pile(model.Backpack[0]) + " in the pack, " + (cursor == null ? "the pointer empty" : Pile(cursor) + " on the pointer"),
+                expected);
+            Check.Str(game + " oil on a pile: ... the wood's line, the flask used", string.Join(",", lines) + " " + used,
+                rows.WoodTorchLine + " True");
         }
 
         /// <summary>A boulder broken 400 times: the piece count stays within its range and reaches both ends, every piece is
         /// one or two sizes smaller, and a stone pile holds 3 to 8.</summary>
-        private static void fCheckBrokenBoulder(int piBoulder, int piFewest, int piMost)
+        private void CheckBrokenBoulder(int boulder, int fewest, int most)
         {
-            bool lbInRange = true;
-            bool lbPiecesFit = true;
-            bool lbSawFewest = false;
-            bool lbSawMost = false;
+            bool inRange = true;
+            bool piecesFit = true;
+            bool sawFewest = false;
+            bool sawMost = false;
 
-            for (int liAt = 0; liAt < 400; liAt++)
+            for (int at = 0; at < 400; at++)
             {
-                List<UWToolRules.RockPiece> lOPieces = UWToolRules.BreakRock(piBoulder, out bool lbBroken);
-                int liCount = lOPieces.Count;
+                List<UWToolRules.RockPiece> pieces = Session.ToolRules.BreakRock(boulder, out bool broken);
+                int count = pieces.Count;
 
-                lbInRange &= lbBroken && liCount >= piFewest && liCount <= piMost;
-                lbSawFewest |= liCount == piFewest;
-                lbSawMost |= liCount == piMost;
+                inRange &= broken && count >= fewest && count <= most;
+                sawFewest |= count == fewest;
+                sawMost |= count == most;
 
-                foreach (UWToolRules.RockPiece lOPiece in lOPieces)
+                foreach (UWToolRules.RockPiece piece in pieces)
                 {
-                    if (lOPiece.ObjectId == UWObjectMechanics.SlingStoneObjectId)
-                        lbPiecesFit &= piBoulder >= UWObjectIds.MediumBoulder && lOPiece.Quantity >= 3 && lOPiece.Quantity <= 8;
+                    if (piece.ObjectId == UWObjectMechanics.SlingStoneObjectId)
+                        piecesFit &= boulder >= UWObjectIds.MediumBoulder && piece.Quantity >= 3 && piece.Quantity <= 8;
                     else
-                        lbPiecesFit &= (lOPiece.ObjectId == piBoulder + 1 || lOPiece.ObjectId == piBoulder + 2)
-                            && lOPiece.ObjectId <= UWObjectIds.SmallBoulder && lOPiece.Quantity == 0;
+                        piecesFit &= (piece.ObjectId == boulder + 1 || piece.ObjectId == boulder + 2)
+                            && piece.ObjectId <= UWObjectIds.SmallBoulder && piece.Quantity == 0;
                 }
             }
 
-            string lsName = "hammer: boulder 0x" + piBoulder.ToString("X");
+            string name = "hammer: boulder 0x" + boulder.ToString("X");
 
-            Check.Bool(lsName + " breaks into " + piFewest + " to " + piMost + " pieces", lbInRange, true);
-            Check.Bool(lsName + " ... both ends occur", lbSawFewest && lbSawMost, true);
-            Check.Bool(lsName + " ... each one or two sizes smaller, stones 3 to 8", lbPiecesFit, true);
+            Check.Bool(name + " breaks into " + fewest + " to " + most + " pieces", inRange, true);
+            Check.Bool(name + " ... both ends occur", sawFewest && sawMost, true);
+            Check.Bool(name + " ... each one or two sizes smaller, stones 3 to 8", piecesFit, true);
         }
     }
 }

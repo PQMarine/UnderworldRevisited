@@ -122,6 +122,9 @@ of what is built was also read out of the original's executable.
   the player and the game's loop in the engine-free core (0.31.2)
 - Quick save and quick load, the melee swing, travel and death on the original's rules, and the last parts of the
   second code cleanup: one save path, one player and one save for both games (0.32.0)
+- Using, taking, aiming, conversations and the questions on the original's routines, laid Runes of Warding shown in
+  the modern scheme, tracking in Ultima Underworld II, and the end of the code cleanup: the rules of both games run
+  once in the engine-free core (0.33.0)
 
 ## Next
 

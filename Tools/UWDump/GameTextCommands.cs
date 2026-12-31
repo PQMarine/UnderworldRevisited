@@ -7,7 +7,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The game-text packs (translation wave 1, 2026-10-26; UWGameTextPack): the template a
+    /// The game-text packs (UWGameTextPack): the template a
     /// translator starts from, made of the player's own STRINGS.PAK, and the check of a pack against
     /// it. Both read STRINGS.PAK afresh, so a --strings pack never stands in for the English.
     /// </summary>
@@ -19,12 +19,12 @@ namespace UnderworldRevisited.Tools
         /// text under the English as a comment. To stdout (UTF-8) or the file. The original's text: it
         /// goes where the translator chooses and is never committed or shipped.
         /// </summary>
-        private static int fStringsTemplate(DumpContext pOContext, List<string> pOArgs)
+        private static int StringsTemplate(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
-            bool lbEmpty = fTakeFlag(pOArgs, "--empty");
+            string outputPath = TakeOption(args, "--out");
+            bool empty = TakeFlag(args, "--empty");
 
-            if (pOArgs.Count < 1 || !fIsLanguageCode(pOArgs[0]))
+            if (args.Count < 1 || !IsLanguageCode(args[0]))
             {
                 Console.Error.WriteLine("Which language? A code of letters, digits, - and _, for example: uwdump strings-template de --out de.strings.tsv"
                     + " (the second game: uwdump strings-template --game uw2 de --out UW2/de.strings.tsv)");
@@ -32,195 +32,195 @@ namespace UnderworldRevisited.Tools
                 return 1;
             }
 
-            string lsCode = pOArgs[0];
-            UWStrings lOEnglish = fEnglishStrings(pOContext);
-            byte[] lyText = new UTF8Encoding(false).GetBytes(UWGameTextPack.Template(lOEnglish, lsCode, lbEmpty, fGameOf(pOContext)));
+            string code = args[0];
+            UWStrings english = EnglishStrings(context);
+            byte[] text = new UTF8Encoding(false).GetBytes(UWGameTextPack.Template(english, code, empty, GameOf(context)));
 
             // The template read back is the English unchanged - the proof that nothing was lost.
-            UWStrings lOBack = fEnglishStrings(pOContext);
-            UWGameTextPack lOPack = UWGameTextPack.Parse(Encoding.UTF8.GetString(lyText));
+            UWStrings back = EnglishStrings(context);
+            UWGameTextPack pack = UWGameTextPack.Parse(Encoding.UTF8.GetString(text));
 
-            lOPack.Apply(lOBack);
+            pack.Apply(back);
 
-            int liDiffering = fCountDiffering(lOEnglish, lOBack);
+            int differing = CountDiffering(english, back);
 
-            if (lsOut != null)
+            if (outputPath != null)
             {
-                File.WriteAllBytes(lsOut, lyText);
+                File.WriteAllBytes(outputPath, text);
             }
             else
             {
-                using (Stream lOStdout = Console.OpenStandardOutput())
-                    lOStdout.Write(lyText, 0, lyText.Length);
+                using (Stream stdout = Console.OpenStandardOutput())
+                    stdout.Write(text, 0, text.Length);
             }
 
-            Console.Error.WriteLine(string.Format("{0} strings{1}{2}; read back: {3}", lbEmpty ? lOPack.EmptyRows : lOPack.Rows.Count,
-                lbEmpty ? " with empty texts" : string.Empty, lsOut != null ? " written to " + lsOut : string.Empty,
-                liDiffering == 0 && lOPack.Problems.Count == 0 ? "the English unchanged" : liDiffering + " differ, " + lOPack.Problems.Count + " problems"));
+            Console.Error.WriteLine(string.Format("{0} strings{1}{2}; read back: {3}", empty ? pack.EmptyRows : pack.Rows.Count,
+                empty ? " with empty texts" : string.Empty, outputPath != null ? " written to " + outputPath : string.Empty,
+                differing == 0 && pack.Problems.Count == 0 ? "the English unchanged" : differing + " differ, " + pack.Problems.Count + " problems"));
 
-            return liDiffering == 0 && lOPack.Problems.Count == 0 ? 0 : 5;
+            return differing == 0 && pack.Problems.Count == 0 ? 0 : 5;
         }
 
         /// <summary>
         /// uwdump validate-tsv [path] &lt;file&gt; [--language code]: a pack against the player's English
         /// strings - every error and warning by line (UWGameTextPack.Validate), the rows per block, and
         /// that laying the pack over the English changes exactly the strings it names. The language's
-        /// name format is checked too (translation wave 2): the code from --language or the file's name
+        /// name format is checked too: the code from --language or the file's name
         /// (de.strings.tsv), its grammar (UWGrammar.For) - German warns about a block 4 name without its
-        /// gender prefix. Since translation wave 4 also the slots, select and plural of the strings that
+        /// gender prefix. Also the slots, select and plural of the strings that
         /// are pieces of a frame (UWTextFragments) and of block 5's words, names in the format in blocks
         /// 1, 7 and 10, and - with the language's own texts beside the pack (de.tsv beside
         /// de.strings.tsv, loaded for this) - that every piece of a frame that leaves an argument to its
         /// pieces names it, the generic grammar's header (UWGrammarGeneric.CheckHeader) and which frames
         /// leave what. Exit 0 without errors, 4 with, 5 for a file that is no UTF-8.
         /// </summary>
-        private static int fValidateTsv(DumpContext pOContext, List<string> pOArgs)
+        private static int ValidateTsv(DumpContext context, List<string> args)
         {
-            string lsLanguage = fTakeOption(pOArgs, "--language");
+            string language = TakeOption(args, "--language");
 
-            if (pOArgs.Count < 1 || !File.Exists(pOArgs[0]))
+            if (args.Count < 1 || !File.Exists(args[0]))
             {
                 Console.Error.WriteLine("Which pack? An existing UTF-8 file, for example: uwdump validate-tsv Languages/de.strings.tsv");
 
                 return 1;
             }
 
-            string lsContent;
+            string content;
 
             try
             {
-                lsContent = File.ReadAllText(pOArgs[0], new UTF8Encoding(false, true));
+                content = File.ReadAllText(args[0], new UTF8Encoding(false, true));
             }
-            catch (DecoderFallbackException lOError)
+            catch (DecoderFallbackException error)
             {
-                Console.Error.WriteLine("Not UTF-8: " + lOError.Message);
+                Console.Error.WriteLine("Not UTF-8: " + error.Message);
 
                 return 5;
             }
 
-            UWStrings lOEnglish = fEnglishStrings(pOContext);
-            UWGameTextPack lOPack = UWGameTextPack.Parse(lsContent);
-            string lsCode = lsLanguage ?? UWGrammar.CodeOfPackFile(pOArgs[0]);
-            IUWGrammar lIGrammar = UWGrammar.For(lsCode);
+            UWStrings english = EnglishStrings(context);
+            UWGameTextPack pack = UWGameTextPack.Parse(content);
+            string code = language ?? UWGrammar.CodeOfPackFile(args[0]);
+            IUWGrammar grammar = UWGrammar.For(code);
 
-            // The language's own texts beside the pack (Languages/de.tsv beside de.strings.tsv, translation
-            // wave 4): the frames whose arguments the fragments name, the generic grammar's header.
+            // The language's own texts beside the pack (Languages/de.tsv beside de.strings.tsv):
+            // the frames whose arguments the fragments name, the generic grammar's header.
             // (Languages/de.tsv one folder up for the second game's Languages/UW2/de.strings.tsv).
-            string lsTexts = string.IsNullOrEmpty(lsCode) ? null
-                : UWGameTextPack.OwnTextsOf(pOArgs[0]) ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(pOArgs[0])), lsCode + ".tsv");
-            UWTextLanguageFile lOTexts = lsTexts != null && File.Exists(lsTexts) ? UWText.LoadLanguage(lsCode, lsTexts) : null;
-            Func<string, string> lOFrame = lOTexts == null ? null : (Func<string, string>)(psId => lOTexts.Texts.TryGetValue(psId, out string lsText) ? lsText : null);
-            string lsPluralCode = lOTexts != null ? UWText.PluralCode : lIGrammar.Code;
-            List<UWGameTextPack.Finding> lOFindings = lOPack.Validate(lOEnglish, fGameOf(pOContext), lIGrammar, lOFrame, lsPluralCode);
-            int liErrors = 0;
-            int liWarnings = 0;
+            string textsPath = string.IsNullOrEmpty(code) ? null
+                : UWGameTextPack.OwnTextsOf(args[0]) ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0])), code + ".tsv");
+            UWTextLanguageFile texts = textsPath != null && File.Exists(textsPath) ? UWText.LoadLanguage(code, textsPath) : null;
+            Func<string, string> frame = texts == null ? null : (Func<string, string>)(id => texts.Texts.TryGetValue(id, out string text) ? text : null);
+            string pluralCode = texts != null ? UWText.PluralCode : grammar.Code;
+            List<UWGameTextPack.Finding> findings = pack.Validate(english, GameOf(context), grammar, frame, pluralCode);
+            int errors = 0;
+            int warnings = 0;
 
-            if (lIGrammar is UWGrammarGeneric)
+            if (grammar is UWGrammarGeneric)
             {
-                foreach (string lsProblem in UWGrammarGeneric.CheckHeader(psId => lOTexts != null && lOTexts.Texts.TryGetValue(psId, out string lsText) ? lsText : null))
-                    lOFindings.Insert(0, new UWGameTextPack.Finding { Line = 0, Key = string.Empty, IsError = false, Message = "header of " + lsTexts + ": " + lsProblem });
+                foreach (string problem in UWGrammarGeneric.CheckHeader(id => texts != null && texts.Texts.TryGetValue(id, out string text) ? text : null))
+                    findings.Insert(0, new UWGameTextPack.Finding { Line = 0, Key = string.Empty, IsError = false, Message = "header of " + textsPath + ": " + problem });
             }
 
-            foreach (UWGameTextPack.Finding lOFinding in lOFindings)
+            foreach (UWGameTextPack.Finding finding in findings)
             {
-                if (lOFinding.IsError)
-                    liErrors++;
+                if (finding.IsError)
+                    errors++;
                 else
-                    liWarnings++;
+                    warnings++;
 
-                Console.WriteLine(lOFinding.ToString());
+                Console.WriteLine(finding.ToString());
             }
 
             // Laid over a fresh copy: the strings it names change, no other.
-            UWStrings lOTranslated = fEnglishStrings(pOContext);
-            HashSet<string> lOKeys = new HashSet<string>();
-            SortedDictionary<int, int> lOPerBlock = new SortedDictionary<int, int>();
-            int liSame = 0;
+            UWStrings translated = EnglishStrings(context);
+            HashSet<string> keys = new HashSet<string>();
+            SortedDictionary<int, int> perBlock = new SortedDictionary<int, int>();
+            int same = 0;
 
-            lOPack.Apply(lOTranslated);
+            pack.Apply(translated);
 
-            foreach (UWGameTextPack.Row lORow in lOPack.Rows)
+            foreach (UWGameTextPack.Row row in pack.Rows)
             {
-                if (!lOEnglish.Blocks.TryGetValue(lORow.Block, out UWStringBlock lOBlock) || lORow.Index < 1 || lORow.Index >= lOBlock.Strings.Count)
+                if (!english.Blocks.TryGetValue(row.Block, out UWStringBlock block) || row.Index < 1 || row.Index >= block.Strings.Count)
                     continue;
 
-                if (!lOKeys.Add(lORow.Key))
+                if (!keys.Add(row.Key))
                     continue;
 
-                if (lOBlock.Strings[lORow.Index] == lORow.Text)
-                    liSame++;
+                if (block.Strings[row.Index] == row.Text)
+                    same++;
 
-                lOPerBlock.TryGetValue(lORow.Block, out int liCount);
-                lOPerBlock[lORow.Block] = liCount + 1;
+                perBlock.TryGetValue(row.Block, out int count);
+                perBlock[row.Block] = count + 1;
             }
 
-            int liChangedElsewhere = 0;
+            int changedElsewhere = 0;
 
-            foreach (KeyValuePair<int, UWStringBlock> lOPair in lOEnglish.Blocks)
+            foreach (KeyValuePair<int, UWStringBlock> pair in english.Blocks)
             {
-                List<string> lsBefore = lOPair.Value.Strings;
-                List<string> lsAfter = lOTranslated.Blocks[lOPair.Key].Strings;
+                List<string> before = pair.Value.Strings;
+                List<string> after = translated.Blocks[pair.Key].Strings;
 
-                for (int liIndex = 0; liIndex < lsBefore.Count; liIndex++)
+                for (int index = 0; index < before.Count; index++)
                 {
-                    if (!lOKeys.Contains(lOPair.Key + ":" + liIndex) && lsBefore[liIndex] != lsAfter[liIndex])
-                        liChangedElsewhere++;
+                    if (!keys.Contains(pair.Key + ":" + index) && before[index] != after[index])
+                        changedElsewhere++;
                 }
             }
 
-            if (liChangedElsewhere > 0)
+            if (changedElsewhere > 0)
             {
-                Console.WriteLine("error: " + liChangedElsewhere + " strings the pack does not name changed");
-                liErrors++;
+                Console.WriteLine("error: " + changedElsewhere + " strings the pack does not name changed");
+                errors++;
             }
 
-            foreach (KeyValuePair<int, int> lOPair in lOPerBlock)
-                Console.WriteLine(string.Format("block {0} (0x{0:X4}): {1} strings", lOPair.Key, lOPair.Value));
+            foreach (KeyValuePair<int, int> pair in perBlock)
+                Console.WriteLine(string.Format("block {0} (0x{0:X4}): {1} strings", pair.Key, pair.Value));
 
-            if (lIGrammar is UWGrammarGeneric)
-                Console.WriteLine("grammar: " + lIGrammar.Code + " - no class of its own, the header of " + (lOTexts != null ? lsTexts : "(no " + lsCode + ".tsv beside it: the defaults)")
+            if (grammar is UWGrammarGeneric)
+                Console.WriteLine("grammar: " + grammar.Code + " - no class of its own, the header of " + (texts != null ? textsPath : "(no " + code + ".tsv beside it: the defaults)")
                     + ": genders " + (UWGrammarGeneric.Genders.Length > 0 ? UWGrammarGeneric.Genders : "none") + ", cases " + string.Join(" ", UWGrammarGeneric.Cases)
-                    + ", plural rule " + lsPluralCode + " (" + string.Join(" ", UWPluralRules.CategoriesOf(lsPluralCode)) + ")");
+                    + ", plural rule " + pluralCode + " (" + string.Join(" ", UWPluralRules.CategoriesOf(pluralCode)) + ")");
             else
-                Console.WriteLine("grammar: " + lIGrammar.Code + (lIGrammar.NamesHaveGender
+                Console.WriteLine("grammar: " + grammar.Code + (grammar.NamesHaveGender
                     ? " - the names of block 4 with a gender prefix (m:, f:, n:, p:)" : " - the English rules for the names"));
 
-            if (lOTexts != null)
+            if (texts != null)
             {
-                List<string> lsLeft = new List<string>();
+                List<string> left = new List<string>();
 
-                foreach (UWTextFragments.Use lOUse in UWTextFragments.Uses)
+                foreach (UWTextFragments.Use use in UWTextFragments.Uses)
                 {
-                    if (lOUse.Game != fGameOf(pOContext))
+                    if (use.Game != GameOf(context))
                         continue;
 
-                    string lsLeftOut = UWTextLanguageFile.LeftOut(lOUse.Frame, lOFrame(lOUse.Frame));
-                    string lsEntry = lOUse.Frame + " leaves {" + lsLeftOut.Replace(",", "},{") + "}";
+                    string leftOut = UWTextLanguageFile.LeftOut(use.Frame, frame(use.Frame));
+                    string entryText = use.Frame + " leaves {" + leftOut.Replace(",", "},{") + "}";
 
-                    if (lsLeftOut.Length > 0 && !lsLeft.Contains(lsEntry))
-                        lsLeft.Add(lsEntry);
+                    if (leftOut.Length > 0 && !left.Contains(entryText))
+                        left.Add(entryText);
                 }
 
-                Console.WriteLine("frames of " + lsTexts + (lsLeft.Count == 0 ? ": none leaves an argument to its game pieces"
-                    : " that leave an argument to their game pieces: " + string.Join("; ", lsLeft)));
+                Console.WriteLine("frames of " + textsPath + (left.Count == 0 ? ": none leaves an argument to its game pieces"
+                    : " that leave an argument to their game pieces: " + string.Join("; ", left)));
             }
 
-            // THE CLASSIC FIXED BOXES (translation 5.2, UWClassicFit): a string wider than its box is clipped.
+            // THE CLASSIC FIXED BOXES (UWClassicFit): a string wider than its box is clipped.
             // Characters the pixel fonts lack (Chinese, Japanese) are drawn by the language's font, which only
-            // the game rasterises: their width is not known here, said once (2026-11-08).
-            int liUnmeasured = 0;
-            string lsUnmeasuredSample = string.Empty;
+            // the game rasterises: their width is not known here, said once.
+            int unmeasured = 0;
+            string unmeasuredSample = string.Empty;
 
             // The boxes and the pictures are the first game's: the second game's pack (--game uw2, read without
-            // DataImport) is not measured (2026-11-25).
-            List<UWClassicFit.Entry> lOMeasured = new List<UWClassicFit.Entry>();
+            // DataImport) is not measured.
+            List<UWClassicFit.Entry> measured = new List<UWClassicFit.Entry>();
 
-            if (pOContext.Data != null)
+            if (context.Data != null)
             {
-                lOMeasured.AddRange(UWClassicFit.Measure(lOTranslated, pOContext.Data.MiscDataFiles, pOContext.Data.Fonts));
+                measured.AddRange(new UWClassicFit(context.Data.Session).Measure(new UWGameTexts(translated, context.Data.GameData.Profile)));
 
                 // The pictures' words (UWPictureWords), with the port's texts of the pack's language.
-                lOMeasured.AddRange(UWClassicFit.MeasurePictures(pOContext.Data.Textures?.Words));
+                measured.AddRange(UWClassicFit.MeasurePictures(context.Data.GameData.Textures?.Words));
             }
             else
             {
@@ -228,43 +228,43 @@ namespace UnderworldRevisited.Tools
                     + " look at character creation and the stats page in the game");
             }
 
-            foreach (UWClassicFit.Entry lOEntry in lOMeasured)
+            foreach (UWClassicFit.Entry entry in measured)
             {
-                if (lOEntry.IsUnmeasured)
+                if (entry.IsUnmeasured)
                 {
-                    liUnmeasured++;
+                    unmeasured++;
 
-                    if (lsUnmeasuredSample.Length < 8)
-                        lsUnmeasuredSample += lOEntry.Missing;
+                    if (unmeasuredSample.Length < 8)
+                        unmeasuredSample += entry.Missing;
 
                     continue;
                 }
 
-                if (!lOEntry.IsOver)
+                if (!entry.IsOver)
                     continue;
 
-                Console.WriteLine("warning: " + lOEntry.Key + ": \"" + lOEntry.Text + "\" is " + lOEntry.Width + " pixels in a box of " + lOEntry.Box
-                    + (lOEntry.OverRows ? ", more lines than it holds" : string.Empty) + " (" + lOEntry.Place + ") - clipped; uwdump fit lists them all");
-                liWarnings++;
+                Console.WriteLine("warning: " + entry.Key + ": \"" + entry.Text + "\" is " + entry.Width + " pixels in a box of " + entry.Box
+                    + (entry.OverRows ? ", more lines than it holds" : string.Empty) + " (" + entry.Place + ") - clipped; uwdump fit lists them all");
+                warnings++;
             }
 
             // The language's own pictures beside the pack (Languages/<code>/pictures, UWPicturePack).
-            if (!string.IsNullOrEmpty(lsCode) && pOContext.Data != null)
-                CheckPictureFolder(pOContext, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(pOArgs[0])), lsCode, UWPicturePack.FolderName),
-                    ref liErrors, ref liWarnings);
+            if (!string.IsNullOrEmpty(code) && context.Data != null)
+                CheckPictureFolder(context, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0])), code, UWPicturePack.FolderName),
+                    ref errors, ref warnings);
 
-            if (liUnmeasured > 0)
+            if (unmeasured > 0)
             {
-                Console.WriteLine("warning: " + liUnmeasured + " strings in the classic look's fixed boxes hold characters the pixel fonts lack ("
-                    + lsUnmeasuredSample + "...) - drawn by the language's font in the game only, so their width is not measured here; look at"
+                Console.WriteLine("warning: " + unmeasured + " strings in the classic look's fixed boxes hold characters the pixel fonts lack ("
+                    + unmeasuredSample + "...) - drawn by the language's font in the game only, so their width is not measured here; look at"
                     + " character creation and the stats page in the game");
-                liWarnings++;
+                warnings++;
             }
 
             Console.WriteLine(string.Format("{0} rows: {1} strings with a text ({2} of them the English as it is), {3} empty (stay English); {4} errors, {5} warnings",
-                lOPack.Rows.Count + lOPack.EmptyRows, lOKeys.Count, liSame, lOPack.EmptyRows, liErrors, liWarnings));
+                pack.Rows.Count + pack.EmptyRows, keys.Count, same, pack.EmptyRows, errors, warnings));
 
-            return liErrors == 0 ? 0 : 4;
+            return errors == 0 ? 0 : 4;
         }
 
         /// <summary>
@@ -275,130 +275,130 @@ namespace UnderworldRevisited.Tools
         /// language (its .tsv beside it gives the port's own words). --over prints only the clipped ones.
         /// Exit 0 when everything fits, 6 when something is over.
         /// </summary>
-        private static int fFit(DumpContext pOContext, List<string> pOArgs)
+        private static int Fit(DumpContext context, List<string> args)
         {
-            bool lbOverOnly = fTakeFlag(pOArgs, "--over");
+            bool overOnly = TakeFlag(args, "--over");
             // By place, in the order the places come first.
-            List<UWClassicFit.Entry> lOMeasured = UWClassicFit.Measure(pOContext.Data.Strings, pOContext.Data.MiscDataFiles, pOContext.Data.Fonts);
+            List<UWClassicFit.Entry> measured = new UWClassicFit(context.Data.Session).Measure(context.Data.GameData.Texts);
 
-            lOMeasured.AddRange(UWClassicFit.MeasurePictures(pOContext.Data.Textures?.Words));
+            measured.AddRange(UWClassicFit.MeasurePictures(context.Data.GameData.Textures?.Words));
 
-            List<UWClassicFit.Entry> lOEntries = new List<UWClassicFit.Entry>(System.Linq.Enumerable.SelectMany(System.Linq.Enumerable.GroupBy(
-                lOMeasured, pOEntry => pOEntry.Place), pOGroup => pOGroup));
-            int liOver = 0;
-            int liUnmeasured = 0;
-            string lsPlace = null;
+            List<UWClassicFit.Entry> entries = new List<UWClassicFit.Entry>(System.Linq.Enumerable.SelectMany(System.Linq.Enumerable.GroupBy(
+                measured, entry => entry.Place), group => group));
+            int over = 0;
+            int unmeasured = 0;
+            string place = null;
 
-            foreach (UWClassicFit.Entry lOEntry in lOEntries)
+            foreach (UWClassicFit.Entry fit in entries)
             {
-                if (lOEntry.IsUnmeasured)
-                    liUnmeasured++;
-                else if (lOEntry.IsOver)
-                    liOver++;
-                else if (lbOverOnly)
+                if (fit.IsUnmeasured)
+                    unmeasured++;
+                else if (fit.IsOver)
+                    over++;
+                else if (overOnly)
                     continue;
 
-                if (lOEntry.Place != lsPlace)
+                if (fit.Place != place)
                 {
-                    lsPlace = lOEntry.Place;
-                    Console.WriteLine(lsPlace + " (box " + lOEntry.Box + ")");
+                    place = fit.Place;
+                    Console.WriteLine(place + " (box " + fit.Box + ")");
                 }
 
-                Console.WriteLine(string.Format("  {0,-4} {1,-10} {2,3}/{3,-3} \"{4}\"", lOEntry.IsUnmeasured ? "?" : lOEntry.IsOver ? "OVER" : "ok", lOEntry.Key,
-                    lOEntry.IsUnmeasured ? "?" : lOEntry.Width.ToString(), lOEntry.Box, lOEntry.Text));
+                Console.WriteLine(string.Format("  {0,-4} {1,-10} {2,3}/{3,-3} \"{4}\"", fit.IsUnmeasured ? "?" : fit.IsOver ? "OVER" : "ok", fit.Key,
+                    fit.IsUnmeasured ? "?" : fit.Width.ToString(), fit.Box, fit.Text));
             }
 
-            Console.WriteLine(lOEntries.Count + " strings measured" + (pOContext.StringsPath != null ? " with " + pOContext.StringsPath : " (English)") + ", "
-                + liOver + " over their box"
-                + (liUnmeasured == 0 ? string.Empty : ", " + liUnmeasured + " not measurable here (?): characters the pixel fonts lack, drawn by the"
+            Console.WriteLine(entries.Count + " strings measured" + (context.StringsPath != null ? " with " + context.StringsPath : " (English)") + ", "
+                + over + " over their box"
+                + (unmeasured == 0 ? string.Empty : ", " + unmeasured + " not measurable here (?): characters the pixel fonts lack, drawn by the"
                     + " language's font in the game only - look at them in the game"));
 
-            return liOver == 0 ? 0 : 6;
+            return over == 0 ? 0 : 6;
         }
 
         /// <summary>
         /// uwdump strings-checksums [path] file.strings.tsv [--out file] [--renew]: a game-text pack made without the
-        /// checksums of the English (before 2026-11-09) gets them from the player's own STRINGS.PAK - a "#@" line
+        /// checksums of the English gets them from the player's own STRINGS.PAK - a "#@" line
         /// before every entry, everything else left as it was. In place unless --out names another file; --renew
         /// writes the existing ones anew too (after the pack was checked against this English). Run it on a pack
         /// made for this release of the game, as it was translated from it.
         /// </summary>
-        private static int fStringsChecksums(DumpContext pOContext, List<string> pOArgs)
+        private static int StringsChecksums(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
-            bool lbRenew = fTakeFlag(pOArgs, "--renew");
+            string outputPath = TakeOption(args, "--out");
+            bool renew = TakeFlag(args, "--renew");
 
-            if (pOArgs.Count < 1 || !File.Exists(pOArgs[0]))
+            if (args.Count < 1 || !File.Exists(args[0]))
             {
                 Console.Error.WriteLine("Which pack? An existing UTF-8 file, for example: uwdump strings-checksums Languages/de.strings.tsv");
 
                 return 1;
             }
 
-            string lsContent;
+            string content;
 
             try
             {
-                lsContent = File.ReadAllText(pOArgs[0], new UTF8Encoding(false, true));
+                content = File.ReadAllText(args[0], new UTF8Encoding(false, true));
             }
-            catch (DecoderFallbackException lOError)
+            catch (DecoderFallbackException error)
             {
-                Console.Error.WriteLine("Not UTF-8: " + lOError.Message);
+                Console.Error.WriteLine("Not UTF-8: " + error.Message);
 
                 return 5;
             }
 
-            bool lbBom = File.ReadAllBytes(pOArgs[0]) is byte[] lyBytes && lyBytes.Length >= 3 && lyBytes[0] == 0xEF && lyBytes[1] == 0xBB && lyBytes[2] == 0xBF;
-            string lsResult = UWGameTextPack.AddChecksums(lsContent, fEnglishStrings(pOContext), lbRenew, out int liAdded, out int liKept);
-            string lsTarget = lsOut ?? pOArgs[0];
+            bool bom = File.ReadAllBytes(args[0]) is byte[] bytes && bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+            string result = UWGameTextPack.AddChecksums(content, EnglishStrings(context), renew, out int added, out int kept);
+            string target = outputPath ?? args[0];
 
-            File.WriteAllText(lsTarget, lsResult, new UTF8Encoding(lbBom));
-            Console.WriteLine(liAdded + " checksums written" + (liKept > 0 ? ", " + liKept + " kept" : string.Empty) + " - " + lsTarget
-                + ". Check it with: uwdump validate-tsv " + lsTarget);
+            File.WriteAllText(target, result, new UTF8Encoding(bom));
+            Console.WriteLine(added + " checksums written" + (kept > 0 ? ", " + kept + " kept" : string.Empty) + " - " + target
+                + ". Check it with: uwdump validate-tsv " + target);
 
             return 0;
         }
 
-        /// <summary>The player's STRINGS.PAK, read afresh: the English, whatever --strings says.</summary>
         /// <summary>The game the command reads (--game).</summary>
-        private static UWGame fGameOf(DumpContext pOContext)
+        private static UWGame GameOf(DumpContext context)
         {
-            return pOContext.Game != null ? pOContext.Game.Game : UWGame.Uw1;
+            return context.Game != null ? context.Game.Game : UWGame.Uw1;
         }
 
-        private static UWStrings fEnglishStrings(DumpContext pOContext)
+        /// <summary>The player's STRINGS.PAK, read afresh: the English, whatever --strings says.</summary>
+        private static UWStrings EnglishStrings(DumpContext context)
         {
-            return new UWStrings(File.ReadAllBytes(Path.Combine(pOContext.DataPath, "STRINGS.PAK")));
+            return new UWStrings(File.ReadAllBytes(Path.Combine(context.DataPath, "STRINGS.PAK")));
         }
 
-        private static int fCountDiffering(UWStrings pOLeft, UWStrings pORight)
+        private static int CountDiffering(UWStrings left, UWStrings right)
         {
-            int liDiffering = 0;
+            int differing = 0;
 
-            foreach (KeyValuePair<int, UWStringBlock> lOPair in pOLeft.Blocks)
+            foreach (KeyValuePair<int, UWStringBlock> pair in left.Blocks)
             {
-                List<string> lsLeft = lOPair.Value.Strings;
-                List<string> lsRight = pORight.Blocks[lOPair.Key].Strings;
+                List<string> leftStrings = pair.Value.Strings;
+                List<string> rightStrings = right.Blocks[pair.Key].Strings;
 
-                for (int liIndex = 0; liIndex < lsLeft.Count; liIndex++)
+                for (int index = 0; index < leftStrings.Count; index++)
                 {
-                    if (liIndex >= lsRight.Count || lsLeft[liIndex] != lsRight[liIndex])
-                        liDiffering++;
+                    if (index >= rightStrings.Count || leftStrings[index] != rightStrings[index])
+                        differing++;
                 }
             }
 
-            return liDiffering;
+            return differing;
         }
 
         /// <summary>A language code as the game takes one (UWLanguage): letters, digits, - and _.</summary>
-        private static bool fIsLanguageCode(string psCode)
+        private static bool IsLanguageCode(string code)
         {
-            if (string.IsNullOrEmpty(psCode))
+            if (string.IsNullOrEmpty(code))
                 return false;
 
-            foreach (char lcChar in psCode)
+            foreach (char ch in code)
             {
-                if (!char.IsLetterOrDigit(lcChar) && lcChar != '-' && lcChar != '_')
+                if (!char.IsLetterOrDigit(ch) && ch != '-' && ch != '_')
                     return false;
             }
 

@@ -6,10 +6,9 @@ namespace UnderworldRevisited.Tools
 {
     /// <summary>
     /// The headless world (IUWWorld) the trap, spell, sleep, story and conversation checks run on,
-    /// with its presentation that logs every call, the player's body and the doors (cleanup step
-    /// 3.1, 2026-10-17).
+    /// with its presentation that logs every call, the player's body and the doors.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A presentation without a scene: every call becomes a line of the log.</summary>
         private sealed class LoggingPresentation : IUWPresentation
@@ -21,9 +20,9 @@ namespace UnderworldRevisited.Tools
             }
 
             /// <summary>Into a log shared with another fake, to see the order across both.</summary>
-            public LoggingPresentation(List<string> pOLog)
+            public LoggingPresentation(List<string> log)
             {
-                Log = pOLog;
+                Log = log;
             }
 
             /// <summary>What PlayCutscene answers - false as if no cutscene player were there.</summary>
@@ -31,40 +30,46 @@ namespace UnderworldRevisited.Tools
 
             public bool ShowsMessages => true;
 
-            public void AddMessage(string psMessage) { Log.Add("message " + psMessage); }
+            public void AddMessage(string message) { Log.Add("message " + message); }
 
-            public void AddGeneralMessage(int piIndex) { Log.Add("general " + piIndex); }
+            public void AddGeneralMessage(int index) { Log.Add("general " + index); }
 
-            public string GetGeneralMessage(int piIndex) { return "text " + piIndex; }
+            public string GetGeneralMessage(int index) { return "text " + index; }
 
-            public void PlaySoundAtPlayer(int piEffect, int piVolume = 0) { Log.Add("sound " + piEffect + (piVolume != 0 ? " +" + piVolume : string.Empty)); }
+            public void PlaySoundAtPlayer(int effect, int volume = 0) { Log.Add("sound " + effect + (volume != 0 ? " +" + volume : string.Empty)); }
 
-            public void ShowEffect(int piEffectObjectId, UWSpot pOAt, float pfSeconds, int piStartFrame = 0)
+            public void ShowEffect(int effectObjectId, UWSpot at, float seconds, int startFrame = 0)
             {
-                Log.Add("effect " + piEffectObjectId + " " + pOAt);
+                Log.Add("effect " + effectObjectId + " " + at);
             }
 
-            public void ShakeScreen(int piDuration) { Log.Add("shake " + piDuration); }
+            public void ShakeScreen(int duration) { Log.Add("shake " + duration); }
 
-            public void FlashWindow(int piPaletteColour, float pfSeconds) { Log.Add("flash " + piPaletteColour); }
+            public void FlashWindow(int paletteColour, float seconds) { Log.Add("flash " + paletteColour); }
 
             /// <summary>How long the last black of the view window lasted; -1 for none.</summary>
             public float LastBlackSeconds = -1f;
 
-            public void ShowNightBlack(float pfSeconds)
+            public void ShowNightBlack(float seconds)
             {
-                LastBlackSeconds = pfSeconds;
+                LastBlackSeconds = seconds;
                 Log.Add("black");
             }
 
-            public bool PlayCutscene(int piCutscene)
+            public bool PlayCutscene(int cutscene)
             {
-                Log.Add("cutscene " + piCutscene);
+                Log.Add("cutscene " + cutscene);
 
                 return CanPlayCutscenes;
             }
 
-            public void ChangeMusicTheme(int piTheme) { Log.Add("music " + piTheme); }
+            public void ChangeMusicTheme(int theme) { Log.Add("music " + theme); }
+
+            public void StartMusicTheme(int theme) { Log.Add("theme " + theme); }
+
+            public void PlayFightMusic(UWFightChange change) { Log.Add("fight music " + change); }
+
+            public void ClearMessages() { Log.Add("clear"); }
         }
 
         /// <summary>A body without a scene, standing where the check puts it.</summary>
@@ -86,10 +91,10 @@ namespace UnderworldRevisited.Tools
 
             public UWSpot FeetSpot => Feet;
 
-            public void GetEyePosition(out float pfX, out float pfZ)
+            public void GetEyePosition(out float x, out float z)
             {
-                pfX = EyeX;
-                pfZ = EyeZ;
+                x = EyeX;
+                z = EyeZ;
             }
 
             public float ViewYawDegrees => Yaw;
@@ -124,106 +129,93 @@ namespace UnderworldRevisited.Tools
 
             public int Bounces;
 
-            public void BounceUp(int piIntensity) { Bounces++; }
+            public void BounceUp(int intensity) { Bounces++; }
 
             /// <summary>The jump traps' calls, as "force stop minimum".</summary>
             public readonly List<string> Jumps = new List<string>();
 
-            public bool Jump(int piForce, bool pbStop, int piMinimum) { Jumps.Add(piForce + " " + pbStop + " " + piMinimum); return true; }
+            public bool Jump(int force, bool stop, int minimum) { Jumps.Add(force + " " + stop + " " + minimum); return true; }
 
             /// <summary>The terrain changes' calls, as "old new setHeight".</summary>
             public readonly List<string> FloorMoves = new List<string>();
 
-            public void FollowFloor(int piOldZPos, int piNewZPos, bool pbSetHeight) { FloorMoves.Add(piOldZPos + " " + piNewZPos + " " + pbSetHeight); }
+            public void FollowFloor(int oldZPos, int newZPos, bool setHeight) { FloorMoves.Add(oldZPos + " " + newZPos + " " + setHeight); }
         }
 
         /// <summary>A door without a scene: its state is what the check sets, its moves are lines of
         /// the world's log.</summary>
-        private sealed class FakeDoor : IUWDoor
+        private sealed class FakeDoor : UWLevelDoor
         {
-            private readonly List<string> mOLog;
+            private readonly List<string> _log;
 
-            public FakeDoor(List<string> pOLog, UWObject pOData, bool pbClosed, bool pbMoving = false)
+            public FakeDoor(List<string> log, UWObject data, bool closed, bool moving = false) : base(data)
             {
-                mOLog = pOLog;
-                Data = pOData;
-                Closed = pbClosed;
-                Moving = pbMoving;
+                _log = log;
+                Closed = closed;
+                Moving = moving;
             }
 
             public bool Closed;
 
             public bool Moving;
 
-            public UWObject Data { get; }
+            public override bool IsClosed => Closed && !Moving;
 
-            public bool IsClosed => Closed && !Moving;
+            public override bool IsMoving => Moving;
 
-            public bool IsMoving => Moving;
+            public override bool IsHeadingClosed => Closed;
 
-            public bool IsHeadingClosed => Closed;
+            public override UWLockState LockState { get; } = new UWLockState();
 
-            public UWLockState LockState { get; } = new UWLockState();
+            private string Name => Data != null ? Data.TileX + "/" + Data.TileY : "no data";
 
-            private string fName => Data != null ? Data.TileX + "/" + Data.TileY : "no data";
-
-            public void Toggle(UWTrapRules.Setter peOpener)
+            public override void Toggle(UWTrapRules.Setter opener)
             {
                 Closed = !Closed;
-                mOLog.Add("door " + fName + (Closed ? " closes" : " opens"));
-                mOLog.Add("door " + fName + " moved by " + peOpener);
+                _log.Add("door " + Name + (Closed ? " closes" : " opens"));
+                _log.Add("door " + Name + " moved by " + opener);
             }
 
-            public void Open(UWTrapRules.Setter peOpener)
+            public override void ReplaceLock(UWObject template)
             {
-                if (UWDoorRules.OpenActs(IsHeadingClosed))
-                    Toggle(peOpener);
-            }
-
-            public void Close()
-            {
-                if (UWDoorRules.CloseActs(IsHeadingClosed))
-                    Toggle(UWTrapRules.Setter.Thing);
-            }
-
-            public void ReplaceLock(UWObject pOTemplate)
-            {
-                mOLog.Add("door " + fName + " lock replaced");
+                _log.Add("door " + Name + " lock replaced");
             }
         }
 
         /// <summary>
-        /// A world without a scene (plan section 9.2: FakeWorld): a level the check hands in, the
-        /// logging presentation, the fake body, and the travels as lines. Shared with the checks of
-        /// the later phase 3 steps. Since step 3.3 (2026-10-17) its blows land through the real
+        /// A world without a scene: a level the check hands in, the
+        /// logging presentation, the fake body, and the travels as lines. Its blows land through the real
         /// UWBlowRouting on bodies that only log (Blows); a creature whose index is in
-        /// RemovedCreatures takes none (DestroyedCreatures until cleanup step 4.12c, 2026-10-19: since
-        /// then a dying creature takes blows, only a removed one none - UWCreatureActor.TakesBlows).
+        /// RemovedCreatures takes none (a dying creature takes blows, only a removed one none -
+        /// UWCreatureActor.TakesBlows).
         /// </summary>
-        private sealed class FakeWorld : IUWWorld, IUWBlowBodies
+        private sealed class FakeWorld : IUWWorld, IUWWorldObjects, IUWWorldCreatures, IUWWorldBlows, IUWBlowBodies
         {
+            private readonly CheckContext _context;
+
             public readonly List<string> Log;
 
-            public readonly List<string> Blows = new List<string>();
+            public readonly List<string> BlowLines = new List<string>();
 
             public readonly HashSet<int> RemovedCreatures = new HashSet<int>();
 
             public readonly LoggingPresentation Shown;
 
-            public FakeWorld() : this(new List<string>(), new List<string>())
+            public FakeWorld(CheckContext context) : this(context, new List<string>(), new List<string>())
             {
             }
 
-            /// <summary>The world's and the presentation's lines into one log (cleanup step 3.6: the
+            /// <summary>The world's and the presentation's lines into one log (the
             /// endgame's order across messages, gate and camera).</summary>
-            public FakeWorld(List<string> pOSharedLog) : this(pOSharedLog, pOSharedLog)
+            public FakeWorld(CheckContext context, List<string> sharedLog) : this(context, sharedLog, sharedLog)
             {
             }
 
-            private FakeWorld(List<string> pOLog, List<string> pOShownLog)
+            private FakeWorld(CheckContext context, List<string> log, List<string> shownLog)
             {
-                Log = pOLog;
-                Shown = new LoggingPresentation(pOShownLog);
+                _context = context;
+                Log = log;
+                Shown = new LoggingPresentation(shownLog);
             }
 
             /// <summary>Called after every travel (the endgame check stamps the clock).</summary>
@@ -237,7 +229,7 @@ namespace UnderworldRevisited.Tools
             /// (the second game's) when one is given.</summary>
             public UWGameSession SessionOf;
 
-            public UWGameSession Session => SessionOf ?? UWGameSession.Current;
+            public UWGameSession Session => SessionOf ?? _context.Session;
 
             public UWLevel Level { get; set; }
 
@@ -245,114 +237,118 @@ namespace UnderworldRevisited.Tools
 
             public int LevelCount { get; set; } = 9;
 
-            public UWTileQueries Tiles => new UWTileQueries(Level, Data);
+            public UWTileQueries Tiles => new UWTileQueries(Level, Data, _context.Session);
 
             public IUWPresentation Presentation => Shown;
 
             public IUWPlayerAvatar Player => Body;
 
+            /// <summary>The fake plays the world's roles itself.</summary>
+            public IUWWorldObjects Objects => this;
+
+            public IUWWorldCreatures Creatures => this;
+
+            public IUWWorldBlows Blows => this;
+
             /// <summary>IUWWorld.Travel: a move made at once is written as "travel" with the level's index (and Travelled
             /// called), a recorded one as "request" with the target's own level word.</summary>
-            public bool Travel(UWTravelTarget pOTarget)
+            public bool Travel(UWTravelTarget target)
             {
-                if (pOTarget.AtOnce)
+                if (target.AtOnce)
                 {
-                    Log.Add("travel " + (pOTarget.Level - 1) + " " + pOTarget.TileX + "/" + pOTarget.TileY);
+                    Log.Add("travel " + (target.Level - 1) + " " + target.TileX + "/" + target.TileY);
                     Travelled?.Invoke();
                 }
                 else
-                    Log.Add("request " + pOTarget.Level + " " + pOTarget.TileX + "/" + pOTarget.TileY + (pOTarget.Falls ? " falls" : string.Empty)
-                        + (pOTarget.AutomapOff ? " mapoff" : string.Empty));
+                    Log.Add("request " + target.Level + " " + target.TileX + "/" + target.TileY + (target.Falls ? " falls" : string.Empty)
+                        + (target.AutomapOff ? " mapoff" : string.Empty));
 
                 return true;
             }
 
-            /// <summary>The object the presentation members' index names: the one in that slot of the level's list.</summary>
-            public UWObject ObjectAt(int piObject)
+            public bool Redraw(UWObject obj)
             {
-                return Level != null ? Level.ObjectAt(piObject) : null;
+                Log.Add("redraw " + (obj != null ? obj.ID : -1));
+
+                return obj != null;
             }
 
-            public bool RedrawObject(int piObject)
+            public void SetHidden(UWObject obj, bool hidden)
             {
-                UWObject lOObject = ObjectAt(piObject);
+                if (obj == null)
+                    return;
 
-                Log.Add("redraw " + (lOObject != null ? lOObject.ID : -1));
-
-                return lOObject != null;
+                obj.IsHidden = hidden;
+                Log.Add("hidden " + (IsOfLevel(obj) ? obj.ID : -1) + " " + hidden);
             }
 
-            public bool RedrawCarriedObject(UWObject pOObject)
+            public int IndexOf(UWObject creature)
             {
-                Log.Add("redraw " + (pOObject != null ? pOObject.ID : -1));
-
-                return pOObject != null;
+                return Level != null ? Level.CreatureIndexOf(creature) : 0;
             }
 
-            public void SetObjectHidden(int piObject, bool pbHidden)
+            /// <summary>Whether the object has a place in the level's list.</summary>
+            private bool IsOfLevel(UWObject obj)
             {
-                UWObject lOObject = ObjectAt(piObject);
-
-                Log.Add("hidden " + (lOObject != null ? lOObject.ID : -1) + " " + pbHidden);
+                return Level != null && Level.ObjectIndexOf(obj) > 0;
             }
 
             /// <summary>The level's creatures in the order the check adds them - the fake's
-            /// UWCritter.Active (cleanup step 3.2).</summary>
-            public readonly List<UWCreatureRef> Creatures = new List<UWCreatureRef>();
+            /// UWCritter.Active.</summary>
+            public readonly List<UWCreatureRef> CreatureList = new List<UWCreatureRef>();
 
-            public int FindCreatures(UWTileArea pOArea, UWCreatureFilter peFilter, List<UWCreatureRef> pOInto)
+            public int Find(UWTileArea area, UWCreatureFilter filter, List<UWCreatureRef> into)
             {
-                return UWCreatureSearch.Collect(Creatures, pOArea, peFilter, pOInto);
+                return UWCreatureSearch.Collect(CreatureList, area, filter, into);
             }
 
-            public void Damage(UWDamageTarget pOTarget, UWBlow pOBlow)
+            public void Damage(UWDamageTarget target, UWBlow blow)
             {
-                UWBlowRouting.Land(this, pOTarget, pOBlow);
+                _context.Session.BlowRouting.Land(this, target, blow);
             }
 
-            public bool CreatureTakesBlows(UWDamageTarget pOTarget)
+            public bool CreatureTakesBlows(UWDamageTarget target)
             {
-                return !RemovedCreatures.Contains(pOTarget.Index);
+                return !RemovedCreatures.Contains(target.Index);
             }
 
-            /// <summary>A creature's line names the attacker the blow carries (cleanup step 4.8); an
+            /// <summary>A creature's line names the attacker the blow carries; an
             /// object's keeps none.</summary>
-            public void DamageBody(UWDamageTarget pOTarget, int piDamage, int piDamageType, int piAttacker)
+            public void DamageBody(UWDamageTarget target, int damage, int damageType, int attacker)
             {
-                Blows.Add(pOTarget + " takes " + piDamage + " type " + piDamageType
-                    + (pOTarget.Kind == UWDamageTargetKind.Creature ? " by " + piAttacker : ""));
+                BlowLines.Add(target + " takes " + damage + " type " + damageType
+                    + (target.Kind == UWDamageTargetKind.Creature ? " by " + attacker : ""));
             }
 
-            /// <summary>Every request the player's end took (cleanup step 4.2), beside its line.</summary>
+            /// <summary>Every request the player's end took, beside its line.</summary>
             public readonly List<UWDamageRequest> PlayerRequests = new List<UWDamageRequest>();
 
-            public void PlayerStruckBy(int piAttacker)
+            public void PlayerStruckBy(int attacker)
             {
-                Blows.Add("player struck by " + piAttacker);
+                BlowLines.Add("player struck by " + attacker);
             }
 
-            public void DamagePlayer(UWDamageRequest pORequest)
+            public void DamagePlayer(UWDamageRequest request)
             {
-                PlayerRequests.Add(pORequest);
+                PlayerRequests.Add(request);
 
-                if (pORequest.Source == UWDamageSource.Curse)
-                    Blows.Add("player cursed " + pORequest.Amount);
-                else if (pORequest.Source == UWDamageSource.Backfire)
-                    Blows.Add("player backfire " + pORequest.Amount);
+                if (request.Source == UWDamageSource.Curse)
+                    BlowLines.Add("player cursed " + request.Amount);
+                else if (request.Source == UWDamageSource.Backfire)
+                    BlowLines.Add("player backfire " + request.Amount);
                 else
-                    Blows.Add("player takes " + pORequest.Amount + " type " + pORequest.Type);
+                    BlowLines.Add("player takes " + request.Amount + " type " + request.Type);
             }
 
-            public void StrikeThingInFlight(int piFlightIndex, int piDamage, int piDamageType)
+            public void StrikeThingInFlight(int flightIndex, int damage, int damageType)
             {
-                Blows.Add("flight " + piFlightIndex + " takes " + piDamage + " type " + piDamageType);
+                BlowLines.Add("flight " + flightIndex + " takes " + damage + " type " + damageType);
             }
 
-            // ------------------------------------------------- cleanup step 3.6
 
             /// <summary>The level's doors in the order the check adds them; asking for them is a line
             /// of the log ("doors"), so a check sees when the night walks them.</summary>
-            public readonly List<IUWDoor> DoorList = new List<IUWDoor>();
+            public readonly List<UWLevelDoor> DoorList = new List<UWLevelDoor>();
 
             public IUWDoors Doors => new FakeDoors(this);
 
@@ -361,59 +357,59 @@ namespace UnderworldRevisited.Tools
 
             private sealed class FakeDoors : IUWDoors
             {
-                private readonly FakeWorld mOWorld;
+                private readonly FakeWorld _world;
 
-                public FakeDoors(FakeWorld pOWorld)
+                public FakeDoors(FakeWorld world)
                 {
-                    mOWorld = pOWorld;
+                    _world = world;
                 }
 
-                public IReadOnlyList<IUWDoor> All
+                public IReadOnlyList<UWLevelDoor> All
                 {
                     get
                     {
-                        mOWorld.Log.Add("doors");
+                        _world.Log.Add("doors");
 
-                        return mOWorld.DoorList;
+                        return _world.DoorList;
                     }
                 }
 
-                public IUWDoor Find(UWObject pODoorData)
+                public UWLevelDoor Find(UWObject doorData)
                 {
-                    return mOWorld.DoorList.Find(pODoor => pODoor.Data == pODoorData);
+                    return _world.DoorList.Find(door => door.Data == doorData);
                 }
 
-                public void RunFrames(int piFrames)
+                public void RunFrames(int frames)
                 {
-                    mOWorld.Log.Add("door frames " + piFrames + (mOWorld.DoorsQuiet ? " quiet" : ""));
+                    _world.Log.Add("door frames " + frames + (_world.DoorsQuiet ? " quiet" : ""));
                 }
 
                 public bool Quiet
                 {
-                    get => mOWorld.DoorsQuiet;
-                    set => mOWorld.DoorsQuiet = value;
+                    get => _world.DoorsQuiet;
+                    set => _world.DoorsQuiet = value;
                 }
             }
 
             /// <summary>What Spawn put into the level, in order.</summary>
             public readonly List<UWObject> Spawned = new List<UWObject>();
 
-            public bool PutAt(UWObject pOObject, UWTilePos pOTile, int piRange)
+            public bool PutAt(UWObject obj, UWTilePos tile, int range)
             {
-                return Spawn(pOObject, pOTile);
+                return Spawn(obj, tile);
             }
 
-            public bool Spawn(UWObject pOObject, UWTilePos pOTile)
+            public bool Spawn(UWObject obj, UWTilePos tile)
             {
-                Spawned.Add(pOObject);
-                Log.Add("spawn " + (pOObject != null ? pOObject.ID : -1) + " on " + pOTile.X + "/" + pOTile.Y);
+                Spawned.Add(obj);
+                Log.Add("spawn " + (obj != null ? obj.ID : -1) + " on " + tile.X + "/" + tile.Y);
 
-                return pOObject != null;
+                return obj != null;
             }
 
-            public bool SpawnNewObject(int piObjectId, UWTilePos pOTile, int piQuantity, UWWorldEdit.Arrival peArrival)
+            public bool SpawnNew(int objectId, UWTilePos tile, int quantity, UWWorldEdit.Arrival arrival)
             {
-                Log.Add(string.Format("spawn {0:X} {1}/{2} {3:X} {4}", piObjectId, pOTile.X, pOTile.Y, piQuantity, peArrival));
+                Log.Add(string.Format("spawn {0:X} {1}/{2} {3:X} {4}", objectId, tile.X, tile.Y, quantity, arrival));
 
                 return true;
             }
@@ -428,78 +424,78 @@ namespace UnderworldRevisited.Tools
             /// <summary>What GiveToHand answers.</summary>
             public bool HandTakes = true;
 
-            public bool Remove(UWObject pOObject)
+            public bool Remove(UWObject obj)
             {
-                Log.Add("remove " + (pOObject != null ? pOObject.ID : -1));
+                Log.Add("remove " + (obj != null ? obj.ID : -1));
 
-                if (pOObject == null)
+                if (obj == null)
                     return false;
 
-                Removed.Add(pOObject);
+                Removed.Add(obj);
 
                 if (!RemovesFromTiles)
                     return true;
 
-                UWTile lOTile = Level != null ? Level.GetTile(pOObject.TileX, pOObject.TileY) : null;
+                UWTile tile = Level != null ? Level.GetTile(obj.TileX, obj.TileY) : null;
 
-                return lOTile != null && lOTile.ObjectsInTile.Remove(pOObject);
+                return tile != null && tile.ObjectsInTile.Remove(obj);
             }
 
-            public bool GiveToHand(UWObject pOItem, bool pbPreferBags)
+            public bool GiveToHand(UWObject item, bool preferBags)
             {
-                Log.Add("give " + (pOItem != null ? pOItem.ID : -1) + (pbPreferBags ? " to the bags" : " to the hand"));
+                Log.Add("give " + (item != null ? item.ID : -1) + (preferBags ? " to the bags" : " to the hand"));
 
-                return HandTakes && pOItem != null;
+                return HandTakes && item != null;
             }
 
-            public void TalkTo(UWCreatureRef pOCreature)
+            public void TalkTo(UWCreatureRef creature)
             {
-                Log.Add("talk " + pOCreature.ObjectId);
+                Log.Add("talk " + creature.ObjectId);
             }
 
-            public void DropAtPlayer(UWObject pOItem)
+            public void DropAtPlayer(UWObject item)
             {
-                Log.Add("drop " + (pOItem != null ? pOItem.ID : -1) + " at the player's feet");
+                Log.Add("drop " + (item != null ? item.ID : -1) + " at the player's feet");
             }
 
-            public void DropAroundPlayer(UWObject pOItem)
+            public void DropAroundPlayer(UWObject item)
             {
-                Log.Add("drop " + (pOItem != null ? pOItem.ID : -1) + " around the player");
+                Log.Add("drop " + (item != null ? item.ID : -1) + " around the player");
             }
 
-            public bool DropAtCreature(UWObject pOItem, UWNpc pONpc)
+            public bool DropAtCreature(UWObject item, UWNpc npc)
             {
-                Log.Add("drop " + (pOItem != null ? pOItem.ID : -1) + " at " + (pONpc != null ? pONpc.ID : -1));
+                Log.Add("drop " + (item != null ? item.ID : -1) + " at " + (npc != null ? npc.ID : -1));
 
-                return pOItem != null && pONpc != null;
+                return item != null && npc != null;
             }
 
-            public bool DropObjectAt(UWObject pOObject, float pfWorldX, float pfWorldZ)
+            public bool DropAt(UWObject obj, float worldX, float worldZ)
             {
-                Log.Add("drop " + (pOObject != null ? pOObject.ID : -1) + " at " + pfWorldX.ToString("0.00",
-                    System.Globalization.CultureInfo.InvariantCulture) + "/" + pfWorldZ.ToString("0.00",
+                Log.Add("drop " + (obj != null ? obj.ID : -1) + " at " + worldX.ToString("0.00",
+                    System.Globalization.CultureInfo.InvariantCulture) + "/" + worldZ.ToString("0.00",
                     System.Globalization.CultureInfo.InvariantCulture));
 
-                return pOObject != null;
+                return obj != null;
             }
 
-            public bool SpawnWardRune(int piTileX, int piTileY)
+            public bool SpawnWardRune(int tileX, int tileY)
             {
-                Log.Add("ward rune on " + piTileX + "/" + piTileY);
+                Log.Add("ward rune on " + tileX + "/" + tileY);
 
                 return true;
             }
 
-            public bool DropThing(UWObject pOObject, int piTileX, int piTileY)
+            public bool DropThing(UWObject obj, int tileX, int tileY, bool pushed = false)
             {
-                Log.Add("drop " + pOObject.ID + " on " + piTileX + "/" + piTileY);
+                Log.Add("drop " + obj.ID + " on " + tileX + "/" + tileY);
 
                 return true;
             }
 
-            public bool DropBoulder(int piObjectId, int piTileX, int piTileY)
+            public bool DropBoulder(int objectId, int tileX, int tileY)
             {
-                Log.Add("boulder " + piObjectId + " on " + piTileX + "/" + piTileY);
+                Log.Add("boulder " + objectId + " on " + tileX + "/" + tileY);
 
                 return true;
             }
@@ -507,21 +503,21 @@ namespace UnderworldRevisited.Tools
             /// <summary>What CanPlace answers.</summary>
             public bool CreaturesFit = true;
 
-            public bool CanPlace(int piItemId, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+            public bool CanPlace(int itemId, int x8, int y8, int z, bool flier, int range)
             {
                 return CreaturesFit;
             }
 
-            public bool CanPlace(int piItemId, int piIndex, int piX8, int piY8, int piZ, bool pbFlier, int piRange)
+            public bool CanPlace(int itemId, int index, int x8, int y8, int z, bool flier, int range)
             {
-                Log.Add("fits " + piItemId + " #" + piIndex + " at " + piX8 + "/" + piY8 + " z " + piZ + (pbFlier ? " flier" : "") + " range " + piRange);
+                Log.Add("fits " + itemId + " #" + index + " at " + x8 + "/" + y8 + " z " + z + (flier ? " flier" : "") + " range " + range);
 
                 return CreaturesFit;
             }
 
-            public bool LaunchSatellite(int piX8, int piY8, int piZ, int piHeading, int piSpeedByte, int piOwner)
+            public bool LaunchSatellite(int x8, int y8, int z, int heading, int speedByte, int owner)
             {
-                Log.Add("satellite at " + piX8 + "/" + piY8 + " z " + piZ + " heading " + piHeading + " speed " + piSpeedByte);
+                Log.Add("satellite at " + x8 + "/" + y8 + " z " + z + " heading " + heading + " speed " + speedByte);
 
                 return true;
             }
@@ -537,106 +533,106 @@ namespace UnderworldRevisited.Tools
             public readonly Dictionary<UWObject, UWTargetSpellRules.Result> Answers =
                 new Dictionary<UWObject, UWTargetSpellRules.Result>();
 
-            public string NameOf(UWObject pOObject)
+            public string NameOf(UWObject obj)
             {
-                return pOObject == null ? "nothing" : Names.TryGetValue(pOObject, out string lsName) ? lsName : pOObject.ID.ToString("X");
+                return obj == null ? "nothing" : Names.TryGetValue(obj, out string name) ? name : obj.ID.ToString("X");
             }
 
-            /// <summary>Puts a creature (UWNpc, object id piId) at the tail of the tile's list in
+            /// <summary>Puts a creature (UWNpc, object id id) at the tail of the tile's list in
             /// Level, as a creature that walked in is relinked (UWWorldEdit.Move), under a name - and into a free slot
             /// of the level's mobile list, so it has the index IUWWorld's creature members go by (a level made without a
             /// file gets its object store for it, UWLevel.MakeObjectStore).</summary>
-            public UWNpc PutCreature(int piTileX, int piTileY, string psName, int piId = UWObjectIds.FirstCreature)
+            public UWNpc PutCreature(int tileX, int tileY, string name, int id = UWObjectIds.FirstCreature)
             {
-                UWNpc lONpc = new UWNpc((ushort)piId) { TileX = piTileX, TileY = piTileY };
+                UWNpc npc = new UWNpc((ushort)id) { TileX = tileX, TileY = tileY };
 
                 Level.MakeObjectStore();
-                Level.TryPlaceInFreeMobileSlot(lONpc, out int _);
-                Level.GetTile(piTileX, piTileY).ObjectsInTile.Add(lONpc);
-                Names[lONpc] = psName;
+                Level.TryPlaceInFreeMobileSlot(npc, out int _);
+                Level.GetTile(tileX, tileY).ObjectsInTile.Add(npc);
+                Names[npc] = name;
 
-                return lONpc;
+                return npc;
             }
 
             /// <summary>The creature a member is handed by its index: the level's object in that slot of the mobile list,
             /// null for 0 and a slot that holds no creature's object.</summary>
-            public UWObject CreatureAt(int piCreature)
+            public UWObject CreatureAt(int creature)
             {
-                UWObject lOObject = Level != null && Level.Masterlist != null && piCreature >= UWLevArkLayout.FirstFreeMobileSlot
-                    && UWLevArkLayout.IsMobileSlot(piCreature) ? Level.Masterlist[piCreature] : null;
+                UWObject candidate = Level != null && Level.Masterlist != null && creature >= UWLevArkLayout.FirstFreeMobileSlot
+                    && UWLevArkLayout.IsMobileSlot(creature) ? Level.Masterlist[creature] : null;
 
-                return lOObject != null && Level.CreatureIndexOf(lOObject) == piCreature ? lOObject : null;
+                return candidate != null && Level.CreatureIndexOf(candidate) == creature ? candidate : null;
             }
 
             /// <summary>No creature behind the index: Missed, as the game's world answers (an area walk that hands over
             /// every object of a square asks for the loose things too; until the members went by the index this fake
             /// answered for any object).</summary>
-            private UWTargetSpellRules.Result fAnswerOf(UWObject pOCreature)
+            private UWTargetSpellRules.Result AnswerOf(UWObject creature)
             {
-                if (pOCreature == null)
+                if (creature == null)
                     return UWTargetSpellRules.Result.Missed;
 
-                return Answers.TryGetValue(pOCreature, out UWTargetSpellRules.Result leAnswer) ? leAnswer : TargetAnswer;
+                return Answers.TryGetValue(creature, out UWTargetSpellRules.Result answer) ? answer : TargetAnswer;
             }
 
-            public UWTargetSpellRules.Result ConfuseCreature(int piCreature)
+            public UWTargetSpellRules.Result Confuse(int creature)
             {
-                UWObject lOCreature = CreatureAt(piCreature);
+                UWObject creatureObject = CreatureAt(creature);
 
-                Log.Add("confuse " + NameOf(lOCreature));
+                Log.Add("confuse " + NameOf(creatureObject));
 
-                return fAnswerOf(lOCreature);
+                return AnswerOf(creatureObject);
             }
 
-            public UWTargetSpellRules.Result CastTargetSpellOnCreature(int piCreature, int piMinorClass)
+            public UWTargetSpellRules.Result CastTargetSpell(int creature, int minorClass)
             {
-                UWObject lOCreature = CreatureAt(piCreature);
+                UWObject creatureObject = CreatureAt(creature);
 
-                Log.Add("target spell " + piMinorClass + " on " + NameOf(lOCreature));
+                Log.Add("target spell " + minorClass + " on " + NameOf(creatureObject));
 
-                return fAnswerOf(lOCreature);
+                return AnswerOf(creatureObject);
             }
 
-            /// <summary>As the actor's hit_critter_goal (UWCreatureActor.HitCritterGoal): one point of magic through the
-            /// kind's resistance in the data, then the goal line SetCreatureGoal writes.</summary>
-            public UWTargetSpellRules.Result HitCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
+            /// <summary>As the actor's hit_critter_goal (UWCreatureSpellEffects.HitCritterGoal): one point of magic through the
+            /// kind's resistance in the data, then the goal line SetGoal writes.</summary>
+            public UWTargetSpellRules.Result HitGoal(int creature, int goal, int gTarg, int attitude)
             {
-                UWObject lOCreature = CreatureAt(piCreature);
-                UWCommonObjectProperties lOProperties = Data != null ? Data.CommonObjectProperties : null;
+                UWObject creatureObject = CreatureAt(creature);
+                UWCommonObjectProperties properties = Data != null ? Data.GameData.CommonObjectProperties : null;
 
-                if (lOCreature == null)
+                if (creatureObject == null)
                     return UWTargetSpellRules.Result.Missed;
 
-                if (lOProperties != null && lOProperties.TryGet(lOCreature.ID, out UWCommonObjectProperties.Entry lOEntry)
-                    && UWDamageTypes.Scale(lOEntry.Resistances, 1, UWDamageTypes.Magic) == 0)
+                if (properties != null && properties.TryGet(creatureObject.ID, out UWCommonObjectProperties.Entry entry)
+                    && _context.Session.DamageTypes.Scale(entry.Resistances, 1, UWDamageTypes.Magic) == 0)
                     return UWTargetSpellRules.Result.Spent;
 
-                SetCreatureGoal(piCreature, piGoal, piGTarg, piAttitude);
+                SetGoal(creature, goal, gTarg, attitude);
 
                 return UWTargetSpellRules.Result.Shown;
             }
 
-            public bool SetCreatureGoal(int piCreature, int piGoal, int piGTarg, int piAttitude)
+            public bool SetGoal(int creature, int goal, int gTarg, int attitude)
             {
-                Log.Add("goal " + piGoal + " gtarg " + piGTarg + " attitude " + piAttitude + " on " + NameOf(CreatureAt(piCreature)));
+                Log.Add("goal " + goal + " gtarg " + gTarg + " attitude " + attitude + " on " + NameOf(CreatureAt(creature)));
 
-                return CreatureAt(piCreature) != null;
+                return CreatureAt(creature) != null;
             }
 
-            public int CreatureHitPoints(int piCreature)
+            public int HitPointsOf(int creature)
             {
-                return CreatureAt(piCreature) is UWNpc lONpc ? lONpc.NPC_HP : 0;
+                return CreatureAt(creature) is UWNpc npc ? npc.HitPoints : 0;
             }
 
-            public void ShowEffectAtObject(int piObject, int piEffectObjectId, float pfSeconds, int piEighths = UWAreaSpellRules.SpellEffectEighths)
+            public void ShowEffectAt(UWObject obj, int effectObjectId, float seconds, int eighths = UWAreaSpellRules.SpellEffectEighths)
             {
-                Log.Add("effect " + piEffectObjectId + " at " + NameOf(ObjectAt(piObject)) + (piEighths != UWAreaSpellRules.SpellEffectEighths ? " eighths " + piEighths : ""));
+                Log.Add("effect " + effectObjectId + " at " + NameOf(IsOfLevel(obj) ? obj : null) + (eighths != UWAreaSpellRules.SpellEffectEighths ? " eighths " + eighths : ""));
             }
 
-            public void StrikeTile(UWTilePos pOTile, int piDiceCount, int piDiceRange, int piDamageType, int piAttacker)
+            public void StrikeTile(UWTilePos tile, int diceCount, int diceRange, int damageType, int attacker)
             {
-                Log.Add("strike " + pOTile.X + "/" + pOTile.Y + " " + piDiceCount + "d" + piDiceRange + " type " + piDamageType
-                    + " by " + piAttacker);
+                Log.Add("strike " + tile.X + "/" + tile.Y + " " + diceCount + "d" + diceRange + " type " + damageType
+                    + " by " + attacker);
             }
 
             /// <summary>The travel range per creature object id (critter table 0x1C).</summary>
@@ -645,9 +641,9 @@ namespace UnderworldRevisited.Tools
             /// <summary>The path each creature (by object id) would find; none without an entry.</summary>
             public readonly Dictionary<int, List<UWTilePos>> Paths = new Dictionary<int, List<UWTilePos>>();
 
-            public int CreatureTravelRange(UWCreatureRef pOCreature)
+            public int TravelRangeOf(UWCreatureRef creature)
             {
-                return TravelRanges.TryGetValue(pOCreature.ObjectId, out int liRange) ? liRange : 0;
+                return TravelRanges.TryGetValue(creature.ObjectId, out int range) ? range : 0;
             }
 
             /// <summary>The height the path search leaves for the tile at this place of a creature's path (by object
@@ -656,72 +652,70 @@ namespace UnderworldRevisited.Tools
 
             public int PathHeight = 2;
 
-            public bool TryGetCreaturePath(UWCreatureRef pOCreature, UWTilePos pOTo, int piToHeight, List<UWTilePos> pOPath, List<int> pOHeights)
+            public bool TryGetPath(UWCreatureRef creature, UWTilePos to, int toHeight, List<UWTilePos> path, List<int> heights)
             {
-                pOPath.Clear();
-                pOHeights.Clear();
+                path.Clear();
+                heights.Clear();
 
-                if (!Paths.TryGetValue(pOCreature.ObjectId, out List<UWTilePos> lOPath))
+                if (!Paths.TryGetValue(creature.ObjectId, out List<UWTilePos> storedPath))
                     return false;
 
-                pOPath.AddRange(lOPath);
+                path.AddRange(storedPath);
 
-                PathHeights.TryGetValue(pOCreature.ObjectId, out Dictionary<int, int> lOGiven);
+                PathHeights.TryGetValue(creature.ObjectId, out Dictionary<int, int> given);
 
-                for (int liAt = 0; liAt < lOPath.Count; liAt++)
-                    pOHeights.Add(lOGiven != null && lOGiven.TryGetValue(liAt, out int liHeight) ? liHeight : PathHeight);
+                for (int at = 0; at < storedPath.Count; at++)
+                    heights.Add(given != null && given.TryGetValue(at, out int height) ? height : PathHeight);
 
-                Log.Add("path of " + pOCreature.ObjectId + " to " + pOTo.X + "/" + pOTo.Y + " at " + piToHeight);
+                Log.Add("path of " + creature.ObjectId + " to " + to.X + "/" + to.Y + " at " + toHeight);
 
                 return true;
             }
 
-            /// <summary>What PlaceCreature answers: whether the creature fits where the ambush would set it down.</summary>
+            /// <summary>What Place answers: whether the creature fits where the ambush would set it down.</summary>
             public bool CreaturePlaced = true;
 
-            public bool PlaceCreature(UWCreatureRef pOCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos, int piRange)
+            public bool Place(UWCreatureRef creature, UWTilePos tile, int subX, int subY, int zPos, int range)
             {
-                Log.Add("place " + pOCreature.ObjectId + " on " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY + " z " + piZPos
-                    + " range " + piRange + (CreaturePlaced ? "" : ": no room"));
+                Log.Add("place " + creature.ObjectId + " on " + tile.X + "/" + tile.Y + " at " + subX + "/" + subY + " z " + zPos
+                    + " range " + range + (CreaturePlaced ? "" : ": no room"));
 
                 return CreaturePlaced;
             }
 
-            public bool KillCreature(int piCreature)
+            public bool Kill(int creature)
             {
-                UWObject lOCreature = CreatureAt(piCreature);
+                UWObject creatureObject = CreatureAt(creature);
 
-                Log.Add("kill " + (lOCreature != null ? lOCreature.ID : -1));
+                Log.Add("kill " + (creatureObject != null ? creatureObject.ID : -1));
 
-                return lOCreature != null;
+                return creatureObject != null;
             }
 
-            public IUWScheduleHost Schedules { get; set; }
-
-            public bool TeleportCreature(int piCreature, UWTilePos pOTile, int piSubX, int piSubY, int piZPos)
+            public bool Teleport(int creature, UWTilePos tile, int subX, int subY, int zPos)
             {
-                UWObject lOCreature = CreatureAt(piCreature);
+                UWObject creatureObject = CreatureAt(creature);
 
-                Log.Add("teleport " + (lOCreature != null ? lOCreature.ID : -1) + " to " + pOTile.X + "/" + pOTile.Y + " at " + piSubX + "/" + piSubY + " z " + piZPos);
+                Log.Add("teleport " + (creatureObject != null ? creatureObject.ID : -1) + " to " + tile.X + "/" + tile.Y + " at " + subX + "/" + subY + " z " + zPos);
 
-                return lOCreature != null;
+                return creatureObject != null;
             }
 
-            public int RunRespawn(bool pbAnyDistance)
+            public int Respawn(bool anyDistance)
             {
-                Log.Add("respawn " + (pbAnyDistance ? "anywhere" : "away from the player"));
+                Log.Add("respawn " + (anyDistance ? "anywhere" : "away from the player"));
 
                 return 0;
             }
 
-            public void LetTimePassForCreatures()
+            public void LetTimePass()
             {
                 Log.Add("time passes");
             }
 
-            public int CollectGarbage(int piRange, int piLimit)
+            public int CollectGarbage(int range, int limit)
             {
-                Log.Add("cull " + piRange + "/" + piLimit);
+                Log.Add("cull " + range + "/" + limit);
 
                 return 0;
             }

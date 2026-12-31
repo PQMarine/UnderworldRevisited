@@ -137,8 +137,8 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 928c4818826da3542a03e316368e4d4f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UWControlScheme
-  meDefaultScheme: 1
+  m_EditorClassIdentifier: UnderworldRevisited::UnderworldRevisited.Shared.UWControlScheme
+  _defaultScheme: 1
   meToggleKey: 101
 --- !u!114 &2765862319534229648
 MonoBehaviour:
@@ -151,7 +151,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: caf28906257a8c84c81a51ecbb050331, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UWPlayerMovement
+  m_EditorClassIdentifier: UnderworldRevisited::UnderworldRevisited.World.UWPlayerMovement
   mfForwardSpeed: 256
   mfBackwardSpeed: 128
   mfStrafeSpeed: 256
@@ -171,12 +171,12 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1fb8e6322ae07334a98d6662344d40b1, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UWPlayerLook
-  mCameraTransform: {fileID: 400004}
-  mfSensitivityX: 5
-  mfSensitivityY: 5
-  mfMinPitch: -60
-  mfMaxPitch: 60
+  m_EditorClassIdentifier: UnderworldRevisited::UnderworldRevisited.World.UWPlayerLook
+  _cameraTransform: {fileID: 400004}
+  _sensitivityX: 5
+  _sensitivityY: 5
+  _minPitch: -60
+  _maxPitch: 60
 --- !u!1 &100004
 GameObject:
   m_ObjectHideFlags: 0

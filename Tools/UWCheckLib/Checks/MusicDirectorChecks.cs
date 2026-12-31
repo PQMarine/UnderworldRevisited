@@ -2,165 +2,172 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-	/// <summary>
-	/// THE MUSIC DIRECTORS (cleanup plan 2 phase B step 6, 2026-11-28): each game's director turns the shared events into
-	/// its selector's calls as UWAudioService made them until then. Driven on a logging output and a host whose frame the
-	/// check sets; the second game's run against its selector called directly the old way, the first game's against the
-	/// selector's own numbers.
-	/// </summary>
-	public static partial class SelfChecks
-	{
-		/// <summary>A host whose frame the check sets.</summary>
-		private sealed class FixedMusicHost : IUWMusicHost
-		{
-			public UWMusicFrame Value;
+    /// <summary>
+    /// THE MUSIC DIRECTORS: each game's director turns the shared events into
+    /// its selector's calls. Driven on a logging output and a host whose frame the
+    /// check sets; the second game's run against its selector called directly, the first game's against the
+    /// selector's own numbers.
+    /// </summary>
+    public sealed partial class SelfChecks
+    {
+        /// <summary>A host whose frame the check sets.</summary>
+        private sealed class FixedMusicHost : IUWMusicFramePort
+        {
+            private readonly CheckContext _context;
 
-			public UWMusicFrame Frame => Value;
-		}
+            public FixedMusicHost(CheckContext context)
+            {
+                _context = context;
+            }
 
-		private static void fCheckMusicDirector()
-		{
-			Check.Group("Music directors: the shared events as the audio service called the selectors");
+            public IUWRandom Random => _context.Session.PresentationRandom;
 
-			Check.Str("the profiles make their games' directors",
-				UWGameProfiles.Uw1.CreateMusicDirector(new LoggingMusicOutput(), new FixedMusicHost()).GetType().Name + " "
-				+ UWGameProfiles.Uw2.CreateMusicDirector(new LoggingMusicOutput(), new FixedMusicHost()).GetType().Name,
-				"UWMusicDirectorUw1 UWMusicDirectorUw2");
+            public UWMusicFrame Value;
 
-			// The first game: the requests as UWMusicSelector numbers them.
-			LoggingMusicOutput lOOut = new LoggingMusicOutput();
-			FixedMusicHost lOHost = new FixedMusicHost { Value = new UWMusicFrame { MusicEnabled = true, Level = 1 } };
-			UWMusicDirectorUw1 lOUw1 = new UWMusicDirectorUw1(lOOut, lOHost);
-			System.Text.StringBuilder lOSeen = new System.Text.StringBuilder();
+            public UWMusicFrame Frame => Value;
+        }
 
-			lOUw1.MainMenuShown();
-			lOSeen.Append(lOUw1.NewTheme).Append(' ');
-			lOUw1.SceneStarted(true);
-			lOSeen.Append(lOUw1.NewTheme).Append(' ');
-			lOUw1.LevelChanged(false);
-			lOSeen.Append(lOUw1.NewTheme).Append(' ');
-			lOUw1.MainMenuHidden();
-			lOSeen.Append(fIsLevelTheme(lOUw1.NewTheme)).Append(' ');
-			lOUw1.Request(UWMusicSelector.FanfareTheme);
-			lOSeen.Append(lOUw1.NewTheme).Append(' ');
-			lOUw1.SceneStarted(false);
-			lOSeen.Append(fIsLevelTheme(lOUw1.NewTheme)).Append(' ');
-			lOOut.IsPlaying = true;
-			lOUw1.SceneStarted(false);
-			lOSeen.Append(lOUw1.NewTheme);
-			Check.Str("UW1: the menu's Introduction; the menu coming, a level change: nothing; the menu left, the scene without a piece: a "
-				+ "level theme; a request; a piece playing at the scene's start: it ends first", lOSeen.ToString(), "1 1 1 True 9 True 0");
+        private void CheckMusicDirector()
+        {
+            Check.Group("Music directors: the shared events as the audio service called the selectors");
 
-			// The second game: the director against its selector called directly, the old way, on the same steps.
-			string lsDirector = fUw2MusicRun(true);
-			string lsDirect = fUw2MusicRun(false);
+            Check.Str("the profiles make their games' directors",
+                UWGameProfiles.Uw1.CreateMusicDirector(new LoggingMusicOutput(), new FixedMusicHost(_context)).GetType().Name + " "
+                + UWGameProfiles.Uw2.CreateMusicDirector(new LoggingMusicOutput(), new FixedMusicHost(_context)).GetType().Name,
+                "UWMusicDirectorUw1 UWMusicDirectorUw2");
 
-			Check.Str("UW2: the director plays as the selector called directly (" + lsDirect + ")", lsDirector, lsDirect);
-		}
+            // The first game: the requests as UWMusicSelector numbers them.
+            LoggingMusicOutput output = new LoggingMusicOutput();
+            FixedMusicHost host = new FixedMusicHost(_context) { Value = new UWMusicFrame { MusicEnabled = true, Level = 1 } };
+            UWMusicDirectorUw1 uw1 = new UWMusicDirectorUw1(output, host);
+            System.Text.StringBuilder seen = new System.Text.StringBuilder();
 
-		private static bool fIsLevelTheme(int piTheme)
-		{
-			return piTheme >= UWMusicSelector.FirstLevelTheme && piTheme <= UWMusicSelector.LastLevelTheme;
-		}
+            uw1.MainMenuShown();
+            seen.Append(uw1.NewTheme).Append(' ');
+            uw1.LevelChanged(false);
+            seen.Append(uw1.NewTheme).Append(' ');
+            uw1.MainMenuHidden();
+            seen.Append(IsLevelTheme(uw1.NewTheme)).Append(' ');
+            uw1.Request(UWMusicSelector.FanfareTheme);
+            seen.Append(uw1.NewTheme).Append(' ');
+            uw1.WorldStarted();
+            seen.Append(IsLevelTheme(uw1.NewTheme)).Append(' ');
+            output.IsPlaying = true;
+            uw1.WorldStarted();
+            seen.Append(uw1.NewTheme);
+            Check.Str("UW1: the menu's Introduction; a level change: nothing; the menu left, the world without a piece: a "
+                + "level theme; a request; a piece playing at the world's start: it ends first", seen.ToString(), "1 1 True 9 True 0");
 
-		/// <summary>The menu, the session's first walking theme on level 9, the weapon drawn, a hurt, a level change in the world,
-		/// the death theme, the music off and on again - what the output played and the themes after each step. The weapon put
-		/// away picks a walking theme by chance: both runs on the same seed (the presentation's generator since G-f4c-2, the
-		/// music being no rule).</summary>
-		private static string fUw2MusicRun(bool pbDirector)
-		{
-			IUWRandom lIRandomBefore = UWRandom.Source;
+            // The second game: the director against its selector called directly, the old way, on the same steps.
+            string director = Uw2MusicRun(true);
+            string direct = Uw2MusicRun(false);
 
-			UWRandom.UseSeed(1234);
-			UWGameSession.Current.PresentationRandom.Reseed(1234);
+            Check.Str("UW2: the director plays as the selector called directly (" + direct + ")", director, direct);
+        }
 
-			try
-			{
-				return fUw2MusicSteps(pbDirector);
-			}
-			finally
-			{
-				UWRandom.Use(lIRandomBefore);
-			}
-		}
+        private static bool IsLevelTheme(int theme)
+        {
+            return theme >= UWMusicSelector.FirstLevelTheme && theme <= UWMusicSelector.LastLevelTheme;
+        }
 
-		private static string fUw2MusicSteps(bool pbDirector)
-		{
-			LoggingMusicOutput lOOut = new LoggingMusicOutput();
-			FixedMusicHost lOHost = new FixedMusicHost();
-			UWMusicDirectorUw2 lODirector = new UWMusicDirectorUw2(lOOut, lOHost);
-			UWMusicSelectorUw2 lOSelector = new UWMusicSelectorUw2(lOOut);
-			System.Text.StringBuilder lOSeen = new System.Text.StringBuilder();
-			System.Func<int> lfCurrent = () => pbDirector ? lODirector.CurrentTheme : lOSelector.CurrentTheme;
+        /// <summary>The menu, the session's first walking theme on level 9, the weapon drawn, a hurt, a level change in the world,
+        /// the death theme, the music off and on again - what the output played and the themes after each step. The weapon put
+        /// away picks a walking theme by chance: both runs on the same seed (the presentation's generator,
+        /// the music being no rule).</summary>
+        private string Uw2MusicRun(bool director)
+        {
+            IUWRandom randomBefore = Session.Random.Active;
 
-			void fFrame(bool pbMenu, bool pbDrawn, int piLevel, float pfNow, bool pbMusic = true)
-			{
-				lOHost.Value = new UWMusicFrame
-				{
-					Now = pfNow, MusicEnabled = pbMusic, HasLoader = true, HasWorld = !pbMenu, WeaponDrawn = pbDrawn, MenuOpen = pbMenu,
-					GameScreenUp = !pbMenu, Level = piLevel
-				};
-			}
+            Session.Random.Reseed(1234);
+            Session.PresentationRandom.Reseed(1234);
 
-			void fNote(string psStep)
-			{
-				lOSeen.Append(psStep).Append(':').Append(lOOut.Take()).Append('/').Append(lfCurrent()).Append(' ');
-			}
+            try
+            {
+                return Uw2MusicSteps(director);
+            }
+            finally
+            {
+                Session.Random.Use(randomBefore);
+            }
+        }
 
-			// The menu (MainMenuShown: RequestNow(1)).
-			fFrame(true, false, 1, 0f);
-			if (pbDirector) lODirector.MainMenuShown();
-			else { lOSelector.SetNewMusic(UWMusicSelectorUw2.MenuTheme); lOSelector.ChangeMusicMaybe(false, false, 1, 0f); }
-			fNote("menu");
+        private string Uw2MusicSteps(bool director)
+        {
+            LoggingMusicOutput output = new LoggingMusicOutput();
+            FixedMusicHost host = new FixedMusicHost(_context);
+            UWMusicDirectorUw2 musicDirector = new UWMusicDirectorUw2(output, host);
+            UWMusicSelectorUw2 selector = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            System.Text.StringBuilder seen = new System.Text.StringBuilder();
+            System.Func<int> current = () => director ? musicDirector.CurrentTheme : selector.CurrentTheme;
 
-			// The game screen's first walking theme, level 9, then a tick.
-			fFrame(false, false, 9, 1f);
-			if (pbDirector) { lODirector.Walking(UWMusicSelectorUw2.PickFirst); lODirector.Tick(); }
-			else { lOSelector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickFirst, 9); lOSelector.ChangeMusicMaybe(false, true, 9, 1f); }
-			fNote("walk");
+            void Frame(bool menu, bool drawn, int level, float now, bool music = true)
+            {
+                host.Value = new UWMusicFrame
+                {
+                    Now = now, MusicEnabled = music, HasScene = true, HasWorld = !menu, WeaponDrawn = drawn, MenuOpen = menu,
+                    GameScreenUp = !menu, Level = level
+                };
+            }
 
-			// The weapon drawn, a tick.
-			fFrame(false, true, 9, 2f);
-			if (pbDirector) { lODirector.WeaponDrawn(true); lODirector.Tick(); }
-			else { lOSelector.OnWeaponDrawn(); lOSelector.ChangeMusicMaybe(true, true, 9, 2f); }
-			fNote("drawn");
+            void Note(string step)
+            {
+                seen.Append(step).Append(':').Append(output.Take()).Append('/').Append(current()).Append(' ');
+            }
 
-			// Hurt to a tenth, a tick.
-			fFrame(false, true, 9, 3f);
-			if (pbDirector) { lODirector.PlayerDamaged(10, 100, false); lODirector.Tick(); }
-			else
-			{
-				lOSelector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(10, 100));
-				lOSelector.MarkCombat(3f);
-				lOSelector.ChangeMusicMaybe(true, true, 9, 3f);
-			}
-			fNote("hurt");
+            // The menu (MainMenuShown: RequestNow(1)).
+            Frame(true, false, 1, 0f);
+            if (director) musicDirector.MainMenuShown();
+            else { selector.SetNewMusic(UWMusicSelectorUw2.MenuTheme); selector.ChangeMusicMaybe(false, false, 1, 0f); }
+            Note("menu");
 
-			// Sheathed, a level change within the world (10), long after the fight.
-			fFrame(false, false, 10, 30f);
-			if (pbDirector) { lODirector.WeaponDrawn(false); lODirector.LevelChanged(false); lODirector.Tick(); }
-			else
-			{
-				lOSelector.OnWeaponSheathed(10);
-				lOSelector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 10);
-				lOSelector.ChangeMusicMaybe(false, true, 10, 30f);
-			}
-			fNote("level");
+            // The game screen's first walking theme, level 9, then a tick.
+            Frame(false, false, 9, 1f);
+            if (director) { musicDirector.Walking(UWMusicSelectorUw2.PickFirst); musicDirector.Tick(); }
+            else { selector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickFirst, 9); selector.ChangeMusicMaybe(false, true, 9, 1f); }
+            Note("walk");
 
-			// The death theme at once.
-			if (pbDirector) lODirector.Load(UWMusicSelectorUw2.DeathTheme);
-			else lOSelector.LoadNewMusic(UWMusicSelectorUw2.DeathTheme);
-			fNote("death");
+            // The weapon drawn, a tick.
+            Frame(false, true, 9, 2f);
+            if (director) { musicDirector.FightChanged(UWFightChange.Drawn); musicDirector.Tick(); }
+            else { selector.OnWeaponDrawn(); selector.ChangeMusicMaybe(true, true, 9, 2f); }
+            Note("drawn");
 
-			// The music off for a tick, then on again: turn_music.
-			fFrame(false, false, 10, 31f, false);
-			if (pbDirector) lODirector.Tick();
-			fFrame(false, false, 10, 32f);
-			if (pbDirector) lODirector.Tick();
-			else lOSelector.TurnOn(10);
-			fNote("on");
+            // Hurt to a tenth, a tick.
+            Frame(false, true, 9, 3f);
+            if (director) { musicDirector.PlayerDamaged(10, 100, false); musicDirector.Tick(); }
+            else
+            {
+                selector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(10, 100));
+                selector.MarkCombat(3f);
+                selector.ChangeMusicMaybe(true, true, 9, 3f);
+            }
+            Note("hurt");
 
-			return lOSeen.ToString().Trim();
-		}
-	}
+            // Sheathed, a level change within the world (10), long after the fight.
+            Frame(false, false, 10, 30f);
+            if (director) { musicDirector.FightChanged(UWFightChange.PutAway); musicDirector.LevelChanged(false); musicDirector.Tick(); }
+            else
+            {
+                selector.OnWeaponPutAway(10);
+                selector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, 10);
+                selector.ChangeMusicMaybe(false, true, 10, 30f);
+            }
+            Note("level");
+
+            // The death theme at once.
+            if (director) musicDirector.Load(UWMusicSelectorUw2.DeathTheme);
+            else selector.LoadNewMusic(UWMusicSelectorUw2.DeathTheme);
+            Note("death");
+
+            // The music off for a tick, then on again: turn_music.
+            Frame(false, false, 10, 31f, false);
+            if (director) musicDirector.Tick();
+            Frame(false, false, 10, 32f);
+            if (director) musicDirector.Tick();
+            else selector.TurnOn(10);
+            Note("on");
+
+            return seen.ToString().Trim();
+        }
+    }
 }

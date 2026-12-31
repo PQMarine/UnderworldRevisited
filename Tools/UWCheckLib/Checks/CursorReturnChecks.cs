@@ -4,222 +4,222 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 5.15 (2026-10-22): the classic press's source is one UWDragSource (peek, take,
+    /// The classic press's source is one UWDragSource (peek, take,
     /// return, consume - the trade's slots too); the thing on the pointer goes back by one UWCursorOrigin and
     /// one rule, UWInventoryModel.ReturnCursorItem - the classic drag's cancel as it was taken
     /// (AsTaken: the backpack place or the paperdoll slot unchecked, else the first free backpack
     /// place, never a container) and the modern bags' way (OrAnywhere: the split stack, the slot or
     /// place while free, the container's place while it is carried, else wherever there is room).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckCursorReturn(DataImport pOData)
+        private void CheckCursorReturn(DataImport data)
         {
             Check.Group("Cursor return (UWInventoryModel.ReturnCursorItem - cleanup step 5.15)");
 
-            UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => null);
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            UWObject lODagger = new UWObject(1);
-            UWObject lOHelmet = new UWObject(44);
+            UWInventoryModel model = new UWInventoryModel(() => data, () => null, Session);
+            int stone = UWObjectMechanics.SlingStoneObjectId;
+            UWObject dagger = new UWObject(1);
+            UWObject helmet = new UWObject(44);
 
             Check.Bool("nothing on the pointer: empty either way",
-                lOModel.ReturnCursorItem(UWCursorOrigin.Backpack(0), UWInventoryModel.ReturnEnum.AsTaken)
-                && lOModel.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.OrAnywhere), true);
+                model.ReturnCursorItem(UWCursorOrigin.Backpack(0), UWInventoryModel.ReturnEnum.AsTaken)
+                && model.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.OrAnywhere), true);
 
             // AsTaken - the classic cancel.
-            lOModel.Backpack[5] = lODagger;
-            lOModel.BeginDragFromBackpack(5);
-            Check.Bool("as taken: from a backpack place", lOModel.ReturnCursorItem(UWCursorOrigin.Backpack(5),
+            model.Backpack[5] = dagger;
+            model.BeginDragFromBackpack(5);
+            Check.Bool("as taken: from a backpack place", model.ReturnCursorItem(UWCursorOrigin.Backpack(5),
                 UWInventoryModel.ReturnEnum.AsTaken), true);
-            Check.Bool("as taken: ... back in that place", lOModel.Backpack[5] == lODagger && lOModel.CursorItem == null, true);
+            Check.Bool("as taken: ... back in that place", model.Backpack[5] == dagger && model.CursorItem == null, true);
 
-            lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = lOHelmet;
-            lOModel.BeginDragFromEquip(UWArmorItemMap.BodySlot.Helmet);
-            lOModel.ReturnCursorItem(UWCursorOrigin.Equip(UWArmorItemMap.BodySlot.Helmet), UWInventoryModel.ReturnEnum.AsTaken);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = helmet;
+            model.BeginDragFromEquip(UWArmorItemMap.BodySlot.Helmet);
+            model.ReturnCursorItem(UWCursorOrigin.Equip(UWArmorItemMap.BodySlot.Helmet), UWInventoryModel.ReturnEnum.AsTaken);
             Check.Bool("as taken: from the paperdoll, back onto the head",
-                lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == lOHelmet && lOModel.CursorItem == null, true);
-            lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = null;
+                model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == helmet && model.CursorItem == null, true);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = null;
 
-            UWObject lOSack = fCursorBag(0x80, new UWObject(0xB4), new UWObject(0xB5));
-            UWObject lOApple = lOSack.Contents[0];
+            UWObject sack = CursorBag(0x80, new UWObject(0xB4), new UWObject(0xB5));
+            UWObject apple = sack.Contents[0];
 
-            lOModel.Backpack[0] = lOSack;
-            lOModel.BeginDragFromContainerItem(lOSack, 0);
-            lOModel.ReturnCursorItem(UWCursorOrigin.Container(lOSack, 0), UWInventoryModel.ReturnEnum.AsTaken);
+            model.Backpack[0] = sack;
+            model.BeginDragFromContainerItem(sack, 0);
+            model.ReturnCursorItem(UWCursorOrigin.Container(sack, 0), UWInventoryModel.ReturnEnum.AsTaken);
             Check.Bool("as taken: from a container, into the first free backpack place, not the container",
-                lOModel.Backpack[1] == lOApple && !lOSack.Contents.Contains(lOApple), true);
-            lOModel.Backpack[1] = null;
+                model.Backpack[1] == apple && !sack.Contents.Contains(apple), true);
+            model.Backpack[1] = null;
 
-            lOModel.BeginDragFromExternal(fCursorStack(liStone, 2));
-            lOModel.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.AsTaken);
+            model.BeginDragFromExternal(CursorStack(stone, 2));
+            model.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.AsTaken);
             Check.Bool("as taken: no origin, the first free backpack place",
-                lOModel.Backpack[1] != null && UWStackRules.Count(lOModel.Backpack[1]) == 2, true);
+                model.Backpack[1] != null && model.Backpack[1].StackCount == 2, true);
 
-            for (int liSlot = 0; liSlot < lOModel.Backpack.Length; liSlot++)
-                lOModel.Backpack[liSlot] = new UWObject(1);
+            for (int slot = 0; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = new UWObject(1);
 
-            lOModel.BeginDragFromExternal(lODagger);
+            model.BeginDragFromExternal(dagger);
             Check.Bool("as taken: a full backpack keeps it on the pointer",
-                lOModel.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.AsTaken), false);
-            Check.Bool("as taken: ... still there", lOModel.CursorItem == lODagger, true);
-            lOModel.TakeCursorItem();
+                model.ReturnCursorItem(UWCursorOrigin.None, UWInventoryModel.ReturnEnum.AsTaken), false);
+            Check.Bool("as taken: ... still there", model.CursorItem == dagger, true);
+            model.TakeCursorItem();
 
-            for (int liSlot = 0; liSlot < lOModel.Backpack.Length; liSlot++)
-                lOModel.Backpack[liSlot] = null;
+            for (int slot = 0; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = null;
 
             // OrAnywhere - the modern bags.
-            UWObject lOFive = fCursorStack(liStone, 5);
+            UWObject five = CursorStack(stone, 5);
 
-            lOModel.Backpack[2] = lOFive;
-            lOModel.TakeFromStack(lOFive, 2);
-            Check.Bool("anywhere: a split part", lOModel.ReturnCursorItem(UWCursorOrigin.Stack(lOFive),
+            model.Backpack[2] = five;
+            model.TakeFromStack(five, 2);
+            Check.Bool("anywhere: a split part", model.ReturnCursorItem(UWCursorOrigin.Stack(five),
                 UWInventoryModel.ReturnEnum.OrAnywhere), true);
-            Check.Int("anywhere: ... back onto its stack", UWStackRules.Count(lOFive), 5);
+            Check.Int("anywhere: ... back onto its stack", five.StackCount, 5);
 
-            lOModel.BeginDragFromBackpack(2);
-            lOModel.Backpack[2] = lODagger;
-            lOModel.ReturnCursorItem(UWCursorOrigin.Backpack(2), UWInventoryModel.ReturnEnum.OrAnywhere);
+            model.BeginDragFromBackpack(2);
+            model.Backpack[2] = dagger;
+            model.ReturnCursorItem(UWCursorOrigin.Backpack(2), UWInventoryModel.ReturnEnum.OrAnywhere);
             Check.Bool("anywhere: its place taken meanwhile, the first free place",
-                lOModel.Backpack[0] == lOFive && lOModel.Backpack[2] == lODagger, true);
-            lOModel.Backpack[0] = null;
-            lOModel.Backpack[2] = null;
+                model.Backpack[0] == five && model.Backpack[2] == dagger, true);
+            model.Backpack[0] = null;
+            model.Backpack[2] = null;
 
-            UWObject lOBag = fCursorBag(0x80, new UWObject(0xB4), new UWObject(0xB5), new UWObject(0xB6));
-            UWObject lOMiddle = lOBag.Contents[1];
+            UWObject bag = CursorBag(0x80, new UWObject(0xB4), new UWObject(0xB5), new UWObject(0xB6));
+            UWObject middle = bag.Contents[1];
 
-            lOModel.Backpack[4] = lOBag;
-            lOModel.BeginDragFromContainerItem(lOBag, 1);
-            lOModel.ReturnCursorItem(UWCursorOrigin.Container(lOBag, 1), UWInventoryModel.ReturnEnum.OrAnywhere);
+            model.Backpack[4] = bag;
+            model.BeginDragFromContainerItem(bag, 1);
+            model.ReturnCursorItem(UWCursorOrigin.Container(bag, 1), UWInventoryModel.ReturnEnum.OrAnywhere);
             Check.Bool("anywhere: into its container at its place, the neighbours where they were",
-                lOBag.Contents.Count == 3 && lOBag.Contents[1] == lOMiddle && lOModel.CursorItem == null, true);
+                bag.Contents.Count == 3 && bag.Contents[1] == middle && model.CursorItem == null, true);
 
-            lOModel.BeginDragFromContainerItem(lOBag, 1);
-            lOModel.Backpack[4] = null;
-            lOModel.ReturnCursorItem(UWCursorOrigin.Container(lOBag, 1), UWInventoryModel.ReturnEnum.OrAnywhere);
+            model.BeginDragFromContainerItem(bag, 1);
+            model.Backpack[4] = null;
+            model.ReturnCursorItem(UWCursorOrigin.Container(bag, 1), UWInventoryModel.ReturnEnum.OrAnywhere);
             Check.Bool("anywhere: its container no longer carried, a free backpack place",
-                !lOBag.Contents.Contains(lOMiddle) && lOModel.Backpack[0] == lOMiddle, true);
-            lOModel.Backpack[0] = null;
+                !bag.Contents.Contains(middle) && model.Backpack[0] == middle, true);
+            model.Backpack[0] = null;
 
-            lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = lOHelmet;
-            lOModel.BeginDragFromEquip(UWArmorItemMap.BodySlot.Helmet);
-            lOModel.ReturnCursorItem(UWCursorOrigin.Equip(UWArmorItemMap.BodySlot.Helmet), UWInventoryModel.ReturnEnum.OrAnywhere);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = helmet;
+            model.BeginDragFromEquip(UWArmorItemMap.BodySlot.Helmet);
+            model.ReturnCursorItem(UWCursorOrigin.Equip(UWArmorItemMap.BodySlot.Helmet), UWInventoryModel.ReturnEnum.OrAnywhere);
             Check.Bool("anywhere: a piece back onto its free slot",
-                lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == lOHelmet && lOModel.CursorItem == null, true);
-            lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = null;
+                model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == helmet && model.CursorItem == null, true);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = null;
 
-            Check.Bool("carried: a thing in a carried bag", fCarriedIn(lOModel, lOBag), true);
-            Check.Bool("carried: a thing that is not", lOModel.IsCarried(new UWObject(1)), false);
+            Check.Bool("carried: a thing in a carried bag", CarriedIn(model, bag), true);
+            Check.Bool("carried: a thing that is not", model.IsCarried(new UWObject(1)), false);
         }
 
-        /// <summary>UWDragSource (cleanup step 5.15): what the classic press hit - peeked, taken
+        /// <summary>UWDragSource: what the classic press hit - peeked, taken
         /// whole or in part, put back and used up by one value, the trade slots too.</summary>
-        private static void fCheckDragSource(CheckContext pOContext)
+        private void CheckDragSource(CheckContext context)
         {
             Check.Group("Drag source (UWDragSource - cleanup step 5.15)");
 
-            UWInventoryModel lOModel = new UWInventoryModel(() => pOContext.Data, () => null);
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            UWObject lOFive = fCursorStack(liStone, 5);
-            UWObject lOHelmet = new UWObject(44);
-            UWDragSource lOPack = UWDragSource.Backpack(3);
-            UWDragSource lOHead = UWDragSource.Equip(UWArmorItemMap.BodySlot.Helmet);
+            UWInventoryModel model = new UWInventoryModel(() => context.Data, () => null, Session);
+            int stone = UWObjectMechanics.SlingStoneObjectId;
+            UWObject five = CursorStack(stone, 5);
+            UWObject helmet = new UWObject(44);
+            UWDragSource pack = UWDragSource.Backpack(3);
+            UWDragSource head = UWDragSource.Equip(UWArmorItemMap.BodySlot.Helmet);
 
-            lOModel.Backpack[3] = lOFive;
-            lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = lOHelmet;
+            model.Backpack[3] = five;
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] = helmet;
 
             Check.Bool("kinds: a backpack place holds a thing, the icon, an arrow and a trade click do not",
-                lOPack.HoldsThing && UWDragSource.World(new object()).HoldsThing && !UWDragSource.ContainerIcon.HoldsThing
+                pack.HoldsThing && UWDragSource.World(new object()).HoldsThing && !UWDragSource.ContainerIcon.HoldsThing
                 && !UWDragSource.ScrollArrow(1).HoldsThing && !UWDragSource.TradeClick(() => { }).HoldsThing
                 && !UWDragSource.None.HoldsThing, true);
             Check.Bool("kinds: the trade slots are the trade", UWDragSource.PlayerTrade(0).IsTrade && UWDragSource.NpcTrade(0).IsTrade
-                && !lOPack.IsTrade, true);
-            Check.Bool("kinds: the paperdoll slot", lOHead.IsEquip(UWArmorItemMap.BodySlot.Helmet)
-                && !lOHead.IsEquip(UWArmorItemMap.BodySlot.Chest) && !lOPack.IsEquip(UWArmorItemMap.BodySlot.Helmet), true);
+                && !pack.IsTrade, true);
+            Check.Bool("kinds: the paperdoll slot", head.IsEquip(UWArmorItemMap.BodySlot.Helmet)
+                && !head.IsEquip(UWArmorItemMap.BodySlot.Chest) && !pack.IsEquip(UWArmorItemMap.BodySlot.Helmet), true);
 
-            Check.Bool("peek: the backpack place", lOPack.Peek(lOModel, null) == lOFive, true);
-            Check.Bool("peek: the paperdoll slot", lOHead.Peek(lOModel, null) == lOHelmet, true);
+            Check.Bool("peek: the backpack place", pack.Peek(model, null) == five, true);
+            Check.Bool("peek: the paperdoll slot", head.Peek(model, null) == helmet, true);
             Check.Bool("peek: the world's thing is the host's, the icon holds none",
-                UWDragSource.World(new object()).Peek(lOModel, null) == null && UWDragSource.ContainerIcon.Peek(lOModel, null) == null, true);
-            Check.Bool("peek: a trade slot without a trade is nothing", UWDragSource.PlayerTrade(0).Peek(lOModel, null) == null, true);
+                UWDragSource.World(new object()).Peek(model, null) == null && UWDragSource.ContainerIcon.Peek(model, null) == null, true);
+            Check.Bool("peek: a trade slot without a trade is nothing", UWDragSource.PlayerTrade(0).Peek(model, null) == null, true);
 
             Check.Bool("origin: the backpack place and the paperdoll slot go back as taken",
-                lOPack.Origin.Kind == UWCursorOrigin.KindEnum.Backpack && lOPack.Origin.Index == 3
-                && lOHead.Origin.Kind == UWCursorOrigin.KindEnum.Equip && lOHead.Origin.Slot == UWArmorItemMap.BodySlot.Helmet, true);
+                pack.Origin.Kind == UWCursorOrigin.KindEnum.Backpack && pack.Origin.Index == 3
+                && head.Origin.Kind == UWCursorOrigin.KindEnum.Equip && head.Origin.Slot == UWArmorItemMap.BodySlot.Helmet, true);
             Check.Bool("origin: a container place, the world and the trade go to the backpack",
                 UWDragSource.Container(0).Origin.Kind == UWCursorOrigin.KindEnum.None
                 && UWDragSource.World(new object()).Origin.Kind == UWCursorOrigin.KindEnum.None
                 && UWDragSource.PlayerTrade(0).Origin.Kind == UWCursorOrigin.KindEnum.None, true);
 
-            Check.Bool("take: two of five", lOPack.TakePart(lOModel, null, 2), true);
-            Check.Bool("take: ... two on the pointer, three stay in the place", lOModel.CursorItem != null
-                && UWStackRules.Count(lOModel.CursorItem) == 2 && lOModel.Backpack[3] == lOFive && UWStackRules.Count(lOFive) == 3, true);
-            lOModel.TakeCursorItem();
-            Check.Bool("take: not all of them in part", lOPack.TakePart(lOModel, null, 3), false);
+            Check.Bool("take: two of five", pack.TakePart(model, null, 2), true);
+            Check.Bool("take: ... two on the pointer, three stay in the place", model.CursorItem != null
+                && model.CursorItem.StackCount == 2 && model.Backpack[3] == five && five.StackCount == 3, true);
+            model.TakeCursorItem();
+            Check.Bool("take: not all of them in part", pack.TakePart(model, null, 3), false);
 
-            lOPack.TakeWhole(lOModel, null);
-            Check.Bool("take: the whole stack leaves its place", lOModel.CursorItem == lOFive && lOModel.Backpack[3] == null, true);
-            lOPack.Return(lOModel, null);
-            Check.Bool("return: back in its place", lOModel.CursorItem == null && lOModel.Backpack[3] == lOFive, true);
+            pack.TakeWhole(model, null);
+            Check.Bool("take: the whole stack leaves its place", model.CursorItem == five && model.Backpack[3] == null, true);
+            pack.Return(model, null);
+            Check.Bool("return: back in its place", model.CursorItem == null && model.Backpack[3] == five, true);
 
-            lOHead.TakeWhole(lOModel, null);
-            lOHead.Return(lOModel, null);
+            head.TakeWhole(model, null);
+            head.Return(model, null);
             Check.Bool("return: the helmet back on the head",
-                lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == lOHelmet && lOModel.CursorItem == null, true);
+                model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == helmet && model.CursorItem == null, true);
 
             // The trade's slots (a partner on level 1, as the trade checks make him).
-            UWConversationTrade lOTrade = fMakeTrade(pOContext, new[] { 0x80 }, out UWNpc lONpc, out UWConversationSession lOSession);
-            UWObject lODagger = new UWObject(1);
-            UWDragSource lOOwn = UWDragSource.PlayerTrade(1);
+            UWConversationTrade trade = MakeTrade(context, new[] { 0x80 }, out UWNpc npc, out UWConversationSession session);
+            UWObject dagger = new UWObject(1);
+            UWDragSource own = UWDragSource.PlayerTrade(1);
 
-            lOTrade.PlayerItems[1] = lODagger;
-            Check.Bool("trade: peek at the player's slot", lOOwn.Peek(lOModel, lOTrade) == lODagger, true);
-            lOOwn.TakeWhole(lOModel, lOTrade);
-            Check.Bool("trade: taken onto the pointer", lOModel.CursorItem == lODagger && lOTrade.PlayerItems[1] == null, true);
-            lOOwn.Return(lOModel, lOTrade);
-            Check.Bool("trade: back into its slot while it is free", lOTrade.PlayerItems[1] == lODagger && lOModel.CursorItem == null, true);
+            trade.PlayerItems[1] = dagger;
+            Check.Bool("trade: peek at the player's slot", own.Peek(model, trade) == dagger, true);
+            own.TakeWhole(model, trade);
+            Check.Bool("trade: taken onto the pointer", model.CursorItem == dagger && trade.PlayerItems[1] == null, true);
+            own.Return(model, trade);
+            Check.Bool("trade: back into its slot while it is free", trade.PlayerItems[1] == dagger && model.CursorItem == null, true);
 
-            lOOwn.TakeWhole(lOModel, lOTrade);
-            lOTrade.PlayerItems[1] = new UWObject(2);
-            lOOwn.Return(lOModel, lOTrade);
-            Check.Bool("trade: its slot taken meanwhile, the backpack", lOModel.CursorItem == null
-                && System.Array.IndexOf(lOModel.Backpack, lODagger) >= 0, true);
-            lOModel.RemoveItem(lODagger);
+            own.TakeWhole(model, trade);
+            trade.PlayerItems[1] = new UWObject(2);
+            own.Return(model, trade);
+            Check.Bool("trade: its slot taken meanwhile, the backpack", model.CursorItem == null
+                && System.Array.IndexOf(model.Backpack, dagger) >= 0, true);
+            model.RemoveItem(dagger);
 
-            lOModel.BeginDragFromExternal(lODagger);
-            UWDragSource.NpcTrade(2).Return(lOModel, lOTrade);
+            model.BeginDragFromExternal(dagger);
+            UWDragSource.NpcTrade(2).Return(model, trade);
             Check.Bool("trade: a bought good back onto the partner's side, bought",
-                lOTrade.NpcItems[2] == lODagger && lOTrade.NpcBought[2] && lOModel.CursorItem == null, true);
+                trade.NpcItems[2] == dagger && trade.NpcBought[2] && model.CursorItem == null, true);
 
             // Used up from the source.
-            lOPack.Consume(lOModel, lOFive);
-            Check.Int("consume: a stack gives one", UWStackRules.Count(lOFive), 2);
-            lOHead.Consume(lOModel, lOHelmet);
-            Check.Bool("consume: a single piece leaves its slot", lOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == null, true);
+            pack.Consume(model, five);
+            Check.Int("consume: a stack gives one", five.StackCount, 2);
+            head.Consume(model, helmet);
+            Check.Bool("consume: a single piece leaves its slot", model.EquipSlots[(int)UWArmorItemMap.BodySlot.Helmet] == null, true);
         }
 
-        private static bool fCarriedIn(UWInventoryModel pOModel, UWObject pOBag)
+        private static bool CarriedIn(UWInventoryModel model, UWObject bag)
         {
-            pOModel.Backpack[7] = pOBag;
+            model.Backpack[7] = bag;
 
-            bool lbCarried = pOModel.IsCarried(pOBag.Contents[0]);
+            bool carried = model.IsCarried(bag.Contents[0]);
 
-            pOModel.Backpack[7] = null;
+            model.Backpack[7] = null;
 
-            return lbCarried;
+            return carried;
         }
 
-        private static UWObject fCursorStack(int piId, int piCount)
+        private static UWObject CursorStack(int id, int count)
         {
-            return new UWObject((ushort)piId) { HasQuantity = true, Quantity = (ushort)piCount };
+            return new UWObject((ushort)id) { HasQuantity = true, Quantity = (ushort)count };
         }
 
-        private static UWObject fCursorBag(int piId, params UWObject[] pOContents)
+        private static UWObject CursorBag(int id, params UWObject[] contents)
         {
-            UWObject lOBag = fBag(piId);
+            UWObject bag = Bag(id);
 
-            lOBag.Contents.AddRange(pOContents);
+            bag.Contents.AddRange(contents);
 
-            return lOBag;
+            return bag;
         }
     }
 }

@@ -11,107 +11,107 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     internal static class PngWriter
     {
-        private static readonly uint[] miCrcTable = fBuildCrcTable();
+        private static readonly uint[] s_crcTable = BuildCrcTable();
 
-        /// <summary>Writes piWidth x piHeight pixels, four bytes (R, G, B, A) each. pbBottomUp:
-        /// the first row of pyRgba is the picture's BOTTOM row, as in a Unity texture.</summary>
-        public static void Write(string psPath, int piWidth, int piHeight, byte[] pyRgba, bool pbBottomUp)
+        /// <summary>Writes width x height pixels, four bytes (R, G, B, A) each. bottomUp:
+        /// the first row of rgba is the picture's BOTTOM row, as in a Unity texture.</summary>
+        public static void Write(string path, int width, int height, byte[] rgba, bool bottomUp)
         {
-            if (pyRgba == null || pyRgba.Length != piWidth * piHeight * 4)
-                throw new ArgumentException("Expected " + (piWidth * piHeight * 4) + " bytes of RGBA.");
+            if (rgba == null || rgba.Length != width * height * 4)
+                throw new ArgumentException("Expected " + (width * height * 4) + " bytes of RGBA.");
 
-            int liStride = piWidth * 4;
-            byte[] lyCompressed;
+            int stride = width * 4;
+            byte[] compressed;
 
-            using (MemoryStream lOBuffer = new MemoryStream())
+            using (MemoryStream buffer = new MemoryStream())
             {
-                using (ZLibStream lOZlib = new ZLibStream(lOBuffer, CompressionLevel.Optimal, true))
+                using (ZLibStream zlib = new ZLibStream(buffer, CompressionLevel.Optimal, true))
                 {
-                    for (int liRow = 0; liRow < piHeight; liRow++)
+                    for (int row = 0; row < height; row++)
                     {
-                        int liSource = pbBottomUp ? piHeight - 1 - liRow : liRow;
+                        int source = bottomUp ? height - 1 - row : row;
 
                         // Filter type 0 (none) before every row.
-                        lOZlib.WriteByte(0);
-                        lOZlib.Write(pyRgba, liSource * liStride, liStride);
+                        zlib.WriteByte(0);
+                        zlib.Write(rgba, source * stride, stride);
                     }
                 }
 
-                lyCompressed = lOBuffer.ToArray();
+                compressed = buffer.ToArray();
             }
 
-            byte[] lyHeader = new byte[13];
+            byte[] header = new byte[13];
 
-            fPutBigEndian(lyHeader, 0, (uint)piWidth);
-            fPutBigEndian(lyHeader, 4, (uint)piHeight);
-            lyHeader[8] = 8;   // bits per channel
-            lyHeader[9] = 6;   // colour type: RGBA
-            lyHeader[10] = 0;  // deflate
-            lyHeader[11] = 0;  // adaptive filtering (every row uses type 0)
-            lyHeader[12] = 0;  // not interlaced
+            PutBigEndian(header, 0, (uint)width);
+            PutBigEndian(header, 4, (uint)height);
+            header[8] = 8;   // bits per channel
+            header[9] = 6;   // colour type: RGBA
+            header[10] = 0;  // deflate
+            header[11] = 0;  // adaptive filtering (every row uses type 0)
+            header[12] = 0;  // not interlaced
 
-            using (FileStream lOFile = new FileStream(psPath, FileMode.Create, FileAccess.Write))
+            using (FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write))
             {
-                lOFile.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
-                fWriteChunk(lOFile, "IHDR", lyHeader);
-                fWriteChunk(lOFile, "IDAT", lyCompressed);
-                fWriteChunk(lOFile, "IEND", new byte[0]);
+                file.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
+                WriteChunk(file, "IHDR", header);
+                WriteChunk(file, "IDAT", compressed);
+                WriteChunk(file, "IEND", new byte[0]);
             }
         }
 
-        private static void fWriteChunk(Stream pOStream, string psType, byte[] pyData)
+        private static void WriteChunk(Stream stream, string type, byte[] data)
         {
-            byte[] lyLength = new byte[4];
-            byte[] lyType = System.Text.Encoding.ASCII.GetBytes(psType);
-            byte[] lyCrc = new byte[4];
+            byte[] length = new byte[4];
+            byte[] typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+            byte[] crcBytes = new byte[4];
 
-            fPutBigEndian(lyLength, 0, (uint)pyData.Length);
+            PutBigEndian(length, 0, (uint)data.Length);
 
-            uint liCrc = 0xFFFFFFFFu;
+            uint crc = 0xFFFFFFFFu;
 
-            liCrc = fUpdateCrc(liCrc, lyType);
-            liCrc = fUpdateCrc(liCrc, pyData);
+            crc = UpdateCrc(crc, typeBytes);
+            crc = UpdateCrc(crc, data);
 
-            fPutBigEndian(lyCrc, 0, liCrc ^ 0xFFFFFFFFu);
+            PutBigEndian(crcBytes, 0, crc ^ 0xFFFFFFFFu);
 
-            pOStream.Write(lyLength, 0, 4);
-            pOStream.Write(lyType, 0, 4);
-            pOStream.Write(pyData, 0, pyData.Length);
-            pOStream.Write(lyCrc, 0, 4);
+            stream.Write(length, 0, 4);
+            stream.Write(typeBytes, 0, 4);
+            stream.Write(data, 0, data.Length);
+            stream.Write(crcBytes, 0, 4);
         }
 
-        private static void fPutBigEndian(byte[] pyTarget, int piAt, uint piValue)
+        private static void PutBigEndian(byte[] target, int at, uint value)
         {
-            pyTarget[piAt] = (byte)(piValue >> 24);
-            pyTarget[piAt + 1] = (byte)(piValue >> 16);
-            pyTarget[piAt + 2] = (byte)(piValue >> 8);
-            pyTarget[piAt + 3] = (byte)piValue;
+            target[at] = (byte)(value >> 24);
+            target[at + 1] = (byte)(value >> 16);
+            target[at + 2] = (byte)(value >> 8);
+            target[at + 3] = (byte)value;
         }
 
-        private static uint fUpdateCrc(uint piCrc, byte[] pyData)
+        private static uint UpdateCrc(uint crc, byte[] data)
         {
-            foreach (byte lyByte in pyData)
-                piCrc = miCrcTable[(piCrc ^ lyByte) & 0xFF] ^ (piCrc >> 8);
+            foreach (byte dataByte in data)
+                crc = s_crcTable[(crc ^ dataByte) & 0xFF] ^ (crc >> 8);
 
-            return piCrc;
+            return crc;
         }
 
         /// <summary>The CRC-32 of the PNG specification (polynomial 0xEDB88320).</summary>
-        private static uint[] fBuildCrcTable()
+        private static uint[] BuildCrcTable()
         {
-            uint[] liTable = new uint[256];
+            uint[] table = new uint[256];
 
-            for (uint liAt = 0; liAt < 256; liAt++)
+            for (uint at = 0; at < 256; at++)
             {
-                uint liValue = liAt;
+                uint value = at;
 
-                for (int liBit = 0; liBit < 8; liBit++)
-                    liValue = (liValue & 1) != 0 ? 0xEDB88320u ^ (liValue >> 1) : liValue >> 1;
+                for (int bit = 0; bit < 8; bit++)
+                    value = (value & 1) != 0 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
 
-                liTable[liAt] = liValue;
+                table[at] = value;
             }
 
-            return liTable;
+            return table;
         }
     }
 }

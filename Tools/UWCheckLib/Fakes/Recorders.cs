@@ -13,12 +13,12 @@ namespace UnderworldRevisited.Tools
     /// the endgame sequence's, the creature time pass's, the dragon animator's pictures and
     /// generator, the weapon hand.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>Records what a runner asks of its host: the cues as short tokens with their
         /// time in milliseconds, the frames and brightness values on their own, and everything
         /// in one log for the digest.</summary>
-        private sealed class CutsceneRecorder : UWCutsceneRunner.IHost
+        private sealed class CutsceneRecorder : IUWCutscenePort
         {
             public readonly List<string> Cues = new List<string>();
 
@@ -47,72 +47,72 @@ namespace UnderworldRevisited.Tools
                 get { return Runner == null ? 0 : (int)Math.Round(Runner.Now * 1000.0); }
             }
 
-            private void fLog(string psEvent)
+            private void AppendLog(string entry)
             {
-                Log.Append(psEvent).Append('@').Append(Milliseconds).Append('\n');
+                Log.Append(entry).Append('@').Append(Milliseconds).Append('\n');
             }
 
-            private void fCue(string psCue)
+            private void Cue(string cue)
             {
-                Cues.Add(psCue + "@" + Milliseconds);
-                fLog(psCue);
+                Cues.Add(cue + "@" + Milliseconds);
+                AppendLog(cue);
             }
 
-            public UWCutscene OpenAnimation(string psFileName)
+            public UWCutscene OpenAnimation(string fileName)
             {
-                string lsPath = AnimationsFolder == null ? null : Path.Combine(AnimationsFolder, psFileName);
-                if (lsPath == null || !File.Exists(lsPath))
+                string path = AnimationsFolder == null ? null : Path.Combine(AnimationsFolder, fileName);
+                if (path == null || !File.Exists(path))
                 {
-                    fCue("miss " + psFileName);
+                    Cue("miss " + fileName);
 
                     return null;
                 }
 
-                UWCutscene lOAnimation = new UWCutscene(lsPath);
+                UWCutscene animation = new UWCutscene(path);
 
-                fCue("open " + psFileName);
+                Cue("open " + fileName);
                 ShowFrame(0);
 
-                return lOAnimation;
+                return animation;
             }
 
-            public void ShowFrame(int piFrame)
+            public void ShowFrame(int frame)
             {
-                Frames.Add(piFrame);
-                fLog("frame " + piFrame);
+                Frames.Add(frame);
+                AppendLog("frame " + frame);
             }
 
-            public void SetBrightness(float pfBrightness)
+            public void SetBrightness(float brightness)
             {
-                Brightness.Add(pfBrightness);
-                fLog("bright " + pfBrightness.ToString("R", CultureInfo.InvariantCulture));
+                Brightness.Add(brightness);
+                AppendLog("bright " + brightness.ToString("R", CultureInfo.InvariantCulture));
             }
 
-            public float StartSpeech(int piVoice)
+            public float StartSpeech(int voice)
             {
-                float lfLength = WithSpeech && piVoice % 2 == 0 ? 2.5f : -1f;
+                float length = WithSpeech && voice % 2 == 0 ? 2.5f : -1f;
 
-                fCue("voice " + piVoice + (lfLength < 0f ? " none" : string.Empty));
+                Cue("voice " + voice + (length < 0f ? " none" : string.Empty));
 
-                return lfLength;
+                return length;
             }
 
-            public void ShowLine(int piStringIndex, string psSubtitle, int piColourIndex, float pfSeconds)
+            public void ShowLine(int stringIndex, string subtitle, int colourIndex, float seconds)
             {
-                Subtitles.Add(psSubtitle);
-                fCue("line " + piStringIndex + " c" + piColourIndex + " "
-                    + pfSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s" + (psSubtitle != null ? " text" : string.Empty));
+                Subtitles.Add(subtitle);
+                Cue("line " + stringIndex + " c" + colourIndex + " "
+                    + seconds.ToString("0.###", CultureInfo.InvariantCulture) + "s" + (subtitle != null ? " text" : string.Empty));
             }
 
             public void PlayChime()
             {
-                fCue("chime");
+                Cue("chime");
             }
 
             public void EraseLine()
             {
                 Subtitles.Add(null);
-                fCue("erase");
+                Cue("erase");
             }
 
             /// <summary>The cues in one line, for the pins.</summary>
@@ -124,23 +124,39 @@ namespace UnderworldRevisited.Tools
             /// <summary>The digest of the whole log, every frame and brightness value included.</summary>
             public string Digest
             {
-                get { return fCutsceneDigest(Log.ToString()); }
+                get { return CutsceneDigest(Log.ToString()); }
             }
         }
 
-        /// <summary>A launch host without a scene: logs what the sequence asks for. Since cleanup
-        /// step 3.6 (2026-10-17) the messages, the gate and the journey go to the world, a FakeWorld
-        /// writing into the same log, and this host keeps the camera.</summary>
-        private sealed class LoggingEndgameHost : UWEndgameSequence.IHost
+        /// <summary>The launch's surroundings without a scene: a FakeWorld and the moongate's port writing into one log.</summary>
+        private sealed class LoggingEndgame
         {
             public readonly List<string> Log = new List<string>();
 
             public readonly FakeWorld World;
 
-            public LoggingEndgameHost()
+            public readonly LoggingMoongatePort Port;
+
+            public LoggingEndgame(CheckContext context)
             {
-                World = new FakeWorld(Log);
+                World = new FakeWorld(context, Log);
                 World.Travelled = () => TravelledAt = Clock != null ? Clock.Now : -1;
+                Port = new LoggingMoongatePort(Log);
+            }
+
+            public long TravelledAt = -1;
+
+            public UWWorldScheduler Clock;
+        }
+
+        /// <summary>The moongate's port that writes the view taken over and given back and counts the poses.</summary>
+        private sealed class LoggingMoongatePort : IUWMoongatePort
+        {
+            private readonly List<string> _log;
+
+            public LoggingMoongatePort(List<string> log)
+            {
+                _log = log;
             }
 
             public readonly List<int> Poses = new List<int>();
@@ -149,37 +165,29 @@ namespace UnderworldRevisited.Tools
 
             public bool HasCamera = true;
 
-            public long TravelledAt = -1;
+            /// <summary>How often a camera was asked for.</summary>
+            public int Asked;
 
-            public UWWorldScheduler Clock;
+            public float StepSeconds { get; set; } = 1f / 15f;
 
-
-            public bool TryGetCamera(out UWVector3 pOPosition, out float pfYaw)
+            public bool TryGetCamera(out UWVector3 position, out float yaw)
             {
-                pOPosition = new UWVector3(32 * 64f + 256f, 40f, 32 * 64f);
-                pfYaw = 270f;
+                Asked++;
+                position = new UWVector3(32 * 64f + 256f, 40f, 32 * 64f);
+                yaw = 270f;
 
                 return HasCamera;
             }
 
-            public void BeginCamera(UWMoongateFlight.Pose pOPose) { Log.Add("camera"); }
+            public void BeginCamera(UWMoongateFlight.Pose pose) { _log.Add("camera"); }
 
-            public void SetCameraPose(UWMoongateFlight.Pose pOPose)
+            public void SetCameraPose(UWMoongateFlight.Pose pose)
             {
                 Poses.Add(Poses.Count);
-                PoseValues.Add(pOPose);
+                PoseValues.Add(pose);
             }
 
-            public void EndCamera() { Log.Add("end camera"); }
-
-            /// <summary>The flight's black: at once, as if the fade had run.</summary>
-            public bool Black(Action pOAtBlack)
-            {
-                Log.Add("black");
-                pOAtBlack();
-
-                return true;
-            }
+            public void EndCamera() { _log.Add("end camera"); }
         }
 
         /// <summary>A host that records what the pass asked of the scene.</summary>
@@ -191,20 +199,20 @@ namespace UnderworldRevisited.Tools
 
             public readonly List<UWNpc> Changed = new List<UWNpc>();
 
-            public RecordingTimeHost(UWWorldEdit pOEdit)
+            public RecordingTimeHost(UWWorldEdit edit)
             {
-                Edit = pOEdit;
+                Edit = edit;
             }
 
-            public void RemoveCreature(UWNpc pONpc)
+            public void RemoveCreature(UWNpc npc)
             {
-                Removed.Add(pONpc);
-                UWLevelExit.RemoveFromLevel(Edit, pONpc);
+                Removed.Add(npc);
+                Edit?.RemoveCreature(npc);
             }
 
-            public void CreatureChanged(UWNpc pONpc)
+            public void CreatureChanged(UWNpc npc)
             {
-                Changed.Add(pONpc);
+                Changed.Add(npc);
             }
 
             /// <summary>Where the player stands, Nowhere by default (the level-exit case).</summary>
@@ -212,60 +220,60 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>Records what the animator tells the pictures, one token per call.</summary>
-        private sealed class RecordingDragonPictures : UWDragonAnimator.IPictures
+        private sealed class RecordingDragonPictures : IUWDragonPort
         {
             public readonly StringBuilder Log = new StringBuilder();
 
-            private void fAdd(string psToken)
+            private void Add(string token)
             {
                 if (Log.Length > 0)
                     Log.Append(' ');
 
-                Log.Append(psToken);
+                Log.Append(token);
             }
 
             public string Take()
             {
-                string lsLog = Log.ToString();
+                string log = Log.ToString();
 
                 Log.Clear();
 
-                return lsLog;
+                return log;
             }
 
-            public void ShowTail(int piSide, int piImage) { fAdd("T" + piSide + ":" + piImage); }
+            public void ShowTail(int side, int image) { Add("T" + side + ":" + image); }
 
-            public void ShowOverlay(int piSide, int piImage) { fAdd("O" + piSide + ":" + piImage); }
+            public void ShowOverlay(int side, int image) { Add("O" + side + ":" + image); }
 
-            public void HideOverlay(int piSide) { fAdd("X" + piSide); }
+            public void HideOverlay(int side) { Add("X" + side); }
 
-            public void PlaceOverlay(int piSide, int piX, int piY) { fAdd("P" + piSide + ":" + piX + "," + piY); }
+            public void PlaceOverlay(int side, int x, int y) { Add("P" + side + ":" + x + "," + y); }
 
-            public void ShowHead(int piSide, int piImage) { fAdd("H" + piSide + ":" + piImage); }
+            public void ShowHead(int side, int image) { Add("H" + side + ":" + image); }
 
-            public void HideHead(int piSide) { fAdd("H" + piSide + "-"); }
+            public void HideHead(int side) { Add("H" + side + "-"); }
         }
 
         /// <summary>A scripted generator: the values in order, each with the bound it was asked for.</summary>
         private sealed class ScriptedDragonRandom
         {
-            private readonly Queue<int> mOValues = new Queue<int>();
+            private readonly Queue<int> _values = new Queue<int>();
 
             public readonly List<int> Bounds = new List<int>();
 
             public int Fallback = 32767;
 
-            public void Push(params int[] piValues)
+            public void Push(params int[] values)
             {
-                foreach (int liValue in piValues)
-                    mOValues.Enqueue(liValue);
+                foreach (int value in values)
+                    _values.Enqueue(value);
             }
 
-            public int Next(int piBound)
+            public int Next(int bound)
             {
-                Bounds.Add(piBound);
+                Bounds.Add(bound);
 
-                return mOValues.Count > 0 ? mOValues.Dequeue() : Fallback % piBound;
+                return _values.Count > 0 ? _values.Dequeue() : Fallback % bound;
             }
         }
 
@@ -274,7 +282,7 @@ namespace UnderworldRevisited.Tools
             public bool IsCombatModeActive { get; set; }
         }
 
-        /// <summary>The game around the attack (IUWAttackHost, E5c), recording what the attack did.</summary>
+        /// <summary>The game around the attack (IUWAttackHost), recording what the attack did.</summary>
         private sealed class FakeAttackHost : IUWAttackHost
         {
             public readonly List<string> Told = new List<string>();
@@ -289,9 +297,9 @@ namespace UnderworldRevisited.Tools
 
             public bool IsBusy => Busy;
 
-            public bool PressAimed(in UWAttackFrameInput pOFrame) => pOFrame.AimsAtWorld;
+            public bool PressAimed(in UWAttackFrameInput frame) => frame.AimsAtWorld;
 
-            public bool CanBegin(in UWAttackFrameInput pOFrame) => true;
+            public bool CanBegin(in UWAttackFrameInput frame) => true;
 
             public bool HoldsLauncher() => Launcher;
 
@@ -299,9 +307,9 @@ namespace UnderworldRevisited.Tools
 
             public int ChargeSpeed() => Speed;
 
-            public void OnBegin(bool pbFireMode, bool pbRefused) => Told.Add(pbRefused ? "refused" : pbFireMode ? "begin shot" : "begin");
+            public void OnBegin(bool fireMode, bool refused) => Told.Add(refused ? "refused" : fireMode ? "begin shot" : "begin");
 
-            public void MakeNoise(int piLevel) => Told.Add("noise " + piLevel);
+            public void MakeNoise(int level) => Told.Add("noise " + level);
 
             public void Strike() => Told.Add("strike");
 

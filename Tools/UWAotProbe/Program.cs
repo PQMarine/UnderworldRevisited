@@ -27,13 +27,13 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>The original's value of one whole-number rule by its index in key order, -1 for another kind.</summary>
         [UnmanagedCallersOnly(EntryPoint = "ur_rule_value")]
-        public static int RuleValue(int piIndex)
+        public static int RuleValue(int index)
         {
             try
             {
-                object lOValue = UWRules.Entries[piIndex].GetValue(UWRules.CreateOriginal());
+                object value = UWRules.Entries[index].GetValue(UWRules.CreateOriginal());
 
-                return lOValue is int liValue ? liValue : -1;
+                return value is int number ? number : -1;
             }
             catch (Exception)
             {

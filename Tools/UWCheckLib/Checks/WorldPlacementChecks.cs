@@ -7,10 +7,9 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// PLACEMENT IN EIGHTHS (cleanup plan 2, phase G step G-a3, 2026-12-17): UWWorldPlacement decides where a thing put into
-    /// the world lies - tile, eighth spot, zpos, sunk or not - from tiles and eighths; until G-a3 the loader's spawn family
-    /// took world points and turned them into eighths and zpos (UWLevelLoader.fSpawnObjectAt). Per level of both games the
-    /// old world-unit rule (fOldSpawnAt, kept here only for the comparison) against the class on every tile: the tile's
+    /// PLACEMENT IN EIGHTHS: UWWorldPlacement decides where a thing put into
+    /// the world lies - tile, eighth spot, zpos, sunk or not - from tiles and eighths. Per level of both games the
+    /// old world-unit rule (OldSpawnAt, kept here only for the comparison) against the class on every tile: the tile's
     /// centre (SpawnObjectInTile), every eighth spot (the scatter's spots, PlaceRestingObject), the template's spot with a
     /// height above the floor and one below (SpawnObjectInTileAtTemplatePosition), at rest (no sinking), CanDropAt flat and
     /// not, and points between the spots (a drop's, PlaceAtFloor). A digest of every outcome per level pinned
@@ -18,230 +17,230 @@ namespace UnderworldRevisited.Tools
     /// session: SpawnById, PlaceAtTemplate, PutAtTemplate, ScatterAround, refusals - their spots pinned too.
     /// Re-record with --only WorldPlacement --record when a change is meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckWorldPlacement(CheckContext pOContext)
+        private void CheckWorldPlacement(CheckContext context)
         {
             Check.Group("WorldPlacement (phase G step G-a3: tile, eighths, zpos, sunk or not; the world-unit rule against the class)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fWorldPlacementOf("uw1", pOContext.Data, lONow);
-                    fWorldPlacementCases(pOContext.Data, lONow);
+                    WorldPlacementOf("uw1", context.Data, now);
+                    WorldPlacementCases(context.Data, now);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fWorldPlacementOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), lONow);
+                if (context.Uw2DataPath != null)
+                    WorldPlacementOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), now);
                 else
                     Check.Pass("world placement: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "world-placement.txt", "world placement", lONow, psKey => psKey.Substring(0, 3));
+                ComparePins(context, "world-placement.txt", "world placement", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>
-        /// THE LOADER'S fSpawnObjectAt UNTIL G-a3, for the comparison only: the tile given, refused when solid or (flat
+        /// AN OBJECT PLACED BY WORLD UNITS, for the comparison only: the tile given, refused when solid or (flat
         /// wanted) uneven; the floor's zpos at the world point (FloorHeightAt, WorldToZPos); a minimum above it kept, and
         /// then no sinking; the eighth spot the point rounds to (WorldToSubTile).
         /// </summary>
-        private static bool fOldSpawnAt(UWLevel pOLevel, int piTileX, int piTileY, float pfWorldX, float pfWorldZ, bool pbFlat,
-            bool pbCanSink, int piMinimumZPos, out UWWorldPlacement.Spot pOSpot)
+        private static bool OldSpawnAt(UWLevel level, int tileX, int tileY, float worldX, float worldZ, bool flat,
+            bool canSink, int minimumZPos, out UWWorldPlacement.Spot spot)
         {
-            pOSpot = default(UWWorldPlacement.Spot);
+            spot = default(UWWorldPlacement.Spot);
 
-            UWTile lOTile = pOLevel.GetTile(piTileX, piTileY);
+            UWTile tile = level.GetTile(tileX, tileY);
 
-            if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+            if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid)
                 return false;
 
-            if (pbFlat && UWTileQueries.IsUnevenFloor(lOTile.TileType))
+            if (flat && UWTileQueries.IsUnevenFloor(tile.TileType))
                 return false;
 
-            int liZPos = UWUnits.WorldToZPos(UWTileQueries.FloorHeightAt(lOTile, pfWorldX, pfWorldZ, piTileX, piTileY));
-            bool lbAbove = piMinimumZPos > liZPos;
+            int zPos = UWUnits.WorldToZPos(UWTileQueries.FloorHeightAt(tile, worldX, worldZ, tileX, tileY));
+            bool above = minimumZPos > zPos;
 
-            pOSpot = new UWWorldPlacement.Spot
+            spot = new UWWorldPlacement.Spot
             {
-                TileX = piTileX,
-                TileY = piTileY,
-                XPos = UWTileQueries.WorldToSubTile(pfWorldX, piTileX),
-                YPos = UWTileQueries.WorldToSubTile(pfWorldZ, piTileY),
-                ZPos = lbAbove ? piMinimumZPos : liZPos,
-                CanSink = pbCanSink && !lbAbove
+                TileX = tileX,
+                TileY = tileY,
+                XPos = UWTileQueries.WorldToSubTile(worldX, tileX),
+                YPos = UWTileQueries.WorldToSubTile(worldZ, tileY),
+                ZPos = above ? minimumZPos : zPos,
+                CanSink = canSink && !above
             };
 
             return true;
         }
 
         /// <summary>The template heights the comparison tries: one below every floor, one above most.</summary>
-        private static readonly int[] PlacementTemplateZ = { 0, 24, 100 };
+        private static readonly int[] s_placementTemplateZ = { 0, 24, 100 };
 
         /// <summary>Spots the template and rest cases try in every tile (all 64 for the plain spot).</summary>
-        private static readonly int[] PlacementSampleSpots = { 0, 3, 7, 2 * 8 + 5, 6 * 8 + 1 };
+        private static readonly int[] s_placementSampleSpots = { 0, 3, 7, 2 * 8 + 5, 6 * 8 + 1 };
 
         /// <summary>Points between the spots for PlaceAtFloor, in world units from the tile's lower corner.</summary>
-        private static readonly float[] PlacementDropPoints = { 0.5f, 13.3f, 31.9f, 32.1f, 47.7f, 63.5f };
+        private static readonly float[] s_placementDropPoints = { 0.5f, 13.3f, 31.9f, 32.1f, 47.7f, 63.5f };
 
-        private static void fWorldPlacementOf(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private void WorldPlacementOf(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            int liCompared = 0;
-            int liDiffering = 0;
-            string lsFirstDiff = null;
+            int compared = 0;
+            int differing = 0;
+            string firstDiff = null;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                UWWorldPlacement lOPlacement = new UWWorldPlacement(new UWWorldEdit(new UWTileQueries(lOLevel, pOData)));
-                uint luHash = 2166136261u;
-                int liOpen = 0;
-                int liFlatRefused = 0;
-                int liAbove = 0;
+                UWWorldPlacement placement = new UWWorldPlacement(new UWWorldEdit(new UWTileQueries(level, data, Session)));
+                uint hash = 2166136261u;
+                int open = 0;
+                int flatRefused = 0;
+                int above = 0;
 
-                void lCompare(string psWhat, int piX, int piY, bool pbOld, UWWorldPlacement.Spot pOOld, bool pbNew, UWWorldPlacement.Spot pONew)
+                void LCompare(string what, int x, int y, bool oldPlaced, UWWorldPlacement.Spot oldSpot, bool newPlaced, UWWorldPlacement.Spot newSpot)
                 {
-                    liCompared++;
+                    compared++;
 
-                    string lsOld = pbOld ? pOOld.ToString() : "refused";
-                    string lsNew = pbNew ? pONew.ToString() : "refused";
+                    string oldText = oldPlaced ? oldSpot.ToString() : "refused";
+                    string newText = newPlaced ? newSpot.ToString() : "refused";
 
-                    luHash = fFnv(luHash, lsNew);
+                    hash = Fnv(hash, newText);
 
-                    if (lsOld == lsNew)
+                    if (oldText == newText)
                         return;
 
-                    liDiffering++;
+                    differing++;
 
-                    if (lsFirstDiff == null)
-                        lsFirstDiff = psGame + " level " + (liLevel + 1) + " tile " + piX + "," + piY + " " + psWhat + ": old " + lsOld
-                            + ", new " + lsNew;
+                    if (firstDiff == null)
+                        firstDiff = game + " level " + (levelIndex + 1) + " tile " + x + "," + y + " " + what + ": old " + oldText
+                            + ", new " + newText;
                 }
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid)
-                            liOpen++;
+                        if (tile != null && tile.TileType != UWTile.TileTypeEnum.solid)
+                            open++;
 
                         // The tile's centre (SpawnObjectInTile).
-                        float lfCx = UWUnits.TileCentreToWorldAxis(liX);
-                        float lfCz = UWUnits.TileCentreToWorldAxis(liY);
+                        float cx = UWUnits.TileCentreToWorldAxis(x);
+                        float cz = UWUnits.TileCentreToWorldAxis(y);
 
-                        lCompare("centre", liX, liY, fOldSpawnAt(lOLevel, liX, liY, lfCx, lfCz, false, true, -1, out UWWorldPlacement.Spot lOOld),
-                            lOOld, lOPlacement.ResolveInTile(liX, liY, out UWWorldPlacement.Spot lONew), lONew);
+                        LCompare("centre", x, y, OldSpawnAt(level, x, y, cx, cz, false, true, -1, out UWWorldPlacement.Spot oldSpot),
+                            oldSpot, placement.ResolveInTile(x, y, out UWWorldPlacement.Spot newSpot), newSpot);
 
                         // Every eighth spot (the scatter's spot, PlaceAt).
-                        for (int liSpot = 0; liSpot < 64; liSpot++)
+                        for (int spot = 0; spot < 64; spot++)
                         {
-                            int liSx = liSpot >> 3;
-                            int liSy = liSpot & 7;
-                            float lfX = UWUnits.SubTileToWorldAxis(liX, liSx);
-                            float lfZ = UWUnits.SubTileToWorldAxis(liY, liSy);
+                            int sx = spot >> 3;
+                            int sy = spot & 7;
+                            float worldX = UWUnits.SubTileToWorldAxis(x, sx);
+                            float z = UWUnits.SubTileToWorldAxis(y, sy);
 
-                            lCompare("spot " + liSx + "/" + liSy, liX, liY, fOldSpawnAt(lOLevel, liX, liY, lfX, lfZ, false, true, -1, out lOOld),
-                                lOOld, lOPlacement.Resolve(liX, liY, liSx, liSy, UWWorldPlacement.FloorAtSpot, false, true, -1, out lONew), lONew);
+                            LCompare("spot " + sx + "/" + sy, x, y, OldSpawnAt(level, x, y, worldX, z, false, true, -1, out oldSpot),
+                                oldSpot, placement.Resolve(x, y, sx, sy, UWWorldPlacement.FloorAtSpot, false, true, -1, out newSpot), newSpot);
                         }
 
                         // The template's spot and height (put_at's first spot, place_object), and at rest (no sinking).
-                        foreach (int liSpot in PlacementSampleSpots)
+                        foreach (int spot in s_placementSampleSpots)
                         {
-                            int liSx = liSpot >> 3;
-                            int liSy = liSpot & 7;
-                            float lfX = UWUnits.SubTileToWorldAxis(liX, liSx);
-                            float lfZ = UWUnits.SubTileToWorldAxis(liY, liSy);
+                            int sx = spot >> 3;
+                            int sy = spot & 7;
+                            float worldX = UWUnits.SubTileToWorldAxis(x, sx);
+                            float worldZ = UWUnits.SubTileToWorldAxis(y, sy);
 
-                            foreach (int liZ in PlacementTemplateZ)
+                            foreach (int z in s_placementTemplateZ)
                             {
-                                bool lbOld = fOldSpawnAt(lOLevel, liX, liY, lfX, lfZ, false, true, liZ, out lOOld);
+                                bool oldPlaced = OldSpawnAt(level, x, y, worldX, worldZ, false, true, z, out oldSpot);
 
-                                lCompare("template z" + liZ, liX, liY, lbOld, lOOld,
-                                    lOPlacement.Resolve(liX, liY, liSx, liSy, UWWorldPlacement.FloorAtSpot, false, true, liZ, out lONew), lONew);
+                                LCompare("template z" + z, x, y, oldPlaced, oldSpot,
+                                    placement.Resolve(x, y, sx, sy, UWWorldPlacement.FloorAtSpot, false, true, z, out newSpot), newSpot);
 
-                                if (lbOld && !lOOld.CanSink && liZ > 0)
-                                    liAbove++;
+                                if (oldPlaced && !oldSpot.CanSink && z > 0)
+                                    above++;
 
-                                lCompare("rest z" + liZ, liX, liY, fOldSpawnAt(lOLevel, liX, liY, lfX, lfZ, false, false, liZ, out lOOld), lOOld,
-                                    lOPlacement.Resolve(liX, liY, liSx, liSy, UWWorldPlacement.FloorAtSpot, false, false, liZ, out lONew), lONew);
+                                LCompare("rest z" + z, x, y, OldSpawnAt(level, x, y, worldX, worldZ, false, false, z, out oldSpot), oldSpot,
+                                    placement.Resolve(x, y, sx, sy, UWWorldPlacement.FloorAtSpot, false, false, z, out newSpot), newSpot);
                             }
                         }
 
                         // A drop's point between the spots (PlaceAtFloor with the floor measured there), flat wanted and not.
-                        foreach (float lfDx in PlacementDropPoints)
+                        foreach (float dx in s_placementDropPoints)
                         {
-                            float lfX = UWUnits.TileToWorldAxis(liX) + lfDx;
-                            float lfZ = UWUnits.TileToWorldAxis(liY) + (UWWorldScale.TileSize - lfDx);
+                            float worldX = UWUnits.TileToWorldAxis(x) + dx;
+                            float z = UWUnits.TileToWorldAxis(y) + (UWWorldScale.TileSize - dx);
 
-                            for (int liFlat = 0; liFlat < 2; liFlat++)
+                            for (int flatPass = 0; flatPass < 2; flatPass++)
                             {
-                                bool lbFlat = liFlat == 1;
-                                bool lbOld = fOldSpawnAt(lOLevel, liX, liY, lfX, lfZ, lbFlat, true, -1, out lOOld);
+                                bool flat = flatPass == 1;
+                                bool oldPlaced = OldSpawnAt(level, x, y, worldX, z, flat, true, -1, out oldSpot);
 
-                                lCompare("drop " + lfDx + (lbFlat ? " flat" : ""), liX, liY, lbOld, lOOld,
-                                    lOPlacement.Resolve(liX, liY, UWTileQueries.WorldToSubTile(lfX, liX), UWTileQueries.WorldToSubTile(lfZ, liY),
-                                        lOPlacement.FloorZPosAtPoint(liX, liY, lfX, lfZ), lbFlat, true, -1, out lONew), lONew);
+                                LCompare("drop " + dx + (flat ? " flat" : ""), x, y, oldPlaced, oldSpot,
+                                    placement.Resolve(x, y, UWTileQueries.WorldToSubTile(worldX, x), UWTileQueries.WorldToSubTile(z, y),
+                                        placement.FloorZPosAtPoint(x, y, worldX, z), flat, true, -1, out newSpot), newSpot);
 
-                                if (lbFlat && !lbOld && lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid)
-                                    liFlatRefused++;
+                                if (flat && !oldPlaced && tile != null && tile.TileType != UWTile.TileTypeEnum.solid)
+                                    flatRefused++;
                             }
                         }
 
                         // CanDropAt: the tile tests alone.
-                        for (int liFlat = 0; liFlat < 2; liFlat++)
+                        for (int flat = 0; flat < 2; flat++)
                         {
-                            bool lbOld = fOldSpawnAt(lOLevel, liX, liY, lfCx, lfCz, liFlat == 1, true, -1, out lOOld);
+                            bool oldPlaced = OldSpawnAt(level, x, y, cx, cz, flat == 1, true, -1, out oldSpot);
 
-                            liCompared++;
+                            compared++;
 
-                            if (lbOld != lOPlacement.CanDropAt(liX, liY, liFlat == 1))
+                            if (oldPlaced != placement.CanDropAt(x, y, flat == 1))
                             {
-                                liDiffering++;
+                                differing++;
 
-                                if (lsFirstDiff == null)
-                                    lsFirstDiff = psGame + " level " + (liLevel + 1) + " tile " + liX + "," + liY + " CanDropAt"
-                                        + (liFlat == 1 ? " flat" : "") + ": old " + lbOld;
+                                if (firstDiff == null)
+                                    firstDiff = game + " level " + (levelIndex + 1) + " tile " + x + "," + y + " CanDropAt"
+                                        + (flat == 1 ? " flat" : "") + ": old " + oldPlaced;
                             }
                         }
                     }
                 }
 
-                pONow[psGame + " level " + (liLevel + 1).ToString("00")] = liOpen + " open tiles, " + liFlatRefused / PlacementDropPoints.Length
-                    + " uneven, " + liAbove + " template spots above the floor, outcomes " + luHash.ToString("X8");
+                now[game + " level " + (levelIndex + 1).ToString("00")] = open + " open tiles, " + flatRefused / s_placementDropPoints.Length
+                    + " uneven, " + above + " template spots above the floor, outcomes " + hash.ToString("X8");
             }
 
-            Check.Int("world placement: " + psGame + " outcomes where the class differs from the world-unit rule", liDiffering, 0);
+            Check.Int("world placement: " + game + " outcomes where the class differs from the world-unit rule", differing, 0);
 
-            if (lsFirstDiff != null)
-                Check.Fail("world placement: " + psGame + " first difference", lsFirstDiff);
+            if (firstDiff != null)
+                Check.Fail("world placement: " + game + " first difference", firstDiff);
             else
-                Check.Pass("world placement: " + psGame, liCompared + " outcomes compared, every one the same");
+                Check.Pass("world placement: " + game, compared + " outcomes compared, every one the same");
         }
 
-        private static uint fFnv(uint puHash, string psText)
+        private static uint Fnv(uint hash, string text)
         {
-            foreach (char lcAt in psText)
+            foreach (char at in text)
             {
-                puHash ^= lcAt;
-                puHash *= 16777619u;
+                hash ^= at;
+                hash *= 16777619u;
             }
 
-            puHash ^= '|';
+            hash ^= '|';
 
-            return puHash * 16777619u;
+            return hash * 16777619u;
         }
 
         /// <summary>
@@ -250,129 +249,129 @@ namespace UnderworldRevisited.Tools
         /// height, put_at around a template, a scatter around a point, a solid tile and an uneven one refused. Every thing
         /// placed is taken out again (the level is the shared data).
         /// </summary>
-        private static void fWorldPlacementCases(DataImport pOData, SortedDictionary<string, string> pONow)
+        private void WorldPlacementCases(DataImport data, SortedDictionary<string, string> now)
         {
-            UWLevel lOLevel = pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
-            UWTilePos lOOpen = lOLevel != null ? fFirstOpenTile(lOLevel, 32, 32) : new UWTilePos(-1, -1);
+            UWLevel level = data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
+            UWTilePos open = level != null ? FirstOpenTile(level, 32, 32) : new UWTilePos(-1, -1);
 
-            if (!lOOpen.IsOnMap)
+            if (!open.IsOnMap)
             {
                 Check.Fail("world placement: cases", "no open tile on the first game's level 1");
 
                 return;
             }
 
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(lOLevel, pOData)) { Bodies = lOFixture.Session.World.Bodies };
-            UWWorldPlacement lOPlacement = new UWWorldPlacement(lOEdit) { MotionWorld = () => lOFixture };
-            UWCommonObjectProperties lOCommon = pOData.CommonObjectProperties;
-            List<UWObject> lOPlaced = new List<UWObject>();
-            UWObject lONew = null;
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session)) { Bodies = fixture.Session.World.Bodies };
+            UWWorldPlacement placement = new UWWorldPlacement(edit) { MotionWorld = () => fixture };
+            UWCommonObjectProperties common = data.GameData.CommonObjectProperties;
+            List<UWObject> placed = new List<UWObject>();
+            UWObject lastPlaced = null;
 
-            lOEdit.ObjectPlaced += (pOObject, piX, piY) => { lONew = pOObject; lOPlaced.Add(pOObject); };
+            edit.ObjectPlaced += (obj, x, y) => { lastPlaced = obj; placed.Add(obj); };
 
-            string fWhere(bool pbDone, UWObject pOObject)
+            string Where(bool done, UWObject obj)
             {
-                return !pbDone ? "refused"
-                    : pOObject.TileX + "," + pOObject.TileY + " " + pOObject.XPos + "/" + pOObject.YPos + " z" + pOObject.ZPos;
+                return !done ? "refused"
+                    : obj.TileX + "," + obj.TileY + " " + obj.XPos + "/" + obj.YPos + " z" + obj.ZPos;
             }
 
             try
             {
-                UWRandom.UseSeed(0x5A3);
+                Session.Random.Reseed(0x5A3);
 
-                // A new coin in the tile's centre (SpawnNewObject).
-                lONew = null;
+                // A new coin in the tile's centre (SpawnNew).
+                lastPlaced = null;
 
-                bool lbDone = lOPlacement.SpawnById(0xA0, lOOpen.X, lOOpen.Y, UWWorldEdit.Arrival.Created);
+                bool done = placement.SpawnById(0xA0, open.X, open.Y, UWWorldEdit.Arrival.Created);
 
-                pONow["uw1 case spawn by id"] = fWhere(lbDone, lONew);
+                now["uw1 case spawn by id"] = Where(done, lastPlaced);
 
-                UWWorldPlacement.Spot lOCentre;
+                UWWorldPlacement.Spot centre;
 
-                Check.Bool("world placement: a new coin lies at the tile's centre spot", lbDone && lOPlacement.ResolveInTile(lOOpen.X, lOOpen.Y, out lOCentre)
-                    && lONew.XPos == lOCentre.XPos && lONew.YPos == lOCentre.YPos && lONew.ZPos == lOCentre.ZPos, true);
+                Check.Bool("world placement: a new coin lies at the tile's centre spot", done && placement.ResolveInTile(open.X, open.Y, out centre)
+                    && lastPlaced.XPos == centre.XPos && lastPlaced.YPos == centre.YPos && lastPlaced.ZPos == centre.ZPos, true);
 
                 // A template at its spot, above the floor (SpawnObjectInTileAtTemplatePosition: Garamon's ghost floats).
-                UWObject lOTemplate = UWObjectFactory.Create(0xA0, lOCommon);
+                UWObject template = new UWObjectFactory(common, null).Create(0xA0);
 
-                lOTemplate.XPos = 2;
-                lOTemplate.YPos = 5;
-                lOTemplate.ZPos = 100;
-                lbDone = lOPlacement.PlaceAtTemplate(lOTemplate, lOOpen.X, lOOpen.Y);
-                pONow["uw1 case template above the floor"] = fWhere(lbDone, lOTemplate);
-                Check.Bool("world placement: a template above the floor keeps its spot and height", lbDone && lOTemplate.XPos == 2 && lOTemplate.YPos == 5
-                    && lOTemplate.ZPos == 100, true);
+                template.XPos = 2;
+                template.YPos = 5;
+                template.ZPos = 100;
+                done = placement.PlaceAtTemplate(template, open.X, open.Y);
+                now["uw1 case template above the floor"] = Where(done, template);
+                Check.Bool("world placement: a template above the floor keeps its spot and height", done && template.XPos == 2 && template.YPos == 5
+                    && template.ZPos == 100, true);
 
                 // put_at around a template (TRAP_CREATE_OBJECT), range 4: the first spot is the template's own.
-                UWObject lOCopy = UWObjectFactory.Create(UWObjectMechanics.BarrelObjectId, lOCommon, UWObjectFactory.Unset, 20);
+                UWObject copy = new UWObjectFactory(common, null).Create(UWObjectMechanics.BarrelObjectId, UWObjectFactory.Unset, 20);
 
-                lOCopy.XPos = 3;
-                lOCopy.YPos = 3;
-                lOCopy.ZPos = lOLevel.GetTile(lOOpen.X, lOOpen.Y).FloorHeight * 8;
-                lbDone = lOPlacement.PutAtTemplate(lOCopy, lOOpen.X, lOOpen.Y, 4);
-                pONow["uw1 case put_at a barrel, range 4"] = fWhere(lbDone, lOCopy);
+                copy.XPos = 3;
+                copy.YPos = 3;
+                copy.ZPos = level.GetTile(open.X, open.Y).FloorHeight * 8;
+                done = placement.PutAtTemplate(copy, open.X, open.Y, 4);
+                now["uw1 case put_at a barrel, range 4"] = Where(done, copy);
 
                 // A second copy on the same template: the first is in its way now.
-                UWObject lOCopy2 = UWObjectFactory.Create(UWObjectMechanics.BarrelObjectId, lOCommon, UWObjectFactory.Unset, 20);
+                UWObject copy2 = new UWObjectFactory(common, null).Create(UWObjectMechanics.BarrelObjectId, UWObjectFactory.Unset, 20);
 
-                lOCopy2.XPos = 3;
-                lOCopy2.YPos = 3;
-                lOCopy2.ZPos = lOCopy.ZPos;
-                lbDone = lOPlacement.PutAtTemplate(lOCopy2, lOOpen.X, lOOpen.Y, 4);
-                pONow["uw1 case put_at a second barrel, range 4"] = fWhere(lbDone, lOCopy2);
-                Check.Bool("world placement: put_at's second barrel does not stand on the first", !lbDone || lOCopy2.TileX != lOCopy.TileX
-                    || lOCopy2.TileY != lOCopy.TileY || lOCopy2.XPos != lOCopy.XPos || lOCopy2.YPos != lOCopy.YPos, true);
+                copy2.XPos = 3;
+                copy2.YPos = 3;
+                copy2.ZPos = copy.ZPos;
+                done = placement.PutAtTemplate(copy2, open.X, open.Y, 4);
+                now["uw1 case put_at a second barrel, range 4"] = Where(done, copy2);
+                Check.Bool("world placement: put_at's second barrel does not stand on the first", !done || copy2.TileX != copy.TileX
+                    || copy2.TileY != copy.TileY || copy2.XPos != copy.XPos || copy2.YPos != copy.YPos, true);
 
                 // A scatter around the tile's centre, radius 5 (a creature's loot).
-                UWObject lOLoot = UWObjectFactory.Create(0xA0, lOCommon);
-                int liCx = (lOOpen.X << 3) + 3;
-                int liCy = (lOOpen.Y << 3) + 3;
+                UWObject loot = new UWObjectFactory(common, null).Create(0xA0);
+                int cx = (open.X << 3) + 3;
+                int cy = (open.Y << 3) + 3;
 
-                lbDone = lOPlacement.ScatterAround(lOLoot, liCx, liCy, UWUnits.ZPosToWorld(lOCopy.ZPos), 5, lOOpen);
-                pONow["uw1 case scatter a coin, radius 5"] = fWhere(lbDone, lOLoot);
-                Check.Bool("world placement: the scattered coin lies within the radius", lbDone
-                    && Math.Abs(((lOLoot.TileX << 3) + lOLoot.XPos) - liCx) <= 5 && Math.Abs(((lOLoot.TileY << 3) + lOLoot.YPos) - liCy) <= 5, true);
+                done = placement.ScatterAround(loot, cx, cy, UWUnits.ZPosToWorld(copy.ZPos), 5, open);
+                now["uw1 case scatter a coin, radius 5"] = Where(done, loot);
+                Check.Bool("world placement: the scattered coin lies within the radius", done
+                    && Math.Abs(((loot.TileX << 3) + loot.XPos) - cx) <= 5 && Math.Abs(((loot.TileY << 3) + loot.YPos) - cy) <= 5, true);
 
                 // Refusals: a solid tile, an uneven floor when flat is wanted.
-                UWObject lORefused = UWObjectFactory.Create(0xA0, lOCommon);
-                UWTilePos lOSolid = fFirstTileOf(lOLevel, UWTile.TileTypeEnum.solid);
-                UWTilePos lOSlope = fFirstUnevenTile(lOLevel);
+                UWObject refused = new UWObjectFactory(common, null).Create(0xA0);
+                UWTilePos solid = FirstTileOf(level, UWTile.TileTypeEnum.solid);
+                UWTilePos slope = FirstUnevenTile(level);
 
-                Check.Bool("world placement: a solid tile refuses", lOSolid.IsOnMap
-                    && !lOPlacement.PlaceAt(lORefused, lOSolid.X, lOSolid.Y, 3, 3, UWWorldEdit.Arrival.Created), true);
-                Check.Bool("world placement: an uneven floor refuses when flat is wanted", lOSlope.IsOnMap
-                    && !lOPlacement.PlaceAt(lORefused, lOSlope.X, lOSlope.Y, 3, 3, UWWorldEdit.Arrival.Created, true), true);
-                Check.Bool("world placement: nothing placed by a refusal", !lOPlaced.Contains(lORefused), true);
+                Check.Bool("world placement: a solid tile refuses", solid.IsOnMap
+                    && !placement.PlaceAt(refused, solid.X, solid.Y, 3, 3, UWWorldEdit.Arrival.Created), true);
+                Check.Bool("world placement: an uneven floor refuses when flat is wanted", slope.IsOnMap
+                    && !placement.PlaceAt(refused, slope.X, slope.Y, 3, 3, UWWorldEdit.Arrival.Created, true), true);
+                Check.Bool("world placement: nothing placed by a refusal", !placed.Contains(refused), true);
             }
             finally
             {
-                foreach (UWObject lOObject in lOPlaced)
-                    lOEdit.Remove(lOObject);
+                foreach (UWObject obj in placed)
+                    edit.Remove(obj);
             }
         }
 
-        private static UWTilePos fFirstTileOf(UWLevel pOLevel, UWTile.TileTypeEnum peType)
+        private static UWTilePos FirstTileOf(UWLevel level, UWTile.TileTypeEnum type)
         {
-            for (int liAt = 0; liAt < UWLevArkLayout.TileCount; liAt++)
+            for (int at = 0; at < UWLevArkLayout.TileCount; at++)
             {
-                UWTile lOTile = pOLevel.GetTile(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+                UWTile tile = level.GetTile(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
 
-                if (lOTile != null && lOTile.TileType == peType)
-                    return new UWTilePos(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+                if (tile != null && tile.TileType == type)
+                    return new UWTilePos(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
             }
 
             return new UWTilePos(-1, -1);
         }
 
-        private static UWTilePos fFirstUnevenTile(UWLevel pOLevel)
+        private static UWTilePos FirstUnevenTile(UWLevel level)
         {
-            for (int liAt = 0; liAt < UWLevArkLayout.TileCount; liAt++)
+            for (int at = 0; at < UWLevArkLayout.TileCount; at++)
             {
-                UWTile lOTile = pOLevel.GetTile(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+                UWTile tile = level.GetTile(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
 
-                if (lOTile != null && lOTile.TileType != UWTile.TileTypeEnum.solid && UWTileQueries.IsUnevenFloor(lOTile.TileType))
-                    return new UWTilePos(liAt % UWWorldScale.TilesPerAxis, liAt / UWWorldScale.TilesPerAxis);
+                if (tile != null && tile.TileType != UWTile.TileTypeEnum.solid && UWTileQueries.IsUnevenFloor(tile.TileType))
+                    return new UWTilePos(at % UWWorldScale.TilesPerAxis, at / UWWorldScale.TilesPerAxis);
             }
 
             return new UWTilePos(-1, -1);

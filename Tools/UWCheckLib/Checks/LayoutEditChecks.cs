@@ -7,9 +7,9 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE LAYOUT EDITOR'S RULES, PINNED (cleanup plan 2 step F-i, 2026-12-15): UWLayoutEditRules against
-    /// Pins/layout-edit.txt, which step F2-0 wrote from a transcription of UWModernLayoutEditor's private fNearest, fSnap,
-    /// fWiden and the size handle before the rules left the editor. Four families: nearest (the own points against the
+    /// THE LAYOUT EDITOR'S RULES, PINNED: UWLayoutEditRules against
+    /// Pins/layout-edit.txt, which holds the numbers of UWModernLayoutEditor's private Nearest, Snap,
+    /// Widen and the size handle from before the rules left the editor. Four families: nearest (the own points against the
     /// lines), snap (the screen, the UI size, the other parts, the dragged part), size (the percent at the drag's start,
     /// the width then, the pointer's way; clamped as UWHudLayout clamps) and widen (the stone shelf's edge, free and
     /// snapped). The cases below are the generator's, one for one; "others 2" are the two parts (20,20,200,100) and
@@ -18,16 +18,16 @@ namespace UnderworldRevisited.Tools
     /// NEVER RECORDED: the pins are the editor's numbers from before the move, not the new class's, so --record leaves
     /// this file alone.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckLayoutEdit(CheckContext pOContext)
+        private static void CheckLayoutEdit(CheckContext context)
         {
             Check.Group("The layout editor's rules (snap, size handle, stone shelf edge)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            int liCase;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            int caseNumber;
 
-            (float[] Own, float[] Lines)[] lONearest =
+            (float[] Own, float[] Lines)[] nearest =
             {
                 (new[] { 100f }, new[] { 105f }), (new[] { 100f }, new[] { 110f }), (new[] { 100f }, new[] { 109.9f }),
                 (new[] { 100f }, new[] { 90f, 110f }), (new[] { 100f }, new[] { 95f, 105f }),
@@ -36,116 +36,116 @@ namespace UnderworldRevisited.Tools
                 (new[] { 500f }, new[] { 491f, 509f, 500.5f })
             };
 
-            liCase = 0;
+            caseNumber = 0;
 
-            foreach ((float[] Own, float[] Lines) lOCase in lONearest)
+            foreach ((float[] Own, float[] Lines) testCase in nearest)
             {
-                float lfShift = UWLayoutEditRules.Nearest(lOCase.Own, lOCase.Lines, out float lfGuide);
+                float shift = UWLayoutEditRules.Nearest(testCase.Own, testCase.Lines, out float guide);
 
-                lONow["nearest." + (liCase++).ToString("00")] = "own [" + string.Join(",", lOCase.Own.Select(fPinFloat))
-                    + "] lines [" + string.Join(",", lOCase.Lines.Select(fPinFloat)) + "] -> shift " + fPinFloat(lfShift)
-                    + " guide " + fPinFloat(lfGuide);
+                now["nearest." + (caseNumber++).ToString("00")] = "own [" + string.Join(",", testCase.Own.Select(PinFloat))
+                    + "] lines [" + string.Join(",", testCase.Lines.Select(PinFloat)) + "] -> shift " + PinFloat(shift)
+                    + " guide " + PinFloat(guide);
             }
 
-            UWRect[] lONone = new UWRect[0];
-            UWRect[] lOOthers = { new UWRect(20f, 20f, 200f, 100f), new UWRect(600f, 400f, 150f, 150f) };
-            (float Width, float Height, float Scale, UWRect[] Others, UWRect Rect)[] lOSnaps =
+            UWRect[] none = new UWRect[0];
+            UWRect[] others = { new UWRect(20f, 20f, 200f, 100f), new UWRect(600f, 400f, 150f, 150f) };
+            (float Width, float Height, float Scale, UWRect[] Others, UWRect Rect)[] snaps =
             {
-                (1920f, 1080f, 3f, lONone, new UWRect(5f, 7f, 100f, 50f)),
-                (1920f, 1080f, 3f, lONone, new UWRect(905f, 520f, 100f, 50f)),
-                (1920f, 1080f, 3f, lONone, new UWRect(1805f, 1020f, 100f, 50f)),
-                (1920f, 1080f, 3f, lONone, new UWRect(400f, 300f, 100f, 50f)),
-                (1920f, 1080f, 3f, lOOthers, new UWRect(225f, 125f, 80f, 40f)),
-                (1920f, 1080f, 3f, lOOthers, new UWRect(70f, 128f, 100f, 60f)),
-                (1920f, 1080f, 3f, lOOthers, new UWRect(633f, 545f, 90f, 90f)),
-                (1024f, 768f, 2f, lOOthers, new UWRect(14f, 10f, 64f, 64f)),
-                (1024f, 768f, 2f, lOOthers, new UWRect(478f, 350f, 64f, 64f)),
-                (1280f, 720f, 2.5f, lOOthers, new UWRect(752f, 551.5f, 33.3f, 20f)),
-                (3840f, 2160f, 6f, lOOthers, new UWRect(3810f, 2130f, 10f, 10f)),
-                (1366f, 768f, 2f, lOOthers, new UWRect(219.5f, 119.5f, 1f, 1f))
+                (1920f, 1080f, 3f, none, new UWRect(5f, 7f, 100f, 50f)),
+                (1920f, 1080f, 3f, none, new UWRect(905f, 520f, 100f, 50f)),
+                (1920f, 1080f, 3f, none, new UWRect(1805f, 1020f, 100f, 50f)),
+                (1920f, 1080f, 3f, none, new UWRect(400f, 300f, 100f, 50f)),
+                (1920f, 1080f, 3f, others, new UWRect(225f, 125f, 80f, 40f)),
+                (1920f, 1080f, 3f, others, new UWRect(70f, 128f, 100f, 60f)),
+                (1920f, 1080f, 3f, others, new UWRect(633f, 545f, 90f, 90f)),
+                (1024f, 768f, 2f, others, new UWRect(14f, 10f, 64f, 64f)),
+                (1024f, 768f, 2f, others, new UWRect(478f, 350f, 64f, 64f)),
+                (1280f, 720f, 2.5f, others, new UWRect(752f, 551.5f, 33.3f, 20f)),
+                (3840f, 2160f, 6f, others, new UWRect(3810f, 2130f, 10f, 10f)),
+                (1366f, 768f, 2f, others, new UWRect(219.5f, 119.5f, 1f, 1f))
             };
 
-            liCase = 0;
+            caseNumber = 0;
 
-            foreach ((float Width, float Height, float Scale, UWRect[] Others, UWRect Rect) lOCase in lOSnaps)
+            foreach ((float Width, float Height, float Scale, UWRect[] Others, UWRect Rect) testCase in snaps)
             {
-                UWRect lORect = UWLayoutEditRules.Snap(lOCase.Rect, lOCase.Width, lOCase.Height, lOCase.Scale, lOCase.Others,
-                    out float lfGuideX, out float lfGuideY);
+                UWRect rect = UWLayoutEditRules.Snap(testCase.Rect, testCase.Width, testCase.Height, testCase.Scale, testCase.Others,
+                    out float guideX, out float guideY);
 
-                lONow["snap." + (liCase++).ToString("00")] = "screen " + fPinFloat(lOCase.Width) + "x" + fPinFloat(lOCase.Height)
-                    + " scale " + fPinFloat(lOCase.Scale) + " others " + lOCase.Others.Length + " rect " + fPinRect(lOCase.Rect)
-                    + " -> " + fPinRect(lORect) + " guides " + fPinFloat(lfGuideX) + " " + fPinFloat(lfGuideY);
+                now["snap." + (caseNumber++).ToString("00")] = "screen " + PinFloat(testCase.Width) + "x" + PinFloat(testCase.Height)
+                    + " scale " + PinFloat(testCase.Scale) + " others " + testCase.Others.Length + " rect " + PinRect(testCase.Rect)
+                    + " -> " + PinRect(rect) + " guides " + PinFloat(guideX) + " " + PinFloat(guideY);
             }
 
-            (int Percent, float Width, float Delta)[] lOSizes =
+            (int Percent, float Width, float Delta)[] sizes =
             {
                 (100, 200f, 0f), (100, 200f, 25f), (100, 200f, 35f), (100, 200f, 5f), (100, 200f, 4f), (100, 200f, -100f),
                 (100, 200f, -1000f), (150, 300f, 300f), (80, 160f, 7f), (100, 0.5f, 3f), (200, 400f, 400f), (55, 123f, -11f)
             };
 
-            liCase = 0;
+            caseNumber = 0;
 
-            foreach ((int Percent, float Width, float Delta) lOCase in lOSizes)
+            foreach ((int Percent, float Width, float Delta) testCase in sizes)
             {
-                int liPercent = UWLayoutEditRules.SizePercent(lOCase.Percent, lOCase.Width, lOCase.Delta);
+                int percent = UWLayoutEditRules.SizePercent(testCase.Percent, testCase.Width, testCase.Delta);
 
-                lONow["size." + (liCase++).ToString("00")] = "start " + lOCase.Percent + " width " + fPinFloat(lOCase.Width)
-                    + " dx " + fPinFloat(lOCase.Delta) + " -> " + liPercent + " clamped "
-                    + UWMath.Clamp(liPercent, UWHudLayout.MinPercent, UWHudLayout.MaxPercent);
+                now["size." + (caseNumber++).ToString("00")] = "start " + testCase.Percent + " width " + PinFloat(testCase.Width)
+                    + " dx " + PinFloat(testCase.Delta) + " -> " + percent + " clamped "
+                    + UWMath.Clamp(percent, UWHudLayout.MinPercent, UWHudLayout.MaxPercent);
             }
 
-            UWRect lOShelf = new UWRect(500f, 900f, 480f, 60f);
-            (int Side, float Delta, bool Snap, float Width, float Scale, UWRect[] Others, float Pixel, int Max)[] lOWidens =
+            UWRect shelf = new UWRect(500f, 900f, 480f, 60f);
+            (int Side, float Delta, bool Snap, float Width, float Scale, UWRect[] Others, float Pixel, int Max)[] widens =
             {
-                (1, 0f, false, 1920f, 3f, lONone, 3f, 640),
-                (1, 31f, false, 1920f, 3f, lONone, 3f, 640),
-                (1, 32f, false, 1920f, 3f, lONone, 3f, 640),
-                (-1, -100f, false, 1920f, 3f, lONone, 3f, 640),
-                (1, -500f, false, 1920f, 3f, lONone, 3f, 640),
-                (1, 2000f, false, 1920f, 3f, lONone, 3f, 640),
-                (1, -15f, true, 1920f, 3f, lONone, 3f, 640),
-                (1, 932f, true, 1920f, 3f, lONone, 3f, 640),
-                (-1, -495f, true, 1920f, 3f, lONone, 3f, 640),
-                (1, -255f, true, 1920f, 3f, lOOthers, 3f, 640),
-                (-1, 115f, true, 1024f, 2f, lOOthers, 2f, 512),
-                (1, 4.5f, false, 1920f, 3f, lONone, 3f, 640)
+                (1, 0f, false, 1920f, 3f, none, 3f, 640),
+                (1, 31f, false, 1920f, 3f, none, 3f, 640),
+                (1, 32f, false, 1920f, 3f, none, 3f, 640),
+                (-1, -100f, false, 1920f, 3f, none, 3f, 640),
+                (1, -500f, false, 1920f, 3f, none, 3f, 640),
+                (1, 2000f, false, 1920f, 3f, none, 3f, 640),
+                (1, -15f, true, 1920f, 3f, none, 3f, 640),
+                (1, 932f, true, 1920f, 3f, none, 3f, 640),
+                (-1, -495f, true, 1920f, 3f, none, 3f, 640),
+                (1, -255f, true, 1920f, 3f, others, 3f, 640),
+                (-1, 115f, true, 1024f, 2f, others, 2f, 512),
+                (1, 4.5f, false, 1920f, 3f, none, 3f, 640)
             };
 
-            liCase = 0;
+            caseNumber = 0;
 
-            foreach ((int Side, float Delta, bool Snap, float Width, float Scale, UWRect[] Others, float Pixel, int Max) lOCase in lOWidens)
+            foreach ((int Side, float Delta, bool Snap, float Width, float Scale, UWRect[] Others, float Pixel, int Max) testCase in widens)
             {
-                UWRect lORect = UWLayoutEditRules.Widen(lOShelf, lOCase.Side, lOCase.Delta, lOCase.Snap, lOCase.Width, lOCase.Scale,
-                    lOCase.Others, lOCase.Pixel, UWDataImport.Presentation.UWHudArt.StoneShelfMinWidth, lOCase.Max,
-                    out int liWidth, out float lfGuide);
+                UWRect rect = UWLayoutEditRules.Widen(shelf, testCase.Side, testCase.Delta, testCase.Snap, testCase.Width, testCase.Scale,
+                    testCase.Others, testCase.Pixel, UWDataImport.Presentation.UWHudArt.StoneShelfMinWidth, testCase.Max,
+                    out int width, out float guide);
 
-                lONow["widen." + (liCase++).ToString("00")] = "side " + lOCase.Side + " dx " + fPinFloat(lOCase.Delta)
-                    + (lOCase.Snap ? " snap" : " free") + " screen " + fPinFloat(lOCase.Width) + " scale " + fPinFloat(lOCase.Scale)
-                    + " others " + lOCase.Others.Length + " pixel " + fPinFloat(lOCase.Pixel) + " max " + lOCase.Max
-                    + " shelf " + fPinRect(lOShelf) + " -> width " + liWidth + " " + fPinRect(lORect) + " guide " + fPinFloat(lfGuide);
+                now["widen." + (caseNumber++).ToString("00")] = "side " + testCase.Side + " dx " + PinFloat(testCase.Delta)
+                    + (testCase.Snap ? " snap" : " free") + " screen " + PinFloat(testCase.Width) + " scale " + PinFloat(testCase.Scale)
+                    + " others " + testCase.Others.Length + " pixel " + PinFloat(testCase.Pixel) + " max " + testCase.Max
+                    + " shelf " + PinRect(shelf) + " -> width " + width + " " + PinRect(rect) + " guide " + PinFloat(guide);
             }
 
             Check.Bool("the shelf's minimum is the generator's 24", UWDataImport.Presentation.UWHudArt.StoneShelfMinWidth == 24, true);
 
-            if (pOContext.Record)
+            if (context.Record)
             {
                 Check.Pass("layout edit: pins", "never recorded - the editor's numbers from before the move (step F2-0)");
 
                 return;
             }
 
-            fComparePins(pOContext, "layout-edit.txt", "layout edit", lONow, psKey => psKey.Substring(0, psKey.IndexOf('.')));
+            ComparePins(context, "layout-edit.txt", "layout edit", now, key => key.Substring(0, key.IndexOf('.')));
         }
 
-        private static string fPinFloat(float pfValue)
+        private static string PinFloat(float value)
         {
-            return pfValue.ToString("R", CultureInfo.InvariantCulture);
+            return value.ToString("R", CultureInfo.InvariantCulture);
         }
 
-        private static string fPinRect(UWRect pORect)
+        private static string PinRect(UWRect rect)
         {
-            return "(" + fPinFloat(pORect.X) + "," + fPinFloat(pORect.Y) + "," + fPinFloat(pORect.Width) + ","
-                + fPinFloat(pORect.Height) + ")";
+            return "(" + PinFloat(rect.X) + "," + PinFloat(rect.Y) + "," + PinFloat(rect.Width) + ","
+                + PinFloat(rect.Height) + ")";
         }
     }
 }

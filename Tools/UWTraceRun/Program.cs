@@ -7,14 +7,14 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SESSION TRACE WITHOUT UNITY (cleanup plan 2, phase G step G-f4c-2, 2026-12-20; D177 (a), D178 (a)): the same
+    /// THE SESSION TRACE WITHOUT UNITY: the same
     /// minute and a half the player's run plays (UWSessionTraceRun), here over the game facade (UWGameFacade) alone - a copy
     /// of the save started after the program time the player's run spends in its menus, the frames it lets pass before
     /// its script (the world's first frame and the 60 to settle), the holds let go, then the core's script (UWTraceScript) frame by frame at the fixed sixtieth.
     ///
     /// THE FILE: trace-&lt;game&gt;.txt in the player's form - the header, the start, the state line of every second and the
-    /// lines said ("said NN: ... | ..."), and the .detail beside it. What only the player's run has is not here (D181
-    /// (a)): the frames the world took to come up (written as 0), the sounds, the pictures and UWR.json beside the save.
+    /// lines said ("said NN: ... | ..."), and the .detail beside it. What only the player's run has is not here:
+    /// the frames the world took to come up (written as 0), the sounds, the pictures and UWR.json beside the save.
     ///
     /// Usage: uwtracerun &lt;installation or DATA folder&gt; &lt;uw1|uw2&gt; &lt;save folder&gt; [&lt;report file&gt;]
     /// </summary>
@@ -29,175 +29,177 @@ namespace UnderworldRevisited.Tools
         /// first game's player tick wrote the record in the same frames then).</summary>
         private const int MenuFrames = 30 + 90 + 1;
 
-        public static int Main(string[] psArgs)
+        public static int Main(string[] args)
         {
-            if (psArgs.Length < 3)
+            if (args.Length < 3)
             {
                 Console.Error.WriteLine("Usage: uwtracerun <installation or DATA folder> <uw1|uw2> <save folder> [<report file>]");
                 return 2;
             }
 
-            bool lbUw2 = string.Equals(psArgs[1], "uw2", StringComparison.OrdinalIgnoreCase);
-            IUWGameProfile lOGame = lbUw2 ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1;
-            string lsSource = psArgs[2];
-            string lsReport = psArgs.Length > 3 ? psArgs[3]
-                : Path.Combine(Path.GetTempPath(), "UnderworldRevisitedTrace", "trace-" + (lbUw2 ? "uw2" : "uw1") + "-headless.txt");
-            string lsData = DataPath.Resolve(psArgs[0], lOGame, out string lsError);
+            bool isUw2 = string.Equals(args[1], "uw2", StringComparison.OrdinalIgnoreCase);
+            IUWGameProfile game = isUw2 ? UWGameProfiles.Uw2 : UWGameProfiles.Uw1;
+            string source = args[2];
+            string report = args.Length > 3 ? args[3]
+                : Path.Combine(Path.GetTempPath(), "UnderworldRevisitedTrace", "trace-" + (isUw2 ? "uw2" : "uw1") + "-headless.txt");
+            string data = DataPath.Resolve(args[0], game, out string error);
 
-            if (lsData == null)
+            if (data == null)
             {
-                Console.Error.WriteLine(lsError);
+                Console.Error.WriteLine(error);
                 return 2;
             }
 
-            Run lORun = new Run(lbUw2, lsSource);
-            lORun.Play(lsData, lOGame);
-            lORun.Write(lsReport);
-            Console.WriteLine(lsReport);
+            Run run = new Run(isUw2, source);
+            run.Play(data, game);
+            run.Write(report);
+            Console.WriteLine(report);
 
-            return lORun.Failed ? 1 : 0;
+            return run.Failed ? 1 : 0;
         }
 
         /// <summary>One game's run: the facade, the script, the lines said, the file.</summary>
         private sealed class Run : IUWTraceScene
         {
-            private readonly bool mbUw2;
+            private readonly bool _isUw2;
 
-            private readonly string msSource;
+            private readonly string _source;
 
-            private readonly List<string> mOLines = new List<string>();
+            private readonly List<string> _lines = new List<string>();
 
-            private readonly List<string> mOSaid = new List<string>();
+            private readonly List<string> _said = new List<string>();
 
-            private UWGameFacade mOFacade;
+            private UWGameFacade _facade;
 
-            private UWTraceScript mOScript;
+            private UWTraceScript _script;
 
-            public Run(bool pbUw2, string psSource)
+            public Run(bool isUw2, string source)
             {
-                mbUw2 = pbUw2;
-                msSource = psSource;
+                _isUw2 = isUw2;
+                _source = source;
             }
 
             public bool Failed { get; private set; }
 
-            public void Play(string psData, IUWGameProfile pOGame)
+            public void Play(string data, IUWGameProfile game)
             {
-                string lsRoot = Path.Combine(Path.GetTempPath(), "UnderworldRevisitedTraceRun", mbUw2 ? "uw2" : "uw1");
+                string root = Path.Combine(Path.GetTempPath(), "UnderworldRevisitedTraceRun", _isUw2 ? "uw2" : "uw1");
 
-                if (Directory.Exists(lsRoot))
-                    Directory.Delete(lsRoot, true);
+                if (Directory.Exists(root))
+                    Directory.Delete(root, true);
 
-                string lsSave = Path.Combine(lsRoot, "SAVE1");
+                string save = Path.Combine(root, "SAVE1");
 
-                if (string.IsNullOrEmpty(msSource) || !File.Exists(Path.Combine(msSource, "LEV.ARK")))
+                if (string.IsNullOrEmpty(_source) || !File.Exists(Path.Combine(_source, "LEV.ARK")))
                 {
-                    fFail("FAILED: no save folder given or no LEV.ARK in it");
+                    Fail("FAILED: no save folder given or no LEV.ARK in it");
                     return;
                 }
 
-                fCopySave(msSource, lsSave);
+                CopySave(_source, save);
 
                 // The combat log on, as the player's run has it (its COMBAT.GZ is in the save).
-                UWProgramRun.Current.CombatLogOn = true;
-                UWProgramRun.Current.CombatLogForced = true;
+                UWProgramRun run = new UWProgramRun();
+
+                run.CombatLogOn = true;
+                run.Script.KeepsCombatLog = true;
 
                 // The program's timer before the load: the player's run spends MenuFrames in its menus first, and the first
                 // game's player tick counts the program's time since its last tick (UWProgramRun.TimerTicks; PlayerUpdateTick
                 // keeps it in a global of the program).
-                UWSessionClock lOMenuClock = new UWSessionClock();
+                UWSessionClock menuClock = new UWSessionClock();
 
-                for (int liFrame = 0; liFrame < MenuFrames; liFrame++)
+                for (int frame = 0; frame < MenuFrames; frame++)
                 {
-                    lOMenuClock.BeginFrame(UWTraceScript.FrameSeconds, false, false);
-                    UWProgramRun.Current.TimerTicks += lOMenuClock.FrameRawTicks;
+                    menuClock.BeginFrame(UWTraceScript.FrameSeconds, false, false);
+                    run.TimerTicks += menuClock.FrameRawTicks;
                 }
 
-                mOFacade = UWGameFacade.Start(psData, lsSave, pOGame, UWTraceScript.Seed, mOSaid.Add, out string lsError);
+                _facade = UWGameFacade.Start(data, save, game, UWTraceScript.Seed, _said.Add, out string error, run);
 
-                if (mOFacade == null)
+                if (_facade == null)
                 {
-                    fFail("FAILED: " + lsError);
+                    Fail("FAILED: " + error);
                     return;
                 }
 
                 try
                 {
-                    for (int liFrame = 0; liFrame < FramesBeforeScript; liFrame++)
-                        mOFacade.Frame(UWTraceScript.FrameSeconds, null);
+                    for (int frame = 0; frame < FramesBeforeScript; frame++)
+                        _facade.Frame(UWTraceScript.FrameSeconds, null);
 
-                    mOScript = new UWTraceScript(mOFacade.Session, mbUw2, lsRoot, this);
-                    mOLines.Add("world up after 0 frames; " + mOScript.Begin());
-                    UWClockHolds.ReleaseAll();
+                    _script = new UWTraceScript(_facade.Session, _isUw2, root, this);
+                    _lines.Add("world up after 0 frames; " + _script.Begin());
+                    run.ClockHolds.ReleaseAll();
 
-                    for (int liFrame = 0; liFrame < mOScript.Frames; liFrame++)
+                    for (int frame = 0; frame < _script.Frames; frame++)
                     {
-                        mOScript.BeforeFrame(liFrame);
-                        mOFacade.Frame(UWTraceScript.FrameSeconds, mOScript.Input);
-                        mOScript.AfterFrame(liFrame);
+                        _script.BeforeFrame(frame);
+                        _facade.Frame(UWTraceScript.FrameSeconds, _script.Input);
+                        _script.AfterFrame(frame);
                     }
                 }
-                catch (Exception lOError)
+                catch (Exception exception)
                 {
-                    fAdd("STOPPED by " + lOError.GetType().Name + ": " + lOError.Message);
-                    Console.Error.WriteLine(lOError);
+                    Add("STOPPED by " + exception.GetType().Name + ": " + exception.Message);
+                    Console.Error.WriteLine(exception);
                     Failed = true;
                 }
                 finally
                 {
-                    mOScript?.End();
-                    mOFacade.End();
+                    _script?.End();
+                    _facade.End();
                 }
             }
 
-            private void fFail(string psLine)
+            private void Fail(string line)
             {
-                mOLines.Add(psLine);
+                _lines.Add(line);
                 Failed = true;
             }
 
-            private void fAdd(string psLine)
+            private void Add(string line)
             {
-                if (mOScript != null)
-                    mOScript.Lines.Add(psLine);
+                if (_script != null)
+                    _script.Lines.Add(line);
                 else
-                    mOLines.Add(psLine);
+                    _lines.Add(line);
             }
 
-            /// <summary>The save's files, those with a tilde first (UWSmokeRun.CopySaveFolder).</summary>
-            private static void fCopySave(string psFrom, string psTo)
+            /// <summary>The save's files, those with a tilde first (UWTestRunTools.CopySaveFolder).</summary>
+            private static void CopySave(string from, string to)
             {
-                Directory.CreateDirectory(psTo);
+                Directory.CreateDirectory(to);
 
-                string[] lsFiles = Directory.GetFiles(psFrom);
+                string[] files = Directory.GetFiles(from);
 
-                foreach (bool lbTilde in new[] { true, false })
-                    foreach (string lsFile in lsFiles)
+                foreach (bool tilde in new[] { true, false })
+                    foreach (string file in files)
                     {
-                        string lsName = Path.GetFileName(lsFile);
+                        string name = Path.GetFileName(file);
 
-                        if (lsName.IndexOf('~') >= 0 == lbTilde)
-                            File.Copy(lsFile, Path.Combine(psTo, lsName), true);
+                        if (name.IndexOf('~') >= 0 == tilde)
+                            File.Copy(file, Path.Combine(to, name), true);
                     }
             }
 
-            public void Write(string psReport)
+            public void Write(string report)
             {
-                StringBuilder lOText = new StringBuilder();
+                StringBuilder text = new StringBuilder();
 
-                lOText.Append("Underworld Revisited session trace, ").Append(mbUw2 ? "UW2" : "UW1").Append(", without Unity\n");
-                lOText.Append("Save: ").Append(msSource ?? "(none)").Append('\n');
+                text.Append("Underworld Revisited session trace, ").Append(_isUw2 ? "UW2" : "UW1").Append(", without Unity\n");
+                text.Append("Save: ").Append(_source ?? "(none)").Append('\n');
 
-                foreach (string lsLine in mOLines)
-                    lOText.Append(lsLine).Append('\n');
+                foreach (string line in _lines)
+                    text.Append(line).Append('\n');
 
-                if (mOScript != null)
-                    foreach (string lsLine in mOScript.Lines)
-                        lOText.Append(lsLine).Append('\n');
+                if (_script != null)
+                    foreach (string line in _script.Lines)
+                        text.Append(line).Append('\n');
 
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(psReport)));
-                File.WriteAllText(psReport, lOText.ToString());
-                File.WriteAllText(psReport + ".detail", string.Join("\n", mOScript != null ? mOScript.Detail : new List<string>()) + "\n");
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report)));
+                File.WriteAllText(report, text.ToString());
+                File.WriteAllText(report + ".detail", string.Join("\n", _script != null ? _script.Detail : new List<string>()) + "\n");
             }
 
             // ------------------------------------------------- IUWTraceScene: nothing drawn, nothing heard
@@ -208,28 +210,22 @@ namespace UnderworldRevisited.Tools
 
             bool IUWTraceScene.WorldInputBlocked => false;
 
-            void IUWTraceScene.FightChanged(bool pbFight)
-            {
-            }
-
             /// <summary>The save's switches, as the player's start hands them to its options (UWSoundOptions.ApplyFromSave).</summary>
-            bool IUWTraceScene.SoundEnabled => mbUw2 ? UWPlayerRecordUw2.SoundOn(mOFacade.Session.PlayerState.Record.FileUw2)
-                : mOFacade.Session.PlayerState.Record.CharacterUw1.SoundEnabled;
+            bool IUWTraceScene.SoundEnabled => _facade.Session.PlayerState.Record.File.SoundOn;
 
-            bool IUWTraceScene.MusicEnabled => mbUw2 ? UWPlayerRecordUw2.MusicOn(mOFacade.Session.PlayerState.Record.FileUw2)
-                : mOFacade.Session.PlayerState.Record.CharacterUw1.MusicEnabled;
+            bool IUWTraceScene.MusicEnabled => _facade.Session.PlayerState.Record.File.MusicOn;
 
-            void IUWTraceScene.SavedTo(string psFolder)
+            void IUWTraceScene.SavedTo(string folder)
             {
             }
 
-            void IUWTraceScene.SecondEnded(int piSecond)
+            void IUWTraceScene.SecondEnded(int second)
             {
-                if (mOSaid.Count == 0)
+                if (_said.Count == 0)
                     return;
 
-                fAdd("said " + piSecond.ToString("D2") + ": " + string.Join(" | ", mOSaid).Replace("\n", " ").Replace("\r", ""));
-                mOSaid.Clear();
+                Add("said " + second.ToString("D2") + ": " + string.Join(" | ", _said).Replace("\n", " ").Replace("\r", ""));
+                _said.Clear();
             }
         }
     }

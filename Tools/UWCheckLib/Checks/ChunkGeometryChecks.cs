@@ -7,300 +7,298 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE DRAWN LEVEL GEOMETRY, IN THE CORE (cleanup plan 2, phase D2 step W12a, 2026-12-02): UWLevelMeshBuilder and
-        /// UWChunkGeometry moved from the engine side onto the core's vectors. Before the old builder went, the running
-        /// game built every level of both games with both and compared the streams value by value (smoke step
-        /// 'geometry'); from then on the streams are pinned here - positions, normals, texture coordinates, tile and kind,
+        /// THE DRAWN LEVEL GEOMETRY, IN THE CORE: UWLevelMeshBuilder and
+        /// UWChunkGeometry work on the core's vectors. The streams are pinned here - positions, normals, texture coordinates, tile and kind,
         /// triangles and the triangle-to-tile table of every level, as a hash per level in Pins/chunk-geometry.txt. Beside
         /// the pin: every triangle points at vertices of its chunk and at an open tile, the core's vector has no square
         /// root (the engine brings the normals to length one), the unlit levels of the second game carry no ceiling, a rebuild of marked chunks gives those chunks as a whole build
         /// does, and a changed tile marks its own chunk and its neighbours' (UWTileGeometrySignatures). Re-record with
         /// --only ChunkGeometry --record when a change of the drawn geometry is meant.
         /// </summary>
-        private static void fCheckChunkGeometry(CheckContext pOContext)
+        private void CheckChunkGeometry(CheckContext context)
         {
             Check.Group("ChunkGeometry (the level's drawn faces from the core: streams pinned per level, the rebuild of marked chunks)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    UWGameSession.MakeCurrent(pOContext.Data.Session);
-                    fChunkGeometryOf("uw1", pOContext.Data, lONow);
-                    fChunkRebuild(pOContext.Data);
+                    Session = context.Data.Session;
+                    ChunkGeometryOf("uw1", context.Data, now);
+                    ChunkRebuild(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
+                if (context.Uw2DataPath != null)
                 {
-                    DataImport lOUw2 = new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2);
+                    DataImport uw2 = new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2);
 
-                    UWGameSession.MakeCurrent(lOUw2.Session);
-                    fChunkGeometryOf("uw2", lOUw2, lONow);
+                    Session = uw2.Session;
+                    ChunkGeometryOf("uw2", uw2, now);
                 }
                 else
                     Check.Pass("chunk geometry: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "chunk-geometry.txt", "chunk geometry", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "chunk-geometry.txt", "chunk geometry", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The first slice of the floor textures, as the engine side passes it (UWTextureArrayBuilder.
         /// GetFloorSliceOffset): the number of wall textures.</summary>
-        private static int fFloorSliceOffset(DataImport pOData)
+        private static int FloorSliceOffset(DataImport data)
         {
-            return pOData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL).Count;
+            return data.GameData.Textures.GetTexturesByType(UWTexture.TextureTypes.WALL).Count;
         }
 
-        private static void fWrite(BinaryWriter pOOut, List<UWVector3> pOStream)
+        private static void Write(BinaryWriter writer, List<UWVector3> stream)
         {
-            pOOut.Write(pOStream.Count);
+            writer.Write(stream.Count);
 
-            for (int i = 0; i < pOStream.Count; i++)
+            for (int i = 0; i < stream.Count; i++)
             {
-                pOOut.Write(BitConverter.SingleToInt32Bits(pOStream[i].X));
-                pOOut.Write(BitConverter.SingleToInt32Bits(pOStream[i].Y));
-                pOOut.Write(BitConverter.SingleToInt32Bits(pOStream[i].Z));
+                writer.Write(BitConverter.SingleToInt32Bits(stream[i].X));
+                writer.Write(BitConverter.SingleToInt32Bits(stream[i].Y));
+                writer.Write(BitConverter.SingleToInt32Bits(stream[i].Z));
             }
         }
 
-        private static void fWrite(BinaryWriter pOOut, List<int> pOStream)
+        private static void Write(BinaryWriter writer, List<int> stream)
         {
-            pOOut.Write(pOStream.Count);
+            writer.Write(stream.Count);
 
-            for (int i = 0; i < pOStream.Count; i++)
-                pOOut.Write(pOStream[i]);
+            for (int i = 0; i < stream.Count; i++)
+                writer.Write(stream[i]);
         }
 
         /// <summary>Every stream of a chunk, bit for bit.</summary>
-        private static void fWriteChunk(BinaryWriter pOOut, UWChunkGeometry pOChunk)
+        private static void WriteChunk(BinaryWriter writer, UWChunkGeometry chunk)
         {
-            pOOut.Write(pOChunk.ChunkX);
-            pOOut.Write(pOChunk.ChunkZ);
-            fWrite(pOOut, pOChunk.Positions);
-            fWrite(pOOut, pOChunk.Normals);
-            fWrite(pOOut, pOChunk.TexCoords);
-            fWrite(pOOut, pOChunk.TileInfo);
-            fWrite(pOOut, pOChunk.Triangles);
-            fWrite(pOOut, pOChunk.TriangleToTile);
+            writer.Write(chunk.ChunkX);
+            writer.Write(chunk.ChunkZ);
+            Write(writer, chunk.Positions);
+            Write(writer, chunk.Normals);
+            Write(writer, chunk.TexCoords);
+            Write(writer, chunk.TileInfo);
+            Write(writer, chunk.Triangles);
+            Write(writer, chunk.TriangleToTile);
         }
 
-        private static string fChunkHash(UWChunkGeometry pOChunk)
+        private static string ChunkHash(UWChunkGeometry chunk)
         {
-            using (MemoryStream lOBytes = new MemoryStream())
-            using (BinaryWriter lOOut = new BinaryWriter(lOBytes))
-            using (SHA256 lOHash = SHA256.Create())
+            using (MemoryStream bytes = new MemoryStream())
+            using (BinaryWriter writer = new BinaryWriter(bytes))
+            using (SHA256 hash = SHA256.Create())
             {
-                fWriteChunk(lOOut, pOChunk);
-                lOOut.Flush();
+                WriteChunk(writer, chunk);
+                writer.Flush();
 
-                return Convert.ToHexString(lOHash.ComputeHash(lOBytes.ToArray())).Substring(0, 24);
+                return Convert.ToHexString(hash.ComputeHash(bytes.ToArray())).Substring(0, 24);
             }
         }
 
-        private static void fChunkGeometryOf(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private static void ChunkGeometryOf(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            int liOffset = fFloorSliceOffset(pOData);
-            int liLevels = 0;
-            long liVertices = 0;
-            long liTriangles = 0;
-            int liBadIndex = 0;
-            int liSolidTile = 0;
-            int liBadCount = 0;
-            int liUnlitCeilings = 0;
-            int liLitWithoutCeiling = 0;
+            int offset = FloorSliceOffset(data);
+            int levels = 0;
+            long vertices = 0;
+            long triangles = 0;
+            int badIndex = 0;
+            int solidTile = 0;
+            int badCount = 0;
+            int unlitCeilings = 0;
+            int litWithoutCeiling = 0;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                UWChunkGeometry[] lOChunks = UWLevelMeshBuilder.Build(lOLevel, liOffset);
-                int liLevelVertices = 0;
-                int liLevelTriangles = 0;
-                int liCeilings = 0;
-                string lsHash;
+                UWChunkGeometry[] chunks = UWLevelMeshBuilder.Build(data.Session.Game, level, offset);
+                int levelVertices = 0;
+                int levelTriangles = 0;
+                int ceilings = 0;
+                string hash;
 
-                using (MemoryStream lOBytes = new MemoryStream())
-                using (BinaryWriter lOOut = new BinaryWriter(lOBytes))
-                using (SHA256 lOHash = SHA256.Create())
+                using (MemoryStream bytes = new MemoryStream())
+                using (BinaryWriter writer = new BinaryWriter(bytes))
+                using (SHA256 hasher = SHA256.Create())
                 {
-                    foreach (UWChunkGeometry lOChunk in lOChunks)
+                    foreach (UWChunkGeometry chunk in chunks)
                     {
-                        fWriteChunk(lOOut, lOChunk);
+                        WriteChunk(writer, chunk);
 
-                        liLevelVertices += lOChunk.Positions.Count;
-                        liLevelTriangles += lOChunk.TriangleToTile.Count;
+                        levelVertices += chunk.Positions.Count;
+                        levelTriangles += chunk.TriangleToTile.Count;
 
-                        if (lOChunk.Triangles.Count != lOChunk.TriangleToTile.Count * 3
-                            || lOChunk.Normals.Count != lOChunk.Positions.Count
-                            || lOChunk.TexCoords.Count != lOChunk.Positions.Count
-                            || lOChunk.TileInfo.Count != lOChunk.Positions.Count)
-                            liBadCount++;
+                        if (chunk.Triangles.Count != chunk.TriangleToTile.Count * 3
+                            || chunk.Normals.Count != chunk.Positions.Count
+                            || chunk.TexCoords.Count != chunk.Positions.Count
+                            || chunk.TileInfo.Count != chunk.Positions.Count)
+                            badCount++;
 
-                        foreach (int liIndex in lOChunk.Triangles)
-                            if (liIndex < 0 || liIndex >= lOChunk.Positions.Count)
-                                liBadIndex++;
+                        foreach (int index in chunk.Triangles)
+                            if (index < 0 || index >= chunk.Positions.Count)
+                                badIndex++;
 
-                        foreach (int liTile in lOChunk.TriangleToTile)
-                            if (liTile < 0 || liTile >= lOLevel.TileData.Length
-                                || lOLevel.TileData[liTile].TileType == UWTile.TileTypeEnum.solid)
-                                liSolidTile++;
+                        foreach (int tile in chunk.TriangleToTile)
+                            if (tile < 0 || tile >= level.TileData.Length
+                                || level.TileData[tile].TileType == UWTile.TileTypeEnum.solid)
+                                solidTile++;
 
-                        foreach (UWVector3 lOInfo in lOChunk.TileInfo)
-                            if ((int)lOInfo.Z == UWChunkGeometry.KindCeiling)
-                                liCeilings++;
+                        foreach (UWVector3 info in chunk.TileInfo)
+                            if ((int)info.Z == UWChunkGeometry.KindCeiling)
+                                ceilings++;
                     }
 
-                    lOOut.Flush();
-                    lsHash = Convert.ToHexString(lOHash.ComputeHash(lOBytes.ToArray())).Substring(0, 24);
+                    writer.Flush();
+                    hash = Convert.ToHexString(hasher.ComputeHash(bytes.ToArray())).Substring(0, 24);
                 }
 
-                bool lbUnlit = psGame == "uw2" && UWDarknessUw2.IsUnlitLevel(lOLevel.LevelNumber);
+                bool unlit = game == "uw2" && UWDarknessUw2.IsUnlitLevel(level.LevelNumber);
 
-                if (lbUnlit && liCeilings > 0)
-                    liUnlitCeilings++;
+                if (unlit && ceilings > 0)
+                    unlitCeilings++;
 
-                if (!lbUnlit && liLevelTriangles > 0 && liCeilings == 0)
-                    liLitWithoutCeiling++;
+                if (!unlit && levelTriangles > 0 && ceilings == 0)
+                    litWithoutCeiling++;
 
-                liLevels++;
-                liVertices += liLevelVertices;
-                liTriangles += liLevelTriangles;
+                levels++;
+                vertices += levelVertices;
+                triangles += levelTriangles;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format("{0} vertices, {1} triangles, {2}",
-                    liLevelVertices, liLevelTriangles, lsHash);
+                now[string.Format("{0} level {1:00}", game, levelIndex + 1)] = string.Format("{0} vertices, {1} triangles, {2}",
+                    levelVertices, levelTriangles, hash);
             }
 
-            string lsName = "chunk geometry: " + psGame;
+            string name = "chunk geometry: " + game;
 
-            Check.Pass(lsName, liLevels + " levels, " + liVertices + " vertices, " + liTriangles + " triangles");
-            fWallThat(liBadCount == 0, lsName + ": every stream as long as its chunk's vertices, three indices a triangle", liBadCount + " chunks differ");
-            fWallThat(liBadIndex == 0, lsName + ": every index points at a vertex of its chunk", liBadIndex + " do not");
-            fWallThat(liSolidTile == 0, lsName + ": every triangle belongs to an open tile", liSolidTile + " do not");
-            fWallThat(liUnlitCeilings == 0, lsName + ": no ceiling on an unlit level", liUnlitCeilings + " levels carry one");
-            fWallThat(liLitWithoutCeiling == 0, lsName + ": a ceiling on every other level", liLitWithoutCeiling + " levels lack it");
+            Check.Pass(name, levels + " levels, " + vertices + " vertices, " + triangles + " triangles");
+            WallThat(badCount == 0, name + ": every stream as long as its chunk's vertices, three indices a triangle", badCount + " chunks differ");
+            WallThat(badIndex == 0, name + ": every index points at a vertex of its chunk", badIndex + " do not");
+            WallThat(solidTile == 0, name + ": every triangle belongs to an open tile", solidTile + " do not");
+            WallThat(unlitCeilings == 0, name + ": no ceiling on an unlit level", unlitCeilings + " levels carry one");
+            WallThat(litWithoutCeiling == 0, name + ": a ceiling on every other level", litWithoutCeiling + " levels lack it");
         }
 
         /// <summary>A tile's floor raised by one step on the first game's first level: the signatures mark the chunks of
         /// the tile and its eight neighbours and no other, the rebuild of the marked chunks equals a whole build's chunks,
         /// and leaves the others empty. The tile is put back.</summary>
-        private static void fChunkRebuild(DataImport pOData)
+        private static void ChunkRebuild(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            int liOffset = fFloorSliceOffset(pOData);
-            int liChunkCount = UWChunkGeometry.ChunksPerAxis * UWChunkGeometry.ChunksPerAxis;
-            UWTileGeometrySignatures lOSignatures = new UWTileGeometrySignatures();
-            bool[] lbMarks = new bool[liChunkCount];
+            UWLevel level = data.Session.World.Levels[0];
+            int offset = FloorSliceOffset(data);
+            int chunkCount = UWChunkGeometry.ChunksPerAxis * UWChunkGeometry.ChunksPerAxis;
+            UWTileGeometrySignatures signatures = new UWTileGeometrySignatures();
+            bool[] marks = new bool[chunkCount];
 
-            fWallThat(!lOSignatures.HasAny && lOSignatures.Take(lOLevel, lbMarks) && lOSignatures.HasAny && Array.IndexOf(lbMarks, true) < 0,
+            WallThat(!signatures.HasAny && signatures.Take(level, marks) && signatures.HasAny && Array.IndexOf(marks, true) < 0,
                 "chunk rebuild: the first take of a level says 'build' and marks nothing", "it did not");
-            fWallThat(!lOSignatures.Take(lOLevel, lbMarks) && Array.IndexOf(lbMarks, true) < 0,
+            WallThat(!signatures.Take(level, marks) && Array.IndexOf(marks, true) < 0,
                 "chunk rebuild: a second take without a change says 'nothing to do'", "it asked for a rebuild");
 
             // An open tile on a chunk's corner, so its neighbours lie in four chunks.
-            int liTileX = -1;
-            int liTileZ = -1;
+            int tileX = -1;
+            int tileZ = -1;
 
-            for (int liZ = UWChunkGeometry.ChunkSizeInTiles; liZ < UWWorldScale.TilesPerAxis && liTileX < 0; liZ += UWChunkGeometry.ChunkSizeInTiles)
+            for (int z = UWChunkGeometry.ChunkSizeInTiles; z < UWWorldScale.TilesPerAxis && tileX < 0; z += UWChunkGeometry.ChunkSizeInTiles)
             {
-                for (int liX = UWChunkGeometry.ChunkSizeInTiles; liX < UWWorldScale.TilesPerAxis; liX += UWChunkGeometry.ChunkSizeInTiles)
+                for (int x = UWChunkGeometry.ChunkSizeInTiles; x < UWWorldScale.TilesPerAxis; x += UWChunkGeometry.ChunkSizeInTiles)
                 {
-                    if (lOLevel.TileData[new UWTilePos(liX, liZ).Index].TileType == UWTile.TileTypeEnum.open)
+                    if (level.TileData[new UWTilePos(x, z).Index].TileType == UWTile.TileTypeEnum.open)
                     {
-                        liTileX = liX;
-                        liTileZ = liZ;
+                        tileX = x;
+                        tileZ = z;
                         break;
                     }
                 }
             }
 
-            if (liTileX < 0)
+            if (tileX < 0)
             {
                 // Any open tile then; the expected marks follow from where it lies.
-                for (int liAt = 0; liAt < lOLevel.TileData.Length && liTileX < 0; liAt++)
+                for (int at = 0; at < level.TileData.Length && tileX < 0; at++)
                 {
-                    if (lOLevel.TileData[liAt].TileType == UWTile.TileTypeEnum.open)
+                    if (level.TileData[at].TileType == UWTile.TileTypeEnum.open)
                     {
-                        liTileX = liAt % UWWorldScale.TilesPerAxis;
-                        liTileZ = liAt / UWWorldScale.TilesPerAxis;
+                        tileX = at % UWWorldScale.TilesPerAxis;
+                        tileZ = at / UWWorldScale.TilesPerAxis;
                     }
                 }
             }
 
-            if (liTileX < 0)
+            if (tileX < 0)
             {
-                fWallThat(false, "chunk rebuild: an open tile on level 1", "none found");
+                WallThat(false, "chunk rebuild: an open tile on level 1", "none found");
                 return;
             }
 
-            UWTile lOTile = lOLevel.TileData[new UWTilePos(liTileX, liTileZ).Index];
-            ushort luFloorBefore = lOTile.FloorHeight;
-            bool[] lbExpected = new bool[liChunkCount];
-            int liExpected = 0;
+            UWTile tile = level.TileData[new UWTilePos(tileX, tileZ).Index];
+            ushort floorBefore = tile.FloorHeight;
+            bool[] expected = new bool[chunkCount];
+            int expectedCount = 0;
 
-            for (int liDz = -1; liDz <= 1; liDz++)
+            for (int dz = -1; dz <= 1; dz++)
             {
-                for (int liDx = -1; liDx <= 1; liDx++)
+                for (int dx = -1; dx <= 1; dx++)
                 {
-                    int liNx = liTileX + liDx;
-                    int liNz = liTileZ + liDz;
+                    int nx = tileX + dx;
+                    int nz = tileZ + dz;
 
-                    if (liNx >= 0 && liNz >= 0 && liNx < UWWorldScale.TilesPerAxis && liNz < UWWorldScale.TilesPerAxis)
-                        lbExpected[UWLevelMeshBuilder.ChunkIndexOf(liNx, liNz)] = true;
+                    if (nx >= 0 && nz >= 0 && nx < UWWorldScale.TilesPerAxis && nz < UWWorldScale.TilesPerAxis)
+                        expected[UWLevelMeshBuilder.ChunkIndexOf(nx, nz)] = true;
                 }
             }
 
-            foreach (bool lbMark in lbExpected)
-                if (lbMark)
-                    liExpected++;
+            foreach (bool mark in expected)
+                if (mark)
+                    expectedCount++;
 
             try
             {
-                lOTile.FloorHeight = (ushort)(luFloorBefore + 16);
+                tile.FloorHeight = (ushort)(floorBefore + 16);
 
-                bool lbChanged = lOSignatures.Take(lOLevel, lbMarks);
-                bool lbSameMarks = true;
+                bool changed = signatures.Take(level, marks);
+                bool sameMarks = true;
 
-                for (int liAt = 0; liAt < liChunkCount; liAt++)
-                    lbSameMarks &= lbMarks[liAt] == lbExpected[liAt];
+                for (int at = 0; at < chunkCount; at++)
+                    sameMarks &= marks[at] == expected[at];
 
-                fWallThat(lbChanged && lbSameMarks, "chunk rebuild: the floor of " + liTileX + "/" + liTileZ
-                    + " raised marks the chunks of the tile and its neighbours, no other", liExpected + " chunks expected");
+                WallThat(changed && sameMarks, "chunk rebuild: the floor of " + tileX + "/" + tileZ
+                    + " raised marks the chunks of the tile and its neighbours, no other", expectedCount + " chunks expected");
 
-                UWChunkGeometry[] lOWhole = UWLevelMeshBuilder.Build(lOLevel, liOffset);
-                UWChunkGeometry[] lOPart = UWLevelMeshBuilder.Build(lOLevel, liOffset, lbMarks);
-                int liDiffer = 0;
-                int liNotEmpty = 0;
+                UWChunkGeometry[] whole = UWLevelMeshBuilder.Build(data.Session.Game, level, offset);
+                UWChunkGeometry[] part = UWLevelMeshBuilder.Build(data.Session.Game, level, offset, marks);
+                int differ = 0;
+                int notEmpty = 0;
 
-                for (int liAt = 0; liAt < liChunkCount; liAt++)
+                for (int at = 0; at < chunkCount; at++)
                 {
-                    if (lbMarks[liAt])
+                    if (marks[at])
                     {
-                        if (fChunkHash(lOWhole[liAt]) != fChunkHash(lOPart[liAt]))
-                            liDiffer++;
+                        if (ChunkHash(whole[at]) != ChunkHash(part[at]))
+                            differ++;
                     }
-                    else if (!lOPart[liAt].IsEmpty)
-                        liNotEmpty++;
+                    else if (!part[at].IsEmpty)
+                        notEmpty++;
                 }
 
-                fWallThat(liDiffer == 0, "chunk rebuild: the marked chunks built alone equal a whole build's", liDiffer + " differ");
-                fWallThat(liNotEmpty == 0, "chunk rebuild: the chunks not marked stay empty", liNotEmpty + " are filled");
+                WallThat(differ == 0, "chunk rebuild: the marked chunks built alone equal a whole build's", differ + " differ");
+                WallThat(notEmpty == 0, "chunk rebuild: the chunks not marked stay empty", notEmpty + " are filled");
             }
             finally
             {
-                lOTile.FloorHeight = luFloorBefore;
+                tile.FloorHeight = floorBefore;
             }
         }
     }

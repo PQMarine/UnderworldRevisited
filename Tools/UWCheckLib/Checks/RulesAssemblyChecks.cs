@@ -8,125 +8,125 @@ using System.Text.RegularExpressions;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE RULES AS AN ASSEMBLY OF THEIR OWN (cleanup plan 2, phase C step 7, 2026-12-01): Core/Rules/UWRules.csproj compiles
+    /// THE RULES AS AN ASSEMBLY OF THEIR OWN: Core/Rules/UWRules.csproj compiles
     /// the rules a C++ twin mirrors - every core file of the namespace UWDataImport.UWData and the facade DataImport.cs,
     /// without the UI models listed in Core/UWUiModels.txt - and builds with this self-check (UWSelfCheck references it
     /// without its output), so a rule that reaches for the sound, the art, the installation or a UI model breaks the
-    /// build. Unity keeps one assembly and every file where it is (no folder move, decision D5 later).
+    /// build. Unity keeps one assembly and every file where it is.
     ///
     /// This group keeps the project to the rule: its Compile items must be exactly that set (a new rule file is added, a
     /// UI model left out), and every name of the list must be a file. --record writes the items anew.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const string RulesProject = "Core/Rules/UWRules.csproj";
 
         private const string UiModelsList = "Core/UWUiModels.txt";
 
-        private static readonly Regex msRulesNamespace = new Regex(@"^\s*namespace\s+UWDataImport\.UWData\b", RegexOptions.Multiline | RegexOptions.Compiled);
+        private static readonly Regex s_rulesNamespace = new Regex(@"^\s*namespace\s+UWDataImport\.UWData\b", RegexOptions.Multiline | RegexOptions.Compiled);
 
         /// <summary>The rules' files, relative to the project root with forward slashes, sorted; null without a source tree.</summary>
-        internal static List<string> RulesFiles(out List<string> psMissingModels)
+        internal static List<string> RulesFiles(out List<string> missingModels)
         {
-            psMissingModels = new List<string>();
+            missingModels = new List<string>();
 
-            string lsRoot = CheckContext.ProjectRoot;
+            string root = CheckContext.ProjectRoot;
 
-            if (lsRoot == null)
+            if (root == null)
                 return null;
 
-            HashSet<string> lOModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> models = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string lsLine in File.ReadAllLines(Path.Combine(lsRoot, UiModelsList)))
+            foreach (string line in File.ReadAllLines(Path.Combine(root, UiModelsList)))
             {
-                string lsName = lsLine.Trim();
+                string name = line.Trim();
 
-                if (lsName.Length > 0 && !lsName.StartsWith("#", StringComparison.Ordinal))
-                    lOModels.Add(lsName);
+                if (name.Length > 0 && !name.StartsWith("#", StringComparison.Ordinal))
+                    models.Add(name);
             }
 
-            HashSet<string> lOSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            List<string> lsFiles = new List<string>();
-            string lsCore = Path.Combine(lsRoot, "Assets", "UWDataImport");
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> files = new List<string>();
+            string core = Path.Combine(root, "Assets", "UWDataImport");
 
-            foreach (string lsPath in Directory.GetFiles(lsCore, "*.cs", SearchOption.AllDirectories))
+            foreach (string path in Directory.GetFiles(core, "*.cs", SearchOption.AllDirectories))
             {
-                string lsName = Path.GetFileName(lsPath);
+                string name = Path.GetFileName(path);
 
-                lOSeen.Add(lsName);
+                seen.Add(name);
 
-                bool lbRules = lsName == "DataImport.cs" || msRulesNamespace.IsMatch(File.ReadAllText(lsPath));
+                bool rules = name == "DataImport.cs" || s_rulesNamespace.IsMatch(File.ReadAllText(path));
 
-                if (lbRules && !lOModels.Contains(lsName))
-                    lsFiles.Add(Path.GetRelativePath(lsRoot, lsPath).Replace('\\', '/'));
+                if (rules && !models.Contains(name))
+                    files.Add(Path.GetRelativePath(root, path).Replace('\\', '/'));
             }
 
-            foreach (string lsModel in lOModels)
-                if (!lOSeen.Contains(lsModel))
-                    psMissingModels.Add(lsModel);
+            foreach (string model in models)
+                if (!seen.Contains(model))
+                    missingModels.Add(model);
 
-            lsFiles.Sort(StringComparer.Ordinal);
+            files.Sort(StringComparer.Ordinal);
 
-            return lsFiles;
+            return files;
         }
 
-        private static void fCheckRulesAssembly(CheckContext pOContext)
+        private static void CheckRulesAssembly(CheckContext context)
         {
             Check.Group("Rules assembly (Core/UWRules.csproj: the rules without the UI models, sound, art and installation)");
 
-            List<string> lsFiles = RulesFiles(out List<string> lsMissing);
+            List<string> files = RulesFiles(out List<string> missing);
 
-            if (lsFiles == null)
+            if (files == null)
             {
                 Check.Pass("rules assembly", "no source tree here, nothing to check");
 
                 return;
             }
 
-            Check.Bool("rules assembly: every UI model of the list is a file" + (lsMissing.Count > 0 ? " (missing: "
-                + string.Join(", ", lsMissing) + ")" : ""), lsMissing.Count == 0, true);
+            Check.Bool("rules assembly: every UI model of the list is a file" + (missing.Count > 0 ? " (missing: "
+                + string.Join(", ", missing) + ")" : ""), missing.Count == 0, true);
 
-            string lsProject = Path.Combine(CheckContext.ProjectRoot, RulesProject);
-            string lsText = File.ReadAllText(lsProject);
-            List<string> lsInProject = Regex.Matches(lsText, @"<Compile Include=""\.\.\\\.\.\\([^""]+)"" />")
+            string project = Path.Combine(CheckContext.ProjectRoot, RulesProject);
+            string text = File.ReadAllText(project);
+            List<string> inProject = Regex.Matches(text, @"<Compile Include=""\.\.\\\.\.\\([^""]+)"" />")
                 .Cast<Match>().Select(m => m.Groups[1].Value.Replace('\\', '/')).ToList();
 
-            if (pOContext.Record)
+            if (context.Record)
             {
-                string lsNl = lsText.Contains("\r\n") ? "\r\n" : "\n";
-                StringBuilder lOItems = new StringBuilder();
+                string nl = text.Contains("\r\n") ? "\r\n" : "\n";
+                StringBuilder items = new StringBuilder();
 
-                foreach (string lsFile in lsFiles)
-                    lOItems.Append(@"    <Compile Include=""..\..\").Append(lsFile.Replace('/', '\\')).Append("\" />").Append(lsNl);
+                foreach (string file in files)
+                    items.Append(@"    <Compile Include=""..\..\").Append(file.Replace('/', '\\')).Append("\" />").Append(nl);
 
                 const string Begin = "<!-- RULES FILES (written by the self-check group RulesAssembly when it records) -->";
                 const string End = "<!-- END OF RULES FILES -->";
-                int liBegin = lsText.IndexOf(Begin, StringComparison.Ordinal);
-                int liEnd = lsText.IndexOf(End, StringComparison.Ordinal);
+                int begin = text.IndexOf(Begin, StringComparison.Ordinal);
+                int end = text.IndexOf(End, StringComparison.Ordinal);
 
-                if (liBegin < 0 || liEnd < liBegin)
+                if (begin < 0 || end < begin)
                 {
                     Check.Fail("rules assembly: record", "the markers are missing in " + RulesProject);
 
                     return;
                 }
 
-                string lsNew = lsText.Substring(0, liBegin + Begin.Length) + lsNl + lOItems + "    " + lsText.Substring(liEnd);
+                string newText = text.Substring(0, begin + Begin.Length) + nl + items + "    " + text.Substring(end);
 
-                File.WriteAllText(lsProject, lsNew);
-                Check.Pass("rules assembly: recorded", lsFiles.Count + " files");
+                File.WriteAllText(project, newText);
+                Check.Pass("rules assembly: recorded", files.Count + " files");
 
                 return;
             }
 
-            List<string> lsAdded = lsFiles.Except(lsInProject, StringComparer.Ordinal).ToList();
-            List<string> lsGone = lsInProject.Except(lsFiles, StringComparer.Ordinal).ToList();
+            List<string> added = files.Except(inProject, StringComparer.Ordinal).ToList();
+            List<string> gone = inProject.Except(files, StringComparer.Ordinal).ToList();
 
-            if (lsAdded.Count == 0 && lsGone.Count == 0)
-                Check.Pass("rules assembly: the project holds exactly the rules", lsFiles.Count + " files");
+            if (added.Count == 0 && gone.Count == 0)
+                Check.Pass("rules assembly: the project holds exactly the rules", files.Count + " files");
             else
-                Check.Fail("rules assembly: the project holds exactly the rules", "not in it: " + string.Join(", ", lsAdded.Take(8))
-                    + "; not rules: " + string.Join(", ", lsGone.Take(8)) + " - re-record with --only RulesAssembly --record if meant");
+                Check.Fail("rules assembly: the project holds exactly the rules", "not in it: " + string.Join(", ", added.Take(8))
+                    + "; not rules: " + string.Join(", ", gone.Take(8)) + " - re-record with --only RulesAssembly --record if meant");
         }
     }
 }

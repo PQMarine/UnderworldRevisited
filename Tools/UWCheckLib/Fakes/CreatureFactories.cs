@@ -4,43 +4,42 @@ namespace UnderworldRevisited.Tools
 {
     /// <summary>
     /// The creatures the checks make: a brain on FakeCritterHost with its table row and record,
-    /// a walking body for the motion checks, a creature reference for FakeWorld. Two record shapes
-    /// on purpose: the brain's record starts from 19 zero bytes (its fields set one by one), the
-    /// motion's from an object without bytes, which UWCritterRecord seeds from the properties.
+    /// a walking body for the motion checks, a creature reference for FakeWorld. Every record starts from
+    /// zero bytes, its fields set one by one.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A brain on the fake's services, own height and velocities, its goal changes into
-        /// the fake's events (cleanup step 4.13, 2026-10-19).</summary>
-        private static UWCritterBrain fMakeBrain(UWCritterRecord pORecord, UWObjectClassProperties.Critter pORow, int piIndex,
-            FakeCritterHost pOHost)
+        /// the fake's events.</summary>
+        private UWCritterBrain MakeBrain(UWNpc npc, UWObjectClassProperties.Critter row, int index,
+            FakeCritterHost host)
         {
-            UWCritterBrain lOBrain = new UWCritterBrain(pORecord, pORow, piIndex, pOHost, pOHost.OwnObjectHeight,
-                pOHost.MissileVelocities);
+            UWCritterBrain brain = new UWCritterBrain(npc, Session.Game.Critter, row, index, host, host.OwnObjectHeight,
+                host.MissileVelocities);
 
-            lOBrain.GoalChanged += pOHost.OnGoalChanged;
+            brain.GoalChanged += host.OnGoalChanged;
 
-            return lOBrain;
+            return brain;
         }
 
         /// <summary>A creature of a made-up kind with the table values the checks need.</summary>
-        private static UWObjectClassProperties.Critter fMakeRow(int piKind = 3, int piVitality = 20, int piMorale = 5,
-            int piNoise = 8, int piSight = 8, int piInitiative = 15, int piRestlessness = 5, int piTravelRange = 3)
+        private static UWObjectClassProperties.Critter MakeRow(int kind = 3, int vitality = 20, int morale = 5,
+            int noise = 8, int sight = 8, int initiative = 15, int restlessness = 5, int travelRange = 3)
         {
             return new UWObjectClassProperties.Critter
             {
                 Row = new byte[48],
-                Vitality = (byte)piVitality,
-                Morale = (byte)piMorale,
-                NoiseRange = (byte)piNoise,
-                SightRange = (byte)piSight,
-                Initiative = (byte)piInitiative,
-                Restlessness = (byte)piRestlessness,
-                TravelRange = (byte)piTravelRange,
+                Vitality = (byte)vitality,
+                Morale = (byte)morale,
+                NoiseRange = (byte)noise,
+                SightRange = (byte)sight,
+                Initiative = (byte)initiative,
+                Restlessness = (byte)restlessness,
+                TravelRange = (byte)travelRange,
                 WanderSpeed = 6,
                 MovementSpeed = 8,
                 Dexterity = 0,
-                GeneralType = (byte)piKind,
+                GeneralType = (byte)kind,
                 Attacks = new[]
                 {
                     new UWObjectClassProperties.CritterAttack { ToHit = 10, Damage = 4, Probability = 100 },
@@ -52,75 +51,70 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>A creature record at a tile (fine position 4/4, floor 0), with a home post.</summary>
-        private static UWCritterRecord fMakeRecord(int piTileX, int piTileY, int piGoal, int piAttitude,
-            int piHomeX = -1, int piHomeY = -1, int piHitPoints = 20)
+        private UWNpc MakeRecord(int tileX, int tileY, int goal, int attitude,
+            int homeX = -1, int homeY = -1, int hitPoints = 20)
         {
-            UWNpc lONpc = new UWNpc(0x43)
+            UWNpc npc = new UWNpc(0x43)
             {
-                RawNpcBytes = new byte[19],
                 XPos = 4,
                 YPos = 4,
                 ZPos = 0,
                 Heading = 0,
-                Quality = (ushort)(piHomeX < 0 ? piTileX : piHomeX),
-                Owner = (ushort)(piHomeY < 0 ? piTileY : piHomeY)
+                Quality = (ushort)(homeX < 0 ? tileX : homeX),
+                Owner = (ushort)(homeY < 0 ? tileY : homeY)
             };
 
-            UWCritterRecord lORecord = new UWCritterRecord(lONpc);
+            npc.RecordTileX = tileX;
+            npc.RecordTileY = tileY;
+            npc.Goal = goal;
+            npc.GTarg = 1;
+            npc.Attitude = attitude;
+            npc.HitPoints = hitPoints;
+            npc.Interval = 4;
 
-            lORecord.TileX = piTileX;
-            lORecord.TileY = piTileY;
-            lORecord.Goal = piGoal;
-            lORecord.GTarg = 1;
-            lORecord.Attitude = piAttitude;
-            lORecord.HitPoints = piHitPoints;
-            lORecord.Interval = 4;
-
-            return lORecord;
+            return npc;
         }
 
         /// <summary>A creature record of a kind at a tile, eighth and height, walking: heading
         /// 0 (+y), interval 4, pitch level, animation 0x2C.</summary>
-        private static UWCritterRecord fMakeCreature(int piKind, int piTileX, int piTileY, int piFineX, int piFineY,
-            int piZPos, int piHeading, int piSpeed)
+        private UWNpc MakeCreature(int kind, int tileX, int tileY, int fineX, int fineY,
+            int zPos, int heading, int speed)
         {
-            UWNpc lONpc = new UWNpc((ushort)piKind);
-            UWCritterRecord lORecord = new UWCritterRecord(lONpc);
+            UWNpc npc = new UWNpc((ushort)kind);
 
-            lONpc.TileX = piTileX;
-            lONpc.TileY = piTileY;
-            lORecord.TileX = piTileX;
-            lORecord.TileY = piTileY;
-            lORecord.FineX = piFineX;
-            lORecord.FineY = piFineY;
-            lORecord.ZPos = piZPos;
-            lORecord.FineHeading = piHeading;
-            lORecord.Speed = piSpeed;
-            lORecord.Interval = UWCritterRules.IntervalWalking;
-            lORecord.Pitch = UWCritterRules.FlierPitchLevel;
-            lORecord.Animation = UWCritterBrain.AnimWalking;
-            lORecord.IsStanding = false;
+            npc.TileX = tileX;
+            npc.TileY = tileY;
+            npc.RecordTileX = tileX;
+            npc.RecordTileY = tileY;
+            npc.FineX = fineX;
+            npc.FineY = fineY;
+            npc.ZPos = zPos;
+            npc.FineHeading = heading;
+            npc.Speed = speed;
+            npc.Interval = UWCritterRules.IntervalWalking;
+            npc.Pitch = UWCritterRules.FlierPitchLevel;
+            npc.SetAnimation(Session.Game.Critter, UWCritterBrain.AnimWalking);
+            npc.IsStanding = false;
 
-            return lORecord;
+            return npc;
         }
 
-        /// <summary>A creature for the fake world: its object (id 0x40 + piKind), its record at the
+        /// <summary>A creature for the fake world: its object (id 0x40 + kind), its record at the
         /// record tile, and a body tile of its own.</summary>
-        private static UWCreatureRef fFakeCreature(int piKind, int piRecordX, int piRecordY, int piBodyX, int piBodyY,
-            bool pbDead = false, bool pbSpawned = false, bool pbWithRecord = true, bool pbWithObject = true,
-            int piWhoami = 0, int piIndex = 0)
+        private UWCreatureRef FakeCreature(int kind, int recordX, int recordY, int bodyX, int bodyY,
+            bool dead = false, bool spawned = false, bool withRecord = true, bool withObject = true,
+            int whoami = 0, int index = 0)
         {
-            UWNpc lONpc = new UWNpc((ushort)(0x40 + piKind)) { NPCwhoami = (byte)piWhoami };
-            UWCritterRecord lORecord = new UWCritterRecord(lONpc);
+            UWNpc npc = new UWNpc((ushort)(0x40 + kind)) { WhoAmI = (byte)whoami };
 
-            lORecord.TileX = piRecordX;
-            lORecord.TileY = piRecordY;
+            npc.RecordTileX = recordX;
+            npc.RecordTileY = recordY;
 
-            if (pbSpawned)
-                lONpc.MarkSpawned();
+            if (spawned)
+                npc.MarkSpawned();
 
-            return new UWCreatureRef(pbWithObject ? lONpc : null, pbWithRecord ? lORecord : null,
-                new UWTilePos(piBodyX, piBodyY), pbDead, piIndex);
+            return new UWCreatureRef(withObject ? npc : null, withRecord ? npc : null,
+                new UWTilePos(bodyX, bodyY), dead, index);
         }
     }
 }

@@ -9,220 +9,220 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE EDITOR'S PACKAGES (.uwmod, the Underworld Editor's mod format 2; Docs/MOD-SUPPORT-PLAN.md, 2026-11-09): the
+    /// THE EDITOR'S PACKAGES (.uwmod, the Underworld Editor's mod format 2): the
     /// delta (COPY, ADD, BLOCK over a second-game archive, and what it refuses), the start square moved by a
     /// delta on the player's own program, and the game files with packages applied to a made-up extraction - a
     /// good one, a conflicting one, one for another release, one with a forbidden path, one with a damaged delta.
     /// The deltas are made here with the simplest encoder (the common start and end copied, the middle added).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckModGameFiles(DataImport pOData)
+        private static void CheckModGameFiles(DataImport data)
         {
             Check.Group("Mods: the editor's packages (UWModDelta, UWModGameFiles)");
 
             // The delta itself.
-            byte[] lyOriginal = Encoding.ASCII.GetBytes("The quick brown fox jumps over the lazy dog.");
-            byte[] lyEdited = Encoding.ASCII.GetBytes("The quick red fox leaps over the lazy dog!");
+            byte[] original = Encoding.ASCII.GetBytes("The quick brown fox jumps over the lazy dog.");
+            byte[] edited = Encoding.ASCII.GetBytes("The quick red fox leaps over the lazy dog!");
 
-            Check.Str("delta: copy, add, copy gives the edited file", Encoding.ASCII.GetString(UWModDelta.Apply(lyOriginal, fTestDelta(lyOriginal, lyEdited))),
-                Encoding.ASCII.GetString(lyEdited));
-            Check.Str("delta: refused for an original of another length", fDeltaError(new byte[10], fTestDelta(lyOriginal, lyEdited)),
+            Check.Str("delta: copy, add, copy gives the edited file", Encoding.ASCII.GetString(UWModDelta.Apply(original, TestDelta(original, edited))),
+                Encoding.ASCII.GetString(edited));
+            Check.Str("delta: refused for an original of another length", DeltaError(new byte[10], TestDelta(original, edited)),
                 "made from a file of 44 bytes, not 10");
 
-            byte[] lyCut = fTestDelta(lyOriginal, lyEdited);
+            byte[] cut = TestDelta(original, edited);
 
-            Array.Resize(ref lyCut, lyCut.Length - 3);
-            Check.Str("delta: refused where it ends early", fDeltaError(lyOriginal, lyCut), "the delta ends early");
+            Array.Resize(ref cut, cut.Length - 3);
+            Check.Str("delta: refused where it ends early", DeltaError(original, cut), "the delta ends early");
 
-            List<byte> lOOutside = new List<byte>(Encoding.ASCII.GetBytes("UWD2"));
+            List<byte> outside = new List<byte>(Encoding.ASCII.GetBytes("UWD2"));
 
-            fVarint(lOOutside, (ulong)lyOriginal.Length);
-            fVarint(lOOutside, 4);
-            lOOutside.Add(0x01);
-            fVarint(lOOutside, fZigzag(lyOriginal.Length - 2));
-            fVarint(lOOutside, 4);
-            lOOutside.Add(0x00);
-            Check.Str("delta: refused where it copies from outside the original", fDeltaError(lyOriginal, lOOutside.ToArray()), "copies from outside the original");
+            Varint(outside, (ulong)original.Length);
+            Varint(outside, 4);
+            outside.Add(0x01);
+            Varint(outside, Zigzag(original.Length - 2));
+            Varint(outside, 4);
+            outside.Add(0x00);
+            Check.Str("delta: refused where it copies from outside the original", DeltaError(original, outside.ToArray()), "copies from outside the original");
 
             // BLOCK: a second-game archive of a plain block and a packed one; the packed one changed.
-            byte[] lyBlock0 = Encoding.ASCII.GetBytes("plain block, left as it is");
-            byte[] lyBlock1 = new byte[600];
+            byte[] block0 = Encoding.ASCII.GetBytes("plain block, left as it is");
+            byte[] block1 = new byte[600];
 
-            for (int liAt = 0; liAt < lyBlock1.Length; liAt++)
-                lyBlock1[liAt] = (byte)("ABCDEFGH"[(liAt / 7) % 8]);
+            for (int at = 0; at < block1.Length; at++)
+                block1[at] = (byte)("ABCDEFGH"[(at / 7) % 8]);
 
-            byte[] lyBlock1Edited = (byte[])lyBlock1.Clone();
+            byte[] block1Edited = (byte[])block1.Clone();
 
-            lyBlock1Edited[300] = (byte)'z';
-            lyBlock1Edited[301] = (byte)'z';
+            block1Edited[300] = (byte)'z';
+            block1Edited[301] = (byte)'z';
 
-            byte[] lyArchive = fTestArchive(lyBlock0, lyBlock1, out int liHeader);
-            byte[] lyArchiveEdited = fTestArchive(lyBlock0, lyBlock1Edited, out _);
-            List<byte> lOBlockDelta = new List<byte>(Encoding.ASCII.GetBytes("UWD2"));
+            byte[] archive = TestArchive(block0, block1, out int header);
+            byte[] archiveEdited = TestArchive(block0, block1Edited, out _);
+            List<byte> blockDelta = new List<byte>(Encoding.ASCII.GetBytes("UWD2"));
 
-            fVarint(lOBlockDelta, (ulong)lyArchive.Length);
-            fVarint(lOBlockDelta, (ulong)lyArchiveEdited.Length);
+            Varint(blockDelta, (ulong)archive.Length);
+            Varint(blockDelta, (ulong)archiveEdited.Length);
             // The header changed (block 1's stored length), the plain block copied, block 1 by a nested delta.
-            lOBlockDelta.Add(0x02);
-            fVarint(lOBlockDelta, (ulong)liHeader);
-            lOBlockDelta.AddRange(new ArraySegment<byte>(lyArchiveEdited, 0, liHeader));
-            lOBlockDelta.Add(0x01);
-            fVarint(lOBlockDelta, fZigzag(liHeader));
-            fVarint(lOBlockDelta, (ulong)lyBlock0.Length);
-            lOBlockDelta.Add(0x03);
-            fVarint(lOBlockDelta, 1);
-            lOBlockDelta.Add(0x01);
-            lOBlockDelta.AddRange(fTestDelta(lyBlock1, lyBlock1Edited, true));
-            lOBlockDelta.Add(0x00);
+            blockDelta.Add(0x02);
+            Varint(blockDelta, (ulong)header);
+            blockDelta.AddRange(new ArraySegment<byte>(archiveEdited, 0, header));
+            blockDelta.Add(0x01);
+            Varint(blockDelta, Zigzag(header));
+            Varint(blockDelta, (ulong)block0.Length);
+            blockDelta.Add(0x03);
+            Varint(blockDelta, 1);
+            blockDelta.Add(0x01);
+            blockDelta.AddRange(TestDelta(block1, block1Edited, true));
+            blockDelta.Add(0x00);
 
-            byte[] lyBlockResult = null;
-            string lsBlockError = null;
+            byte[] blockResult = null;
+            string blockError = null;
 
             try
             {
-                lyBlockResult = UWModDelta.Apply(lyArchive, lOBlockDelta.ToArray());
+                blockResult = UWModDelta.Apply(archive, blockDelta.ToArray());
             }
-            catch (InvalidDataException lOError)
+            catch (InvalidDataException error)
             {
-                lsBlockError = lOError.Message;
+                blockError = error.Message;
             }
 
             Check.Str("delta: BLOCK unpacks a second-game block, changes it and packs it again",
-                lsBlockError ?? (UWModGameFiles.Sha256(lyBlockResult) == UWModGameFiles.Sha256(lyArchiveEdited)).ToString(), "True");
+                blockError ?? (UWModGameFiles.Sha256(blockResult) == UWModGameFiles.Sha256(archiveEdited)).ToString(), "True");
 
             // The start square moved by a delta on the player's own program.
-            string lsProgram = pOData != null ? Path.Combine(Path.GetDirectoryName(pOData.DataPath.TrimEnd('\\', '/')), "UW.EXE") : null;
+            string programPath = data != null ? Path.Combine(Path.GetDirectoryName(data.GameData.DataPath.TrimEnd('\\', '/')), "UW.EXE") : null;
 
-            if (lsProgram != null && File.Exists(lsProgram))
+            if (programPath != null && File.Exists(programPath))
             {
-                byte[] lyProgram = File.ReadAllBytes(lsProgram);
-                byte[] lyMoved = (byte[])lyProgram.Clone();
-                int liFound = -1;
+                byte[] program = File.ReadAllBytes(programPath);
+                byte[] moved = (byte[])program.Clone();
+                int found = -1;
 
-                for (int liAt = 0; liAt + 13 <= lyMoved.Length && liFound < 0; liAt++)
+                for (int at = 0; at + 13 <= moved.Length && found < 0; at++)
                 {
-                    if (lyMoved[liAt] == 0x6A && lyMoved[liAt + 1] == 0x01 && lyMoved[liAt + 2] == 0x6A && lyMoved[liAt + 4] == 0x6A
-                        && lyMoved[liAt + 6] == 0x9A && lyMoved[liAt + 7] == 0xD1 && lyMoved[liAt + 8] == 0x06 && lyMoved[liAt + 9] == 0x48
-                        && lyMoved[liAt + 10] == 0x00)
-                        liFound = liAt;
+                    if (moved[at] == 0x6A && moved[at + 1] == 0x01 && moved[at + 2] == 0x6A && moved[at + 4] == 0x6A
+                        && moved[at + 6] == 0x9A && moved[at + 7] == 0xD1 && moved[at + 8] == 0x06 && moved[at + 9] == 0x48
+                        && moved[at + 10] == 0x00)
+                        found = at;
                 }
 
-                if (liFound >= 0)
+                if (found >= 0)
                 {
-                    lyMoved[liFound + 3] = 33;
-                    lyMoved[liFound + 5] = 7;
+                    moved[found + 3] = 33;
+                    moved[found + 5] = 7;
                 }
 
-                UWStartSquare.TryRead(UWModDelta.Apply(lyProgram, fTestDelta(lyProgram, lyMoved)), out int liX, out int liY);
-                Check.Str("start square: a delta on the player's UW.EXE moves it (as the editor's Mark as start)", liX + "," + liY, "7,33");
+                UWStartSquare.TryRead(UWModDelta.Apply(program, TestDelta(program, moved)), out int x, out int y);
+                Check.Str("start square: a delta on the player's UW.EXE moves it (as the editor's Mark as start)", x + "," + y, "7,33");
             }
             else
                 Check.Fail("start square from a delta", "no UW.EXE beside the data");
 
-            // A save's record of its mods against the ones in force (UWModSaveRecord, 2026-11-09).
-            List<UWModSaveRecord.Package> lOSaved = UWModSaveRecord.Parse(new[]
+            // A save's record of its mods against the ones in force (UWModSaveRecord).
+            List<UWModSaveRecord.Package> saved = UWModSaveRecord.Parse(new[]
             {
                 UWModSaveRecord.Line("my.uw1.mod", "1.0.0", "My UW1 mod"), UWModSaveRecord.Line("a.kept", "2", "Kept"), "broken line"
             });
-            List<UWModSaveRecord.Package> lONow = UWModSaveRecord.Parse(new[]
+            List<UWModSaveRecord.Package> now = UWModSaveRecord.Parse(new[]
             {
                 UWModSaveRecord.Line("a.kept", "2", "Kept"), UWModSaveRecord.Line("my.uw1.mod", "1.1.0", "My UW1 mod"),
                 UWModSaveRecord.Line("Conversation test.mod", "1.0.0", "Conversation\ttest")
             });
-            bool lbDiffers = UWModSaveRecord.Compare(lOSaved, lONow, out List<UWModSaveRecord.Package> lOMissing, out List<UWModSaveRecord.Package> lONew);
+            bool differs = UWModSaveRecord.Compare(saved, now, out List<UWModSaveRecord.Package> missing, out List<UWModSaveRecord.Package> added);
 
             Check.Str("save's mods: another version is missing and new, an id with spaces kept, a broken line left out",
-                lbDiffers + " | " + string.Join(", ", lOMissing.ConvertAll(pOPackage => pOPackage.Shown)) + " | " + string.Join(", ", lONew.ConvertAll(pOPackage => pOPackage.Shown))
-                + " | " + UWModSaveRecord.Compare(lOSaved, lOSaved, out _, out _),
+                differs + " | " + string.Join(", ", missing.ConvertAll(package => package.Shown)) + " | " + string.Join(", ", added.ConvertAll(package => package.Shown))
+                + " | " + UWModSaveRecord.Compare(saved, saved, out _, out _),
                 "True | My UW1 mod 1.0.0 | My UW1 mod 1.1.0, Conversation test 1.0.0 | False");
 
-            // A piece a mod changed plays on the device, not from the recording (2026-11-09).
-            List<string> lsMusic = new List<string> { "DATA/LEV.ARK", "SOUND/AW06.XMI", "sound/uw01.xmi" };
+            // A piece a mod changed plays on the device, not from the recording.
+            List<string> music = new List<string> { "DATA/LEV.ARK", "SOUND/AW06.XMI", "sound/uw01.xmi" };
 
             Check.Str("music: a piece whose AW or UW file a mod changed, by its number; the second game's UWR/UWA names",
-                fModMusic(lsMusic, UWGame.Uw1, "01") + " " + fModMusic(lsMusic, UWGame.Uw1, "06") + " " + fModMusic(lsMusic, UWGame.Uw1, "02")
-                + " " + fModMusic(null, UWGame.Uw1, "01") + " | " + fModMusic(lsMusic, UWGame.Uw2, "06")
-                + " " + fModMusic(new List<string> { "SOUND/UWA06.XMI", "sound/uwr01.xmi" }, UWGame.Uw2, "06")
-                + " " + fModMusic(new List<string> { "SOUND/UWA06.XMI", "sound/uwr01.xmi" }, UWGame.Uw2, "01"),
+                ModMusic(music, UWGame.Uw1, "01") + " " + ModMusic(music, UWGame.Uw1, "06") + " " + ModMusic(music, UWGame.Uw1, "02")
+                + " " + ModMusic(null, UWGame.Uw1, "01") + " | " + ModMusic(music, UWGame.Uw2, "06")
+                + " " + ModMusic(new List<string> { "SOUND/UWA06.XMI", "sound/uwr01.xmi" }, UWGame.Uw2, "06")
+                + " " + ModMusic(new List<string> { "SOUND/UWA06.XMI", "sound/uwr01.xmi" }, UWGame.Uw2, "01"),
                 "True True False False | False True True");
 
             // The game files: a made-up extraction and five packages.
-            string lsRoot = Path.Combine(Path.GetTempPath(), "uwselfcheck-gamefiles-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(Path.GetTempPath(), "uwselfcheck-gamefiles-" + Guid.NewGuid().ToString("N"));
 
             try
             {
-                string lsExtraction = Path.Combine(lsRoot, "GameData", "UW1");
-                string lsMods = Path.Combine(lsRoot, "Mods");
-                byte[] lyLevel = Encoding.ASCII.GetBytes("LEVEL ARCHIVE: tiles, objects and the rest of the original world");
-                byte[] lyLevelEdited = Encoding.ASCII.GetBytes("LEVEL ARCHIVE: tiles, objects MOVED and the rest of the original world");
-                byte[] lyObjects = Encoding.ASCII.GetBytes("OBJECT TABLE of the original");
-                byte[] lySpeech = Encoding.ASCII.GetBytes("a speech of the mod's own");
+                string extraction = Path.Combine(root, "GameData", "UW1");
+                string mods = Path.Combine(root, "Mods");
+                byte[] level = Encoding.ASCII.GetBytes("LEVEL ARCHIVE: tiles, objects and the rest of the original world");
+                byte[] levelEdited = Encoding.ASCII.GetBytes("LEVEL ARCHIVE: tiles, objects MOVED and the rest of the original world");
+                byte[] objects = Encoding.ASCII.GetBytes("OBJECT TABLE of the original");
+                byte[] speech = Encoding.ASCII.GetBytes("a speech of the mod's own");
 
-                Directory.CreateDirectory(Path.Combine(lsExtraction, "DATA"));
-                Directory.CreateDirectory(Path.Combine(lsExtraction, "SOUND"));
-                Directory.CreateDirectory(lsMods);
-                File.WriteAllBytes(Path.Combine(lsExtraction, "UW.EXE"), Encoding.ASCII.GetBytes("program"));
-                File.WriteAllBytes(Path.Combine(lsExtraction, "DATA", "LEV.ARK"), lyLevel);
-                File.WriteAllBytes(Path.Combine(lsExtraction, "DATA", "OBJECTS.DAT"), lyObjects);
-                File.WriteAllText(Path.Combine(lsExtraction, UWModGameFiles.ExtractionMarker), "image 123");
+                Directory.CreateDirectory(Path.Combine(extraction, "DATA"));
+                Directory.CreateDirectory(Path.Combine(extraction, "SOUND"));
+                Directory.CreateDirectory(mods);
+                File.WriteAllBytes(Path.Combine(extraction, "UW.EXE"), Encoding.ASCII.GetBytes("program"));
+                File.WriteAllBytes(Path.Combine(extraction, "DATA", "LEV.ARK"), level);
+                File.WriteAllBytes(Path.Combine(extraction, "DATA", "OBJECTS.DAT"), objects);
+                File.WriteAllText(Path.Combine(extraction, UWModGameFiles.ExtractionMarker), "image 123");
 
-                byte[] lyOther = Encoding.ASCII.GetBytes("OBJECT TABLE of another release");
+                byte[] other = Encoding.ASCII.GetBytes("OBJECT TABLE of another release");
 
-                fTestPackage(Path.Combine(lsMods, "a.uwmod"), "a.good", ("DATA/LEV.ARK", lyLevel, lyLevelEdited, false), ("SOUND/05.VOC", null, lySpeech, false));
-                fTestPackage(Path.Combine(lsMods, "b.uwmod"), "b.conflict", ("DATA/LEV.ARK", lyLevel, Encoding.ASCII.GetBytes("LEVEL ARCHIVE: something else"), false));
-                fTestPackage(Path.Combine(lsMods, "c.uwmod"), "c.release", ("DATA/OBJECTS.DAT", lyOther, Encoding.ASCII.GetBytes("OBJECT TABLE changed"), false));
-                fTestPackage(Path.Combine(lsMods, "d.uwmod"), "d.path", ("UW.CFG", lyObjects, lyObjects, false));
-                fTestPackage(Path.Combine(lsMods, "e.uwmod"), "e.damaged", ("DATA/OBJECTS.DAT", lyObjects, Encoding.ASCII.GetBytes("OBJECT TABLE damaged"), true));
+                TestPackage(Path.Combine(mods, "a.uwmod"), "a.good", ("DATA/LEV.ARK", level, levelEdited, false), ("SOUND/05.VOC", null, speech, false));
+                TestPackage(Path.Combine(mods, "b.uwmod"), "b.conflict", ("DATA/LEV.ARK", level, Encoding.ASCII.GetBytes("LEVEL ARCHIVE: something else"), false));
+                TestPackage(Path.Combine(mods, "c.uwmod"), "c.release", ("DATA/OBJECTS.DAT", other, Encoding.ASCII.GetBytes("OBJECT TABLE changed"), false));
+                TestPackage(Path.Combine(mods, "d.uwmod"), "d.path", ("UW.CFG", objects, objects, false));
+                TestPackage(Path.Combine(mods, "e.uwmod"), "e.damaged", ("DATA/OBJECTS.DAT", objects, Encoding.ASCII.GetBytes("OBJECT TABLE damaged"), true));
 
-                List<UWModCatalog.Entry> lOPackages = new List<UWModCatalog.Entry>(UWModCatalog.Scan(lsMods).SetFor("uw1").Mods);
-                string lsCopy = lsExtraction + "-mods";
-                UWModGameFiles lOFiles = UWModGameFiles.Build(lsExtraction, lsCopy, lOPackages, "uw1");
-                string lsRefused = string.Join(" | ", lOFiles.Refused);
+                List<UWModCatalog.Entry> packages = new List<UWModCatalog.Entry>(UWModCatalog.Scan(mods).SetFor("uw1").Mods);
+                string copy = extraction + "-mods";
+                UWModGameFiles files = UWModGameFiles.Build(extraction, copy, packages, "uw1");
+                string refused = string.Join(" | ", files.Refused);
 
-                Check.Str("game files: the good package applied, its files listed, the copy read", string.Join(",", lOFiles.Applied) + " "
-                    + string.Join(",", lOFiles.Changed) + " " + (lOFiles.Root == lsCopy) + " " + (lOFiles.Problem ?? "-"), "a.good 1.0.0 DATA/LEV.ARK,SOUND/05.VOC True -");
-                Check.Bool("game files: refused - the conflict, another release, a forbidden path, a damaged delta (" + lOFiles.Refused.Count + ")",
-                    lOFiles.Refused.Count == 4 && lsRefused.Contains("b.conflict: DATA/LEV.ARK was changed by a.good before")
-                    && lsRefused.Contains("c.release: DATA/OBJECTS.DAT is not the file the mod was made for")
-                    && lsRefused.Contains("d.path: UW.CFG: not a file a mod may change") && lsRefused.Contains("e.damaged: deltas/DATA/OBJECTS.DAT.uwd is damaged"), true);
+                Check.Str("game files: the good package applied, its files listed, the copy read", string.Join(",", files.Applied) + " "
+                    + string.Join(",", files.Changed) + " " + (files.Root == copy) + " " + (files.Problem ?? "-"), "a.good 1.0.0 DATA/LEV.ARK,SOUND/05.VOC True -");
+                Check.Bool("game files: refused - the conflict, another release, a forbidden path, a damaged delta (" + files.Refused.Count + ")",
+                    files.Refused.Count == 4 && refused.Contains("b.conflict: DATA/LEV.ARK was changed by a.good before")
+                    && refused.Contains("c.release: DATA/OBJECTS.DAT is not the file the mod was made for")
+                    && refused.Contains("d.path: UW.CFG: not a file a mod may change") && refused.Contains("e.damaged: deltas/DATA/OBJECTS.DAT.uwd is damaged"), true);
                 Check.Str("game files: the copy holds the result, the added file and the untouched rest; the extraction stays as it was",
-                    (UWModGameFiles.Sha256(File.ReadAllBytes(Path.Combine(lsCopy, "DATA", "LEV.ARK"))) == UWModGameFiles.Sha256(lyLevelEdited)) + " "
-                    + File.Exists(Path.Combine(lsCopy, "SOUND", "05.VOC")) + " " + File.Exists(Path.Combine(lsCopy, "UW.EXE")) + " "
-                    + (UWModGameFiles.Sha256(File.ReadAllBytes(Path.Combine(lsExtraction, "DATA", "LEV.ARK"))) == UWModGameFiles.Sha256(lyLevel)) + " "
-                    + File.Exists(Path.Combine(lsExtraction, "SOUND", "05.VOC")), "True True True True False");
+                    (UWModGameFiles.Sha256(File.ReadAllBytes(Path.Combine(copy, "DATA", "LEV.ARK"))) == UWModGameFiles.Sha256(levelEdited)) + " "
+                    + File.Exists(Path.Combine(copy, "SOUND", "05.VOC")) + " " + File.Exists(Path.Combine(copy, "UW.EXE")) + " "
+                    + (UWModGameFiles.Sha256(File.ReadAllBytes(Path.Combine(extraction, "DATA", "LEV.ARK"))) == UWModGameFiles.Sha256(level)) + " "
+                    + File.Exists(Path.Combine(extraction, "SOUND", "05.VOC")), "True True True True False");
 
-                File.WriteAllText(Path.Combine(lsCopy, "kept.txt"), "made by the first build");
-                UWModGameFiles.Build(lsExtraction, lsCopy, lOPackages, "uw1");
-                Check.Bool("game files: the same packages keep the copy", File.Exists(Path.Combine(lsCopy, "kept.txt")), true);
+                File.WriteAllText(Path.Combine(copy, "kept.txt"), "made by the first build");
+                UWModGameFiles.Build(extraction, copy, packages, "uw1");
+                Check.Bool("game files: the same packages keep the copy", File.Exists(Path.Combine(copy, "kept.txt")), true);
 
-                UWModGameFiles lONone = UWModGameFiles.Build(lsExtraction, lsCopy, lOPackages.FindAll(pOEntry => pOEntry.Id != "a.good" && pOEntry.Id != "b.conflict"), "uw1");
+                UWModGameFiles none = UWModGameFiles.Build(extraction, copy, packages.FindAll(entry => entry.Id != "a.good" && entry.Id != "b.conflict"), "uw1");
 
-                Check.Str("game files: with none applied the extraction itself is read", (lONone.Root == lsExtraction) + " " + lONone.Refused.Count, "True 3");
+                Check.Str("game files: with none applied the extraction itself is read", (none.Root == extraction) + " " + none.Refused.Count, "True 3");
 
-                fTestPackage(Path.Combine(lsMods, "f.uwmod"), "f.adds", ("SOUND/05.VOC", null, lySpeech, false));
-                Directory.Delete(lsCopy, true);
+                TestPackage(Path.Combine(mods, "f.uwmod"), "f.adds", ("SOUND/05.VOC", null, speech, false));
+                Directory.Delete(copy, true);
 
-                UWModGameFiles lOTwice = UWModGameFiles.Build(lsExtraction, lsCopy, new List<UWModCatalog.Entry>(UWModCatalog.Scan(lsMods).SetFor("uw1").Mods), "uw1");
+                UWModGameFiles twice = UWModGameFiles.Build(extraction, copy, new List<UWModCatalog.Entry>(UWModCatalog.Scan(mods).SetFor("uw1").Mods), "uw1");
 
                 Check.Bool("game files: a file two packages add - the second is refused",
-                    string.Join(" | ", lOTwice.Refused).Contains("f.adds: SOUND/05.VOC was added by a.good before - " + UWModGameFiles.ConflictMark), true);
+                    string.Join(" | ", twice.Refused).Contains("f.adds: SOUND/05.VOC was added by a.good before - " + UWModGameFiles.ConflictMark), true);
 
                 // The Mods window's conflicts, from the order and the file lists alone (UWModCatalog.ConflictOf).
-                UWModCatalog lOOrdered = UWModCatalog.Scan(lsMods);
-                UWModCatalog.Conflict lOB = lOOrdered.ConflictOf("uw1", "b.conflict");
-                UWModCatalog.Conflict lOF = lOOrdered.ConflictOf("uw1", "f.adds");
+                UWModCatalog ordered = UWModCatalog.Scan(mods);
+                UWModCatalog.Conflict b = ordered.ConflictOf("uw1", "b.conflict");
+                UWModCatalog.Conflict f = ordered.ConflictOf("uw1", "f.adds");
 
                 Check.Str("conflicts at once: the later package gives way, with the earlier one and the shared files",
-                    (lOB == null ? "none" : lOB.With.Id + " " + string.Join(",", lOB.Files)) + " | " + (lOF == null ? "none" : lOF.With.Id + " " + string.Join(",", lOF.Files))
-                    + " | " + (lOOrdered.ConflictOf("uw1", "a.good") == null) + " " + (lOOrdered.ConflictOf("uw1", "c.release") == null),
+                    (b == null ? "none" : b.With.Id + " " + string.Join(",", b.Files)) + " | " + (f == null ? "none" : f.With.Id + " " + string.Join(",", f.Files))
+                    + " | " + (ordered.ConflictOf("uw1", "a.good") == null) + " " + (ordered.ConflictOf("uw1", "c.release") == null),
                     "a.good DATA/LEV.ARK | a.good SOUND/05.VOC | True True");
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsRoot, true);
+                    Directory.Delete(root, true);
                 }
                 catch (IOException)
                 {
@@ -232,150 +232,150 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>A package of format 2 with the given changes (path, original or null for an added file, result,
         /// whether to damage the delta after hashing it).</summary>
-        private static void fTestPackage(string psZip, string psId, params (string Path, byte[] Base, byte[] Target, bool Damaged)[] paFiles)
+        private static void TestPackage(string zip, string id, params (string Path, byte[] Base, byte[] Target, bool Damaged)[] files)
         {
-            StringBuilder lOJson = new StringBuilder();
+            StringBuilder json = new StringBuilder();
 
-            lOJson.Append("{ \"format\": 2, \"game\": \"uw1\", \"id\": \"").Append(psId).Append("\", \"name\": \"").Append(psId)
+            json.Append("{ \"format\": 2, \"game\": \"uw1\", \"id\": \"").Append(id).Append("\", \"name\": \"").Append(id)
                 .Append("\", \"version\": \"1.0.0\", \"authors\": [\"Test\"], \"files\": [");
 
-            using (ZipArchive lOZip = ZipFile.Open(psZip, ZipArchiveMode.Create))
+            using (ZipArchive archive = ZipFile.Open(zip, ZipArchiveMode.Create))
             {
-                for (int liAt = 0; liAt < paFiles.Length; liAt++)
+                for (int at = 0; at < files.Length; at++)
                 {
-                    (string Path, byte[] Base, byte[] Target, bool Damaged) lFile = paFiles[liAt];
-                    byte[] lyDelta = fTestDelta(lFile.Base ?? new byte[0], lFile.Target);
-                    string lsDeltaPath = "deltas/" + lFile.Path + ".uwd";
-                    string lsDeltaSha = UWModGameFiles.Sha256(lyDelta);
+                    (string Path, byte[] Base, byte[] Target, bool Damaged) file = files[at];
+                    byte[] delta = TestDelta(file.Base ?? new byte[0], file.Target);
+                    string deltaPath = "deltas/" + file.Path + ".uwd";
+                    string deltaSha = UWModGameFiles.Sha256(delta);
 
-                    if (lFile.Damaged)
-                        lyDelta[lyDelta.Length - 2] ^= 0xFF;
+                    if (file.Damaged)
+                        delta[delta.Length - 2] ^= 0xFF;
 
-                    using (Stream lOEntry = lOZip.CreateEntry(lsDeltaPath).Open())
-                        lOEntry.Write(lyDelta, 0, lyDelta.Length);
+                    using (Stream entry = archive.CreateEntry(deltaPath).Open())
+                        entry.Write(delta, 0, delta.Length);
 
-                    lOJson.Append(liAt > 0 ? ", " : string.Empty).Append("{ \"path\": \"").Append(lFile.Path).Append("\", \"base\": ")
-                        .Append(lFile.Base == null ? "null" : "{ \"sha256\": \"" + UWModGameFiles.Sha256(lFile.Base) + "\", \"size\": " + lFile.Base.Length + " }")
-                        .Append(", \"target\": { \"sha256\": \"").Append(UWModGameFiles.Sha256(lFile.Target)).Append("\", \"size\": ").Append(lFile.Target.Length)
-                        .Append(" }, \"delta\": { \"path\": \"").Append(lsDeltaPath).Append("\", \"sha256\": \"").Append(lsDeltaSha).Append("\" } }");
+                    json.Append(at > 0 ? ", " : string.Empty).Append("{ \"path\": \"").Append(file.Path).Append("\", \"base\": ")
+                        .Append(file.Base == null ? "null" : "{ \"sha256\": \"" + UWModGameFiles.Sha256(file.Base) + "\", \"size\": " + file.Base.Length + " }")
+                        .Append(", \"target\": { \"sha256\": \"").Append(UWModGameFiles.Sha256(file.Target)).Append("\", \"size\": ").Append(file.Target.Length)
+                        .Append(" }, \"delta\": { \"path\": \"").Append(deltaPath).Append("\", \"sha256\": \"").Append(deltaSha).Append("\" } }");
                 }
 
-                lOJson.Append("] }");
-                fZipText(lOZip, UWModManifest.FileName, lOJson.ToString());
+                json.Append("] }");
+                ZipText(archive, UWModManifest.FileName, json.ToString());
             }
         }
 
-        /// <summary>The simplest delta: the common start and end copied, the middle added (pbNested: no header, for a BLOCK).</summary>
-        private static byte[] fTestDelta(byte[] pyOriginal, byte[] pyEdited, bool pbNested = false)
+        /// <summary>The simplest delta: the common start and end copied, the middle added (nested: no header, for a BLOCK).</summary>
+        private static byte[] TestDelta(byte[] original, byte[] edited, bool nested = false)
         {
-            int liStart = 0;
+            int start = 0;
 
-            while (liStart < pyOriginal.Length && liStart < pyEdited.Length && pyOriginal[liStart] == pyEdited[liStart])
-                liStart++;
+            while (start < original.Length && start < edited.Length && original[start] == edited[start])
+                start++;
 
-            int liEnd = 0;
+            int end = 0;
 
-            while (liEnd < pyOriginal.Length - liStart && liEnd < pyEdited.Length - liStart
-                && pyOriginal[pyOriginal.Length - 1 - liEnd] == pyEdited[pyEdited.Length - 1 - liEnd])
-                liEnd++;
+            while (end < original.Length - start && end < edited.Length - start
+                && original[original.Length - 1 - end] == edited[edited.Length - 1 - end])
+                end++;
 
-            List<byte> lODelta = new List<byte>();
+            List<byte> delta = new List<byte>();
 
-            if (!pbNested)
+            if (!nested)
             {
-                lODelta.AddRange(Encoding.ASCII.GetBytes("UWD2"));
-                fVarint(lODelta, (ulong)pyOriginal.Length);
-                fVarint(lODelta, (ulong)pyEdited.Length);
+                delta.AddRange(Encoding.ASCII.GetBytes("UWD2"));
+                Varint(delta, (ulong)original.Length);
+                Varint(delta, (ulong)edited.Length);
             }
 
-            if (liStart > 0)
+            if (start > 0)
             {
-                lODelta.Add(0x01);
-                fVarint(lODelta, 0);
-                fVarint(lODelta, (ulong)liStart);
+                delta.Add(0x01);
+                Varint(delta, 0);
+                Varint(delta, (ulong)start);
             }
 
-            int liMiddle = pyEdited.Length - liStart - liEnd;
+            int middle = edited.Length - start - end;
 
-            if (liMiddle > 0)
+            if (middle > 0)
             {
-                lODelta.Add(0x02);
-                fVarint(lODelta, (ulong)liMiddle);
-                lODelta.AddRange(new ArraySegment<byte>(pyEdited, liStart, liMiddle));
+                delta.Add(0x02);
+                Varint(delta, (ulong)middle);
+                delta.AddRange(new ArraySegment<byte>(edited, start, middle));
             }
 
-            if (liEnd > 0)
+            if (end > 0)
             {
-                lODelta.Add(0x01);
-                fVarint(lODelta, fZigzag(pyOriginal.Length - liEnd - liStart));
-                fVarint(lODelta, (ulong)liEnd);
+                delta.Add(0x01);
+                Varint(delta, Zigzag(original.Length - end - start));
+                Varint(delta, (ulong)end);
             }
 
-            lODelta.Add(0x00);
+            delta.Add(0x00);
 
-            return lODelta.ToArray();
+            return delta.ToArray();
         }
 
         /// <summary>A second-game archive of two blocks: block 0 plain, block 1 packed (length prefix and LZSS).</summary>
-        private static byte[] fTestArchive(byte[] pyBlock0, byte[] pyBlock1, out int piHeader)
+        private static byte[] TestArchive(byte[] block0, byte[] block1, out int header)
         {
-            byte[] lyStream = UWLzss.Encode(pyBlock1);
-            byte[] lyStored1 = new byte[lyStream.Length + 4];
+            byte[] stream = UWLzss.Encode(block1);
+            byte[] stored1 = new byte[stream.Length + 4];
 
-            BitConverter.GetBytes(pyBlock1.Length).CopyTo(lyStored1, 0);
-            lyStream.CopyTo(lyStored1, 4);
-            piHeader = 6 + (16 * 2);
+            BitConverter.GetBytes(block1.Length).CopyTo(stored1, 0);
+            stream.CopyTo(stored1, 4);
+            header = 6 + (16 * 2);
 
-            byte[] lyArchive = new byte[piHeader + pyBlock0.Length + lyStored1.Length];
+            byte[] archive = new byte[header + block0.Length + stored1.Length];
 
-            lyArchive[0] = 2;
-            BitConverter.GetBytes(piHeader).CopyTo(lyArchive, 6);
-            BitConverter.GetBytes(piHeader + pyBlock0.Length).CopyTo(lyArchive, 10);
-            BitConverter.GetBytes(0).CopyTo(lyArchive, 14);
-            BitConverter.GetBytes(UWArk.CompressFlag | UWArk.CompressedFlag).CopyTo(lyArchive, 18);
-            BitConverter.GetBytes(pyBlock0.Length).CopyTo(lyArchive, 22);
-            BitConverter.GetBytes(lyStored1.Length).CopyTo(lyArchive, 26);
-            BitConverter.GetBytes(pyBlock0.Length).CopyTo(lyArchive, 30);
-            BitConverter.GetBytes(lyStored1.Length).CopyTo(lyArchive, 34);
-            pyBlock0.CopyTo(lyArchive, piHeader);
-            lyStored1.CopyTo(lyArchive, piHeader + pyBlock0.Length);
+            archive[0] = 2;
+            BitConverter.GetBytes(header).CopyTo(archive, 6);
+            BitConverter.GetBytes(header + block0.Length).CopyTo(archive, 10);
+            BitConverter.GetBytes(0).CopyTo(archive, 14);
+            BitConverter.GetBytes(UWArk.CompressFlag | UWArk.CompressedFlag).CopyTo(archive, 18);
+            BitConverter.GetBytes(block0.Length).CopyTo(archive, 22);
+            BitConverter.GetBytes(stored1.Length).CopyTo(archive, 26);
+            BitConverter.GetBytes(block0.Length).CopyTo(archive, 30);
+            BitConverter.GetBytes(stored1.Length).CopyTo(archive, 34);
+            block0.CopyTo(archive, header);
+            stored1.CopyTo(archive, header + block0.Length);
 
-            return lyArchive;
+            return archive;
         }
 
-        private static string fDeltaError(byte[] pyOriginal, byte[] pyDelta)
+        private static string DeltaError(byte[] original, byte[] delta)
         {
             try
             {
-                UWModDelta.Apply(pyOriginal, pyDelta);
+                UWModDelta.Apply(original, delta);
 
                 return "applied";
             }
-            catch (InvalidDataException lOError)
+            catch (InvalidDataException error)
             {
-                return lOError.Message;
+                return error.Message;
             }
         }
 
-        private static ulong fZigzag(long piValue)
+        private static ulong Zigzag(long value)
         {
-            return ((ulong)piValue << 1) ^ (ulong)(piValue >> 63);
+            return ((ulong)value << 1) ^ (ulong)(value >> 63);
         }
 
-        private static void fVarint(List<byte> pOOut, ulong piValue)
+        private static void Varint(List<byte> bytes, ulong value)
         {
-            while (piValue >= 0x80)
+            while (value >= 0x80)
             {
-                pOOut.Add((byte)(piValue | 0x80));
-                piValue >>= 7;
+                bytes.Add((byte)(value | 0x80));
+                value >>= 7;
             }
 
-            pOOut.Add((byte)piValue);
+            bytes.Add((byte)value);
         }
 
-        private static bool fModMusic(List<string> psChanged, UWGame peGame, string psNumber)
+        private static bool ModMusic(List<string> changed, UWGame game, string number)
         {
-            return UWDataImport.Audio.UWMusicRecordings.IsChangedByMods(psChanged, peGame, psNumber);
+            return UWDataImport.Audio.UWMusicRecordings.IsChangedByMods(changed, game, number);
         }
     }
 }

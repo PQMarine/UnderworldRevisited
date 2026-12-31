@@ -5,45 +5,44 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE AREA SPELLS, PINNED (cleanup plan 2 phase B step 11, its fourth cluster, 2026-11-29): both games' area spells
+    /// THE AREA SPELLS, PINNED: both games' area spells
     /// on the fake world - the first game's four minors with each target type, the second game's seven with the target
     /// type its table walks, the special weapon's fireball - on five seeds each, with creatures and a loose object in the
-    /// area, and what reaches the world and the screen kept per case in Pins/area-spells.txt. Recorded before the copied
-    /// helpers were merged into one.
+    /// area, and what reaches the world and the screen kept per case in Pins/area-spells.txt.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckAreaSpellPin(CheckContext pOContext)
+        private void CheckAreaSpellPin(CheckContext context)
         {
             Check.Group("Area spells (both games on the fake world)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
-            IUWRandom lIBefore = UWRandom.Source;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            IUWRandom before = Session.Random.Active;
 
             try
             {
-                for (int liSeed = 1; liSeed <= 5; liSeed++)
+                for (int seed = 1; seed <= 5; seed++)
                 {
-                    foreach (int liType in new[] { 0x00, 0x40, 0x80, 0xC0 })
+                    foreach (int type in new[] { 0x00, 0x40, 0x80, 0xC0 })
                     {
-                        for (int liMinor = 1; liMinor <= 4; liMinor++)
-                            lONow["uw1 minor " + liMinor + " type 0x" + liType.ToString("X2") + " seed " + liSeed] = fAreaCase(liSeed, w =>
-                                UWAreaSpellRules.CastAt(liMinor, liType, new UWTilePos(20, 20), new FakeSpellHost(w, UWCastContext.ThePlayer)));
+                        for (int minor = 1; minor <= 4; minor++)
+                            now["uw1 minor " + minor + " type 0x" + type.ToString("X2") + " seed " + seed] = AreaCase(seed, w =>
+                                Session.AreaSpellRules.CastAt(minor, type, new UWTilePos(20, 20), new FakeSpellHost(w, UWCastContext.ThePlayer)));
                     }
 
-                    for (int liMinor = 1; liMinor <= 7; liMinor++)
+                    for (int minor = 1; minor <= 7; minor++)
                     {
-                        if (!UWAreaSpellRulesUw2.TryGetEntry(liMinor, out UWAreaSpellRulesUw2.Entry lOEntry))
+                        if (!UWAreaSpellRulesUw2.TryGetEntry(minor, out UWAreaSpellRulesUw2.Entry entry))
                             continue;
 
-                        foreach (int liType in new[] { 0x00, 0x40, 0x80, 0xC0 })
-                            lONow["uw2 minor " + liMinor + " type 0x" + liType.ToString("X2") + " seed " + liSeed] = fAreaCase(liSeed, w =>
-                                UWAreaSpellRulesUw2.Cast(liMinor | liType, new FakeSpellHost(w, UWCastContext.ThePlayer)));
+                        foreach (int type in new[] { 0x00, 0x40, 0x80, 0xC0 })
+                            now["uw2 minor " + minor + " type 0x" + type.ToString("X2") + " seed " + seed] = AreaCase(seed, w =>
+                                Session.AreaSpellRulesUw2.Cast(minor | type, new FakeSpellHost(w, UWCastContext.ThePlayer)));
                     }
 
-                    lONow["uw2 weapon fireball seed " + liSeed] = fAreaCase(liSeed, w =>
+                    now["uw2 weapon fireball seed " + seed] = AreaCase(seed, w =>
                     {
-                        UWAreaSpellRulesUw2.WeaponFireball(w, w.Level.GetTile(20, 20));
+                        Session.AreaSpellRulesUw2.WeaponFireball(w, w.Level.GetTile(20, 20));
 
                         return true;
                     });
@@ -51,36 +50,36 @@ namespace UnderworldRevisited.Tools
             }
             finally
             {
-                UWRandom.Use(lIBefore);
+                Session.Random.Use(before);
             }
 
-            fComparePins(pOContext, "area-spells.txt", "area spells", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "area-spells.txt", "area spells", now, key => key.Substring(0, 3));
         }
 
         /// <summary>One cast on the cast world with two creatures and a loose object around 20/20 and as many ahead of the player; the logs and the next roll.</summary>
-        private static string fAreaCase(int piSeed, System.Func<FakeWorld, bool> pfCast)
+        private string AreaCase(int seed, System.Func<FakeWorld, bool> cast)
         {
-            FakeWorld lOWorld = fCastWorld();
-            UWObject lOItem = new UWObject(0x01) { TileX = 21, TileY = 20 };
+            FakeWorld world = CastWorld();
+            UWObject item = new UWObject(0x01) { TileX = 21, TileY = 20 };
 
-            lOWorld.PutCreature(19, 20, "A");
-            lOWorld.PutCreature(20, 22, "B");
-            lOWorld.Level.GetTile(21, 20).ObjectsInTile.Add(lOItem);
-            lOWorld.Names[lOItem] = "C";
+            world.PutCreature(19, 20, "A");
+            world.PutCreature(20, 22, "B");
+            world.Level.GetTile(21, 20).ObjectsInTile.Add(item);
+            world.Names[item] = "C";
 
             // Ahead of the player at 10/10 (the second game's casts and Tremor-like walks centre there): two more and a thing.
-            UWObject lOThing = new UWObject(0x01) { TileX = 10, TileY = 15 };
+            UWObject obj = new UWObject(0x01) { TileX = 10, TileY = 15 };
 
-            lOWorld.PutCreature(10, 13, "D");
-            lOWorld.PutCreature(11, 14, "E");
-            lOWorld.Level.GetTile(10, 15).ObjectsInTile.Add(lOThing);
-            lOWorld.Names[lOThing] = "F";
+            world.PutCreature(10, 13, "D");
+            world.PutCreature(11, 14, "E");
+            world.Level.GetTile(10, 15).ObjectsInTile.Add(obj);
+            world.Names[obj] = "F";
 
-            UWRandom.UseSeed(piSeed);
+            Session.Random.Reseed(seed);
 
-            bool lbCast = pfCast(lOWorld);
+            bool castResult = cast(world);
 
-            return lbCast + " | " + string.Join("; ", lOWorld.Log) + " | " + string.Join("; ", lOWorld.Shown.Log) + " | r" + UWRandom.Next(1000);
+            return castResult + " | " + string.Join("; ", world.Log) + " | " + string.Join("; ", world.Shown.Log) + " | r" + Session.Random.Next(1000);
         }
     }
 }

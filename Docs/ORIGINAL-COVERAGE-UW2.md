@@ -17,10 +17,10 @@ Built from Underworld Exhumed at commit 81cc4b5. If it is updated, run the tool 
 | | Functions |
 |---|---|
 | In the decompilation (without port/) | 1373 |
-| Named in our sources | 754 |
+| Named in our sources | 768 |
 | In the interface's scope (ui, inv, game/CHARGEN.C) | 326 |
-| Of those named in our sources | 174 |
-| Of those judged one by one | 152 |
+| Of those named in our sources | 181 |
+| Of those judged one by one | 145 |
 | Left to judge | 0 |
 
 ## Left to judge
@@ -34,7 +34,7 @@ None.
 | File | Functions | Named by us | Left to judge |
 |---|---|---|---|
 | 3d/DRAWOBJ.C | 3 | 3 | (rules, counted only) |
-| 3d/GAMESORT.C | 9 | 1 | (rules, counted only) |
+| 3d/GAMESORT.C | 9 | 2 | (rules, counted only) |
 | 3d/GRIDDB.C | 11 | 2 | (rules, counted only) |
 | 3d/VIEW3D.C | 28 | 4 | (rules, counted only) |
 | combat/COMBAT.C | 19 | 17 | (rules, counted only) |
@@ -45,8 +45,8 @@ None.
 | combat/SPELLS2.C | 14 | 13 | (rules, counted only) |
 | conv/BABL.C | 56 | 5 | (rules, counted only) |
 | conv/BABLHACK.C | 28 | 27 | (rules, counted only) |
-| conv/BARTER.C | 33 | 23 | (rules, counted only) |
-| conv/CONVERSE.C | 26 | 18 | (rules, counted only) |
+| conv/BARTER.C | 33 | 24 | (rules, counted only) |
+| conv/CONVERSE.C | 26 | 19 | (rules, counted only) |
 | conv/CONVVARS.C | 2 | 1 | (rules, counted only) |
 | conv/GRDB.C | 10 | 3 | (rules, counted only) |
 | critter/AI.C | 34 | 22 | (rules, counted only) |
@@ -57,17 +57,17 @@ None.
 | event/SCHEDULE.C | 17 | 10 | (rules, counted only) |
 | event/TRIGGER.C | 25 | 23 | (rules, counted only) |
 | event/TRIGSAVE.C | 1 | 0 | (rules, counted only) |
-| event/WORLDEV.C | 59 | 51 | (rules, counted only) |
+| event/WORLDEV.C | 59 | 52 | (rules, counted only) |
 | game/CHARGEN.C | 15 | 10 | 0 |
 | game/CREDITS.C | 1 | 0 | (rules, counted only) |
 | game/GAMEWRAP.C | 14 | 10 | (rules, counted only) |
 | game/MAINLOOP.C | 3 | 1 | (rules, counted only) |
 | game/PLAYDATA.C | 9 | 8 | (rules, counted only) |
-| game/PLAYER.C | 16 | 9 | (rules, counted only) |
+| game/PLAYER.C | 16 | 8 | (rules, counted only) |
 | game/PLAYTIME.C | 5 | 5 | (rules, counted only) |
 | game/SKILLCHK.C | 3 | 3 | (rules, counted only) |
 | game/SKILLS.C | 26 | 22 | (rules, counted only) |
-| game/UWEDIT.C | 21 | 7 | (rules, counted only) |
+| game/UWEDIT.C | 21 | 9 | (rules, counted only) |
 | gfx/COLCYCLE.C | 2 | 2 | (rules, counted only) |
 | gfx/CUTS.C | 73 | 34 | (rules, counted only) |
 | gfx/GRFX.C | 15 | 8 | (rules, counted only) |
@@ -75,9 +75,9 @@ None.
 | gfx/LOADGR.C | 24 | 2 | (rules, counted only) |
 | gfx/SCRSHOT.C | 6 | 0 | (rules, counted only) |
 | gfx/SHOWPIC.C | 2 | 1 | (rules, counted only) |
-| inv/BAGS.C | 13 | 10 | 0 |
-| inv/INVDATA.C | 20 | 11 | 0 |
-| inv/INVPANEL.C | 20 | 16 | 0 |
+| inv/BAGS.C | 13 | 11 | 0 |
+| inv/INVDATA.C | 20 | 12 | 0 |
+| inv/INVPANEL.C | 20 | 17 | 0 |
 | inv/INVSAVE.C | 12 | 8 | 0 |
 | map/LIGHTING.C | 4 | 1 | (rules, counted only) |
 | map/MAP.C | 6 | 4 | (rules, counted only) |
@@ -87,7 +87,7 @@ None.
 | motion/MOTION.C | 21 | 6 | (rules, counted only) |
 | motion/OBJPHYS.C | 11 | 10 | (rules, counted only) |
 | motion/PHYSICS.C | 15 | 13 | (rules, counted only) |
-| motion/PLAYMOVE.C | 14 | 9 | (rules, counted only) |
+| motion/PLAYMOVE.C | 14 | 11 | (rules, counted only) |
 | obj/ANIMOBJ.C | 2 | 0 | (rules, counted only) |
 | obj/COMBINE.C | 5 | 4 | (rules, counted only) |
 | obj/EFFECT.C | 16 | 9 | (rules, counted only) |
@@ -96,12 +96,12 @@ None.
 | obj/MISC.C | 2 | 0 | (rules, counted only) |
 | obj/OBJCLASS.C | 3 | 1 | (rules, counted only) |
 | obj/OBJECTS.C | 31 | 23 | (rules, counted only) |
-| obj/OBJUSE.C | 15 | 14 | (rules, counted only) |
+| obj/OBJUSE.C | 15 | 13 | (rules, counted only) |
 | obj/RECT.C | 1 | 0 | (rules, counted only) |
 | obj/SPEC.C | 1 | 0 | (rules, counted only) |
 | obj/STUFF.C | 1 | 0 | (rules, counted only) |
 | obj/TREASURE.C | 7 | 3 | (rules, counted only) |
-| obj/USEITEMS.C | 25 | 24 | (rules, counted only) |
+| obj/USEITEMS.C | 25 | 25 | (rules, counted only) |
 | sound/SOUND.C | 61 | 21 | (rules, counted only) |
 | sys/ACLZW.C | 3 | 1 | (rules, counted only) |
 | sys/ARC.C | 13 | 1 | (rules, counted only) |
@@ -114,17 +114,17 @@ None.
 | sys/MISCUTIL.C | 21 | 3 | (rules, counted only) |
 | sys/TMPALLOC.C | 7 | 1 | (rules, counted only) |
 | sys/UTIL.C | 4 | 3 | (rules, counted only) |
-| ui/AUTOMAP.C | 28 | 17 | 0 |
-| ui/GAMESCR.C | 9 | 5 | 0 |
-| ui/GAMESTRN.C | 18 | 5 | 0 |
+| ui/AUTOMAP.C | 28 | 18 | 0 |
+| ui/GAMESCR.C | 9 | 6 | 0 |
+| ui/GAMESTRN.C | 18 | 4 | 0 |
 | ui/ICONS.C | 6 | 4 | 0 |
-| ui/INPUT.C | 6 | 1 | 0 |
-| ui/INTERACT.C | 24 | 20 | 0 |
+| ui/INPUT.C | 6 | 2 | 0 |
+| ui/INTERACT.C | 24 | 19 | 0 |
 | ui/JOYSTICK.C | 4 | 0 | 0 |
 | ui/MAINMENU.C | 10 | 6 | 0 |
-| ui/MOUSE.C | 45 | 9 | 0 |
-| ui/PANELS.C | 32 | 18 | 0 |
-| ui/SCROLL.C | 14 | 6 | 0 |
+| ui/MOUSE.C | 45 | 10 | 0 |
+| ui/PANELS.C | 32 | 19 | 0 |
+| ui/SCROLL.C | 14 | 7 | 0 |
 | ui/SCROLLIO.C | 9 | 5 | 0 |
 | ui/STATS.C | 9 | 8 | 0 |
 | ui/WRAPPER.C | 32 | 15 | 0 |
@@ -148,7 +148,7 @@ None.
 | `EndInventory` | inv, 2026-11-25: needs nothing - empty in the original (Exhumed's note: DoesNothing_ovr125_1E6) |
 | `DoInventoryDrag` | inv, 2026-11-25: covered - a thing taken from the world with the button held lands where the button is let go (UWItemDrag, UWClassicDrop; player_3dget, named, is its caller) |
 | `load_inv_pic` | inv, 2026-11-25: covered - the armour's pictures from ARMOR_F or ARMOR_M by the player's sex (UWGameScreenUw2's paperdoll) |
-| `AddToEmptySlot` | inv, 2026-11-25: covered - the pointer's object into an empty place, never the open bag's own (the model's drops, UWGameScreenUw2.fPutInto) |
+| `AddToEmptySlot` | inv, 2026-11-25: covered - the pointer's object into an empty place, never the open bag's own (the model's drops, UWInventoryClicksUw2.PutInto) |
 | `Punt_player_inv` | inv, 2026-11-25: plumbing - frees the original's in-memory inventory before a restore; our save game writes and reads the inventory itself |
 | `replaceInInv` | inv, 2026-11-25: plumbing - the original's inventory save copy |
 | `allocSaveObj` | inv, 2026-11-25: plumbing - the original's inventory save copy |
@@ -157,7 +157,7 @@ None.
 | `hold_scrgr` | panels, 2026-11-25: plumbing - stops a slide where it is, at the editor's restore (UWEDIT) |
 | `free_scrgr` | panels, 2026-11-25: plumbing - frees the slide's buffer |
 | `adjust_compass` | panels, 2026-11-25: TO CHECK IN THE ORIGINAL - it turns the compass one step of sixteen per update the short way towards the heading; ours shows the heading at once (UWGameScreenUw2's compass), which differs only when the heading jumps (a teleport, a load). Test list section 218 |
-| `adjust_panel` | panels, 2026-11-25: covered - the panel's slide (UWGameScreenUw2.fSlideStep, UWPanelTurn.Slides; do_panel_frame named) |
+| `adjust_panel` | panels, 2026-11-25: covered - the panel's slide (UWHudPanelUw2.SlideStep, UWPanelTurn.Slides; do_panel_frame named) |
 | `adr_weapon` | panels, 2026-11-25: plumbing - the EMS buffer of the weapon's pictures |
 | `move_weapon` | panels, 2026-11-25: plumbing - the EMS buffer of the weapon's pictures |
 | `init_panelflip` | panels, 2026-11-25: plumbing - draws the page that slides in into a buffer (our pages are drawn as they are) |
@@ -182,26 +182,28 @@ None.
 | `do_main_scroll` | scroll, 2026-11-25: plumbing - chooses the game's scroll for printing (ours prints to the scroll that shows) |
 | `do_npc_scroll` | scroll, 2026-11-25: plumbing - chooses the conversation's scroll |
 | `do_play_scroll` | scroll, 2026-11-25: plumbing - chooses the menu scroll |
-| `scroll_up` | scroll, 2026-11-25: covered - a line up, the freed line in the paper colour and the edges rolled (UWMessageLogModel, UWGameScreenUw2.fApplyEdges; draw_edges named) |
+| `scroll_up` | scroll, 2026-11-25: covered - a line up, the freed line in the paper colour and the edges rolled (UWMessageLogModel, UWHudMessageLogUw2.ApplyEdges; draw_edges named) |
 | `scroll_wrap` | scroll, 2026-11-25: covered - the word wrap at the last space, a word longer than a line broken on a fresh line (UWTextLayout.WrapText, the first game's same routine) |
 | `draw_scroll` | scroll, 2026-11-25: covered - clears the box in the paper colour 0x71 (UWGameScreenUw2's paper, MessageLog.PaperColour) |
 | `seg043_3619_669` | scroll, 2026-11-25: needs nothing - never called in UW2.EXE (Exhumed's note) |
-| `init_scroll` | scroll, 2026-11-25: covered - the game's scroll cleared with its edges at the game screen's start (UWGameScreenUw2.fBuildScroll) |
+| `init_scroll` | scroll, 2026-11-25: covered - the game's scroll cleared with its edges at the game screen's start (UWHudMessageLogUw2.Build) |
 | `pick_scroll` | scroll, 2026-11-25: plumbing - the scroll an answer is typed into, the conversation's or the game's (ours: the prompt's line where the host puts it, UWCountAskUw2) |
 | `wd_replace` | scroll, 2026-11-25: covered - the count typed after "Move how many?" rewritten by a click's one or all (the first game's UWCountPrompt: a left click one, a right click all; AskHowMany named) |
-| `wd_bool` | scroll, 2026-11-25: covered - the yes/no answer rewritten in place by Y and N, No on Escape (UWYesNoPrompt's line, UWGameScreenUw2.fShowYesNoLine; wyorn named) |
+| `wd_bool` | scroll, 2026-11-25: covered - the yes/no answer rewritten in place by Y and N, No on Escape (UWYesNoPrompt's line, UWPromptController; wyorn named) |
 | `init_strings` | texts, 2026-11-25: plumbing - opens STRINGS.PAK (ours: UWStrings reads it) |
 | `make_string` | texts, 2026-11-25: covered - a conversation's strings made at run time and the player's name (UWConversationVM's own string table, the name from the player record) |
 | `replace_string` | texts, 2026-11-25: covered - the same, a made string pointed at new text (the conversation's ask string) |
 | `clear_dynamics` | texts, 2026-11-25: covered - a conversation's made strings dropped at its end |
-| `game_strings_3` | texts, 2026-11-25: covered - up to three game strings run together (the status lines of print_info, fSayStatus, and the hunger's, both named) |
+| `game_strings_3` | texts, 2026-11-25: covered - up to three game strings run together (the status lines of print_info, SayStatus, and the hunger's, both named) |
 | `LoadFileStringsPak_seg039_547` | texts, 2026-11-25: plumbing - reads STRINGS.PAK's Huffman tree (UWStrings) |
 | `seg039_3452_5E1` | texts, 2026-11-25: plumbing - frees the strings |
 | `read_string` | texts, 2026-11-25: plumbing - decodes a string from STRINGS.PAK (UWStrings) |
 | `seg039_3452_781` | texts, 2026-11-25: plumbing - the Huffman decoder's bit reader |
 | `seg039_3452_7B2` | texts, 2026-11-25: plumbing - the Huffman tree's walk |
+| `seg039_3452_814` | texts, 2026-12-27: plumbing - upper-cases a string for the statistics page (C#'s own, UWCharacterSheet) |
 | `seg039_3452_857` | texts, 2026-11-25: plumbing - lower-cases a string for the conversation's comparisons (C#'s own) |
 | `seg039_3452_89A` | texts, 2026-11-25: plumbing - atoi by hand (the conversation's number reading) |
+| `player_3dtalk` | ui, 2026-12-27: covered - the creature clicked is talked to when the button comes up, as far as one sees (UWSessionTalk.TryTalkTo; TalkTo is named) |
 | `str_cat` | texts, 2026-11-25: plumbing - strcat |
 | `init_mouse` | mouse, 2026-11-25: plumbing - the mouse driver's start (ours: UWPointer) |
 | `_actual_mhide` | mouse, 2026-11-25: plumbing - hides the drawn cursor and restores what lay under it |
@@ -220,11 +222,11 @@ None.
 | `do_keyboard_input` | mouse, 2026-11-25: plumbing - reads a key with Ctrl, Alt and Shift (ours: the Input System, UWControls) |
 | `get_input` | mouse, 2026-11-25: plumbing - alternates mouse and keyboard into one event (ours: the Input System) |
 | `mouse_get_input_sp` | mouse, 2026-11-25: plumbing - the same |
-| `defineMouseRegion` | mouse, 2026-11-25: covered - the cursor regions that pick the pointer's picture (the view's arrows by RegionCursor, UWGameScreenUw2.fUpdatePointer) |
+| `defineMouseRegion` | mouse, 2026-11-25: covered - the cursor regions that pick the pointer's picture (the view's arrows by RegionCursor, UWPointerCursorUw2.Update) |
 | `undefineMouseRegion` | mouse, 2026-11-25: covered - the same |
-| `unforce_mouse_cursor` | mouse, 2026-11-25: covered - a forced pointer (the red X, the aim, the thing on the pointer) given back (UWGameScreenUw2.fUpdatePointer; force_mouse_cursor named) |
+| `unforce_mouse_cursor` | mouse, 2026-11-25: covered - a forced pointer (the red X, the aim, the thing on the pointer) given back (UWPointerCursorUw2.Update; force_mouse_cursor named) |
 | `mouse_check_reg` | mouse, 2026-11-25: plumbing - a box test |
-| `checkMouse` | mouse, 2026-11-25: covered - the region under the pointer picks the picture (fUpdatePointer) |
+| `checkMouse` | mouse, 2026-11-25: covered - the region under the pointer picks the picture (UpdatePointer) |
 | `port_mouse_look` | mouse, 2026-11-25: needs nothing - Underworld Exhumed's own mouse look, not in UW2.EXE |
 | `mouse_look_set` | mouse, 2026-11-25: needs nothing - Underworld Exhumed's own mouse look, not in UW2.EXE |
 | `port_mouse_look_toggle` | mouse, 2026-11-25: needs nothing - Underworld Exhumed's own mouse look, not in UW2.EXE |
@@ -249,7 +251,7 @@ None.
 | `JoyStickCalibration_seg011_1B8` | mouse, 2026-11-25: needs nothing - the DOS joystick calibration; ours reads gamepads through the Input System |
 | `seg011_2C6` | mouse, 2026-11-25: plumbing - the joystick's position |
 | `donothing_opt` | options, 2026-11-25: needs nothing - empty in the original |
-| `resume_play_opt` | options, 2026-11-25: covered - Return clears the scroll and ends the options (UWOptionsPanelUw2's Close, UWGameScreenUw2.ClearScroll) |
+| `resume_play_opt` | options, 2026-11-25: covered - Return clears the scroll and ends the options (UWOptionsPanelUw2's Close, UWMessageLog.ResetMessages) |
 | `detail_set_opt` | options, 2026-11-25: covered - a detail button sets the level at once and shows its message (UWOptionsPanelUw2's SetDetail, UWGraphicsDetail.Choose) |
 | `done_ovr136_315` | options, 2026-11-25: covered - Done ends the options (UWOptionsPanelUw2) |
 | `quit_do_opt` | options, 2026-11-25: covered - Yes leaves the game, No goes back (UWOptionsPanelUw2's Quit) |
@@ -280,7 +282,7 @@ None.
 | `ShowDungeonMap` | automap, 2026-11-25: covered - the seen tiles, three pixels a tile, their sides shaded against unseen or solid neighbours (UWAutomapPainter, the first game's painter with the second game's ice; DoTile named) |
 | `ShadeSide` | automap, 2026-11-25: covered - a tile's side shaded (UWAutomapPainter) |
 | `PixelDarken` | automap, 2026-11-25: covered - one pixel darkened (UWAutomapPainter's steps) |
-| `DoDoorTile` | automap, 2026-11-25: covered - a door's mark on the map (UWAutomapPainter.fDoor) |
+| `DoDoorTile` | automap, 2026-11-25: covered - a door's mark on the map (UWAutomapPainter.Door) |
 | `CornerShade_ovr094_9D2` | automap, 2026-11-25: covered - the corner pixel where two shaded sides meet (UWAutomapPainter's corner) |
 | `GetTheWords` | automap, 2026-11-25: covered - a level's notes read from the save (UWMapNotesModel, UWAutomapStateUw2) |
 | `automap_scr` | automap, 2026-11-25: covered - keeps the music going while the map shows (the music runs on its own) |

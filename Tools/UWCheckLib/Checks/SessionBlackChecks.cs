@@ -4,78 +4,74 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SCENE'S FACTS AND THE VIEW'S BLACK ON THE SESSION (cleanup plan 2, phase G step G-f3a, 2026-12-18; D144 (a), D145
-    /// (a), D146 (a)): the session's black without Unity - the blink's action after one frame shown fully black, its end, the
+    /// THE SCENE'S FACTS AND THE VIEW'S BLACK ON THE SESSION: the session's black without Unity - the blink's action after one frame shown fully black, its end, the
     /// first game's hard night with the clock held and a blink refused in it, the second game's night with its fades and a
     /// blink riding it, a flash the picture cannot show, the drop at a scene's end - and the world's facts the tick reads
     /// where they are kept (the level and its index, the world built, either game's world running).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSessionBlack()
+        private void CheckSessionBlack()
         {
             Check.Group("Session black and the scene's facts (G-f3a: the view's black, the world's facts on the session)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
-            IUWBlackPresentation lIPictureBefore = UWProgramRun.Current.BlackPresentation;
+            UWGameSession before = Session;
 
             try
             {
-                fCheckBlackBlink();
-                fCheckBlackNights();
-                fCheckBlackFlashAndDrop();
-                fCheckWorldFacts();
+                CheckBlackBlink();
+                CheckBlackNights();
+                CheckBlackFlashAndDrop();
+                CheckWorldFacts();
             }
             finally
             {
-                UWProgramRun.Current.BlackPresentation = lIPictureBefore;
-                UWClockHolds.Release(UWClockHolds.NightHold);
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The first game's blink at 30 frames a second: 0.6 s, its action after the frame shown fully black at its
         /// middle, its end when it is over; the input held throughout, the clock not.</summary>
-        private static void fCheckBlackBlink()
+        private static void CheckBlackBlink()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
-            UWSessionBlack lOBlack = lOSession.Black;
-            BlackPicture lOPicture = new BlackPicture();
-            List<string> lOSeen = new List<string>();
-            int liActionAt = -1;
-            int liEndAt = -1;
-            int liFrame = 0;
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWSessionBlack black = session.Black;
+            BlackPicture picture = new BlackPicture();
+            List<string> seen = new List<string>();
+            int actionAt = -1;
+            int endAt = -1;
+            int frame = 0;
 
-            UWProgramRun.Current.BlackPresentation = lOPicture;
+            session.Ports.Black = picture;
 
-            bool lbTaken = lOBlack.Blink(() => liActionAt = liFrame, () => liEndAt = liFrame);
-            bool lbSecond = lOBlack.Blink(() => { }, null);
+            bool taken = black.Blink(() => actionAt = frame, () => endAt = frame);
+            bool second = black.Blink(() => { }, null);
 
-            lOSeen.Add("taken " + lbTaken + ", a second " + lbSecond + ", busy " + lOBlack.IsBusy + ", held " + lOPicture.Held
-                + ", clock " + UWClockHolds.IsHeldBy(UWClockHolds.NightHold));
+            seen.Add("taken " + taken + ", a second " + second + ", busy " + black.IsBusy + ", held " + picture.Held
+                + ", clock " + session.Program.ClockHolds.IsHeldBy(UWClockHolds.NightHold));
 
-            float lfBeforeAction = -1f;
+            float beforeAction = -1f;
 
-            for (liFrame = 1; liFrame <= 30 && liEndAt < 0; liFrame++)
+            for (frame = 1; frame <= 30 && endAt < 0; frame++)
             {
-                lOBlack.Step(1.0 / 30.0);
+                black.Step(1.0 / 30.0);
 
-                if (liActionAt < 0)
-                    lfBeforeAction = lOPicture.LastAlpha;
+                if (actionAt < 0)
+                    beforeAction = picture.LastAlpha;
             }
 
-            lOSeen.Add("action at frame " + liActionAt + " after alpha " + lfBeforeAction.ToString("0.00") + ", end at frame " + liEndAt
-                + ", blinking " + lOBlack.IsBlinking + ", active " + lOBlack.IsActive + ", held " + lOPicture.Held
-                + ", drawn " + lOPicture.LastUp);
+            seen.Add("action at frame " + actionAt + " after alpha " + beforeAction.ToString("0.00") + ", end at frame " + endAt
+                + ", blinking " + black.IsBlinking + ", active " + black.IsActive + ", held " + picture.Held
+                + ", drawn " + picture.LastUp);
 
             // A long frame steps the fade at most MaxStep (1/30 s): a level load's frame skips no fade.
-            lOBlack.Blink(() => { }, null);
-            lOBlack.Step(1.0);
-            lOSeen.Add("after a second's frame alpha " + lOBlack.Alpha.ToString("0.00"));
-            lOBlack.Drop();
+            black.Blink(() => { }, null);
+            black.Step(1.0);
+            seen.Add("after a second's frame alpha " + black.Alpha.ToString("0.00"));
+            black.Drop();
 
             Check.Str("black (G-f3a), the first game's blink: taken once, the action after one frame fully black, the end",
-                string.Join("; ", lOSeen),
+                string.Join("; ", seen),
                 "taken True, a second False, busy True, held True, clock False; action at frame 10 after alpha 1.00, end at frame 19, "
                     + "blinking False, active False, held False, drawn False; after a second's frame alpha 0.11");
         }
@@ -83,126 +79,125 @@ namespace UnderworldRevisited.Tools
         /// <summary>The first game's night is hard and refuses a blink; the second game's fades and a blink rides it - its action
         /// at the night's middle, its end with the night's end. The clock is held exactly while a night's black runs. A frame
         /// steps the black at most MaxStep (1/30 s): the first game's one-second night takes 30 frames of a tenth.</summary>
-        private static void fCheckBlackNights()
+        private static void CheckBlackNights()
         {
-            UWProgramRun.Current.BlackPresentation = null;
+            UWGameSession firstSession = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWSessionBlack black = firstSession.Black;
 
-            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
-            UWSessionBlack lOBlack = lOFirst.Black;
+            black.Night(1f);
 
-            lOBlack.Night(1f);
+            string first = "alpha " + black.Alpha.ToString("0.00") + ", night " + black.IsNight + ", clock " + firstSession.Program.ClockHolds.IsHeldBy(UWClockHolds.NightHold)
+                + ", busy " + black.IsBusy + ", blink " + black.Blink(() => { }, null);
 
-            string lsFirst = "alpha " + lOBlack.Alpha.ToString("0.00") + ", night " + lOBlack.IsNight + ", clock " + UWClockHolds.IsHeldBy(UWClockHolds.NightHold)
-                + ", busy " + lOBlack.IsBusy + ", blink " + lOBlack.Blink(() => { }, null);
+            int frames = 0;
 
-            int liFrames = 0;
-
-            while (lOBlack.IsActive && liFrames < 100)
+            while (black.IsActive && frames < 100)
             {
-                lOBlack.Step(0.1);
-                liFrames++;
+                black.Step(0.1);
+                frames++;
             }
 
-            lsFirst += ", over after " + liFrames + " frames, clock " + UWClockHolds.IsHeldBy(UWClockHolds.NightHold);
+            first += ", over after " + frames + " frames, clock " + firstSession.Program.ClockHolds.IsHeldBy(UWClockHolds.NightHold);
 
-            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw2, 1);
+            UWGameSession secondSession = new UWGameSession(UWGameProfiles.Uw2, 1);
 
-            lOBlack = lOSecond.Black;
-            lOBlack.Night(1f);
+            black = secondSession.Black;
+            black.Night(1f);
 
-            string lsSecond = "alpha " + lOBlack.Alpha.ToString("0.00") + ", busy " + lOBlack.IsBusy;
-            int liAction = -1;
-            int liEnd = -1;
+            string second = "alpha " + black.Alpha.ToString("0.00") + ", busy " + black.IsBusy;
+            int action = -1;
+            int end = -1;
 
-            liFrames = 0;
-            lOBlack.Step(0.1);
-            liFrames++;
-            lsSecond += ", blink " + lOBlack.Blink(() => liAction = liFrames, () => liEnd = liFrames) + ", busy " + lOBlack.IsBusy;
+            frames = 0;
+            black.Step(0.1);
+            frames++;
+            second += ", blink " + black.Blink(() => action = frames, () => end = frames) + ", busy " + black.IsBusy;
 
-            while (lOBlack.IsActive && liFrames < 200)
+            while (black.IsActive && frames < 200)
             {
-                liFrames++;
-                lOBlack.Step(1.0 / 30.0);
+                frames++;
+                black.Step(1.0 / 30.0);
             }
 
-            lsSecond += ", action at frame " + liAction + ", end at " + liEnd + " of " + liFrames + ", clock " + UWClockHolds.IsHeldBy(UWClockHolds.NightHold);
+            second += ", action at frame " + action + ", end at " + end + " of " + frames + ", clock " + secondSession.Program.ClockHolds.IsHeldBy(UWClockHolds.NightHold);
 
-            UWGameSession lOEmpty = new UWGameSession(UWGameProfiles.Uw2, 1);
+            UWGameSession empty = new UWGameSession(UWGameProfiles.Uw2, 1);
 
-            lOEmpty.Black.Night(0f);
-            lsSecond += "; a night of 0 s: its fades, active " + lOEmpty.Black.IsActive;
-            lOEmpty.Black.Drop();
+            empty.Black.Night(0f);
+            second += "; a night of 0 s: its fades, active " + empty.Black.IsActive;
+            empty.Black.Drop();
 
             Check.Str("black (G-f3a), the nights: the first game's hard and busy, a blink refused; the second game's fades, a blink "
-                + "rides it", lsFirst + " | " + lsSecond,
+                + "rides it", first + " | " + second,
                 "alpha 1.00, night True, clock True, busy True, blink False, over after 30 frames, clock False | alpha 0.00, busy False, "
                     + "blink True, busy True, action at frame 26, end at 49 of 49, clock False; a night of 0 s: its fades, active True");
         }
 
         /// <summary>A flash the picture cannot show is refused; the first game's flash refuses a blink, the second's lies over
         /// one; the scene's end drops a blink and runs its end.</summary>
-        private static void fCheckBlackFlashAndDrop()
+        private static void CheckBlackFlashAndDrop()
         {
-            BlackPicture lOPicture = new BlackPicture { NoPalette = true };
+            BlackPicture picture = new BlackPicture { NoPalette = true };
 
-            UWProgramRun.Current.BlackPresentation = lOPicture;
+            UWGameSession first = new UWGameSession(UWGameProfiles.Uw1, 1);
 
-            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
+            first.Ports.Black = picture;
 
-            lOFirst.Black.Flash(0xA8, 0.5f);
+            first.Black.Flash(0xA8, 0.5f);
 
-            string lsSeen = "no palette: active " + lOFirst.Black.IsActive;
+            string seen = "no palette: active " + first.Black.IsActive;
 
-            lOPicture.NoPalette = false;
-            lOFirst.Black.Flash(0xA8, 0.5f);
-            lsSeen += "; first game's flash " + lOFirst.Black.FlashPalette.ToString("X") + ", drawn " + lOPicture.LastFlash.ToString("X")
-                + ", input held " + lOPicture.Held + ", blink " + lOFirst.Black.Blink(() => { }, null);
+            picture.NoPalette = false;
+            first.Black.Flash(0xA8, 0.5f);
+            seen += "; first game's flash " + first.Black.FlashPalette.ToString("X") + ", drawn " + picture.LastFlash.ToString("X")
+                + ", input held " + picture.Held + ", blink " + first.Black.Blink(() => { }, null);
 
-            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw2, 1);
-            bool lbEnded = false;
+            UWGameSession second = new UWGameSession(UWGameProfiles.Uw2, 1);
+            bool ended = false;
 
-            lOSecond.Black.Flash(0xA8, 0.5f);
-            lsSeen += "; second game's blink over the flash " + lOSecond.Black.Blink(() => { }, () => lbEnded = true);
-            lOSecond.Black.Drop();
-            lsSeen += ", dropped: end ran " + lbEnded + ", active " + lOSecond.Black.IsActive + ", blinking " + lOSecond.Black.IsBlinking
-                + ", held " + lOPicture.Held;
+            second.Ports.Black = picture;
+            second.Black.Flash(0xA8, 0.5f);
+            seen += "; second game's blink over the flash " + second.Black.Blink(() => { }, () => ended = true);
+            second.Black.Drop();
+            seen += ", dropped: end ran " + ended + ", active " + second.Black.IsActive + ", blinking " + second.Black.IsBlinking
+                + ", held " + picture.Held;
 
-            lOPicture.CannotShow = true;
-            lsSeen += "; nothing shown: blink " + lOSecond.Black.Blink(() => { }, null);
-            lOSecond.Black.Night(1f);
-            lsSeen += ", night " + lOSecond.Black.IsActive;
-            lOFirst.Black.Drop();
+            picture.CannotShow = true;
+            seen += "; nothing shown: blink " + second.Black.Blink(() => { }, null);
+            second.Black.Night(1f);
+            seen += ", night " + second.Black.IsActive;
+            first.Black.Drop();
 
             Check.Str("black (G-f3a): a flash the picture cannot show, the flashes and a blink, the drop, a picture not up",
-                lsSeen,
+                seen,
                 "no palette: active False; first game's flash A8, drawn A8, input held False, blink False; second game's blink over the "
                     + "flash True, dropped: end ran True, active False, blinking False, held False; nothing shown: blink False, night False");
         }
 
         /// <summary>The world's facts the tick reads (D145 (a)): the build's level and index, the first game's world, the second
         /// game's running session, either one running.</summary>
-        private static void fCheckWorldFacts()
+        private static void CheckWorldFacts()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 1);
-            UWSessionWorld lOWorld = lOSession.World;
-            UWLevel lOLevel = new UWLevel(2);
-            List<string> lOSeen = new List<string>();
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWSessionWorld world = session.World;
+            UWLevel level = new UWLevel(2);
+            List<string> seen = new List<string>();
 
-            lOSeen.Add("new: level " + (lOWorld.CurrentLevel != null) + " " + lOWorld.LevelIndex + ", world " + lOWorld.HasWorld + ", running " + lOWorld.IsRunning);
-            lOWorld.EnterLevel(2, lOLevel);
-            lOWorld.HasWorld = true;
-            lOSeen.Add("built: level " + (lOWorld.CurrentLevel == lOLevel) + " " + lOWorld.LevelIndex + ", world " + lOWorld.HasWorld + ", running " + lOWorld.IsRunning);
-            lOWorld.HasWorld = false;
-            lOWorld.IsSecondGameRunning = true;
-            lOSeen.Add("second game: running " + lOWorld.IsRunning);
+            seen.Add("new: level " + (world.CurrentLevel != null) + " " + world.LevelIndex + ", world " + world.HasWorld + ", running " + world.IsRunning);
+            world.EnterLevel(2, level);
+            world.HasWorld = true;
+            seen.Add("built: level " + (world.CurrentLevel == level) + " " + world.LevelIndex + ", world " + world.HasWorld + ", running " + world.IsRunning);
+            world.HasWorld = false;
+            world.IsSecondGameRunning = true;
+            seen.Add("second game: running " + world.IsRunning);
 
             Check.Str("world facts (G-f3a): the level with its index, the first game's world, either game running",
-                string.Join("; ", lOSeen), "new: level False -1, world False, running False; built: level True 2, world True, running True; "
+                string.Join("; ", seen), "new: level False -1, world False, running False; built: level True 2, world True, running True; "
                     + "second game: running True");
         }
 
         /// <summary>A picture of the black that records what it was told.</summary>
-        private sealed class BlackPicture : IUWBlackPresentation
+        private sealed class BlackPicture : IUWBlackPort
         {
             public bool NoPalette;
 
@@ -218,19 +213,19 @@ namespace UnderworldRevisited.Tools
 
             public bool CanShow => !CannotShow;
 
-            public bool CanFlash(int piPaletteIndex)
+            public bool CanFlash(int paletteIndex)
             {
                 return !NoPalette;
             }
 
-            public void Draw(bool pbBlackUp, float pfBlackAlpha, int piFlashPalette)
+            public void Draw(bool blackUp, float blackAlpha, int flashPalette)
             {
-                LastUp = pbBlackUp;
-                LastAlpha = pfBlackAlpha;
-                LastFlash = piFlashPalette;
+                LastUp = blackUp;
+                LastAlpha = blackAlpha;
+                LastFlash = flashPalette;
             }
 
-            public void HoldInput(bool pbNight)
+            public void HoldInput(bool night)
             {
                 Held = true;
             }

@@ -5,7 +5,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 4.7 (2026-10-18): UWMotionStepper, the host's tick accumulator and the two
+    /// UWMotionStepper, the host's tick accumulator and the two
     /// loops of the motion switch. Pinned: Original runs whole steps of its frame length, the same
     /// number at any frame rate (Docs/DEVIATIONS.md, Rules), each after the host kept its
     /// interpolation state; a long frame is capped at MaxFrameTicks plus a step; a held clock runs
@@ -14,226 +14,226 @@ namespace UnderworldRevisited.Tools
     /// and takes exactly one frame. With the game data the real motion walks through the stepper:
     /// the same place at 32, 64 and 128 frames a second, and a pressed jump leaves the ground.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        /// <summary>piFrames rendered frames of 1/piFps seconds; returns the frames the motion ran.</summary>
-        private static int fAdvance(UWMotionStepper pOStepper, int piFps, int piFrames, bool pbSmooth, int piStep,
-            UWPlayerMotion.Command peHeld, IUWMotionStepTarget pOTarget)
+        /// <summary>frames rendered frames of 1/fps seconds; returns the frames the motion ran.</summary>
+        private static int Advance(UWMotionStepper stepper, int fps, int frames, bool smooth, int step,
+            UWPlayerMotion.Command held, IUWMotionStepTarget target)
         {
-            int liRan = 0;
+            int ran = 0;
 
             // The frames' lengths in fine ticks (65536 a second) without a rounding: frame n ends at n * 65536 / fps.
-            for (int liAt = 0; liAt < piFrames; liAt++)
-                liRan += pOStepper.Advance((int)(((liAt + 1L) * 65536 / piFps) - ((long)liAt * 65536 / piFps)), pbSmooth, piStep, peHeld, pOTarget);
+            for (int at = 0; at < frames; at++)
+                ran += stepper.Advance((int)(((at + 1L) * 65536 / fps) - ((long)at * 65536 / fps)), smooth, step, held, target);
 
-            return liRan;
+            return ran;
         }
 
-        /// <summary>One frame of pdSeconds in fine ticks (65536 a second), as the session clock's first frame gives it.</summary>
-        private static int fFine(double pdSeconds)
+        /// <summary>One frame of seconds in fine ticks (65536 a second), as the session clock's first frame gives it.</summary>
+        private static int Fine(double seconds)
         {
-            return (int)Math.Floor(pdSeconds * 65536.0);
+            return (int)Math.Floor(seconds * 65536.0);
         }
 
-        private static void fCheckMotionStepper()
+        private static void CheckMotionStepper()
         {
             Check.Group("Motion stepper (UWMotionStepper - cleanup step 4.7)");
 
-            fCheckStepperOriginal();
-            fCheckStepperSmooth();
-            fCheckStepperJump();
+            CheckStepperOriginal();
+            CheckStepperSmooth();
+            CheckStepperJump();
         }
 
-        private static void fCheckStepperOriginal()
+        private static void CheckStepperOriginal()
         {
             // The same steps at any frame rate: one second at 32, 64 and 128 fps (exact in float).
-            foreach (int liFps in new[] { 32, 64, 128 })
+            foreach (int fps in new[] { 32, 64, 128 })
             {
-                UWMotionStepper lOStepper = new UWMotionStepper();
-                RecordingStepTarget lOTarget = new RecordingStepTarget();
+                UWMotionStepper stepper = new UWMotionStepper();
+                RecordingStepTarget target = new RecordingStepTarget();
 
-                fExpectInt("original: one second at " + liFps + " fps runs 32 steps of 8 ticks",
-                    fAdvance(lOStepper, liFps, liFps, false, 8, UWPlayerMotion.Command.Walk, lOTarget), 32);
-                fExpectInt("original: ... 256 ticks in all at " + liFps + " fps", lOTarget.TotalDt, 256);
+                ExpectInt("original: one second at " + fps + " fps runs 32 steps of 8 ticks",
+                    Advance(stepper, fps, fps, false, 8, UWPlayerMotion.Command.Walk, target), 32);
+                ExpectInt("original: ... 256 ticks in all at " + fps + " fps", target.TotalDt, 256);
             }
 
             // And within a step at the usual rates.
-            foreach (int liFps in new[] { 30, 60, 144, 240 })
+            foreach (int fps in new[] { 30, 60, 144, 240 })
             {
-                UWMotionStepper lOStepper = new UWMotionStepper();
-                RecordingStepTarget lOTarget = new RecordingStepTarget();
-                int liSteps = fAdvance(lOStepper, liFps, liFps * 4, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
+                UWMotionStepper stepper = new UWMotionStepper();
+                RecordingStepTarget target = new RecordingStepTarget();
+                int steps = Advance(stepper, fps, fps * 4, false, 16, UWPlayerMotion.Command.Walk, target);
 
-                fExpectBool("original: four seconds at " + liFps + " fps run 64 steps of 16 ticks (within one)",
-                    Math.Abs(liSteps - 64) <= 1, true);
+                ExpectBool("original: four seconds at " + fps + " fps run 64 steps of 16 ticks (within one)",
+                    Math.Abs(steps - 64) <= 1, true);
             }
 
-            UWMotionStepper lOOrder = new UWMotionStepper();
-            RecordingStepTarget lOOrderTarget = new RecordingStepTarget();
+            UWMotionStepper order = new UWMotionStepper();
+            RecordingStepTarget orderTarget = new RecordingStepTarget();
 
-            lOOrder.Advance(fFine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.Walk, lOOrderTarget);
-            fExpectBool("original: a 1/16 s frame runs four 4-tick steps, each after the host kept its view state",
-                string.Join(",", lOOrderTarget.Calls) == "before,frame,before,frame,before,frame,before,frame", true);
-            fExpectInt("original: ... all with the held walk", lOOrderTarget.Count(UWPlayerMotion.Command.Walk), 4);
+            order.Advance(Fine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.Walk, orderTarget);
+            ExpectBool("original: a 1/16 s frame runs four 4-tick steps, each after the host kept its view state",
+                string.Join(",", orderTarget.Calls) == "before,frame,before,frame,before,frame,before,frame", true);
+            ExpectInt("original: ... all with the held walk", orderTarget.Count(UWPlayerMotion.Command.Walk), 4);
 
-            UWMotionStepper lOFew = new UWMotionStepper();
-            RecordingStepTarget lOFewTarget = new RecordingStepTarget();
+            UWMotionStepper few = new UWMotionStepper();
+            RecordingStepTarget fewTarget = new RecordingStepTarget();
 
-            fExpectInt("original: a 1/60 s frame runs no 16-tick step", lOFew.Advance(fFine(1.0 / 60.0), false, 16,
-                UWPlayerMotion.Command.Walk, lOFewTarget), 0);
-            fExpectBool("original: ... and keeps the 4.27 ticks", lOFew.Remainder == 1092f / 256f, true);
-            fExpectBool("original: ... the view drawn that far towards the next step",
-                lOFew.Alpha(16) == 1092f / 256f / 16f, true);
+            ExpectInt("original: a 1/60 s frame runs no 16-tick step", few.Advance(Fine(1.0 / 60.0), false, 16,
+                UWPlayerMotion.Command.Walk, fewTarget), 0);
+            ExpectBool("original: ... and keeps the 4.27 ticks", few.Remainder == 1092f / 256f, true);
+            ExpectBool("original: ... the view drawn that far towards the next step",
+                few.Alpha(16) == 1092f / 256f / 16f, true);
 
-            UWMotionStepper lOLong = new UWMotionStepper();
-            RecordingStepTarget lOLongTarget = new RecordingStepTarget();
+            UWMotionStepper longStepper = new UWMotionStepper();
+            RecordingStepTarget longTarget = new RecordingStepTarget();
 
-            fExpectInt("original: a one-second hitch runs at most (0x40 + 8) / 8 = 9 steps",
-                lOLong.Advance(fFine(1.0), false, 8, UWPlayerMotion.Command.Walk, lOLongTarget), 9);
-            fExpectBool("original: ... and drops the rest", lOLong.Remainder == 0f, true);
+            ExpectInt("original: a one-second hitch runs at most (0x40 + 8) / 8 = 9 steps",
+                longStepper.Advance(Fine(1.0), false, 8, UWPlayerMotion.Command.Walk, longTarget), 9);
+            ExpectBool("original: ... and drops the rest", longStepper.Remainder == 0f, true);
 
-            UWMotionStepper lOHeld = new UWMotionStepper();
-            RecordingStepTarget lOHeldTarget = new RecordingStepTarget();
+            UWMotionStepper held = new UWMotionStepper();
+            RecordingStepTarget heldTarget = new RecordingStepTarget();
 
-            lOHeld.Advance(fFine(1.0 / 60.0), false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget);
+            held.Advance(Fine(1.0 / 60.0), false, 8, UWPlayerMotion.Command.Walk, heldTarget);
 
-            float lfBefore = lOHeld.Remainder;
+            float before = held.Remainder;
 
-            fExpectInt("original: a held clock runs nothing", lOHeld.Advance(0, false, 8, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
-            fExpectBool("original: ... and owes nothing new", lOHeld.Remainder == lfBefore, true);
+            ExpectInt("original: a held clock runs nothing", held.Advance(0, false, 8, UWPlayerMotion.Command.Walk, heldTarget), 0);
+            ExpectBool("original: ... and owes nothing new", held.Remainder == before, true);
 
-            lOHeld.ResetTime();
-            fExpectBool("original: a placement clears what was owed", lOHeld.Remainder == 0f, true);
+            held.ResetTime();
+            ExpectBool("original: a placement clears what was owed", held.Remainder == 0f, true);
 
-            fExpectInt("step: Original takes the chosen frame length", UWMotionStepper.StepTicks(false, 4, 12), 12);
-            fExpectInt("step: Smooth takes its own step", UWMotionStepper.StepTicks(true, 4, 12), 4);
-            fExpectInt("step: ... at least one tick", UWMotionStepper.StepTicks(true, 0, 12), 1);
-            fExpectInt("step: ... at most MaxFrameTicks", UWMotionStepper.StepTicks(true, 100, 12), UWPlayerMotion.MaxFrameTicks);
+            ExpectInt("step: Original takes the chosen frame length", UWMotionStepper.StepTicks(false, 4, 12), 12);
+            ExpectInt("step: Smooth takes its own step", UWMotionStepper.StepTicks(true, 4, 12), 4);
+            ExpectInt("step: ... at least one tick", UWMotionStepper.StepTicks(true, 0, 12), 1);
+            ExpectInt("step: ... at most MaxFrameTicks", UWMotionStepper.StepTicks(true, 100, 12), UWPlayerMotion.MaxFrameTicks);
         }
 
-        private static void fCheckStepperSmooth()
+        private static void CheckStepperSmooth()
         {
-            UWMotionStepper lOStepper = new UWMotionStepper();
-            RecordingStepTarget lOTarget = new RecordingStepTarget();
+            UWMotionStepper stepper = new UWMotionStepper();
+            RecordingStepTarget target = new RecordingStepTarget();
 
-            fExpectInt("smooth: a rendered frame runs one motion frame", lOStepper.Advance(fFine(1.0 / 60.0), true, 4,
-                UWPlayerMotion.Command.Walk, lOTarget), 1);
-            fExpectInt("smooth: ... of 1/60 s in 1/256 ticks, floored", lOTarget.Dts[0], (int)Math.Floor((256f / 60f) * 256f));
-            fExpectBool("smooth: ... without a step's view state", lOTarget.Calls.Contains("before"), false);
+            ExpectInt("smooth: a rendered frame runs one motion frame", stepper.Advance(Fine(1.0 / 60.0), true, 4,
+                UWPlayerMotion.Command.Walk, target), 1);
+            ExpectInt("smooth: ... of 1/60 s in 1/256 ticks, floored", target.Dts[0], (int)Math.Floor((256f / 60f) * 256f));
+            ExpectBool("smooth: ... without a step's view state", target.Calls.Contains("before"), false);
 
-            fAdvance(lOStepper, 60, 59, true, 4, UWPlayerMotion.Command.Walk, lOTarget);
-            fExpectInt("smooth: one second at 60 fps runs 60 frames", lOTarget.Dts.Count, 60);
-            fExpectBool("smooth: ... 256 ticks of 1/256 in all, the remainder carried (within 2)",
-                Math.Abs(lOTarget.TotalDt - (256 * UWMotionParams.FineTicksPerTick)) <= 2, true);
+            Advance(stepper, 60, 59, true, 4, UWPlayerMotion.Command.Walk, target);
+            ExpectInt("smooth: one second at 60 fps runs 60 frames", target.Dts.Count, 60);
+            ExpectBool("smooth: ... 256 ticks of 1/256 in all, the remainder carried (within 2)",
+                Math.Abs(target.TotalDt - (256 * UWMotionParams.FineTicksPerTick)) <= 2, true);
 
-            UWMotionStepper lO144 = new UWMotionStepper();
-            RecordingStepTarget lO144Target = new RecordingStepTarget();
+            UWMotionStepper stepper144 = new UWMotionStepper();
+            RecordingStepTarget target144 = new RecordingStepTarget();
 
-            fAdvance(lO144, 144, 144, true, 4, UWPlayerMotion.Command.Walk, lO144Target);
-            fExpectBool("smooth: ... and the same at 144 fps (within 2)",
-                Math.Abs(lO144Target.TotalDt - (256 * UWMotionParams.FineTicksPerTick)) <= 2, true);
+            Advance(stepper144, 144, 144, true, 4, UWPlayerMotion.Command.Walk, target144);
+            ExpectBool("smooth: ... and the same at 144 fps (within 2)",
+                Math.Abs(target144.TotalDt - (256 * UWMotionParams.FineTicksPerTick)) <= 2, true);
 
-            UWMotionStepper lOLong = new UWMotionStepper();
-            RecordingStepTarget lOLongTarget = new RecordingStepTarget();
+            UWMotionStepper longStepper = new UWMotionStepper();
+            RecordingStepTarget longTarget = new RecordingStepTarget();
 
-            lOLong.Advance(fFine(1.0), true, 4, UWPlayerMotion.Command.Walk, lOLongTarget);
-            fExpectInt("smooth: a one-second hitch is cut to MaxFrameTicks", lOLongTarget.Dts[0],
+            longStepper.Advance(Fine(1.0), true, 4, UWPlayerMotion.Command.Walk, longTarget);
+            ExpectInt("smooth: a one-second hitch is cut to MaxFrameTicks", longTarget.Dts[0],
                 UWPlayerMotion.MaxFrameTicks * UWMotionParams.FineTicksPerTick);
-            fExpectBool("smooth: ... and drops the rest", lOLong.Remainder == 0f, true);
+            ExpectBool("smooth: ... and drops the rest", longStepper.Remainder == 0f, true);
 
-            UWMotionStepper lOHeld = new UWMotionStepper();
-            RecordingStepTarget lOHeldTarget = new RecordingStepTarget();
+            UWMotionStepper held = new UWMotionStepper();
+            RecordingStepTarget heldTarget = new RecordingStepTarget();
 
-            fExpectInt("smooth: a held clock runs nothing", lOHeld.Advance(0, true, 4, UWPlayerMotion.Command.Walk, lOHeldTarget), 0);
+            ExpectInt("smooth: a held clock runs nothing", held.Advance(0, true, 4, UWPlayerMotion.Command.Walk, heldTarget), 0);
         }
 
-        private static void fCheckStepperJump()
+        private static void CheckStepperJump()
         {
-            UWMotionStepper lOStepper = new UWMotionStepper();
-            RecordingStepTarget lOTarget = new RecordingStepTarget();
+            UWMotionStepper stepper = new UWMotionStepper();
+            RecordingStepTarget target = new RecordingStepTarget();
 
             // 16-tick steps at 60 fps: the first three frames run none.
-            lOStepper.PressJump(UWPlayerMotion.Command.Jump);
-            fAdvance(lOStepper, 60, 3, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
-            fExpectInt("jump: pressed in frames without a step it waits", (int)lOStepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
+            stepper.PressJump(UWPlayerMotion.Command.Jump);
+            Advance(stepper, 60, 3, false, 16, UWPlayerMotion.Command.Walk, target);
+            ExpectInt("jump: pressed in frames without a step it waits", (int)stepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
 
-            lOStepper.Advance(0, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
-            fExpectInt("jump: ... a held clock keeps it", (int)lOStepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
+            stepper.Advance(0, false, 16, UWPlayerMotion.Command.Walk, target);
+            ExpectInt("jump: ... a held clock keeps it", (int)stepper.PendingJump, (int)UWPlayerMotion.Command.Jump);
 
-            fAdvance(lOStepper, 60, 8, false, 16, UWPlayerMotion.Command.Walk, lOTarget);
-            fExpectBool("jump: the next step takes it", lOTarget.Commands.Count >= 2 && lOTarget.Commands[0] == UWPlayerMotion.Command.Jump, true);
-            fExpectInt("jump: ... in place of the walk for exactly one frame", lOTarget.Count(UWPlayerMotion.Command.Jump), 1);
-            fExpectInt("jump: ... the walk goes on after it", (int)lOTarget.Commands[1], (int)UWPlayerMotion.Command.Walk);
-            fExpectInt("jump: ... and it is gone", (int)lOStepper.PendingJump, (int)UWPlayerMotion.Command.None);
+            Advance(stepper, 60, 8, false, 16, UWPlayerMotion.Command.Walk, target);
+            ExpectBool("jump: the next step takes it", target.Commands.Count >= 2 && target.Commands[0] == UWPlayerMotion.Command.Jump, true);
+            ExpectInt("jump: ... in place of the walk for exactly one frame", target.Count(UWPlayerMotion.Command.Jump), 1);
+            ExpectInt("jump: ... the walk goes on after it", (int)target.Commands[1], (int)UWPlayerMotion.Command.Walk);
+            ExpectInt("jump: ... and it is gone", (int)stepper.PendingJump, (int)UWPlayerMotion.Command.None);
 
-            UWMotionStepper lOMany = new UWMotionStepper();
-            RecordingStepTarget lOManyTarget = new RecordingStepTarget();
+            UWMotionStepper many = new UWMotionStepper();
+            RecordingStepTarget manyTarget = new RecordingStepTarget();
 
-            lOMany.PressJump(UWPlayerMotion.Command.StandingJump);
-            lOMany.Advance(fFine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.None, lOManyTarget);
-            fExpectInt("jump: of four steps in one frame only the first jumps", lOManyTarget.Count(UWPlayerMotion.Command.StandingJump), 1);
-            fExpectInt("jump: ... the first", (int)lOManyTarget.Commands[0], (int)UWPlayerMotion.Command.StandingJump);
+            many.PressJump(UWPlayerMotion.Command.StandingJump);
+            many.Advance(Fine(1.0 / 16.0), false, 4, UWPlayerMotion.Command.None, manyTarget);
+            ExpectInt("jump: of four steps in one frame only the first jumps", manyTarget.Count(UWPlayerMotion.Command.StandingJump), 1);
+            ExpectInt("jump: ... the first", (int)manyTarget.Commands[0], (int)UWPlayerMotion.Command.StandingJump);
 
-            UWMotionStepper lOSmooth = new UWMotionStepper();
-            RecordingStepTarget lOSmoothTarget = new RecordingStepTarget();
+            UWMotionStepper smooth = new UWMotionStepper();
+            RecordingStepTarget smoothTarget = new RecordingStepTarget();
 
-            lOSmooth.PressJump(UWPlayerMotion.Command.Jump);
-            fAdvance(lOSmooth, 60, 2, true, 4, UWPlayerMotion.Command.Walk, lOSmoothTarget);
-            fExpectBool("jump: Smooth takes it with the next frame, then walks",
-                lOSmoothTarget.Commands[0] == UWPlayerMotion.Command.Jump && lOSmoothTarget.Commands[1] == UWPlayerMotion.Command.Walk, true);
+            smooth.PressJump(UWPlayerMotion.Command.Jump);
+            Advance(smooth, 60, 2, true, 4, UWPlayerMotion.Command.Walk, smoothTarget);
+            ExpectBool("jump: Smooth takes it with the next frame, then walks",
+                smoothTarget.Commands[0] == UWPlayerMotion.Command.Jump && smoothTarget.Commands[1] == UWPlayerMotion.Command.Walk, true);
 
-            UWMotionStepper lODropped = new UWMotionStepper();
+            UWMotionStepper dropped = new UWMotionStepper();
 
-            lODropped.PressJump(UWPlayerMotion.Command.Jump);
-            lODropped.DropPendingJump();
-            fExpectInt("jump: a window taking the controls drops it", (int)lODropped.PendingJump, (int)UWPlayerMotion.Command.None);
+            dropped.PressJump(UWPlayerMotion.Command.Jump);
+            dropped.DropPendingJump();
+            ExpectInt("jump: a window taking the controls drops it", (int)dropped.PendingJump, (int)UWPlayerMotion.Command.None);
         }
 
         /// <summary>The real motion through the stepper (needs COMOBJ.DAT).</summary>
-        private static void fCheckMotionStepperWalk(DataImport pOData)
+        private void CheckMotionStepperWalk(DataImport data)
         {
             Check.Group("Motion stepper with the motion (cleanup step 4.7)");
 
-            if (pOData == null || pOData.CommonObjectProperties == null)
+            if (data == null || data.GameData.CommonObjectProperties == null)
             {
-                fFail("motion stepper", "no COMOBJ.DAT");
+                Fail("motion stepper", "no COMOBJ.DAT");
 
                 return;
             }
 
-            UWRandom.UseSeed(31);
+            Session.Random.Reseed(31);
 
-            int liFirstY = -1;
-            bool lbSame = true;
+            int firstY = -1;
+            bool same = true;
 
-            foreach (int liFps in new[] { 32, 64, 128 })
+            foreach (int fps in new[] { 32, 64, 128 })
             {
-                UWPlayerMotion lOPlayer = fMakePlayer(new FakeMotionWorld(), pOData, 8, 4);
-                UWMotionStepper lOStepper = new UWMotionStepper();
-                MotionStepTarget lOTarget = new MotionStepTarget(lOPlayer);
+                UWPlayerMotion player = MakePlayer(new FakeMotionWorld(_context), data, 8, 4);
+                UWMotionStepper stepper = new UWMotionStepper();
+                MotionStepTarget target = new MotionStepTarget(player);
 
-                lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                fAdvance(lOStepper, liFps, liFps, false, 8, UWPlayerMotion.Command.Walk, lOTarget);
+                player.MotionCommand = UWPlayerMotion.Command.Walk;
+                player.Walk = UWPlayerMotion.WalkRun;
+                Advance(stepper, fps, fps, false, 8, UWPlayerMotion.Command.Walk, target);
 
-                if (liFirstY < 0)
-                    liFirstY = lOPlayer.Params.Y;
-                else if (lOPlayer.Params.Y != liFirstY)
-                    lbSame = false;
+                if (firstY < 0)
+                    firstY = player.Params.Y;
+                else if (player.Params.Y != firstY)
+                    same = false;
             }
 
-            fExpectBool("walk: a second's run in Original ends on the same unit at 32, 64 and 128 fps", lbSame, true);
-            fExpectBool("walk: ... and has moved", liFirstY > (4 << 8) + 0x80, true);
+            ExpectBool("walk: a second's run in Original ends on the same unit at 32, 64 and 128 fps", same, true);
+            ExpectBool("walk: ... and has moved", firstY > (4 << 8) + 0x80, true);
 
-            UWPlayerMotion lOJumper = fMakePlayer(new FakeMotionWorld(), pOData, 8, 8);
-            UWMotionStepper lOJumpStepper = new UWMotionStepper();
-            MotionStepTarget lOJumpTarget = new MotionStepTarget(lOJumper);
+            UWPlayerMotion jumper = MakePlayer(new FakeMotionWorld(_context), data, 8, 8);
+            UWMotionStepper jumpStepper = new UWMotionStepper();
+            MotionStepTarget jumpTarget = new MotionStepTarget(jumper);
 
-            lOJumpStepper.PressJump(UWPlayerMotion.Command.StandingJump);
-            fAdvance(lOJumpStepper, 60, 1, false, 16, UWPlayerMotion.Command.None, lOJumpTarget);
-            fExpectBool("jump: still on the ground in a frame without a step", lOJumper.IsAirborne, false);
-            fAdvance(lOJumpStepper, 60, 3, false, 16, UWPlayerMotion.Command.None, lOJumpTarget);
-            fExpectBool("jump: ... off it after the next step", lOJumper.IsAirborne || lOJumper.Params.Vz > 0, true);
+            jumpStepper.PressJump(UWPlayerMotion.Command.StandingJump);
+            Advance(jumpStepper, 60, 1, false, 16, UWPlayerMotion.Command.None, jumpTarget);
+            ExpectBool("jump: still on the ground in a frame without a step", jumper.IsAirborne, false);
+            Advance(jumpStepper, 60, 3, false, 16, UWPlayerMotion.Command.None, jumpTarget);
+            ExpectBool("jump: ... off it after the next step", jumper.IsAirborne || jumper.Params.Vz > 0, true);
         }
     }
 }

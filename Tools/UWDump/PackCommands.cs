@@ -10,7 +10,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE PICTURE PACK TOOLS (Docs/WIDESCREEN-WEAPONS-PLAN.md section 5, step 4, 2026-11-09): weapon-guide shows
+    /// THE PICTURE PACK TOOLS (Docs/WIDESCREEN-WEAPONS-PLAN.md section 5): weapon-guide shows
     /// where each weapon picture lies on a wide screen, pack-strip turns whole painted pictures into a pack of
     /// only the new pixels, pack-check reports what the game would make of a pack. All from the player's own
     /// installation; nothing of the original goes into a pack.
@@ -27,55 +27,55 @@ namespace UnderworldRevisited.Tools
 
         private const double GuidePixelAspect = 1.0 / 1.2;
 
-        private static readonly string[] msGuideWeapons = { "1 Sword", "2 Axe", "3 Mace", "4 Fist" };
+        private static readonly string[] s_guideWeapons = { "1 Sword", "2 Axe", "3 Mace", "4 Fist" };
 
-        private static readonly string[] msGuideAttacks = { "slash", "bash", "thrust" };
+        private static readonly string[] s_guideAttacks = { "slash", "bash", "thrust" };
 
         /// <summary>A picture's move as weapon-frames names it: "05 slash swing 1".</summary>
-        private static string fMoveName(int piAt)
+        private static string MoveName(int at)
         {
-            return string.Format("{0:00} {1}", piAt + 1, piAt == 27 ? "ready"
-                : msGuideAttacks[piAt / 9] + (piAt % 9 < 4 ? " wind-up " + ((piAt % 9) + 1) : " swing " + ((piAt % 9) - 3)));
+            return string.Format("{0:00} {1}", at + 1, at == 27 ? "ready"
+                : s_guideAttacks[at / 9] + (at % 9 < 4 ? " wind-up " + ((at % 9) + 1) : " swing " + ((at % 9) - 3)));
         }
 
         /// <summary>Half a screen's width in the pictures' pixels, for an aspect ratio, at the modern scheme's scale.</summary>
-        private static int fHalfScreen(double pdAspect)
+        private static int HalfScreen(double aspect)
         {
-            return (int)Math.Round(pdAspect * (GuideViewHeight / GuideWeaponScale) / GuidePixelAspect / 2.0);
+            return (int)Math.Round(aspect * (GuideViewHeight / GuideWeaponScale) / GuidePixelAspect / 2.0);
         }
+
+        /// <summary>How close to the view's border a picture's edge counts as cut: one pixel - the sword's raised blade
+        /// (WEAPONS_0E, 112 rows) starts one row below the view's top and ends flat there.</summary>
+        private const int GuideCutReach = 1;
 
         /// <summary>
         /// A CUT EDGE (weapon-guide, pack-check): the picture's border on the original view's border with opaque pixels
         /// on it - there the original ends where the weapon or the arm goes on. A border inside the view is only the
-        /// picture's tight crop, and the view's bottom is the screen's own in the modern scheme. piX, piY: the picture's
+        /// picture's tight crop, and the view's bottom is the screen's own in the modern scheme. x, y: the picture's
         /// place in the view (WEAPONS.DAT: X from the view's left, Y its top above the view's bottom).
         /// </summary>
-        /// <summary>How close to the view's border a picture's edge counts as cut: one pixel - the sword's raised blade
-        /// (WEAPONS_0E, 112 rows) starts one row below the view's top and ends flat there (per user, 2026-11-09).</summary>
-        private const int GuideCutReach = 1;
-
-        private static (bool Left, bool Right, bool Top) fCutEdges(UWTexture pOPicture, WeaponCoordinate pOPlace)
+        private static (bool Left, bool Right, bool Top) CutEdges(UWTexture picture, WeaponCoordinate place)
         {
-            UWColor32[] lyPicture = pOPicture.GetUWColor32();
-            int liTop = GuideViewHeight - pOPlace.Y;
-            bool lbLeft = false, lbRight = false, lbTop = false;
+            UWColor32[] pixels = picture.GetUWColor32();
+            int topY = GuideViewHeight - place.Y;
+            bool left = false, right = false, top = false;
 
-            for (int y = 0; y < pOPicture.Height; y++)
+            for (int y = 0; y < picture.Height; y++)
             {
-                lbLeft |= pOPlace.X <= GuideCutReach && lyPicture[y * pOPicture.Width].A != 0;
-                lbRight |= pOPlace.X + pOPicture.Width >= GuideViewWidth - GuideCutReach && lyPicture[(y * pOPicture.Width) + pOPicture.Width - 1].A != 0;
+                left |= place.X <= GuideCutReach && pixels[y * picture.Width].A != 0;
+                right |= place.X + picture.Width >= GuideViewWidth - GuideCutReach && pixels[(y * picture.Width) + picture.Width - 1].A != 0;
             }
 
-            for (int x = 0; x < pOPicture.Width; x++)
-                lbTop |= liTop <= GuideCutReach && lyPicture[x].A != 0;
+            for (int x = 0; x < picture.Width; x++)
+                top |= topY <= GuideCutReach && pixels[x].A != 0;
 
-            return (lbLeft, lbRight, lbTop);
+            return (left, right, top);
         }
 
         // ------------------------------------------------- weapon-guide
 
         /// <summary>The guides' labels: a tiny pixel font of its own (five rows, the letters the labels need).</summary>
-        private static readonly Dictionary<char, string[]> msGuideGlyphs = new Dictionary<char, string[]>
+        private static readonly Dictionary<char, string[]> s_guideGlyphs = new Dictionary<char, string[]>
         {
             ['1'] = new[] { ".#.", "##.", ".#.", ".#.", "###" },
             ['2'] = new[] { "##.", "..#", ".#.", "#..", "###" },
@@ -103,155 +103,155 @@ namespace UnderworldRevisited.Tools
         /// in magenta.
         /// edges.txt lists each picture's place, its cut edges and how many pixels reach each screen's edge.
         /// </summary>
-        private static int fWeaponGuide(DumpContext pOContext, List<string> pOArgs)
+        private static int WeaponGuide(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
-            string lsScale = fTakeOption(pOArgs, "--scale");
-            int liScale = 2;
+            string outputFolder = TakeOption(args, "--out");
+            string scaleOption = TakeOption(args, "--scale");
+            int scale = 2;
 
-            if (lsOut == null || (lsScale != null && (!int.TryParse(lsScale, out liScale) || liScale < 1 || liScale > 8)))
+            if (outputFolder == null || (scaleOption != null && (!int.TryParse(scaleOption, out scale) || scale < 1 || scale > 8)))
             {
                 Console.Error.WriteLine("weapon-guide --out dir [--scale 1-8]");
 
                 return 1;
             }
 
-            if (pOContext.Game.Game != UWGame.Uw1)
+            if (context.Game.Game != UWGame.Uw1)
             {
                 Console.Error.WriteLine("weapon-guide knows the first game's weapons only.");
 
                 return 2;
             }
 
-            List<WeaponCoordinate> lOPlaces = UWWeaponAnimations.ReadUw1Coordinates(pOContext.DataPath);
-            int liHalf43 = fHalfScreen(4.0 / 3.0), liHalf169 = fHalfScreen(16.0 / 9.0), liHalf219 = fHalfScreen(21.0 / 9.0);
-            int liWidth = liHalf219 * 2;
-            int liHeight = (int)Math.Round(GuideViewHeight / GuideWeaponScale);
-            int liCentre = liHalf219;
-            int liViewLeft = liCentre - (GuideViewWidth / 2);
-            int liViewTop = liHeight - GuideViewHeight;
-            StringBuilder lOReport = new StringBuilder();
+            List<WeaponCoordinate> places = UWWeaponAnimations.ReadUw1Coordinates(context.DataPath);
+            int half43 = HalfScreen(4.0 / 3.0), half169 = HalfScreen(16.0 / 9.0), half219 = HalfScreen(21.0 / 9.0);
+            int width = half219 * 2;
+            int height = (int)Math.Round(GuideViewHeight / GuideWeaponScale);
+            int centre = half219;
+            int viewLeft = centre - (GuideViewWidth / 2);
+            int viewTop = height - GuideViewHeight;
+            StringBuilder report = new StringBuilder();
 
-            lOReport.AppendLine("WEAPON PICTURES ON A WIDE SCREEN (uwdump weapon-guide)");
-            lOReport.AppendLine();
-            lOReport.AppendLine("The modern scheme draws the original's 172 x 112 view at 0.8 of the screen's height, its pixels 1/1.2 as wide");
-            lOReport.AppendLine("as high. In the pictures' own pixels a screen is " + liHeight + " rows high and, from its middle to its edge,");
-            lOReport.AppendLine("  4:3   " + liHalf43 + " pixels");
-            lOReport.AppendLine("  16:9  " + liHalf169 + " pixels");
-            lOReport.AppendLine("  21:9  " + liHalf219 + " pixels");
-            lOReport.AppendLine("The original's view reaches " + (GuideViewWidth / 2) + " to each side; its top is " + liViewTop + " rows below the screen's top.");
-            lOReport.AppendLine();
-            lOReport.AppendLine("Per picture: its place on the screen (x from the left edge of a 21:9 screen, y from the top), its cut edges");
-            lOReport.AppendLine("(opaque pixels where it meets the view's edge: there the original ends and the weapon or the arm goes on),");
-            lOReport.AppendLine("and for a cut edge how many pixels it needs to reach the edge of a 16:9 and a 21:9 screen. The view's bottom");
-            lOReport.AppendLine("is the screen's bottom, so nothing is cut there. Pictures without a cut edge need no extension.");
-            lOReport.AppendLine();
+            report.AppendLine("WEAPON PICTURES ON A WIDE SCREEN (uwdump weapon-guide)");
+            report.AppendLine();
+            report.AppendLine("The modern scheme draws the original's 172 x 112 view at 0.8 of the screen's height, its pixels 1/1.2 as wide");
+            report.AppendLine("as high. In the pictures' own pixels a screen is " + height + " rows high and, from its middle to its edge,");
+            report.AppendLine("  4:3   " + half43 + " pixels");
+            report.AppendLine("  16:9  " + half169 + " pixels");
+            report.AppendLine("  21:9  " + half219 + " pixels");
+            report.AppendLine("The original's view reaches " + (GuideViewWidth / 2) + " to each side; its top is " + viewTop + " rows below the screen's top.");
+            report.AppendLine();
+            report.AppendLine("Per picture: its place on the screen (x from the left edge of a 21:9 screen, y from the top), its cut edges");
+            report.AppendLine("(opaque pixels where it meets the view's edge: there the original ends and the weapon or the arm goes on),");
+            report.AppendLine("and for a cut edge how many pixels it needs to reach the edge of a 16:9 and a 21:9 screen. The view's bottom");
+            report.AppendLine("is the screen's bottom, so nothing is cut there. Pictures without a cut edge need no extension.");
+            report.AppendLine();
 
-            Directory.CreateDirectory(lsOut);
+            Directory.CreateDirectory(outputFolder);
 
-            int liWritten = 0, liCut = 0;
+            int written = 0, cut = 0;
 
-            for (int liRecord = 0; liRecord < 4; liRecord++)
+            for (int record = 0; record < 4; record++)
             {
-                string lsFolder = Path.Combine(lsOut, "Right hand", msGuideWeapons[liRecord]);
+                string folder = Path.Combine(outputFolder, "Right hand", s_guideWeapons[record]);
 
-                Directory.CreateDirectory(lsFolder);
-                lOReport.AppendLine(msGuideWeapons[liRecord].Substring(2).ToUpperInvariant());
+                Directory.CreateDirectory(folder);
+                report.AppendLine(s_guideWeapons[record].Substring(2).ToUpperInvariant());
 
-                for (int liAt = 0; liAt < 28; liAt++)
+                for (int at = 0; at < 28; at++)
                 {
-                    int liIndex = (liRecord * 28) + liAt;
-                    UWTexture lOPicture = pOContext.Data.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, liIndex);
+                    int index = (record * 28) + at;
+                    UWTexture picture = context.Data.GameData.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, index);
 
-                    if (lOPicture == null || lOPicture.Width <= 1 || lOPicture.Height <= 1)
+                    if (picture == null || picture.Width <= 1 || picture.Height <= 1)
                         continue;
 
-                    WeaponCoordinate lOPlace = lOPlaces[liIndex];
-                    int liX = liViewLeft + lOPlace.X;
-                    int liY = liViewTop + (GuideViewHeight - lOPlace.Y);
-                    UWColor32[] lyPicture = lOPicture.GetUWColor32();
-                    (bool lbLeft, bool lbRight, bool lbTop) = fCutEdges(lOPicture, lOPlace);
+                    WeaponCoordinate place = places[index];
+                    int pictureX = viewLeft + place.X;
+                    int pictureY = viewTop + (GuideViewHeight - place.Y);
+                    UWColor32[] pixels = picture.GetUWColor32();
+                    (bool left, bool right, bool top) = CutEdges(picture, place);
 
                     // The canvas: dark, the lines, the picture over them, its cut edges beside it.
-                    byte[] lyRgba = new byte[liWidth * liHeight * 4];
+                    byte[] rgba = new byte[width * height * 4];
 
-                    void fPut(int x, int y, byte r, byte g, byte b)
+                    void Put(int x, int y, byte r, byte g, byte b)
                     {
-                        if (x < 0 || y < 0 || x >= liWidth || y >= liHeight)
+                        if (x < 0 || y < 0 || x >= width || y >= height)
                             return;
 
-                        int liAt4 = ((y * liWidth) + x) * 4;
+                        int at4 = ((y * width) + x) * 4;
 
-                        lyRgba[liAt4] = r;
-                        lyRgba[liAt4 + 1] = g;
-                        lyRgba[liAt4 + 2] = b;
-                        lyRgba[liAt4 + 3] = 255;
+                        rgba[at4] = r;
+                        rgba[at4 + 1] = g;
+                        rgba[at4 + 2] = b;
+                        rgba[at4 + 3] = 255;
                     }
 
                     // A label in the pixel font, its top left at x, y.
-                    void fText(int x, int y, string psText, byte r, byte g, byte b)
+                    void Text(int x, int y, string text, byte r, byte g, byte b)
                     {
-                        foreach (char lcChar in psText)
+                        foreach (char letter in text)
                         {
-                            string[] lsRows = msGuideGlyphs[lcChar];
+                            string[] rows = s_guideGlyphs[letter];
 
-                            for (int liRow = 0; liRow < lsRows.Length; liRow++)
+                            for (int row = 0; row < rows.Length; row++)
                             {
-                                for (int liColumn = 0; liColumn < lsRows[liRow].Length; liColumn++)
+                                for (int column = 0; column < rows[row].Length; column++)
                                 {
-                                    if (lsRows[liRow][liColumn] == '#')
-                                        fPut(x + liColumn, y + liRow, r, g, b);
+                                    if (rows[row][column] == '#')
+                                        Put(x + column, y + row, r, g, b);
                                 }
                             }
 
-                            x += lsRows[0].Length + 1;
+                            x += rows[0].Length + 1;
                         }
                     }
 
-                    for (int y = 0; y < liHeight; y++)
+                    for (int y = 0; y < height; y++)
                     {
-                        for (int x = 0; x < liWidth; x++)
-                            fPut(x, y, 28, 28, 32);
+                        for (int x = 0; x < width; x++)
+                            Put(x, y, 28, 28, 32);
                     }
 
                     // The legend: each line's name in its colour, beside its left line, above the view.
-                    fText(3, 3, "21:9", 200, 60, 60);
-                    fText(liCentre - liHalf169 + 3, 3, "16:9", 220, 200, 40);
-                    fText(liCentre - liHalf43 + 3, 3, "4:3", 150, 150, 150);
-                    fText(liViewLeft + 3, liViewTop - 7, "VIEW", 240, 240, 240);
+                    Text(3, 3, "21:9", 200, 60, 60);
+                    Text(centre - half169 + 3, 3, "16:9", 220, 200, 40);
+                    Text(centre - half43 + 3, 3, "4:3", 150, 150, 150);
+                    Text(viewLeft + 3, viewTop - 7, "VIEW", 240, 240, 240);
 
-                    for (int y = 0; y < liHeight; y++)
+                    for (int y = 0; y < height; y++)
                     {
-                        fPut(liCentre - liHalf43, y, 110, 110, 110);
-                        fPut(liCentre + liHalf43 - 1, y, 110, 110, 110);
-                        fPut(liCentre - liHalf169, y, 220, 200, 40);
-                        fPut(liCentre + liHalf169 - 1, y, 220, 200, 40);
-                        fPut(0, y, 200, 60, 60);
-                        fPut(liWidth - 1, y, 200, 60, 60);
+                        Put(centre - half43, y, 110, 110, 110);
+                        Put(centre + half43 - 1, y, 110, 110, 110);
+                        Put(centre - half169, y, 220, 200, 40);
+                        Put(centre + half169 - 1, y, 220, 200, 40);
+                        Put(0, y, 200, 60, 60);
+                        Put(width - 1, y, 200, 60, 60);
                     }
 
-                    for (int y = liViewTop; y < liHeight; y++)
+                    for (int y = viewTop; y < height; y++)
                     {
-                        fPut(liViewLeft, y, 240, 240, 240);
-                        fPut(liViewLeft + GuideViewWidth - 1, y, 240, 240, 240);
+                        Put(viewLeft, y, 240, 240, 240);
+                        Put(viewLeft + GuideViewWidth - 1, y, 240, 240, 240);
                     }
 
-                    for (int x = liViewLeft; x < liViewLeft + GuideViewWidth; x++)
-                        fPut(x, liViewTop, 240, 240, 240);
+                    for (int x = viewLeft; x < viewLeft + GuideViewWidth; x++)
+                        Put(x, viewTop, 240, 240, 240);
 
                     // "CUT" beside the cut edge it names: inside the view at its bottom where the picture leaves room,
                     // else just outside the view's edge (a top edge: at the view's top over the picture).
                     // Free: no pixel of the weapon under the label's eleven by five.
-                    bool fFree(int x, int y)
+                    bool Free(int x, int y)
                     {
-                        for (int liRow = y; liRow < y + 5; liRow++)
+                        for (int row = y; row < y + 5; row++)
                         {
-                            for (int liColumn = x - 1; liColumn < x + 12; liColumn++)
+                            for (int column = x - 1; column < x + 12; column++)
                             {
-                                int liPx = liColumn - liX, liPy = liRow - liY;
+                                int px = column - pictureX, py = row - pictureY;
 
-                                if (liPx >= 0 && liPy >= 0 && liPx < lOPicture.Width && liPy < lOPicture.Height
-                                    && lyPicture[(liPy * lOPicture.Width) + liPx].A != 0)
+                                if (px >= 0 && py >= 0 && px < picture.Width && py < picture.Height
+                                    && pixels[(py * picture.Width) + px].A != 0)
                                     return false;
                             }
                         }
@@ -259,114 +259,114 @@ namespace UnderworldRevisited.Tools
                         return true;
                     }
 
-                    if (lbLeft)
-                        fText(fFree(liViewLeft + 3, liHeight - 8) ? liViewLeft + 3 : liViewLeft - 14, liHeight - 8, "CUT", 255, 0, 255);
+                    if (left)
+                        Text(Free(viewLeft + 3, height - 8) ? viewLeft + 3 : viewLeft - 14, height - 8, "CUT", 255, 0, 255);
 
-                    if (lbRight)
-                        fText(fFree(liViewLeft + GuideViewWidth - 14, liHeight - 8) ? liViewLeft + GuideViewWidth - 14 : liViewLeft + GuideViewWidth + 3,
-                            liHeight - 8, "CUT", 255, 0, 255);
+                    if (right)
+                        Text(Free(viewLeft + GuideViewWidth - 14, height - 8) ? viewLeft + GuideViewWidth - 14 : viewLeft + GuideViewWidth + 3,
+                            height - 8, "CUT", 255, 0, 255);
 
                     // A top edge: just below the view's top, right beside the weapon's top pixels (left of them where
                     // the weapon is in the way or the view ends).
-                    if (lbTop)
+                    if (top)
                     {
-                        int liFirst = lOPicture.Width, liLast = -1;
+                        int first = picture.Width, last = -1;
 
-                        for (int x = 0; x < lOPicture.Width; x++)
+                        for (int x = 0; x < picture.Width; x++)
                         {
-                            if (lyPicture[x].A != 0)
+                            if (pixels[x].A != 0)
                             {
-                                liFirst = Math.Min(liFirst, x);
-                                liLast = x;
+                                first = Math.Min(first, x);
+                                last = x;
                             }
                         }
 
-                        int liRightOf = liX + liLast + 3, liLeftOf = liX + liFirst - 14;
+                        int rightOf = pictureX + last + 3, leftOf = pictureX + first - 14;
 
-                        fText(liRightOf + 11 <= liViewLeft + GuideViewWidth && fFree(liRightOf, liViewTop + 3) ? liRightOf : liLeftOf, liViewTop + 3, "CUT", 255, 0, 255);
+                        Text(rightOf + 11 <= viewLeft + GuideViewWidth && Free(rightOf, viewTop + 3) ? rightOf : leftOf, viewTop + 3, "CUT", 255, 0, 255);
                     }
 
-                    for (int y = 0; y < lOPicture.Height; y++)
+                    for (int y = 0; y < picture.Height; y++)
                     {
-                        for (int x = 0; x < lOPicture.Width; x++)
+                        for (int x = 0; x < picture.Width; x++)
                         {
-                            UWColor32 lOColour = lyPicture[(y * lOPicture.Width) + x];
+                            UWColor32 colour = pixels[(y * picture.Width) + x];
 
-                            if (lOColour.A != 0)
-                                fPut(liX + x, liY + y, lOColour.R, lOColour.G, lOColour.B);
+                            if (colour.A != 0)
+                                Put(pictureX + x, pictureY + y, colour.R, colour.G, colour.B);
                         }
                     }
 
-                    for (int y = 0; y < lOPicture.Height; y++)
+                    for (int y = 0; y < picture.Height; y++)
                     {
-                        if (lbLeft && lyPicture[y * lOPicture.Width].A != 0)
-                            fPut(liX - 1, liY + y, 255, 0, 255);
+                        if (left && pixels[y * picture.Width].A != 0)
+                            Put(pictureX - 1, pictureY + y, 255, 0, 255);
 
-                        if (lbRight && lyPicture[(y * lOPicture.Width) + lOPicture.Width - 1].A != 0)
-                            fPut(liX + lOPicture.Width, liY + y, 255, 0, 255);
+                        if (right && pixels[(y * picture.Width) + picture.Width - 1].A != 0)
+                            Put(pictureX + picture.Width, pictureY + y, 255, 0, 255);
                     }
 
-                    for (int x = 0; x < lOPicture.Width; x++)
+                    for (int x = 0; x < picture.Width; x++)
                     {
-                        if (lbTop && lyPicture[x].A != 0)
-                            fPut(liX + x, liY - 1, 255, 0, 255);
+                        if (top && pixels[x].A != 0)
+                            Put(pictureX + x, pictureY - 1, 255, 0, 255);
                     }
 
-                    string lsMove = fMoveName(liAt);
+                    string move = MoveName(at);
 
-                    PngWriter.Write(Path.Combine(lsFolder, string.Format("{0} - WEAPONS_{1:X2}.png", lsMove, liIndex)), liWidth * liScale, liHeight * liScale,
-                        fScaleUp(lyRgba, liWidth, liHeight, liScale), false);
-                    liWritten++;
+                    PngWriter.Write(Path.Combine(folder, string.Format("{0} - WEAPONS_{1:X2}.png", move, index)), width * scale, height * scale,
+                        ScaleUp(rgba, width, height, scale), false);
+                    written++;
 
-                    List<string> lsCuts = new List<string>();
+                    List<string> cuts = new List<string>();
 
-                    if (lbLeft)
-                        lsCuts.Add("left (16:9 " + Math.Max(0, liX - (liCentre - liHalf169)) + ", 21:9 " + liX + ")");
+                    if (left)
+                        cuts.Add("left (16:9 " + Math.Max(0, pictureX - (centre - half169)) + ", 21:9 " + pictureX + ")");
 
-                    if (lbRight)
-                        lsCuts.Add("right (16:9 " + Math.Max(0, liCentre + liHalf169 - (liX + lOPicture.Width)) + ", 21:9 " + (liWidth - (liX + lOPicture.Width)) + ")");
+                    if (right)
+                        cuts.Add("right (16:9 " + Math.Max(0, centre + half169 - (pictureX + picture.Width)) + ", 21:9 " + (width - (pictureX + picture.Width)) + ")");
 
-                    if (lbTop)
-                        lsCuts.Add("top (" + liY + " to the screen's top)");
+                    if (top)
+                        cuts.Add("top (" + pictureY + " to the screen's top)");
 
-                    if (lsCuts.Count > 0)
-                        liCut++;
+                    if (cuts.Count > 0)
+                        cut++;
 
-                    lOReport.AppendLine(string.Format("  WEAPONS_{0:X2}  {1,-20} {2,3} x {3,3} at {4,3},{5,3}  {6}", liIndex, lsMove.Substring(3), lOPicture.Width,
-                        lOPicture.Height, liX, liY, lsCuts.Count > 0 ? "cut: " + string.Join(", ", lsCuts) : "whole"));
+                    report.AppendLine(string.Format("  WEAPONS_{0:X2}  {1,-20} {2,3} x {3,3} at {4,3},{5,3}  {6}", index, move.Substring(3), picture.Width,
+                        picture.Height, pictureX, pictureY, cuts.Count > 0 ? "cut: " + string.Join(", ", cuts) : "whole"));
                 }
 
-                lOReport.AppendLine();
+                report.AppendLine();
             }
 
-            lOReport.AppendLine("The left hand (WEAPONS_70 to DF) mirrors the right; a pack that does not paint it gets the right hand's");
-            lOReport.AppendLine("extension mirrored.");
-            File.WriteAllText(Path.Combine(lsOut, "edges.txt"), lOReport.ToString().Replace("\r\n", "\n").Replace("\n", Environment.NewLine));
-            Console.WriteLine(liWritten + " guides written to " + lsOut + " (" + liCut + " pictures with a cut edge), the list in edges.txt.");
+            report.AppendLine("The left hand (WEAPONS_70 to DF) mirrors the right; a pack that does not paint it gets the right hand's");
+            report.AppendLine("extension mirrored.");
+            File.WriteAllText(Path.Combine(outputFolder, "edges.txt"), report.ToString().Replace("\r\n", "\n").Replace("\n", Environment.NewLine));
+            Console.WriteLine(written + " guides written to " + outputFolder + " (" + cut + " pictures with a cut edge), the list in edges.txt.");
 
             return 0;
         }
 
-        private static byte[] fScaleUp(byte[] pyRgba, int piWidth, int piHeight, int piScale)
+        private static byte[] ScaleUp(byte[] rgba, int width, int height, int scale)
         {
-            if (piScale == 1)
-                return pyRgba;
+            if (scale == 1)
+                return rgba;
 
-            int liWidth = piWidth * piScale;
-            byte[] lyOut = new byte[liWidth * piHeight * piScale * 4];
+            int scaledWidth = width * scale;
+            byte[] scaled = new byte[scaledWidth * height * scale * 4];
 
-            for (int y = 0; y < piHeight * piScale; y++)
+            for (int y = 0; y < height * scale; y++)
             {
-                for (int x = 0; x < liWidth; x++)
-                    Array.Copy(pyRgba, (((y / piScale) * piWidth) + (x / piScale)) * 4, lyOut, ((y * liWidth) + x) * 4, 4);
+                for (int x = 0; x < scaledWidth; x++)
+                    Array.Copy(rgba, (((y / scale) * width) + (x / scale)) * 4, scaled, ((y * scaledWidth) + x) * 4, 4);
             }
 
-            return lyOut;
+            return scaled;
         }
 
         // ------------------------------------------------- pack-strip
 
-        private static readonly Regex msPictureName = new Regex(@"(?:^|[^0-9A-Za-z])WEAPONS_([0-9A-Fa-f]{1,3})\.png$|^([0-9A-Fa-f]{1,3})\.png$",
+        private static readonly Regex s_pictureName = new Regex(@"(?:^|[^0-9A-Za-z])WEAPONS_([0-9A-Fa-f]{1,3})\.png$|^([0-9A-Fa-f]{1,3})\.png$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
@@ -377,168 +377,168 @@ namespace UnderworldRevisited.Tools
         /// pictures/UW1/WEAPONS.GR/ with its place in extend.json (merged with one already there). A mod.json to fill
         /// in is written where none is. Warns where the original is not found or was painted over.
         /// </summary>
-        private static int fPackStrip(DumpContext pOContext, List<string> pOArgs)
+        private static int PackStrip(DumpContext context, List<string> args)
         {
-            string lsFrom = fTakeOption(pOArgs, "--from");
-            string lsOut = fTakeOption(pOArgs, "--out");
+            string from = TakeOption(args, "--from");
+            string outputFolder = TakeOption(args, "--out");
 
-            if (lsFrom == null || lsOut == null)
+            if (from == null || outputFolder == null)
             {
                 Console.Error.WriteLine("pack-strip [game folder] --from painted-dir --out pack-dir");
 
                 return 1;
             }
 
-            if (pOContext.Game.Game != UWGame.Uw1)
+            if (context.Game.Game != UWGame.Uw1)
             {
                 Console.Error.WriteLine("pack-strip knows the first game's weapons only.");
 
                 return 2;
             }
 
-            if (!Directory.Exists(lsFrom))
+            if (!Directory.Exists(from))
             {
-                Console.Error.WriteLine("No folder " + lsFrom);
+                Console.Error.WriteLine("No folder " + from);
 
                 return 2;
             }
 
-            string lsPictures = Path.Combine(lsOut, UWPictureExtensions.PicturesFolder, "UW1", "WEAPONS.GR");
-            string lsExtend = Path.Combine(lsPictures, "extend.json");
-            SortedDictionary<int, (int Left, int Top)> lOShifts = new SortedDictionary<int, (int Left, int Top)>();
-            Dictionary<int, string> lOSeen = new Dictionary<int, string>();
-            int liWritten = 0, liWarnings = 0, liUnchanged = 0;
+            string pictures = Path.Combine(outputFolder, UWPictureExtensions.PicturesFolder, "UW1", "WEAPONS.GR");
+            string extend = Path.Combine(pictures, "extend.json");
+            SortedDictionary<int, (int Left, int Top)> shifts = new SortedDictionary<int, (int Left, int Top)>();
+            Dictionary<int, string> seen = new Dictionary<int, string>();
+            int written = 0, warnings = 0, unchanged = 0;
 
-            Directory.CreateDirectory(lsPictures);
+            Directory.CreateDirectory(pictures);
 
-            if (File.Exists(lsExtend))
+            if (File.Exists(extend))
             {
-                UWPictureExtension.Shifts lOOld = UWPictureExtension.ParseShifts(File.ReadAllText(lsExtend), out string lsError);
+                UWPictureExtension.Shifts old = UWPictureExtension.ParseShifts(File.ReadAllText(extend), out string error);
 
-                if (lOOld == null)
+                if (old == null)
                 {
-                    Console.Error.WriteLine(lsExtend + ": " + lsError + " - fix or remove it first.");
+                    Console.Error.WriteLine(extend + ": " + error + " - fix or remove it first.");
 
                     return 2;
                 }
 
-                foreach (KeyValuePair<int, (int Left, int Top)> lOPair in lOOld.Pictures)
-                    lOShifts[lOPair.Key] = lOPair.Value;
+                foreach (KeyValuePair<int, (int Left, int Top)> pair in old.Pictures)
+                    shifts[pair.Key] = pair.Value;
             }
 
-            foreach (string lsFile in Directory.GetFiles(lsFrom, "*.png", SearchOption.AllDirectories).OrderBy(psFile => psFile, StringComparer.OrdinalIgnoreCase))
+            foreach (string pngFile in Directory.GetFiles(from, "*.png", SearchOption.AllDirectories).OrderBy(file => file, StringComparer.OrdinalIgnoreCase))
             {
-                string lsName = Path.GetFileName(lsFile);
-                Match lOMatch = msPictureName.Match(lsName);
+                string name = Path.GetFileName(pngFile);
+                Match match = s_pictureName.Match(name);
 
-                if (!lOMatch.Success)
+                if (!match.Success)
                 {
-                    Console.WriteLine("  skipped " + lsName + ": no picture number in its name (WEAPONS_xx)");
+                    Console.WriteLine("  skipped " + name + ": no picture number in its name (WEAPONS_xx)");
                     continue;
                 }
 
-                int liIndex = int.Parse(lOMatch.Groups[1].Success ? lOMatch.Groups[1].Value : lOMatch.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                string lsShown = string.Format("WEAPONS_{0:X2} ({1})", liIndex, lsName);
+                int index = int.Parse(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                string shown = string.Format("WEAPONS_{0:X2} ({1})", index, name);
 
-                if (liIndex >= UWPictureExtensions.Uw1WeaponPictures)
+                if (index >= UWPictureExtensions.Uw1WeaponPictures)
                 {
-                    Console.WriteLine("  skipped " + lsShown + ": WEAPONS.GR has no such picture");
+                    Console.WriteLine("  skipped " + shown + ": WEAPONS.GR has no such picture");
                     continue;
                 }
 
-                if (lOSeen.TryGetValue(liIndex, out string lsBefore))
+                if (seen.TryGetValue(index, out string before))
                 {
-                    Console.WriteLine("  WARNING " + lsShown + " replaces " + lsBefore + " - two paintings of one picture");
-                    liWarnings++;
+                    Console.WriteLine("  WARNING " + shown + " replaces " + before + " - two paintings of one picture");
+                    warnings++;
                 }
 
-                lOSeen[liIndex] = lsName;
+                seen[index] = name;
 
-                UWTexture lOOriginal = pOContext.Data.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, liIndex);
-                UWPngReader.Image lOImage = UWPngReader.Read(File.ReadAllBytes(lsFile), out string lsReadError);
+                UWTexture original = context.Data.GameData.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, index);
+                UWPngReader.Image image = UWPngReader.Read(File.ReadAllBytes(pngFile), out string readError);
 
-                if (lOImage == null)
+                if (image == null)
                 {
-                    Console.WriteLine("  WARNING " + lsShown + ": " + lsReadError);
-                    liWarnings++;
+                    Console.WriteLine("  WARNING " + shown + ": " + readError);
+                    warnings++;
                     continue;
                 }
 
-                if (!UWPictureExtension.TryFindOriginal(lOOriginal, lOImage.Pixels, lOImage.Width, lOImage.Height, out int liLeft, out int liTop, out int liChanged))
+                if (!UWPictureExtension.TryFindOriginal(original, image.Pixels, image.Width, image.Height, out int left, out int top, out int changed))
                 {
-                    Console.WriteLine("  WARNING " + lsShown + ": the original picture is not in it - is it the right number?");
-                    liWarnings++;
+                    Console.WriteLine("  WARNING " + shown + ": the original picture is not in it - is it the right number?");
+                    warnings++;
                     continue;
                 }
 
-                if (liChanged > 0)
+                if (changed > 0)
                 {
-                    Console.WriteLine("  WARNING " + lsShown + ": " + liChanged + " of the original's pixels painted over - the game keeps the original's there");
-                    liWarnings++;
+                    Console.WriteLine("  WARNING " + shown + ": " + changed + " of the original's pixels painted over - the game keeps the original's there");
+                    warnings++;
                 }
 
-                UWColor32[] lyNew = UWPictureExtension.Strip(lOOriginal, lOImage.Pixels, lOImage.Width, lOImage.Height, liLeft, liTop,
-                    out int liNewWidth, out int liNewHeight, out int liNewLeft, out int liNewTop, out int liNewPixels);
-                string lsTarget = Path.Combine(lsPictures, liIndex.ToString("X3") + ".png");
+                UWColor32[] stripped = UWPictureExtension.Strip(original, image.Pixels, image.Width, image.Height, left, top,
+                    out int newWidth, out int newHeight, out int newLeft, out int newTop, out int newPixels);
+                string target = Path.Combine(pictures, index.ToString("X3") + ".png");
 
                 // Nothing painted on it (most of weapon-frames' pictures need nothing): counted, not listed - but a
                 // picture of an earlier run is taken out of the pack, with a line.
-                if (lyNew == null)
+                if (stripped == null)
                 {
-                    liUnchanged++;
+                    unchanged++;
 
-                    if (File.Exists(lsTarget))
+                    if (File.Exists(target))
                     {
-                        File.Delete(lsTarget);
-                        Console.WriteLine("  " + lsShown + ": nothing new painted any more - taken out of the pack");
+                        File.Delete(target);
+                        Console.WriteLine("  " + shown + ": nothing new painted any more - taken out of the pack");
                     }
 
-                    lOShifts.Remove(liIndex);
+                    shifts.Remove(index);
                     continue;
                 }
 
-                byte[] lyRgba = new byte[lyNew.Length * 4];
+                byte[] rgba = new byte[stripped.Length * 4];
 
-                for (int liAt = 0; liAt < lyNew.Length; liAt++)
+                for (int at = 0; at < stripped.Length; at++)
                 {
-                    lyRgba[(liAt * 4) + 0] = lyNew[liAt].R;
-                    lyRgba[(liAt * 4) + 1] = lyNew[liAt].G;
-                    lyRgba[(liAt * 4) + 2] = lyNew[liAt].B;
-                    lyRgba[(liAt * 4) + 3] = lyNew[liAt].A;
+                    rgba[(at * 4) + 0] = stripped[at].R;
+                    rgba[(at * 4) + 1] = stripped[at].G;
+                    rgba[(at * 4) + 2] = stripped[at].B;
+                    rgba[(at * 4) + 3] = stripped[at].A;
                 }
 
-                PngWriter.Write(lsTarget, liNewWidth, liNewHeight, lyRgba, false);
-                lOShifts[liIndex] = (liNewLeft, liNewTop);
-                liWritten++;
-                Console.WriteLine(string.Format("  {0}: {1} new pixels, {2} x {3}, the original at {4},{5}", lsShown, liNewPixels, liNewWidth, liNewHeight,
-                    liNewLeft, liNewTop));
+                PngWriter.Write(target, newWidth, newHeight, rgba, false);
+                shifts[index] = (newLeft, newTop);
+                written++;
+                Console.WriteLine(string.Format("  {0}: {1} new pixels, {2} x {3}, the original at {4},{5}", shown, newPixels, newWidth, newHeight,
+                    newLeft, newTop));
             }
 
-            StringBuilder lOJson = new StringBuilder();
+            StringBuilder json = new StringBuilder();
 
-            lOJson.Append("{\n  \"pictures\": {");
+            json.Append("{\n  \"pictures\": {");
 
-            int liEntry = 0;
+            int entry = 0;
 
-            foreach (KeyValuePair<int, (int Left, int Top)> lOPair in lOShifts)
-                lOJson.Append(liEntry++ == 0 ? "\n" : ",\n").Append("    \"").Append(lOPair.Key.ToString("X3")).Append("\": { \"left\": ")
-                    .Append(lOPair.Value.Left).Append(", \"top\": ").Append(lOPair.Value.Top).Append(" }");
+            foreach (KeyValuePair<int, (int Left, int Top)> pair in shifts)
+                json.Append(entry++ == 0 ? "\n" : ",\n").Append("    \"").Append(pair.Key.ToString("X3")).Append("\": { \"left\": ")
+                    .Append(pair.Value.Left).Append(", \"top\": ").Append(pair.Value.Top).Append(" }");
 
-            lOJson.Append(liEntry > 0 ? "\n  }\n}\n" : "}\n}\n");
-            File.WriteAllText(lsExtend, lOJson.ToString(), new UTF8Encoding(false));
+            json.Append(entry > 0 ? "\n  }\n}\n" : "}\n}\n");
+            File.WriteAllText(extend, json.ToString(), new UTF8Encoding(false));
 
-            string lsManifest = Path.Combine(lsOut, UWModManifest.FileName);
+            string manifest = Path.Combine(outputFolder, UWModManifest.FileName);
 
-            if (!File.Exists(lsManifest))
+            if (!File.Exists(manifest))
             {
-                File.WriteAllText(lsManifest,
+                File.WriteAllText(manifest,
                     "{\n  \"id\": \"yourname.widescreen-weapons\",\n  \"name\": \"Widescreen Weapons\",\n  \"version\": \"1.0\",\n  \"author\": \"yourname\",\n"
                     + "  \"kind\": \"pictures\",\n  \"games\": [\"uw1\"],\n  \"credit\": \"Widescreen weapons by yourname\"\n}\n", new UTF8Encoding(false));
-                Console.WriteLine("  wrote " + lsManifest + " - put your name and the mod's id in it");
+                Console.WriteLine("  wrote " + manifest + " - put your name and the mod's id in it");
             }
 
-            Console.WriteLine(liWritten + " pictures written to " + lsPictures + (liUnchanged > 0 ? ", " + liUnchanged + " without anything new left out" : string.Empty)
-                + ", " + liWarnings + " warnings. Check the pack with pack-check.");
+            Console.WriteLine(written + " pictures written to " + pictures + (unchanged > 0 ? ", " + unchanged + " without anything new left out" : string.Empty)
+                + ", " + warnings + " warnings. Check the pack with pack-check.");
 
             return 0;
         }
@@ -550,54 +550,54 @@ namespace UnderworldRevisited.Tools
         /// applies to this game as the port applies it (UWModGameFiles, into a temporary copy deleted afterwards):
         /// the files it changes, or why it is refused, and the start square of the result.
         /// </summary>
-        private static int fUwmodCheck(DumpContext pOContext, List<string> pOArgs)
+        private static int UwmodCheck(DumpContext context, List<string> args)
         {
-            string lsPack = fTakeOption(pOArgs, "--pack");
+            string pack = TakeOption(args, "--pack");
 
-            if (lsPack == null || !File.Exists(lsPack))
+            if (pack == null || !File.Exists(pack))
             {
                 Console.Error.WriteLine("uwmod-check [game folder] --pack file.uwmod");
 
                 return 1;
             }
 
-            UWModSource lOSource = UWModSource.Zip(lsPack);
-            string lsJson = lOSource?.ReadAllText(UWModManifest.FileName);
-            UWModManifest lOManifest = lsJson != null ? UWModManifest.Parse(lsJson, out _) : null;
+            UWModSource source = UWModSource.Zip(pack);
+            string json = source?.ReadAllText(UWModManifest.FileName);
+            UWModManifest manifest = json != null ? UWModManifest.Parse(json, out _) : null;
 
-            if (lOManifest == null || !lOManifest.IsEditorPackage)
+            if (manifest == null || !manifest.IsEditorPackage)
             {
-                Console.Error.WriteLine(lsPack + " is no package of mod format 2 (a zip with a mod.json of \"format\": 2).");
+                Console.Error.WriteLine(pack + " is no package of mod format 2 (a zip with a mod.json of \"format\": 2).");
 
                 return 2;
             }
 
-            string lsGame = pOContext.Game.Game == UWGame.Uw2 ? "uw2" : "uw1";
-            string lsExtraction = Path.GetDirectoryName(pOContext.DataPath.TrimEnd('\\', '/'));
-            string lsCopy = Path.Combine(Path.GetTempPath(), "uwdump-uwmod-" + Guid.NewGuid().ToString("N"));
+            string game = context.Game.Game == UWGame.Uw2 ? "uw2" : "uw1";
+            string extraction = Path.GetDirectoryName(context.DataPath.TrimEnd('\\', '/'));
+            string copy = Path.Combine(Path.GetTempPath(), "uwdump-uwmod-" + Guid.NewGuid().ToString("N"));
 
-            Console.WriteLine(lOManifest.Id + " " + (lOManifest.Version ?? "?") + " - " + lOManifest.Name + " (" + string.Join(", ", lOManifest.Games) + ")");
+            Console.WriteLine(manifest.Id + " " + (manifest.Version ?? "?") + " - " + manifest.Name + " (" + string.Join(", ", manifest.Games) + ")");
 
             try
             {
-                UWModGameFiles lOFiles = UWModGameFiles.Build(lsExtraction, lsCopy,
-                    new List<UWModCatalog.Entry> { new UWModCatalog.Entry { Source = lOSource, Manifest = lOManifest } }, lsGame);
+                UWModGameFiles files = UWModGameFiles.Build(extraction, copy,
+                    new List<UWModCatalog.Entry> { new UWModCatalog.Entry(source, manifest) }, game);
 
-                foreach (string lsRefused in lOFiles.Refused)
-                    Console.WriteLine("  NOT APPLIED " + lsRefused);
+                foreach (string refused in files.Refused)
+                    Console.WriteLine("  NOT APPLIED " + refused);
 
-                if (lOFiles.Problem != null)
-                    Console.WriteLine("  PROBLEM " + lOFiles.Problem);
+                if (files.Problem != null)
+                    Console.WriteLine("  PROBLEM " + files.Problem);
 
-                if (lOFiles.Applied.Count == 0)
+                if (files.Applied.Count == 0)
                     return 1;
 
-                Console.WriteLine("  applies to this game; it changes " + string.Join(", ", lOFiles.Changed));
+                Console.WriteLine("  applies to this game; it changes " + string.Join(", ", files.Changed));
 
-                string lsProgram = UWModGameFiles.FindFile(lOFiles.Root, pOContext.Game.Executable);
+                string program = UWModGameFiles.FindFile(files.Root, context.Game.Executable);
 
-                if (lsProgram != null && UWStartSquare.TryRead(File.ReadAllBytes(lsProgram), out int liX, out int liY))
-                    Console.WriteLine("  a new character starts at " + liX + "," + liY + " (the original's is " + UWStartSquare.OriginalX + "," + UWStartSquare.OriginalY + ")");
+                if (program != null && UWStartSquare.TryRead(File.ReadAllBytes(program), out int x, out int y))
+                    Console.WriteLine("  a new character starts at " + x + "," + y + " (the original's is " + UWStartSquare.OriginalX + "," + UWStartSquare.OriginalY + ")");
 
                 return 0;
             }
@@ -605,8 +605,8 @@ namespace UnderworldRevisited.Tools
             {
                 try
                 {
-                    if (Directory.Exists(lsCopy))
-                        Directory.Delete(lsCopy, true);
+                    if (Directory.Exists(copy))
+                        Directory.Delete(copy, true);
                 }
                 catch (IOException)
                 {
@@ -622,206 +622,206 @@ namespace UnderworldRevisited.Tools
         /// half-clear pixels, a grAb that disagrees with extend.json, and which weapon pictures are painted. A report;
         /// nothing is changed. Exit code 1 where something keeps a picture or the pack from being used.
         /// </summary>
-        private static int fPackCheck(DumpContext pOContext, List<string> pOArgs)
+        private static int PackCheck(DumpContext context, List<string> args)
         {
-            string lsPack = fTakeOption(pOArgs, "--pack");
+            string pack = TakeOption(args, "--pack");
 
-            if (lsPack == null)
+            if (pack == null)
             {
                 Console.Error.WriteLine("pack-check [game folder] --pack pack-dir-or-zip");
 
                 return 1;
             }
 
-            UWModSource lOSource = Directory.Exists(lsPack) ? UWModSource.Folder(lsPack) : File.Exists(lsPack) ? UWModSource.Zip(lsPack) : null;
+            UWModSource source = Directory.Exists(pack) ? UWModSource.Folder(pack) : File.Exists(pack) ? UWModSource.Zip(pack) : null;
 
-            if (lOSource == null)
+            if (source == null)
             {
-                Console.Error.WriteLine("No pack folder or zip " + lsPack);
+                Console.Error.WriteLine("No pack folder or zip " + pack);
 
                 return 2;
             }
 
-            int liErrors = 0, liWarnings = 0;
+            int errors = 0, warnings = 0;
 
-            void fError(string psText)
+            void Error(string text)
             {
-                Console.WriteLine("  ERROR   " + psText);
-                liErrors++;
+                Console.WriteLine("  ERROR   " + text);
+                errors++;
             }
 
-            void fWarn(string psText)
+            void Warn(string text)
             {
-                Console.WriteLine("  WARNING " + psText);
-                liWarnings++;
+                Console.WriteLine("  WARNING " + text);
+                warnings++;
             }
 
             Console.WriteLine("mod.json");
 
-            string lsJson = lOSource.ReadAllText(UWModManifest.FileName);
-            string lsManifestError = null;
-            UWModManifest lOManifest = lsJson != null ? UWModManifest.Parse(lsJson, out lsManifestError) : null;
+            string json = source.ReadAllText(UWModManifest.FileName);
+            string manifestError = null;
+            UWModManifest manifest = json != null ? UWModManifest.Parse(json, out manifestError) : null;
 
-            if (lsJson == null)
-                fError("no mod.json - the game does not load the pack");
-            else if (lOManifest == null)
-                fError("mod.json: " + lsManifestError);
+            if (json == null)
+                Error("no mod.json - the game does not load the pack");
+            else if (manifest == null)
+                Error("mod.json: " + manifestError);
             else
             {
-                if (!UWModManifest.IsValidId(lOManifest.Id))
-                    fError("id \"" + lOManifest.Id + "\" is not valid: lower case letters, digits, - and ., like author.widescreen-weapons");
+                if (!UWModManifest.IsValidId(manifest.Id))
+                    Error("id \"" + manifest.Id + "\" is not valid: lower case letters, digits, - and ., like author.widescreen-weapons");
 
-                if (!lOManifest.IsFor("uw1"))
-                    fError("games does not name uw1 - the first game does not load it");
+                if (!manifest.IsFor("uw1"))
+                    Error("games does not name uw1 - the first game does not load it");
 
-                if (lOManifest.Id != null && lOManifest.Id.StartsWith("yourname.", StringComparison.Ordinal))
-                    fWarn("the id still starts with yourname. - put your own name in mod.json");
+                if (manifest.Id != null && manifest.Id.StartsWith("yourname.", StringComparison.Ordinal))
+                    Warn("the id still starts with yourname. - put your own name in mod.json");
 
-                if (string.IsNullOrEmpty(lOManifest.Credit))
-                    fWarn("no credit - the line the game shows for the pack");
+                if (string.IsNullOrEmpty(manifest.Credit))
+                    Warn("no credit - the line the game shows for the pack");
 
-                if (!string.IsNullOrEmpty(lOManifest.Licence) && !lOSource.Has(lOManifest.Licence))
-                    fWarn("licence names " + lOManifest.Licence + ", which is not in the pack");
+                if (!string.IsNullOrEmpty(manifest.Licence) && !source.Has(manifest.Licence))
+                    Warn("licence names " + manifest.Licence + ", which is not in the pack");
 
-                if (string.IsNullOrEmpty(lOManifest.Licence))
-                    fWarn("no licence - say in mod.json's licence which file holds the terms players may use it under");
+                if (string.IsNullOrEmpty(manifest.Licence))
+                    Warn("no licence - say in mod.json's licence which file holds the terms players may use it under");
 
-                Console.WriteLine("  " + lOManifest.Id + " " + (lOManifest.Version ?? "?") + " - " + (lOManifest.Name ?? "(no name)"));
+                Console.WriteLine("  " + manifest.Id + " " + (manifest.Version ?? "?") + " - " + (manifest.Name ?? "(no name)"));
             }
 
-            if (lOManifest == null)
+            if (manifest == null)
             {
-                Console.WriteLine(liErrors + " errors, " + liWarnings + " warnings.");
+                Console.WriteLine(errors + " errors, " + warnings + " warnings.");
 
                 return 1;
             }
 
-            UWModSet lOSet = new UWModSet(new List<UWModCatalog.Entry> { new UWModCatalog.Entry { Source = lOSource, Manifest = lOManifest } });
-            UWPictureExtensions lOPictures = pOContext.Data.Textures.MakeExtensions(lOSet);
-            string lsPrefix = UWPictureExtensions.PicturesFolder + "/UW1/";
-            Dictionary<string, UWPictureExtension.Shifts> lOShiftsByFolder = new Dictionary<string, UWPictureExtension.Shifts>(StringComparer.OrdinalIgnoreCase);
-            HashSet<int> lOPainted = new HashSet<int>();
+            UWModSet set = new UWModSet(new List<UWModCatalog.Entry> { new UWModCatalog.Entry(source, manifest) });
+            UWPictureExtensions pictures = context.Data.GameData.Textures.MakeExtensions(set);
+            string prefix = UWPictureExtensions.PicturesFolder + "/UW1/";
+            Dictionary<string, UWPictureExtension.Shifts> shiftsByFolder = new Dictionary<string, UWPictureExtension.Shifts>(StringComparer.OrdinalIgnoreCase);
+            HashSet<int> painted = new HashSet<int>();
 
             Console.WriteLine("pictures");
 
-            foreach (string lsPath in lOSource.ListFiles().OrderBy(psPath => psPath, StringComparer.OrdinalIgnoreCase))
+            foreach (string pngPath in source.ListFiles().OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
             {
-                if (!lsPath.StartsWith(lsPrefix, StringComparison.OrdinalIgnoreCase) || !lsPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                if (!pngPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !pngPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                string[] lsParts = lsPath.Substring(lsPrefix.Length).Split('/');
+                string[] parts = pngPath.Substring(prefix.Length).Split('/');
 
-                if (lsParts.Length != 2 || !UWPictureExtensions.TryParseFile(lsParts[0], out UWTexture.TextureTypes leType)
-                    || !UWPictureExtension.TryParseIndex(lsParts[1].Substring(0, lsParts[1].Length - 4), out int liIndex))
+                if (parts.Length != 2 || !UWPictureExtensions.TryParseFile(parts[0], out UWTexture.TextureTypes type)
+                    || !UWPictureExtension.TryParseIndex(parts[1].Substring(0, parts[1].Length - 4), out int index))
                     continue;
 
-                string lsFolder = lsPrefix + lsParts[0];
+                string folder = prefix + parts[0];
 
-                if (!lOShiftsByFolder.TryGetValue(lsFolder, out UWPictureExtension.Shifts lOShifts))
+                if (!shiftsByFolder.TryGetValue(folder, out UWPictureExtension.Shifts shifts))
                 {
-                    string lsExtend = lOSource.ReadAllText(lsFolder + "/extend.json");
+                    string extend = source.ReadAllText(folder + "/extend.json");
 
-                    lOShifts = lsExtend == null ? UWPictureExtension.NoShifts : UWPictureExtension.ParseShifts(lsExtend, out _);
-                    lOShiftsByFolder[lsFolder] = lOShifts;
+                    shifts = extend == null ? UWPictureExtension.NoShifts : UWPictureExtension.ParseShifts(extend, out _);
+                    shiftsByFolder[folder] = shifts;
                 }
 
-                UWPngReader.Image lOImage = UWPngReader.Read(lOSource.ReadAllBytes(lsPath), out string lsReadError);
-                UWTexture lOOriginal = null;
+                UWPngReader.Image image = UWPngReader.Read(source.ReadAllBytes(pngPath), out string readError);
+                UWTexture original = null;
 
                 try
                 {
-                    lOOriginal = pOContext.Data.Textures.GetOriginalTextureByType(leType, liIndex);
+                    original = context.Data.GameData.Textures.GetOriginalTextureByType(type, index);
                 }
                 catch (ArgumentOutOfRangeException)
                 {
                 }
 
-                if (lOImage == null || lOOriginal == null || lOShifts == null)
+                if (image == null || original == null || shifts == null)
                     continue;
 
-                if (leType == UWTexture.TextureTypes.WEAPONS)
-                    lOPainted.Add(liIndex);
+                if (type == UWTexture.TextureTypes.WEAPONS)
+                    painted.Add(index);
 
-                (int Left, int Top) lShift = lOShifts.For(liIndex, lOImage);
-                string lsShown = lsParts[0] + "/" + lsParts[1];
-                List<string> lsNotes = new List<string>();
-                int liOutside = UWPictureExtension.CountOutsidePalette(lOOriginal, lOImage.Pixels);
-                int liOverlap = UWPictureExtension.CountOverlap(lOOriginal, lOImage.Pixels, lOImage.Width, lOImage.Height, lShift.Left, lShift.Top);
-                int liHalf = UWPictureExtension.CountHalfClear(lOImage.Pixels);
+                (int Left, int Top) shift = shifts.For(index, image);
+                string shown = parts[0] + "/" + parts[1];
+                List<string> notes = new List<string>();
+                int outside = UWPictureExtension.CountOutsidePalette(original, image.Pixels);
+                int overlap = UWPictureExtension.CountOverlap(original, image.Pixels, image.Width, image.Height, shift.Left, shift.Top);
+                int half = UWPictureExtension.CountHalfClear(image.Pixels);
 
-                if (liOutside > 0)
-                    fWarn(lsShown + ": " + liOutside + " pixels in colours outside the palette - the game takes the nearest (uwdump palette)");
+                if (outside > 0)
+                    Warn(shown + ": " + outside + " pixels in colours outside the palette - the game takes the nearest (uwdump palette)");
 
-                if (liOverlap > 0)
-                    fWarn(lsShown + ": " + liOverlap + " pixels over the original's - the game keeps the original's (pack-strip takes them out)");
+                if (overlap > 0)
+                    Warn(shown + ": " + overlap + " pixels over the original's - the game keeps the original's (pack-strip takes them out)");
 
-                if (liHalf > 0)
-                    fWarn(lsShown + ": " + liHalf + " half-clear pixels - below half drawn as none, the rest as whole");
+                if (half > 0)
+                    Warn(shown + ": " + half + " half-clear pixels - below half drawn as none, the rest as whole");
 
-                if (lOImage.HasGrab && lOShifts.Pictures.TryGetValue(liIndex, out (int Left, int Top) lEntry)
-                    && (lEntry.Left != lOImage.GrabX || lEntry.Top != lOImage.GrabY))
-                    fWarn(lsShown + ": its grAb says " + lOImage.GrabX + "," + lOImage.GrabY + ", extend.json " + lEntry.Left + "," + lEntry.Top
+                if (image.HasGrab && shifts.Pictures.TryGetValue(index, out (int Left, int Top) entry)
+                    && (entry.Left != image.GrabX || entry.Top != image.GrabY))
+                    Warn(shown + ": its grAb says " + image.GrabX + "," + image.GrabY + ", extend.json " + entry.Left + "," + entry.Top
                         + " - extend.json wins");
 
-                if (leType == UWTexture.TextureTypes.WEAPONS && liIndex >= UWPictureExtensions.Uw1LeftHand)
-                    lsNotes.Add("left hand, painted itself");
+                if (type == UWTexture.TextureTypes.WEAPONS && index >= UWPictureExtensions.Uw1LeftHand)
+                    notes.Add("left hand, painted itself");
 
-                UWExtendedPicture lOMade = lOPictures.Get(leType, liIndex);
+                UWExtendedPicture made = pictures.Get(type, index);
 
-                if (lOMade != null)
-                    Console.WriteLine(string.Format("  {0}: {1} x {2}, the original at {3},{4} - drawn {5} x {6}{7}", lsShown, lOImage.Width, lOImage.Height,
-                        lShift.Left, lShift.Top, lOMade.Picture.Width, lOMade.Picture.Height, lsNotes.Count > 0 ? " (" + string.Join(", ", lsNotes) + ")" : string.Empty));
+                if (made != null)
+                    Console.WriteLine(string.Format("  {0}: {1} x {2}, the original at {3},{4} - drawn {5} x {6}{7}", shown, image.Width, image.Height,
+                        shift.Left, shift.Top, made.Picture.Width, made.Picture.Height, notes.Count > 0 ? " (" + string.Join(", ", notes) + ")" : string.Empty));
             }
 
-            lOPictures.ComposeAll();
+            pictures.ComposeAll();
 
-            foreach (string lsProblem in lOPictures.Problems)
-                fError(lsProblem);
+            foreach (string problem in pictures.Problems)
+                Error(problem);
 
-            foreach (KeyValuePair<string, UWPictureExtension.Shifts> lOPair in lOShiftsByFolder)
+            foreach (KeyValuePair<string, UWPictureExtension.Shifts> pair in shiftsByFolder)
             {
-                if (lOPair.Value == null)
-                    fError(lOPair.Key + "/extend.json cannot be read - every picture of the folder is left out");
+                if (pair.Value == null)
+                    Error(pair.Key + "/extend.json cannot be read - every picture of the folder is left out");
             }
 
             // How much of the right hand is painted (the left mirrors it): the pictures with a cut edge need it, the
             // whole ones may have it (a shield, a sleeve).
-            List<WeaponCoordinate> lOPlaces = UWWeaponAnimations.ReadUw1Coordinates(pOContext.DataPath);
-            List<string> lsMissing = new List<string>();
-            int liCut = 0, liWholePainted = 0;
+            List<WeaponCoordinate> places = UWWeaponAnimations.ReadUw1Coordinates(context.DataPath);
+            List<string> missing = new List<string>();
+            int cut = 0, wholePainted = 0;
 
-            for (int liIndex = 0; liIndex < UWPictureExtensions.Uw1LeftHand; liIndex++)
+            for (int index = 0; index < UWPictureExtensions.Uw1LeftHand; index++)
             {
-                UWTexture lOOriginal = pOContext.Data.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, liIndex);
+                UWTexture original = context.Data.GameData.Textures.GetOriginalTextureByType(UWTexture.TextureTypes.WEAPONS, index);
 
-                if (lOOriginal == null || lOOriginal.Width <= 1 || lOOriginal.Height <= 1)
+                if (original == null || original.Width <= 1 || original.Height <= 1)
                     continue;
 
-                (bool Left, bool Right, bool Top) lCuts = fCutEdges(lOOriginal, lOPlaces[liIndex]);
+                (bool Left, bool Right, bool Top) cuts = CutEdges(original, places[index]);
 
-                if (!lCuts.Left && !lCuts.Right && !lCuts.Top)
+                if (!cuts.Left && !cuts.Right && !cuts.Top)
                 {
-                    if (lOPainted.Contains(liIndex))
-                        liWholePainted++;
+                    if (painted.Contains(index))
+                        wholePainted++;
 
                     continue;
                 }
 
-                liCut++;
+                cut++;
 
-                if (!lOPainted.Contains(liIndex))
-                    lsMissing.Add(liIndex.ToString("X2"));
+                if (!painted.Contains(index))
+                    missing.Add(index.ToString("X2"));
             }
 
             Console.WriteLine("weapons (right hand; weapon-guide's edges.txt shows the cut edges)");
-            Console.WriteLine("  " + (liCut - lsMissing.Count) + " of the " + liCut + " pictures with a cut edge painted"
-                + (lsMissing.Count > 0 ? "; not yet: " + string.Join(" ", lsMissing) : string.Empty));
+            Console.WriteLine("  " + (cut - missing.Count) + " of the " + cut + " pictures with a cut edge painted"
+                + (missing.Count > 0 ? "; not yet: " + string.Join(" ", missing) : string.Empty));
 
-            if (liWholePainted > 0)
-                Console.WriteLine("  and " + liWholePainted + " pictures without one");
-            Console.WriteLine(liErrors + " errors, " + liWarnings + " warnings.");
+            if (wholePainted > 0)
+                Console.WriteLine("  and " + wholePainted + " pictures without one");
+            Console.WriteLine(errors + " errors, " + warnings + " warnings.");
 
-            return liErrors > 0 ? 1 : 0;
+            return errors > 0 ? 1 : 0;
         }
     }
 }

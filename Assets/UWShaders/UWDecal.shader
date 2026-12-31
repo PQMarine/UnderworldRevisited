@@ -18,10 +18,9 @@ Shader "UW/Decal"
 
         // Which side is culled: 0 none, 1 the front, 2 the back.
         // Default none - everything so far is drawn double-sided. Only the portcullis
-        // sets a value, and UWLevelLoader decides which one: it culls the BACK face (2),
-        // so exactly the face turned towards the viewer remains. (Checked 2026-09-16: this
-        // comment used to claim the opposite, 1; the loader and its image comparison with
-        // the original from 2026-09-05 are the ones that count.)
+        // sets a value (UWLevelMaterials): it culls the BACK face (2),
+        // so exactly the face turned towards the viewer remains, as
+        // an image comparison with the original showed.
         [HideInInspector] _Cull ("Cull", Float) = 0
 
         // The floor of the model's own tile, per renderer (UWObjectSpawner) - its origin may lie
@@ -244,7 +243,7 @@ Shader "UW/Decal"
 
         // THE REMASTERED SHADOWS OF THE 3D MODELS AND THE DOORS (per user 2026-11-19: bridges and pillars cast none, nor
         // did the doors; the walls' pass of UW/Dungeon). Only the model faces, the door leaves and the portcullis keep it:
-        // the plain decal material of the wall pictures switches it off (UWLevelLoader), a picture on a wall needs none.
+        // the plain decal material of the wall pictures switches it off (UWLevelMaterials), a picture on a wall needs none.
         Pass
         {
             Name "ShadowCaster"

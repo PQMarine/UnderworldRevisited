@@ -1,0 +1,51 @@
+# The places the tour takes a picture of (RunTour.ps1, UWSmokeTour), in both looks at the same moment.
+# game | level | square stood on (- to find one) | square looked at, or npc:<whoami> | name
+
+uw1 | 1 | 32/3   | 32/8     | The entrance to the Abyss
+uw1 | 1 | -      | npc:9    | Vernix, king of the green goblins
+uw1 | 1 | -      | npc:7    | Ketchaval, king of the gray goblins
+uw1 | 1 | -      | npc:67   | Bragit the outcast
+uw1 | 1 | -      | 46/18    | The first shrine
+uw1 | 1 | -      | 30/61    | A fountain
+uw1 | 2 | -      | npc:3    | Goldthirst, king of the mountain folk
+uw1 | 2 | -      | npc:2    | Shak the smith
+uw1 | 3 | -      | npc:15   | Sseetharee of the lizardmen
+uw1 | 3 | -      | npc:28   | Zak
+uw1 | 3 | -      | 28/44    | The shrine on the steps
+uw1 | 4 | -      | npc:12   | Dorna Ironfist of the knights
+uw1 | 4 | -      | npc:18   | Lakshi Longtooth of the trolls
+uw1 | 5 | -      | npc:5    | Eyesnack the ghoul
+uw1 | 5 | -      | npc:23   | Judy
+uw1 | 6 | -      | npc:14   | Dr. Owl of the seers
+uw1 | 6 | -      | npc:22   | The golem before the shield
+uw1 | 7 | -      | npc:231  | Tyball
+uw1 | 7 | -      | npc:208  | Cardon
+uw1 | 8 | -      | npc:232  | Carasso at the volcano
+uw1 | 8 | -      | npc:248  | The Slasher of Veils
+uw1 | 9 | -      | npc:248  | The Slasher in the Void
+
+uw2 | 1 | 31/47  | npc:142  | Lord British in the throne room
+uw2 | 1 | -      | npc:130  | Nystul
+uw2 | 1 | -      | npc:137  | Nanna
+uw2 | 1 | 18/47  | 20/47    | A bedroom in the castle
+uw2 | 3 | -      | npc:128  | Fissif in the sewers
+uw2 | 5 | 28/44  | 28/40    | The large blackrock gem
+uw2 | 9 | 29/32  | 33/32    | Where the gem leads into the Prison Tower
+uw2 | 13 | -     | npc:5    | The goblin armorer
+uw2 | 14 | -     | npc:4    | Garg
+uw2 | 16 | -     | npc:6    | Bishop in the tower's top
+uw2 | 17 | -     | npc:45   | Altara
+uw2 | 17 | 31/47 | npc:50   | Lord Thibris in Killorn Keep
+uw2 | 25 | -     | 20/4     | The Ice Caverns
+uw2 | 33 | -     | 57/21    | The light spheres of Talorus
+uw2 | 34 | -     | 31/21    | The delgnigzator's hall
+uw2 | 41 | -     | 7/33     | The pillars of Scintillus Academy
+uw2 | 48 | -     | 46/27    | The Academy's moongate
+uw2 | 49 | -     | 16/32    | The entrance to the Tombs
+uw2 | 52 | 30/7  | npc:32   | Praecor Loth
+uw2 | 57 | -     | npc:99   | Dorstag in the Pits
+uw2 | 57 | -     | 40/40    | The fountain of the Pits
+uw2 | 58 | -     | npc:96   | Zoranthus
+uw2 | 65 | -     | 11/32    | A moongate in the Ethereal Void
+uw2 | 69 | -     | 21/53    | The Sigil of Binding
+uw2 | 69 | 32/24 | 32/28    | The gravestones of the Void

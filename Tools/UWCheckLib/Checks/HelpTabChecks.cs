@@ -4,30 +4,30 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 8.6 (2026-10-24): the help window's tabs became classes, each carrying its
+    /// The help window's tabs are classes, each carrying its
     /// saved number (UWHelpTabId). settings.json keeps the open tab as that number (HelpTab), so
-    /// the numbers are pinned here: Stats 0 to Controls 6 and Combat 7 (the combat log, 2026-12-08), a fresh file on Spells, a number out of
-    /// range back on Spells as the window's Awake did. Data-free.
+    /// the numbers are pinned here: Stats 0 to Controls 6 and Combat 7 (the combat log), a fresh file on Spells, a number out of
+    /// range back on Spells as the window's Awake does. Data-free.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckHelpTabIds()
+        private static void CheckHelpTabIds()
         {
             Check.Group("Help tab ids (UWHelpTabId - cleanup step 8.6)");
 
-            string[] lsNames = { "Stats", "Map", "Notes", "Spells", "Mantras", "Manual", "Controls", "Combat" };
+            string[] names = { "Stats", "Map", "Notes", "Spells", "Mantras", "Manual", "Controls", "Combat" };
 
-            Check.Int("ids: eight tabs", Enum.GetValues(typeof(UWHelpTabId)).Length, lsNames.Length);
-            Check.Int("ids: the count", UWHelpTabIds.Count, lsNames.Length);
+            Check.Int("ids: eight tabs", Enum.GetValues(typeof(UWHelpTabId)).Length, names.Length);
+            Check.Int("ids: the count", UWHelpTabIds.Count, names.Length);
 
-            for (int liAt = 0; liAt < lsNames.Length; liAt++)
-                Check.Str("ids: saved number " + liAt, ((UWHelpTabId)liAt).ToString(), lsNames[liAt]);
+            for (int at = 0; at < names.Length; at++)
+                Check.Str("ids: saved number " + at, ((UWHelpTabId)at).ToString(), names[at]);
 
             Check.Int("default: a fresh settings file opens the Spells tab", new UWUserData().HelpTab, (int)UWHelpTabId.Spells);
             Check.Int("default: the window's default is the file's", (int)UWHelpTabIds.Default, new UWUserData().HelpTab);
 
-            for (int liSaved = 0; liSaved < UWHelpTabIds.Count; liSaved++)
-                Check.Int("saved: " + liSaved + " read back", (int)UWHelpTabIds.FromSaved(liSaved), liSaved);
+            for (int saved = 0; saved < UWHelpTabIds.Count; saved++)
+                Check.Int("saved: " + saved + " read back", (int)UWHelpTabIds.FromSaved(saved), saved);
 
             Check.Int("saved: -1 keeps Spells", (int)UWHelpTabIds.FromSaved(-1), (int)UWHelpTabId.Spells);
             Check.Int("saved: 8 keeps Spells", (int)UWHelpTabIds.FromSaved(8), (int)UWHelpTabId.Spells);

@@ -6,135 +6,132 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// WHAT IS LEFT OF A SLAIN CREATURE IN THE CORE (cleanup plan 2, phase G step G-b3, 2026-12-17; UWCritterRemains and
-    /// UWSpill on the Unity side until then): on a level of each game the first creature of every kind dies in turn
+    /// WHAT IS LEFT OF A SLAIN CREATURE IN THE CORE (UWCreatureRemains, UWSpillRules): on a level of each game the first creature of every kind dies in turn
     /// (UWCreatureRemains.Leave) with a fixed seed - out of its tile list, what was placed (id, tile, eighth, height, the
     /// place in the tile's list), pinned per kind; then the fixed cases: a creature traded with keeps its loot rolled once,
     /// one without a table row only leaves the data, an invisible thing in a spilled chain is reported unseen and the
     /// chain cut (UWSpillRules.Spill).
     /// Re-record with --only CreatureRemains --record when a change is meant.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const int CreatureRemainsSeed = 0x6B3;
 
-        private static void fCheckCreatureRemains(CheckContext pOContext)
+        private void CheckCreatureRemains(CheckContext context)
         {
             Check.Group("CreatureRemains (phase G step G-b3: the death's remains and the spill in the core)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    DataImport lOUw1 = new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1);
+                    DataImport uw1 = new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1);
 
-                    fRemainsPerKind("uw1", lOUw1, 0, UWGame.Uw1, lONow);
-                    fRemainsCases(pOContext);
+                    RemainsPerKind("uw1", uw1, 0, UWGame.Uw1, now);
+                    RemainsCases(context);
                 }
 
-                if (pOContext.Uw2DataPath != null)
+                if (context.Uw2DataPath != null)
                 {
-                    DataImport lOUw2 = new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2);
+                    DataImport uw2 = new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2);
 
-                    fRemainsPerKind("uw2", lOUw2, UWGameProfileUw2.NewGameLevel - 1, UWGame.Uw2, lONow);
+                    RemainsPerKind("uw2", uw2, UWGameProfileUw2.NewGameLevel - 1, UWGame.Uw2, now);
                 }
                 else
                     Check.Pass("creature remains: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "creature-remains.txt", "creature remains", lONow, psKey => psKey.Substring(0, 3));
+                ComparePins(context, "creature-remains.txt", "creature remains", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>A placement over the fixture's level with every placement written to the log (id, tile, eighth,
         /// height, the place in the tile's list).</summary>
-        private static UWWorldPlacement fRemainsPlacement(DataImport pOData, UWLevel pOLevel, UWBodies pOBodies, List<string> pOLog)
+        private UWWorldPlacement RemainsPlacement(DataImport data, UWLevel level, UWBodies bodies, List<string> log)
         {
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(pOLevel, pOData)) { Bodies = pOBodies };
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session)) { Bodies = bodies };
 
-            lOEdit.ObjectPlaced += (pOObject, piTileX, piTileY) =>
+            edit.ObjectPlaced += (placed, tileX, tileY) =>
             {
-                UWTile lOTile = pOLevel.GetTile(piTileX, piTileY);
-                int liAt = lOTile != null && lOTile.ObjectsInTile != null ? lOTile.ObjectsInTile.IndexOf(pOObject) : -1;
+                UWTile tile = level.GetTile(tileX, tileY);
+                int at = tile != null && tile.ObjectsInTile != null ? tile.ObjectsInTile.IndexOf(placed) : -1;
 
-                pOLog.Add("0x" + pOObject.ID.ToString("X") + " " + piTileX + "/" + piTileY + " " + pOObject.XPos + "/" + pOObject.YPos
-                    + " z" + pOObject.ZPos + " #" + liAt + (pOObject.Owner != 0 ? " owner " + pOObject.Owner : ""));
+                log.Add("0x" + placed.ID.ToString("X") + " " + tileX + "/" + tileY + " " + placed.XPos + "/" + placed.YPos
+                    + " z" + placed.ZPos + " #" + at + (placed.Owner != 0 ? " owner " + placed.Owner : ""));
             };
 
-            return new UWWorldPlacement(lOEdit);
+            return new UWWorldPlacement(edit);
         }
 
-        private static void fRemainsPerKind(string psGame, DataImport pOData, int piLevel, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void RemainsPerKind(string gameLabel, DataImport data, int level, UWGame game, SortedDictionary<string, string> now)
         {
-            MobileFixture lOFixture = fMobileFixture(pOData, pOData.Levels[piLevel], peGame);
-            UWLevel lOLevel = pOData.Levels[piLevel];
-            List<string> lOLog = new List<string>();
-            UWWorldPlacement lOPlacement = fRemainsPlacement(pOData, lOLevel, lOFixture.Session.World.Bodies, lOLog);
-            HashSet<int> lOKinds = new HashSet<int>();
-            List<UWCreatureActor> lOActors = new List<UWCreatureActor>(lOFixture.Session.World.Actors.Active);
-            int liKilled = 0;
-            int liLeft = 0;
+            MobileFixture fixture = MakeMobileFixture(data, data.Session.World.Levels[level], game);
+            UWLevel levelData = data.Session.World.Levels[level];
+            List<string> log = new List<string>();
+            UWWorldPlacement placement = RemainsPlacement(data, levelData, fixture.Session.World.Bodies, log);
+            HashSet<int> kinds = new HashSet<int>();
+            List<UWCreatureActor> actors = new List<UWCreatureActor>(fixture.Session.World.Actors.Active);
+            int killed = 0;
+            int left = 0;
 
-            UWGameSession.MakeCurrent(lOFixture.Session);
-            UWRandom.UseSeed(CreatureRemainsSeed);
+            Session = fixture.Session;
+            Session.Random.Reseed(CreatureRemainsSeed);
 
-            foreach (UWCreatureActor lOActor in lOActors)
+            foreach (UWCreatureActor actor in actors)
             {
-                if (lOActor == null || lOActor.Npc == null || !lOKinds.Add(lOActor.Npc.ID)
-                    || !UWCreatureMaking.TryGetRow(pOData.ObjectClassProperties, lOActor.Npc.ID, out UWObjectClassProperties.Critter lORow))
+                if (actor == null || actor.Npc == null || !kinds.Add(actor.Npc.ID)
+                    || !UWCreatureMaking.TryGetRow(data.GameData.ObjectClassProperties, actor.Npc.ID, out UWObjectClassProperties.Critter row))
                     continue;
 
-                UWNpc lONpc = lOActor.Npc;
-                UWTile lOTile = lOLevel.GetTile(lONpc.TileX, lONpc.TileY);
-                string lsAt = lONpc.TileX + "/" + lONpc.TileY + " " + lOActor.Record.FineX + "/" + lOActor.Record.FineY + " z" + lOActor.Record.ZPos;
+                UWNpc npc = actor.Npc;
+                UWTile tile = levelData.GetTile(npc.TileX, npc.TileY);
+                string at = npc.TileX + "/" + npc.TileY + " " + actor.Npc.FineX + "/" + actor.Npc.FineY + " z" + actor.Npc.ZPos;
 
-                lOLog.Clear();
-                UWCreatureRemains.Leave(lOPlacement, pOData, lONpc, lOActor.HasOwnData ? lOActor.Record : null, lORow, null);
+                log.Clear();
+                Session.CreatureRemains.Leave(placement, data, npc, row, null);
 
-                bool lbGone = lOTile == null || lOTile.ObjectsInTile == null || !lOTile.ObjectsInTile.Contains(lONpc);
+                bool gone = tile == null || tile.ObjectsInTile == null || !tile.ObjectsInTile.Contains(npc);
 
-                liKilled++;
-                liLeft += lOLog.Count;
+                killed++;
+                left += log.Count;
 
-                if (!lbGone || lONpc.Contents.Count != 0)
-                    Check.Fail("creature remains: " + psGame + " kind 0x" + lONpc.ID.ToString("X"),
-                        "still listed " + !lbGone + ", " + lONpc.Contents.Count + " left in its chain");
+                if (!gone || npc.Contents.Count != 0)
+                    Check.Fail("creature remains: " + gameLabel + " kind 0x" + npc.ID.ToString("X"),
+                        "still listed " + !gone + ", " + npc.Contents.Count + " left in its chain");
 
-                pONow[psGame + " kind 0x" + lONpc.ID.ToString("X3")] = "at " + lsAt + " [" + string.Join("; ", lOLog) + "]";
+                now[gameLabel + " kind 0x" + npc.ID.ToString("X3")] = "at " + at + " [" + string.Join("; ", log) + "]";
             }
 
-            Check.Bool("creature remains: " + psGame + " level " + (piLevel + 1) + " every kind died out of its tile with its chain spilled ("
-                + liKilled + " kinds, " + liLeft + " things placed)", liKilled > 0, true);
+            Check.Bool("creature remains: " + gameLabel + " level " + (level + 1) + " every kind died out of its tile with its chain spilled ("
+                + killed + " kinds, " + left + " things placed)", killed > 0, true);
         }
 
-        private static void fRemainsCases(CheckContext pOContext)
+        private void RemainsCases(CheckContext context)
         {
-            DataImport lOData = new DataImport(pOContext.DataPath, null, null, UWGameProfiles.Uw1);
-            UWLevel lOLevel = lOData.Levels[0];
-            MobileFixture lOFixture = fMobileFixture(lOData, lOLevel, UWGame.Uw1);
-            List<string> lOLog = new List<string>();
-            UWWorldPlacement lOPlacement = fRemainsPlacement(lOData, lOLevel, lOFixture.Session.World.Bodies, lOLog);
+            DataImport data = new DataImport(context.DataPath, null, null, UWGameProfiles.Uw1);
+            UWLevel level = data.Session.World.Levels[0];
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
+            List<string> log = new List<string>();
+            UWWorldPlacement placement = RemainsPlacement(data, level, fixture.Session.World.Bodies, log);
 
-            UWGameSession.MakeCurrent(lOFixture.Session);
+            Session = fixture.Session;
 
-            UWCreatureActor lOTraded = fMovedActor(lOFixture, a =>
+            UWCreatureActor traded = MovedActor(fixture, a =>
             {
                 if (!a.HasOwnData)
                     return false;
 
-                a.Npc.EnsureContentsLoaded(lOLevel.Masterlist);
-
-                return a.Npc.Contents != null && a.Npc.Contents.Count > 0;
+                return a.Npc.Contents.Count > 0;
             });
-            UWCreatureActor lORowless = fMovedActor(lOFixture, a => a != lOTraded && a.HasOwnData);
+            UWCreatureActor rowless = MovedActor(fixture, a => a != traded && a.HasOwnData);
 
-            if (lOTraded == null || lORowless == null)
+            if (traded == null || rowless == null)
             {
                 Check.Fail("creature remains: uw1 fixed cases", "fewer than two creatures on level 1");
 
@@ -142,58 +139,57 @@ namespace UnderworldRevisited.Tools
             }
 
             // Traded with: the loot was rolled into its chain then; the death rolls none again and spills what it holds.
-            UWCreatureMaking.TryGetRow(lOData.ObjectClassProperties, lOTraded.Npc.ID, out UWObjectClassProperties.Critter lORow);
-            lOTraded.Npc.EnsureContentsLoaded(lOLevel.Masterlist);
+            UWCreatureMaking.TryGetRow(data.GameData.ObjectClassProperties, traded.Npc.ID, out UWObjectClassProperties.Critter row);
 
-            int liCarried = lOTraded.Npc.Contents.Count;
+            int carried = traded.Npc.Contents.Count;
 
-            lOTraded.Npc.NPCLootSpawned = true;
-            UWRandom.UseSeed(CreatureRemainsSeed);
-            UWCreatureRemains.Leave(lOPlacement, lOData, lOTraded.Npc, lOTraded.Record, lORow, null);
+            traded.Npc.LootSpawned = true;
+            Session.Random.Reseed(CreatureRemainsSeed);
+            Session.CreatureRemains.Leave(placement, data, traded.Npc, row, null);
 
-            int liPlaced = lOLog.Count;
-            int liRemains = (UWGameSession.Current.Game.Critter.BloodObject(lORow.BloodIndex) >= 0 ? 1 : 0);
+            int placed = log.Count;
+            int remains = (Session.Game.Critter.BloodObject(row.BloodIndex) >= 0 ? 1 : 0);
 
             Check.Bool("creature remains: uw1 traded with: no second roll, its own chain spilled ("
-                + liCarried + " carried, " + liPlaced + " placed)", liPlaced >= liCarried + liRemains && liPlaced <= liCarried + liRemains + 1, true);
+                + carried + " carried, " + placed + " placed)", placed >= carried + remains && placed <= carried + remains + 1, true);
 
             // No table row: only out of the data, nothing placed, no draw.
-            UWTile lOTile = lOLevel.GetTile(lORowless.Npc.TileX, lORowless.Npc.TileY);
+            UWTile tile = level.GetTile(rowless.Npc.TileX, rowless.Npc.TileY);
 
-            lOLog.Clear();
-            UWRandom.UseSeed(CreatureRemainsSeed);
+            log.Clear();
+            Session.Random.Reseed(CreatureRemainsSeed);
 
-            int liDraw = UWRandom.Next(1000);
+            int draw = Session.Random.Next(1000);
 
-            UWRandom.UseSeed(CreatureRemainsSeed);
-            UWCreatureRemains.Leave(lOPlacement, lOData, lORowless.Npc, lORowless.Record, null, null);
+            Session.Random.Reseed(CreatureRemainsSeed);
+            Session.CreatureRemains.Leave(placement, data, rowless.Npc, null, null);
             Check.Str("creature remains: uw1 without a table row: out of its tile, nothing placed, no draw",
-                lOTile.ObjectsInTile.Contains(lORowless.Npc) + " " + lOLog.Count + " " + (UWRandom.Next(1000) == liDraw), "False 0 True");
+                tile.ObjectsInTile.Contains(rowless.Npc) + " " + log.Count + " " + (Session.Random.Next(1000) == draw), "False 0 True");
 
-            // The spill: links cut, the head too, an invisible thing reported unseen, a creature not.
-            UWObject lOChest = new UWObject(0x81) { Quantity = 99 };
-            UWObject lOLock = new UWObject(0x10F) { Link = 7 };
-            UWObject lOApple = new UWObject(0xB7);
-            List<string> lOUnseen = new List<string>();
+            // The spill: links cut, the chest empty, an invisible thing reported unseen, a creature not.
+            UWObject chest = new UWObject(0x81);
+            UWObject lockObject = new UWObject(0x10F) { Link = 7 };
+            UWObject apple = new UWObject(0xB7);
+            List<string> unseen = new List<string>();
 
-            lOLock.IsHidden = true;
+            lockObject.IsHidden = true;
 
-            lOChest.SetContents(new List<UWObject>());
-            lOChest.Contents.Add(lOLock);
-            lOChest.Contents.Add(lOApple);
+            chest.SetContents(new List<UWObject>());
+            chest.Contents.Add(lockObject);
+            chest.Contents.Add(apple);
 
-            int liOpen = fGoldenMiddleOpenTile(lOLevel);
-            int liX8 = ((liOpen % UWWorldScale.TilesPerAxis) << 3) + 3;
-            int liY8 = ((liOpen / UWWorldScale.TilesPerAxis) << 3) + 3;
-            UWTile lOOpen = lOLevel.GetTile(liX8 >> 3, liY8 >> 3);
+            int openIndex = GoldenMiddleOpenTile(level);
+            int x8 = ((openIndex % UWWorldScale.TilesPerAxis) << 3) + 3;
+            int y8 = ((openIndex / UWWorldScale.TilesPerAxis) << 3) + 3;
+            UWTile openTile = level.GetTile(x8 >> 3, y8 >> 3);
 
-            int liSpilled = UWSpillRules.Spill(lOPlacement, lOChest, new List<UWObject>(lOChest.Contents), liX8, liY8,
-                UWUnits.ZPosToWorld(lOOpen.FloorHeight * 8), new UWTilePos(liX8 >> 3, liY8 >> 3), true,
-                pOItem => lOUnseen.Add("0x" + pOItem.ID.ToString("X")));
+            int spilled = new UWSpillRules(UWGameProfiles.Uw1.Facts.Objects).Spill(placement, chest, x8, y8,
+                UWUnits.ZPosToWorld(openTile.FloorHeight * 8), new UWTilePos(x8 >> 3, y8 >> 3), true,
+                item => unseen.Add("0x" + item.ID.ToString("X")));
 
-            Check.Str("creature remains: uw1 the spill: both down, the chain cut, the head cleared, the invisible lock unseen",
-                liSpilled + " " + lOChest.Contents.Count + " " + lOChest.Quantity + " " + lOLock.Link + " [" + string.Join("; ", lOUnseen) + "]",
-                "2 0 0 0 [0x10F]");
+            Check.Str("creature remains: uw1 the spill: both down, the chain cut, the invisible lock unseen",
+                spilled + " " + chest.Contents.Count + " " + lockObject.Link + " [" + string.Join("; ", unseen) + "]",
+                "2 0 0 [0x10F]");
         }
     }
 }

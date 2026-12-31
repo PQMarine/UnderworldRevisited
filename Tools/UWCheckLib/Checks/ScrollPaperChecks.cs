@@ -6,95 +6,94 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE MODERN MESSAGE SCROLL'S PAPER (UWScrollPaperBuilder, cleanup 9.16, 2026-10-25) over a
+        /// THE MODERN MESSAGE SCROLL'S PAPER (UWScrollPaperBuilder) over a
         /// grid of heights and edge frames, from MAIN.BYT and from Classic Wide's widened frame,
-        /// hashed against Pins/scroll-paper-hashes.txt (its own file: the hashes were new when the
-        /// builder moved out of UWModernScroll, proven byte-identical to the old upload then). The
+        /// hashed against Pins/scroll-paper-hashes.txt (its own file). The
         /// heights: the frame's own and some rows more or fewer, as the scroll's lines ask for (a
         /// line's height more or less per line from four; the rows are given, not taken from the
         /// font, which the GOG archive does not carry). The hashes are of our composed pictures, not
         /// of the game's art.
         /// </summary>
-        private static void fCheckScrollPaper(CheckContext pOContext)
+        private static void CheckScrollPaper(CheckContext context)
         {
             Check.Group("Scroll paper hashes (UWScrollPaperBuilder over heights and edge frames)");
 
-            DataImport lOData = pOContext.Data;
-            UWTextures lOTextures = lOData.Textures;
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            DataImport data = context.Data;
+            UWTextures textures = data.GameData.Textures;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            foreach ((string lsFrame, int liWideExtra) in new[] { ("main", -1), ("classic wide 1", 1), ("classic wide 100", 100), ("classic wide 480", 480) })
+            foreach ((string frame, int wideExtra) in new[] { ("main", -1), ("classic wide 1", 1), ("classic wide 100", 100), ("classic wide 480", 480) })
             {
-                string lsWide = lsFrame;
-                UWPicture lOWide = null;
+                string wideLabel = frame;
+                UWPicture wide = null;
 
-                if (liWideExtra >= 0)
+                if (wideExtra >= 0)
                 {
                     try
                     {
-                        lOWide = UWClassicWideBuilder.Build(lOTextures, liWideExtra).Picture;
+                        wide = UWClassicWideBuilder.Build(textures, wideExtra).Picture;
                     }
-                    catch (Exception lOException)
+                    catch (Exception exception)
                     {
-                        lONow["scroll paper: " + lsWide] = "<threw " + lOException.GetType().Name + ">";
+                        now["scroll paper: " + wideLabel] = "<threw " + exception.GetType().Name + ">";
 
                         continue;
                     }
                 }
 
-                foreach (int liExtra in new[] { -12, -6, 0, 6, 7, 12, 18, 24, 28 })
+                foreach (int extra in new[] { -12, -6, 0, 6, 7, 12, 18, 24, 28 })
                 {
-                    for (int liEdge = 0; liEdge < UWScrollEdgeRules.MainFrames; liEdge++)
+                    for (int edge = 0; edge < UWScrollEdgeRules.MainFrames; edge++)
                     {
                         // Every edge frame at the frame's own height and one taller, the first elsewhere.
-                        if (liEdge > 0 && liExtra != 0 && liExtra != 12)
+                        if (edge > 0 && extra != 0 && extra != 12)
                             continue;
 
-                        string lsName = string.Format("scroll paper: {0} extra {1} edge {2}", lsWide, liExtra, liEdge);
+                        string name = string.Format("scroll paper: {0} extra {1} edge {2}", wideLabel, extra, edge);
 
                         try
                         {
-                            UWPicture lOPaper = UWScrollPaperBuilder.Build(lOTextures, lOWide, liExtra, liEdge);
+                            UWPicture paper = UWScrollPaperBuilder.Build(textures, wide, extra, edge);
 
-                            lONow[lsName] = lOPaper == null ? "null" : string.Format("{0}x{1} {2:X8}", lOPaper.Width, lOPaper.Height, fCrc32(lOPaper));
+                            now[name] = paper == null ? "null" : string.Format("{0}x{1} {2:X8}", paper.Width, paper.Height, Crc32(paper));
                         }
-                        catch (Exception lOException)
+                        catch (Exception exception)
                         {
-                            lONow[lsName] = "<threw " + lOException.GetType().Name + ">";
+                            now[name] = "<threw " + exception.GetType().Name + ">";
                         }
                     }
                 }
             }
 
             // NARROWER (issue 29): the paper's ends as the full one's, only the plain runs of the rims taken out.
-            UWPicture lOFull = UWScrollPaperBuilder.Build(lOTextures, null, 0, 0);
+            UWPicture full = UWScrollPaperBuilder.Build(textures, null, 0, 0);
 
-            foreach (int liLess in new[] { 16, 82, 160, UWScrollPaperBuilder.MaxNarrow })
+            foreach (int less in new[] { 16, 82, 160, UWScrollPaperBuilder.MaxNarrow })
             {
-                UWPicture lONarrow = UWScrollPaperBuilder.Build(lOTextures, null, 0, 0, -liLess);
-                bool lbSame = lOFull != null && lONarrow != null && lONarrow.Width == lOFull.Width - liLess && lONarrow.Height == lOFull.Height;
+                UWPicture narrow = UWScrollPaperBuilder.Build(textures, null, 0, 0, -less);
+                bool same = full != null && narrow != null && narrow.Width == full.Width - less && narrow.Height == full.Height;
 
-                for (int liY = 0; lbSame && liY < lOFull.Height; liY++)
+                for (int y = 0; same && y < full.Height; y++)
                 {
-                    for (int liX = 0; liX < 36; liX++)
-                        lbSame &= lONarrow.Get(liX, liY).Equals(lOFull.Get(liX, liY));
+                    for (int x = 0; x < 36; x++)
+                        same &= narrow.Get(x, y).Equals(full.Get(x, y));
 
-                    for (int liX = 242; liX < lOFull.Width; liX++)
-                        lbSame &= lONarrow.Get(liX - liLess, liY).Equals(lOFull.Get(liX, liY));
+                    for (int x = 242; x < full.Width; x++)
+                        same &= narrow.Get(x - less, y).Equals(full.Get(x, y));
                 }
 
-                fExpectBool("scroll paper: " + liLess + " columns narrower keeps both ends, rollers and edges", lbSame, true);
+                ExpectBool("scroll paper: " + less + " columns narrower keeps both ends, rollers and edges", same, true);
             }
 
-            fComparePins(pOContext, "scroll-paper-hashes.txt", "scroll paper", lONow, psName =>
+            ComparePins(context, "scroll-paper-hashes.txt", "scroll paper", now, name =>
             {
-                int liFrom = psName.IndexOf(": ", StringComparison.Ordinal) + 2;
-                int liAt = psName.IndexOf(" extra", StringComparison.Ordinal);
+                int from = name.IndexOf(": ", StringComparison.Ordinal) + 2;
+                int at = name.IndexOf(" extra", StringComparison.Ordinal);
 
-                return liAt > liFrom ? "from " + psName.Substring(liFrom, liAt - liFrom) : psName;
+                return at > from ? "from " + name.Substring(from, at - from) : name;
             });
         }
     }

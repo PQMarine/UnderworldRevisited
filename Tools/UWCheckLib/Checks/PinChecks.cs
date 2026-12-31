@@ -7,23 +7,23 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The pins of the cleanup (the cleanup plan, phase 0): checks that compare the current
+    /// The pins: checks that compare the current
     /// state of the code against a recorded one, so that a refactor which changes a byte of a
     /// save, a rule constant or a pixel of the composed HUD art is caught at once. Recorded with
     /// --record into Tools/UWSelfCheck/Pins; a run without that option compares. The save round
-    /// trip (SaveRoundTripChecks) and the HUD art hashes (HudArtChecks) have files of their own
-    /// since cleanup 9.2; the pin files, the constant snapshot and the CRC stay here.
+    /// trip (SaveRoundTripChecks) and the HUD art hashes (HudArtChecks) have files of their own;
+    /// the pin files, the constant snapshot and the CRC stay here.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const string PinsFolder = "Tools/UWSelfCheck/Pins";
 
         /// <summary>The folder of the pin files, or null outside the source tree.</summary>
-        private static string fGetPinsFolder()
+        private static string GetPinsFolder()
         {
-            string lsRoot = CheckContext.ProjectRoot;
+            string root = CheckContext.ProjectRoot;
 
-            return lsRoot != null ? Path.Combine(lsRoot, PinsFolder.Replace('/', Path.DirectorySeparatorChar)) : null;
+            return root != null ? Path.Combine(root, PinsFolder.Replace('/', Path.DirectorySeparatorChar)) : null;
         }
 
         // ------------------------------------------------- constant snapshot
@@ -36,192 +36,192 @@ namespace UnderworldRevisited.Tools
         /// added; a changed value shows as a change. Re-record with --record after a change
         /// that is meant.
         /// </summary>
-        private static void fCheckConstants(CheckContext pOContext)
+        private static void CheckConstants(CheckContext context)
         {
             Check.Group("Constant snapshot (every const and table of the engine-free layer)");
 
-            // The scan is shared with uwdump constants (Tools/Shared/UWConstantScan, cleanup 9.2), so
+            // The scan is shared with uwdump constants (Tools/Shared/UWConstantScan), so
             // that command lists exactly what is pinned here.
-            SortedDictionary<string, string> lONow = UWConstantScan.Scan(out int liTypesSkipped);
+            SortedDictionary<string, string> now = UWConstantScan.Scan(out int typesSkipped);
 
-            fComparePins(pOContext, "rule-constants.txt", "constants", lONow, lsLine => lsLine);
+            ComparePins(context, "rule-constants.txt", "constants", now, line => line);
 
-            if (liTypesSkipped > 0)
-                Check.Fail("constants: every type readable", liTypesSkipped + " type(s) could not be reflected");
+            if (typesSkipped > 0)
+                Check.Fail("constants: every type readable", typesSkipped + " type(s) could not be reflected");
         }
 
         /// <summary>
         /// Compares a computed name-to-value map with a pin file (one "name = value" per line,
-        /// sorted); with --record the file is written instead. psFamilyOf groups the names for
+        /// sorted); with --record the file is written instead. familyOf groups the names for
         /// the pass lines, so a thousand matching entries print as a few lines.
         /// </summary>
-        private static void fComparePins(CheckContext pOContext, string psFile, string psLabel,
-            SortedDictionary<string, string> pONow, Func<string, string> psFamilyOf)
+        private static void ComparePins(CheckContext context, string file, string label,
+            SortedDictionary<string, string> now, Func<string, string> familyOf)
         {
-            string lsFolder = fGetPinsFolder();
+            string folder = GetPinsFolder();
 
-            if (lsFolder == null)
+            if (folder == null)
             {
-                Check.Pass(psLabel + ": pins", "no source tree here, nothing to compare");
+                Check.Pass(label + ": pins", "no source tree here, nothing to compare");
 
                 return;
             }
 
-            string lsPath = Path.Combine(lsFolder, psFile);
+            string path = Path.Combine(folder, file);
 
-            if (pOContext.Record)
+            if (context.Record)
             {
-                Directory.CreateDirectory(lsFolder);
+                Directory.CreateDirectory(folder);
 
-                StringBuilder lOText = new StringBuilder();
+                StringBuilder text = new StringBuilder();
 
-                foreach (KeyValuePair<string, string> lOEntry in pONow)
-                    lOText.Append(lOEntry.Key).Append(" = ").Append(lOEntry.Value).Append('\n');
+                foreach (KeyValuePair<string, string> entry in now)
+                    text.Append(entry.Key).Append(" = ").Append(entry.Value).Append('\n');
 
-                File.WriteAllText(lsPath, lOText.ToString());
-                Check.Pass(psLabel + ": recorded", pONow.Count + " entries into " + PinsFolder + "/" + psFile);
+                File.WriteAllText(path, text.ToString());
+                Check.Pass(label + ": recorded", now.Count + " entries into " + PinsFolder + "/" + file);
 
                 return;
             }
 
-            if (!File.Exists(lsPath))
+            if (!File.Exists(path))
             {
-                Check.Fail(psLabel + ": pin file " + PinsFolder + "/" + psFile, "missing - run once with --record");
+                Check.Fail(label + ": pin file " + PinsFolder + "/" + file, "missing - run once with --record");
 
                 return;
             }
 
-            Dictionary<string, string> lOPinned = new Dictionary<string, string>(StringComparer.Ordinal);
+            Dictionary<string, string> pinned = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (string lsLine in File.ReadAllLines(lsPath))
+            foreach (string line in File.ReadAllLines(path))
             {
-                int liAt = lsLine.IndexOf(" = ", StringComparison.Ordinal);
+                int at = line.IndexOf(" = ", StringComparison.Ordinal);
 
-                if (liAt > 0)
-                    lOPinned[lsLine.Substring(0, liAt)] = lsLine.Substring(liAt + 3);
+                if (at > 0)
+                    pinned[line.Substring(0, at)] = line.Substring(at + 3);
             }
 
-            List<string> lOChanged = new List<string>();
-            List<string> lOAdded = new List<string>();
-            List<string> lORemoved = new List<string>();
-            SortedDictionary<string, int> lOFamilies = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            List<string> changed = new List<string>();
+            List<string> added = new List<string>();
+            List<string> removed = new List<string>();
+            SortedDictionary<string, int> families = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (KeyValuePair<string, string> lOEntry in pONow)
+            foreach (KeyValuePair<string, string> entry in now)
             {
-                string lsPinned;
+                string pinnedValue;
 
-                if (!lOPinned.TryGetValue(lOEntry.Key, out lsPinned))
-                    lOAdded.Add(lOEntry.Key);
-                else if (lsPinned != lOEntry.Value)
-                    lOChanged.Add(lOEntry.Key + ": now " + lOEntry.Value + ", pinned " + lsPinned);
+                if (!pinned.TryGetValue(entry.Key, out pinnedValue))
+                    added.Add(entry.Key);
+                else if (pinnedValue != entry.Value)
+                    changed.Add(entry.Key + ": now " + entry.Value + ", pinned " + pinnedValue);
                 else
                 {
-                    string lsFamily = psFamilyOf(lOEntry.Key);
-                    int liCount;
+                    string family = familyOf(entry.Key);
+                    int count;
 
-                    lOFamilies.TryGetValue(lsFamily, out liCount);
-                    lOFamilies[lsFamily] = liCount + 1;
+                    families.TryGetValue(family, out count);
+                    families[family] = count + 1;
                 }
             }
 
-            foreach (string lsKey in lOPinned.Keys)
-                if (!pONow.ContainsKey(lsKey))
-                    lORemoved.Add(lsKey);
+            foreach (string key in pinned.Keys)
+                if (!now.ContainsKey(key))
+                    removed.Add(key);
 
-            if (psFamilyOf == null || lOFamilies.Count > 40)
-                Check.Pass(psLabel + ": entries as pinned", (pONow.Count - lOAdded.Count - lOChanged.Count) + " of " + pONow.Count);
+            if (familyOf == null || families.Count > 40)
+                Check.Pass(label + ": entries as pinned", (now.Count - added.Count - changed.Count) + " of " + now.Count);
             else
-                foreach (KeyValuePair<string, int> lOFamily in lOFamilies)
-                    Check.Pass(psLabel + ": " + lOFamily.Key, lOFamily.Value + " as pinned");
+                foreach (KeyValuePair<string, int> family in families)
+                    Check.Pass(label + ": " + family.Key, family.Value + " as pinned");
 
-            fReportPinList(psLabel + ": changed", lOChanged);
-            fReportPinList(psLabel + ": added (not pinned)", lOAdded);
-            fReportPinList(psLabel + ": removed (pinned, gone)", lORemoved);
+            ReportPinList(label + ": changed", changed);
+            ReportPinList(label + ": added (not pinned)", added);
+            ReportPinList(label + ": removed (pinned, gone)", removed);
         }
 
-        private static void fReportPinList(string psName, List<string> psEntries)
+        private static void ReportPinList(string name, List<string> entries)
         {
-            if (psEntries.Count == 0)
+            if (entries.Count == 0)
                 return;
 
-            Check.Fail(psName, psEntries.Count + " entr" + (psEntries.Count == 1 ? "y" : "ies") + " - re-record with --record if meant");
+            Check.Fail(name, entries.Count + " entr" + (entries.Count == 1 ? "y" : "ies") + " - re-record with --record if meant");
 
-            for (int liAt = 0; liAt < psEntries.Count && liAt < 12; liAt++)
-                Console.WriteLine("         " + psEntries[liAt]);
+            for (int at = 0; at < entries.Count && at < 12; at++)
+                Console.WriteLine("         " + entries[at]);
 
-            if (psEntries.Count > 12)
-                Console.WriteLine("         ... and " + (psEntries.Count - 12) + " more");
+            if (entries.Count > 12)
+                Console.WriteLine("         ... and " + (entries.Count - 12) + " more");
         }
 
         // ------------------------------------------------- CRC32
 
-        private static uint[] msCrcTable;
+        private static uint[] s_crcTable;
 
-        private static uint fCrc32(byte[] pyBytes)
+        private static uint Crc32(byte[] bytes)
         {
-            if (msCrcTable == null)
+            if (s_crcTable == null)
             {
-                msCrcTable = new uint[256];
+                s_crcTable = new uint[256];
 
-                for (uint luAt = 0; luAt < 256; luAt++)
+                for (uint at = 0; at < 256; at++)
                 {
-                    uint luCrc = luAt;
+                    uint crc = at;
 
-                    for (int liBit = 0; liBit < 8; liBit++)
-                        luCrc = (luCrc & 1) != 0 ? 0xEDB88320u ^ (luCrc >> 1) : luCrc >> 1;
+                    for (int bit = 0; bit < 8; bit++)
+                        crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
 
-                    msCrcTable[luAt] = luCrc;
+                    s_crcTable[at] = crc;
                 }
             }
 
-            uint luResult = 0xFFFFFFFFu;
+            uint result = 0xFFFFFFFFu;
 
-            foreach (byte lyByte in pyBytes)
-                luResult = msCrcTable[(luResult ^ lyByte) & 0xFF] ^ (luResult >> 8);
+            foreach (byte dataByte in bytes)
+                result = s_crcTable[(result ^ dataByte) & 0xFF] ^ (result >> 8);
 
-            return luResult ^ 0xFFFFFFFFu;
+            return result ^ 0xFFFFFFFFu;
         }
 
-        private static uint fCrc32(UWPicture pOPicture)
+        private static uint Crc32(UWPicture picture)
         {
-            byte[] lyBytes = new byte[pOPicture.Pixels.Length * 4];
+            byte[] bytes = new byte[picture.Pixels.Length * 4];
 
-            for (int liAt = 0; liAt < pOPicture.Pixels.Length; liAt++)
+            for (int at = 0; at < picture.Pixels.Length; at++)
             {
-                UWColor32 lOColour = pOPicture.Pixels[liAt];
+                UWColor32 colour = picture.Pixels[at];
 
-                lyBytes[liAt * 4] = lOColour.R;
-                lyBytes[(liAt * 4) + 1] = lOColour.G;
-                lyBytes[(liAt * 4) + 2] = lOColour.B;
-                lyBytes[(liAt * 4) + 3] = lOColour.A;
+                bytes[at * 4] = colour.R;
+                bytes[(at * 4) + 1] = colour.G;
+                bytes[(at * 4) + 2] = colour.B;
+                bytes[(at * 4) + 3] = colour.A;
             }
 
-            return fCrc32(lyBytes);
+            return Crc32(bytes);
         }
 
-        private static uint fCrc32(bool[] pbMask)
+        private static uint Crc32(bool[] mask)
         {
-            byte[] lyBytes = new byte[pbMask.Length];
+            byte[] bytes = new byte[mask.Length];
 
-            for (int liAt = 0; liAt < pbMask.Length; liAt++)
-                lyBytes[liAt] = pbMask[liAt] ? (byte)1 : (byte)0;
+            for (int at = 0; at < mask.Length; at++)
+                bytes[at] = mask[at] ? (byte)1 : (byte)0;
 
-            return fCrc32(lyBytes);
+            return Crc32(bytes);
         }
 
-        private static uint fCrc32(int[] piValues)
+        private static uint Crc32(int[] values)
         {
-            byte[] lyBytes = new byte[piValues.Length * 4];
+            byte[] bytes = new byte[values.Length * 4];
 
-            for (int liAt = 0; liAt < piValues.Length; liAt++)
+            for (int at = 0; at < values.Length; at++)
             {
-                lyBytes[liAt * 4] = (byte)piValues[liAt];
-                lyBytes[(liAt * 4) + 1] = (byte)(piValues[liAt] >> 8);
-                lyBytes[(liAt * 4) + 2] = (byte)(piValues[liAt] >> 16);
-                lyBytes[(liAt * 4) + 3] = (byte)(piValues[liAt] >> 24);
+                bytes[at * 4] = (byte)values[at];
+                bytes[(at * 4) + 1] = (byte)(values[at] >> 8);
+                bytes[(at * 4) + 2] = (byte)(values[at] >> 16);
+                bytes[(at * 4) + 3] = (byte)(values[at] >> 24);
             }
 
-            return fCrc32(lyBytes);
+            return Crc32(bytes);
         }
     }
 }

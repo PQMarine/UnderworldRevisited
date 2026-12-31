@@ -4,233 +4,233 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE SECOND GAME'S CLASSIC FLASK AS ONE PICTURE (cleanup plan 2, phase F step F-c4, D72): until then the classic
+    /// THE SECOND GAME'S CLASSIC FLASK AS ONE PICTURE: the classic
     /// screen stacked the empty flask, a picture per slice (opaque; the poisoned ones hatched where the slice's liquid
     /// lies inside the glass), the bubble picture (opaque) at the liquid's top and the glass's BubbleRows rows over it
     /// (clear in 0), each at its place. That rule is restated here and compared, colour by colour through each picture's
-    /// own palette, with UWFlasksUw2.Compose(..., pbKeepBackdrop: true) for every flask, level 0 to 12, hatch and bubble
-    /// frame - and nothing of the old layers lay outside the empty flask's picture.
+    /// own palette, with UWFlasksUw2.Compose(..., keepBackdrop: true) for every flask, level 0 to 12, hatch and bubble
+    /// frame - and nothing of the layers lies outside the empty flask's picture.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckFlaskComposePin(CheckContext pOContext)
+        private static void CheckFlaskComposePin(CheckContext context)
         {
             Check.Group("The second game's classic flasks as one picture (UWFlasksUw2.Compose, keep backdrop)");
 
-            if (pOContext.Uw2DataPath == null)
+            if (context.Uw2DataPath == null)
             {
                 Check.Pass("flasks", "no second game here: skipped");
 
                 return;
             }
 
-            UWTextures lOTextures = new UWGameData(pOContext.Uw2DataPath, null, UWGameProfiles.Uw2).Textures;
-            int[] liFirsts = { UWClassicLayoutUw2.Flasks.HealthFirst, UWClassicLayoutUw2.Flasks.PoisonFirst, UWClassicLayoutUw2.Flasks.ManaFirst };
-            int liKeys = 0;
-            int liWrong = 0;
-            int liSpilled = 0;
-            string lsFirstWrong = null;
+            UWTextures textures = new UWGameData(context.Uw2DataPath, null, UWGameProfiles.Uw2).Textures;
+            int[] firsts = { UWClassicLayoutUw2.Flasks.HealthFirst, UWClassicLayoutUw2.Flasks.PoisonFirst, UWClassicLayoutUw2.Flasks.ManaFirst };
+            int keys = 0;
+            int wrong = 0;
+            int spilled = 0;
+            string firstWrong = null;
 
-            foreach (int liFirst in liFirsts)
+            foreach (int first in firsts)
             {
-                foreach (bool lbHatch in liFirst == UWClassicLayoutUw2.Flasks.PoisonFirst ? new[] { false, true } : new[] { false })
+                foreach (bool hatch in first == UWClassicLayoutUw2.Flasks.PoisonFirst ? new[] { false, true } : new[] { false })
                 {
-                    for (int liLevel = 0; liLevel <= UWClassicLayoutUw2.Flasks.Levels; liLevel++)
+                    for (int level = 0; level <= UWClassicLayoutUw2.Flasks.Levels; level++)
                     {
-                        for (int liBubble = -1; liBubble <= 11; liBubble++)
+                        for (int bubble = -1; bubble <= 11; bubble++)
                         {
-                            liKeys++;
+                            keys++;
 
-                            UWColor32[] lOOld = fOldClassicFlask(lOTextures, liFirst, liLevel, lbHatch, liBubble, ref liSpilled);
-                            UWTexture lONew = UWFlasksUw2.Compose(lOTextures, liFirst, liLevel, lbHatch, liBubble, true);
-                            UWColor32[] lONewColours = lONew != null ? lONew.GetUWColor32() : null;
-                            string lsDiffers = fFirstColourDifference(lOOld, lONewColours);
+                            UWColor32[] old = OldClassicFlask(textures, first, level, hatch, bubble, ref spilled);
+                            UWTexture composed = UWFlasksUw2.Compose(textures, first, level, hatch, bubble, true);
+                            UWColor32[] newColours = composed != null ? composed.GetUWColor32() : null;
+                            string differs = FirstColourDifference(old, newColours);
 
-                            if (lsDiffers == null)
+                            if (differs == null)
                                 continue;
 
-                            liWrong++;
+                            wrong++;
 
-                            if (lsFirstWrong == null)
-                                lsFirstWrong = "first " + liFirst + " level " + liLevel + " hatch " + lbHatch + " bubble " + liBubble + ": " + lsDiffers;
+                            if (firstWrong == null)
+                                firstWrong = "first " + first + " level " + level + " hatch " + hatch + " bubble " + bubble + ": " + differs;
                         }
                     }
                 }
             }
 
-            Check.Int("flasks: keys compared (health, poison with and without the hatch, mana; levels 0-12; no bubble, 0 to 11)", liKeys, 4 * 13 * 13);
-            Check.Str("flasks: the old layers and the composed picture agree on every pixel", liWrong == 0 ? "all" : liWrong + " differ, " + lsFirstWrong, "all");
-            Check.Int("flasks: no old layer reached past the empty flask's picture", liSpilled, 0);
+            Check.Int("flasks: keys compared (health, poison with and without the hatch, mana; levels 0-12; no bubble, 0 to 11)", keys, 4 * 13 * 13);
+            Check.Str("flasks: the old layers and the composed picture agree on every pixel", wrong == 0 ? "all" : wrong + " differ, " + firstWrong, "all");
+            Check.Int("flasks: no old layer reached past the empty flask's picture", spilled, 0);
         }
 
-        /// <summary>The classic screen's layers until F-c4, as colours of the empty flask's rectangle.</summary>
-        private static UWColor32[] fOldClassicFlask(UWTextures pOTextures, int piFirst, int piLevel, bool pbHatch, int piBubble, ref int piSpilled)
+        /// <summary>The classic screen's layers, as colours of the empty flask's rectangle.</summary>
+        private static UWColor32[] OldClassicFlask(UWTextures textures, int first, int level, bool hatch, int bubble, ref int spilled)
         {
-            UWTexture lOEmpty = pOTextures.GetTextureByType(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.Empty);
+            UWTexture empty = textures.GetTextureByType(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.Empty);
 
-            if (lOEmpty == null)
+            if (empty == null)
                 return null;
 
-            int liWidth = lOEmpty.Width;
-            int liHeight = lOEmpty.Height;
-            UWColor32[] lOCanvas = lOEmpty.GetUWColor32();
-            bool[] lbBackdrop = fFlaskBackdrop(lOEmpty);
-            int liLevel = System.Math.Max(0, System.Math.Min(UWClassicLayoutUw2.Flasks.Levels, piLevel));
+            int width = empty.Width;
+            int height = empty.Height;
+            UWColor32[] canvas = empty.GetUWColor32();
+            bool[] backdrop = FlaskBackdrop(empty);
+            int clampedLevel = System.Math.Max(0, System.Math.Min(UWClassicLayoutUw2.Flasks.Levels, level));
 
-            for (int liSlice = 0; liSlice < liLevel; liSlice++)
+            for (int sliceIndex = 0; sliceIndex < clampedLevel; sliceIndex++)
             {
-                UWTexture lOSlice = pOTextures.GetTextureByType(UWTexture.TextureTypes.FLASKS, piFirst + liSlice);
+                UWTexture slice = textures.GetTextureByType(UWTexture.TextureTypes.FLASKS, first + sliceIndex);
 
-                if (lOSlice == null)
+                if (slice == null)
                     continue;
 
-                // UWFlasksUw2.HatchedSlice as it was: the hatch on the slice's liquid inside the glass.
-                if (pbHatch)
+                // The hatch (UWFlasksUw2.IsHatched, per slice at UWFlasksUw2.SliceTop) on the slice's liquid inside the glass.
+                if (hatch)
                 {
-                    UWTexture lOHatched = new UWTexture(lOSlice);
-                    int liTop = UWFlasksUw2.SliceTop(liSlice);
+                    UWTexture hatched = new UWTexture(slice);
+                    int top = UWFlasksUw2.SliceTop(sliceIndex);
 
-                    for (int liRow = 0; liRow < lOSlice.Height; liRow++)
+                    for (int row = 0; row < slice.Height; row++)
                     {
-                        int liTo = liTop + liRow;
+                        int to = top + row;
 
-                        if (liTo < 0 || liTo >= liHeight)
+                        if (to < 0 || to >= height)
                             continue;
 
-                        for (int liColumn = 0; liColumn < lOSlice.Width && liColumn < liWidth; liColumn++)
+                        for (int column = 0; column < slice.Width && column < width; column++)
                         {
-                            int liFrom = (liRow * lOSlice.Width) + liColumn;
+                            int from = (row * slice.Width) + column;
 
-                            if (lOHatched.PaletteIndices[liFrom] != 0 && !lbBackdrop[(liTo * liWidth) + liColumn] && UWFlasksUw2.IsHatched(liColumn, liTo))
-                                lOHatched.PaletteIndices[liFrom] = UWFlasks.HatchColour;
+                            if (hatched.PaletteIndices[from] != 0 && !backdrop[(to * width) + column] && UWFlasksUw2.IsHatched(column, to))
+                                hatched.PaletteIndices[from] = UWFlasks.HatchColour;
                         }
                     }
 
-                    lOSlice = lOHatched;
+                    slice = hatched;
                 }
 
-                fLay(lOCanvas, liWidth, liHeight, lOSlice.GetUWColor32(), null, lOSlice.Width, lOSlice.Height, 0, UWFlasksUw2.SliceTop(liSlice), ref piSpilled);
+                Lay(canvas, width, height, slice.GetUWColor32(), null, slice.Width, slice.Height, 0, UWFlasksUw2.SliceTop(sliceIndex), ref spilled);
             }
 
-            if (piBubble > 0 && liLevel > 0)
+            if (bubble > 0 && clampedLevel > 0)
             {
-                int liTop = UWFlasksUw2.SliceTop(liLevel - 1);
-                UWTexture lOBubble = pOTextures.GetTextureByType(UWTexture.TextureTypes.FLASKS, piFirst + UWClassicLayoutUw2.Flasks.BubbleOffset + piBubble);
-                UWTexture lOGlass = pOTextures.GetTextureByType(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.BubbleGlass);
+                int top = UWFlasksUw2.SliceTop(clampedLevel - 1);
+                UWTexture bubbleTexture = textures.GetTextureByType(UWTexture.TextureTypes.FLASKS, first + UWClassicLayoutUw2.Flasks.BubbleOffset + bubble);
+                UWTexture glass = textures.GetTextureByType(UWTexture.TextureTypes.FLASKS, UWClassicLayoutUw2.Flasks.BubbleGlass);
 
-                if (lOBubble != null)
-                    fLay(lOCanvas, liWidth, liHeight, lOBubble.GetUWColor32(), null, lOBubble.Width, lOBubble.Height, 0, liTop, ref piSpilled);
+                if (bubbleTexture != null)
+                    Lay(canvas, width, height, bubbleTexture.GetUWColor32(), null, bubbleTexture.Width, bubbleTexture.Height, 0, top, ref spilled);
 
-                // fBubbleGlass: the glass's rows from liTop, BubbleRows high and BubbleWidth wide, clear in 0.
-                if (lOGlass != null && liTop >= 0 && liTop < lOGlass.Height)
+                // The bubble glass: the glass's rows from top, BubbleRows high and BubbleWidth wide, clear in 0.
+                if (glass != null && top >= 0 && top < glass.Height)
                 {
-                    int liPartWidth = System.Math.Min(UWClassicLayoutUw2.Flasks.BubbleWidth, lOGlass.Width);
-                    int liPartHeight = System.Math.Min(UWClassicLayoutUw2.Flasks.BubbleRows, lOGlass.Height - liTop);
-                    UWColor32[] lOGlassColours = lOGlass.GetUWColor32();
-                    UWColor32[] lOPart = new UWColor32[liPartWidth * liPartHeight];
-                    bool[] lbClear = new bool[lOPart.Length];
+                    int partWidth = System.Math.Min(UWClassicLayoutUw2.Flasks.BubbleWidth, glass.Width);
+                    int partHeight = System.Math.Min(UWClassicLayoutUw2.Flasks.BubbleRows, glass.Height - top);
+                    UWColor32[] glassColours = glass.GetUWColor32();
+                    UWColor32[] part = new UWColor32[partWidth * partHeight];
+                    bool[] clear = new bool[part.Length];
 
-                    for (int liRow = 0; liRow < liPartHeight; liRow++)
+                    for (int row = 0; row < partHeight; row++)
                     {
-                        for (int liColumn = 0; liColumn < liPartWidth; liColumn++)
+                        for (int column = 0; column < partWidth; column++)
                         {
-                            int liFrom = ((liTop + liRow) * lOGlass.Width) + liColumn;
+                            int from = ((top + row) * glass.Width) + column;
 
-                            lOPart[(liRow * liPartWidth) + liColumn] = lOGlassColours[liFrom];
-                            lbClear[(liRow * liPartWidth) + liColumn] = lOGlass.PaletteIndices[liFrom] == 0;
+                            part[(row * partWidth) + column] = glassColours[from];
+                            clear[(row * partWidth) + column] = glass.PaletteIndices[from] == 0;
                         }
                     }
 
-                    fLay(lOCanvas, liWidth, liHeight, lOPart, lbClear, liPartWidth, liPartHeight, 0, liTop, ref piSpilled);
+                    Lay(canvas, width, height, part, clear, partWidth, partHeight, 0, top, ref spilled);
                 }
             }
 
-            return lOCanvas;
+            return canvas;
         }
 
-        /// <summary>A layer onto the canvas at (piX, piTop), its clear pixels left out; what falls outside is counted.</summary>
-        private static void fLay(UWColor32[] pOCanvas, int piWidth, int piHeight, UWColor32[] pOLayer, bool[] pbClear, int piLayerWidth,
-            int piLayerHeight, int piX, int piTop, ref int piSpilled)
+        /// <summary>A layer onto the canvas at (x, top), its clear pixels left out; what falls outside is counted.</summary>
+        private static void Lay(UWColor32[] canvas, int width, int height, UWColor32[] layer, bool[] clear, int layerWidth,
+            int layerHeight, int x, int top, ref int spilled)
         {
-            for (int liRow = 0; liRow < piLayerHeight; liRow++)
+            for (int row = 0; row < layerHeight; row++)
             {
-                for (int liColumn = 0; liColumn < piLayerWidth; liColumn++)
+                for (int column = 0; column < layerWidth; column++)
                 {
-                    int liFrom = (liRow * piLayerWidth) + liColumn;
+                    int from = (row * layerWidth) + column;
 
-                    if (pbClear != null && pbClear[liFrom])
+                    if (clear != null && clear[from])
                         continue;
 
-                    int liX = piX + liColumn;
-                    int liY = piTop + liRow;
+                    int canvasX = x + column;
+                    int y = top + row;
 
-                    if (liX < 0 || liX >= piWidth || liY < 0 || liY >= piHeight)
+                    if (canvasX < 0 || canvasX >= width || y < 0 || y >= height)
                     {
-                        piSpilled++;
+                        spilled++;
 
                         continue;
                     }
 
-                    pOCanvas[(liY * piWidth) + liX] = pOLayer[liFrom];
+                    canvas[(y * width) + canvasX] = layer[from];
                 }
             }
         }
 
         /// <summary>The black round the empty flask, flooded from its edges (UWFlasksUw2's rule restated).</summary>
-        private static bool[] fFlaskBackdrop(UWTexture pOEmpty)
+        private static bool[] FlaskBackdrop(UWTexture empty)
         {
-            int liWidth = pOEmpty.Width;
-            int liHeight = pOEmpty.Height;
-            byte[] lyIndices = pOEmpty.PaletteIndices;
-            bool[] lbSeen = new bool[liWidth * liHeight];
-            byte lyBack = lyIndices[0];
-            Stack<int> lOOpen = new Stack<int>();
+            int width = empty.Width;
+            int height = empty.Height;
+            byte[] indices = empty.PaletteIndices;
+            bool[] seen = new bool[width * height];
+            byte back = indices[0];
+            Stack<int> open = new Stack<int>();
 
-            for (int liColumn = 0; liColumn < liWidth; liColumn++)
+            for (int column = 0; column < width; column++)
             {
-                lOOpen.Push(liColumn);
-                lOOpen.Push(((liHeight - 1) * liWidth) + liColumn);
+                open.Push(column);
+                open.Push(((height - 1) * width) + column);
             }
 
-            for (int liRow = 0; liRow < liHeight; liRow++)
+            for (int row = 0; row < height; row++)
             {
-                lOOpen.Push(liRow * liWidth);
-                lOOpen.Push((liRow * liWidth) + liWidth - 1);
+                open.Push(row * width);
+                open.Push((row * width) + width - 1);
             }
 
-            while (lOOpen.Count > 0)
+            while (open.Count > 0)
             {
-                int liAt = lOOpen.Pop();
+                int at = open.Pop();
 
-                if (lbSeen[liAt] || lyIndices[liAt] != lyBack)
+                if (seen[at] || indices[at] != back)
                     continue;
 
-                lbSeen[liAt] = true;
+                seen[at] = true;
 
-                int liRow = liAt / liWidth;
-                int liColumn = liAt % liWidth;
+                int row = at / width;
+                int column = at % width;
 
-                if (liColumn > 0) lOOpen.Push(liAt - 1);
-                if (liColumn < liWidth - 1) lOOpen.Push(liAt + 1);
-                if (liRow > 0) lOOpen.Push(liAt - liWidth);
-                if (liRow < liHeight - 1) lOOpen.Push(liAt + liWidth);
+                if (column > 0) open.Push(at - 1);
+                if (column < width - 1) open.Push(at + 1);
+                if (row > 0) open.Push(at - width);
+                if (row < height - 1) open.Push(at + width);
             }
 
-            return lbSeen;
+            return seen;
         }
 
-        private static string fFirstColourDifference(UWColor32[] pOOld, UWColor32[] pONew)
+        private static string FirstColourDifference(UWColor32[] old, UWColor32[] current)
         {
-            if (pOOld == null || pONew == null)
-                return pOOld == pONew ? null : "one side has no picture";
+            if (old == null || current == null)
+                return old == current ? null : "one side has no picture";
 
-            if (pOOld.Length != pONew.Length)
-                return "sizes " + pOOld.Length + " and " + pONew.Length;
+            if (old.Length != current.Length)
+                return "sizes " + old.Length + " and " + current.Length;
 
-            for (int liAt = 0; liAt < pOOld.Length; liAt++)
+            for (int at = 0; at < old.Length; at++)
             {
-                if (pOOld[liAt].R != pONew[liAt].R || pOOld[liAt].G != pONew[liAt].G || pOOld[liAt].B != pONew[liAt].B)
-                    return "pixel " + liAt;
+                if (old[at].R != current[at].R || old[at].G != current[at].G || old[at].B != current[at].B)
+                    return "pixel " + at;
             }
 
             return null;

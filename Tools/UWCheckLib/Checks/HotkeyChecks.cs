@@ -5,381 +5,395 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 7.5 (2026-10-25): the hotkeys in one table (UWHotkeys). The table itself is pinned
+    /// The hotkeys in one table (UWHotkeys). The table itself is pinned
     /// (Pins/hotkeys.txt, one line per group and row: scheme, modifiers, gates, handler); the routing is
-    /// held against cases written from the if-chains it replaced (UWGameUI's fCheckFontToggle,
-    /// fCheckModernKeys, fCheckOptionShortcuts, fCheckOriginalKeys, UWControlScheme's Shift+F2,
-    /// UWHelpWindow's and UWModernPanel's Tab, DebugFunctions, UWDebugOverlay, UWDebugTools) with a
-    /// fake host whose handlers change its state as the game's do, so the live gates between rows count.
+    /// held against cases written from the if-chains the table replaced, with
+    /// a fake host whose handlers change its state as the game's do, so the live gates between rows count.
     /// Data-free.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>One routing case: the site routed with the host as set up; the handlers it ran, in
         /// order, as one string ("-" for none).</summary>
-        private static void fHotkeyCase(string psName, UWHotkeySite peSite, FakeHotkeyHost pOHost, string psExpected)
+        private static void HotkeyCase(string name, UWHotkeySite site, FakeHotkeyPort host, string expected)
         {
-            UWHotkeys.Route(peSite, pOHost);
+            UWHotkeys.Route(site, host);
 
-            Check.Str(psName, pOHost.Ran.Count == 0 ? "-" : string.Join(", ", pOHost.Ran), psExpected);
+            Check.Str(name, host.Ran.Count == 0 ? "-" : string.Join(", ", host.Ran), expected);
         }
 
-        private static FakeHotkeyHost fClassicHost(UWHotkeyMods peMods, params UWAct[] peActs)
+        private static FakeHotkeyPort ClassicHost(UWHotkeyMods mods, params UWAct[] acts)
         {
-            FakeHotkeyHost lOHost = new FakeHotkeyHost { Modern = false, HeldMods = peMods, Holding = UWHotkeyGate.Interaction | UWHotkeyGate.CanCamp };
+            FakeHotkeyPort host = new FakeHotkeyPort { Modern = false, HeldMods = mods, Holding = UWHotkeyGate.CanCamp | UWHotkeyGate.CanTrack };
 
-            foreach (UWAct leAct in peActs)
-                lOHost.PressedActs.Add(leAct);
+            foreach (UWAct act in acts)
+                host.PressedActs.Add(act);
 
-            return lOHost;
+            return host;
         }
 
-        private static FakeHotkeyHost fModernHost(UWHotkeyMods peMods, params UWAct[] peActs)
+        private static FakeHotkeyPort ModernHost(UWHotkeyMods mods, params UWAct[] acts)
         {
-            FakeHotkeyHost lOHost = fClassicHost(peMods, peActs);
+            FakeHotkeyPort host = ClassicHost(mods, acts);
 
-            lOHost.Modern = true;
-            lOHost.Holding |= UWHotkeyGate.ModernHud;
+            host.Modern = true;
+            host.Holding |= UWHotkeyGate.ModernHud;
 
-            return lOHost;
+            return host;
         }
 
-        private static FakeHotkeyHost fWith(FakeHotkeyHost pOHost, UWHotkeyGate peGates)
+        private static FakeHotkeyPort With(FakeHotkeyPort host, UWHotkeyGate gates)
         {
-            pOHost.Holding |= peGates;
+            host.Holding |= gates;
 
-            return pOHost;
+            return host;
         }
 
-        /// <summary>This frame's back press is peOwner's; piClosables links of the chain to close.</summary>
-        private static FakeHotkeyHost fBackTo(FakeHotkeyHost pOHost, int piClosables, UWBackOwner peOwner)
+        /// <summary>This frame's back press is the layer's; closables links of the chain to close.</summary>
+        private static FakeHotkeyPort BackTo(FakeHotkeyPort host, int closables, UWInputLayer layer)
         {
-            pOHost.BackTakers.Add(peOwner);
-            pOHost.Closables = piClosables;
+            host.BackTakers.Add(layer);
+            host.Closables = closables;
 
-            return pOHost;
+            return host;
         }
 
-        private static void fCheckHotkeys(CheckContext pOContext)
+        private static void CheckHotkeys(CheckContext context)
         {
             Check.Group("Hotkeys (UWHotkeys - cleanup step 7.5)");
 
             // ------------------------------------------------- The table, pinned
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            string[] lsLines = UWHotkeys.Describe().Split('\n');
-            int liGroup = -1;
-            int liRow = 0;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            string[] lines = UWHotkeys.Describe().Split('\n');
+            int groupNumber = -1;
+            int rowNumber = 0;
 
-            foreach (string lsLine in lsLines)
+            foreach (string line in lines)
             {
-                if (lsLine.Length == 0)
+                if (line.Length == 0)
                     continue;
 
-                if (lsLine.StartsWith("["))
+                if (line.StartsWith("["))
                 {
-                    liGroup++;
-                    liRow = 0;
-                    lONow[string.Format("{0:00}.00", liGroup)] = lsLine;
+                    groupNumber++;
+                    rowNumber = 0;
+                    now[string.Format("{0:00}.00", groupNumber)] = line;
                 }
                 else
-                    lONow[string.Format("{0:00}.{1:00}", liGroup, ++liRow)] = lsLine.Trim();
+                    now[string.Format("{0:00}.{1:00}", groupNumber, ++rowNumber)] = line.Trim();
             }
 
-            Check.Int("groups", liGroup + 1, UWHotkeys.Groups.Length);
-            fComparePins(pOContext, "hotkeys.txt", "hotkey table", lONow, lsKey => "group " + lsKey.Substring(0, 2));
+            Check.Int("groups", groupNumber + 1, UWHotkeys.Groups.Length);
+            ComparePins(context, "hotkeys.txt", "hotkey table", now, key => "group " + key.Substring(0, 2));
 
-            foreach (UWHotkeyRow lORow in UWHotkeys.Rows)
+            foreach (UWHotkeyRow row in UWHotkeys.Rows)
             {
-                if (lORow.Group < 0 || lORow.Group >= UWHotkeys.Groups.Length)
-                    Check.Fail("every row in a group: " + lORow.Keys, "group " + lORow.Group);
+                if (row.Group < 0 || row.Group >= UWHotkeys.Groups.Length)
+                    Check.Fail("every row in a group: " + row.Keys, "group " + row.Group);
             }
 
             // ------------------------------------------------- UWGameUI, the classic scheme
 
-            UWHotkeyMods leNone = UWHotkeyMods.None;
-            UWHotkeyMods leCtrl = UWHotkeyMods.Ctrl;
-            UWHotkeyMods leRightCtrl = UWHotkeyMods.Ctrl | UWHotkeyMods.RightCtrl;
+            UWHotkeyMods none = UWHotkeyMods.None;
+            UWHotkeyMods ctrl = UWHotkeyMods.Ctrl;
+            UWHotkeyMods rightCtrl = UWHotkeyMods.Ctrl | UWHotkeyMods.RightCtrl;
 
-            fHotkeyCase("classic F2: talk", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyTalk), "ModeTalk");
-            fHotkeyCase("classic Shift+F2: not the original's", UWHotkeySite.GameUi, fClassicHost(UWHotkeyMods.Shift, UWAct.KeyTalk), "-");
-            fHotkeyCase("classic Alt+F2: nothing", UWHotkeySite.GameUi, fClassicHost(UWHotkeyMods.Alt, UWAct.KeyTalk), "-");
-            fHotkeyCase("classic Ctrl+F2: nothing", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.KeyTalk), "-");
-            fHotkeyCase("classic F3 to F8", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyGet), "ModeGet");
-            fHotkeyCase("classic F4", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyLook), "ModeLook");
-            fHotkeyCase("classic F5", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyFight), "ModeFight");
-            fHotkeyCase("classic F6", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyUse), "ModeUse");
-            fHotkeyCase("classic F7: the panel turns", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyPanel), "TurnPanel");
-            fHotkeyCase("classic F8: the shelf casts", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyCast), "CastShelf");
-            fHotkeyCase("classic F9: tracks", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyTrack), "Track");
-            fHotkeyCase("classic F10: camps", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyCamp), "Camp");
+            HotkeyCase("classic F2: talk", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyTalk), "ModeTalk");
+            HotkeyCase("classic Shift+F2: not the original's", UWHotkeySite.GameUi, ClassicHost(UWHotkeyMods.Shift, UWAct.KeyTalk), "-");
+            HotkeyCase("classic Alt+F2: nothing", UWHotkeySite.GameUi, ClassicHost(UWHotkeyMods.Alt, UWAct.KeyTalk), "-");
+            HotkeyCase("classic Ctrl+F2: nothing", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.KeyTalk), "-");
+            HotkeyCase("classic F3 to F8", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyGet), "ModeGet");
+            HotkeyCase("classic F4", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyLook), "ModeLook");
+            HotkeyCase("classic F5", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyFight), "ModeFight");
+            HotkeyCase("classic F6", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyUse), "ModeUse");
+            HotkeyCase("classic F7: the panel turns", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyPanel), "TurnPanel");
+            HotkeyCase("classic F8: the shelf casts", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyCast), "CastShelf");
+            HotkeyCase("classic F9: tracks", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyTrack), "Track");
+            HotkeyCase("classic F10: camps", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyCamp), "Camp");
 
-            FakeHotkeyHost lONoCamp = fClassicHost(leNone, UWAct.KeyCamp);
+            FakeHotkeyPort noCamp = ClassicHost(none, UWAct.KeyCamp);
 
-            lONoCamp.Holding &= ~UWHotkeyGate.CanCamp;
-            fHotkeyCase("classic F10 where camping cannot be: nothing", UWHotkeySite.GameUi, lONoCamp, "-");
-            fHotkeyCase("classic F2 and F3 together: the first of the chain", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyTalk, UWAct.KeyGet), "ModeTalk");
-            fHotkeyCase("classic F1: the options", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyOptions), "OpenOptions");
-            fHotkeyCase("classic F1 and F2: the options only", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.KeyOptions, UWAct.KeyTalk), "OpenOptions");
-            fHotkeyCase("classic options up, F2: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyTalk), UWHotkeyGate.OptionsOpen), "-");
-            fHotkeyCase("classic options up, F1: the options again", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyOptions), UWHotkeyGate.OptionsOpen), "OpenOptions");
-            fHotkeyCase("classic roaming, F7: the panel turns", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyPanel), UWHotkeyGate.Roaming), "TurnPanel");
-            fHotkeyCase("classic roaming, F2: refused", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyTalk), UWHotkeyGate.Roaming), "-");
-            fHotkeyCase("classic roaming, F9: refused (deliberate deviation)", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyTrack), UWHotkeyGate.Roaming), "-");
-            fHotkeyCase("classic conversation, F2: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyTalk), UWHotkeyGate.Conversation), "-");
-            fHotkeyCase("classic conversation, M: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleMap), UWHotkeyGate.Conversation), "-");
-            fHotkeyCase("classic conversation, F: the font", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.ToggleFont), UWHotkeyGate.Conversation), "ToggleFont");
-            FakeHotkeyHost lONoInteraction = fClassicHost(leNone, UWAct.KeyTalk, UWAct.ToggleMap);
+            noCamp.Holding &= ~UWHotkeyGate.CanCamp;
+            HotkeyCase("classic F10 where camping cannot be: nothing", UWHotkeySite.GameUi, noCamp, "-");
+            noCamp = ClassicHost(none, UWAct.KeyTrack);
+            noCamp.Holding &= ~UWHotkeyGate.CanTrack;
+            HotkeyCase("classic F9 where tracking cannot be: nothing", UWHotkeySite.GameUi, noCamp, "-");
+            HotkeyCase("classic F2 and F3 together: the first of the chain", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyTalk, UWAct.KeyGet), "ModeTalk");
+            HotkeyCase("classic F1: the options", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyOptions), "OpenOptions");
+            HotkeyCase("classic F1 and F2: the options only", UWHotkeySite.GameUi, ClassicHost(none, UWAct.KeyOptions, UWAct.KeyTalk), "OpenOptions");
+            HotkeyCase("classic options up, F2: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyTalk), UWHotkeyGate.OptionsOpen), "-");
+            HotkeyCase("classic options up, F1: the options again", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyOptions), UWHotkeyGate.OptionsOpen), "OpenOptions");
+            HotkeyCase("classic options up, M: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleMap), UWHotkeyGate.OptionsOpen), "-");
+            HotkeyCase("classic, a long text waits, F1: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyOptions), UWHotkeyGate.AnyPressTaken), "-");
+            HotkeyCase("a long text waits, F: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.ToggleFont), UWHotkeyGate.AnyPressTaken), "-");
+            HotkeyCase("classic roaming, F7: the panel turns", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyPanel), UWHotkeyGate.Roaming), "TurnPanel");
+            HotkeyCase("classic roaming, F2: refused", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyTalk), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("classic roaming, F9: refused (deliberate deviation)", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyTrack), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("classic conversation, F2: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyTalk), UWHotkeyGate.Conversation), "-");
+            HotkeyCase("classic conversation, M: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleMap), UWHotkeyGate.Conversation), "-");
+            HotkeyCase("classic conversation, F: the font", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.ToggleFont), UWHotkeyGate.Conversation), "ToggleFont");
+            HotkeyCase("classic M: the map", UWHotkeySite.GameUi, ClassicHost(none, UWAct.ToggleMap), "ToggleMap");
+            HotkeyCase("classic M and F2 together: the map opened, F2 refused over it", UWHotkeySite.GameUi,
+                ClassicHost(none, UWAct.ToggleMap, UWAct.KeyTalk), "ToggleMap");
+            HotkeyCase("classic map up, M: closed", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleMap), UWHotkeyGate.MapVisible), "ToggleMap");
+            HotkeyCase("classic map up, F2: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.KeyTalk), UWHotkeyGate.MapVisible), "-");
+            HotkeyCase("classic M taken by the pad's pointer: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes), "-");
+            HotkeyCase("classic map up, M taken by the pad's pointer: closed", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes | UWHotkeyGate.MapVisible), "ToggleMap");
+            HotkeyCase("classic Ctrl+M: the music, not the map", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.ToggleMap, UWAct.OptMusic), "ShortcutMusic");
+            HotkeyCase("classic Ctrl+S: save", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.OptSave), "ShortcutSave");
+            HotkeyCase("classic Ctrl+R: restore", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.OptRestore), "ShortcutRestore");
+            HotkeyCase("classic Ctrl+D: detail", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.OptDetail), "ShortcutDetail");
+            HotkeyCase("classic Ctrl+Q: quit", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.OptQuit), "ShortcutQuit");
+            HotkeyCase("classic Ctrl+F: the sound, not the font", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.ToggleFont, UWAct.OptSound), "ShortcutSound");
+            HotkeyCase("classic Ctrl+S and Ctrl+R: save first", UWHotkeySite.GameUi, ClassicHost(ctrl, UWAct.OptSave, UWAct.OptRestore), "ShortcutSave");
+            HotkeyCase("classic Ctrl+Shift+S: nothing", UWHotkeySite.GameUi, ClassicHost(ctrl | UWHotkeyMods.Shift, UWAct.OptSave), "-");
+            HotkeyCase("classic right Ctrl+S: save as well", UWHotkeySite.GameUi, ClassicHost(rightCtrl, UWAct.OptSave), "ShortcutSave");
+            HotkeyCase("classic Ctrl+S with the options up: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(ctrl, UWAct.OptSave), UWHotkeyGate.OptionsOpen), "-");
+            HotkeyCase("classic Ctrl+S while roaming: the shortcut, which says why not", UWHotkeySite.GameUi,
+                With(ClassicHost(ctrl, UWAct.OptSave), UWHotkeyGate.Roaming), "ShortcutSave");
+            HotkeyCase("classic Ctrl+S over the map: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(ctrl, UWAct.OptSave), UWHotkeyGate.MapVisible), "-");
+            HotkeyCase("F: the font", UWHotkeySite.Scheme, ClassicHost(none, UWAct.ToggleFont), "ToggleFont");
+            HotkeyCase("Shift+F: the font as well", UWHotkeySite.Scheme, ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleFont), "ToggleFont");
+            HotkeyCase("F and F2: the talk on the game's site", UWHotkeySite.GameUi, ClassicHost(none, UWAct.ToggleFont, UWAct.KeyTalk), "ModeTalk");
+            HotkeyCase("F and F2: the font on the scheme's site (both games)", UWHotkeySite.Scheme, ClassicHost(none, UWAct.ToggleFont, UWAct.KeyTalk), "ToggleFont");
+            HotkeyCase("Ctrl+F on the scheme's site: not the font", UWHotkeySite.Scheme, ClassicHost(ctrl, UWAct.ToggleFont), "-");
+            HotkeyCase("typing, the font: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.ToggleFont), UWHotkeyGate.Typing), "-");
+            HotkeyCase("typing: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleFont, UWAct.KeyTalk), UWHotkeyGate.Typing), "-");
+            HotkeyCase("a screen menu, the font: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.ToggleFont), UWHotkeyGate.ScreenMenu), "-");
+            HotkeyCase("a screen menu: nothing", UWHotkeySite.GameUi,
+                With(ClassicHost(none, UWAct.ToggleFont, UWAct.KeyOptions), UWHotkeyGate.ScreenMenu), "-");
+            HotkeyCase("a sequence, or the frame it ended: nothing", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.ToggleFont), UWHotkeyGate.Cutscene), "-");
 
-            lONoInteraction.Holding &= ~UWHotkeyGate.Interaction;
-            fHotkeyCase("classic without the interaction, F2 and M: the map only", UWHotkeySite.GameUi, lONoInteraction, "ToggleMap");
-            fHotkeyCase("classic M: the map", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.ToggleMap), "ToggleMap");
-            fHotkeyCase("classic M and F2 together: the map opened, F2 refused over it", UWHotkeySite.GameUi,
-                fClassicHost(leNone, UWAct.ToggleMap, UWAct.KeyTalk), "ToggleMap");
-            fHotkeyCase("classic map up, M: closed", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleMap), UWHotkeyGate.MapVisible), "ToggleMap");
-            fHotkeyCase("classic map up, F2: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.KeyTalk), UWHotkeyGate.MapVisible), "-");
-            fHotkeyCase("classic M taken by the pad's pointer: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes), "-");
-            fHotkeyCase("classic map up, M taken by the pad's pointer: closed", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes | UWHotkeyGate.MapVisible), "ToggleMap");
-            fHotkeyCase("classic Ctrl+M: the music, not the map", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.ToggleMap, UWAct.OptMusic), "ShortcutMusic");
-            fHotkeyCase("classic Ctrl+S: save", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.OptSave), "ShortcutSave");
-            fHotkeyCase("classic Ctrl+R: restore", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.OptRestore), "ShortcutRestore");
-            fHotkeyCase("classic Ctrl+D: detail", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.OptDetail), "ShortcutDetail");
-            fHotkeyCase("classic Ctrl+Q: quit", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.OptQuit), "ShortcutQuit");
-            fHotkeyCase("classic Ctrl+F: the sound, not the font", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.ToggleFont, UWAct.OptSound), "ShortcutSound");
-            fHotkeyCase("classic Ctrl+S and Ctrl+R: save first", UWHotkeySite.GameUi, fClassicHost(leCtrl, UWAct.OptSave, UWAct.OptRestore), "ShortcutSave");
-            fHotkeyCase("classic Ctrl+Shift+S: nothing", UWHotkeySite.GameUi, fClassicHost(leCtrl | UWHotkeyMods.Shift, UWAct.OptSave), "-");
-            fHotkeyCase("classic right Ctrl+S: save as well", UWHotkeySite.GameUi, fClassicHost(leRightCtrl, UWAct.OptSave), "ShortcutSave");
-            fHotkeyCase("classic Ctrl+S with the options up: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leCtrl, UWAct.OptSave), UWHotkeyGate.OptionsOpen), "-");
-            fHotkeyCase("classic Ctrl+S while roaming: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leCtrl, UWAct.OptSave), UWHotkeyGate.Roaming), "-");
-            fHotkeyCase("classic Ctrl+S over the map: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leCtrl, UWAct.OptSave), UWHotkeyGate.MapVisible), "-");
-            fHotkeyCase("F: the font", UWHotkeySite.Scheme, fClassicHost(leNone, UWAct.ToggleFont), "ToggleFont");
-            fHotkeyCase("Shift+F: the font as well", UWHotkeySite.Scheme, fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleFont), "ToggleFont");
-            fHotkeyCase("F and F2: the talk on the game's site", UWHotkeySite.GameUi, fClassicHost(leNone, UWAct.ToggleFont, UWAct.KeyTalk), "ModeTalk");
-            fHotkeyCase("F and F2: the font on the scheme's site (both games)", UWHotkeySite.Scheme, fClassicHost(leNone, UWAct.ToggleFont, UWAct.KeyTalk), "ToggleFont");
-            fHotkeyCase("Ctrl+F on the scheme's site: not the font", UWHotkeySite.Scheme, fClassicHost(leCtrl, UWAct.ToggleFont), "-");
-            fHotkeyCase("typing, the font: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.ToggleFont), UWHotkeyGate.Typing), "-");
-            fHotkeyCase("typing: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleFont, UWAct.KeyTalk), UWHotkeyGate.Typing), "-");
-            fHotkeyCase("a screen menu, the font: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.ToggleFont), UWHotkeyGate.ScreenMenu), "-");
-            fHotkeyCase("a screen menu: nothing", UWHotkeySite.GameUi,
-                fWith(fClassicHost(leNone, UWAct.ToggleFont, UWAct.KeyOptions), UWHotkeyGate.ScreenMenu), "-");
-            fHotkeyCase("a sequence, or the frame it ended: nothing", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.ToggleFont), UWHotkeyGate.Cutscene), "-");
+            // ------------------------------------------------- The quick save and load (group 16)
 
-            // ------------------------------------------------- The quick save and load (group 16, D85-D88)
+            HotkeyCase("classic quick save", UWHotkeySite.Scheme, ClassicHost(none, UWAct.QuickSave), "QuickSave");
+            HotkeyCase("modern quick save", UWHotkeySite.Scheme, ModernHost(none, UWAct.QuickSave), "QuickSave");
+            HotkeyCase("quick save with a modifier held: still the quick save", UWHotkeySite.Scheme,
+                ClassicHost(ctrl, UWAct.QuickSave), "QuickSave");
+            HotkeyCase("quick load in the game", UWHotkeySite.Scheme, ModernHost(none, UWAct.QuickLoad), "QuickLoad");
+            HotkeyCase("quick save and load together: the save only", UWHotkeySite.Scheme,
+                ClassicHost(none, UWAct.QuickSave, UWAct.QuickLoad), "QuickSave");
+            HotkeyCase("the world held (a window, a menu, a conversation), quick save: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickSave), UWHotkeyGate.WorldHeld), "-");
+            HotkeyCase("the world held, quick load: nothing", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.QuickLoad), UWHotkeyGate.WorldHeld), "-");
+            HotkeyCase("the view roams, quick save: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickSave), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("the view roams, quick load: loads", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickLoad), UWHotkeyGate.Roaming), "QuickLoad");
+            HotkeyCase("the main menu, quick save: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickSave), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "-");
+            HotkeyCase("the main menu, quick load: the menu's load", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickLoad), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "QuickLoadFromMenu");
+            HotkeyCase("typing, quick load: nothing", UWHotkeySite.Scheme,
+                With(ClassicHost(none, UWAct.QuickLoad), UWHotkeyGate.Typing), "-");
+            HotkeyCase("a sequence, quick save: nothing", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.QuickSave), UWHotkeyGate.Cutscene), "-");
+            HotkeyCase("the Controls window waits for a key, quick save: nothing", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.QuickSave), UWHotkeyGate.Rebinding), "-");
 
-            fHotkeyCase("classic quick save", UWHotkeySite.Scheme, fClassicHost(leNone, UWAct.QuickSave), "QuickSave");
-            fHotkeyCase("modern quick save", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.QuickSave), "QuickSave");
-            fHotkeyCase("quick save with a modifier held: still the quick save", UWHotkeySite.Scheme,
-                fClassicHost(leCtrl, UWAct.QuickSave), "QuickSave");
-            fHotkeyCase("quick load in the game", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.QuickLoad), "QuickLoad");
-            fHotkeyCase("quick save and load together: the save only", UWHotkeySite.Scheme,
-                fClassicHost(leNone, UWAct.QuickSave, UWAct.QuickLoad), "QuickSave");
-            fHotkeyCase("the world held (a window, a menu, a conversation), quick save: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.WorldHeld), "-");
-            fHotkeyCase("the world held, quick load: nothing", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.QuickLoad), UWHotkeyGate.WorldHeld), "-");
-            fHotkeyCase("the view roams, quick save: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.Roaming), "-");
-            fHotkeyCase("the view roams, quick load: loads", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.Roaming), "QuickLoad");
-            fHotkeyCase("the main menu, quick save: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickSave), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "-");
-            fHotkeyCase("the main menu, quick load: the menu's load", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.ScreenMenu | UWHotkeyGate.WorldHeld), "QuickLoadFromMenu");
-            fHotkeyCase("typing, quick load: nothing", UWHotkeySite.Scheme,
-                fWith(fClassicHost(leNone, UWAct.QuickLoad), UWHotkeyGate.Typing), "-");
-            fHotkeyCase("a sequence, quick save: nothing", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.QuickSave), UWHotkeyGate.Cutscene), "-");
-            fHotkeyCase("the Controls window waits for a key, quick save: nothing", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.QuickSave), UWHotkeyGate.Rebinding), "-");
+            // ------------------------------------------------- The game's screen, the modern scheme
 
-            // ------------------------------------------------- UWGameUI, the modern scheme
+            HotkeyCase("modern F9: tracks", UWHotkeySite.GameUi, ModernHost(none, UWAct.KeyTrack), "Track");
+            HotkeyCase("modern F10: camps", UWHotkeySite.GameUi, ModernHost(none, UWAct.KeyCamp), "Camp");
+            HotkeyCase("modern F2: not routed", UWHotkeySite.GameUi, ModernHost(none, UWAct.KeyTalk), "-");
+            HotkeyCase("modern F7: not routed", UWHotkeySite.GameUi, ModernHost(none, UWAct.KeyPanel), "-");
+            HotkeyCase("modern F1: the menu", UWHotkeySite.GameUi, ModernHost(none, UWAct.KeyOptions), "ToggleModernMenu");
+            HotkeyCase("modern F: the font", UWHotkeySite.Scheme, ModernHost(none, UWAct.ToggleFont), "ToggleFont");
+            HotkeyCase("modern M: the map", UWHotkeySite.GameUi, ModernHost(none, UWAct.ToggleMap), "ToggleMap");
+            HotkeyCase("modern M taken by the pad's pointer: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes), "-");
+            HotkeyCase("modern menu open, F9: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyTrack), UWHotkeyGate.MenuOpen), "-");
+            HotkeyCase("modern menu open, M: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.ToggleMap), UWHotkeyGate.MenuOpen), "-");
+            HotkeyCase("modern menu open, right Ctrl+S: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(rightCtrl, UWAct.OptSave), UWHotkeyGate.MenuOpen), "-");
+            HotkeyCase("modern, a long text waits, M: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.ToggleMap), UWHotkeyGate.AnyPressTaken), "-");
+            HotkeyCase("modern Shift+F1: not the menu's", UWHotkeySite.GameUi, ModernHost(UWHotkeyMods.Shift, UWAct.KeyOptions), "-");
+            HotkeyCase("modern menu open, F1: closed", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyOptions), UWHotkeyGate.MenuOpen), "ToggleModernMenu");
+            HotkeyCase("modern Shift+F9: nothing", UWHotkeySite.GameUi, ModernHost(UWHotkeyMods.Shift, UWAct.KeyTrack), "-");
+            HotkeyCase("modern left Ctrl+F9 (Ctrl sinks): tracks", UWHotkeySite.GameUi, ModernHost(ctrl, UWAct.KeyTrack), "Track");
+            HotkeyCase("modern left Ctrl+S: nothing", UWHotkeySite.GameUi, ModernHost(ctrl, UWAct.OptSave), "-");
+            HotkeyCase("modern right Ctrl+S: the save page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptSave), "ModernMenuSave");
+            HotkeyCase("modern right Ctrl+R: the load page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptRestore), "ModernMenuLoad");
+            HotkeyCase("modern right Ctrl+M: the main page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptMusic), "ModernMenuMain");
+            HotkeyCase("modern right Ctrl+F: the main page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptSound), "ModernMenuMain");
+            HotkeyCase("modern right Ctrl+D: the main page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptDetail), "ModernMenuMain");
+            HotkeyCase("modern right Ctrl+Q: the main page", UWHotkeySite.GameUi, ModernHost(rightCtrl, UWAct.OptQuit), "ModernMenuMain");
+            HotkeyCase("modern right Ctrl+F9: nothing (the right Ctrl ends the routing)", UWHotkeySite.GameUi,
+                ModernHost(rightCtrl, UWAct.KeyTrack), "-");
+            HotkeyCase("modern right Ctrl+Shift+S: nothing", UWHotkeySite.GameUi,
+                ModernHost(rightCtrl | UWHotkeyMods.Shift, UWAct.OptSave), "-");
 
-            fHotkeyCase("modern F9: tracks", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyTrack), "Track");
-            fHotkeyCase("modern F10: camps", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyCamp), "Camp");
-            fHotkeyCase("modern F2: not routed", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyTalk), "-");
-            fHotkeyCase("modern F7: not routed", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyPanel), "-");
-            fHotkeyCase("modern F1: the menu", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.KeyOptions), "ToggleModernMenu");
-            fHotkeyCase("modern F: the font", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.ToggleFont), "ToggleFont");
-            fHotkeyCase("modern M: the map", UWHotkeySite.GameUi, fModernHost(leNone, UWAct.ToggleMap), "ToggleMap");
-            fHotkeyCase("modern M taken by the pad's pointer: nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.ToggleMap), UWHotkeyGate.PadPointerTakes), "-");
-            fHotkeyCase("modern menu open, F9: nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.KeyTrack), UWHotkeyGate.MenuOpen), "-");
-            fHotkeyCase("modern menu open, F1: closed", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.KeyOptions), UWHotkeyGate.MenuOpen), "ToggleModernMenu");
-            fHotkeyCase("modern Shift+F9: nothing", UWHotkeySite.GameUi, fModernHost(UWHotkeyMods.Shift, UWAct.KeyTrack), "-");
-            fHotkeyCase("modern left Ctrl+F9 (Ctrl sinks): tracks", UWHotkeySite.GameUi, fModernHost(leCtrl, UWAct.KeyTrack), "Track");
-            fHotkeyCase("modern left Ctrl+S: nothing", UWHotkeySite.GameUi, fModernHost(leCtrl, UWAct.OptSave), "-");
-            fHotkeyCase("modern right Ctrl+S: the save page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptSave), "ModernMenuSave");
-            fHotkeyCase("modern right Ctrl+R: the load page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptRestore), "ModernMenuLoad");
-            fHotkeyCase("modern right Ctrl+M: the main page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptMusic), "ModernMenuMain");
-            fHotkeyCase("modern right Ctrl+F: the main page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptSound), "ModernMenuMain");
-            fHotkeyCase("modern right Ctrl+D: the main page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptDetail), "ModernMenuMain");
-            fHotkeyCase("modern right Ctrl+Q: the main page", UWHotkeySite.GameUi, fModernHost(leRightCtrl, UWAct.OptQuit), "ModernMenuMain");
-            fHotkeyCase("modern right Ctrl+F9: nothing (the right Ctrl ends the routing)", UWHotkeySite.GameUi,
-                fModernHost(leRightCtrl, UWAct.KeyTrack), "-");
-            fHotkeyCase("modern right Ctrl+Shift+S: nothing", UWHotkeySite.GameUi,
-                fModernHost(leRightCtrl | UWHotkeyMods.Shift, UWAct.OptSave), "-");
-
-            // The back press: whose it is, the Escape chain says (UWBackChain, its own group); here the
+            // The back press: whose it is, the input layers say (UWInputLayers, its own group); here the
             // routing of the press it gives.
-            fHotkeyCase("modern back, the chain's: closed, the menu waits", UWHotkeySite.GameUi,
-                fBackTo(fModernHost(leNone), 1, UWBackOwner.ModernChain), "CloseChain");
-            fHotkeyCase("modern back, the menu's: the menu", UWHotkeySite.GameUi, fBackTo(fModernHost(leNone), 0, UWBackOwner.ModernMenu), "ToggleModernMenu");
-            fHotkeyCase("modern back, the chain's with nothing left to close: the menu does not take it", UWHotkeySite.GameUi,
-                fBackTo(fModernHost(leNone), 0, UWBackOwner.ModernChain), "-");
-            fHotkeyCase("modern back, menu open: the menu", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone), UWHotkeyGate.MenuOpen), 1, UWBackOwner.ModernMenu), "ToggleModernMenu");
-            fHotkeyCase("modern back and F1 together: the chain first", UWHotkeySite.GameUi,
-                fBackTo(fModernHost(leNone, UWAct.KeyOptions), 1, UWBackOwner.ModernChain), "CloseChain");
-            fHotkeyCase("modern back in the frame Escape ended the roaming view: nothing", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone), UWHotkeyGate.RoamingEndedByEscape), 0, UWBackOwner.ModernMenu), "-");
-            fHotkeyCase("modern back in a conversation: nothing", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone), UWHotkeyGate.Conversation), 0, UWBackOwner.ModernMenu), "-");
-            fHotkeyCase("modern Alt+back: nothing", UWHotkeySite.GameUi, fBackTo(fModernHost(UWHotkeyMods.Alt), 0, UWBackOwner.ModernMenu), "-");
+            HotkeyCase("modern back, the chain's: closed, the menu waits", UWHotkeySite.GameUi,
+                BackTo(ModernHost(none), 1, UWInputLayer.ModernChain), "CloseChain");
+            HotkeyCase("modern back, the menu's: the menu", UWHotkeySite.GameUi, BackTo(ModernHost(none), 0, UWInputLayer.ModernPlay), "ToggleModernMenu");
+            HotkeyCase("modern back, the chain's with nothing left to close: the menu does not take it", UWHotkeySite.GameUi,
+                BackTo(ModernHost(none), 0, UWInputLayer.ModernChain), "-");
+            HotkeyCase("modern back, menu open: the menu", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none), UWHotkeyGate.MenuOpen), 1, UWInputLayer.ModernMenu), "ToggleModernMenu");
+            HotkeyCase("modern back and F1 together: the chain first", UWHotkeySite.GameUi,
+                BackTo(ModernHost(none, UWAct.KeyOptions), 1, UWInputLayer.ModernChain), "CloseChain");
+            HotkeyCase("modern back in the frame Escape ended the roaming view: nothing", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none), UWHotkeyGate.RoamingEndedByEscape), 0, UWInputLayer.ModernPlay), "-");
+            HotkeyCase("modern back in a conversation: nothing", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none), UWHotkeyGate.Conversation), 0, UWInputLayer.ModernPlay), "-");
+            HotkeyCase("modern Alt+back: nothing", UWHotkeySite.GameUi, BackTo(ModernHost(UWHotkeyMods.Alt), 0, UWInputLayer.ModernPlay), "-");
 
-            fHotkeyCase("modern map up, M: closed", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.ToggleMap), UWHotkeyGate.MapVisible), "HideMap");
-            fHotkeyCase("modern map up, back: closed", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone), UWHotkeyGate.MapVisible), 0, UWBackOwner.ModernMap), "HideMap");
-            fHotkeyCase("modern map up, M and back: closed once", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone, UWAct.ToggleMap), UWHotkeyGate.MapVisible), 0, UWBackOwner.ModernMap), "HideMap");
-            fHotkeyCase("modern map up, the back press not the map's (the letter grid's B): nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone), UWHotkeyGate.MapVisible), "-");
-            fHotkeyCase("modern map up, Ctrl+Escape: nothing", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leCtrl), UWHotkeyGate.MapVisible), 0, UWBackOwner.ModernMap), "-");
-            fHotkeyCase("modern map up, F9: nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.KeyTrack), UWHotkeyGate.MapVisible), "-");
-            fHotkeyCase("modern map up, F and back: closed on the game's site", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone, UWAct.ToggleFont), UWHotkeyGate.MapVisible), 0, UWBackOwner.ModernMap), "HideMap");
-            fHotkeyCase("modern map up, F: the font on the scheme's site", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.ToggleFont), UWHotkeyGate.MapVisible), "ToggleFont");
-            fHotkeyCase("modern conversation, F: the font", UWHotkeySite.Scheme,
-                fWith(fModernHost(leNone, UWAct.ToggleFont, UWAct.KeyTrack), UWHotkeyGate.Conversation), "ToggleFont");
-            fHotkeyCase("modern roaming, F9: nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.KeyTrack), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("modern map up, M: closed", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.ToggleMap), UWHotkeyGate.MapVisible), "HideMap");
+            HotkeyCase("modern map up, back: closed", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none), UWHotkeyGate.MapVisible), 0, UWInputLayer.ModernMap), "HideMap");
+            HotkeyCase("modern map up, M and back: closed once", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none, UWAct.ToggleMap), UWHotkeyGate.MapVisible), 0, UWInputLayer.ModernMap), "HideMap");
+            HotkeyCase("modern map up, the back press not the map's (the letter grid's B): nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none), UWHotkeyGate.MapVisible), "-");
+            HotkeyCase("modern map up, Ctrl+Escape: nothing", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(ctrl), UWHotkeyGate.MapVisible), 0, UWInputLayer.ModernMap), "-");
+            HotkeyCase("modern map up, F9: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyTrack), UWHotkeyGate.MapVisible), "-");
+            HotkeyCase("modern map up, F and back: closed on the game's site", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none, UWAct.ToggleFont), UWHotkeyGate.MapVisible), 0, UWInputLayer.ModernMap), "HideMap");
+            HotkeyCase("modern map up, F: the font on the scheme's site", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.ToggleFont), UWHotkeyGate.MapVisible), "ToggleFont");
+            HotkeyCase("modern conversation, F: the font", UWHotkeySite.Scheme,
+                With(ModernHost(none, UWAct.ToggleFont, UWAct.KeyTrack), UWHotkeyGate.Conversation), "ToggleFont");
+            HotkeyCase("modern roaming, F1 and M: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyOptions, UWAct.ToggleMap), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("modern roaming, right Ctrl+S: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(rightCtrl, UWAct.OptSave), UWHotkeyGate.Roaming), "-");
+            HotkeyCase("modern roaming, F9: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyTrack), UWHotkeyGate.Roaming), "-");
 
-            FakeHotkeyHost lONoHud = fModernHost(leNone, UWAct.KeyTrack, UWAct.ToggleFont);
+            FakeHotkeyPort noHud = ModernHost(none, UWAct.KeyTrack, UWAct.ToggleFont);
 
-            lONoHud.Holding &= ~UWHotkeyGate.ModernHud;
-            fHotkeyCase("modern without its HUD: nothing on the game's site", UWHotkeySite.GameUi, lONoHud, "-");
-            fHotkeyCase("modern without its HUD: the font on the scheme's site", UWHotkeySite.Scheme, fModernHost(leNone, UWAct.ToggleFont), "ToggleFont");
+            noHud.Holding &= ~UWHotkeyGate.ModernHud;
+            HotkeyCase("modern without its HUD: nothing on the game's site", UWHotkeySite.GameUi, noHud, "-");
+            HotkeyCase("modern without its HUD: the font on the scheme's site", UWHotkeySite.Scheme, ModernHost(none, UWAct.ToggleFont), "ToggleFont");
 
             // ------------------------------------------------- The other sites
 
-            FakeHotkeyHost lOScheme = fClassicHost(leNone, UWAct.ToggleScheme);
+            FakeHotkeyPort scheme = ClassicHost(none, UWAct.ToggleScheme);
 
-            fHotkeyCase("F2 from the keyboard without Shift: no switch", UWHotkeySite.Scheme, lOScheme, "-");
-            fHotkeyCase("Shift+F2: the scheme switches", UWHotkeySite.Scheme, fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), "SwitchScheme");
-            lOScheme = fModernHost(leNone, UWAct.ToggleScheme);
-            lOScheme.FromPad.Add(UWAct.ToggleScheme);
-            fHotkeyCase("the scheme's binding from the pad: switches without Shift", UWHotkeySite.Scheme, lOScheme, "SwitchScheme");
-            fHotkeyCase("Shift+F2 typing: the router switches (the lock silences the act)", UWHotkeySite.Scheme,
-                fWith(fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), UWHotkeyGate.Typing), "SwitchScheme");
+            HotkeyCase("F2 from the keyboard without Shift: no switch", UWHotkeySite.Scheme, scheme, "-");
+            HotkeyCase("Shift+F2: the scheme switches", UWHotkeySite.Scheme, ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), "SwitchScheme");
+            scheme = ModernHost(none, UWAct.ToggleScheme);
+            scheme.FromPad.Add(UWAct.ToggleScheme);
+            HotkeyCase("the scheme's binding from the pad: switches without Shift", UWHotkeySite.Scheme, scheme, "SwitchScheme");
+            HotkeyCase("Shift+F2 typing: the router switches (the lock silences the act)", UWHotkeySite.Scheme,
+                With(ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), UWHotkeyGate.Typing), "SwitchScheme");
 
-            fHotkeyCase("Tab: the help", UWHotkeySite.Help, fClassicHost(leNone, UWAct.ToggleHelp), "ToggleHelp");
-            fHotkeyCase("Alt+Tab: nothing", UWHotkeySite.Help, fClassicHost(UWHotkeyMods.Alt, UWAct.ToggleHelp), "-");
-            fHotkeyCase("Shift+Tab: nothing", UWHotkeySite.Help, fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleHelp), "-");
-            fHotkeyCase("Ctrl+Tab: the help", UWHotkeySite.Help, fClassicHost(leCtrl, UWAct.ToggleHelp), "ToggleHelp");
-            fHotkeyCase("Tab while typing: nothing", UWHotkeySite.Help, fWith(fClassicHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.KeysLocked), "-");
-            fHotkeyCase("Tab where the modern panel holds the help: nothing", UWHotkeySite.Help,
-                fWith(fModernHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.PanelHoldsHelp), "-");
-            fHotkeyCase("Tab in Classic Wide (modern, no panel): the help", UWHotkeySite.Help, fModernHost(leNone, UWAct.ToggleHelp), "ToggleHelp");
-            fHotkeyCase("Tab under a setup panel: nothing", UWHotkeySite.Help, fWith(fClassicHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.SetupPanel), "-");
-            fHotkeyCase("Tab under a cutscene: nothing", UWHotkeySite.Help, fWith(fClassicHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.HelpCovered), "-");
-            fHotkeyCase("Tab while the help has the keys: nothing", UWHotkeySite.Help, fWith(fClassicHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.HelpKeys), "-");
+            HotkeyCase("Tab: the help", UWHotkeySite.Help, ClassicHost(none, UWAct.ToggleHelp), "ToggleHelp");
+            HotkeyCase("Alt+Tab: nothing", UWHotkeySite.Help, ClassicHost(UWHotkeyMods.Alt, UWAct.ToggleHelp), "-");
+            HotkeyCase("Shift+Tab: nothing", UWHotkeySite.Help, ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleHelp), "-");
+            HotkeyCase("Ctrl+Tab: the help", UWHotkeySite.Help, ClassicHost(ctrl, UWAct.ToggleHelp), "ToggleHelp");
+            HotkeyCase("Tab while typing: nothing", UWHotkeySite.Help, With(ClassicHost(none, UWAct.ToggleHelp), UWHotkeyGate.KeysLocked), "-");
+            HotkeyCase("Tab where the modern panel holds the help: nothing", UWHotkeySite.Help,
+                With(ModernHost(none, UWAct.ToggleHelp), UWHotkeyGate.PanelHoldsHelp), "-");
+            HotkeyCase("Tab in Classic Wide (modern, no panel): the help", UWHotkeySite.Help, ModernHost(none, UWAct.ToggleHelp), "ToggleHelp");
+            HotkeyCase("Tab under a setup panel: nothing", UWHotkeySite.Help, With(ClassicHost(none, UWAct.ToggleHelp), UWHotkeyGate.SetupPanel), "-");
+            HotkeyCase("Tab under a cutscene: nothing", UWHotkeySite.Help, With(ClassicHost(none, UWAct.ToggleHelp), UWHotkeyGate.HelpCovered), "-");
+            HotkeyCase("Tab while the help has the keys: nothing", UWHotkeySite.Help, With(ClassicHost(none, UWAct.ToggleHelp), UWHotkeyGate.HelpKeys), "-");
 
-            fHotkeyCase("modern Tab: the panel's Help tab", UWHotkeySite.ModernPanel, fModernHost(leNone, UWAct.ToggleHelp), "TogglePanelHelp");
-            fHotkeyCase("classic Tab: not the panel's", UWHotkeySite.ModernPanel, fClassicHost(leNone, UWAct.ToggleHelp), "-");
-            fHotkeyCase("modern Tab, menu open: nothing", UWHotkeySite.ModernPanel, fWith(fModernHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.MenuOpen), "-");
-            fHotkeyCase("modern Tab over the map: nothing", UWHotkeySite.ModernPanel, fWith(fModernHost(leNone, UWAct.ToggleHelp), UWHotkeyGate.MapVisible), "-");
-            fHotkeyCase("modern Alt+Tab: nothing", UWHotkeySite.ModernPanel, fModernHost(UWHotkeyMods.Alt, UWAct.ToggleHelp), "-");
+            HotkeyCase("modern Tab: the panel's Help tab", UWHotkeySite.ModernPanel, ModernHost(none, UWAct.ToggleHelp), "TogglePanelHelp");
+            HotkeyCase("classic Tab: not the panel's", UWHotkeySite.ModernPanel, ClassicHost(none, UWAct.ToggleHelp), "-");
+            HotkeyCase("modern Tab, menu open: nothing", UWHotkeySite.ModernPanel, With(ModernHost(none, UWAct.ToggleHelp), UWHotkeyGate.MenuOpen), "-");
+            HotkeyCase("modern Tab over the map: nothing", UWHotkeySite.ModernPanel, With(ModernHost(none, UWAct.ToggleHelp), UWHotkeyGate.MapVisible), "-");
+            HotkeyCase("modern Alt+Tab: nothing", UWHotkeySite.ModernPanel, ModernHost(UWHotkeyMods.Alt, UWAct.ToggleHelp), "-");
 
-            fHotkeyCase("N: noclip", UWHotkeySite.DebugKeys, fClassicHost(leNone, UWAct.ToggleSpectator), "ToggleNoclip");
-            fHotkeyCase("N in a screen menu: nothing", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.ToggleSpectator), UWHotkeyGate.ScreenMenu), "-");
-            // The debug keys switched off (the Controls window, off by default since 2026-11-05): silent.
-            fHotkeyCase("N with the debug keys off: nothing", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.ToggleSpectator), UWHotkeyGate.DebugKeysOff), "-");
-            fHotkeyCase("Shift+F1 with the debug keys off: nothing", UWHotkeySite.DebugOverlay, fWith(fClassicHost(leNone, UWAct.ToggleOverlay), UWHotkeyGate.DebugKeysOff), "-");
-            fHotkeyCase("Page Down outside noclip: nothing", UWHotkeySite.DebugKeys, fClassicHost(leNone, UWAct.NextLevel), "-");
-            fHotkeyCase("Page Down in noclip: the next level", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.NextLevel), UWHotkeyGate.Noclip), "NextLevel");
-            fHotkeyCase("Page Down and Up in noclip: the next only", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(leNone, UWAct.NextLevel, UWAct.PrevLevel), UWHotkeyGate.Noclip), "NextLevel");
-            fHotkeyCase("Page Up in noclip: the previous level", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.PrevLevel), UWHotkeyGate.Noclip), "PreviousLevel");
-            fHotkeyCase("F11 without the lighting: nothing", UWHotkeySite.DebugKeys, fClassicHost(leNone, UWAct.ToggleBrightness), "-");
-            fHotkeyCase("F11: the brightness", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.ToggleBrightness), UWHotkeyGate.Lighting), "ToggleBrightness");
-            fHotkeyCase("F11 in a screen menu: nothing", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(leNone, UWAct.ToggleBrightness), UWHotkeyGate.Lighting | UWHotkeyGate.ScreenMenu), "-");
-            fHotkeyCase("Shift+F12: the shader globals", UWHotkeySite.DebugKeys, fClassicHost(leNone, UWAct.DumpShaderGlobals), "DumpShaderGlobals");
-            fHotkeyCase("Shift+F11: the forced cast", UWHotkeySite.DebugKeys, fClassicHost(leNone, UWAct.ForceCast), "ForceCast");
-            fHotkeyCase("Shift+F11 in a screen menu: nothing", UWHotkeySite.DebugKeys, fWith(fClassicHost(leNone, UWAct.ForceCast), UWHotkeyGate.ScreenMenu), "-");
+            HotkeyCase("N: noclip", UWHotkeySite.DebugKeys, ClassicHost(none, UWAct.ToggleSpectator), "ToggleNoclip");
+            HotkeyCase("N in a screen menu: nothing", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.ToggleSpectator), UWHotkeyGate.ScreenMenu), "-");
+            // The debug keys switched off (the Controls window, off by default): silent.
+            HotkeyCase("N with the debug keys off: nothing", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.ToggleSpectator), UWHotkeyGate.DebugKeysOff), "-");
+            HotkeyCase("Shift+F1 with the debug keys off: nothing", UWHotkeySite.DebugOverlay, With(ClassicHost(none, UWAct.ToggleOverlay), UWHotkeyGate.DebugKeysOff), "-");
+            HotkeyCase("Page Down outside noclip: nothing", UWHotkeySite.DebugKeys, ClassicHost(none, UWAct.NextLevel), "-");
+            HotkeyCase("Page Down in noclip: the next level", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.NextLevel), UWHotkeyGate.Noclip), "NextLevel");
+            HotkeyCase("Page Down and Up in noclip: the next only", UWHotkeySite.DebugKeys,
+                With(ClassicHost(none, UWAct.NextLevel, UWAct.PrevLevel), UWHotkeyGate.Noclip), "NextLevel");
+            HotkeyCase("Page Up in noclip: the previous level", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.PrevLevel), UWHotkeyGate.Noclip), "PreviousLevel");
+            HotkeyCase("F11 without the lighting: nothing", UWHotkeySite.DebugKeys, ClassicHost(none, UWAct.ToggleBrightness), "-");
+            HotkeyCase("F11: the brightness", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.ToggleBrightness), UWHotkeyGate.Lighting), "ToggleBrightness");
+            HotkeyCase("F11 in a screen menu: nothing", UWHotkeySite.DebugKeys,
+                With(ClassicHost(none, UWAct.ToggleBrightness), UWHotkeyGate.Lighting | UWHotkeyGate.ScreenMenu), "-");
+            HotkeyCase("Shift+F12: the shader globals", UWHotkeySite.DebugKeys, ClassicHost(none, UWAct.DumpShaderGlobals), "DumpShaderGlobals");
+            HotkeyCase("Shift+F11: the forced cast", UWHotkeySite.DebugKeys, ClassicHost(none, UWAct.ForceCast), "ForceCast");
+            HotkeyCase("Shift+F11 in a screen menu: nothing", UWHotkeySite.DebugKeys, With(ClassicHost(none, UWAct.ForceCast), UWHotkeyGate.ScreenMenu), "-");
 
             // Wave 2b: F11's plain binding fires with Shift+F11 too - only the forced cast then.
-            fHotkeyCase("Shift+F11 (F11's binding pressed with it): the forced cast only", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleBrightness, UWAct.ForceCast), UWHotkeyGate.Lighting), "ForceCast");
-            fHotkeyCase("F11 with Ctrl: the brightness", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(leCtrl, UWAct.ToggleBrightness), UWHotkeyGate.Lighting), "ToggleBrightness");
-            fHotkeyCase("N, F11, Shift+F12 at once: in the old order", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(leNone, UWAct.DumpShaderGlobals, UWAct.ToggleBrightness, UWAct.ToggleSpectator), UWHotkeyGate.Lighting),
+            HotkeyCase("Shift+F11 (F11's binding pressed with it): the forced cast only", UWHotkeySite.DebugKeys,
+                With(ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleBrightness, UWAct.ForceCast), UWHotkeyGate.Lighting), "ForceCast");
+            HotkeyCase("F11 with Ctrl: the brightness", UWHotkeySite.DebugKeys,
+                With(ClassicHost(ctrl, UWAct.ToggleBrightness), UWHotkeyGate.Lighting), "ToggleBrightness");
+            HotkeyCase("N, F11, Shift+F12 at once: in the old order", UWHotkeySite.DebugKeys,
+                With(ClassicHost(none, UWAct.DumpShaderGlobals, UWAct.ToggleBrightness, UWAct.ToggleSpectator), UWHotkeyGate.Lighting),
                 "ToggleNoclip, ToggleBrightness, DumpShaderGlobals");
 
-            fHotkeyCase("Shift+F1: the debug panel", UWHotkeySite.DebugOverlay, fClassicHost(leNone, UWAct.ToggleOverlay), "ToggleOverlay");
+            HotkeyCase("Shift+F1: the debug panel", UWHotkeySite.DebugOverlay, ClassicHost(none, UWAct.ToggleOverlay), "ToggleOverlay");
 
-            FakeHotkeyHost lOTools = fClassicHost(UWHotkeyMods.Shift);
+            FakeHotkeyPort tools = ClassicHost(UWHotkeyMods.Shift);
 
-            lOTools.RawF7 = true;
-            fHotkeyCase("Shift+F7: the jump", UWHotkeySite.DebugTools, lOTools, "ToggleDebugJump");
-            lOTools = fClassicHost(leNone);
-            lOTools.RawF7 = true;
-            fHotkeyCase("F7 alone: not the tools'", UWHotkeySite.DebugTools, lOTools, "-");
-            lOTools = fClassicHost(UWHotkeyMods.Shift);
-            lOTools.RawF7 = true;
-            lOTools.RawF10 = true;
-            fHotkeyCase("Shift+F7 and Shift+F10: both", UWHotkeySite.DebugTools, lOTools, "ToggleDebugJump, ToggleDebugSearch");
-            lOTools = fWith(fClassicHost(UWHotkeyMods.Shift), UWHotkeyGate.OtherTyping);
-            lOTools.RawF10 = true;
-            fHotkeyCase("Shift+F10 while typing elsewhere: nothing", UWHotkeySite.DebugTools, lOTools, "-");
+            tools.RawF7 = true;
+            HotkeyCase("Shift+F7: the jump", UWHotkeySite.DebugTools, tools, "ToggleDebugJump");
+            tools = ClassicHost(none);
+            tools.RawF7 = true;
+            HotkeyCase("F7 alone: not the tools'", UWHotkeySite.DebugTools, tools, "-");
+            tools = ClassicHost(UWHotkeyMods.Shift);
+            tools.RawF7 = true;
+            tools.RawF10 = true;
+            HotkeyCase("Shift+F7 and Shift+F10: both", UWHotkeySite.DebugTools, tools, "ToggleDebugJump, ToggleDebugSearch");
+            tools = With(ClassicHost(UWHotkeyMods.Shift), UWHotkeyGate.OtherTyping);
+            tools.RawF10 = true;
+            HotkeyCase("Shift+F10 while typing elsewhere: nothing", UWHotkeySite.DebugTools, tools, "-");
 
-            // ------------------------------------------------- The wait for a key (wave 2b)
+            // ------------------------------------------------- The wait for a key
 
             // The Controls window waits for a key or a button, or the wait ended this frame: the press is
             // the wait's, no site routes it (F1 closed the modern game menu with the window).
-            UWHotkeyGate leWait = UWHotkeyGate.Rebinding;
+            UWHotkeyGate wait = UWHotkeyGate.Rebinding;
 
-            fHotkeyCase("the wait, modern menu open, F1: nothing", UWHotkeySite.GameUi,
-                fWith(fModernHost(leNone, UWAct.KeyOptions), UWHotkeyGate.MenuOpen | leWait), "-");
-            fHotkeyCase("the wait, modern back to the menu: nothing", UWHotkeySite.GameUi,
-                fBackTo(fWith(fModernHost(leNone), UWHotkeyGate.MenuOpen | leWait), 0, UWBackOwner.ModernMenu), "-");
-            fHotkeyCase("the wait, classic F2: nothing", UWHotkeySite.GameUi, fWith(fClassicHost(leNone, UWAct.KeyTalk), leWait), "-");
-            fHotkeyCase("the wait, F: nothing", UWHotkeySite.Scheme, fWith(fClassicHost(leNone, UWAct.ToggleFont), leWait), "-");
-            fHotkeyCase("the wait, Shift+F2: nothing", UWHotkeySite.Scheme, fWith(fClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), leWait), "-");
-            fHotkeyCase("the wait, Tab: nothing", UWHotkeySite.Help, fWith(fClassicHost(leNone, UWAct.ToggleHelp), leWait), "-");
-            fHotkeyCase("the wait, N: nothing", UWHotkeySite.DebugKeys,
-                fWith(fClassicHost(leNone, UWAct.ToggleSpectator), leWait), "-");
-            fHotkeyCase("the wait, Shift+F1: nothing", UWHotkeySite.DebugOverlay, fWith(fClassicHost(leNone, UWAct.ToggleOverlay), leWait), "-");
-            lOTools = fWith(fClassicHost(UWHotkeyMods.Shift), leWait);
-            lOTools.RawF7 = true;
-            fHotkeyCase("the wait, Shift+F7: nothing", UWHotkeySite.DebugTools, lOTools, "-");
+            HotkeyCase("the wait, modern menu open, F1: nothing", UWHotkeySite.GameUi,
+                With(ModernHost(none, UWAct.KeyOptions), UWHotkeyGate.MenuOpen | wait), "-");
+            HotkeyCase("the wait, modern back to the menu: nothing", UWHotkeySite.GameUi,
+                BackTo(With(ModernHost(none), UWHotkeyGate.MenuOpen | wait), 0, UWInputLayer.ModernMenu), "-");
+            HotkeyCase("the wait, classic F2: nothing", UWHotkeySite.GameUi, With(ClassicHost(none, UWAct.KeyTalk), wait), "-");
+            HotkeyCase("the wait, F: nothing", UWHotkeySite.Scheme, With(ClassicHost(none, UWAct.ToggleFont), wait), "-");
+            HotkeyCase("the wait, Shift+F2: nothing", UWHotkeySite.Scheme, With(ClassicHost(UWHotkeyMods.Shift, UWAct.ToggleScheme), wait), "-");
+            HotkeyCase("the wait, Tab: nothing", UWHotkeySite.Help, With(ClassicHost(none, UWAct.ToggleHelp), wait), "-");
+            HotkeyCase("the wait, N: nothing", UWHotkeySite.DebugKeys,
+                With(ClassicHost(none, UWAct.ToggleSpectator), wait), "-");
+            HotkeyCase("the wait, Shift+F1: nothing", UWHotkeySite.DebugOverlay, With(ClassicHost(none, UWAct.ToggleOverlay), wait), "-");
+            tools = With(ClassicHost(UWHotkeyMods.Shift), wait);
+            tools.RawF7 = true;
+            HotkeyCase("the wait, Shift+F7: nothing", UWHotkeySite.DebugTools, tools, "-");
 
-            // ------------------------------------------------- The shortcut modifier (wave 2b)
+            // ------------------------------------------------- The shortcut modifier
 
             // While the scheme's shortcut modifier is held, the other acts on the shortcuts' keys are
             // silent (UWControls switches them off): the modern right Ctrl, the classic Ctrl; the modern
@@ -387,17 +401,17 @@ namespace UnderworldRevisited.Tools
             Check.Str("the shortcut modifier, both schemes", UWHotkeys.DescribeShortcutModifier(),
                 "classic: Ctrl silences the other acts on the keys of OptSave, OptRestore, OptMusic, OptSound, OptDetail, OptQuit\n"
                 + "modern: RightCtrl silences the other acts on the keys of OptSave, OptRestore, OptMusic, OptSound, OptDetail, OptQuit\n");
-            Check.Bool("modern: the right Ctrl is the modifier", UWHotkeys.IsShortcutModifierHeld(true, leRightCtrl), true);
-            Check.Bool("modern: the left Ctrl is not (it sinks)", UWHotkeys.IsShortcutModifierHeld(true, leCtrl), false);
-            Check.Bool("modern: the right Ctrl with Shift is held as well", UWHotkeys.IsShortcutModifierHeld(true, leRightCtrl | UWHotkeyMods.Shift), true);
-            Check.Bool("classic: the left Ctrl is the modifier", UWHotkeys.IsShortcutModifierHeld(false, leCtrl), true);
-            Check.Bool("classic: the right Ctrl too", UWHotkeys.IsShortcutModifierHeld(false, leRightCtrl), true);
+            Check.Bool("modern: the right Ctrl is the modifier", UWHotkeys.IsShortcutModifierHeld(true, rightCtrl), true);
+            Check.Bool("modern: the left Ctrl is not (it sinks)", UWHotkeys.IsShortcutModifierHeld(true, ctrl), false);
+            Check.Bool("modern: the right Ctrl with Shift is held as well", UWHotkeys.IsShortcutModifierHeld(true, rightCtrl | UWHotkeyMods.Shift), true);
+            Check.Bool("classic: the left Ctrl is the modifier", UWHotkeys.IsShortcutModifierHeld(false, ctrl), true);
+            Check.Bool("classic: the right Ctrl too", UWHotkeys.IsShortcutModifierHeld(false, rightCtrl), true);
             Check.Bool("classic: no Ctrl, no modifier", UWHotkeys.IsShortcutModifierHeld(false, UWHotkeyMods.Shift | UWHotkeyMods.Alt), false);
 
-            foreach (UWHotkeyGroup lOGroup in UWHotkeys.Groups)
+            foreach (UWHotkeyGroup group in UWHotkeys.Groups)
             {
-                if ((lOGroup.Refuses & UWHotkeyGate.Rebinding) == 0)
-                    Check.Fail("every group refuses the wait for a key: " + lOGroup.Name, lOGroup.Refuses.ToString());
+                if ((group.Refuses & UWHotkeyGate.Rebinding) == 0)
+                    Check.Fail("every group refuses the wait for a key: " + group.Name, group.Refuses.ToString());
             }
         }
     }

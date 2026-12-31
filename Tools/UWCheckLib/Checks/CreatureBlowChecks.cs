@@ -6,206 +6,205 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// A CREATURE'S BLOW, THE CORE'S (cleanup plan 2, phase D2 step W10c, a fix on main 2026-12-02 per user, D1):
-        /// resolve_attack for critter_attack (UWMobileWorld.FindCreatureBlowTarget, UnderworldExhumed uw1 combat/COMBAT.C:
+        /// A CREATURE'S BLOW, THE CORE'S: resolve_attack for critter_attack (UWMobileWorld.FindCreatureBlowTarget, UnderworldExhumed uw1 combat/COMBAT.C:
         /// 232-272, 787-810). A sweep on every level of both games - every creature of the level data, all nine ninths, no
         /// player - pinned in Pins/creature-blow.txt; and the rule on the first level of the first game: a creature with
         /// nothing ahead strikes the player put four eighths along its facing at its own height, not the player put two
         /// tiles away or behind it, and never itself. Re-record with --only CreatureBlow --record when a change is meant.
         /// </summary>
-        private static void fCheckCreatureBlow(CheckContext pOContext)
+        private void CheckCreatureBlow(CheckContext context)
         {
             Check.Group("Creature blow (resolve_attack for critter_attack on every level pinned; the player in reach)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fCreatureBlowOf("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fCreatureBlowRule(pOContext.Data);
+                    CreatureBlowOf("uw1", context.Data, UWGame.Uw1, now);
+                    CreatureBlowRule(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fCreatureBlowOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    CreatureBlowOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, now);
                 else
                     Check.Pass("creature blow: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "creature-blow.txt", "creature blow", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "creature-blow.txt", "creature blow", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>One blow as text: P the player, C and the index a creature, O and the id an object, W and the spark a
         /// wall, - nothing in the probe, x objects in the probe but none in the blow's height.</summary>
-        private static string fCreatureBlowText(UWMobileWorld pOMobile, UWCreatureActor pOActor, int piNinth, out char pcKind)
+        private static string CreatureBlowText(UWMobileWorld mobile, UWCreatureActor actor, int ninth, out char kind)
         {
-            int liFound = pOMobile.FindCreatureBlowTarget(pOActor, piNinth, out UWObject lOObject, out UWCreatureActor lODefender,
-                out bool lbPlayer, out bool lbWall, out int liSx, out int liSy, out int liSz);
+            int found = mobile.FindCreatureBlowTarget(actor, ninth, out UWObject struckThing, out UWCreatureActor defender,
+                out bool player, out bool wall, out int sx, out int sy, out int sz);
 
-            if (lbPlayer)
+            if (player)
             {
-                pcKind = 'P';
+                kind = 'P';
                 return "P";
             }
 
-            if (lODefender != null)
+            if (defender != null)
             {
-                pcKind = lODefender == pOActor ? 'S' : 'C';
-                return "C" + lODefender.Index;
+                kind = defender == actor ? 'S' : 'C';
+                return "C" + defender.Index;
             }
 
-            if (lOObject != null)
+            if (struckThing != null)
             {
-                pcKind = 'O';
-                return "O" + lOObject.ID;
+                kind = 'O';
+                return "O" + struckThing.ID;
             }
 
-            if (lbWall)
+            if (wall)
             {
-                pcKind = 'W';
-                return "W" + liSx + "," + liSy + "," + liSz;
+                kind = 'W';
+                return "W" + sx + "," + sy + "," + sz;
             }
 
-            pcKind = liFound == UWPlayerAttack.BlowStruckNothing ? 'x' : '-';
-            return pcKind.ToString();
+            kind = found == UWPlayerAttack.BlowStruckNothing ? 'x' : '-';
+            return kind.ToString();
         }
 
-        private static void fCreatureBlowOf(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void CreatureBlowOf(string gameName, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            int liBlows = 0;
-            int liSelf = 0;
-            int liDoors = 0;
-            Dictionary<char, int> lOKinds = new Dictionary<char, int>();
+            int blows = 0;
+            int self = 0;
+            int doors = 0;
+            Dictionary<char, int> kinds = new Dictionary<char, int>();
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-                UWLevelActors lOActors = lOFixture.Session.World.Actors;
-                StringBuilder lOText = new StringBuilder();
-                int liLevelBlows = 0;
+                MobileFixture fixture = MakeMobileFixture(data, level, game);
+                UWLevelActors actors = fixture.Session.World.Actors;
+                StringBuilder text = new StringBuilder();
+                int levelBlows = 0;
 
-                for (int liAt = 0; liAt < lOActors.Active.Count; liAt++)
+                for (int at = 0; at < actors.Active.Count; at++)
                 {
-                    UWCreatureActor lOActor = lOActors.Active[liAt];
+                    UWCreatureActor actor = actors.Active[at];
 
-                    for (int liNinth = 0; liNinth < UWCritterCombat.CritterBlowNinths; liNinth++)
+                    for (int ninth = 0; ninth < UWCritterCombat.CritterBlowNinths; ninth++)
                     {
-                        string lsBlow = fCreatureBlowText(lOFixture.Mobile, lOActor, liNinth, out char lcKind);
+                        string blow = CreatureBlowText(fixture.Mobile, actor, ninth, out char kind);
 
-                        lOText.Append(lsBlow).Append(';');
-                        liLevelBlows++;
-                        lOKinds[lcKind] = lOKinds.TryGetValue(lcKind, out int liCount) ? liCount + 1 : 1;
+                        text.Append(blow).Append(';');
+                        levelBlows++;
+                        kinds[kind] = kinds.TryGetValue(kind, out int count) ? count + 1 : 1;
 
-                        if (lcKind == 'S')
-                            liSelf++;
+                        if (kind == 'S')
+                            self++;
 
-                        if (lcKind == 'O' && lsBlow.Length > 1 && int.TryParse(lsBlow.Substring(1), out int liId) && liId >= 0x140
-                            && liId <= 0x14F)
-                            liDoors++;
+                        if (kind == 'O' && blow.Length > 1 && int.TryParse(blow.Substring(1), out int id) && id >= 0x140
+                            && id <= 0x14F)
+                            doors++;
                     }
 
-                    lOText.Append('|');
+                    text.Append('|');
                 }
 
-                liBlows += liLevelBlows;
+                blows += levelBlows;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format("{0} blows, {1}", liLevelBlows,
-                    fGoldenHash(lOText.ToString()));
+                now[string.Format("{0} level {1:00}", gameName, levelIndex + 1)] = string.Format("{0} blows, {1}", levelBlows,
+                    GoldenHash(text.ToString()));
             }
 
-            StringBuilder lOSummary = new StringBuilder();
+            StringBuilder summary = new StringBuilder();
 
-            foreach (KeyValuePair<char, int> lOKind in lOKinds)
-                lOSummary.Append(' ').Append(lOKind.Key).Append(' ').Append(lOKind.Value);
+            foreach (KeyValuePair<char, int> kindCount in kinds)
+                summary.Append(' ').Append(kindCount.Key).Append(' ').Append(kindCount.Value);
 
-            Check.Pass("creature blow: " + psGame, liBlows + " blows swept, doors struck " + liDoors + ";" + lOSummary);
-            fWallThat(liSelf == 0, "creature blow: " + psGame + ": no creature strikes itself", liSelf + " did");
+            Check.Pass("creature blow: " + gameName, blows + " blows swept, doors struck " + doors + ";" + summary);
+            WallThat(self == 0, "creature blow: " + gameName + ": no creature strikes itself", self + " did");
         }
 
         /// <summary>The player put in front of, far ahead of and behind a creature of level 1 with nothing ahead of it.</summary>
-        private static void fCreatureBlowRule(DataImport pOData)
+        private void CreatureBlowRule(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
-            UWLevelActors lOActors = lOFixture.Session.World.Actors;
+            UWLevel level = data.Session.World.Levels[0];
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
+            UWLevelActors actors = fixture.Session.World.Actors;
 
-            for (int liAt = 0; liAt < lOActors.Active.Count; liAt++)
+            for (int at = 0; at < actors.Active.Count; at++)
             {
-                UWCreatureActor lOActor = lOActors.Active[liAt];
-                UWCritterRecord lORecord = lOActor.Record;
+                UWCreatureActor actor = actors.Active[at];
+                UWNpc npc = actor.Npc;
 
-                lOFixture.HasPlayer = false;
+                fixture.HasPlayer = false;
 
-                if (lORecord == null || fCreatureBlowText(lOFixture.Mobile, lOActor, 0, out char lcAlone) != "-")
+                if (npc == null || CreatureBlowText(fixture.Mobile, actor, 0, out char alone) != "-")
                     continue;
 
-                int liX8 = (lORecord.TileX << 3) + lORecord.FineX;
-                int liY8 = (lORecord.TileY << 3) + lORecord.FineY;
-                int liAheadX = liX8;
-                int liAheadY = liY8;
+                int x8 = (npc.RecordTileX << 3) + npc.FineX;
+                int y8 = (npc.RecordTileY << 3) + npc.FineY;
+                int aheadX = x8;
+                int aheadY = y8;
 
-                UWAreaSpellRules.MoveAlong(ref liAheadX, ref liAheadY, lORecord.FullFacing, 4);
+                UWAreaSpellRules.MoveAlong(ref aheadX, ref aheadY, npc.FullFacing, 4);
 
-                UWTile lOAhead = lOLevel.GetTile(liAheadX >> 3, liAheadY >> 3);
+                UWTile ahead = level.GetTile(aheadX >> 3, aheadY >> 3);
 
-                if (lOAhead == null || lOAhead.TileType == UWTile.TileTypeEnum.solid)
+                if (ahead == null || ahead.TileType == UWTile.TileTypeEnum.solid)
                     continue;
 
-                string lsWhere = string.Format("level 1, creature {0} (0x{1:X3}) at {2}/{3}", lOActor.Index, lORecord.ItemId,
-                    lORecord.TileX, lORecord.TileY);
+                string where = string.Format("level 1, creature {0} (0x{1:X3}) at {2}/{3}", actor.Index, npc.ItemId,
+                    npc.RecordTileX, npc.RecordTileY);
 
-                lOFixture.HasPlayer = true;
-                lOFixture.PlayerX8 = liAheadX;
-                lOFixture.PlayerY8 = liAheadY;
-                lOFixture.PlayerZ = lORecord.ZPos;
+                fixture.HasPlayer = true;
+                fixture.PlayerX8 = aheadX;
+                fixture.PlayerY8 = aheadY;
+                fixture.PlayerZ = npc.ZPos;
 
-                string lsNear = fCreatureBlowText(lOFixture.Mobile, lOActor, 0, out char lcNear);
+                string near = CreatureBlowText(fixture.Mobile, actor, 0, out char nearKind);
 
-                fWallThat(lcNear == 'P', "creature blow: the player four eighths ahead at its height is struck (" + lsWhere + ")",
-                    lsNear);
+                WallThat(nearKind == 'P', "creature blow: the player four eighths ahead at its height is struck (" + where + ")",
+                    near);
 
-                int liFarX = liX8;
-                int liFarY = liY8;
+                int farX = x8;
+                int farY = y8;
 
-                UWAreaSpellRules.MoveAlong(ref liFarX, ref liFarY, lORecord.FullFacing, 16);
-                lOFixture.PlayerX8 = liFarX;
-                lOFixture.PlayerY8 = liFarY;
+                UWAreaSpellRules.MoveAlong(ref farX, ref farY, npc.FullFacing, 16);
+                fixture.PlayerX8 = farX;
+                fixture.PlayerY8 = farY;
 
-                string lsFar = fCreatureBlowText(lOFixture.Mobile, lOActor, 0, out char lcFar);
+                string far = CreatureBlowText(fixture.Mobile, actor, 0, out char farKind);
 
-                fWallThat(lcFar != 'P', "creature blow: the player two tiles ahead is out of reach (" + lsWhere + ")", lsFar);
+                WallThat(farKind != 'P', "creature blow: the player two tiles ahead is out of reach (" + where + ")", far);
 
-                int liBackX = liX8;
-                int liBackY = liY8;
+                int backX = x8;
+                int backY = y8;
 
-                UWAreaSpellRules.MoveAlong(ref liBackX, ref liBackY, (lORecord.FullFacing + 0x80) & 0xFF, 4);
-                lOFixture.PlayerX8 = liBackX;
-                lOFixture.PlayerY8 = liBackY;
+                UWAreaSpellRules.MoveAlong(ref backX, ref backY, (npc.FullFacing + 0x80) & 0xFF, 4);
+                fixture.PlayerX8 = backX;
+                fixture.PlayerY8 = backY;
 
-                string lsBack = fCreatureBlowText(lOFixture.Mobile, lOActor, 0, out char lcBack);
+                string back = CreatureBlowText(fixture.Mobile, actor, 0, out char backKind);
 
-                fWallThat(lcBack != 'P', "creature blow: the player behind it is not struck (" + lsWhere + ")", lsBack);
+                WallThat(backKind != 'P', "creature blow: the player behind it is not struck (" + where + ")", back);
 
-                lOFixture.HasPlayer = false;
+                fixture.HasPlayer = false;
 
                 return;
             }
 
-            fWallThat(false, "creature blow: a creature of level 1 with nothing ahead", "none found");
+            WallThat(false, "creature blow: a creature of level 1 with nothing ahead", "none found");
         }
     }
 }

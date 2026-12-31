@@ -1,4 +1,5 @@
 using System.IO;
+using UnderworldRevisited.Shared;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -6,7 +7,7 @@ using UnityEngine;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE LANGUAGE FILES BESIDE THE BUILT GAME (translation step 3D, 2026-10-26): UWLanguage reads
+/// THE LANGUAGE FILES BESIDE THE BUILT GAME: UWLanguage reads
 /// Languages/&lt;code&gt;.tsv beside the executable (in the editor beside the project), so after a player
 /// build the project's Languages/*.tsv are copied into the folder of the executable, Languages
 /// beside UR.exe or UR.x86_64. The game-text packs (&lt;code&gt;.strings.tsv) are never copied: the
@@ -17,28 +18,28 @@ public sealed class UWLanguageBuildCopy : IPostprocessBuildWithReport
 {
     public int callbackOrder => 0;
 
-    public void OnPostprocessBuild(BuildReport pOReport)
+    public void OnPostprocessBuild(BuildReport report)
     {
-        string lsSource = Path.Combine(Path.GetDirectoryName(Application.dataPath), UWLanguage.FolderName);
-        string lsExecutable = pOReport.summary.outputPath;
+        string source = Path.Combine(Path.GetDirectoryName(Application.dataPath), UWLanguage.FolderName);
+        string executable = report.summary.outputPath;
 
-        if (!Directory.Exists(lsSource) || string.IsNullOrEmpty(lsExecutable))
+        if (!Directory.Exists(source) || string.IsNullOrEmpty(executable))
             return;
 
-        string lsTarget = Path.Combine(Path.GetDirectoryName(lsExecutable), UWLanguage.FolderName);
-        int liCopied = 0;
+        string target = Path.Combine(Path.GetDirectoryName(executable), UWLanguage.FolderName);
+        int copied = 0;
 
-        Directory.CreateDirectory(lsTarget);
+        Directory.CreateDirectory(target);
 
-        foreach (string lsFile in Directory.GetFiles(lsSource, "*.tsv"))
+        foreach (string file in Directory.GetFiles(source, "*.tsv"))
         {
-            if (lsFile.EndsWith(UWGameTextPack.FileSuffix, System.StringComparison.OrdinalIgnoreCase))
+            if (file.EndsWith(UWGameTextPack.FileSuffix, System.StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            File.Copy(lsFile, Path.Combine(lsTarget, Path.GetFileName(lsFile)), true);
-            liCopied++;
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
+            copied++;
         }
 
-        Debug.Log("UWLanguageBuildCopy: " + liCopied + " language files copied to " + lsTarget);
+        Debug.Log("UWLanguageBuildCopy: " + copied + " language files copied to " + target);
     }
 }

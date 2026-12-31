@@ -3,7 +3,7 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>One cast without a scene: the caster's numbers are fixed, what he does is a
         /// line of the world's log.</summary>
@@ -11,10 +11,10 @@ namespace UnderworldRevisited.Tools
         {
             public readonly FakeWorld Fake;
 
-            public FakeSpellHost(FakeWorld pOWorld, UWCastContext pOCast)
+            public FakeSpellHost(FakeWorld world, UWCastContext cast)
             {
-                Fake = pOWorld;
-                Cast = pOCast;
+                Fake = world;
+                Cast = cast;
             }
 
             public IUWWorld World => Fake;
@@ -35,17 +35,17 @@ namespace UnderworldRevisited.Tools
 
             public bool CanAct => true;
 
-            public void SpendMana(int piAmount) { Fake.Log.Add("spend " + piAmount); }
+            public void SpendMana(int amount) { Fake.Log.Add("spend " + amount); }
 
             public long GameTicks { get; set; } = 256000L;
 
-            public void RestoreManaFromSpell(int piMinorClass) { }
+            public void RestoreManaFromSpell(int minorClass) { }
 
-            public void Heal(int piAmount) { Fake.Log.Add("heal " + piAmount); }
+            public void Heal(int amount) { Fake.Log.Add("heal " + amount); }
 
             public void HealFully() { Fake.Log.Add("heal fully"); }
 
-            public bool TryAddActiveSpell(int piMajorClass, int piMinorClass, int piStability) { return true; }
+            public bool TryAddActiveSpell(int majorClass, int minorClass, int stability) { return true; }
 
             public void BouncePlayerUp() { }
 
@@ -61,20 +61,20 @@ namespace UnderworldRevisited.Tools
 
             public void RefreshSpellIcons() { }
 
-            public void BeginProjectileSpell(int piProjectileId, int piDamage, int piSpeed, int piManaCost)
+            public void BeginProjectileSpell(int projectileId, int damage, int speed, int manaCost)
             {
-                Fake.Log.Add("projectile 0x" + piProjectileId.ToString("X"));
+                Fake.Log.Add("projectile 0x" + projectileId.ToString("X"));
             }
 
-            public void BeginTargetSpell(int piMajorClass, int piMinorClass, int piManaCost = 0) { }
+            public void BeginTargetSpell(int majorClass, int minorClass, int manaCost = 0) { }
 
             public void FirePendingSpell() { }
 
             public void Armageddon() { Fake.Log.Add("armageddon"); }
 
-            public void FireBullfrog(int piMode) { }
+            public void FireBullfrog(int mode) { }
 
-            public bool FireLookTrigger(UWObject pOObject, int piSearchSkill) { return false; }
+            public bool FireLookTrigger(UWObject obj, int searchSkill) { return false; }
         }
     }
 }

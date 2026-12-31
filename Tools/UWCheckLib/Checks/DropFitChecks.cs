@@ -6,212 +6,212 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A small thing and a container for the sweep: a coin and a sack.</summary>
-        private static readonly int[] DropFitItems = { 0xA0, UWObjectIds.FirstContainer };
+        private static readonly int[] s_dropFitItems = { 0xA0, UWObjectIds.FirstContainer };
 
         /// <summary>
-        /// THE PLAYER'S DROP, THE CORE'S (cleanup plan 2, phase D2 step W10b, a fix on main 2026-12-02 per user):
-        /// ReturnObject's two can_place tests (UWPlacement.FindDropSpot, UnderworldExhumed uw1 combat/MISSILE.C:169-232). A
+        /// THE PLAYER'S DROP, THE CORE'S:
+        /// ReturnObject's two can_place tests (UWMobileWorld.FindDropSpot, UnderworldExhumed uw1 combat/MISSILE.C:169-232). A
         /// sweep on every level of both games - from the centre of every open tile at its floor, eight headings, a coin and
         /// a sack - pinned in Pins/drop-fit.txt; and the rule on the first game: along an open corridor the thing lands
         /// exactly dist + 3 eighths ahead on the floor, against a wall it does not fit, onto a bridge it rests on the
         /// planks, onto a solid thing with a height it does not fit. Re-record with --only DropFit --record when a change
         /// is meant.
         /// </summary>
-        private static void fCheckDropFit(CheckContext pOContext)
+        private void CheckDropFit(CheckContext context)
         {
             Check.Group("Drop fit (ReturnObject's can_place on every level pinned; corridor, wall, bridge, things in the way)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fDropFitOf("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fDropFitRule(pOContext.Data);
+                    DropFitOf("uw1", context.Data, UWGame.Uw1, now);
+                    DropFitRule(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fDropFitOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    DropFitOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, now);
                 else
                     Check.Pass("drop fit: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "drop-fit.txt", "drop fit", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "drop-fit.txt", "drop fit", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        private static int fDropRadius(DataImport pOData, int piItemId)
+        private static int DropRadius(DataImport data, int itemId)
         {
-            return pOData.CommonObjectProperties != null && pOData.CommonObjectProperties.TryGet(piItemId, out UWCommonObjectProperties.Entry lOEntry)
-                ? lOEntry.Radius
+            return data.GameData.CommonObjectProperties != null && data.GameData.CommonObjectProperties.TryGet(itemId, out UWCommonObjectProperties.Entry entry)
+                ? entry.Radius
                 : 0;
         }
 
-        private static void fDropFitOf(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void DropFitOf(string gameLabel, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            int liDrops = 0;
-            int liFits = 0;
-            int liRests = 0;
-            int liPlayerRadius = fDropRadius(pOData, UWObjectMechanics.AdventurerObjectId);
+            int drops = 0;
+            int fits = 0;
+            int rests = 0;
+            int playerRadius = DropRadius(data, UWObjectMechanics.AdventurerObjectId);
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-                UWMobileWorld lOMobile = lOFixture.Mobile;
-                StringBuilder lOText = new StringBuilder();
-                int liLevelDrops = 0;
-                int liLevelFits = 0;
-                int liLevelRests = 0;
+                MobileFixture fixture = MakeMobileFixture(data, level, game);
+                UWMobileWorld mobile = fixture.Mobile;
+                StringBuilder text = new StringBuilder();
+                int levelDrops = 0;
+                int levelFits = 0;
+                int levelRests = 0;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+                        if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid)
                             continue;
 
-                        int liZ = fFloorZ(lOTile);
+                        int z = FloorZ(tile);
 
-                        foreach (int liItem in DropFitItems)
+                        foreach (int item in s_dropFitItems)
                         {
-                            int liItemRadius = fDropRadius(pOData, liItem);
+                            int itemRadius = DropRadius(data, item);
 
-                            for (int liHeading = 0; liHeading < 0x100; liHeading += 0x20)
+                            for (int heading = 0; heading < 0x100; heading += 0x20)
                             {
-                                bool lbFits = lOMobile.FindDropSpot(liItem, liPlayerRadius, liItemRadius, (liX << 3) + 4,
-                                    (liY << 3) + 4, liZ, liHeading, out int liSx, out int liSy, out int liRest);
+                                bool fitsHere = mobile.FindDropSpot(item, playerRadius, itemRadius, (x << 3) + 4,
+                                    (y << 3) + 4, z, heading, out int sx, out int sy, out int rest);
 
-                                liLevelDrops++;
+                                levelDrops++;
 
-                                if (lbFits)
+                                if (fitsHere)
                                 {
-                                    liLevelFits++;
+                                    levelFits++;
 
-                                    if (liRest >= 0)
-                                        liLevelRests++;
+                                    if (rest >= 0)
+                                        levelRests++;
 
-                                    lOText.Append(liSx).Append(',').Append(liSy).Append(',').Append(liRest).Append(';');
+                                    text.Append(sx).Append(',').Append(sy).Append(',').Append(rest).Append(';');
                                 }
                                 else
                                 {
-                                    lOText.Append('-');
+                                    text.Append('-');
                                 }
                             }
                         }
                     }
                 }
 
-                liDrops += liLevelDrops;
-                liFits += liLevelFits;
-                liRests += liLevelRests;
+                drops += levelDrops;
+                fits += levelFits;
+                rests += levelRests;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format("{0} drops, {1} fit, {2} rest on a thing, {3}",
-                    liLevelDrops, liLevelFits, liLevelRests, fGoldenHash(lOText.ToString()));
+                now[string.Format("{0} level {1:00}", gameLabel, levelIndex + 1)] = string.Format("{0} drops, {1} fit, {2} rest on a thing, {3}",
+                    levelDrops, levelFits, levelRests, GoldenHash(text.ToString()));
             }
 
-            Check.Pass("drop fit: " + psGame, liDrops + " drops swept, " + liFits + " fit, " + liRests + " rest on a thing");
+            Check.Pass("drop fit: " + gameLabel, drops + " drops swept, " + fits + " fit, " + rests + " rest on a thing");
         }
 
         /// <summary>The rule on the first game: heading east and west move_along moves exactly the distance on x.</summary>
-        private static void fDropFitRule(DataImport pOData)
+        private void DropFitRule(DataImport data)
         {
             const int Coin = 0xA0;
             const int East = 0x40;
             const int West = 0xC0;
 
-            int liPlayerRadius = fDropRadius(pOData, UWObjectMechanics.AdventurerObjectId);
-            int liCoinRadius = fDropRadius(pOData, Coin);
-            int liDistance = liPlayerRadius + liCoinRadius + 1;
-            int liAhead = liDistance + UWPlacement.DropFurther;
+            int playerRadius = DropRadius(data, UWObjectMechanics.AdventurerObjectId);
+            int coinRadius = DropRadius(data, Coin);
+            int distance = playerRadius + coinRadius + 1;
+            int ahead = distance + UWMobileWorld.DropFurther;
 
-            fDropFitCorridor(pOData, liPlayerRadius, liCoinRadius, liAhead, Coin, East, West);
+            DropFitCorridor(data, playerRadius, coinRadius, ahead, Coin, East, West);
 
             // Onto a bridge from dist + 3 eighths west of it, at its top: it rests on the planks. Onto a solid thing with a
             // height at the floor, from as far west of it: no space.
-            int liBridges = 0;
-            int liOnPlanks = 0;
-            int liBlockers = 0;
-            int liRefused = 0;
-            string lsBridgeWrong = null;
-            string lsBlockerWrong = null;
+            int bridges = 0;
+            int onPlanks = 0;
+            int blockers = 0;
+            int refused = 0;
+            string bridgeWrong = null;
+            string blockerWrong = null;
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = null;
+                MobileFixture fixture = null;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.ObjectsInTile == null || lOTile.TileType != UWTile.TileTypeEnum.open)
+                        if (tile == null || tile.ObjectsInTile == null || tile.TileType != UWTile.TileTypeEnum.open)
                             continue;
 
-                        foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                        foreach (UWObject obj in tile.ObjectsInTile)
                         {
-                            if (lOObject == null || lOObject.IsHidden
-                                || !pOData.CommonObjectProperties.TryGet(lOObject.ID, out UWCommonObjectProperties.Entry lOEntry))
+                            if (obj == null || obj.IsHidden
+                                || !data.GameData.CommonObjectProperties.TryGet(obj.ID, out UWCommonObjectProperties.Entry entry))
                                 continue;
 
-                            int liOx = (liX << 3) + lOObject.XPos;
-                            int liOy = (liY << 3) + lOObject.YPos;
-                            bool lbBridge = lOObject.ID == UWObjectIds.Bridge;
-                            bool lbBlocker = !lbBridge && lOEntry.Height > 0 && lOEntry.IsSolid && lOObject.ZPos == fFloorZ(lOTile);
+                            int ox = (x << 3) + obj.XPos;
+                            int oy = (y << 3) + obj.YPos;
+                            bool bridge = obj.ID == UWObjectIds.Bridge;
+                            bool blocker = !bridge && entry.Height > 0 && entry.IsSolid && obj.ZPos == FloorZ(tile);
 
-                            if (!lbBridge && !lbBlocker)
+                            if (!bridge && !blocker)
                                 continue;
 
-                            if (lOFixture == null)
-                                lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
+                            if (fixture == null)
+                                fixture = MakeMobileFixture(data, level, UWGame.Uw1);
 
-                            int liTop = (lOObject.ZPos + lOEntry.Height + (lOEntry.Height == 0 ? 1 : 0)) & 0xFF;
-                            int liZ = lbBridge ? liTop : lOObject.ZPos;
+                            int top = (obj.ZPos + entry.Height + (entry.Height == 0 ? 1 : 0)) & 0xFF;
+                            int z = bridge ? top : obj.ZPos;
 
-                            bool lbFits = lOFixture.Mobile.FindDropSpot(Coin, liPlayerRadius, liCoinRadius, liOx - liAhead, liOy, liZ, East,
-                                out int liSx, out int liSy, out int liRest);
+                            bool fits = fixture.Mobile.FindDropSpot(Coin, playerRadius, coinRadius, ox - ahead, oy, z, East,
+                                out int sx, out int sy, out int rest);
 
-                            string lsWhere = string.Format("level {0}, {1}/{2} eighth {3},{4}", liLevel + 1, liX, liY, lOObject.XPos,
-                                lOObject.YPos);
+                            string where = string.Format("level {0}, {1}/{2} eighth {3},{4}", levelIndex + 1, x, y, obj.XPos,
+                                obj.YPos);
 
-                            if (lbBridge)
+                            if (bridge)
                             {
-                                liBridges++;
+                                bridges++;
 
-                                if (lbFits && liSx == liOx && liSy == liOy && liRest == liTop)
-                                    liOnPlanks++;
-                                else if (lsBridgeWrong == null)
-                                    lsBridgeWrong = string.Format("{5} bridge {0}: rest {1}, top {2}, spot {3},{4}", lsWhere, liRest, liTop, liSx, liSy,
-                                        lbFits ? "fits, but" : "no space at the");
+                                if (fits && sx == ox && sy == oy && rest == top)
+                                    onPlanks++;
+                                else if (bridgeWrong == null)
+                                    bridgeWrong = string.Format("{5} bridge {0}: rest {1}, top {2}, spot {3},{4}", where, rest, top, sx, sy,
+                                        fits ? "fits, but" : "no space at the");
                             }
                             else
                             {
-                                liBlockers++;
+                                blockers++;
 
-                                if (!lbFits)
-                                    liRefused++;
-                                else if (lsBlockerWrong == null)
-                                    lsBlockerWrong = string.Format("0x{0:X3} {1}: fits at {2},{3}", lOObject.ID, lsWhere, liSx, liSy);
+                                if (!fits)
+                                    refused++;
+                                else if (blockerWrong == null)
+                                    blockerWrong = string.Format("0x{0:X3} {1}: fits at {2},{3}", obj.ID, where, sx, sy);
                             }
                         }
                     }
@@ -219,59 +219,59 @@ namespace UnderworldRevisited.Tools
             }
 
             // Not every bridge can be reached so: a wall or another bridge's end may lie on the way.
-            fWallThat(liOnPlanks > 0, "drop fit: a thing put onto a bridge rests on its planks",
-                string.Format("{0} of {1} bridges, first other: {2}", liOnPlanks, liBridges, lsBridgeWrong ?? "none"));
+            WallThat(onPlanks > 0, "drop fit: a thing put onto a bridge rests on its planks",
+                string.Format("{0} of {1} bridges, first other: {2}", onPlanks, bridges, bridgeWrong ?? "none"));
 
-            fWallThat(liBlockers > 0 && liRefused == liBlockers, "drop fit: onto a solid thing with a height there is no space",
-                string.Format("{0} of {1} refused{2}", liRefused, liBlockers, lsBlockerWrong != null ? ", " + lsBlockerWrong : string.Empty));
+            WallThat(blockers > 0 && refused == blockers, "drop fit: onto a solid thing with a height there is no space",
+                string.Format("{0} of {1} refused{2}", refused, blockers, blockerWrong != null ? ", " + blockerWrong : string.Empty));
         }
 
         /// <summary>A flat open tile of the first level, a solid tile east of it, two flat open tiles west, no objects.</summary>
-        private static void fDropFitCorridor(DataImport pOData, int piPlayerRadius, int piCoinRadius, int piAhead, int piCoin, int piEast,
-            int piWest)
+        private void DropFitCorridor(DataImport data, int playerRadius, int coinRadius, int ahead, int coin, int east,
+            int west)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
+            UWLevel level = data.Session.World.Levels[0];
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
 
-            for (int liY = 1; liY < UWWorldScale.TilesPerAxis - 1; liY++)
+            for (int y = 1; y < UWWorldScale.TilesPerAxis - 1; y++)
             {
-                for (int liX = 2; liX < UWWorldScale.TilesPerAxis - 1; liX++)
+                for (int x = 2; x < UWWorldScale.TilesPerAxis - 1; x++)
                 {
-                    UWTile lOTile = lOLevel.GetTile(liX, liY);
-                    UWTile lOEast = lOLevel.GetTile(liX + 1, liY);
-                    UWTile lOWest = lOLevel.GetTile(liX - 1, liY);
-                    UWTile lOFarWest = lOLevel.GetTile(liX - 2, liY);
+                    UWTile tile = level.GetTile(x, y);
+                    UWTile eastTile = level.GetTile(x + 1, y);
+                    UWTile westTile = level.GetTile(x - 1, y);
+                    UWTile farWest = level.GetTile(x - 2, y);
 
-                    if (lOTile == null || lOEast == null || lOWest == null || lOFarWest == null
-                        || lOTile.TileType != UWTile.TileTypeEnum.open || lOEast.TileType != UWTile.TileTypeEnum.solid
-                        || lOWest.TileType != UWTile.TileTypeEnum.open || lOFarWest.TileType != UWTile.TileTypeEnum.open
-                        || lOWest.FloorHeight != lOTile.FloorHeight || lOFarWest.FloorHeight != lOTile.FloorHeight
-                        || fHasLevelObjects(lOTile) || fHasLevelObjects(lOWest) || fHasLevelObjects(lOFarWest))
+                    if (tile == null || eastTile == null || westTile == null || farWest == null
+                        || tile.TileType != UWTile.TileTypeEnum.open || eastTile.TileType != UWTile.TileTypeEnum.solid
+                        || westTile.TileType != UWTile.TileTypeEnum.open || farWest.TileType != UWTile.TileTypeEnum.open
+                        || westTile.FloorHeight != tile.FloorHeight || farWest.FloorHeight != tile.FloorHeight
+                        || HasLevelObjects(tile) || HasLevelObjects(westTile) || HasLevelObjects(farWest))
                         continue;
 
-                    int liZ = fFloorZ(lOTile);
-                    int liX8 = (liX << 3) + 4;
-                    int liY8 = (liY << 3) + 4;
-                    string lsWhere = string.Format("level 1, {0}/{1}", liX, liY);
+                    int z = FloorZ(tile);
+                    int x8 = (x << 3) + 4;
+                    int y8 = (y << 3) + 4;
+                    string where = string.Format("level 1, {0}/{1}", x, y);
 
-                    bool lbWest = lOFixture.Mobile.FindDropSpot(piCoin, piPlayerRadius, piCoinRadius, liX8, liY8, liZ, piWest,
-                        out int liSx, out int liSy, out int liRest);
+                    bool westFits = fixture.Mobile.FindDropSpot(coin, playerRadius, coinRadius, x8, y8, z, west,
+                        out int sx, out int sy, out int rest);
 
-                    fWallThat(lbWest && liSx == liX8 - piAhead && liSy == liY8 && liRest == -1,
-                        "drop fit: along the open tiles the thing lands dist + 3 eighths ahead, on the floor (" + lsWhere + ")",
-                        string.Format("fits {0} at {1},{2} rest {3}, expected x {4}", lbWest, liSx, liSy, liRest, liX8 - piAhead));
+                    WallThat(westFits && sx == x8 - ahead && sy == y8 && rest == -1,
+                        "drop fit: along the open tiles the thing lands dist + 3 eighths ahead, on the floor (" + where + ")",
+                        string.Format("fits {0} at {1},{2} rest {3}, expected x {4}", westFits, sx, sy, rest, x8 - ahead));
 
-                    bool lbEast = lOFixture.Mobile.FindDropSpot(piCoin, piPlayerRadius, piCoinRadius, liX8, liY8, liZ, piEast,
-                        out liSx, out liSy, out liRest);
+                    bool eastFits = fixture.Mobile.FindDropSpot(coin, playerRadius, coinRadius, x8, y8, z, east,
+                        out sx, out sy, out rest);
 
-                    fWallThat(!lbEast, "drop fit: towards the wall there is no space (" + lsWhere + ")",
-                        string.Format("fits {0} at {1},{2}", lbEast, liSx, liSy));
+                    WallThat(!eastFits, "drop fit: towards the wall there is no space (" + where + ")",
+                        string.Format("fits {0} at {1},{2}", eastFits, sx, sy));
 
                     return;
                 }
             }
 
-            fWallThat(false, "drop fit: a flat open tile with a wall to its east on level 1", "none found");
+            WallThat(false, "drop fit: a flat open tile with a wall to its east on level 1", "none found");
         }
     }
 }

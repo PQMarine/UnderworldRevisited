@@ -4,74 +4,74 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 4.3 (2026-10-17): death as an event. Pinned: the vitals raise Died once, on the
+    /// Death as an event. Pinned: the vitals raise Died once, on the
     /// crossing to zero, from a hit, the Void's drain or a conversation's hit points, never from a
     /// backfire; UWDeathRules decides as player_is_dead (SKILLS.C) and restores as do_resurrect.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckDeath()
+        private void CheckDeath()
         {
             Check.Group("Death (UWPlayerVitals.Died, UWDeathRules - cleanup step 4.3)");
 
-            List<string> lOTold = new List<string>();
-            UWPlayerVitals lOVitals = fPipelineVitals(new FakeVitalsHost(), lOTold);
-            int liDeaths = 0;
+            List<string> told = new List<string>();
+            UWPlayerVitals vitals = PipelineVitals(new FakeVitalsHost(), told);
+            int deaths = 0;
 
-            lOVitals.Died += () => { liDeaths++; lOTold.Add("died"); };
+            vitals.Died += () => { deaths++; told.Add("died"); };
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Lava(29));
-            fExpectInt("death: 29 of 30 is no death", liDeaths, 0);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Lava(29));
+            ExpectInt("death: 29 of 30 is no death", deaths, 0);
 
-            UWDamageOutcome lOOutcome = UWDamagePipeline.Apply(lOVitals, UWDamageRequest.PoisonTick(5, 0));
-            fExpectBool("death: the crossing raises Died once, and the outcome says so", liDeaths == 1 && lOOutcome.Died, true);
-            fExpectInt("death: after the flasks were told, before the word to the host",
-                fIndexOfSequence(lOTold, "vitals", "died", "damaged PoisonTick landed"), 0);
+            UWDamageOutcome outcome = Session.DamagePipeline.Apply(vitals, UWDamageRequest.PoisonTick(5, 0));
+            ExpectBool("death: the crossing raises Died once, and the outcome says so", deaths == 1 && outcome.Died, true);
+            ExpectInt("death: after the flasks were told, before the word to the host",
+                IndexOfSequence(told, "vitals", "died", "damaged PoisonTick landed"), 0);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Lava(3));
-            fExpectInt("death: more damage at zero is no second death", liDeaths, 1);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Lava(3));
+            ExpectInt("death: more damage at zero is no second death", deaths, 1);
 
-            lOVitals.ApplyConversationValues(lOVitals.Hunger, UWDeathRules.SparedVitality, 0, 0);
-            fExpectInt("death: spared, four hit points", (int)lOVitals.CurrentHP, 4);
+            vitals.ApplyConversationValues(vitals.Needs.Hunger, UWDeathRules.SparedVitality, 0, 0);
+            ExpectInt("death: spared, four hit points", (int)vitals.CurrentHP, 4);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Curse(30));
-            fExpectInt("death: a backfire cannot kill", liDeaths, 1);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Curse(30));
+            ExpectInt("death: a backfire cannot kill", deaths, 1);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.VoidDrain(10));
-            fExpectInt("death: the Void's drain to zero is a death", liDeaths, 2);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.VoidDrain(10));
+            ExpectInt("death: the Void's drain to zero is a death", deaths, 2);
 
-            lOVitals.ApplyConversationValues(lOVitals.Hunger, 10, 0, 0);
-            lOVitals.ApplyConversationValues(lOVitals.Hunger, 0, 0, 0);
-            fExpectInt("death: a conversation setting zero hit points is a death", liDeaths, 3);
+            vitals.ApplyConversationValues(vitals.Needs.Hunger, 10, 0, 0);
+            vitals.ApplyConversationValues(vitals.Needs.Hunger, 0, 0, 0);
+            ExpectInt("death: a conversation setting zero hit points is a death", deaths, 3);
 
             // A conversation's values are stored as they are, as bytes and the 4-bit poison - not
-            // cut to the maximum (CONVVARS.C; per user 2026-10-26).
-            lOVitals.ApplyConversationValues(0x1FE, lOVitals.MaxHP + 20, lOVitals.MaxMana + 7, 0x1F);
-            fExpectInt("conversation: hit points above the maximum stay", (int)lOVitals.CurrentHP, lOVitals.MaxHP + 20);
-            fExpectInt("conversation: mana above the maximum stays", (int)lOVitals.CurrentMana, lOVitals.MaxMana + 7);
-            fExpectInt("conversation: hunger is a byte", lOVitals.Hunger, 0xFE);
-            fExpectInt("conversation: poison is a 4-bit field", lOVitals.Poison, 0xF);
+            // cut to the maximum (CONVVARS.C).
+            vitals.ApplyConversationValues(0x1FE, vitals.MaxHP + 20, vitals.MaxMana + 7, 0x1F);
+            ExpectInt("conversation: hit points above the maximum stay", (int)vitals.CurrentHP, vitals.MaxHP + 20);
+            ExpectInt("conversation: mana above the maximum stays", (int)vitals.CurrentMana, vitals.MaxMana + 7);
+            ExpectInt("conversation: hunger is a byte", vitals.Needs.Hunger, 0xFE);
+            ExpectInt("conversation: poison is a 4-bit field", vitals.Poison, 0xF);
 
-            fExpectInt("rules: no talisman left, spared (player_is_dead)",
-                (int)UWDeathRules.Decide(0, 3, 4, 9), (int)UWDeathRules.Outcome.Spared);
-            fExpectInt("rules: a tree planted, back at it",
-                (int)UWDeathRules.Decide(8, 3, 4, 9), (int)UWDeathRules.Outcome.Resurrect);
-            fExpectInt("rules: no tree, final death", (int)UWDeathRules.Decide(8, 0, 4, 9), (int)UWDeathRules.Outcome.Final);
-            fExpectInt("rules: in the Void the tree does not help",
-                (int)UWDeathRules.Decide(8, 3, UWLevelIds.Void, 9), (int)UWDeathRules.Outcome.Final);
-            fExpectInt("rules: a tree level beyond the levels counts as none",
-                (int)UWDeathRules.Decide(8, 10, 4, 9), (int)UWDeathRules.Outcome.Final);
-            fExpectInt("rules: no talisman left beats the Void", (int)UWDeathRules.Decide(0, 0, UWLevelIds.Void, 9),
+            ExpectInt("rules: no talisman left, spared (player_is_dead)",
+                (int)Session.DeathRules.Decide(0, 3, 4, 9), (int)UWDeathRules.Outcome.Spared);
+            ExpectInt("rules: a tree planted, back at it",
+                (int)Session.DeathRules.Decide(8, 3, 4, 9), (int)UWDeathRules.Outcome.Resurrect);
+            ExpectInt("rules: no tree, final death", (int)Session.DeathRules.Decide(8, 0, 4, 9), (int)UWDeathRules.Outcome.Final);
+            ExpectInt("rules: in the Void the tree does not help",
+                (int)Session.DeathRules.Decide(8, 3, UWLevelIds.Void, 9), (int)UWDeathRules.Outcome.Final);
+            ExpectInt("rules: a tree level beyond the levels counts as none",
+                (int)Session.DeathRules.Decide(8, 10, 4, 9), (int)UWDeathRules.Outcome.Final);
+            ExpectInt("rules: no talisman left beats the Void", (int)Session.DeathRules.Decide(0, 0, UWLevelIds.Void, 9),
                 (int)UWDeathRules.Outcome.Spared);
 
-            fExpectInt("rules: death costs an eighth of the experience", UWDeathRules.ExperienceLoss(800), 100);
+            ExpectInt("rules: death costs an eighth of the experience", UWDeathRules.ExperienceLoss(800), 100);
 
-            int liHp = UWDeathRules.ResurrectionHitPoints(40);
+            int hp = Session.DeathRules.ResurrectionHitPoints(40);
 
-            fExpectBool("resurrection: the maximum less 2 to 4 above 8", liHp >= 36 && liHp <= 38, true);
-            fExpectInt("resurrection: all of it up to 8", UWDeathRules.ResurrectionHitPoints(8), 8);
-            fExpectInt("resurrection: mana less an eighth and 2 above 8", UWDeathRules.ResurrectionMana(40), 33);
-            fExpectInt("resurrection: all the mana up to 8", UWDeathRules.ResurrectionMana(8), 8);
+            ExpectBool("resurrection: the maximum less 2 to 4 above 8", hp >= 36 && hp <= 38, true);
+            ExpectInt("resurrection: all of it up to 8", Session.DeathRules.ResurrectionHitPoints(8), 8);
+            ExpectInt("resurrection: mana less an eighth and 2 above 8", UWDeathRules.ResurrectionMana(40), 33);
+            ExpectInt("resurrection: all the mana up to 8", UWDeathRules.ResurrectionMana(8), 8);
         }
     }
 }

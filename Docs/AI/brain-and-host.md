@@ -6,25 +6,26 @@
 
 | File | What |
 |---|---|
-| `UWCritterRecord.cs` | The per-creature state as properties over the 27-byte mobile record of a `UWNpc` (the 19 extra bytes in `RawNpcBytes`, word 2 in the common fields). Writes through, keeps the duplicated `UWNpc` fields in step. |
+| `UWNpc.cs` | A creature of the level: its 27-byte mobile record and every field of it as a property over the bytes (the 19 extra bytes in `RawNpcBytes`, the common 8 in `UWObject`'s fields). The bytes are the one store. |
 | `ICritterHost.cs` | What the brain asks of the world and the events it raises; the snapshots `CritterTarget` and `StepResult`. |
 | `UWCritterClock.cs` | The shared 16-slot clock: `Advance`, `IsDue`, the reschedule and the cull arithmetic. |
 | `UWCritterAlarm.cs` | The kin alarm globals of one level. |
 | `UWCritterBrain.cs` | `Update(host)` in the original's order, the goals 0-12, `NPC_Goto`, the wander step, perception, combat choice, the turn limiter, `OnDamaged`. Returns a `Motion`. |
 | `UWCritterRules.cs` | Every constant of spec section 9 plus the heading helpers, the flank bonus, the morale check and the path range budget. |
 | `UWObjectClassProperties.Critter` | Now carries the raw 48-byte `Row` with named accessors for the bytes the AI reads (flier, swimmer, door skill, ranged type, footstep category, loudness as a target, ...). |
-| `UWLevelWriter` | No longer copies the load-time `NPCHunger` over byte 0x19 bits 0-5; the AI flags survive a save. |
-| `UWCreatureActor.cs` | Since cleanup step 4.11 (2026-10-18): the host itself, engine-free - the record, row, index and brain of one creature, the `ICritterHost` and the creature's decisions around the mind (blow, doors, missiles, spells, talk, music, death events, damage intake). It asks the level's `ICreatureWorld` (Unity: `UWCreatureWorld`) and shows itself through `ICreatureView` (Unity: `UWCritter`). |
+| `UWLevelWriter` | Writes the record's nineteen bytes as they are, so the AI flags survive a save. |
+| `UWCreatureActor.cs` | Since cleanup step 4.11 (2026-10-18): the host itself, engine-free - the record, row, index and brain of one creature, the `ICritterHost` and the creature's decisions around the mind (blow, doors, missiles, spells, talk, music, death events, damage intake). It asks the session's `ICreatureWorld` (`UWLevelCreatures`; its pictures and sounds through Unity's `UWCreaturePort`) and shows itself through `ICreatureView` (Unity: `UWCritter`). |
+| `UWCreatureHost.cs`, `UWCreatureMovement.cs`, `UWCreatureMelee.cs`, `UWCreatureMissiles.cs`, `UWCreatureDeath.cs`, `UWCreatureSpellEffects.cs` | The actor's parts: the `ICritterHost` itself (a small adapter), the step with the ways and places, the blows, the missiles and spells, the death as one state machine, and what spells do to the creature's mind. |
 
-The host (`UWCreatureActor.cs` since cleanup step 4.11; on the Unity side `UWCreatureWorld.cs`, `UWCritter.cs`,
+The host (`UWCreatureActor.cs` since cleanup step 4.11; on the Unity side `UWCreaturePort.cs`, `UWCritter.cs`,
 `UWCritterAnimator.cs`) is built around this API. This document
 is the contract between the two halves: what the brain owns, what the host owns, and what they
 say to each other.
 
 ## 1. The loop the host runs
 
-Per level one `UWCritterClock` and one `UWCritterAlarm`; per creature one `UWCritterRecord`
-(over its `UWNpc`), its `Critter` table row, and one `UWCritterBrain(record, row, objectIndex,
+Per level one `UWCritterClock` and one `UWCritterAlarm`; per creature its record
+(its `UWNpc`), its `Critter` table row, and one `UWCritterBrain(npc, game, row, objectIndex,
 services, ownObjectHeight, missileVelocities)` (section 2a).
 Since stage 2 of the motion rework (2026-10-05) the physics is the engine-free
 `UWCreatureMotion` on the level's `IUWMotionWorld` (`UWProjectileWorld`), the same core the
@@ -70,9 +71,9 @@ clockwise, 64 = +X east), time in PIT ticks. No floats cross the boundary.
 | `bool IsMagicBlockedAt(x, y)` | `UWTile.NoMagicAllowed`. |
 | `bool TybalOrbStands` | True only on level index 7 while PlayerData 0x60 bit 5 is clear. |
 | `CritterTarget GetObject(index)` | A snapshot of any mobile object by index (1 = the player); `Exists` false for none. Filled from the object's record and its kind's row; for the player: `Loudness` = `UWPlayerVitals.Quietness`, `Visibility` = the player's visibility nibble, `WeaponDrawn`, `HitPoints` nonzero while alive, `ObjectHeight` the player's COMOBJ height. |
-| `bool HasLineOfSight(x0, y0, z0, x1, y1, z1)` | `TestBetweenPoints` semantics: a line in eighths with the height interpolated, blocked by the wall bits of the tiles crossed and where the height falls below the next tile's floor; doors do not block. The heights already include the object heights. `UWTilePath.HasClearTileLine` is the current approximation without heights (deviation 23, to be completed). |
+| `bool HasLineOfSight(x0, y0, z0, x1, y1, z1)` | `TestBetweenPoints` semantics: a line in eighths with the height interpolated, blocked by the wall bits of the tiles crossed and where the height falls below the next tile's floor; doors do not block. The heights already include the object heights. `UWTilePath.TestBetweenPoints`. |
 | `bool IsStraightLineClear(toX, toY)` | The straight tile line from the creature's tile to the destination is walkable for THIS creature (walker, flier or swimmer, water, lava with fire resistance, closed doors it could open). The original's `seg006_1477_1938`. |
-| `bool TryGetNextPathTile(toX, toY, rangeBudget, mayOpenDoors, out nextX, out nextY)` | The host's `UWTilePath` search from the creature's tile: the next tile towards the destination, false when there is none. `rangeBudget` is the original's path range (spent as costs on drops of more than one level and on lava, spec 7.4); `mayOpenDoors` says a closed door counts as passable. The host may cache a path and re-run it on its own schedule (deviation 14). |
+| `bool TryGetNextPathTile(toX, toY, rangeBudget, mayOpenDoors, out nextX, out nextY)` | The host's `UWTileRoute` search from the creature's tile: the next tile towards the destination, false when there is none. `rangeBudget` is the original's path range (spent as costs on drops of more than one level and on lava, spec 7.4); `mayOpenDoors` says a closed door counts as passable. The host may cache a path and re-run it on its own schedule (deviation 14). |
 | `StepResult RunMotion()` | The physics of this update: the step of the previous decision on `UWCreatureMotion` (NeedsToMove, the params from the record, the pre-state, the core with the kind's callback, the write-back into the record), the tile list relinked, the lava burn applied to the body, the body moved to the record. Returns what the step left behind (section 4). Called by the brain after the cull and the path bookkeeping. |
 | `bool Teleport(x, y)` | Goal 3: put the body on that tile (centre, floor height) and relink it; the host's walkability check may refuse (deviation 37). On true the brain writes tile, fine position 4/4 and zpos into the record. |
 | `bool UseDoor(doorIndex)` | `ObjectUse` on the door; true when it is open afterwards. |
@@ -183,10 +184,8 @@ death, plays the music. The mind reacts at its next update.
 
 ## 6. Record fields the brain owns
 
-The host must not write these; it reads them through `UWCritterRecord` and saves them
-through `UWLevelWriter` as before (the writer takes `RawNpcBytes` as its base, so every bit
-below is saved; `NPCGoal`, `NPCGTarg`, `NPCLevel`, `NPCAttitude`, `HitPoints`, `NPCXHome`,
-`NPCYHome`, `NPCHeading`, `NPCIsAlly` are kept in step by the record's setters):
+The host must not write these; it reads them through `UWNpc`, and `UWLevelWriter`
+saves them (the writer copies `RawNpcBytes`, so every bit below is saved):
 
 - byte 9 `FineHeading` (the physics may write it back after a deflection, and only then),
 - byte 0x0A bits 0-3 `DueSlot`,
@@ -197,19 +196,16 @@ below is saved; `NPCGoal`, `NPCGTarg`, `NPCLevel`, `NPCAttitude`, `HitPoints`, `
 - word 0x0F `DestinationX`, `DestinationY`, `ChargeIndex`,
 - bytes 0x11 `DamageTaken`, 0x12 `Attacker` (via `OnDamaged` only),
 - byte 0x13 bits 0-6 `Speed`, byte 0x14 `Interval` and `Pitch`,
-- byte 0x15 `Animation`, `IsStanding`, `HasPath`,
+- byte 0x15 `Sequence` (the brain's slot through the game's variant: `UWNpc.Animation`), `IsStanding`, `HasPath`,
 - byte 0x18 `FacingResidual`, `NewDestination`, `Blocked`, `StraightLineKnown`,
 - byte 0x19 bits 0-5 `TargetConfirmed`, `HeardSomething`, `SpellSlot`, `MadeStand`,
-  `Relentless` (bit 6 `IsAlly` and bit 7 hunger stay the scripts'),
+  `Relentless` (bit 6 `IsAlly` and bit 7 `Fed` stay the scripts'),
 - word 2 bits 7-9 `FacingEighth` (the picture's direction, limited by the turn limiter).
 
 The host owns and must keep current after every step: word 2 `ZPos`, `FineX`, `FineY`; word
-0x16 `TileX`, `TileY` (the current tile, rewritten on every relink); byte 0x13 bit 7
+0x16 `RecordTileX`, `RecordTileY` (the current tile, rewritten on every relink); byte 0x13 bit 7
 `Gravity`; byte 0x0A bits 4-6 `TileState`. Byte 8 `HitPoints` changes only through
 `OnDamaged` and healing scripts.
-
-`UWNpc.NPCHunger` is a load-time snapshot of byte 0x19 bits 0-6 under a wrong name; nothing
-writes it back any more (`UWConversationTrade` reads its bit 6 as the ally bit).
 
 ## 7. What in UWCritter.cs becomes obsolete, and what stays
 
@@ -250,7 +246,7 @@ Obsolete (the brain does it; remove with the fields and timers they use):
   `fTryMagicAttack`, `fBeginMagicAttack`, `fPickAttack`, `fCanReachInMelee` (the reach scan of
   `OnBlow` replaces it), `fTryPoisonPlayer`'s extra armour hurdle (deviation 48),
   `Confuse`, `Paralyse`, `Flee` keep only the record writes (goal 2 / 7 / 6 and attitude 1
-  through `UWCritterRecord`).
+  through the record).
 - `GetFacingDegrees`, `SetFacingDegrees`, `FacingEighth`, `fFullHeading` become
   `record.FacingEighth * 45` and the record's setters.
 
@@ -269,7 +265,7 @@ Stays as host duties (the physics substitute and the engine work):
   the momentum transfer), `fTrace`, `GetTrace`.
 - `fHasLineOfSight` becomes `HasLineOfSight` with the heights of `TestBetweenPoints`
   (deviation 23); `fGetEyePosition`, `fIsPlayerCollider` serve it.
-- `fMoveAlongPath` becomes `TryGetNextPathTile` over `UWTilePath` with the range budget and
+- `fMoveAlongPath` becomes `TryGetNextPathTile` over `UWTileRoute` with the range budget and
   the door rule as costs (deviation 14).
 - `CanSeeTheftAt` (theft notice, spec 4.5) stays on the host, using `HasLineOfSight`.
 - The blow: `fAttack`'s execution part, `fShowBlowOnGeometry`, `fGetAttackDamage`,

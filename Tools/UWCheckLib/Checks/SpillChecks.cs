@@ -5,106 +5,108 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 2.6 (2026-10-12): the spill partition (UWSpillRules), the debris roll
+    /// The spill partition (UWSpillRules), the debris roll
     /// (UWObjectDamageRules) and the bag a fire blast leaves as it is when the culling test
     /// spares it (UWObjectLimitRules.CullingTest, shared with the motion core). Pinned over
     /// the rule itself and over real containers of the fresh levels - a chest with a lock and
-    /// contents, a sack, a creature with a pack.
+    /// contents, a Sack, a creature with a pack.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSpill(DataImport pOData)
+        private void CheckSpill(DataImport data)
         {
             Check.Group("Spill (UWSpillRules, the debris roll, the bag the culling test spares)");
 
-            fCheckSpillPartitionRule();
-            fCheckSpillOnRealContainers(pOData);
-            fCheckDebrisRoll();
-            fCheckBagSpared(pOData.CommonObjectProperties);
+            CheckSpillPartitionRule();
+            CheckSpillOnRealContainers(data);
+            CheckDebrisRoll();
+            CheckBagSpared(data.GameData.CommonObjectProperties);
         }
 
         // ------------------------------------------------- the rule itself
 
-        private static void fCheckSpillPartitionRule()
+        private static void CheckSpillPartitionRule()
         {
-            const int liSword = 0x02;
+            UWSpillRules uw1 = new UWSpillRules(UWGameProfiles.Uw1.Facts.Objects);
+            UWSpillRules uw2 = new UWSpillRules(UWGameProfiles.Uw2.Facts.Objects);
 
-            UWObject lOLocked = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 1 };
-            UWObject lOOpen = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 0 };
-            UWObject lOTrigger = new UWObject((ushort)UWObjectMechanics.UseTriggerId);
-            UWObject lOPickupTrigger = new UWObject((ushort)(UWObjectIds.FirstTrigger + 1));
-            UWObject lOThing = new UWObject(liSword);
-            List<UWObject> lOChain = new List<UWObject> { lOThing, null, lOTrigger, lOOpen, lOPickupTrigger };
+            const int Sword = 0x02;
 
-            fExpectBool("spill: a locked lock refuses the use",
-                UWSpillRules.FindLockedLock(new List<UWObject> { lOThing, lOLocked }) == lOLocked, true);
-            fExpectBool("spill: an unlocked lock does not (checkLock's 'not locked')",
-                UWSpillRules.FindLockedLock(lOChain) == null, true);
-            fExpectBool("spill: no lock, no refusal", UWSpillRules.FindLockedLock(new List<UWObject> { lOThing }) == null, true);
-            fExpectBool("spill: only the first lock counts - open first, locked second opens (checkLock's Obj_InList)",
-                UWSpillRules.FindLockedLock(new List<UWObject> { lOThing, lOOpen, lOLocked }) == null, true);
-            fExpectBool("spill: ... locked first refuses",
-                UWSpillRules.FindLockedLock(new List<UWObject> { lOLocked, lOOpen }) == lOLocked, true);
+            UWObject locked = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 1 };
+            UWObject open = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 0 };
+            UWObject trigger = new UWObject((ushort)UWObjectMechanics.UseTriggerId);
+            UWObject pickupTrigger = new UWObject((ushort)(UWObjectIds.FirstTrigger + 1));
+            UWObject obj = new UWObject(Sword);
+            List<UWObject> chain = new List<UWObject> { obj, null, trigger, open, pickupTrigger };
 
-            // Decision 25 (per user on the original, 2026-10-12): drop_link_chain puts the whole
+            ExpectBool("spill: a locked lock refuses the use",
+                uw1.FindLockedLock(new List<UWObject> { obj, locked }) == locked, true);
+            ExpectBool("spill: an unlocked lock does not (checkLock's 'not locked')",
+                uw1.FindLockedLock(chain) == null, true);
+            ExpectBool("spill: no lock, no refusal", uw1.FindLockedLock(new List<UWObject> { obj }) == null, true);
+            ExpectBool("spill: only the first lock counts - open first, locked second opens (checkLock's Obj_InList)",
+                uw1.FindLockedLock(new List<UWObject> { obj, open, locked }) == null, true);
+            ExpectBool("spill: ... locked first refuses",
+                uw1.FindLockedLock(new List<UWObject> { locked, open }) == locked, true);
+
+            // As in the original, drop_link_chain puts the whole
             // chain down - lock and triggers too.
-            List<UWObject> lOSpilled = UWSpillRules.Partition(lOChain);
+            List<UWObject> spilled = uw1.Partition(chain);
 
-            fExpectInt("spill: the whole chain goes down, a null link skipped", lOSpilled.Count, 4);
-            fExpectBool("spill: ... in chain order: thing, use trigger, lock, pick-up trigger",
-                lOSpilled[0] == lOThing && lOSpilled[1] == lOTrigger && lOSpilled[2] == lOOpen
-                && lOSpilled[3] == lOPickupTrigger, true);
-            fExpectInt("spill: an empty chain partitions to nothing", UWSpillRules.Partition(null).Count, 0);
+            ExpectInt("spill: the whole chain goes down, a null link skipped", spilled.Count, 4);
+            ExpectBool("spill: ... in chain order: thing, use trigger, lock, pick-up trigger",
+                spilled[0] == obj && spilled[1] == trigger && spilled[2] == open
+                && spilled[3] == pickupTrigger, true);
+            ExpectInt("spill: an empty chain partitions to nothing", uw1.Partition(null).Count, 0);
 
-            // The second game frees every lock first (uw2 drop_link_chain's remove_lock(cont, 1); per user 2026-11-20).
-            List<UWObject> lOUw2Spilled = UWSpillRules.Partition(new List<UWObject> { lOThing, lOOpen, lOTrigger, lOLocked },
-                UWGameProfiles.Uw2.Objects.LocksFreedOnSpill);
+            // The second game frees every lock first (uw2 drop_link_chain's remove_lock(cont, 1)).
+            List<UWObject> uw2Spilled = uw2.Partition(new List<UWObject> { obj, open, trigger, locked });
 
-            fExpectBool("spill: the second game leaves every lock out, the rest in order (thing, use trigger)",
-                lOUw2Spilled.Count == 2 && lOUw2Spilled[0] == lOThing && lOUw2Spilled[1] == lOTrigger, true);
-            fExpectBool("spill: ... the first game does not (locks go down)", UWGameProfiles.Uw1.Objects.LocksFreedOnSpill, false);
+            ExpectBool("spill: the second game leaves every lock out, the rest in order (thing, use trigger)",
+                uw2Spilled.Count == 2 && uw2Spilled[0] == obj && uw2Spilled[1] == trigger, true);
+            ExpectBool("spill: ... the first game does not (locks go down)", UWGameProfiles.Uw1.Facts.Objects.LocksFreedOnSpill, false);
 
-            // An open container shows no invisible thing (FixOpenBag; per user 2026-11-20, Felix's enchanted box).
-            UWObject lOSpell = new UWObject(0x120) { IsHidden = true };
-            List<UWObject> lOBox = new List<UWObject> { lOSpell, lOThing, lOTrigger };
+            // An open container shows no invisible thing (FixOpenBag; Felix's enchanted box).
+            UWObject spell = new UWObject(0x120) { IsHidden = true };
+            List<UWObject> box = new List<UWObject> { spell, obj, trigger };
 
-            fExpectInt("bag: the shown count leaves the invisible spell out", UWInventoryModel.ShownCount(lOBox), 2);
-            fExpectInt("bag: the first shown place is the second thing of the contents", UWInventoryModel.ContentIndexOfShown(lOBox, 0), 1);
-            fExpectInt("bag: ... a place past the shown ones is the contents' end (a drop appends)", UWInventoryModel.ContentIndexOfShown(lOBox, 5), 3);
+            ExpectInt("bag: the shown count leaves the invisible spell out", UWInventoryModel.ShownCount(box), 2);
+            ExpectInt("bag: the first shown place is the second thing of the contents", UWInventoryModel.ContentIndexOfShown(box, 0), 1);
+            ExpectInt("bag: ... a place past the shown ones is the contents' end (a drop appends)", UWInventoryModel.ContentIndexOfShown(box, 5), 3);
 
-            List<UWObject> lOUseTriggers = UWSpillRules.UseTriggers(lOChain);
+            List<UWObject> useTriggers = uw1.UseTriggers(chain);
 
-            fExpectBool("spill: a smashed container's use trigger is found (damage_object fires it first)",
-                lOUseTriggers.Count == 1 && lOUseTriggers[0] == lOTrigger, true);
+            ExpectBool("spill: a smashed container's use trigger is found (damage_object fires it first)",
+                useTriggers.Count == 1 && useTriggers[0] == trigger, true);
 
-            fExpectBool("spill: 'is empty' when the chain was empty and the player used it",
-                UWSpillRules.AnnouncesEmpty(0, true), true);
-            fExpectBool("spill: ... silent when smashed", UWSpillRules.AnnouncesEmpty(0, false), false);
-            fExpectBool("spill: ... silent when something came out", UWSpillRules.AnnouncesEmpty(1, true), false);
+            ExpectBool("spill: 'is empty' when the chain was empty and the player used it",
+                uw1.AnnouncesEmpty(0, true), true);
+            ExpectBool("spill: ... silent when smashed", uw1.AnnouncesEmpty(0, false), false);
+            ExpectBool("spill: ... silent when something came out", uw1.AnnouncesEmpty(1, true), false);
 
-            // DumpTheBag's other line and remove_object's bit 13 test are the second game's (cleanup plan 2, E7e).
-            fExpectBool("spill: 'You empty the' in the second game when something came out and the player used it",
-                UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 1, true), true);
-            fExpectBool("spill: ... not in the first game", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw1.Objects, 1, true), false);
-            fExpectBool("spill: ... not when nothing came out", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 0, true), false);
-            fExpectBool("spill: ... not when smashed", UWSpillRules.AnnouncesEmptied(UWGameProfiles.Uw2.Objects, 3, false), false);
-            fExpectBool("smash: the second game's chest with bit 13 only breaks",
-                UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw2.Objects, true), true);
-            fExpectBool("smash: ... without the bit it is used", UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw2.Objects, false), false);
-            fExpectBool("smash: ... the first game has no such test", UWSpillRules.DestroyedChestOnlyBreaks(UWGameProfiles.Uw1.Objects, true), false);
+            // DumpTheBag's other line and remove_object's bit 13 test are the second game's.
+            ExpectBool("spill: 'You empty the' in the second game when something came out and the player used it",
+                uw2.AnnouncesEmptied(1, true), true);
+            ExpectBool("spill: ... not in the first game", uw1.AnnouncesEmptied(1, true), false);
+            ExpectBool("spill: ... not when nothing came out", uw2.AnnouncesEmptied(0, true), false);
+            ExpectBool("spill: ... not when smashed", uw2.AnnouncesEmptied(3, false), false);
+            ExpectBool("smash: the second game's chest with bit 13 only breaks",
+                uw2.DestroyedChestOnlyBreaks(true), true);
+            ExpectBool("smash: ... without the bit it is used", uw2.DestroyedChestOnlyBreaks(false), false);
+            ExpectBool("smash: ... the first game has no such test", uw1.DestroyedChestOnlyBreaks(true), false);
 
             // remove_object (DAMAGE.C): a smashed chest or barrel loses ONE lock and is used; the
-            // nightstand is not used, its chain is freed (2026-10-12).
-            UWObject lOSecond = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 1 };
-            List<UWObject> lOTwoLocks = new List<UWObject> { lOThing, lOOpen, lOSecond };
+            // nightstand is not used, its chain is freed.
+            UWObject second = new UWObject((ushort)UWObjectMechanics.LockObjectId) { Flags = 1 };
+            List<UWObject> twoLocks = new List<UWObject> { obj, open, second };
 
-            fExpectBool("smash: the first lock is taken out", UWSpillRules.TakeFirstLock(lOTwoLocks) == lOOpen, true);
-            fExpectBool("smash: ... a second, locked one still refuses",
-                UWSpillRules.FindLockedLock(lOTwoLocks) == lOSecond && lOTwoLocks.Count == 2, true);
-            fExpectBool("smash: no lock, nothing taken", UWSpillRules.TakeFirstLock(new List<UWObject> { lOThing }) == null, true);
-            fExpectBool("smash: a chest is used", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.ChestObjectId), true);
-            fExpectBool("smash: a barrel is used", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.BarrelObjectId), true);
-            fExpectBool("smash: a nightstand is not", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.NightstandObjectId), false);
+            ExpectBool("smash: the first lock is taken out", uw1.TakeFirstLock(twoLocks) == open, true);
+            ExpectBool("smash: ... a second, locked one still refuses",
+                uw1.FindLockedLock(twoLocks) == second && twoLocks.Count == 2, true);
+            ExpectBool("smash: no lock, nothing taken", uw1.TakeFirstLock(new List<UWObject> { obj }) == null, true);
+            ExpectBool("smash: a chest is used", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.ChestObjectId), true);
+            ExpectBool("smash: a barrel is used", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.BarrelObjectId), true);
+            ExpectBool("smash: a nightstand is not", UWObjectDamageRules.IsUsedWhenDestroyed(UWObjectMechanics.NightstandObjectId), false);
         }
 
         // ------------------------------------------------- real containers
@@ -114,150 +116,150 @@ namespace UnderworldRevisited.Tools
         /// of the containers that hold a trigger or a lock at all - the cases where ours
         /// (lock and triggers stay) and the original's drop_link_chain (the whole chain goes
         /// down) would differ.</summary>
-        private static void fCheckSpillOnRealContainers(DataImport pOData)
+        private static void CheckSpillOnRealContainers(DataImport data)
         {
-            UWObject lOChest = null;
-            UWObject lOBag = null;
-            UWNpc lOCreature = null;
-            string lsChestAt = "";
-            string lsBagAt = "";
-            string lsCreatureAt = "";
-            int liWithTrigger = 0;
-            int liWithLock = 0;
-            int liWithUseTrigger = 0;
-            string lsWhere = "";
+            UWSpillRules uw1 = new UWSpillRules(UWGameProfiles.Uw1.Facts.Objects);
 
-            for (int liLevel = 0; pOData.Levels != null && liLevel < pOData.Levels.Count; liLevel++)
+            UWObject chest = null;
+            UWObject bag = null;
+            UWNpc creature = null;
+            string chestAt = "";
+            string bagAt = "";
+            string creatureAt = "";
+            int withTrigger = 0;
+            int withLock = 0;
+            int withUseTrigger = 0;
+            string where = "";
+
+            for (int levelIndex = 0; data.Session.World.Levels != null && levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.TileData == null)
+                if (level == null || level.TileData == null)
                     continue;
 
-                foreach (UWTile lOTile in lOLevel.TileData)
+                foreach (UWTile tile in level.TileData)
                 {
-                    if (lOTile == null || lOTile.ObjectsInTile == null)
+                    if (tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                    foreach (UWObject obj in tile.ObjectsInTile)
                     {
-                        if (lOObject == null)
+                        if (obj == null)
                             continue;
 
-                        bool lbWorldContainer = UWObjectMechanics.IsWorldContainer(lOObject.ID);
-                        bool lbBag = UWObjectDamageRules.SpillsWhenDestroyed(lOObject.ID);
-                        UWNpc lONpc = lOObject as UWNpc;
+                        bool worldContainer = UWObjectMechanics.IsWorldContainer(obj.ID);
+                        bool isBag = UWObjectDamageRules.SpillsWhenDestroyed(obj.ID);
+                        UWNpc npc = obj as UWNpc;
 
-                        if (!lbWorldContainer && !lbBag && lONpc == null)
+                        if (!worldContainer && !isBag && npc == null)
                             continue;
 
-                        lOObject.EnsureContentsLoaded(lOLevel.Masterlist);
+                        bool hasLock = false;
+                        bool hasTrigger = false;
+                        bool hasUseTrigger = false;
+                        int others = 0;
 
-                        bool lbHasLock = false;
-                        bool lbHasTrigger = false;
-                        bool lbHasUseTrigger = false;
-                        int liOthers = 0;
-
-                        foreach (UWObject lOItem in lOObject.Contents)
+                        foreach (UWObject item in obj.Contents)
                         {
-                            if (lOItem == null)
+                            if (item == null)
                                 continue;
 
-                            if (lOItem.ID == UWObjectMechanics.LockObjectId)
-                                lbHasLock = true;
-                            else if (UWObjectIds.IsTrigger(lOItem.ID))
+                            if (item.ID == UWObjectMechanics.LockObjectId)
+                                hasLock = true;
+                            else if (UWObjectIds.IsTrigger(item.ID))
                             {
-                                lbHasTrigger = true;
-                                lbHasUseTrigger |= lOItem.ID == UWObjectMechanics.UseTriggerId;
+                                hasTrigger = true;
+                                hasUseTrigger |= item.ID == UWObjectMechanics.UseTriggerId;
                             }
                             else
-                                liOthers++;
+                                others++;
                         }
 
-                        string lsAt = string.Format("level {0} at {1}/{2}", liLevel + 1, lOObject.TileX, lOObject.TileY);
+                        string at = string.Format("level {0} at {1}/{2}", levelIndex + 1, obj.TileX, obj.TileY);
 
-                        if (lONpc == null)
+                        if (npc == null)
                         {
-                            if (lbHasTrigger)
+                            if (hasTrigger)
                             {
-                                liWithTrigger++;
-                                lsWhere += " trigger in 0x" + lOObject.ID.ToString("X") + " " + lsAt + ";";
+                                withTrigger++;
+                                where += " trigger in 0x" + obj.ID.ToString("X") + " " + at + ";";
                             }
-                            if (lbHasUseTrigger)
-                                liWithUseTrigger++;
-                            if (lbHasLock)
+                            if (hasUseTrigger)
+                                withUseTrigger++;
+                            if (hasLock)
                             {
-                                liWithLock++;
-                                lsWhere += " lock in 0x" + lOObject.ID.ToString("X") + " " + lsAt + ";";
+                                withLock++;
+                                where += " lock in 0x" + obj.ID.ToString("X") + " " + at + ";";
                             }
                         }
 
-                        if (lONpc != null && lOCreature == null && liOthers > 0)
+                        if (npc != null && creature == null && others > 0)
                         {
-                            lOCreature = lONpc;
-                            lsCreatureAt = lsAt;
+                            creature = npc;
+                            creatureAt = at;
                         }
-                        else if (lOObject.ID == UWObjectMechanics.ChestObjectId && lOChest == null && lbHasLock && liOthers > 0)
+                        else if (obj.ID == UWObjectMechanics.ChestObjectId && chest == null && hasLock && others > 0)
                         {
-                            lOChest = lOObject;
-                            lsChestAt = lsAt;
+                            chest = obj;
+                            chestAt = at;
                         }
-                        else if (lbBag && lOBag == null && liOthers > 0 && !lbHasTrigger && !lbHasLock)
+                        else if (isBag && bag == null && others > 0 && !hasTrigger && !hasLock)
                         {
-                            lOBag = lOObject;
-                            lsBagAt = lsAt;
+                            bag = obj;
+                            bagAt = at;
                         }
                     }
                 }
             }
 
-            fExpectBool("spill: a chest with a lock and contents exists in the fresh levels", lOChest != null, true);
+            ExpectBool("spill: a chest with a lock and contents exists in the fresh levels", chest != null, true);
 
-            if (lOChest != null)
+            if (chest != null)
             {
-                List<UWObject> lOSpilled = UWSpillRules.Partition(lOChest.Contents);
-                int liLocks = 0;
+                List<UWObject> spilled = uw1.Partition(chest.Contents);
+                int locks = 0;
 
-                foreach (UWObject lOItem in lOSpilled)
-                    if (lOItem.ID == UWObjectMechanics.LockObjectId)
-                        liLocks++;
+                foreach (UWObject item in spilled)
+                    if (item.ID == UWObjectMechanics.LockObjectId)
+                        locks++;
 
-                fExpectInt("spill: the chest (" + lsChestAt + ") puts its lock down with the rest", liLocks, 1);
-                fExpectBool("spill: ... everything of its chain goes down (" + lOSpilled.Count + " objects)",
-                    lOSpilled.Count == lOChest.Contents.Count, true);
-                fExpectBool("spill: ... a locked one refuses, an unlocked one spills",
-                    (UWSpillRules.FindLockedLock(lOChest.Contents) != null) == fChestIsLocked(lOChest), true);
+                ExpectInt("spill: the chest (" + chestAt + ") puts its lock down with the rest", locks, 1);
+                ExpectBool("spill: ... everything of its chain goes down (" + spilled.Count + " objects)",
+                    spilled.Count == chest.Contents.Count, true);
+                ExpectBool("spill: ... a locked one refuses, an unlocked one spills",
+                    (uw1.FindLockedLock(chest.Contents) != null) == ChestIsLocked(chest), true);
             }
 
-            fExpectBool("spill: a bag with contents exists in the fresh levels", lOBag != null, true);
+            ExpectBool("spill: a bag with contents exists in the fresh levels", bag != null, true);
 
-            if (lOBag != null)
+            if (bag != null)
             {
-                List<UWObject> lOSpilled = UWSpillRules.Partition(lOBag.Contents);
+                List<UWObject> spilled = uw1.Partition(bag.Contents);
 
-                fExpectInt("spill: the bag (" + lsBagAt + ", id 0x" + lOBag.ID.ToString("X") + ") spills everything",
-                    lOSpilled.Count, lOBag.Contents.Count);
+                ExpectInt("spill: the bag (" + bagAt + ", id 0x" + bag.ID.ToString("X") + ") spills everything",
+                    spilled.Count, bag.Contents.Count);
             }
 
-            fExpectBool("spill: a creature with a pack exists in the fresh levels", lOCreature != null, true);
+            ExpectBool("spill: a creature with a pack exists in the fresh levels", creature != null, true);
 
-            if (lOCreature != null)
+            if (creature != null)
             {
-                List<UWObject> lOSpilled = UWSpillRules.Partition(lOCreature.Contents);
+                List<UWObject> spilled = uw1.Partition(creature.Contents);
 
-                fExpectInt("spill: the creature (" + lsCreatureAt + ") drops its whole pack",
-                    lOSpilled.Count, lOCreature.Contents.Count);
-                fExpectBool("spill: ... which is not empty", lOSpilled.Count > 0, true);
+                ExpectInt("spill: the creature (" + creatureAt + ") drops its whole pack",
+                    spilled.Count, creature.Contents.Count);
+                ExpectBool("spill: ... which is not empty", spilled.Count > 0, true);
             }
 
-            fPass("spill: world containers and bags holding a lock / a trigger / a use trigger",
-                liWithLock + " / " + liWithTrigger + " / " + liWithUseTrigger + " over the nine levels:" + lsWhere);
+            Pass("spill: world containers and bags holding a lock / a trigger / a use trigger",
+                withLock + " / " + withTrigger + " / " + withUseTrigger + " over the nine levels:" + where);
         }
 
-        private static bool fChestIsLocked(UWObject pOChest)
+        private static bool ChestIsLocked(UWObject chest)
         {
-            foreach (UWObject lOItem in pOChest.Contents)
-                if (lOItem != null && lOItem.ID == UWObjectMechanics.LockObjectId && UWObjectMechanics.IsLockLocked(lOItem))
+            foreach (UWObject item in chest.Contents)
+                if (item != null && item.ID == UWObjectMechanics.LockObjectId && UWObjectMechanics.IsLockLocked(item))
                     return true;
 
             return false;
@@ -265,31 +267,31 @@ namespace UnderworldRevisited.Tools
 
         // ------------------------------------------------- debris
 
-        private static void fCheckDebrisRoll()
+        private void CheckDebrisRoll()
         {
-            bool lbFirst = false;
-            bool lbSecond = false;
-            bool lbOther = false;
+            bool first = false;
+            bool second = false;
+            bool other = false;
 
-            for (int liRun = 0; liRun < 2000; liRun++)
+            for (int run = 0; run < 2000; run++)
             {
-                int liId = UWObjectDamageRules.RollDebrisObjectId();
+                int id = Session.ObjectDamageRules.RollDebrisObjectId();
 
-                if (liId == UWObjectDamageRules.FirstDebrisObjectId)
-                    lbFirst = true;
-                else if (liId == UWObjectDamageRules.FirstDebrisObjectId + 1)
-                    lbSecond = true;
+                if (id == UWObjectDamageRules.FirstDebrisObjectId)
+                    first = true;
+                else if (id == UWObjectDamageRules.FirstDebrisObjectId + 1)
+                    second = true;
                 else
-                    lbOther = true;
+                    other = true;
             }
 
-            fExpectBool("debris: the roll gives 0xD5", lbFirst, true);
-            fExpectBool("debris: ... and 0xD6", lbSecond, true);
-            fExpectBool("debris: ... and nothing else", lbOther, false);
-            fExpectBool("debris: both piles count as debris",
+            ExpectBool("debris: the roll gives 0xD5", first, true);
+            ExpectBool("debris: ... and 0xD6", second, true);
+            ExpectBool("debris: ... and nothing else", other, false);
+            ExpectBool("debris: both piles count as debris",
                 UWObjectDamageRules.IsDebris(0xD5) && UWObjectDamageRules.IsDebris(0xD6) && !UWObjectDamageRules.IsDebris(0xD7), true);
-            fExpectInt("debris: the pile keeps the worn quality 0", UWObjectDamageRules.DebrisQuality, 0);
-            fExpectInt("debris: a destroyed bag is tested with the liquids' ten",
+            ExpectInt("debris: the pile keeps the worn quality 0", UWObjectDamageRules.DebrisQuality, 0);
+            ExpectInt("debris: a destroyed bag is tested with the liquids' ten",
                 UWObjectDamageRules.BagCullingRangeArgument, UWLiquidCulling.RangeBase);
         }
 
@@ -299,139 +301,139 @@ namespace UnderworldRevisited.Tools
         /// valuable enough itself and a bag holding something that is are left as they are; a
         /// bag of low priority with nothing valuable in it spills. The test is the motion core's
         /// (CullingTest) - its draws are counted, so the motion's sequence is pinned as well.</summary>
-        private static void fCheckBagSpared(UWCommonObjectProperties pOProperties)
+        private void CheckBagSpared(UWCommonObjectProperties properties)
         {
-            const int liSack = 0x80;
-            const int liRuns = 300;
+            const int Sack = 0x80;
+            const int Runs = 300;
 
-            if (pOProperties == null)
+            if (properties == null)
             {
-                fFail("bag: COMOBJ.DAT loaded", "no common object properties");
+                Fail("bag: COMOBJ.DAT loaded", "no common object properties");
 
                 return;
             }
 
-            UWCommonObjectProperties.Entry lOSackEntry;
-            pOProperties.TryGet(liSack, out lOSackEntry);
+            UWCommonObjectProperties.Entry sackEntry;
+            properties.TryGet(Sack, out sackEntry);
 
-            int liCheapId = fFindIdWithPriority(pOProperties, 0, UWLiquidCulling.RangeBase);
-            int liHighId = fFindIdWithPriority(pOProperties, UWLiquidCulling.RangeBase + UWLiquidCulling.RangeDice, 15);
-            int liMiddleId = fFindIdWithPriority(pOProperties, UWLiquidCulling.RangeBase + 1, UWLiquidCulling.RangeBase + 1);
+            int cheapId = FindIdWithPriority(properties, 0, UWLiquidCulling.RangeBase);
+            int highId = FindIdWithPriority(properties, UWLiquidCulling.RangeBase + UWLiquidCulling.RangeDice, 15);
+            int middleId = FindIdWithPriority(properties, UWLiquidCulling.RangeBase + 1, UWLiquidCulling.RangeBase + 1);
 
-            fExpectBool("bag: a cheap thing (priority up to 10) exists in COMOBJ", liCheapId >= 0, true);
-            fExpectBool("bag: a thing of priority 11 exists in COMOBJ (the emeralds' class)", liMiddleId >= 0, true);
-            fExpectBool("bag: a thing above every range (priority 13 or more) exists in COMOBJ", liHighId >= 0, true);
+            ExpectBool("bag: a cheap thing (priority up to 10) exists in COMOBJ", cheapId >= 0, true);
+            ExpectBool("bag: a thing of priority 11 exists in COMOBJ (the emeralds' class)", middleId >= 0, true);
+            ExpectBool("bag: a thing above every range (priority 13 or more) exists in COMOBJ", highId >= 0, true);
 
-            if (liCheapId < 0 || liMiddleId < 0 || liHighId < 0)
+            if (cheapId < 0 || middleId < 0 || highId < 0)
                 return;
 
-            // The sack itself: always culled when its priority is ten or below, never when it
+            // The Sack itself: always culled when its priority is ten or below, never when it
             // tops every range - the expectation follows the table, the roll decides nothing.
-            bool lbSackAlwaysGoes = UWLiquidCulling.AlwaysSwallows(lOSackEntry.CullingPriority);
-            bool lbSackNeverGoes = UWLiquidCulling.NeverSwallows(lOSackEntry.CullingPriority);
+            bool sackAlwaysGoes = UWLiquidCulling.AlwaysSwallows(sackEntry.CullingPriority);
+            bool sackNeverGoes = UWLiquidCulling.NeverSwallows(sackEntry.CullingPriority);
 
-            fExpectBool("bag: the sack's own priority (" + lOSackEntry.CullingPriority + ") decides outright",
-                lbSackAlwaysGoes || lbSackNeverGoes, true);
+            ExpectBool("bag: the sack's own priority (" + sackEntry.CullingPriority + ") decides outright",
+                sackAlwaysGoes || sackNeverGoes, true);
 
-            UWObject lOEmpty = fBag(liSack);
-            fExpectInt("bag: an empty sack is spared " + (lbSackNeverGoes ? liRuns : 0) + " times of " + liRuns,
-                fCountSpared(lOEmpty, pOProperties, liRuns), lbSackNeverGoes ? liRuns : 0);
+            UWObject empty = Bag(Sack);
+            ExpectInt("bag: an empty sack is spared " + (sackNeverGoes ? Runs : 0) + " times of " + Runs,
+                CountSpared(empty, properties, Runs), sackNeverGoes ? Runs : 0);
 
-            UWObject lOProtected = fBag(liSack);
-            lOProtected.DoorDirection = true;
-            fExpectInt("bag: word 0 bit 13 on the sack spares it every time", fCountSpared(lOProtected, pOProperties, liRuns), liRuns);
+            UWObject protectedSack = Bag(Sack);
+            protectedSack.DoorDirection = true;
+            ExpectInt("bag: word 0 bit 13 on the sack spares it every time", CountSpared(protectedSack, properties, Runs), Runs);
 
-            UWObject lOWithProtected = fBag(liSack, new UWObject((ushort)liCheapId) { DoorDirection = true });
-            fExpectInt("bag: ... and bit 13 on something inside", fCountSpared(lOWithProtected, pOProperties, liRuns), liRuns);
+            UWObject withProtected = Bag(Sack, new UWObject((ushort)cheapId) { DoorDirection = true });
+            ExpectInt("bag: ... and bit 13 on something inside", CountSpared(withProtected, properties, Runs), Runs);
 
-            UWObject lOWithValuable = fBag(liSack, new UWObject((ushort)liHighId));
-            fExpectInt("bag: a valuable thing inside (0x" + liHighId.ToString("X") + ") spares it every time",
-                fCountSpared(lOWithValuable, pOProperties, liRuns), liRuns);
+            UWObject withValuable = Bag(Sack, new UWObject((ushort)highId));
+            ExpectInt("bag: a valuable thing inside (0x" + highId.ToString("X") + ") spares it every time",
+                CountSpared(withValuable, properties, Runs), Runs);
 
-            UWObject lOWithStack = fBag(liSack, new UWObject((ushort)liMiddleId) { HasQuantity = true, Quantity = 5 });
-            fExpectInt("bag: five of priority 11 inside (11 + 2 beats 12) spare it every time",
-                fCountSpared(lOWithStack, pOProperties, liRuns), liRuns);
+            UWObject withStack = Bag(Sack, new UWObject((ushort)middleId) { HasQuantity = true, Quantity = 5 });
+            ExpectInt("bag: five of priority 11 inside (11 + 2 beats 12) spare it every time",
+                CountSpared(withStack, properties, Runs), Runs);
 
-            UWObject lOWithCheap = fBag(liSack, new UWObject((ushort)liCheapId));
-            fExpectInt("bag: a cheap thing inside (0x" + liCheapId.ToString("X") + ") spares nothing",
-                fCountSpared(lOWithCheap, pOProperties, liRuns), lbSackNeverGoes ? liRuns : 0);
+            UWObject withCheap = Bag(Sack, new UWObject((ushort)cheapId));
+            ExpectInt("bag: a cheap thing inside (0x" + cheapId.ToString("X") + ") spares nothing",
+                CountSpared(withCheap, properties, Runs), sackNeverGoes ? Runs : 0);
 
             // One of priority 11 alone is spared at the ranges 10 only - about a third.
-            if (!lbSackNeverGoes)
+            if (!sackNeverGoes)
             {
-                UWObject lOWithOne = fBag(liSack, new UWObject((ushort)liMiddleId));
-                int liSpared = fCountSpared(lOWithOne, pOProperties, 3000);
+                UWObject withOne = Bag(Sack, new UWObject((ushort)middleId));
+                int spared = CountSpared(withOne, properties, 3000);
 
-                fExpectBool("bag: one of priority 11 inside is spared about a third of the time (" + liSpared + " of 3000)",
-                    liSpared > 700 && liSpared < 1300, true);
+                ExpectBool("bag: one of priority 11 inside is spared about a third of the time (" + spared + " of 3000)",
+                    spared > 700 && spared < 1300, true);
             }
 
             // THE DRAWS, as the motion core makes them: one for the range; a condemned object
             // draws the second roll as well, a spared one does not.
-            int liDraws = 0;
-            System.Func<int> lfCounting = () => { liDraws++; return 0; };
+            int draws = 0;
+            System.Func<int> counting = () => { draws++; return 0; };
 
-            UWObjectLimitRules.CullingTest(lOProtected, UWLiquidCulling.RangeBase, pOProperties, null, lfCounting);
-            fExpectInt("bag: a spared object draws once (the range)", liDraws, 1);
-            liDraws = 0;
-            UWObjectLimitRules.CullingTest(lOWithCheap, UWLiquidCulling.RangeBase, pOProperties, null, lfCounting);
-            fExpectInt("bag: a condemned object draws twice (range, then the second roll)", liDraws, lbSackNeverGoes ? 1 : 2);
-            liDraws = 0;
-            fExpectBool("bag: a draw of 0 gives the range 10, which the second roll of 0 is below (culled)",
-                UWObjectLimitRules.CullingTest(new UWObject((ushort)liCheapId), UWLiquidCulling.RangeBase, pOProperties, null, lfCounting), true);
-            fExpectBool("bag: at the range 12 (a draw of 0x7FFF) a priority of 13 still stays",
-                UWObjectLimitRules.IsTenacious(new UWObject((ushort)liHighId), UWLiquidCulling.RangeBase + 2, pOProperties), true);
-            fExpectBool("bag: ... and 11 does not",
-                UWObjectLimitRules.IsTenacious(new UWObject((ushort)liMiddleId), UWLiquidCulling.RangeBase + 2, pOProperties), false);
-            fExpectBool("bag: ... but 11 does at the range 10",
-                UWObjectLimitRules.IsTenacious(new UWObject((ushort)liMiddleId), UWLiquidCulling.RangeBase, pOProperties), true);
+            UWObjectLimitRules.CullingTest(protectedSack, UWLiquidCulling.RangeBase, properties, null, counting);
+            ExpectInt("bag: a spared object draws once (the range)", draws, 1);
+            draws = 0;
+            UWObjectLimitRules.CullingTest(withCheap, UWLiquidCulling.RangeBase, properties, null, counting);
+            ExpectInt("bag: a condemned object draws twice (range, then the second roll)", draws, sackNeverGoes ? 1 : 2);
+            draws = 0;
+            ExpectBool("bag: a draw of 0 gives the range 10, which the second roll of 0 is below (culled)",
+                UWObjectLimitRules.CullingTest(new UWObject((ushort)cheapId), UWLiquidCulling.RangeBase, properties, null, counting), true);
+            ExpectBool("bag: at the range 12 (a draw of 0x7FFF) a priority of 13 still stays",
+                UWObjectLimitRules.IsTenacious(new UWObject((ushort)highId), UWLiquidCulling.RangeBase + 2, properties), true);
+            ExpectBool("bag: ... and 11 does not",
+                UWObjectLimitRules.IsTenacious(new UWObject((ushort)middleId), UWLiquidCulling.RangeBase + 2, properties), false);
+            ExpectBool("bag: ... but 11 does at the range 10",
+                UWObjectLimitRules.IsTenacious(new UWObject((ushort)middleId), UWLiquidCulling.RangeBase, properties), true);
 
             // Obj_Check is recursive (Exhumed audit row 16): a valuable two bags deep saves the
             // outer bag as well.
-            UWObject lODeep = fBag(liSack, fBag(liSack, new UWObject((ushort)liHighId)));
+            UWObject deep = Bag(Sack, Bag(Sack, new UWObject((ushort)highId)));
 
-            fExpectInt("bag: a valuable inside an inner bag spares the outer bag too",
-                fCountSpared(lODeep, pOProperties, liRuns), liRuns);
+            ExpectInt("bag: a valuable inside an inner bag spares the outer bag too",
+                CountSpared(deep, properties, Runs), Runs);
 
             // Obj_Elem_Fate rolls the range only when the argument is above 0: 0 draws nothing for
             // the range, and never culls (any priority above 0 is tenacious against it).
-            liDraws = 0;
-            fExpectBool("bag: the range argument 0 never culls",
-                UWObjectLimitRules.CullingTest(new UWObject((ushort)liCheapId), 0, pOProperties, null, lfCounting), false);
-            fExpectInt("bag: ... and draws nothing", liDraws, 0);
+            draws = 0;
+            ExpectBool("bag: the range argument 0 never culls",
+                UWObjectLimitRules.CullingTest(new UWObject((ushort)cheapId), 0, properties, null, counting), false);
+            ExpectInt("bag: ... and draws nothing", draws, 0);
         }
 
-        private static UWObject fBag(int piId, params UWObject[] pOContents)
+        private static UWObject Bag(int id, params UWObject[] contents)
         {
-            UWObject lOBag = new UWObject((ushort)piId) { Quantity = 1 };
-            List<UWObject> lOMaster = new List<UWObject> { new UWObject(0) };
+            UWObject bag = new UWObject((ushort)id) { Quantity = 1 };
+            List<UWObject> master = new List<UWObject> { new UWObject(0) };
 
-            lOMaster.AddRange(pOContents);
-            lOBag.EnsureContentsLoaded(lOMaster);
+            master.AddRange(contents);
+            bag.ResolveContents(master);
 
-            return lOBag;
+            return bag;
         }
 
-        private static int fCountSpared(UWObject pOBag, UWCommonObjectProperties pOProperties, int piRuns)
+        private int CountSpared(UWObject bag, UWCommonObjectProperties properties, int runs)
         {
-            int liSpared = 0;
+            int spared = 0;
 
-            for (int liRun = 0; liRun < piRuns; liRun++)
-                if (UWObjectDamageRules.DestroyedBagIsSpared(pOBag, pOProperties, null))
-                    liSpared++;
+            for (int run = 0; run < runs; run++)
+                if (Session.ObjectDamageRules.DestroyedBagIsSpared(bag, properties, null))
+                    spared++;
 
-            return liSpared;
+            return spared;
         }
 
         /// <summary>The first object id whose culling priority lies in the range, or -1.</summary>
-        private static int fFindIdWithPriority(UWCommonObjectProperties pOProperties, int piLow, int piHigh)
+        private static int FindIdWithPriority(UWCommonObjectProperties properties, int low, int high)
         {
-            for (int liId = 0; liId < 0x200; liId++)
+            for (int id = 0; id < 0x200; id++)
             {
-                UWCommonObjectProperties.Entry lOEntry;
+                UWCommonObjectProperties.Entry entry;
 
-                if (pOProperties.TryGet(liId, out lOEntry) && lOEntry.CullingPriority >= piLow && lOEntry.CullingPriority <= piHigh)
-                    return liId;
+                if (properties.TryGet(id, out entry) && entry.CullingPriority >= low && entry.CullingPriority <= high)
+                    return id;
             }
 
             return -1;

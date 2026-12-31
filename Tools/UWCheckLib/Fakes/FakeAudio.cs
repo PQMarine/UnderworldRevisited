@@ -8,15 +8,15 @@ namespace UnderworldRevisited.Tools
     /// The audio outputs of the music checks: a music output that is always ready and a MIDI
     /// driver that records what it is sent.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private sealed class MusicOutput : IUWMusicOutput
+        private sealed class MusicOutput : IUWMusicOutputPort
         {
             public bool IsReady => true;
 
             public bool IsPlaying { get; set; } = true;
 
-            public void Play(int piTheme) { }
+            public void Play(int theme) { }
 
             public void Stop() { }
         }
@@ -26,7 +26,7 @@ namespace UnderworldRevisited.Tools
         {
             public readonly List<string> Events = new List<string>();
 
-            public void Handle(int piStatus, int piData1, int piData2) => Events.Add(piStatus.ToString("X2") + " " + piData1 + " " + piData2);
+            public void Handle(int status, int data1, int data2) => Events.Add(status.ToString("X2") + " " + data1 + " " + data2);
 
             public void AllNotesOff() => Events.Add("notes off");
 

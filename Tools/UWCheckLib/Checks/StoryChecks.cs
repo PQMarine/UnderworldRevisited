@@ -5,266 +5,262 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 3.6 (2026-10-17): the shrine's two quest mantras and the special deaths run on
-    /// the fake world (FakeWorld, WorldChecks.cs) and UWGameFlags instead of hosts of their own
-    /// (UWShrineRules.IHost on UWShrine, UWSpecialDeaths.IHost on UWCritter) - checked here for the
-    /// first time without a scene.
+    /// The shrine's two quest mantras and the special deaths run on the fake world (FakeWorld, WorldChecks.cs) and
+    /// UWStoryFlags, without a scene.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckStory(DataImport pOData)
+        private void CheckStory(DataImport data)
         {
             Check.Group("Shrine: the quest mantras on the world (cleanup step 3.6)");
 
-            fCheckQuestMantras(pOData);
+            CheckQuestMantras(data);
 
             Check.Group("Special deaths on the world (cleanup step 3.6)");
 
-            fCheckSpecialDeaths();
+            CheckSpecialDeaths();
 
             Check.Group("Conversation on the world (cleanup step 3.6)");
 
-            fCheckConversationWorld(pOData);
+            CheckConversationWorld(data);
         }
 
-        /// <summary>gronk_door over the world's doors (open, close, toggle, where the door is
-        /// heading decides), remove_talker through World.Remove - on the conversation host until
-        /// cleanup step 3.6.</summary>
-        private static void fCheckConversationWorld(DataImport pOData)
+        /// <summary>gronk_door over the world's doors (open, close, toggle, where the door is heading decides),
+        /// remove_talker through World.Remove.</summary>
+        private void CheckConversationWorld(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels[0];
-            UWTile lOTile = lOLevel.GetTile(1, 1);
-            UWObject lODoorData = new UWObject(0x140) { TileX = 1, TileY = 1 };
-            UWNpc lONpc = new UWNpc((ushort)UWObjectIds.FirstCreature);
+            UWLevel level = data.Session.World.Levels[0];
+            UWTile tile = level.GetTile(1, 1);
+            UWObject doorData = new UWObject(0x140) { TileX = 1, TileY = 1 };
+            UWNpc npc = new UWNpc((ushort)UWObjectIds.FirstCreature);
 
-            lOTile.ObjectsInTile.Add(lODoorData);
+            tile.ObjectsInTile.Add(doorData);
 
             try
             {
-                FakeWorld lOWorld = new FakeWorld { Data = pOData, Level = lOLevel, LevelIndex = 0 };
-                FakeDoor lODoor = new FakeDoor(lOWorld.Log, lODoorData, true);
-                UWConversationSession lOSession = new UWConversationSession(pOData, lONpc, 1,
-                    ConversationHostStub.Create(lOWorld), UWGameSession.Current);
+                FakeWorld world = new FakeWorld(_context) { Data = data, Level = level, LevelIndex = 0 };
+                FakeDoor door = new FakeDoor(world.Log, doorData, true);
+                UWConversationSession session = TalkIn(world, data, npc, 1);
 
-                lOWorld.DoorList.Add(lODoor);
+                world.DoorList.Add(door);
 
-                fExpectInt("gronk_door: a door on the tile answers 1",
-                    fCallTrade(lOSession, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen }), 1);
-                fExpectBool("gronk_door: open opens the shut door, by no one (a thing)",
-                    lOWorld.Log.Contains("door 1/1 opens") && lOWorld.Log.Contains("door 1/1 moved by Thing"), true);
+                ExpectInt("gronk_door: a door on the tile answers 1",
+                    CallTrade(session, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen }), 1);
+                ExpectBool("gronk_door: open opens the shut door, by no one (a thing)",
+                    world.Log.Contains("door 1/1 opens") && world.Log.Contains("door 1/1 moved by Thing"), true);
 
-                lOWorld.Log.Clear();
-                fCallTrade(lOSession, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen });
-                fExpectBool("gronk_door: open on an open door does nothing", lOWorld.Log.Contains("door 1/1 opens"), false);
+                world.Log.Clear();
+                CallTrade(session, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen });
+                ExpectBool("gronk_door: open on an open door does nothing", world.Log.Contains("door 1/1 opens"), false);
 
-                fCallTrade(lOSession, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorToggle });
-                fExpectBool("gronk_door: toggle closes it", lODoor.Closed, true);
+                CallTrade(session, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorToggle });
+                ExpectBool("gronk_door: toggle closes it", door.Closed, true);
 
                 // The talking door closes itself and is told "open" while still swinging shut.
-                lODoor.Moving = true;
-                fCallTrade(lOSession, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen });
-                fExpectBool("gronk_door: open turns a door swinging shut round", lODoor.Closed, false);
+                door.Moving = true;
+                CallTrade(session, "gronk_door", new[] { 1, 1, UWConversationSession.GronkDoorOpen });
+                ExpectBool("gronk_door: open turns a door swinging shut round", door.Closed, false);
 
-                fExpectInt("gronk_door: no door on the tile answers 0",
-                    fCallTrade(lOSession, "gronk_door", new[] { 2, 2, UWConversationSession.GronkDoorOpen }), 0);
+                ExpectInt("gronk_door: no door on the tile answers 0",
+                    CallTrade(session, "gronk_door", new[] { 2, 2, UWConversationSession.GronkDoorOpen }), 0);
 
-                lOWorld.Log.Clear();
-                fCallTrade(lOSession, "remove_talker");
-                fExpectBool("remove_talker: the partner leaves the world", lOWorld.Log.Contains("remove " + lONpc.ID), true);
+                world.Log.Clear();
+                CallTrade(session, "remove_talker");
+                ExpectBool("remove_talker: the partner leaves the world", world.Log.Contains("remove " + npc.ID), true);
             }
             finally
             {
-                lOTile.ObjectsInTile.Remove(lODoorData);
+                tile.ObjectsInTile.Remove(doorData);
             }
         }
 
         /// <summary>INSAHN (the Cup of Wonder) and FANLO (the Key of Truth) - UWShrineRules.Chant.</summary>
-        private static void fCheckQuestMantras(DataImport pOData)
+        private void CheckQuestMantras(DataImport data)
         {
-            bool lbCupFound = UWGameFlags.CupOfWonderFound;
-            bool lbKeyGiven = UWGameFlags.KeyOfTruthGiven;
+            bool cupFound = Session.Story.CupOfWonderFound;
+            bool keyGiven = Session.Story.KeyOfTruthGiven;
 
             try
             {
-                UWGameFlags.CupOfWonderFound = false;
-                UWGameFlags.KeyOfTruthGiven = false;
+                Session.Story.CupOfWonderFound = false;
+                Session.Story.KeyOfTruthGiven = false;
 
                 // On the cup's own tile and level: "very near".
-                FakeWorld lOWorld = fNightWorld();
-                List<string> lOLines = new List<string>();
+                FakeWorld world = NightWorld();
+                List<string> lines = new List<string>();
 
-                lOWorld.LevelIndex = UWShrineRules.CupLevel - 1;
-                lOWorld.Body.Floor = new UWSpot(new UWTilePos(UWShrineRules.CupTileX, UWShrineRules.CupTileY), 3, 3, 16);
+                world.LevelIndex = UWShrineRules.CupLevel - 1;
+                world.Body.Floor = new UWSpot(new UWTilePos(UWShrineRules.CupTileX, UWShrineRules.CupTileY), 3, 3, 16);
 
-                fChant("INSAHN", pOData, lOWorld, lOLines);
+                Chant("INSAHN", data, world, lines);
 
-                fExpectInt("cup mantra: one sentence", lOLines.Count, 1);
-                fExpectBool("cup mantra: on its tile and level it is very near",
-                    lOLines.Count == 1 && lOLines[0].EndsWith(UWShrineRules.VeryNearText + UWShrineRules.EndText), true);
+                ExpectInt("cup mantra: one sentence", lines.Count, 1);
+                ExpectBool("cup mantra: on its tile and level it is very near",
+                    lines.Count == 1 && lines[0].EndsWith(UWShrineRules.VeryNearText + UWShrineRules.EndText), true);
 
                 // Far away on level 1: a direction and the level phrase.
-                lOWorld = fNightWorld();
-                lOLines.Clear();
-                lOWorld.LevelIndex = 0;
-                lOWorld.Body.Floor = new UWSpot(new UWTilePos(UWShrineRules.CupTileX + 20, UWShrineRules.CupTileY), 3, 3, 16);
+                world = NightWorld();
+                lines.Clear();
+                world.LevelIndex = 0;
+                world.Body.Floor = new UWSpot(new UWTilePos(UWShrineRules.CupTileX + 20, UWShrineRules.CupTileY), 3, 3, 16);
 
-                fChant("INSAHN", pOData, lOWorld, lOLines);
+                Chant("INSAHN", data, world, lines);
 
-                fExpectBool("cup mantra: far away on another level, a direction and the level",
-                    lOLines.Count == 1 && lOLines[0].Contains(UWShrineRules.AndText), true);
+                ExpectBool("cup mantra: far away on another level, a direction and the level",
+                    lines.Count == 1 && lines[0].Contains(UWShrineRules.AndText), true);
 
                 // Found: the mantra says nothing.
-                UWGameFlags.CupOfWonderFound = true;
-                lOLines.Clear();
-                fChant("INSAHN", pOData, lOWorld, lOLines);
-                fExpectInt("cup mantra: once the cup is found it says nothing", lOLines.Count, 0);
+                Session.Story.CupOfWonderFound = true;
+                lines.Clear();
+                Chant("INSAHN", data, world, lines);
+                ExpectInt("cup mantra: once the cup is found it says nothing", lines.Count, 0);
 
                 // Without a world the quest mantras do nothing.
-                UWGameFlags.CupOfWonderFound = false;
-                lOLines.Clear();
-                fChant("INSAHN", pOData, null, lOLines);
-                fExpectInt("cup mantra: without a world nothing", lOLines.Count, 0);
+                Session.Story.CupOfWonderFound = false;
+                lines.Clear();
+                Chant("INSAHN", data, null, lines);
+                ExpectInt("cup mantra: without a world nothing", lines.Count, 0);
 
                 // The key: given once, onto the hand, with the original's odd line.
-                lOWorld = fNightWorld();
-                lOLines.Clear();
-                fChant("FANLO", pOData, lOWorld, lOLines);
+                world = NightWorld();
+                lines.Clear();
+                Chant("FANLO", data, world, lines);
 
-                fExpectBool("key mantra: the key goes to the hand",
-                    lOWorld.Log.Contains("give " + UWShrineRules.KeyOfTruthObjectId + " to the hand"), true);
-                fExpectBool("key mantra: \"None of your skills improved.\"", lOLines.Contains("general 31"), true);
-                fExpectBool("key mantra: the key is marked as given", UWGameFlags.KeyOfTruthGiven, true);
+                ExpectBool("key mantra: the key goes to the hand",
+                    world.Log.Contains("give " + UWShrineRules.KeyOfTruthObjectId + " to the hand"), true);
+                ExpectBool("key mantra: \"None of your skills improved.\"", lines.Contains("general 31"), true);
+                ExpectBool("key mantra: the key is marked as given", Session.Story.KeyOfTruthGiven, true);
 
-                lOWorld = fNightWorld();
-                fChant("FANLO", pOData, lOWorld, lOLines);
-                fExpectBool("key mantra: only once", lOWorld.Log.Exists(psLine => psLine.StartsWith("give")), false);
+                world = NightWorld();
+                Chant("FANLO", data, world, lines);
+                ExpectBool("key mantra: only once", world.Log.Exists(line => line.StartsWith("give")), false);
 
                 // Nothing could be given: nothing is marked, it can be chanted again.
-                UWGameFlags.KeyOfTruthGiven = false;
-                lOWorld = fNightWorld();
-                lOWorld.HandTakes = false;
-                lOLines.Clear();
-                fChant("FANLO", pOData, lOWorld, lOLines);
+                Session.Story.KeyOfTruthGiven = false;
+                world = NightWorld();
+                world.HandTakes = false;
+                lines.Clear();
+                Chant("FANLO", data, world, lines);
 
-                fExpectBool("key mantra: refused by the hand, nothing is marked", UWGameFlags.KeyOfTruthGiven, false);
-                fExpectInt("key mantra: ... and nothing is said", lOLines.Count, 0);
+                ExpectBool("key mantra: refused by the hand, nothing is marked", Session.Story.KeyOfTruthGiven, false);
+                ExpectInt("key mantra: ... and nothing is said", lines.Count, 0);
             }
             finally
             {
-                UWGameFlags.CupOfWonderFound = lbCupFound;
-                UWGameFlags.KeyOfTruthGiven = lbKeyGiven;
+                Session.Story.CupOfWonderFound = cupFound;
+                Session.Story.KeyOfTruthGiven = keyGiven;
             }
         }
 
-        /// <summary>Chants a mantra; the scroll's lines go to pOLines ("general n" or the
+        /// <summary>Chants a mantra; the scroll's lines go to lines ("general n" or the
         /// sentence).</summary>
-        private static void fChant(string psMantra, DataImport pOData, IUWWorld pOWorld, List<string> pOLines)
+        private void Chant(string mantra, DataImport data, IUWWorld world, List<string> lines)
         {
-            UWShrineRules.Chant(psMantra, fNewSleeper(), pOData, piIndex => pOLines.Add("general " + piIndex),
-                psLine => pOLines.Add(psLine), pOWorld);
+            Session.ShrineRules.Chant(mantra, NewSleeper(), index => lines.Add("general " + index),
+                line => lines.Add(line), world);
         }
 
         /// <summary>SpecialDeathCases with both modes - UWSpecialDeaths.Apply.</summary>
-        private static void fCheckSpecialDeaths()
+        private void CheckSpecialDeaths()
         {
-            int liDreams = UWQuestFlags.Get(UWPlayerData.DreamQuestFlag);
-            int liPrisoner = UWQuestFlags.Get(6);
-            bool lbTalismans = UWGameFlags.TalismansDestroyable;
+            int dreams = Session.Quests.Get(UWPlayerRecordUw1.DreamQuestFlag);
+            int prisonerFlag = Session.Quests.Get(6);
+            bool talismans = Session.Story.TalismansDestroyable;
 
             try
             {
                 // The nameless one talks instead of dying and gets sixty hit points back.
-                FakeWorld lOWorld = fNightWorld();
-                UWCreatureRef lOTalker = fFakeCreature(1, 5, 5, 5, 5, piWhoami: UWSpecialDeaths.TalkerWhoami);
+                FakeWorld world = NightWorld();
+                UWCreatureRef talker = FakeCreature(1, 5, 5, 5, 5, whoami: UWSpecialDeaths.TalkerWhoami);
 
-                fExpectBool("special death: the nameless one refuses his death",
-                    UWSpecialDeaths.Apply(UWSpecialDeaths.TalkerWhoami, UWSpecialDeaths.Stage.Dying, lOWorld, lOTalker), false);
-                fExpectBool("special death: ... and talks", lOWorld.Log.Contains("talk 65"), true);
-                fExpectInt("special death: ... with sixty hit points", lOTalker.Record.HitPoints, 60);
+                ExpectBool("special death: the nameless one refuses his death",
+                    Session.SpecialDeaths.Apply(UWSpecialDeaths.TalkerWhoami, UWSpecialDeaths.Stage.Dying, world, talker), false);
+                ExpectBool("special death: ... and talks", world.Log.Contains("talk 65"), true);
+                ExpectInt("special death: ... with sixty hit points", talker.Npc.HitPoints, 60);
 
                 // The golem: 500 the first time, then he stands down and talks.
-                lOWorld = fNightWorld();
-                lOWorld.LevelIndex = 5;
-                lOWorld.Body.Numbers = fNewSleeper();
+                world = NightWorld();
+                world.LevelIndex = 5;
+                world.Body.Numbers = NewSleeper();
 
-                UWCreatureRef lOGolem = fFakeCreature(2, 5, 5, 5, 5, piWhoami: UWSpecialDeaths.MetalGolemWhoami);
+                UWCreatureRef golem = FakeCreature(2, 5, 5, 5, 5, whoami: UWSpecialDeaths.MetalGolemWhoami);
 
-                lOGolem.Record.Attacker = 1;
-                lOGolem.Record.Frame = 3;
+                golem.Npc.Attacker = 1;
+                golem.Npc.Frame = 3;
 
-                int liExperience = lOWorld.Body.Numbers.Experience;
+                int experience = world.Body.Numbers.Skills.Experience;
 
-                fExpectBool("special death: the golem refuses his death",
-                    UWSpecialDeaths.Apply(UWSpecialDeaths.MetalGolemWhoami, UWSpecialDeaths.Stage.Dying, lOWorld, lOGolem), false);
+                ExpectBool("special death: the golem refuses his death",
+                    Session.SpecialDeaths.Apply(UWSpecialDeaths.MetalGolemWhoami, UWSpecialDeaths.Stage.Dying, world, golem), false);
 
-                int liGained = lOWorld.Body.Numbers.Experience - liExperience;
+                int gained = world.Body.Numbers.Skills.Experience - experience;
 
-                fExpectBool("special death: the golem's reward the first time (" + liGained + ")", liGained > 0, true);
-                fExpectInt("special death: the golem's marker set", lOGolem.Record.TileState, 1);
-                fExpectInt("special death: he stands down - no attacker", lOGolem.Record.Attacker, 0);
-                fExpectInt("special death: ... standing", lOGolem.Record.Animation, UWCritterBrain.AnimStanding);
-                fExpectInt("special death: ... frame 0", lOGolem.Record.Frame, 0);
-                fExpectBool("special death: ... the player leaves combat mode", lOWorld.Body.CombatModeLeft, true);
-                fExpectBool("special death: ... and he talks", lOWorld.Log.Contains("talk 66"), true);
+                ExpectBool("special death: the golem's reward the first time (" + gained + ")", gained > 0, true);
+                ExpectInt("special death: the golem's marker set", golem.Npc.TileState, 1);
+                ExpectInt("special death: he stands down - no attacker", golem.Npc.Attacker, 0);
+                ExpectInt("special death: ... standing", golem.Npc.Animation(Session.Game.Critter), UWCritterBrain.AnimStanding);
+                ExpectInt("special death: ... frame 0", golem.Npc.Frame, 0);
+                ExpectBool("special death: ... the player leaves combat mode", world.Body.CombatModeLeft, true);
+                ExpectBool("special death: ... and he talks", world.Log.Contains("talk 66"), true);
 
-                liExperience = lOWorld.Body.Numbers.Experience;
-                UWSpecialDeaths.Apply(UWSpecialDeaths.MetalGolemWhoami, UWSpecialDeaths.Stage.Dying, lOWorld, lOGolem);
-                fExpectInt("special death: the golem's reward only once", lOWorld.Body.Numbers.Experience, liExperience);
+                experience = world.Body.Numbers.Skills.Experience;
+                Session.SpecialDeaths.Apply(UWSpecialDeaths.MetalGolemWhoami, UWSpecialDeaths.Stage.Dying, world, golem);
+                ExpectInt("special death: the golem's reward only once", world.Body.Numbers.Skills.Experience, experience);
 
                 // An ordinary named death goes ahead; its consequence comes when it is dead.
-                lOWorld = fNightWorld();
-                UWQuestFlags.Set(6, 0);
+                world = NightWorld();
+                Session.Quests.Set(6, 0);
 
-                UWCreatureRef lOPrisoner = fFakeCreature(3, 5, 5, 5, 5, piWhoami: UWSpecialDeaths.PrisonerWhoami);
+                UWCreatureRef prisoner = FakeCreature(3, 5, 5, 5, 5, whoami: UWSpecialDeaths.PrisonerWhoami);
 
-                fExpectBool("special death: the prisoner dies",
-                    UWSpecialDeaths.Apply(UWSpecialDeaths.PrisonerWhoami, UWSpecialDeaths.Stage.Dying, lOWorld, lOPrisoner), true);
-                fExpectInt("special death: ... and nothing happens while dying", UWQuestFlags.Get(6), 0);
-                UWSpecialDeaths.Apply(UWSpecialDeaths.PrisonerWhoami, UWSpecialDeaths.Stage.Dead, lOWorld, lOPrisoner);
-                fExpectInt("special death: the prisoner's quest flag 6 when dead", UWQuestFlags.Get(6), 1);
+                ExpectBool("special death: the prisoner dies",
+                    Session.SpecialDeaths.Apply(UWSpecialDeaths.PrisonerWhoami, UWSpecialDeaths.Stage.Dying, world, prisoner), true);
+                ExpectInt("special death: ... and nothing happens while dying", Session.Quests.Get(6), 0);
+                Session.SpecialDeaths.Apply(UWSpecialDeaths.PrisonerWhoami, UWSpecialDeaths.Stage.Dead, world, prisoner);
+                ExpectInt("special death: the prisoner's quest flag 6 when dead", Session.Quests.Get(6), 1);
 
                 // Garamon: the talismans can no longer be destroyed.
-                UWGameFlags.TalismansDestroyable = true;
-                UWSpecialDeaths.Apply(UWSpecialDeaths.GaramonWhoami, UWSpecialDeaths.Stage.Dead, fNightWorld(), default);
-                fExpectBool("special death: Garamon's death makes the talismans indestructible", UWGameFlags.TalismansDestroyable, false);
+                Session.Story.TalismansDestroyable = true;
+                Session.SpecialDeaths.Apply(UWSpecialDeaths.GaramonWhoami, UWSpecialDeaths.Stage.Dead, NightWorld(), default);
+                ExpectBool("special death: Garamon's death makes the talismans indestructible", Session.Story.TalismansDestroyable, false);
 
                 // Tyball: the cutscene, the dream bit, one ally per whoami, the prison's move triggers.
-                lOWorld = fNightWorld();
-                UWQuestFlags.Set(UWPlayerData.DreamQuestFlag, 0);
+                world = NightWorld();
+                Session.Quests.Set(UWPlayerRecordUw1.DreamQuestFlag, 0);
 
-                lOWorld.Creatures.Add(fFakeCreature(4, 5, 5, 5, 5, pbDead: true, piWhoami: 0xD1, piIndex: 10));
-                lOWorld.Creatures.Add(fFakeCreature(5, 5, 5, 5, 5, piWhoami: 0xD1, piIndex: 11));
-                lOWorld.Creatures.Add(fFakeCreature(6, 5, 5, 5, 5, piWhoami: 0xD1, piIndex: 12));
-                lOWorld.Creatures.Add(fFakeCreature(7, 5, 5, 5, 5, piWhoami: 0xDE, piIndex: 13));
+                world.CreatureList.Add(FakeCreature(4, 5, 5, 5, 5, dead: true, whoami: 0xD1, index: 10));
+                world.CreatureList.Add(FakeCreature(5, 5, 5, 5, 5, whoami: 0xD1, index: 11));
+                world.CreatureList.Add(FakeCreature(6, 5, 5, 5, 5, whoami: 0xD1, index: 12));
+                world.CreatureList.Add(FakeCreature(7, 5, 5, 5, 5, whoami: 0xDE, index: 13));
 
-                UWTile lOPrison = lOWorld.Level.GetTile(UWQuestPlaces.TyballPrisonTileX, UWQuestPlaces.TyballPrisonTileY);
+                UWTile prison = world.Level.GetTile(UWQuestPlaces.TyballPrisonTileX, UWQuestPlaces.TyballPrisonTileY);
 
-                lOPrison.ObjectsInTile.Add(new UWObject(UWObjectMechanics.MoveTriggerId));
-                lOPrison.ObjectsInTile.Add(new UWObject(0x95));
-                lOPrison.ObjectsInTile.Add(new UWObject(UWObjectMechanics.MoveTriggerId));
+                prison.ObjectsInTile.Add(new UWObject(UWObjectMechanics.MoveTriggerId));
+                prison.ObjectsInTile.Add(new UWObject(0x95));
+                prison.ObjectsInTile.Add(new UWObject(UWObjectMechanics.MoveTriggerId));
 
-                fExpectBool("special death: Tyball dies",
-                    UWSpecialDeaths.Apply(UWSpecialDeaths.TyballWhoami, UWSpecialDeaths.Stage.Dead, lOWorld, default), true);
-                fExpectBool("special death: Tyball's cutscene", lOWorld.Shown.Log.Contains("cutscene 2"), true);
-                fExpectInt("special death: Tyball's dream bit", UWQuestFlags.Get(UWPlayerData.DreamQuestFlag) & 4, 4);
-                fExpectInt("special death: one of the two living 0xD1 goes, the dead one is passed over",
-                    lOWorld.Log.FindAll(psLine => psLine == "remove " + 0x45).Count
-                    + lOWorld.Log.FindAll(psLine => psLine == "remove " + 0x46).Count, 1);
-                fExpectBool("special death: ... the first in the list", lOWorld.Log.Contains("remove " + 0x45), true);
-                fExpectBool("special death: 0xDE, the table's first entry, is not an ally", lOWorld.Log.Contains("remove " + 0x47), false);
-                fExpectInt("special death: both move triggers of the prison go",
-                    lOWorld.Log.FindAll(psLine => psLine == "remove " + UWObjectMechanics.MoveTriggerId).Count, 2);
-                fExpectBool("special death: ... nothing else there", lOWorld.Log.Contains("remove " + 0x95), false);
+                ExpectBool("special death: Tyball dies",
+                    Session.SpecialDeaths.Apply(UWSpecialDeaths.TyballWhoami, UWSpecialDeaths.Stage.Dead, world, default), true);
+                ExpectBool("special death: Tyball's cutscene", world.Shown.Log.Contains("cutscene 2"), true);
+                ExpectInt("special death: Tyball's dream bit", Session.Quests.Get(UWPlayerRecordUw1.DreamQuestFlag) & 4, 4);
+                ExpectInt("special death: one of the two living 0xD1 goes, the dead one is passed over",
+                    world.Log.FindAll(line => line == "remove " + 0x45).Count
+                    + world.Log.FindAll(line => line == "remove " + 0x46).Count, 1);
+                ExpectBool("special death: ... the first in the list", world.Log.Contains("remove " + 0x45), true);
+                ExpectBool("special death: 0xDE, the table's first entry, is not an ally", world.Log.Contains("remove " + 0x47), false);
+                ExpectInt("special death: both move triggers of the prison go",
+                    world.Log.FindAll(line => line == "remove " + UWObjectMechanics.MoveTriggerId).Count, 2);
+                ExpectBool("special death: ... nothing else there", world.Log.Contains("remove " + 0x95), false);
 
                 // Without a world nothing special happens.
-                fExpectBool("special death: without a world the death goes ahead",
-                    UWSpecialDeaths.Apply(UWSpecialDeaths.TalkerWhoami, UWSpecialDeaths.Stage.Dying, null, lOTalker), true);
+                ExpectBool("special death: without a world the death goes ahead",
+                    Session.SpecialDeaths.Apply(UWSpecialDeaths.TalkerWhoami, UWSpecialDeaths.Stage.Dying, null, talker), true);
             }
             finally
             {
-                UWQuestFlags.Set(UWPlayerData.DreamQuestFlag, liDreams);
-                UWQuestFlags.Set(6, liPrisoner);
-                UWGameFlags.TalismansDestroyable = lbTalismans;
+                Session.Quests.Set(UWPlayerRecordUw1.DreamQuestFlag, dreams);
+                Session.Quests.Set(6, prisonerFlag);
+                Session.Story.TalismansDestroyable = talismans;
             }
         }
     }

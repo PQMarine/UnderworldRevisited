@@ -6,6 +6,8 @@ Player|Move|3 | Left (modern: strafe) | A
 Player|Move|4 | Right (modern: strafe) | D
 Player|Turn|1 | Turn left (classic) | A
 Player|Turn|2 | Turn right (classic) | D
+Player|ModernTurn|1 | Turn left (modern) | -
+Player|ModernTurn|2 | Turn right (modern) | -
 Player|Strafe|1 | Strafe left (classic) | "y"
 Player|Strafe|2 | Strafe right (classic) | "c"
 Player|Jump|0 | Jump | Space
@@ -23,6 +25,7 @@ Player|ToggleInventory|0 | Character panel (modern) | "c"
 Player|ModernBags|0 | Bags (modern) | "b"
 Player|ModernLook|0 | Look (modern) | "q"
 Player|ModernRunes|0 | Runes and spells (modern) | Z
+Player|ModernCast|0 | Cast the runes on the shelf (modern) | "g"
 Player|ModernHideUi|0 | Hide the interface (modern) | "h"
 Player|ModernUse|0 | Use, talk, pick up (modern) | "e"
 Player|ModernReady|0 | Draw or put away the weapon (modern) | "r"
@@ -49,9 +52,11 @@ Player|KeyLook|0 | Look mode | F4
 Player|KeyFight|0 | Fight (draw the weapon) | F5
 Player|KeyUse|0 | Use mode | F6
 Player|KeyPanel|0 | Turn the panel | F7
-Player|KeyCast|0 | Cast the runes on the shelf | F8
+Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
+Player|QuickSave|0 | Quick save | -
+Player|QuickLoad|0 | Quick load | -
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Right Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -62,6 +67,7 @@ W A S D | Walk forward and back, step sideways. |
 Left Shift | Held: walk slowly instead of running. The Controls dialog can make it switch on and off. |
 Left Alt + W A S D / X | Easy movement: one step forward or back, or a turn of 45 degrees; held, it repeats. X steps forward without stepping off a ledge. |
 Mouse | Turn and look up and down (pointer locked). |
+- / - | Turn left and right at a steady pace, the pointer locked or free. They have no keys at first: give them keys in the Controls dialog. |
 Space | Jump. |
 Space / Left Control | While flying or levitating: rise and sink. |
 # Acting / -
@@ -74,8 +80,10 @@ Left Button (free pointer) | On a thing in the world: its menu - Talk, Use, Look
 Left Button (held) | Charge the weapon; let go to strike. The power gem shows the charge. |
 The strike | Pointer locked: look up for an overhead bash, down for a thrust, straight ahead for a slash. Pointer free: the upper third of the screen bashes, the lower third thrusts, the middle slashes. |
 Bow, sling | Charge as above; the red target circle shows when the charge is enough. The shot flies to the free pointer, else to the crosshair. |
+Escape | The game menu's Combat log opens the combat log, when it is switched on in the Interface settings. Its X closes it. |
 # Magic / -
 Z | The rune panel. Its handle at the left edge opens it as well, and its pin keeps it out. |
+"g" | Cast the runes in the hollow, with the rune panel open or closed - as a click on the hollow. Each press casts once. |
 Runes tab | Click a rune to lay it in the hollow (the fourth pushes out the first), right click to look at it, the strip below the hollow clears it. Click the hollow to cast, or drag it onto the action bar. |
 Spells tab | Every spell by circle, grey what you cannot cast now. Click one to lay its runes, drag it onto the action bar. |
 Targets | A spell that needs a target flies at once at the crosshair with the pointer locked. With the pointer free the target cursor waits for a left click; Escape lets the spell go. |
@@ -136,6 +144,8 @@ F7 | Turn the panel |
 F8 | Cast the runes on the shelf |
 F9 | Track (look for creatures nearby) |
 F10 | Make camp |
+- | Quick save |
+- | Quick load |
 -- the world's mouse buttons
 CursorDrag = <Mouse>/leftButton
 Interact = <Mouse>/rightButton
@@ -174,6 +184,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | A | UWGlyphs 4
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -249,6 +261,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | A | UWGlyphs 4
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -324,6 +338,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Cross | UWGlyphs 567,568
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -399,6 +415,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Cross | UWGlyphs 567,568
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -474,6 +492,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | B | UWGlyphs 14
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -549,6 +569,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | B | UWGlyphs 14
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -608,6 +630,8 @@ Player|Move|3 | Left (modern: strafe) | A
 Player|Move|4 | Right (modern: strafe) | D
 Player|Turn|1 | Turn left (classic) | A
 Player|Turn|2 | Turn right (classic) | D
+Player|ModernTurn|1 | Turn left (modern) | -
+Player|ModernTurn|2 | Turn right (modern) | -
 Player|Strafe|1 | Strafe left (classic) | "y"
 Player|Strafe|2 | Strafe right (classic) | "c"
 Player|Jump|0 | Jump | Space
@@ -625,6 +649,7 @@ Player|ToggleInventory|0 | Character panel (modern) | "c"
 Player|ModernBags|0 | Bags (modern) | "b"
 Player|ModernLook|0 | Look (modern) | "q"
 Player|ModernRunes|0 | Runes and spells (modern) | Z
+Player|ModernCast|0 | Cast the runes on the shelf (modern) | "g"
 Player|ModernHideUi|0 | Hide the interface (modern) | "h"
 Player|ModernUse|0 | Use, talk, pick up (modern) | "e"
 Player|ModernReady|0 | Draw or put away the weapon (modern) | "r"
@@ -651,9 +676,11 @@ Player|KeyLook|0 | Look mode | F4
 Player|KeyFight|0 | Fight (draw the weapon) | F5
 Player|KeyUse|0 | Use mode | F6
 Player|KeyPanel|0 | Turn the panel | F7
-Player|KeyCast|0 | Cast the runes on the shelf | F8
+Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
+Player|QuickSave|0 | Quick save | -
+Player|QuickLoad|0 | Quick load | -
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Right Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -664,6 +691,7 @@ T A S D | Walk forward and back, step sideways. |
 Left Shift | Held: walk slowly instead of running. The Controls dialog can make it switch on and off. |
 Left Alt + T A S D / X | Easy movement: one step forward or back, or a turn of 45 degrees; held, it repeats. X steps forward without stepping off a ledge. |
 Mouse | Turn and look up and down (pointer locked). |
+- / - | Turn left and right at a steady pace, the pointer locked or free. They have no keys at first: give them keys in the Controls dialog. |
 Space | Jump. |
 Space / Left Control | While flying or levitating: rise and sink. |
 # Acting / -
@@ -676,8 +704,10 @@ Left Button (free pointer) | On a thing in the world: its menu - Talk, Use, Look
 Left Button (held) | Charge the weapon; let go to strike. The power gem shows the charge. |
 The strike | Pointer locked: look up for an overhead bash, down for a thrust, straight ahead for a slash. Pointer free: the upper third of the screen bashes, the lower third thrusts, the middle slashes. |
 Bow, sling | Charge as above; the red target circle shows when the charge is enough. The shot flies to the free pointer, else to the crosshair. |
+Escape | The game menu's Combat log opens the combat log, when it is switched on in the Interface settings. Its X closes it. |
 # Magic / -
 Z | The rune panel. Its handle at the left edge opens it as well, and its pin keeps it out. |
+"g" | Cast the runes in the hollow, with the rune panel open or closed - as a click on the hollow. Each press casts once. |
 Runes tab | Click a rune to lay it in the hollow (the fourth pushes out the first), right click to look at it, the strip below the hollow clears it. Click the hollow to cast, or drag it onto the action bar. |
 Spells tab | Every spell by circle, grey what you cannot cast now. Click one to lay its runes, drag it onto the action bar. |
 Targets | A spell that needs a target flies at once at the crosshair with the pointer locked. With the pointer free the target cursor waits for a left click; Escape lets the spell go. |
@@ -738,6 +768,8 @@ F7 | Turn the panel |
 F8 | Cast the runes on the shelf |
 F9 | Track (look for creatures nearby) |
 F10 | Make camp |
+- | Quick save |
+- | Quick load |
 -- the world's mouse buttons
 CursorDrag = <Mouse>/leftButton
 Interact = <Mouse>/rightButton
@@ -776,6 +808,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | A | UWGlyphs 4
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -851,6 +885,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | A | UWGlyphs 4
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -926,6 +962,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Cross | UWGlyphs 567,568
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -1001,6 +1039,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Cross | UWGlyphs 567,568
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -1076,6 +1116,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | B | UWGlyphs 14
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -1151,6 +1193,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | B | UWGlyphs 14
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -1210,6 +1254,8 @@ Player|Move|3 | Left (modern: strafe) | Left Arrow
 Player|Move|4 | Right (modern: strafe) | Right Arrow
 Player|Turn|1 | Turn left (classic) | Q
 Player|Turn|2 | Turn right (classic) | E
+Player|ModernTurn|1 | Turn left (modern) | -
+Player|ModernTurn|2 | Turn right (modern) | -
 Player|Strafe|1 | Strafe left (classic) | "y"
 Player|Strafe|2 | Strafe right (classic) | "c"
 Player|Jump|0 | Jump | Space
@@ -1227,6 +1273,7 @@ Player|ToggleInventory|0 | Character panel (modern) | "c"
 Player|ModernBags|0 | Bags (modern) | "b"
 Player|ModernLook|0 | Look (modern) | "q"
 Player|ModernRunes|0 | Runes and spells (modern) | Z
+Player|ModernCast|0 | Cast the runes on the shelf (modern) | "g"
 Player|ModernHideUi|0 | Hide the interface (modern) | "h"
 Player|ModernUse|0 | Use, talk, pick up (modern) | F
 Player|ModernReady|0 | Draw or put away the weapon (modern) | "r"
@@ -1253,9 +1300,11 @@ Player|KeyLook|0 | Look mode | F4
 Player|KeyFight|0 | Fight (draw the weapon) | F5
 Player|KeyUse|0 | Use mode | F6
 Player|KeyPanel|0 | Turn the panel | F7
-Player|KeyCast|0 | Cast the runes on the shelf | F8
+Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
+Player|QuickSave|0 | Quick save | -
+Player|QuickLoad|0 | Quick load | -
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Middle Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -1266,6 +1315,7 @@ Up Arrow Left Arrow Down Arrow Right Arrow | Walk forward and back, step sideway
 Caps Lock | Held: walk slowly instead of running. The Controls dialog can make it switch on and off. |
 Right Alt + Up Arrow Left Arrow Down Arrow Right Arrow / X | Easy movement: one step forward or back, or a turn of 45 degrees; held, it repeats. X steps forward without stepping off a ledge. |
 Mouse | Turn and look up and down (pointer locked). |
+- / - | Turn left and right at a steady pace, the pointer locked or free. They have no keys at first: give them keys in the Controls dialog. |
 Space | Jump. |
 Space / Left Control | While flying or levitating: rise and sink. |
 # Acting / -
@@ -1278,8 +1328,10 @@ G (free pointer) | On a thing in the world: its menu - Talk, Use, Look, Pick up.
 G (held) | Charge the weapon; let go to strike. The power gem shows the charge. |
 The strike | Pointer locked: look up for an overhead bash, down for a thrust, straight ahead for a slash. Pointer free: the upper third of the screen bashes, the lower third thrusts, the middle slashes. |
 Bow, sling | Charge as above; the red target circle shows when the charge is enough. The shot flies to the free pointer, else to the crosshair. |
+Escape | The game menu's Combat log opens the combat log, when it is switched on in the Interface settings. Its X closes it. |
 # Magic / -
 Z | The rune panel. Its handle at the left edge opens it as well, and its pin keeps it out. |
+"g" | Cast the runes in the hollow, with the rune panel open or closed - as a click on the hollow. Each press casts once. |
 Runes tab | Click a rune to lay it in the hollow (the fourth pushes out the first), right click to look at it, the strip below the hollow clears it. Click the hollow to cast, or drag it onto the action bar. |
 Spells tab | Every spell by circle, grey what you cannot cast now. Click one to lay its runes, drag it onto the action bar. |
 Targets | A spell that needs a target flies at once at the crosshair with the pointer locked. With the pointer free the target cursor waits for a left click; Escape lets the spell go. |
@@ -1340,6 +1392,8 @@ F7 | Turn the panel |
 F8 | Cast the runes on the shelf |
 F9 | Track (look for creatures nearby) |
 F10 | Make camp |
+- | Quick save |
+- | Quick load |
 -- the world's mouse buttons
 CursorDrag = <Keyboard>/g
 Interact = <Mouse>/middleButton
@@ -1378,6 +1432,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Y | UWGlyphs 7
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -1453,6 +1509,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Y | UWGlyphs 7
 Player|PadClick|1 | Pointer: click, second button | RT | UWGlyphs 556
 Player|PadContext|0 | Pointer: right button | X | UWGlyphs 6
 Player|PadContext|1 | Pointer: right button, second button | LT | UWGlyphs 555
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -1528,6 +1586,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Triangle | UWGlyphs 561,562
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -1603,6 +1663,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | Triangle | UWGlyphs 561,562
 Player|PadClick|1 | Pointer: click, second button | R2 | UWGlyphs 630
 Player|PadContext|0 | Pointer: right button | Square | UWGlyphs 565,566
 Player|PadContext|1 | Pointer: right button, second button | L2 | UWGlyphs 629
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287
@@ -1678,6 +1740,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | X | UWGlyphs 15
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Left stick | Walk and step sideways. | UWGlyphs 219
@@ -1753,6 +1817,8 @@ Player|PadClick|0 | Pointer: click (held: drag) | X | UWGlyphs 15
 Player|PadClick|1 | Pointer: click, second button | ZR | UWGlyphs 626
 Player|PadContext|0 | Pointer: right button | Y | UWGlyphs 16
 Player|PadContext|1 | Pointer: right button, second button | ZL | UWGlyphs 625
+Player|QuickSave|1 | Quick save | - | (none)
+Player|QuickLoad|1 | Quick load | - | (none)
 -- help, modern pad
 # Gamepad / Changeable in the Controls dialog of the menu bar, its Gamepad tab - the button names too.
 Right stick | Walk and step sideways. | UWGlyphs 287

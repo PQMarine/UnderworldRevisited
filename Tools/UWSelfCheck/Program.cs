@@ -21,103 +21,101 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     public static class Program
     {
-        public static int Main(string[] psArgs)
+        public static int Main(string[] args)
         {
-            CheckRunner lORunner = new CheckRunner();
-            CheckOptions lOOptions = CheckOptions.Parse(psArgs, lORunner);
+            CheckRunner runner = new CheckRunner();
+            CheckOptions options = CheckOptions.Parse(args, runner);
 
-            if (lOOptions.Help)
+            if (options.Help)
             {
-                fPrintUsage();
+                PrintUsage();
 
                 return 0;
             }
 
-            if (lOOptions.Error != null)
+            if (options.Error != null)
             {
-                Console.Error.WriteLine(lOOptions.Error);
+                Console.Error.WriteLine(options.Error);
 
                 return 2;
             }
 
-            if (lOOptions.Root != null)
+            if (options.Root != null)
             {
-                if (!Directory.Exists(Path.Combine(lOOptions.Root, "Assets")))
+                if (!Directory.Exists(Path.Combine(options.Root, "Assets")))
                 {
-                    Console.Error.WriteLine("--root " + lOOptions.Root + " is no project root (no Assets folder in it)");
+                    Console.Error.WriteLine("--root " + options.Root + " is no project root (no Assets folder in it)");
 
                     return 2;
                 }
 
-                CheckContext.RootOverride = Path.GetFullPath(lOOptions.Root);
+                CheckContext.RootOverride = Path.GetFullPath(options.Root);
             }
 
-            CheckCatalog lOCatalog = SelfChecks.BuildCatalog();
-
-            if (lOOptions.List)
+            if (options.List)
             {
-                foreach (CheckEntry lOEntry in lOCatalog.Entries)
+                foreach (CheckEntry entry in new SelfChecks(new CheckContext(null)).BuildCatalog().Entries)
                 {
-                    if (lORunner.Matches(lOEntry))
-                        Console.WriteLine(string.Format("  {0,-26} {1}{2}", lOEntry.Name,
-                            lOEntry.NeedsData ? "data  " : "      ", string.Join(" ", lOEntry.Tags)));
+                    if (runner.Matches(entry))
+                        Console.WriteLine(string.Format("  {0,-26} {1}{2}", entry.Name,
+                            entry.NeedsData ? "data  " : "      ", string.Join(" ", entry.Tags)));
                 }
 
                 return 0;
             }
 
-            string lsDataPath = null;
+            string dataPath = null;
 
-            if (lOOptions.DataArgument != null)
+            if (options.DataArgument != null)
             {
-                lsDataPath = DataPath.Resolve(lOOptions.DataArgument, out string lsError);
+                dataPath = DataPath.Resolve(options.DataArgument, out string error);
 
-                if (lsDataPath == null)
+                if (dataPath == null)
                 {
-                    Console.Error.WriteLine(lsError);
+                    Console.Error.WriteLine(error);
 
                     return 2;
                 }
 
-                Console.WriteLine("Data folder: " + lsDataPath);
+                Console.WriteLine("Data folder: " + dataPath);
                 Console.WriteLine();
             }
-            else if (!lORunner.NoData)
+            else if (!runner.NoData)
             {
-                fPrintUsage();
+                PrintUsage();
 
                 return 2;
             }
 
-            Stopwatch lOTotal = Stopwatch.StartNew();
-            CheckContext lOContext = new CheckContext(lsDataPath)
+            Stopwatch total = Stopwatch.StartNew();
+            CheckContext context = new CheckContext(dataPath)
             {
-                SavesPath = lOOptions.Saves, Uw2SavesPath = lOOptions.Uw2Saves, Record = lOOptions.Record, SweepRuns = lOOptions.SweepRuns
+                SavesPath = options.Saves, Uw2SavesPath = options.Uw2Saves, Record = options.Record, SweepRuns = options.SweepRuns
             };
 
-            if (lOOptions.DataArgument != null)
-                lOContext.ImagePath = UWDataImport.Install.UWGogInstall.FindImage(lOOptions.DataArgument);
+            if (options.DataArgument != null)
+                context.ImagePath = UWDataImport.Install.UWGogInstall.FindImage(options.DataArgument);
 
             // The second game comes from the same image (UW2 plan phase 0 step 6): its own cache folder.
-            if (lOContext.ImagePath != null && UWDataImport.Install.UWGogInstall.HasGame(lOContext.ImagePath, UWDataImport.UWData.UWGameProfiles.Uw2))
+            if (context.ImagePath != null && UWDataImport.Install.UWGogInstall.HasGame(context.ImagePath, UWDataImport.UWData.UWGameProfiles.Uw2))
             {
-                lOContext.Uw2DataPath = DataPath.Resolve(lOContext.ImagePath, UWDataImport.UWData.UWGameProfiles.Uw2, out string lsUw2Error);
+                context.Uw2DataPath = DataPath.Resolve(context.ImagePath, UWDataImport.UWData.UWGameProfiles.Uw2, out string uw2Error);
 
-                if (lOContext.Uw2DataPath == null)
-                    Console.Error.WriteLine("The second game's data: " + lsUw2Error);
+                if (context.Uw2DataPath == null)
+                    Console.Error.WriteLine("The second game's data: " + uw2Error);
             }
 
-            lORunner.Run(lOCatalog, lOContext);
-            lOTotal.Stop();
-            lORunner.PrintSummary(lOTotal.ElapsedMilliseconds);
+            runner.Run(new SelfChecks(context).BuildCatalog(), context);
+            total.Stop();
+            runner.PrintSummary(total.ElapsedMilliseconds);
 
-            if (lOOptions.JUnitPath != null)
+            if (options.JUnitPath != null)
             {
-                JUnitReport.Write(lOOptions.JUnitPath, "uwselfcheck", lORunner.Results, lOTotal.ElapsedMilliseconds);
-                Console.WriteLine("JUnit report: " + Path.GetFullPath(lOOptions.JUnitPath));
+                JUnitReport.Write(options.JUnitPath, "uwselfcheck", runner.Results, total.ElapsedMilliseconds);
+                Console.WriteLine("JUnit report: " + Path.GetFullPath(options.JUnitPath));
             }
 
-            if (lORunner.Ran == 0)
+            if (runner.Ran == 0)
             {
                 Console.WriteLine("No group matched the filter.");
 
@@ -127,7 +125,7 @@ namespace UnderworldRevisited.Tools
             return Check.Failures == 0 ? 0 : 1;
         }
 
-        private static void fPrintUsage()
+        private static void PrintUsage()
         {
             Console.WriteLine("uwselfcheck - reads a complete installation and reports what came through.");
             Console.WriteLine();

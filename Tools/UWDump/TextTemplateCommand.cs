@@ -10,8 +10,8 @@ namespace UnderworldRevisited.Tools
     public static partial class Program
     {
         /// <summary>
-        /// uwdump text-template &lt;code&gt; [--out file] [--from existing.tsv] (translation wave 6,
-        /// 2026-10-26): the port's own texts (UWTextEnglish, about 870) with their ids and the English as
+        /// uwdump text-template &lt;code&gt; [--out file] [--from existing.tsv]:
+        /// the port's own texts (UWTextEnglish, about 870) with their ids and the English as
         /// a language file to translate into &lt;code&gt;.tsv - the same bytes as the editor menu
         /// Underworld Revisited / Text / Write the English texts (both UWTextTemplate.English). With
         /// --from a translation is brought up to date instead (UWTextTemplate.Update): its lines kept as
@@ -19,72 +19,72 @@ namespace UnderworldRevisited.Tools
         /// the "# " and translate), the ids the table no longer knows listed on stderr and kept at the end
         /// as "# obsolete: ..." comments. Exit 0; 1 for a wrong call, 2 for a --from file that cannot be read.
         /// </summary>
-        private static int fTextTemplate(DumpContext pOContext, List<string> pOArgs)
+        private static int TextTemplate(DumpContext context, List<string> args)
         {
-            string lsOut = fTakeOption(pOArgs, "--out");
-            string lsFrom = fTakeOption(pOArgs, "--from");
+            string outputPath = TakeOption(args, "--out");
+            string from = TakeOption(args, "--from");
 
-            if (pOArgs.Count < 1 || !fIsLanguageCode(pOArgs[0]))
+            if (args.Count < 1 || !IsLanguageCode(args[0]))
             {
                 Console.Error.WriteLine("Which language? A code of letters, digits, - and _, for example: uwdump text-template fr --out fr.tsv");
 
                 return 1;
             }
 
-            string lsCode = pOArgs[0];
-            string lsText;
-            string lsReport;
+            string code = args[0];
+            string text;
+            string report;
 
-            if (lsFrom == null)
+            if (from == null)
             {
-                lsText = UWTextTemplate.English();
-                lsReport = UWText.TextIds.Count + " texts in English to translate into " + lsCode;
+                text = UWTextTemplate.English();
+                report = UWText.TextIds.Count + " texts in English to translate into " + code;
             }
             else
             {
-                string lsExisting;
+                string existing;
 
                 try
                 {
-                    lsExisting = File.ReadAllText(lsFrom, new UTF8Encoding(false, true));
+                    existing = File.ReadAllText(from, new UTF8Encoding(false, true));
                 }
-                catch (Exception lOError)
+                catch (Exception error)
                 {
-                    Console.Error.WriteLine("Cannot read " + lsFrom + " as UTF-8: " + lOError.Message);
+                    Console.Error.WriteLine("Cannot read " + from + " as UTF-8: " + error.Message);
 
                     return 2;
                 }
 
-                UWTextTemplate.Result lOResult = UWTextTemplate.Update(lsExisting);
+                UWTextTemplate.Result result = UWTextTemplate.Update(existing);
 
-                lsText = lOResult.Text;
-                lsReport = lsFrom + " brought up to date: " + lOResult.Kept + " lines kept, " + lOResult.Added.Count
-                    + " new ids added as comments with their English, " + lOResult.Obsolete.Count + " obsolete";
+                text = result.Text;
+                report = from + " brought up to date: " + result.Kept + " lines kept, " + result.Added.Count
+                    + " new ids added as comments with their English, " + result.Obsolete.Count + " obsolete";
 
-                foreach (string lsId in lOResult.Added)
-                    Console.Error.WriteLine("  new: " + lsId);
+                foreach (string id in result.Added)
+                    Console.Error.WriteLine("  new: " + id);
 
-                foreach (string lsId in lOResult.Obsolete)
-                    Console.Error.WriteLine("  obsolete: " + lsId);
+                foreach (string id in result.Obsolete)
+                    Console.Error.WriteLine("  obsolete: " + id);
 
-                foreach (string lsProblem in lOResult.Problems)
-                    Console.Error.WriteLine("  " + lsProblem);
+                foreach (string problem in result.Problems)
+                    Console.Error.WriteLine("  " + problem);
             }
 
-            byte[] lyText = new UTF8Encoding(false).GetBytes(lsText);
+            byte[] encoded = new UTF8Encoding(false).GetBytes(text);
 
-            if (lsOut != null)
+            if (outputPath != null)
             {
-                File.WriteAllBytes(lsOut, lyText);
-                lsReport += ", written to " + lsOut;
+                File.WriteAllBytes(outputPath, encoded);
+                report += ", written to " + outputPath;
             }
             else
             {
-                using (Stream lOStdout = Console.OpenStandardOutput())
-                    lOStdout.Write(lyText, 0, lyText.Length);
+                using (Stream stdout = Console.OpenStandardOutput())
+                    stdout.Write(encoded, 0, encoded.Length);
             }
 
-            Console.Error.WriteLine(lsReport);
+            Console.Error.WriteLine(report);
 
             return 0;
         }

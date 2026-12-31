@@ -23,51 +23,51 @@ namespace UnderworldRevisited.Tools
         /// <summary>The same for the run over every conversation.</summary>
         private const int ConversationAllChoiceLimit = 40;
 
-        private static int fConversation(DumpContext pOContext, List<string> pOArgs)
+        private static int DumpConversation(DumpContext context, List<string> args)
         {
-            UWConversations lOConversations = pOContext.Data.Conversations;
+            UWConversations conversations = context.Data.GameData.Conversations;
 
-            if (lOConversations == null || !lOConversations.IsLoaded)
+            if (conversations == null || !conversations.IsLoaded)
             {
                 Console.Error.WriteLine("CNV.ARK not loaded.");
 
                 return 4;
             }
 
-            string lsRun = fTakeOption(pOArgs, "--run");
-            string lsOut = fTakeOption(pOArgs, "--out");
-            string lsWhich = lsRun ?? (pOArgs.Count > 0 ? pOArgs[0] : "all");
-            bool lbAll = string.Equals(lsWhich, "all", StringComparison.OrdinalIgnoreCase);
-            int liSlot = 0;
+            string run = TakeOption(args, "--run");
+            string outputPath = TakeOption(args, "--out");
+            string which = run ?? (args.Count > 0 ? args[0] : "all");
+            bool all = string.Equals(which, "all", StringComparison.OrdinalIgnoreCase);
+            int slot = 0;
 
-            if (!lbAll && (!fParse(lsWhich, out liSlot) || liSlot < 0 || liSlot >= lOConversations.SlotCount))
+            if (!all && (!Parse(which, out slot) || slot < 0 || slot >= conversations.SlotCount))
             {
-                Console.Error.WriteLine("Which conversation? A slot from 0 to " + (lOConversations.SlotCount - 1) + ", or all.");
+                Console.Error.WriteLine("Which conversation? A slot from 0 to " + (conversations.SlotCount - 1) + ", or all.");
 
                 return 1;
             }
 
-            if (lsRun != null)
-                return lbAll ? fRunAllConversations(pOContext.Data) : fRunConversation(pOContext.Data, liSlot);
+            if (run != null)
+                return all ? RunAllConversations(context.Data) : RunConversation(context.Data, slot);
 
-            return lbAll ? fDisassembleAll(pOContext.Data, lsOut) : fDisassembleOne(pOContext.Data, liSlot);
+            return all ? DisassembleAll(context.Data, outputPath) : DisassembleOne(context.Data, slot);
         }
 
         /// <summary>One conversation's bytecode with its name and string block.</summary>
-        private static int fDisassembleOne(DataImport pOData, int piSlot)
+        private static int DisassembleOne(DataImport data, int slot)
         {
-            UWConversations.Conversation lOConversation = pOData.Conversations.GetConversation(piSlot);
+            UWConversations.Conversation conversation = data.GameData.Conversations.GetConversation(slot);
 
-            if (lOConversation == null)
+            if (conversation == null)
             {
-                Console.Error.WriteLine("Slot " + piSlot + " holds no conversation.");
+                Console.Error.WriteLine("Slot " + slot + " holds no conversation.");
 
                 return 4;
             }
 
             Console.WriteLine(string.Format("--- Slot {0}, name '{1}', string block 0x{2:X4} ---",
-                piSlot, fPartnerName(pOData, piSlot), lOConversation.StringBlock));
-            Console.Write(UWConversationDisassembler.Disassemble(lOConversation, pOData.Strings));
+                slot, PartnerName(data, slot), conversation.StringBlock));
+            Console.Write(UWConversationDisassembler.Disassemble(conversation, data.GameData.Strings));
 
             return 0;
         }
@@ -79,56 +79,56 @@ namespace UnderworldRevisited.Tools
         /// 0x0E01 upwards. With --out every conversation's bytecode goes to conv_NNN.txt there
         /// (the original's content: never into the repository).
         /// </summary>
-        private static int fDisassembleAll(DataImport pOData, string psOut)
+        private static int DisassembleAll(DataImport data, string outputPath)
         {
-            UWConversations lOConversations = pOData.Conversations;
-            int liUsed = 0;
-            int liCodeWords = 0;
-            Dictionary<string, int> lOFunctionUse = new Dictionary<string, int>();
+            UWConversations conversations = data.GameData.Conversations;
+            int used = 0;
+            int codeWords = 0;
+            Dictionary<string, int> functionUse = new Dictionary<string, int>();
 
-            if (psOut != null)
-                Directory.CreateDirectory(psOut);
+            if (outputPath != null)
+                Directory.CreateDirectory(outputPath);
 
-            for (int liSlot = 0; liSlot < lOConversations.SlotCount; liSlot++)
+            for (int slot = 0; slot < conversations.SlotCount; slot++)
             {
-                UWConversations.Conversation lOConversation = lOConversations.GetConversation(liSlot);
+                UWConversations.Conversation conversation = conversations.GetConversation(slot);
 
-                if (lOConversation == null)
+                if (conversation == null)
                     continue;
 
-                liUsed++;
-                liCodeWords += lOConversation.Code.Length;
+                used++;
+                codeWords += conversation.Code.Length;
 
-                foreach (UWConversations.Import lOImport in lOConversation.Imports)
+                foreach (UWConversations.Import import in conversation.Imports)
                 {
-                    if (!lOImport.IsFunction)
+                    if (!import.IsFunction)
                         continue;
 
-                    lOFunctionUse.TryGetValue(lOImport.Name, out int liCount);
-                    lOFunctionUse[lOImport.Name] = liCount + 1;
+                    functionUse.TryGetValue(import.Name, out int count);
+                    functionUse[import.Name] = count + 1;
                 }
 
-                if (psOut != null)
-                    File.WriteAllText(Path.Combine(psOut, string.Format("conv_{0:000}.txt", liSlot)),
-                        UWConversationDisassembler.Disassemble(lOConversation, pOData.Strings));
+                if (outputPath != null)
+                    File.WriteAllText(Path.Combine(outputPath, string.Format("conv_{0:000}.txt", slot)),
+                        UWConversationDisassembler.Disassemble(conversation, data.GameData.Strings));
             }
 
             Console.WriteLine(string.Format("{0} slots in CNV.ARK, {1} of them used, {2} words of code in total",
-                lOConversations.SlotCount, liUsed, liCodeWords));
+                conversations.SlotCount, used, codeWords));
             Console.WriteLine();
             Console.WriteLine("--- built-in functions, by frequency ---");
 
             // Most used first; equal counts by name, so the list is the same on every run.
-            List<KeyValuePair<string, int>> lOSorted = new List<KeyValuePair<string, int>>(lOFunctionUse);
-            lOSorted.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            List<KeyValuePair<string, int>> sorted = new List<KeyValuePair<string, int>>(functionUse);
+            sorted.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
 
-            foreach (KeyValuePair<string, int> lOPair in lOSorted)
-                Console.WriteLine(string.Format("  {0,-28} in {1} conversations", lOPair.Key, lOPair.Value));
+            foreach (KeyValuePair<string, int> pair in sorted)
+                Console.WriteLine(string.Format("  {0,-28} in {1} conversations", pair.Key, pair.Value));
 
-            if (psOut != null)
+            if (outputPath != null)
             {
                 Console.WriteLine();
-                Console.WriteLine("Full disassembly in " + psOut);
+                Console.WriteLine("Full disassembly in " + outputPath);
             }
 
             return 0;
@@ -136,181 +136,181 @@ namespace UnderworldRevisited.Tools
 
         /// <summary>Runs every existing conversation, answering 1 every time, and counts how
         /// they end: errors grouped by message, and the functions no host implements here.</summary>
-        private static int fRunAllConversations(DataImport pOData)
+        private static int RunAllConversations(DataImport data)
         {
-            int liTotal = 0;
-            int liFinished = 0;
-            Dictionary<string, int> lOErrors = new Dictionary<string, int>();
-            Dictionary<string, int> lOUnknown = new Dictionary<string, int>();
+            int total = 0;
+            int finished = 0;
+            Dictionary<string, int> errors = new Dictionary<string, int>();
+            Dictionary<string, int> unknown = new Dictionary<string, int>();
 
-            for (int liSlot = 1; liSlot < pOData.Conversations.SlotCount; liSlot++)
+            for (int slot = 1; slot < data.GameData.Conversations.SlotCount; slot++)
             {
-                UWConversations.Conversation lOConversation = pOData.Conversations.GetConversation(liSlot);
+                UWConversations.Conversation conversation = data.GameData.Conversations.GetConversation(slot);
 
-                if (lOConversation == null || lOConversation.Code == null || lOConversation.Code.Length == 0)
+                if (conversation == null || conversation.Code == null || conversation.Code.Length == 0)
                     continue;
 
-                liTotal++;
+                total++;
 
-                RecordingHost lOHost = new RecordingHost(new StringBuilder());
-                UWConversationVM lOVm = new UWConversationVM(lOConversation, lOHost,
-                    piIndex => fConversationString(pOData, lOConversation.StringBlock, piIndex));
+                RecordingHost host = new RecordingHost(new StringBuilder());
+                UWConversationVM vm = new UWConversationVM(conversation, host,
+                    index => ConversationString(data, conversation.StringBlock, index), data.Session.Rules.Deviations.ConversationPatches);
 
-                lOVm.SetImportedGlobal("play_name", 1);
-                lOVm.SetImportedGlobal("npc_whoami", liSlot);
-                lOVm.SetImportedGlobal("npc_attitude", 2);
+                vm.SetImportedGlobal("play_name", 1);
+                vm.SetImportedGlobal("npc_whoami", slot);
+                vm.SetImportedGlobal("npc_attitude", 2);
 
-                int liChoices = 0;
+                int choices = 0;
 
                 while (true)
                 {
-                    UWConversationVM.RunState leState = lOVm.Run();
+                    UWConversationVM.RunState state = vm.Run();
 
-                    if (leState == UWConversationVM.RunState.Finished)
+                    if (state == UWConversationVM.RunState.Finished)
                     {
-                        liFinished++;
+                        finished++;
                         break;
                     }
 
-                    if (leState == UWConversationVM.RunState.Failed)
+                    if (state == UWConversationVM.RunState.Failed)
                     {
                         // Numbers stripped from the message, so that similar errors are grouped.
-                        fCount(lOErrors, System.Text.RegularExpressions.Regex.Replace(lOVm.Error, "[0-9]+", "N"));
+                        Count(errors, System.Text.RegularExpressions.Regex.Replace(vm.Error, "[0-9]+", "N"));
                         break;
                     }
 
-                    if (leState != UWConversationVM.RunState.AwaitingChoice)
+                    if (state != UWConversationVM.RunState.AwaitingChoice)
                         break;
 
-                    liChoices++;
+                    choices++;
 
-                    if (liChoices > ConversationAllChoiceLimit)
+                    if (choices > ConversationAllChoiceLimit)
                     {
-                        fCount(lOErrors, "too many choices");
+                        Count(errors, "too many choices");
                         break;
                     }
 
-                    lOVm.SupplyChoice(1);
+                    vm.SupplyChoice(1);
                 }
 
-                foreach (string lsName in lOHost.UnknownCalls)
-                    fCount(lOUnknown, lsName);
+                foreach (string name in host.UnknownCalls)
+                    Count(unknown, name);
             }
 
-            Console.WriteLine(string.Format("{0} of {1} conversations run through to the end.", liFinished, liTotal));
+            Console.WriteLine(string.Format("{0} of {1} conversations run through to the end.", finished, total));
 
-            if (lOErrors.Count > 0)
+            if (errors.Count > 0)
             {
                 Console.WriteLine("Errors:");
 
-                foreach (KeyValuePair<string, int> lOPair in lOErrors)
-                    Console.WriteLine(string.Format("  {0}x  {1}", lOPair.Value, lOPair.Key));
+                foreach (KeyValuePair<string, int> pair in errors)
+                    Console.WriteLine(string.Format("  {0}x  {1}", pair.Value, pair.Key));
             }
 
             Console.WriteLine("Functions called but not implemented by this run's host:");
 
-            foreach (KeyValuePair<string, int> lOPair in lOUnknown)
-                Console.WriteLine(string.Format("  {0,-24} {1}x", lOPair.Key, lOPair.Value));
+            foreach (KeyValuePair<string, int> pair in unknown)
+                Console.WriteLine(string.Format("  {0,-24} {1}x", pair.Key, pair.Value));
 
             return 0;
         }
 
-        private static void fCount(Dictionary<string, int> pOCounts, string psKey)
+        private static void Count(Dictionary<string, int> counts, string key)
         {
-            pOCounts.TryGetValue(psKey, out int liCount);
-            pOCounts[psKey] = liCount + 1;
+            counts.TryGetValue(key, out int count);
+            counts[key] = count + 1;
         }
 
         /// <summary>One conversation as a transcript: what the NPC says, the choices, the
         /// quest flags it sets and the functions it calls.</summary>
-        private static int fRunConversation(DataImport pOData, int piSlot)
+        private static int RunConversation(DataImport data, int slot)
         {
-            StringBuilder lOOut = new StringBuilder();
-            UWConversations.Conversation lOConversation = pOData.Conversations.GetConversation(piSlot);
+            StringBuilder output = new StringBuilder();
+            UWConversations.Conversation conversation = data.GameData.Conversations.GetConversation(slot);
 
-            lOOut.AppendLine("=== Conversation " + piSlot + " (" + fPartnerName(pOData, piSlot) + ")");
+            output.AppendLine("=== Conversation " + slot + " (" + PartnerName(data, slot) + ")");
 
-            if (lOConversation == null)
+            if (conversation == null)
             {
-                lOOut.AppendLine("  no program");
-                Console.Write(lOOut.ToString());
+                output.AppendLine("  no program");
+                Console.Write(output.ToString());
 
                 return 0;
             }
 
-            RecordingHost lOHost = new RecordingHost(lOOut);
-            UWConversationVM lOVm = new UWConversationVM(lOConversation, lOHost,
-                piIndex => fConversationString(pOData, lOConversation.StringBlock, piIndex));
+            RecordingHost host = new RecordingHost(output);
+            UWConversationVM vm = new UWConversationVM(conversation, host,
+                index => ConversationString(data, conversation.StringBlock, index), data.Session.Rules.Deviations.ConversationPatches);
 
             // A few game globals, so that placeholders like @GS name have something to show.
-            lOVm.SetImportedGlobal("play_name", 1);
-            lOVm.SetImportedGlobal("play_level", 5);
-            lOVm.SetImportedGlobal("npc_whoami", piSlot);
-            lOVm.SetImportedGlobal("npc_attitude", 2);
-            lOVm.SetImportedGlobal("npc_talkedto", 0);
-            lOVm.SetImportedGlobal("dungeon_level", 1);
+            vm.SetImportedGlobal("play_name", 1);
+            vm.SetImportedGlobal("play_level", 5);
+            vm.SetImportedGlobal("npc_whoami", slot);
+            vm.SetImportedGlobal("npc_attitude", 2);
+            vm.SetImportedGlobal("npc_talkedto", 0);
+            vm.SetImportedGlobal("dungeon_level", 1);
 
-            int liChoices = 0;
+            int choices = 0;
 
             while (true)
             {
-                UWConversationVM.RunState leState = lOVm.Run();
+                UWConversationVM.RunState state = vm.Run();
 
-                if (leState == UWConversationVM.RunState.Finished)
+                if (state == UWConversationVM.RunState.Finished)
                 {
-                    lOOut.AppendLine("  [End]");
+                    output.AppendLine("  [End]");
                     break;
                 }
 
-                if (leState == UWConversationVM.RunState.Failed)
+                if (state == UWConversationVM.RunState.Failed)
                 {
-                    lOOut.AppendLine("  [ERROR] " + lOVm.Error);
+                    output.AppendLine("  [ERROR] " + vm.Error);
                     break;
                 }
 
-                if (leState != UWConversationVM.RunState.AwaitingChoice)
+                if (state != UWConversationVM.RunState.AwaitingChoice)
                     break;
 
-                for (int liAt = 0; liAt < lOVm.PendingChoices.Count; liAt++)
-                    lOOut.AppendLine(string.Format("    {0}) {1}", liAt + 1, fCleanLine(lOVm.PendingChoices[liAt])));
+                for (int at = 0; at < vm.PendingChoices.Count; at++)
+                    output.AppendLine(string.Format("    {0}) {1}", at + 1, CleanLine(vm.PendingChoices[at])));
 
-                liChoices++;
+                choices++;
 
-                if (liChoices > ConversationChoiceLimit)
+                if (choices > ConversationChoiceLimit)
                 {
-                    lOOut.AppendLine("  [aborted after " + ConversationChoiceLimit + " answers]");
+                    output.AppendLine("  [aborted after " + ConversationChoiceLimit + " answers]");
                     break;
                 }
 
-                lOOut.AppendLine("  -> choose 1");
+                output.AppendLine("  -> choose 1");
 
-                lOVm.SupplyChoice(1);
+                vm.SupplyChoice(1);
             }
 
-            lOOut.AppendLine();
-            Console.Write(lOOut.ToString());
+            output.AppendLine();
+            Console.Write(output.ToString());
 
             return 0;
         }
 
-        private static string fConversationString(DataImport pOData, int piBlock, int piIndex)
+        private static string ConversationString(DataImport data, int block, int index)
         {
             try
             {
-                if (!pOData.Strings.Blocks.ContainsKey(piBlock))
+                if (!data.GameData.Strings.Blocks.ContainsKey(block))
                     return string.Empty;
 
-                UWStringBlock lOBlock = pOData.Strings.Blocks[piBlock];
+                UWStringBlock stringBlock = data.GameData.Strings.Blocks[block];
 
                 // The same offset by one as everywhere in this project: our parsed string blocks
                 // lie one entry above the game's numbering. Without it Hagbard speaks a line too
                 // early, and his greeting appears as the player's first answer option.
-                int liIndex = piIndex + 1;
+                int entryIndex = index + 1;
 
-                if (liIndex < 0 || liIndex >= lOBlock.Strings.Count)
+                if (entryIndex < 0 || entryIndex >= stringBlock.Strings.Count)
                     return string.Empty;
 
-                return lOBlock.Strings[liIndex].TrimEnd('\r', '\n');
+                return stringBlock.Strings[entryIndex].TrimEnd('\r', '\n');
             }
             catch
             {
@@ -318,13 +318,13 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        private static string fPartnerName(DataImport pOData, int piSlot)
+        private static string PartnerName(DataImport data, int slot)
         {
             try
             {
                 // As the game shows it: a German name's prefix comes off (IUWGrammar.PersonName).
-                return UWGrammar.Of(pOData).PersonName(pOData.Strings.Blocks[UWConversations.PartnerNameStringBlock]
-                    .Strings[UWConversations.GetPartnerNameIndex(piSlot)].TrimEnd('\r', '\n'));
+                return data.GameData.Texts.Grammar.PersonName(data.GameData.Strings.Blocks[UWConversations.PartnerNameStringBlock]
+                    .Strings[UWConversations.GetPartnerNameIndex(slot)].TrimEnd('\r', '\n'));
             }
             catch
             {
@@ -332,62 +332,62 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        private static string fCleanLine(string psText)
+        private static string CleanLine(string text)
         {
-            return psText == null ? string.Empty : psText.Replace("\n", " ").Replace("\r", string.Empty);
+            return text == null ? string.Empty : text.Replace("\n", " ").Replace("\r", string.Empty);
         }
 
         /// <summary>The host of a run without the game: records what is said and answers every
         /// question with a default (quest flags 0, random 1, unknown functions 0).</summary>
         private sealed class RecordingHost : UWConversationVM.IHost
         {
-            private readonly StringBuilder mOOut;
+            private readonly StringBuilder _out;
 
             /// <summary>Names of the functions this host does not know, in the order first met.</summary>
             public readonly List<string> UnknownCalls = new List<string>();
 
-            public RecordingHost(StringBuilder pOOut)
+            public RecordingHost(StringBuilder output)
             {
-                mOOut = pOOut;
+                _out = output;
             }
 
-            public void Say(string psText)
+            public void Say(string text)
             {
-                mOOut.AppendLine("  NPC: " + fCleanLine(psText));
+                _out.AppendLine("  NPC: " + CleanLine(text));
             }
 
-            public void Print(string psText)
+            public void Print(string text)
             {
-                mOOut.AppendLine("  --  " + fCleanLine(psText));
+                _out.AppendLine("  --  " + CleanLine(text));
             }
 
-            public int GetQuest(int piFlag)
+            public int GetQuest(int flag)
             {
                 return 0;
             }
 
-            public void SetQuest(int piFlag, int piValue)
+            public void SetQuest(int flag, int value)
             {
-                mOOut.AppendLine(string.Format("  [Quest {0} := {1}]", piFlag, piValue));
+                _out.AppendLine(string.Format("  [Quest {0} := {1}]", flag, value));
             }
 
-            public int Random(int piMaximum)
+            public int Random(int maximum)
             {
                 return 1;
             }
 
-            public int CallUnknown(string psName, int piFunctionId, IReadOnlyList<int> pOArguments,
-                IReadOnlyList<int> pOAddresses, UWConversationVM pOVm)
+            public int CallUnknown(string name, int functionId, IReadOnlyList<int> arguments,
+                IReadOnlyList<int> addresses, UWConversationVM vm)
             {
-                StringBuilder lOArguments = new StringBuilder();
+                StringBuilder argumentText = new StringBuilder();
 
-                foreach (int liArgument in pOArguments)
-                    lOArguments.Append(liArgument).Append(' ');
+                foreach (int argument in arguments)
+                    argumentText.Append(argument).Append(' ');
 
-                if (!UnknownCalls.Contains(psName))
-                    UnknownCalls.Add(psName);
+                if (!UnknownCalls.Contains(name))
+                    UnknownCalls.Add(name);
 
-                mOOut.AppendLine(string.Format("  [{0}({1})]", psName, lOArguments.ToString().Trim()));
+                _out.AppendLine(string.Format("  [{0}({1})]", name, argumentText.ToString().Trim()));
 
                 return 0;
             }

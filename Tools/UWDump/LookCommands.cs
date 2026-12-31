@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The look sentences (translation wave 2, 2026-10-26; UWLookCatalog): every sentence the game
+    /// The look sentences (UWLookCatalog): every sentence the game
     /// builds from the data when the player looks - names, items, piles, owners, enchantments,
     /// identify_inv's names, creatures, scenery, walls, keys and bones, the levels' objects. With
     /// --strings and a game-text pack the same sentences in that language and its grammar, so a
@@ -17,38 +17,38 @@ namespace UnderworldRevisited.Tools
         /// the ones named; with --hashes only the count and hash per family, as the self-check pins
         /// them (Pins/look-strings.txt).
         /// </summary>
-        private static int fLooks(DumpContext pOContext, List<string> pOArgs)
+        private static int Looks(DumpContext context, List<string> args)
         {
-            bool lbHashes = fTakeFlag(pOArgs, "--hashes");
-            HashSet<string> lOWanted = new HashSet<string>(pOArgs, StringComparer.OrdinalIgnoreCase);
+            bool hashes = TakeFlag(args, "--hashes");
+            HashSet<string> wanted = new HashSet<string>(args, StringComparer.OrdinalIgnoreCase);
 
-            foreach (string lsFamily in lOWanted)
+            foreach (string family in wanted)
             {
-                if (Array.IndexOf(UWLookCatalog.Families, lsFamily.ToLowerInvariant()) < 0)
+                if (Array.IndexOf(UWLookCatalog.Families, family.ToLowerInvariant()) < 0)
                 {
-                    Console.Error.WriteLine("No family " + lsFamily + ". The families: " + string.Join(", ", UWLookCatalog.Families));
+                    Console.Error.WriteLine("No family " + family + ". The families: " + string.Join(", ", UWLookCatalog.Families));
 
                     return 1;
                 }
             }
 
-            List<UWLookCatalog.Line> lOLines = UWLookCatalog.Build(pOContext.Data);
+            List<UWLookCatalog.Line> lines = UWLookCatalog.Build(context.Data);
 
-            if (lbHashes)
+            if (hashes)
             {
-                foreach (KeyValuePair<string, string> lOPair in UWLookCatalog.Hashes(lOLines))
+                foreach (KeyValuePair<string, string> pair in UWLookCatalog.Hashes(lines))
                 {
-                    if (lOWanted.Count == 0 || lOWanted.Contains(lOPair.Key))
-                        Console.WriteLine(lOPair.Key + " = " + lOPair.Value);
+                    if (wanted.Count == 0 || wanted.Contains(pair.Key))
+                        Console.WriteLine(pair.Key + " = " + pair.Value);
                 }
 
                 return 0;
             }
 
-            foreach (UWLookCatalog.Line lOLine in lOLines)
+            foreach (UWLookCatalog.Line line in lines)
             {
-                if (lOWanted.Count == 0 || lOWanted.Contains(lOLine.Family))
-                    Console.WriteLine(lOLine.Family + " " + lOLine.Key + " " + fOneLine(lOLine.Text ?? "(none)"));
+                if (wanted.Count == 0 || wanted.Contains(line.Family))
+                    Console.WriteLine(line.Family + " " + line.Key + " " + OneLine(line.Text ?? "(none)"));
             }
 
             return 0;

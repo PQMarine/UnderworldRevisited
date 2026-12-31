@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using UnderworldRevisited.Shared;
 using UnityEditor;
 using UnityEngine;
 using UWDataImport.Install;
 using UWDataImport.UWData;
 
 /// <summary>
-/// THE LANGUAGE'S FONT IN UNITY (translation wave 6, 2026-10-26): what the engine-free self-check
+/// THE LANGUAGE'S FONT IN UNITY: what the engine-free self-check
 /// (LanguageFont) cannot see - UWFallbackFont rasterising through TextCore and the modern fonts falling
 /// back through Unity's dynamic fonts. With the made-up language xz of Tools/Fixtures/i18n in force
 /// (its font list: xz.otf, which is nowhere, then os:Microsoft JhengHei for the ideographs and os:Arial
@@ -34,23 +35,23 @@ public static class UWFontFallbackCheck
 
     private const string Family = "Microsoft JhengHei";
 
-    private static int miFailures;
+    private static int s_failures;
 
-    private static readonly StringBuilder msReport = new StringBuilder();
+    private static readonly StringBuilder s_report = new StringBuilder();
 
     [MenuItem("UW/Check font fallback")]
     public static void Run()
     {
-        miFailures = 0;
-        msReport.Length = 0;
+        s_failures = 0;
+        s_report.Length = 0;
 
         try
         {
-            fRun();
+            RunChecks();
         }
-        catch (Exception lOError)
+        catch (Exception error)
         {
-            fFail("the check threw - " + lOError);
+            Fail("the check threw - " + error);
         }
         finally
         {
@@ -59,268 +60,268 @@ public static class UWFontFallbackCheck
             UWFallbackFont.Apply();
         }
 
-        string lsReport = "Font fallback: " + (miFailures == 0 ? "every check passed" : miFailures + " failed") + "\n" + msReport;
+        string report = "Font fallback: " + (s_failures == 0 ? "every check passed" : s_failures + " failed") + "\n" + s_report;
 
-        if (miFailures == 0)
-            Debug.Log(lsReport);
+        if (s_failures == 0)
+            Debug.Log(report);
         else
-            Debug.LogError(lsReport);
+            Debug.LogError(report);
 
         if (Application.isBatchMode)
-            EditorApplication.Exit(miFailures == 0 ? 0 : 1);
+            EditorApplication.Exit(s_failures == 0 ? 0 : 1);
     }
 
-    private static void fRun()
+    private static void RunChecks()
     {
-        string lsRoot = Directory.GetParent(Application.dataPath).FullName;
-        string lsFixture = Path.Combine(lsRoot, Fixture.Replace('/', Path.DirectorySeparatorChar));
-        bool lbInstalled = Array.IndexOf(Font.GetOSInstalledFontNames(), Family) >= 0;
+        string root = Directory.GetParent(Application.dataPath).FullName;
+        string fixture = Path.Combine(root, Fixture.Replace('/', Path.DirectorySeparatorChar));
+        bool installed = Array.IndexOf(Font.GetOSInstalledFontNames(), Family) >= 0;
 
-        UWTextLanguageFile lOFile = UWText.LoadLanguage("xz", lsFixture);
+        UWTextLanguageFile file = UWText.LoadLanguage("xz", fixture);
 
-        fExpect("xz read without a skipped line", lOFile != null && lOFile.Problems.Count == 0, lOFile == null ? "unreadable" : string.Join("; ", lOFile.Problems));
+        Expect("xz read without a skipped line", file != null && file.Problems.Count == 0, file == null ? "unreadable" : string.Join("; ", file.Problems));
 
         UWTextLine.UseLanguage(UWGrammar.For("xz"));
         UWFallbackFont.Apply();
 
-        fExpect("xz: the input method wanted", UWTextLine.ImeOn, UWTextLine.ImeOn.ToString());
+        Expect("xz: the input method wanted", UWTextLine.ImeOn, UWTextLine.ImeOn.ToString());
 
-        string lsFound = UWFallbackFont.Describe();
+        string found = UWFallbackFont.Describe();
 
-        fNote("the list as found: " + lsFound);
-        fExpect("xz.otf left out (no font file in the project)", lsFound.Contains("xz.otf (not found)"), lsFound);
+        Note("the list as found: " + found);
+        Expect("xz.otf left out (no font file in the project)", found.Contains("xz.otf (not found)"), found);
 
-        if (!lbInstalled)
+        if (!installed)
         {
-            fNote(Family + " is not installed here - the rasteriser and the modern fallback are not checked");
+            Note(Family + " is not installed here - the rasteriser and the modern fallback are not checked");
 
             return;
         }
 
-        fExpect(Family + " loaded", lsFound.Contains("os:" + Family) && !lsFound.Contains("os:" + Family + " (not found)"), lsFound);
+        Expect(Family + " loaded", found.Contains("os:" + Family) && !found.Contains("os:" + Family + " (not found)"), found);
 
         // The classic fonts: every character of xz's texts beyond ASCII from the language's font.
-        StringBuilder lOCharacters = new StringBuilder();
+        StringBuilder characters = new StringBuilder();
 
-        foreach (string lsText in lOFile.Texts.Values)
+        foreach (string text in file.Texts.Values)
         {
-            foreach (char lcChar in lsText)
+            foreach (char letter in text)
             {
-                if (lcChar > '~' && lOCharacters.ToString().IndexOf(lcChar) < 0)
-                    lOCharacters.Append(lcChar);
+                if (letter > '~' && characters.ToString().IndexOf(letter) < 0)
+                    characters.Append(letter);
             }
         }
 
-        UWFont lOMadeUp = fMadeUpFont();
-        List<string> lsBad = new List<string>();
+        UWFont madeUp = MadeUpFont();
+        List<string> bad = new List<string>();
 
-        foreach (char lcChar in lOCharacters.ToString())
+        foreach (char letter in characters.ToString())
         {
-            if (!lOMadeUp.TryGetGlyph(lcChar, out UWFont.Glyph lOGlyph))
-                lsBad.Add("U+" + ((int)lcChar).ToString("X4") + " not in the language's fonts");
-            else if (lOGlyph.Width <= 0 || lOGlyph.Pixels.Length != lOGlyph.Width * lOMadeUp.Height || fNotMonochrome(lOGlyph.Pixels))
-                lsBad.Add("U+" + ((int)lcChar).ToString("X4") + " malformed");
-            else if (Array.IndexOf(lOGlyph.Pixels, (byte)1) < 0)
-                lsBad.Add("U+" + ((int)lcChar).ToString("X4") + " without ink, " + lOGlyph.Width + " wide");
+            if (!madeUp.TryGetGlyph(letter, out UWFont.Glyph glyph))
+                bad.Add("U+" + ((int)letter).ToString("X4") + " not in the language's fonts");
+            else if (glyph.Width <= 0 || glyph.Pixels.Length != glyph.Width * madeUp.Height || NotMonochrome(glyph.Pixels))
+                bad.Add("U+" + ((int)letter).ToString("X4") + " malformed");
+            else if (Array.IndexOf(glyph.Pixels, (byte)1) < 0)
+                bad.Add("U+" + ((int)letter).ToString("X4") + " without ink, " + glyph.Width + " wide");
         }
 
-        fExpect("made-up 6-row font: " + lOCharacters.Length + " characters of xz drawn from the list, inked, monochrome",
-            lsBad.Count == 0, string.Join(", ", lsBad));
-        fExpect("made-up font: ASCII its own", lOMadeUp.TryGetGlyph('A', out UWFont.Glyph lOA) && lOMadeUp.TryGetOwnGlyph('A', out UWFont.Glyph lOOwnA)
-            && lOA.Pixels == lOOwnA.Pixels, "A");
+        Expect("made-up 6-row font: " + characters.Length + " characters of xz drawn from the list, inked, monochrome",
+            bad.Count == 0, string.Join(", ", bad));
+        Expect("made-up font: ASCII its own", madeUp.TryGetGlyph('A', out UWFont.Glyph a) && madeUp.TryGetOwnGlyph('A', out UWFont.Glyph ownA)
+            && a.Pixels == ownA.Pixels, "A");
 
-        foreach (char lcChar in "山、Б")
+        foreach (char letter in "山、Б")
         {
-            lOMadeUp.TryGetGlyph(lcChar, out UWFont.Glyph lOShown);
-            fNote("U+" + ((int)lcChar).ToString("X4") + " rasterised at " + UWFallbackGlyphs.StartSize(lOMadeUp, 0.8f) + " (about): "
-                + UWFallbackFont.DescribeRaster(lcChar, UWFallbackGlyphs.StartSize(lOMadeUp, 0.8f)) + "\nin the made-up font:\n" + fRows(lOShown, lOMadeUp.Height));
+            madeUp.TryGetGlyph(letter, out UWFont.Glyph shown);
+            Note("U+" + ((int)letter).ToString("X4") + " rasterised at " + UWFallbackGlyphs.StartSize(madeUp, 0.8f) + " (about): "
+                + UWFallbackFont.DescribeRaster(letter, UWFallbackGlyphs.StartSize(madeUp, 0.8f)) + "\nin the made-up font:\n" + Rows(shown, madeUp.Height));
         }
 
         // The modern font: the family behind Lexend Exa's own name, and an ideograph drawn with it.
-        Font lOModern = UWInterfaceFont.Modern;
+        Font modern = UWInterfaceFont.Modern;
 
-        if (lOModern == null)
+        if (modern == null)
         {
-            fFail("no Lexend Exa under Resources");
+            Fail("no Lexend Exa under Resources");
 
             return;
         }
 
-        fExpect("Lexend Exa falls back to " + Family, Array.IndexOf(lOModern.fontNames, Family) > 0, string.Join(", ", lOModern.fontNames));
+        Expect("Lexend Exa falls back to " + Family, Array.IndexOf(modern.fontNames, Family) > 0, string.Join(", ", modern.fontNames));
 
-        Font lOOs = Font.CreateDynamicFontFromOSFont(Family, 64);
-        string lsLexend = fInfo(lOModern, '雲', 64);
-        string lsOs = fInfo(lOOs, '雲', 64);
+        Font osFont = Font.CreateDynamicFontFromOSFont(Family, 64);
+        string lexend = Info(modern, '雲', 64);
+        string os = Info(osFont, '雲', 64);
 
-        fExpect("Lexend Exa draws U+96F2 as " + Family + " does (" + lsOs + ")", lsLexend == lsOs, lsLexend);
+        Expect("Lexend Exa draws U+96F2 as " + Family + " does (" + os + ")", lexend == os, lexend);
 
-        fPreview(lOFile);
+        Preview(file);
 
         UWText.UseEnglish();
         UWTextLine.UseEnglish();
         UWFallbackFont.Apply();
 
-        fExpect("English again: no fallback", UWFont.Fallback == null && !lOMadeUp.TryGetGlyph('山', out _), "still one");
-        fExpect("English again: Lexend Exa's own names", lOModern.fontNames.Length > 0 && Array.IndexOf(lOModern.fontNames, Family) < 0,
-            string.Join(", ", lOModern.fontNames));
-        fExpect("English again: no input method", !UWTextLine.ImeOn, "on");
+        Expect("English again: no fallback", UWFont.Fallback == null && !madeUp.TryGetGlyph('山', out _), "still one");
+        Expect("English again: Lexend Exa's own names", modern.fontNames.Length > 0 && Array.IndexOf(modern.fontNames, Family) < 0,
+            string.Join(", ", modern.fontNames));
+        Expect("English again: no input method", !UWTextLine.ImeOn, "on");
     }
 
     /// <summary>A six-row font of 128 blank characters, four wide, with an H of five rows (the original's
     /// font5x6p has its capitals so) - made up, nothing of the game.</summary>
-    private static UWFont fMadeUpFont()
+    private static UWFont MadeUpFont()
     {
-        const int liHeight = 6;
-        byte[] lyData = new byte[12 + (128 * (liHeight + 1))];
-        string[] lsH = { "#...#.", "#...#.", "#####.", "#...#.", "#...#.", "......" };
+        const int Height = 6;
+        byte[] data = new byte[12 + (128 * (Height + 1))];
+        string[] h = { "#...#.", "#...#.", "#####.", "#...#.", "#...#.", "......" };
 
-        lyData[0] = 1;
-        lyData[2] = liHeight;
-        lyData[4] = 3;
-        lyData[6] = liHeight;
-        lyData[8] = 1;
-        lyData[10] = 6;
+        data[0] = 1;
+        data[2] = Height;
+        data[4] = 3;
+        data[6] = Height;
+        data[8] = 1;
+        data[10] = 6;
 
-        for (int liCode = 0; liCode < 128; liCode++)
-            lyData[12 + (liCode * (liHeight + 1)) + liHeight] = 4;
+        for (int code = 0; code < 128; code++)
+            data[12 + (code * (Height + 1)) + Height] = 4;
 
-        int liOffset = 12 + ('H' * (liHeight + 1));
+        int offset = 12 + ('H' * (Height + 1));
 
-        for (int y = 0; y < liHeight; y++)
+        for (int y = 0; y < Height; y++)
         {
             for (int x = 0; x < 6; x++)
             {
-                if (lsH[y][x] == '#')
-                    lyData[liOffset + y] |= (byte)(0x80 >> x);
+                if (h[y][x] == '#')
+                    data[offset + y] |= (byte)(0x80 >> x);
             }
         }
 
-        lyData[liOffset + liHeight] = 6;
+        data[offset + Height] = 6;
 
-        return new UWFont(lyData);
+        return new UWFont(data);
     }
 
-    private static bool fNotMonochrome(byte[] pyPixels)
+    private static bool NotMonochrome(byte[] pixels)
     {
-        foreach (byte lyPixel in pyPixels)
+        foreach (byte pixel in pixels)
         {
-            if (lyPixel > 1)
+            if (pixel > 1)
                 return true;
         }
 
         return false;
     }
 
-    private static string fInfo(Font pOFont, char pcChar, int piSize)
+    private static string Info(Font font, char letter, int size)
     {
-        pOFont.RequestCharactersInTexture(pcChar.ToString(), piSize);
+        font.RequestCharactersInTexture(letter.ToString(), size);
 
-        if (!pOFont.GetCharacterInfo(pcChar, out CharacterInfo lOInfo, piSize))
+        if (!font.GetCharacterInfo(letter, out CharacterInfo info, size))
             return "none";
 
-        return "advance " + lOInfo.advance + ", x " + lOInfo.minX + ".." + lOInfo.maxX + ", y " + lOInfo.minY + ".." + lOInfo.maxY;
+        return "advance " + info.advance + ", x " + info.minX + ".." + info.maxX + ", y " + info.minY + ".." + info.maxY;
     }
 
-    private static string fRows(UWFont.Glyph pOGlyph, int piHeight)
+    private static string Rows(UWFont.Glyph glyph, int height)
     {
-        StringBuilder lORows = new StringBuilder();
+        StringBuilder rows = new StringBuilder();
 
-        for (int y = 0; y < piHeight && pOGlyph.Pixels != null; y++)
+        for (int y = 0; y < height && glyph.Pixels != null; y++)
         {
-            for (int x = 0; x < pOGlyph.Width; x++)
-                lORows.Append(pOGlyph.Pixels[(y * pOGlyph.Width) + x] != 0 ? '#' : '.');
+            for (int x = 0; x < glyph.Width; x++)
+                rows.Append(glyph.Pixels[(y * glyph.Width) + x] != 0 ? '#' : '.');
 
-            lORows.Append('\n');
+            rows.Append('\n');
         }
 
-        return lORows.ToString();
+        return rows.ToString();
     }
 
     /// <summary>xz's texts in the player's FONT5X6P and FONTBIG (UW_GAME), as PNGs in UW_FONT_PREVIEW_OUT.</summary>
-    private static void fPreview(UWTextLanguageFile pOFile)
+    private static void Preview(UWTextLanguageFile file)
     {
-        string lsImage = UWGogInstall.FindImage(Environment.GetEnvironmentVariable("UW_GAME"));
-        string lsOut = Environment.GetEnvironmentVariable("UW_FONT_PREVIEW_OUT");
+        string image = UWGogInstall.FindImage(Environment.GetEnvironmentVariable("UW_GAME"));
+        string outputFolder = Environment.GetEnvironmentVariable("UW_FONT_PREVIEW_OUT");
 
-        if (lsImage == null)
+        if (image == null)
         {
-            fNote("UW_GAME not set or no game.gog there - the player's fonts not tried");
+            Note("UW_GAME not set or no game.gog there - the player's fonts not tried");
 
             return;
         }
 
-        foreach (UWFonts.FontType leType in new[] { UWFonts.FontType.Normal, UWFonts.FontType.Big })
+        foreach (UWFonts.FontType type in new[] { UWFonts.FontType.Normal, UWFonts.FontType.Big })
         {
-            byte[] lyBytes = UWGogInstall.ReadDataFile(lsImage, UWGameProfiles.Uw1, UWFonts.FileName(leType));
+            byte[] bytes = UWGogInstall.ReadDataFile(image, UWGameProfiles.Uw1, UWFonts.FileName(type));
 
-            if (lyBytes == null)
+            if (bytes == null)
             {
-                fFail(UWFonts.FileName(leType) + " not in " + lsImage);
+                Fail(UWFonts.FileName(type) + " not in " + image);
 
                 continue;
             }
 
-            UWFont lOFont = new UWFont(lyBytes);
-            List<string> lsLines = new List<string>();
+            UWFont font = new UWFont(bytes);
+            List<string> lines = new List<string>();
 
-            foreach (KeyValuePair<string, string> lOPair in pOFile.Texts)
+            foreach (KeyValuePair<string, string> pair in file.Texts)
             {
-                if (!lOPair.Key.StartsWith("grammar.rule.", StringComparison.Ordinal))
-                    lsLines.AddRange(UWTextLayout.WrapText(lOFont, lOPair.Value.Replace("{0}", "Hxy"), 160));
+                if (!pair.Key.StartsWith("grammar.rule.", StringComparison.Ordinal))
+                    lines.AddRange(UWTextLayout.WrapText(font, pair.Value.Replace("{0}", "Hxy"), 160));
             }
 
-            UWPicture lOPicture = UWTextRaster.Render(lOFont, lsLines, 170, new[] { new UWColor32(60, 40, 20, 255) },
+            UWPicture picture = UWTextRaster.Render(font, lines, 170, new[] { new UWColor32(60, 40, 20, 255) },
                 UWTextRaster.ColoursEnum.Codes, false);
 
-            fExpect(UWFonts.FileName(leType) + ": xz's texts drawn, " + lsLines.Count + " lines", lOPicture != null, "nothing drawn");
+            Expect(UWFonts.FileName(type) + ": xz's texts drawn, " + lines.Count + " lines", picture != null, "nothing drawn");
 
-            if (lOPicture == null || string.IsNullOrEmpty(lsOut))
+            if (picture == null || string.IsNullOrEmpty(outputFolder))
                 continue;
 
-            const int liScale = 4;
-            Texture2D lOTexture = new Texture2D(lOPicture.Width * liScale, lOPicture.Height * liScale, TextureFormat.RGBA32, false);
-            Color32[] lyPixels = new Color32[lOTexture.width * lOTexture.height];
+            const int Scale = 4;
+            Texture2D texture = new Texture2D(picture.Width * Scale, picture.Height * Scale, TextureFormat.RGBA32, false);
+            Color32[] pixels = new Color32[texture.width * texture.height];
 
-            for (int y = 0; y < lOTexture.height; y++)
+            for (int y = 0; y < texture.height; y++)
             {
-                for (int x = 0; x < lOTexture.width; x++)
+                for (int x = 0; x < texture.width; x++)
                 {
-                    UWColor32 lOColour = lOPicture.Get(x / liScale, y / liScale);
+                    UWColor32 colour = picture.Get(x / Scale, y / Scale);
 
                     // Paper behind the ink; the texture's rows run bottom-up.
-                    lyPixels[((lOTexture.height - 1 - y) * lOTexture.width) + x] = lOColour.A > 0
-                        ? new Color32(lOColour.R, lOColour.G, lOColour.B, 255) : new Color32(222, 205, 170, 255);
+                    pixels[((texture.height - 1 - y) * texture.width) + x] = colour.A > 0
+                        ? new Color32(colour.R, colour.G, colour.B, 255) : new Color32(222, 205, 170, 255);
                 }
             }
 
-            lOTexture.SetPixels32(lyPixels);
-            lOTexture.Apply();
-            Directory.CreateDirectory(lsOut);
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            Directory.CreateDirectory(outputFolder);
 
-            string lsFile = Path.Combine(lsOut, "xz-" + leType + ".png");
+            string pngPath = Path.Combine(outputFolder, "xz-" + type + ".png");
 
-            File.WriteAllBytes(lsFile, ImageConversion.EncodeToPNG(lOTexture));
-            UnityEngine.Object.DestroyImmediate(lOTexture);
-            fNote("preview " + lsFile);
+            File.WriteAllBytes(pngPath, ImageConversion.EncodeToPNG(texture));
+            UnityEngine.Object.DestroyImmediate(texture);
+            Note("preview " + pngPath);
         }
     }
 
-    private static void fExpect(string psName, bool pbOk, string psDetail)
+    private static void Expect(string name, bool ok, string detail)
     {
-        if (pbOk)
-            msReport.Append("  OK   ").Append(psName).Append('\n');
+        if (ok)
+            s_report.Append("  OK   ").Append(name).Append('\n');
         else
-            fFail(psName + ": " + psDetail);
+            Fail(name + ": " + detail);
     }
 
-    private static void fFail(string psWhat)
+    private static void Fail(string what)
     {
-        miFailures++;
-        msReport.Append("  FAIL ").Append(psWhat).Append('\n');
+        s_failures++;
+        s_report.Append("  FAIL ").Append(what).Append('\n');
     }
 
-    private static void fNote(string psWhat)
+    private static void Note(string what)
     {
-        msReport.Append("  note ").Append(psWhat).Append('\n');
+        s_report.Append("  note ").Append(what).Append('\n');
     }
 }

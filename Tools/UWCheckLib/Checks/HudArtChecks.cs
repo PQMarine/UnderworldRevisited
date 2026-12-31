@@ -6,280 +6,280 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
         /// EVERY COMPOSED HUD PICTURE (UWHudArt, UWBackdropArt) over a grid of sizes and options,
         /// hashed, against Pins/hud-art-hashes.txt. The user confirmed these pictures pixel by
         /// pixel (the cloud leather, the freed paperdoll, the stone shelf seams, the Classic Wide
-        /// cuts, the compass disc), so the split of UWHudArt into builder classes (cleanup 9.11) had
+        /// cuts, the compass disc), so the split of UWHudArt into builder classes had
         /// to keep every hash. The hashes are of our composed pictures, not of the game's art. The
         /// builders' Compose cores on synthetic pictures: the HudArtCompose group.
         /// </summary>
-        private static void fCheckHudArt(CheckContext pOContext)
+        private static void CheckHudArt(CheckContext context)
         {
             Check.Group("HUD art hashes (UWHudArt and UWBackdropArt over a grid of sizes)");
 
-            DataImport lOData = pOContext.Data;
-            UWTextures lOTextures = lOData.Textures;
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            DataImport data = context.Data;
+            UWTextures textures = data.GameData.Textures;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-            void fAdd(string psName, UWPicture pOPicture, string psExtra = null)
+            void Add(string name, UWPicture picture, string extra = null)
             {
-                lONow[psName] = pOPicture == null
+                now[name] = picture == null
                     ? "null"
-                    : string.Format("{0}x{1} {2:X8}{3}", pOPicture.Width, pOPicture.Height, fCrc32(pOPicture), psExtra != null ? " " + psExtra : "");
+                    : string.Format("{0}x{1} {2:X8}{3}", picture.Width, picture.Height, Crc32(picture), extra != null ? " " + extra : "");
             }
 
-            void fAddMask(string psName, bool[] pbMask)
+            void AddMask(string name, bool[] mask)
             {
-                lONow[psName] = pbMask == null ? "null" : string.Format("{0} {1:X8}", pbMask.Length, fCrc32(pbMask));
+                now[name] = mask == null ? "null" : string.Format("{0} {1:X8}", mask.Length, Crc32(mask));
             }
 
-            void fTry(string psName, Action pOBuild)
+            void Try(string name, Action build)
             {
                 try
                 {
-                    pOBuild();
+                    build();
                 }
-                catch (Exception lOException)
+                catch (Exception exception)
                 {
-                    lONow[psName] = "<threw " + lOException.GetType().Name + ">";
+                    now[name] = "<threw " + exception.GetType().Name + ">";
                 }
             }
 
-            (int W, int H)[] lOLeatherSizes = { (1, 1), (8, 8), (9, 9), (20, 12), (44, 24), (85, 41), (100, 60), (160, 41), (236, 80), (300, 200), (320, 24) };
+            (int W, int H)[] leatherSizes = { (1, 1), (8, 8), (9, 9), (20, 12), (44, 24), (85, 41), (100, 60), (160, 41), (236, 80), (300, 200), (320, 24) };
 
-            foreach ((int liWidth, int liHeight) in lOLeatherSizes)
-                for (int liVariant = 0; liVariant < 3; liVariant++)
+            foreach ((int width, int height) in leatherSizes)
+                for (int variant = 0; variant < 3; variant++)
                 {
-                    string lsName = string.Format("leather: {0}x{1} v{2}", liWidth, liHeight, liVariant);
+                    string name = string.Format("leather: {0}x{1} v{2}", width, height, variant);
 
-                    fTry(lsName, () => fAdd(lsName, UWHudArt.BuildLeather(lOTextures, liWidth, liHeight, liVariant)));
+                    Try(name, () => Add(name, UWHudArt.BuildLeather(textures, width, height, variant)));
                 }
 
-            foreach ((int liWidth, int liHeight) in new[] { (20, 12), (85, 41), (236, 80) })
+            foreach ((int width, int height) in new[] { (20, 12), (85, 41), (236, 80) })
             {
-                string lsName = string.Format("leather tab: {0}x{1}", liWidth, liHeight);
+                string name = string.Format("leather tab: {0}x{1}", width, height);
 
-                fTry(lsName, () => fAdd(lsName, UWHudArt.BuildLeatherTab(lOTextures, liWidth, liHeight)));
+                Try(name, () => Add(name, UWHudArt.BuildLeatherTab(textures, width, height)));
             }
 
-            foreach ((int liWidth, int liOpenHalf) in new[] { (44, 46), (120, 60), (200, 46), (320, 100) })
+            foreach ((int width, int openHalf) in new[] { (44, 46), (120, 60), (200, 46), (320, 100) })
             {
-                string lsName = string.Format("heading strip: {0} open {1}", liWidth, liOpenHalf);
+                string name = string.Format("heading strip: {0} open {1}", width, openHalf);
 
-                fTry(lsName, () => fAdd(lsName, UWHudArt.BuildHeadingStrip(lOTextures, liWidth, liOpenHalf)));
+                Try(name, () => Add(name, UWHudArt.BuildHeadingStrip(textures, width, openHalf)));
             }
 
-            foreach (int liWidth in new[] { 120, 320 })
+            foreach (int width in new[] { 120, 320 })
             {
-                string lsName = "heading strip: " + liWidth + " brand centred";
+                string name = "heading strip: " + width + " brand centred";
 
-                fTry(lsName, () => fAdd(lsName, UWHudArt.BuildHeadingStripWithBrandAt(lOTextures, liWidth, UWHudArt.BrandCentredLeft(liWidth))));
+                Try(name, () => Add(name, UWHudArt.BuildHeadingStripWithBrandAt(textures, width, UWHudArt.BrandCentredLeft(width))));
             }
 
-            fTry("slot: circle", () => fAdd("slot: circle", UWHudArt.BuildSlotCircle(lOTextures)));
-            fTry("slot: ring plain", () => fAdd("slot: ring plain", UWHudArt.BuildSlotRing(lOTextures)));
-            fTry("paperdoll: page", () => fAdd("paperdoll: page", UWHudArt.BuildPaperdollPage(lOTextures)));
-            fTry("paperdoll: marks plain", () => fAdd("paperdoll: marks plain", UWHudArt.BuildPaperdollMarks(lOTextures)));
+            Try("slot: circle", () => Add("slot: circle", UWHudArt.BuildSlotCircle(textures)));
+            Try("slot: ring plain", () => Add("slot: ring plain", UWHudArt.BuildSlotRing(textures)));
+            Try("paperdoll: page", () => Add("paperdoll: page", UWHudArt.BuildPaperdollPage(textures)));
+            Try("paperdoll: marks plain", () => Add("paperdoll: marks plain", UWHudArt.BuildPaperdollMarks(textures)));
 
-            foreach (UWBackdropArt.ColourEnum leColour in Enum.GetValues(typeof(UWBackdropArt.ColourEnum)))
+            foreach (UWBackdropArt.ColourEnum colour in Enum.GetValues(typeof(UWBackdropArt.ColourEnum)))
             {
-                UWBackdropArt.ColourEnum leAt = leColour;
+                UWBackdropArt.ColourEnum ringColour = colour;
 
-                fTry("slot: ring " + leAt, () => fAdd("slot: ring " + leAt, UWHudArt.BuildSlotRing(lOTextures, UWBackdropArt.Ramp(lOTextures, leAt))));
-                fTry("paperdoll: marks " + leAt, () => fAdd("paperdoll: marks " + leAt, UWHudArt.BuildPaperdollMarks(lOTextures, UWBackdropArt.Ramp(lOTextures, leAt))));
-                fTry("backdrop: ramp " + leAt, () =>
+                Try("slot: ring " + ringColour, () => Add("slot: ring " + ringColour, UWHudArt.BuildSlotRing(textures, UWBackdropArt.Ramp(textures, ringColour))));
+                Try("paperdoll: marks " + ringColour, () => Add("paperdoll: marks " + ringColour, UWHudArt.BuildPaperdollMarks(textures, UWBackdropArt.Ramp(textures, ringColour))));
+                Try("backdrop: ramp " + ringColour, () =>
                 {
-                    List<UWColor32> lORamp = UWBackdropArt.Ramp(lOTextures, leAt);
-                    UWPicture lOStrip = new UWPicture(Math.Max(1, lORamp.Count), 1);
+                    List<UWColor32> ramp = UWBackdropArt.Ramp(textures, ringColour);
+                    UWPicture strip = new UWPicture(Math.Max(1, ramp.Count), 1);
 
-                    for (int liAt = 0; liAt < lORamp.Count; liAt++)
-                        lOStrip.Set(liAt, 0, lORamp[liAt]);
+                    for (int at = 0; at < ramp.Count; at++)
+                        strip.Set(at, 0, ramp[at]);
 
-                    fAdd("backdrop: ramp " + leAt, lOStrip);
+                    Add("backdrop: ramp " + ringColour, strip);
                 });
             }
 
-            List<UWTexture> lOBodies = lOTextures.GetTexturesByType(UWTexture.TextureTypes.BODIES);
+            List<UWTexture> bodies = textures.GetTexturesByType(UWTexture.TextureTypes.BODIES);
 
-            for (int liBody = 0; lOBodies != null && liBody < lOBodies.Count; liBody++)
+            for (int body = 0; bodies != null && body < bodies.Count; body++)
             {
-                int liAt = liBody;
-                string lsName = "paperdoll: figure body " + liAt;
+                int at = body;
+                string name = "paperdoll: figure body " + at;
 
-                fTry(lsName, () =>
+                Try(name, () =>
                 {
-                    UWPicture lOFigure = UWHudArt.ComposePaperdoll(lOTextures, liAt, new List<UWPicture>(), new List<(int X, int Y)>(), out int liX, out int liY);
+                    UWPicture figure = UWHudArt.ComposePaperdoll(textures, at, new List<UWPicture>(), new List<(int X, int Y)>(), out int x, out int y);
 
-                    fAdd(lsName, lOFigure, string.Format("at {0},{1}", liX, liY));
+                    Add(name, figure, string.Format("at {0},{1}", x, y));
                 });
 
-                if (liAt < 2)
+                if (at < 2)
                 {
-                    string lsFree = "paperdoll: freed body " + liAt;
+                    string free = "paperdoll: freed body " + at;
 
-                    fTry(lsFree, () => fAdd(lsFree, UWHudArt.FreeOnPage(lOTextures, UWPicture.From(lOBodies[liAt]), UWHudArt.PaperdollBodyX, UWHudArt.PaperdollBodyY)));
-                    fTry(lsFree + " all pieces", () => fAdd(lsFree + " all pieces",
-                        UWHudArt.FreeOnPage(lOTextures, UWPicture.From(lOBodies[liAt]), UWHudArt.PaperdollBodyX, UWHudArt.PaperdollBodyY, false)));
+                    Try(free, () => Add(free, UWHudArt.FreeOnPage(textures, UWPicture.From(bodies[at]), UWHudArt.PaperdollBodyX, UWHudArt.PaperdollBodyY)));
+                    Try(free + " all pieces", () => Add(free + " all pieces",
+                        UWHudArt.FreeOnPage(textures, UWPicture.From(bodies[at]), UWHudArt.PaperdollBodyX, UWHudArt.PaperdollBodyY, false)));
                 }
             }
 
-            foreach (bool lbApart in new[] { false, true })
+            foreach (bool apart in new[] { false, true })
             {
-                string lsName = "shelf: gem " + (lbApart ? "apart" : "on");
+                string name = "shelf: gem " + (apart ? "apart" : "on");
 
-                fTry(lsName, () =>
+                Try(name, () =>
                 {
-                    UWPicture lOShelf = UWHudArt.BuildShelf(lOTextures, out UWShelfBuilder.ShelfLayout lOLayout, lbApart);
+                    UWPicture shelf = UWHudArt.BuildShelf(textures, out UWShelfBuilder.ShelfLayout layout, apart);
 
-                    fAdd(lsName, lOShelf, string.Format("flasks {0},{1} {2},{3} gem {4},{5}", lOLayout.HealthFlaskX, lOLayout.HealthFlaskY,
-                        lOLayout.ManaFlaskX, lOLayout.ManaFlaskY, lOLayout.GemX, lOLayout.GemY));
+                    Add(name, shelf, string.Format("flasks {0},{1} {2},{3} gem {4},{5}", layout.HealthFlaskX, layout.HealthFlaskY,
+                        layout.ManaFlaskX, layout.ManaFlaskY, layout.GemX, layout.GemY));
                 });
             }
 
-            fTry("shelf: gem stand", () =>
+            Try("shelf: gem stand", () =>
             {
-                UWPicture lOStand = UWHudArt.BuildGemStand(lOTextures, out int liGemX, out int liGemY);
+                UWPicture stand = UWHudArt.BuildGemStand(textures, out int gemX, out int gemY);
 
-                fAdd("shelf: gem stand", lOStand, string.Format("gem {0},{1}", liGemX, liGemY));
+                Add("shelf: gem stand", stand, string.Format("gem {0},{1}", gemX, gemY));
             });
 
-            foreach (int liWidth in new[] { 1, 24, 25, 80, 81, 150, 250 })
+            foreach (int width in new[] { 1, 24, 25, 80, 81, 150, 250 })
             {
-                string lsName = "stone shelf: " + liWidth;
+                string name = "stone shelf: " + width;
 
-                fTry(lsName, () => fAdd(lsName, UWHudArt.BuildStoneShelf(lOTextures, liWidth)));
+                Try(name, () => Add(name, UWHudArt.BuildStoneShelf(textures, width)));
             }
 
-            foreach (int liExtra in new[] { 0, 1, 2, 63, 100, 201, 480 })
+            foreach (int extraWidth in new[] { 0, 1, 2, 63, 100, 201, 480 })
             {
-                string lsName = "classic wide: extra " + liExtra;
+                string name = "classic wide: extra " + extraWidth;
 
-                fTry(lsName, () =>
+                Try(name, () =>
                 {
-                    UWClassicWideBuilder.ClassicWideFrame lOFrame = UWHudArt.BuildClassicWideFrame(lOTextures, liExtra);
+                    UWClassicWideBuilder.ClassicWideFrame frame = UWHudArt.BuildClassicWideFrame(textures, extraWidth);
 
-                    fAdd(lsName, lOFrame.Picture, string.Format("extra {0} left {1} hole {2},{3} {4}x{5}", lOFrame.Extra, lOFrame.Left,
-                        lOFrame.Hole.X, lOFrame.Hole.Y, lOFrame.Hole.Width, lOFrame.Hole.Height));
+                    Add(name, frame.Picture, string.Format("extra {0} left {1} hole {2},{3} {4}x{5}", frame.Extra, frame.Left,
+                        frame.Hole.X, frame.Hole.Y, frame.Hole.Width, frame.Hole.Height));
                 });
             }
 
-            fTry("conversation: header", () => fAdd("conversation: header", UWHudArt.BuildConversationHeader(lOTextures)));
-            fTry("conversation: header padded", () => fAdd("conversation: header padded", UWHudArt.PadAndOutline(UWHudArt.BuildConversationHeader(lOTextures), false)));
-            fTry("conversation: header outlined", () => fAdd("conversation: header outlined", UWHudArt.PadAndOutline(UWHudArt.BuildConversationHeader(lOTextures), true)));
+            Try("conversation: header", () => Add("conversation: header", UWHudArt.BuildConversationHeader(textures)));
+            Try("conversation: header padded", () => Add("conversation: header padded", UWHudArt.PadAndOutline(UWHudArt.BuildConversationHeader(textures), false)));
+            Try("conversation: header outlined", () => Add("conversation: header outlined", UWHudArt.PadAndOutline(UWHudArt.BuildConversationHeader(textures), true)));
 
-            foreach (int liRows in new[] { 29, 89, 120 })
-                foreach (bool lbKnobs in new[] { false, true })
+            foreach (int rows in new[] { 29, 89, 120 })
+                foreach (bool knobs in new[] { false, true })
                 {
-                    string lsName = string.Format("conversation: parchment {0} rows{1}", liRows, lbKnobs ? " knobs" : "");
+                    string name = string.Format("conversation: parchment {0} rows{1}", rows, knobs ? " knobs" : "");
 
-                    fTry(lsName, () => fAdd(lsName, UWHudArt.BuildConversationParchment(lOTextures, liRows, lbKnobs)));
+                    Try(name, () => Add(name, UWHudArt.BuildConversationParchment(textures, rows, knobs)));
                 }
 
-            foreach (bool lbOutline in new[] { false, true })
+            foreach (bool outline in new[] { false, true })
             {
-                string lsSuffix = lbOutline ? " outlined" : "";
+                string suffix = outline ? " outlined" : "";
 
-                fTry("rune hollow:" + lsSuffix, () => fAdd("rune hollow:" + lsSuffix, UWHudArt.BuildRuneHollow(lOTextures, lbOutline)));
-                fTry("compass: disc" + lsSuffix, () => fAdd("compass: disc" + lsSuffix, UWHudArt.BuildCompassDisc(lOTextures, lbOutline)));
+                Try("rune hollow:" + suffix, () => Add("rune hollow:" + suffix, UWHudArt.BuildRuneHollow(textures, outline)));
+                Try("compass: disc" + suffix, () => Add("compass: disc" + suffix, UWHudArt.BuildCompassDisc(textures, outline)));
             }
 
-            List<UWTexture> lOCompass = lOTextures.GetTexturesByType(UWTexture.TextureTypes.COMPASS);
+            List<UWTexture> compass = textures.GetTexturesByType(UWTexture.TextureTypes.COMPASS);
 
-            for (int liPicture = 0; lOCompass != null && liPicture < lOCompass.Count && liPicture < 20; liPicture++)
+            for (int picture = 0; compass != null && picture < compass.Count && picture < 20; picture++)
             {
-                int liAt = liPicture;
-                string lsName = "compass: " + (liAt < 4 ? "cross mask " : "tip keeps ") + liAt;
+                int at = picture;
+                string name = "compass: " + (at < 4 ? "cross mask " : "tip keeps ") + at;
 
-                fTry(lsName, () =>
+                Try(name, () =>
                 {
-                    UWColor32[] lOPixels = lOCompass[liAt].GetUWColor32();
-                    bool[] lbKeep;
+                    UWColor32[] pixels = compass[at].GetUWColor32();
+                    bool[] keep;
 
-                    if (liAt < 4)
-                        lbKeep = UWHudArt.CompassCrossMask(lOPixels, lOCompass[liAt].Width, lOCompass[liAt].Height);
+                    if (at < 4)
+                        keep = UWHudArt.CompassCrossMask(pixels, compass[at].Width, compass[at].Height);
                     else
                     {
-                        lbKeep = new bool[lOPixels.Length];
+                        keep = new bool[pixels.Length];
 
-                        for (int liPixel = 0; liPixel < lOPixels.Length; liPixel++)
-                            lbKeep[liPixel] = UWHudArt.CompassTipKeeps(lOPixels[liPixel]);
+                        for (int pixel = 0; pixel < pixels.Length; pixel++)
+                            keep[pixel] = UWHudArt.CompassTipKeeps(pixels[pixel]);
                     }
 
-                    fAddMask(lsName, lbKeep);
+                    AddMask(name, keep);
                 });
             }
 
-            fTry("flasks: mask", () => fAddMask("flasks: mask", UWHudArt.BuildFlaskMask(lOData.Flasks)));
-            fTry("flasks: free mask", () => fAddMask("flasks: free mask", UWHudArt.BuildFreeFlaskMask(lOData.Flasks)));
-            fTry("flasks: gem mask", () => fAddMask("flasks: gem mask", UWHudArt.BuildGemMask(lOData.PowerGem)));
+            Try("flasks: mask", () => AddMask("flasks: mask", UWHudArt.BuildFlaskMask(data.GameData.Flasks)));
+            Try("flasks: free mask", () => AddMask("flasks: free mask", UWHudArt.BuildFreeFlaskMask(data.GameData.Flasks)));
+            Try("flasks: gem mask", () => AddMask("flasks: gem mask", UWHudArt.BuildGemMask(data.GameData.PowerGem)));
 
-            foreach (UWBackdropArt.ShapeEnum leShape in new[] { UWBackdropArt.ShapeEnum.Oval, UWBackdropArt.ShapeEnum.Rect })
-                foreach (UWBackdropArt.ColourEnum leColour in Enum.GetValues(typeof(UWBackdropArt.ColourEnum)))
-                    foreach (UWBackdropArt.PatternEnum lePattern in Enum.GetValues(typeof(UWBackdropArt.PatternEnum)))
-                        foreach (bool lbBorder in new[] { false, true })
+            foreach (UWBackdropArt.ShapeEnum shape in new[] { UWBackdropArt.ShapeEnum.Oval, UWBackdropArt.ShapeEnum.Rect })
+                foreach (UWBackdropArt.ColourEnum colour in Enum.GetValues(typeof(UWBackdropArt.ColourEnum)))
+                    foreach (UWBackdropArt.PatternEnum pattern in Enum.GetValues(typeof(UWBackdropArt.PatternEnum)))
+                        foreach (bool border in new[] { false, true })
                         {
-                            UWBackdropArt.ShapeEnum leShapeAt = leShape;
-                            UWBackdropArt.ColourEnum leColourAt = leColour;
-                            UWBackdropArt.PatternEnum lePatternAt = lePattern;
-                            bool lbBorderAt = lbBorder;
-                            string lsName = string.Format("backdrop: {0} {1} {2}{3}", leShapeAt, leColourAt, lePatternAt, lbBorderAt ? " border" : "");
+                            UWBackdropArt.ShapeEnum shapeAt = shape;
+                            UWBackdropArt.ColourEnum colourAt = colour;
+                            UWBackdropArt.PatternEnum patternAt = pattern;
+                            bool borderAt = border;
+                            string name = string.Format("backdrop: {0} {1} {2}{3}", shapeAt, colourAt, patternAt, borderAt ? " border" : "");
 
-                            fTry(lsName, () => fAdd(lsName, UWBackdropArt.Build(lOTextures, 100, 60, leShapeAt, leColourAt, lePatternAt, lbBorderAt)));
+                            Try(name, () => Add(name, UWBackdropArt.Build(textures, 100, 60, shapeAt, colourAt, patternAt, borderAt)));
                         }
 
-            fTry("backdrop: none", () => fAdd("backdrop: none", UWBackdropArt.Build(lOTextures, 100, 60, UWBackdropArt.ShapeEnum.None,
+            Try("backdrop: none", () => Add("backdrop: none", UWBackdropArt.Build(textures, 100, 60, UWBackdropArt.ShapeEnum.None,
                 UWBackdropArt.ColourEnum.Leather, UWBackdropArt.PatternEnum.Clouds, false)));
 
             // The pure functions, as sequences.
-            fTry("pure: classic wide shift", () =>
+            Try("pure: classic wide shift", () =>
             {
-                List<int> liShifts = new List<int>();
+                List<int> shifts = new List<int>();
 
-                foreach (int liExtra in new[] { 0, 63, 480 })
-                    for (int liY = 0; liY < 200; liY += 7)
-                        for (int liX = 0; liX < 320; liX += 3)
-                            liShifts.Add(UWHudArt.ClassicWideShiftX(liX, liY, liExtra));
+                foreach (int extra in new[] { 0, 63, 480 })
+                    for (int y = 0; y < 200; y += 7)
+                        for (int x = 0; x < 320; x += 3)
+                            shifts.Add(UWHudArt.ClassicWideShiftX(x, y, extra));
 
-                lONow["pure: classic wide shift"] = string.Format("{0} {1:X8}", liShifts.Count, fCrc32(liShifts.ToArray()));
+                now["pure: classic wide shift"] = string.Format("{0} {1:X8}", shifts.Count, Crc32(shifts.ToArray()));
             });
 
-            fTry("pure: page column to main", () =>
+            Try("pure: page column to main", () =>
             {
-                int[] liColumns = new int[UWHudArt.PaperdollPageWidth];
+                int[] columns = new int[UWHudArt.PaperdollPageWidth];
 
-                for (int liAt = 0; liAt < liColumns.Length; liAt++)
-                    liColumns[liAt] = UWHudArt.PageColumnToMain(liAt);
+                for (int at = 0; at < columns.Length; at++)
+                    columns[at] = UWHudArt.PageColumnToMain(at);
 
-                lONow["pure: page column to main"] = string.Format("{0} {1:X8}", liColumns.Length, fCrc32(liColumns));
+                now["pure: page column to main"] = string.Format("{0} {1:X8}", columns.Length, Crc32(columns));
             });
 
-            fTry("pure: compass disc arrows", () =>
+            Try("pure: compass disc arrows", () =>
             {
-                List<int> liArrows = new List<int>();
+                List<int> arrows = new List<int>();
 
-                for (int liY = 0; liY < 37; liY++)
-                    for (int liX = 0; liX < 65; liX++)
-                        liArrows.Add(UWHudArt.CompassDiscArrowAt(liX, liY));
+                for (int y = 0; y < 37; y++)
+                    for (int x = 0; x < 65; x++)
+                        arrows.Add(UWHudArt.CompassDiscArrowAt(x, y));
 
-                lONow["pure: compass disc arrows"] = string.Format("{0} {1:X8}", liArrows.Count, fCrc32(liArrows.ToArray()));
+                now["pure: compass disc arrows"] = string.Format("{0} {1:X8}", arrows.Count, Crc32(arrows.ToArray()));
             });
 
-            // The frame picture is decoded once and shared by every builder (cleanup 9.15): after all
+            // The frame picture is decoded once and shared by every builder: after all
             // of them it is still MAIN.BYT as the file has it, and the same picture each call.
-            UWTexture lOMain = lOTextures.GetTextureByType(UWTexture.TextureTypes.MAIN, 0);
+            UWTexture main = textures.GetTextureByType(UWTexture.TextureTypes.MAIN, 0);
 
             Check.Bool("art: the kept frame picture is MAIN.BYT unchanged after every builder, and kept",
-                fCrc32(UWMainFrame.Picture(lOTextures)) == fCrc32(UWPicture.From(lOMain))
-                && ReferenceEquals(UWMainFrame.Picture(lOTextures), UWMainFrame.Picture(lOTextures)), true);
+                Crc32(UWMainFrame.Picture(textures)) == Crc32(UWPicture.From(main))
+                && ReferenceEquals(UWMainFrame.Picture(textures), UWMainFrame.Picture(textures)), true);
 
-            fComparePins(pOContext, "hud-art-hashes.txt", "art", lONow, psName =>
+            ComparePins(context, "hud-art-hashes.txt", "art", now, name =>
             {
-                int liAt = psName.IndexOf(':');
+                int at = name.IndexOf(':');
 
-                return liAt > 0 ? psName.Substring(0, liAt) : psName;
+                return at > 0 ? name.Substring(0, at) : name;
             });
         }
     }

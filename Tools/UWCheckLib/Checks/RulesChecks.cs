@@ -11,13 +11,12 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE RULE SET (cleanup phase 10, 2026-10-25; UWRules, UWRulesJson). Four things are asked of
-    /// it, as the cleanup plan's section 6 wants them:
+    /// THE RULE SET (UWRules, UWRulesJson). Four things are asked of it:
     ///
     ///   - the original's set as a file (UWRulesJson.Write of CreateOriginal) equals the pinned
     ///     Pins/rules-original.json, so a default cannot change unnoticed (re-record with --record);
     ///   - every rule equals the const its attribute names, its anchor - so a field's initialiser
-    ///     and the const the rule class always had cannot drift apart, and a table is a copy;
+    ///     and that const cannot drift apart, and a table is a copy;
     ///   - a rules.json that sets EVERY key to another value is taken whole, key by key;
     ///   - the file's edges: no file, a malformed one, unknown keys, wrong kinds, values below a
     ///     rule's minimum, comments, the template itself - and the session that carries the set.
@@ -26,60 +25,60 @@ namespace UnderworldRevisited.Tools
     /// call sites still compute the original's numbers; a few more here prove that a changed rule
     /// reaches the game.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         private const string RulesPinFile = "rules-original.json";
 
         /// <summary>A key: lowerCamel parts joined by dots, at least two of them.</summary>
-        private static readonly Regex mORuleKey = new Regex(@"^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$");
+        private static readonly Regex s_ruleKey = new Regex(@"^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$");
 
-        /// <summary>The game's folder (UWGameFolder, 2026-10-27): rules.json lives in UW1; one left
+        /// <summary>The game's folder (UWGameFolder): rules.json lives in UW1; one left
         /// beside settings.json by an earlier version moves there, but never over one already there,
-        /// and never into another game's folder (UW2 plan phase 0 step 3).</summary>
-        private static void fCheckRulesFileFolder()
+        /// and never into another game's folder.</summary>
+        private static void CheckRulesFileFolder()
         {
-            string lsRoot = Path.Combine(Path.GetTempPath(), "UWCheckGameFolder_" + Guid.NewGuid().ToString("N"));
-            List<string> lOLog = new List<string>();
-            List<string> lOWarn = new List<string>();
+            string root = Path.Combine(Path.GetTempPath(), "UWCheckGameFolder_" + Guid.NewGuid().ToString("N"));
+            List<string> log = new List<string>();
+            List<string> warn = new List<string>();
 
             try
             {
-                Directory.CreateDirectory(lsRoot);
+                Directory.CreateDirectory(root);
 
-                string lsTarget = Path.Combine(lsRoot, UWGameFolder.Uw1, UWRulesJson.FileName);
+                string target = Path.Combine(root, UWGameFolder.Uw1, UWRulesJson.FileName);
 
-                IUWGameProfile lOUw1 = UWGameProfiles.Uw1;
+                IUWGameProfile uw1 = UWGameProfiles.Uw1;
 
                 Check.Str("game folder: rules.json lies in UW1",
-                    UWGameFolder.AdoptLegacyFile(lsRoot, lOUw1, UWRulesJson.FileName, lOLog.Add, lOWarn.Add), lsTarget);
-                Check.Int("game folder: ... nothing to move, nothing said", lOLog.Count + lOWarn.Count, 0);
+                    UWGameFolder.AdoptLegacyFile(root, uw1, UWRulesJson.FileName, log.Add, warn.Add), target);
+                Check.Int("game folder: ... nothing to move, nothing said", log.Count + warn.Count, 0);
 
-                File.WriteAllText(Path.Combine(lsRoot, UWRulesJson.FileName), "{ \"magic.manaPerCircle\": 2 }");
+                File.WriteAllText(Path.Combine(root, UWRulesJson.FileName), "{ \"magic.manaPerCircle\": 2 }");
 
-                IUWGameProfile lOSecond = new TestProfile(UWGame.Uw2);
+                IUWGameProfile second = new TestProfile(UWGame.Uw2);
 
                 Check.Str("game folder: another game's rules.json lies in its own folder",
-                    UWGameFolder.AdoptLegacyFile(lsRoot, lOSecond, UWRulesJson.FileName, lOLog.Add, lOWarn.Add), Path.Combine(lsRoot, lOSecond.GameFolder, UWRulesJson.FileName));
+                    UWGameFolder.AdoptLegacyFile(root, second, UWRulesJson.FileName, log.Add, warn.Add), Path.Combine(root, second.GameFolder, UWRulesJson.FileName));
                 Check.Bool("game folder: ... and leaves the first game's old one where it is, saying nothing",
-                    File.Exists(Path.Combine(lsRoot, UWRulesJson.FileName)) && lOLog.Count + lOWarn.Count == 0, true);
+                    File.Exists(Path.Combine(root, UWRulesJson.FileName)) && log.Count + warn.Count == 0, true);
 
-                UWGameFolder.AdoptLegacyFile(lsRoot, lOUw1, UWRulesJson.FileName, lOLog.Add, lOWarn.Add);
+                UWGameFolder.AdoptLegacyFile(root, uw1, UWRulesJson.FileName, log.Add, warn.Add);
                 Check.Bool("game folder: an old rules.json beside settings.json moves into UW1, its text kept",
-                    !File.Exists(Path.Combine(lsRoot, UWRulesJson.FileName)) && File.Exists(lsTarget)
-                    && File.ReadAllText(lsTarget).Contains("manaPerCircle") && lOLog.Count == 1 && lOWarn.Count == 0, true);
+                    !File.Exists(Path.Combine(root, UWRulesJson.FileName)) && File.Exists(target)
+                    && File.ReadAllText(target).Contains("manaPerCircle") && log.Count == 1 && warn.Count == 0, true);
 
-                File.WriteAllText(Path.Combine(lsRoot, UWRulesJson.FileName), "{ }");
+                File.WriteAllText(Path.Combine(root, UWRulesJson.FileName), "{ }");
                 Check.Str("game folder: with both, UW1's counts",
-                    UWGameFolder.AdoptLegacyFile(lsRoot, lOUw1, UWRulesJson.FileName, lOLog.Add, lOWarn.Add), lsTarget);
+                    UWGameFolder.AdoptLegacyFile(root, uw1, UWRulesJson.FileName, log.Add, warn.Add), target);
                 Check.Bool("game folder: ... neither is overwritten, and a warning names both",
-                    File.ReadAllText(lsTarget).Contains("manaPerCircle") && File.ReadAllText(Path.Combine(lsRoot, UWRulesJson.FileName)) == "{ }"
-                    && lOWarn.Count == 1, true);
+                    File.ReadAllText(target).Contains("manaPerCircle") && File.ReadAllText(Path.Combine(root, UWRulesJson.FileName)) == "{ }"
+                    && warn.Count == 1, true);
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsRoot, true);
+                    Directory.Delete(root, true);
                 }
                 catch (IOException)
                 {
@@ -87,247 +86,247 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        private static void fCheckRules(CheckContext pOContext)
+        private void CheckRules(CheckContext context)
         {
             Check.Group("Rule set (UWRules at the original's values, rules.json)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                fCheckRulesPin(pOContext);
-                fCheckRuleAnchors();
-                fCheckRulesAllKeys();
-                fCheckRulesFile();
-                fCheckRulesFileFolder();
-                fCheckRulesSession();
-                fCheckRulesReachTheGame();
-                fCheckRulesReachTheCreatures(pOContext);
-                fCheckRulesReachTheGameWave2B();
-                fCheckOriginalBugFixes();
+                CheckRulesPin(context);
+                CheckRuleAnchors();
+                CheckRulesAllKeys();
+                CheckRulesFile();
+                CheckRulesFileFolder();
+                CheckRulesSession();
+                CheckRulesReachTheGame();
+                CheckRulesReachTheCreatures(context);
+                CheckRulesReachTheGameWave2B();
+                CheckOriginalBugFixes();
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>The original's set, written, against the pin.</summary>
-        private static void fCheckRulesPin(CheckContext pOContext)
+        private static void CheckRulesPin(CheckContext context)
         {
-            string lsNow = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
-            string lsFolder = fGetPinsFolder();
+            string now = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
+            string folder = GetPinsFolder();
 
-            if (lsFolder == null)
+            if (folder == null)
             {
                 Check.Pass("rules: pin", "no source tree here, nothing to compare");
 
                 return;
             }
 
-            string lsPath = Path.Combine(lsFolder, RulesPinFile);
+            string path = Path.Combine(folder, RulesPinFile);
 
-            if (pOContext.Record)
+            if (context.Record)
             {
-                Directory.CreateDirectory(lsFolder);
-                File.WriteAllText(lsPath, lsNow);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(path, now);
                 Check.Pass("rules: recorded", UWRules.Entries.Count + " keys into " + PinsFolder + "/" + RulesPinFile);
 
                 return;
             }
 
-            if (!File.Exists(lsPath))
+            if (!File.Exists(path))
             {
                 Check.Fail("rules: pin file " + PinsFolder + "/" + RulesPinFile, "missing - run once with --record");
 
                 return;
             }
 
-            string[] lsPinned = File.ReadAllText(lsPath).Replace("\r\n", "\n").Split('\n');
-            string[] lsLines = lsNow.Split('\n');
+            string[] pinned = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+            string[] lines = now.Split('\n');
 
-            if (lsPinned.SequenceEqual(lsLines))
+            if (pinned.SequenceEqual(lines))
             {
                 Check.Pass("rules: the original's set as pinned", UWRules.Entries.Count + " keys");
 
                 return;
             }
 
-            List<string> lsDiffer = new List<string>();
+            List<string> differ = new List<string>();
 
-            foreach (string lsLine in lsLines.Except(lsPinned))
-                lsDiffer.Add("now    " + lsLine.Trim());
+            foreach (string line in lines.Except(pinned))
+                differ.Add("now    " + line.Trim());
 
-            foreach (string lsLine in lsPinned.Except(lsLines))
-                lsDiffer.Add("pinned " + lsLine.Trim());
+            foreach (string line in pinned.Except(lines))
+                differ.Add("pinned " + line.Trim());
 
-            Check.Fail("rules: the original's set as pinned", lsDiffer.Count + " line(s) differ - re-record with --record if meant");
+            Check.Fail("rules: the original's set as pinned", differ.Count + " line(s) differ - re-record with --record if meant");
 
-            for (int liAt = 0; liAt < lsDiffer.Count && liAt < 12; liAt++)
-                Console.WriteLine("         " + lsDiffer[liAt]);
+            for (int at = 0; at < differ.Count && at < 12; at++)
+                Console.WriteLine("         " + differ[at]);
         }
 
         /// <summary>Every rule: a well-formed key, a meaning, an anchor that exists and equals the
         /// default, a table that is a copy of its anchor, a default not below the minimum.</summary>
-        private static void fCheckRuleAnchors()
+        private static void CheckRuleAnchors()
         {
-            UWRules lORules = UWRules.CreateOriginal();
-            List<string> lsWrong = new List<string>();
-            SortedDictionary<string, int> lOPerDomain = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            UWRules rules = UWRules.CreateOriginal();
+            List<string> wrong = new List<string>();
+            SortedDictionary<string, int> perDomain = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
-            foreach (UWRuleEntry lOEntry in UWRules.Entries)
+            foreach (UWRuleEntry entry in UWRules.Entries)
             {
-                string lsDomain = lOEntry.Key.Substring(0, lOEntry.Key.IndexOf('.'));
+                string domain = entry.Key.Substring(0, entry.Key.IndexOf('.'));
 
-                lOPerDomain.TryGetValue(lsDomain, out int liCount);
-                lOPerDomain[lsDomain] = liCount + 1;
+                perDomain.TryGetValue(domain, out int count);
+                perDomain[domain] = count + 1;
 
-                if (!mORuleKey.IsMatch(lOEntry.Key))
-                    lsWrong.Add(lOEntry.Key + ": not a dotted lowerCamel key");
+                if (!s_ruleKey.IsMatch(entry.Key))
+                    wrong.Add(entry.Key + ": not a dotted lowerCamel key");
 
-                if (!lOEntry.IsDescribed)
+                if (!entry.IsDescribed)
                 {
-                    lsWrong.Add(lOEntry.Key + ": no UWRule attribute");
+                    wrong.Add(entry.Key + ": no UWRule attribute");
 
                     continue;
                 }
 
-                if (string.IsNullOrWhiteSpace(lOEntry.Meaning) || lOEntry.Meaning.IndexOf('\n') >= 0)
-                    lsWrong.Add(lOEntry.Key + ": no one-line meaning");
+                if (string.IsNullOrWhiteSpace(entry.Meaning) || entry.Meaning.IndexOf('\n') >= 0)
+                    wrong.Add(entry.Key + ": no one-line meaning");
 
-                object lOAnchor = lOEntry.GetAnchorValue();
-                object lOValue = lOEntry.GetValue(lORules);
+                object anchor = entry.GetAnchorValue();
+                object value = entry.GetValue(rules);
 
-                if (lOAnchor == null)
+                if (anchor == null)
                 {
-                    lsWrong.Add(lOEntry.Key + ": anchor " + lOEntry.AnchorText + " not found");
+                    wrong.Add(entry.Key + ": anchor " + entry.AnchorText + " not found");
 
                     continue;
                 }
 
-                if (lOValue is int[] liTable)
+                if (value is int[] table)
                 {
-                    if (!(lOAnchor is int[] liAnchorTable) || !liTable.SequenceEqual(liAnchorTable))
-                        lsWrong.Add(lOEntry.Key + ": " + fRuleText(lOValue) + ", anchor " + lOEntry.AnchorText + " " + fRuleText(lOAnchor));
-                    else if (ReferenceEquals(liTable, lOAnchor))
-                        lsWrong.Add(lOEntry.Key + ": the anchor's table itself, not a copy");
+                    if (!(anchor is int[] anchorTable) || !table.SequenceEqual(anchorTable))
+                        wrong.Add(entry.Key + ": " + RuleText(value) + ", anchor " + entry.AnchorText + " " + RuleText(anchor));
+                    else if (ReferenceEquals(table, anchor))
+                        wrong.Add(entry.Key + ": the anchor's table itself, not a copy");
 
-                    if (liTable.Any(liValue => liValue < lOEntry.Minimum))
-                        lsWrong.Add(lOEntry.Key + ": a default below the minimum " + lOEntry.Minimum);
+                    if (table.Any(number => number < entry.Minimum))
+                        wrong.Add(entry.Key + ": a default below the minimum " + entry.Minimum);
 
-                    if (liTable.Any(liValue => liValue > lOEntry.Maximum))
-                        lsWrong.Add(lOEntry.Key + ": a default above the maximum " + lOEntry.Maximum);
+                    if (table.Any(number => number > entry.Maximum))
+                        wrong.Add(entry.Key + ": a default above the maximum " + entry.Maximum);
                 }
                 else
                 {
-                    if (!Equals(lOValue, lOAnchor))
-                        lsWrong.Add(lOEntry.Key + ": " + fRuleText(lOValue) + ", anchor " + lOEntry.AnchorText + " " + fRuleText(lOAnchor));
+                    if (!Equals(value, anchor))
+                        wrong.Add(entry.Key + ": " + RuleText(value) + ", anchor " + entry.AnchorText + " " + RuleText(anchor));
 
-                    if (lOValue is int liValue && liValue < lOEntry.Minimum)
-                        lsWrong.Add(lOEntry.Key + ": the default below the minimum " + lOEntry.Minimum);
+                    if (value is int number && number < entry.Minimum)
+                        wrong.Add(entry.Key + ": the default below the minimum " + entry.Minimum);
 
-                    if (lOValue is int liTop && liTop > lOEntry.Maximum)
-                        lsWrong.Add(lOEntry.Key + ": the default above the maximum " + lOEntry.Maximum);
+                    if (value is int top && top > entry.Maximum)
+                        wrong.Add(entry.Key + ": the default above the maximum " + entry.Maximum);
                 }
             }
 
-            Check.Pass("rules: keys per domain", string.Join(", ", lOPerDomain.Select(lOPair => lOPair.Key + " " + lOPair.Value)));
+            Check.Pass("rules: keys per domain", string.Join(", ", perDomain.Select(pair => pair.Key + " " + pair.Value)));
 
-            if (lsWrong.Count == 0)
+            if (wrong.Count == 0)
                 Check.Pass("rules: every rule at its anchor const", UWRules.Entries.Count + " of " + UWRules.Entries.Count);
             else
-                foreach (string lsLine in lsWrong)
-                    Check.Fail("rules: every rule at its anchor const", lsLine);
+                foreach (string line in wrong)
+                    Check.Fail("rules: every rule at its anchor const", line);
         }
 
         /// <summary>A file that sets every key to another value: each is taken, nothing is
         /// reported, the original's set stays untouched, and the changed set written and read again
         /// is the same.</summary>
-        private static void fCheckRulesAllKeys()
+        private static void CheckRulesAllKeys()
         {
-            UWRules lOOriginal = UWRules.CreateOriginal();
-            StringBuilder lOJson = new StringBuilder("{\n");
-            Dictionary<string, object> lOWanted = new Dictionary<string, object>(StringComparer.Ordinal);
+            UWRules original = UWRules.CreateOriginal();
+            StringBuilder json = new StringBuilder("{\n");
+            Dictionary<string, object> wanted = new Dictionary<string, object>(StringComparer.Ordinal);
 
-            foreach (UWRuleEntry lOEntry in UWRules.Entries)
+            foreach (UWRuleEntry entry in UWRules.Entries)
             {
-                object lOOther = fOtherValue(lOEntry.GetValue(lOOriginal), lOEntry.Maximum);
+                object other = OtherValue(entry.GetValue(original), entry.Maximum);
 
-                lOWanted[lOEntry.Key] = lOOther;
-                lOJson.Append("  \"").Append(lOEntry.Key).Append("\": ").Append(fRuleText(lOOther)).Append(",\n");
+                wanted[entry.Key] = other;
+                json.Append("  \"").Append(entry.Key).Append("\": ").Append(RuleText(other)).Append(",\n");
             }
 
-            lOJson.Append("}\n");
+            json.Append("}\n");
 
-            UWRules lOChanged = UWRules.CreateOriginal();
-            UWRulesReport lOReport = UWRulesJson.Apply(lOChanged, lOJson.ToString(), "every key");
-            List<string> lsNotTaken = new List<string>();
+            UWRules changed = UWRules.CreateOriginal();
+            UWRulesReport report = UWRulesJson.Apply(changed, json.ToString(), "every key");
+            List<string> notTaken = new List<string>();
 
-            foreach (UWRuleEntry lOEntry in UWRules.Entries)
+            foreach (UWRuleEntry entry in UWRules.Entries)
             {
-                if (fRuleText(lOEntry.GetValue(lOChanged)) != fRuleText(lOWanted[lOEntry.Key]))
-                    lsNotTaken.Add(lOEntry.Key);
+                if (RuleText(entry.GetValue(changed)) != RuleText(wanted[entry.Key]))
+                    notTaken.Add(entry.Key);
             }
 
-            Check.Str("rules: every key set to another value, nothing reported", fReportText(lOReport), "");
-            Check.Int("rules: every key set to another value, each one taken", lOReport.Applied.Count, UWRules.Entries.Count);
-            Check.Str("rules: every key set to another value, each one holds it", string.Join(", ", lsNotTaken), "");
-            fExpectSameRules("rules: the original's set is untouched by it", UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1),
-                UWRulesJson.Write(lOOriginal, false, UWGame.Uw1));
+            Check.Str("rules: every key set to another value, nothing reported", ReportText(report), "");
+            Check.Int("rules: every key set to another value, each one taken", report.Applied.Count, UWRules.Entries.Count);
+            Check.Str("rules: every key set to another value, each one holds it", string.Join(", ", notTaken), "");
+            ExpectSameRules("rules: the original's set is untouched by it", UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1),
+                UWRulesJson.Write(original, false, UWGame.Uw1));
 
-            UWRules lOAgain = UWRules.CreateOriginal();
+            UWRules again = UWRules.CreateOriginal();
 
-            UWRulesJson.Apply(lOAgain, UWRulesJson.Write(lOChanged, false, UWGame.Uw1));
-            fExpectSameRules("rules: a changed set written and read again is the same", UWRulesJson.Write(lOAgain, false, UWGame.Uw1),
-                UWRulesJson.Write(lOChanged, false, UWGame.Uw1));
+            UWRulesJson.Apply(again, UWRulesJson.Write(changed, false, UWGame.Uw1));
+            ExpectSameRules("rules: a changed set written and read again is the same", UWRulesJson.Write(again, false, UWGame.Uw1),
+                UWRulesJson.Write(changed, false, UWGame.Uw1));
         }
 
         /// <summary>The edges of a rules.json.</summary>
-        private static void fCheckRulesFile()
+        private static void CheckRulesFile()
         {
-            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
+            string original = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
 
             // The template (uwdump rules-template) is a valid file as it stands: comments and all.
-            UWRules lORules = UWRules.CreateOriginal();
-            UWRulesReport lOReport = UWRulesJson.Apply(lORules, UWRulesJson.Write(UWRules.CreateOriginal(), true, UWGame.Uw1), "template");
+            UWRules rules = UWRules.CreateOriginal();
+            UWRulesReport report = UWRulesJson.Apply(rules, UWRulesJson.Write(UWRules.CreateOriginal(), true, UWGame.Uw1), "template");
 
-            Check.Str("rules file: the template reads cleanly", fReportText(lOReport), "");
-            Check.Int("rules file: the template sets every key", lOReport.Applied.Count, UWRules.Entries.Count);
-            fExpectSameRules("rules file: the template leaves the original's values", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
+            Check.Str("rules file: the template reads cleanly", ReportText(report), "");
+            Check.Int("rules file: the template sets every key", report.Applied.Count, UWRules.Entries.Count);
+            ExpectSameRules("rules file: the template leaves the original's values", UWRulesJson.Write(rules, false, UWGame.Uw1), original);
 
-            // The second game's template (uwdump rules-template --game uw2, 2026-11-25): valid too, its values
+            // The second game's template (uwdump rules-template --game uw2): valid too, its values
             // the second game's set, and the keys whose value is not the first game's name that value. It is
             // laid over the second game's set, as the game lays UW2/rules.json (a list keeps its length:
             // story.unpushableNpcs is empty there, one entry in the first game's).
-            UWRules lOUw2 = UWRules.CreateOriginal(UWGameProfiles.Uw2);
-            string lsUw2Template = UWRulesJson.Write(lOUw2, true, UWGame.Uw2);
+            UWRules uw2 = UWRules.CreateOriginal(UWGameProfiles.Uw2);
+            string uw2Template = UWRulesJson.Write(uw2, true, UWGame.Uw2);
 
-            lORules = UWRules.CreateOriginal(UWGameProfiles.Uw2);
-            lOReport = UWRulesJson.Apply(lORules, lsUw2Template, "template uw2");
+            rules = UWRules.CreateOriginal(UWGameProfiles.Uw2);
+            report = UWRulesJson.Apply(rules, uw2Template, "template uw2");
             Check.Str("rules file: the second game's template reads cleanly and sets every key",
-                fReportText(lOReport) + lOReport.Applied.Count, UWRules.Entries.Count.ToString());
-            fExpectSameRules("rules file: the second game's template gives the second game's values", UWRulesJson.Write(lORules, false, UWGame.Uw1),
-                UWRulesJson.Write(lOUw2, false, UWGame.Uw1));
+                ReportText(report) + report.Applied.Count, UWRules.Entries.Count.ToString());
+            ExpectSameRules("rules file: the second game's template gives the second game's values", UWRulesJson.Write(rules, false, UWGame.Uw1),
+                UWRulesJson.Write(uw2, false, UWGame.Uw1));
             Check.Int("rules file: the second game's template names the first game's value where it differs",
-                lsUw2Template.Split(new[] { "(The first game: " }, StringSplitOptions.None).Length - 1, 8);
+                uw2Template.Split(new[] { "(The first game: " }, StringSplitOptions.None).Length - 1, 8);
 
             // Malformed: nothing of it counts.
-            lORules = UWRules.CreateOriginal();
-            lOReport = UWRulesJson.Apply(lORules, "{\n  \"combat.player.easyAttackBonus\": 4,\n  \"combat.skillCheck.rollRange\" 41\n}");
-            Check.Str("rules file: a malformed file is reported with its line", lOReport.Error, "line 3: expected :");
-            fExpectSameRules("rules file: a malformed file takes nothing", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
-            Check.Int("rules file: a malformed file applies no key", lOReport.Applied.Count, 0);
+            rules = UWRules.CreateOriginal();
+            report = UWRulesJson.Apply(rules, "{\n  \"combat.player.easyAttackBonus\": 4,\n  \"combat.skillCheck.rollRange\" 41\n}");
+            Check.Str("rules file: a malformed file is reported with its line", report.Error, "line 3: expected :");
+            ExpectSameRules("rules file: a malformed file takes nothing", UWRulesJson.Write(rules, false, UWGame.Uw1), original);
+            Check.Int("rules file: a malformed file applies no key", report.Applied.Count, 0);
 
-            lOReport = UWRulesJson.Apply(UWRules.CreateOriginal(), "{ \"combat.player.easyAttackBonus\": 4");
-            Check.Str("rules file: a file that ends early", lOReport.Error,
+            report = UWRulesJson.Apply(UWRules.CreateOriginal(), "{ \"combat.player.easyAttackBonus\": 4");
+            Check.Str("rules file: a file that ends early", report.Error,
                 "the file ends too early (expected , or } after the value of combat.player.easyAttackBonus)");
 
-            lOReport = UWRulesJson.Apply(UWRules.CreateOriginal(), "[1, 2]");
-            Check.Str("rules file: a list instead of an object", lOReport.Error, "line 1: expected {");
+            report = UWRulesJson.Apply(UWRules.CreateOriginal(), "[1, 2]");
+            Check.Str("rules file: a list instead of an object", report.Error, "line 1: expected {");
 
             // The forgiving part: each bad key is reported and skipped, the good ones count.
-            lORules = UWRules.CreateOriginal();
-            lOReport = UWRulesJson.Apply(lORules,
+            rules = UWRules.CreateOriginal();
+            report = UWRulesJson.Apply(rules,
                 "// a comment\n{\n" +
                 "  \"combat.player.easyAttackBonus\": 4, /* inline */\n" +
                 "  \"combat.noSuchRule\": 1,\n" +
@@ -340,9 +339,9 @@ namespace UnderworldRevisited.Tools
                 "  \"combat.player.missileTarget\": 12,\n" +
                 "}\n");
 
-            Check.Str("rules file: the keys taken", string.Join(", ", lOReport.Applied),
+            Check.Str("rules file: the keys taken", string.Join(", ", report.Applied),
                 "combat.player.easyAttackBonus, combat.player.missileTarget");
-            Check.Str("rules file: the problems, in the file's order", string.Join(" | ", lOReport.Problems),
+            Check.Str("rules file: the problems, in the file's order", string.Join(" | ", report.Problems),
                 "combat.noSuchRule: unknown key"
                 + " | Combat.Player.EasyAttackBonus: unknown key (did you mean combat.player.easyAttackBonus?)"
                 + " | combat.skillCheck.rollRange: wants a whole number - the default stays"
@@ -350,91 +349,90 @@ namespace UnderworldRevisited.Tools
                 + " | combat.damage.unarmedBase: wants a whole number - the default stays"
                 + " | combat.skillCheck.successAtMost: wants a whole number - the default stays"
                 + " | combat.player.missileTarget: given twice, the last one counts");
-            Check.Int("rules file: a taken key holds its value", lORules.Combat.Player.EasyAttackBonus, 4);
-            Check.Int("rules file: the last of a doubled key counts", lORules.Combat.Player.MissileTarget, 12);
-            Check.Int("rules file: a skipped key keeps its default", lORules.Combat.SkillCheck.RollRange, UWSkillCheck.RollRange);
-            Check.Int("rules file: a value below the minimum keeps the default", lORules.Combat.Damage.ArmedStrengthDivisor,
+            Check.Int("rules file: a taken key holds its value", rules.Combat.Player.EasyAttackBonus, 4);
+            Check.Int("rules file: the last of a doubled key counts", rules.Combat.Player.MissileTarget, 12);
+            Check.Int("rules file: a skipped key keeps its default", rules.Combat.SkillCheck.RollRange, UWSkillCheck.RollRange);
+            Check.Int("rules file: a value below the minimum keeps the default", rules.Combat.Damage.ArmedStrengthDivisor,
                 UWCombat.ArmedStrengthDivisor);
-            Check.Str("rules file: the summary", lOReport.Summary, "rules.json: 2 rules taken, 7 problems");
+            Check.Str("rules file: the summary", report.Summary, "rules.json: 2 rules taken, 7 problems");
 
-            fCheckRulesTableLength();
+            CheckRulesTableLength();
 
-            // THE 16-BIT CEILING (2026-10-26, per user: motion.speed.forward 1880 stopped the run):
+            // THE 16-BIT CEILING (motion.speed.forward 1880 stopped the run):
             // a value above a rule's maximum is reported and the default stays.
-            lORules = UWRules.CreateOriginal();
-            lOReport = UWRulesJson.Apply(lORules,
+            rules = UWRules.CreateOriginal();
+            report = UWRulesJson.Apply(rules,
                 "{ \"motion.speed.forward\": 1880, \"motion.speed.tenthsByState\": [10, 3, 5, 10, 1, 7, 11],"
                 + " \"motion.speed.slide\": 400 }");
-            Check.Str("rules file: values above the maximum, the problems", string.Join(" | ", lOReport.Problems),
+            Check.Str("rules file: values above the maximum, the problems", string.Join(" | ", report.Problems),
                 "motion.speed.forward: must be at most " + UWRulesMotion.SpeedRules.MaxForward + " - the default stays"
                 + " | motion.speed.tenthsByState: entry 6 must be at most 10 - the default stays");
-            Check.Int("rules file: a value above the maximum keeps the default", lORules.Motion.Speed.Forward,
+            Check.Int("rules file: a value above the maximum keeps the default", rules.Motion.Speed.Forward,
                 UWPlayerMotion.BaseForwardSpeed);
             Check.Int("rules file: the run's ceiling holds in 16 bits",
                 (UWPlayerMotion.WalkRun >> 2) * UWRulesMotion.SpeedRules.MaxForward <= short.MaxValue ? 1 : 0, 1);
-            Check.Int("rules file: the good key beside them is taken", lORules.Motion.Speed.Slide, 400);
+            Check.Int("rules file: the good key beside them is taken", rules.Motion.Speed.Slide, 400);
 
             // A file on disk, and none.
-            string lsPath = Path.Combine(Path.GetTempPath(), "uwselfcheck-rules-" + Guid.NewGuid().ToString("N") + ".json");
+            string path = Path.Combine(Path.GetTempPath(), "uwselfcheck-rules-" + Guid.NewGuid().ToString("N") + ".json");
 
             try
             {
-                File.WriteAllText(lsPath, "{ \"combat.damage.unarmedBase\": 9 }");
-                lORules = UWRules.CreateOriginal();
-                lOReport = UWRulesJson.ApplyFile(lORules, lsPath);
-                Check.Str("rules file: a file on disk is read", lOReport.Summary + " / " + lORules.Combat.Damage.UnarmedBase,
+                File.WriteAllText(path, "{ \"combat.damage.unarmedBase\": 9 }");
+                rules = UWRules.CreateOriginal();
+                report = UWRulesJson.ApplyFile(rules, path);
+                Check.Str("rules file: a file on disk is read", report.Summary + " / " + rules.Combat.Damage.UnarmedBase,
                     "rules.json: 1 rule taken / 9");
             }
             finally
             {
-                File.Delete(lsPath);
+                File.Delete(path);
             }
 
-            lORules = UWRules.CreateOriginal();
-            lOReport = UWRulesJson.ApplyFile(lORules, lsPath);
-            Check.Str("rules file: no file is the original's rules", lOReport.Summary, "the original's rules (no rules.json)");
-            Check.Bool("rules file: no file is no problem", lOReport.HasProblems, false);
-            fExpectSameRules("rules file: no file changes nothing", UWRulesJson.Write(lORules, false, UWGame.Uw1), lsOriginal);
+            rules = UWRules.CreateOriginal();
+            report = UWRulesJson.ApplyFile(rules, path);
+            Check.Str("rules file: no file is the original's rules", report.Summary, "the original's rules (no rules.json)");
+            Check.Bool("rules file: no file is no problem", report.HasProblems, false);
+            ExpectSameRules("rules file: no file changes nothing", UWRulesJson.Write(rules, false, UWGame.Uw1), original);
         }
 
-        /// <summary>The set on the session: a new one has the original's, two share nothing, Current
-        /// forwards, and ApplyRulesFile starts from the original's each time.</summary>
-        private static void fCheckRulesSession()
+        /// <summary>The set on the session: a new one has the original's, two share nothing,
+        /// and ApplyRulesFile starts from the original's each time.</summary>
+        private void CheckRulesSession()
         {
-            string lsOriginal = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
-            UWGameSession lOFirst = new UWGameSession(UWGameProfiles.Uw1, 1);
-            UWGameSession lOSecond = new UWGameSession(UWGameProfiles.Uw1, 1);
+            string original = UWRulesJson.Write(UWRules.CreateOriginal(), false, UWGame.Uw1);
+            UWGameSession first = new UWGameSession(UWGameProfiles.Uw1, 1);
+            UWGameSession second = new UWGameSession(UWGameProfiles.Uw1, 1);
 
-            fExpectSameRules("rules session: a new session has the original's rules", UWRulesJson.Write(lOFirst.Rules, false, UWGame.Uw1), lsOriginal);
-            Check.Bool("rules session: two sessions share no rule set", ReferenceEquals(lOFirst.Rules, lOSecond.Rules)
-                || ReferenceEquals(lOFirst.Rules.Combat, lOSecond.Rules.Combat), false);
+            ExpectSameRules("rules session: a new session has the original's rules", UWRulesJson.Write(first.Rules, false, UWGame.Uw1), original);
+            Check.Bool("rules session: two sessions share no rule set", ReferenceEquals(first.Rules, second.Rules)
+                || ReferenceEquals(first.Rules.Combat, second.Rules.Combat), false);
 
-            UWGameSession.MakeCurrent(lOFirst);
-            Check.Bool("rules session: UWRules.Current is the current session's", ReferenceEquals(UWRules.Current, lOFirst.Rules), true);
+            Session = first;
 
-            string lsPath = Path.Combine(Path.GetTempPath(), "uwselfcheck-rules-" + Guid.NewGuid().ToString("N") + ".json");
+            string path = Path.Combine(Path.GetTempPath(), "uwselfcheck-rules-" + Guid.NewGuid().ToString("N") + ".json");
 
             try
             {
-                File.WriteAllText(lsPath, "{ \"combat.player.easyAttackBonus\": 5 }");
-                lOFirst.ApplyRulesFile(lsPath);
-                Check.Int("rules session: ApplyRulesFile takes the file", UWRules.Current.Combat.Player.EasyAttackBonus, 5);
+                File.WriteAllText(path, "{ \"combat.player.easyAttackBonus\": 5 }");
+                first.ApplyRulesFile(path);
+                Check.Int("rules session: ApplyRulesFile takes the file", Session.Rules.Combat.Player.EasyAttackBonus, 5);
 
-                File.WriteAllText(lsPath, "{ \"combat.player.missileTarget\": 9 }");
-                lOFirst.ApplyRulesFile(lsPath);
+                File.WriteAllText(path, "{ \"combat.player.missileTarget\": 9 }");
+                first.ApplyRulesFile(path);
                 Check.Str("rules session: a key taken out of the file goes back to its default",
-                    UWRules.Current.Combat.Player.EasyAttackBonus + " / " + UWRules.Current.Combat.Player.MissileTarget,
+                    Session.Rules.Combat.Player.EasyAttackBonus + " / " + Session.Rules.Combat.Player.MissileTarget,
                     UWPlayerAttack.EasyDifficultyAttackBonus + " / 9");
             }
             finally
             {
-                File.Delete(lsPath);
+                File.Delete(path);
             }
 
-            UWRulesReport lOReport = lOFirst.ApplyRulesFile(lsPath);
+            UWRulesReport report = first.ApplyRulesFile(path);
 
-            fExpectSameRules("rules session: without the file the original's rules again", UWRulesJson.Write(lOFirst.Rules, false, UWGame.Uw1), lsOriginal);
-            Check.Bool("rules session: the report is kept on the session", ReferenceEquals(lOFirst.RulesReport, lOReport), true);
+            ExpectSameRules("rules session: without the file the original's rules again", UWRulesJson.Write(first.Rules, false, UWGame.Uw1), original);
+            Check.Bool("rules session: the report is kept on the session", ReferenceEquals(first.RulesReport, report), true);
         }
 
         /// <summary>
@@ -442,202 +440,199 @@ namespace UnderworldRevisited.Tools
         /// and then with a rules.json of the current session - so a rule that is declared but still
         /// read from its const somewhere would show here.
         /// </summary>
-        private static void fCheckRulesReachTheGame()
+        private void CheckRulesReachTheGame()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 3);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            UWRunicMagic.Spell lOCircleThree = new UWRunicMagic.Spell(12, 0, 0, 0);
-            UWPlayerVitals lOVitals = new UWPlayerVitals(null);
+            UWRunicMagic.Spell circleThree = new UWRunicMagic.Spell(12, 0, 0, 0);
+            UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
 
-            lOVitals.PoisonFromToadstool();
+            vitals.PoisonFromToadstool();
 
-            string lsOriginal = string.Join(" / ",
-                UWSkillCheck.GetResult(16),
-                UWCombat.GetRawBaseDamage(0, true, 18, 10, 0),
-                lOCircleThree.ManaCost,
-                UWExperience.GetMaximumHealth(20, 5),
-                UWExperience.GetNextLevelExperience(1),
-                lOVitals.Poison);
+            string original = string.Join(" / ",
+                Session.SkillCheck.GetResult(16),
+                Session.Combat.GetRawBaseDamage(0, true, 18, 10, 0),
+                Session.RunicMagic.ManaCostOf(circleThree),
+                Session.Experience.GetMaximumHealth(20, 5),
+                Session.Experience.GetNextLevelExperience(1),
+                vitals.Poison);
 
             Check.Str("rules reach the game: at the original's values (band, unarmed base, mana, hit points, level, toadstool)",
-                lsOriginal, "Success / 11 / 9 / 50 / 500 / 4");
+                original, "Success / 11 / 9 / 50 / 500 / 4");
 
-            UWRulesJson.Apply(lOSession.Rules,
+            UWRulesJson.Apply(session.Rules,
                 "{ \"combat.skillCheck.failureAtMost\": 20, \"combat.damage.unarmedBase\": 10, \"magic.manaPerCircle\": 4,"
                 + " \"experience.maxHealth.base\": 40, \"experience.pointsPerLevelUnit\": 1000, \"vitals.toadstool.poison\": 6,"
                 + " \"magic.duration.longDice\": 0, \"magic.duration.longBonus\": 5 }");
 
-            lOVitals = new UWPlayerVitals(null);
-            lOVitals.PoisonFromToadstool();
+            vitals = new UWPlayerVitals(null, Session);
+            vitals.PoisonFromToadstool();
 
-            string lsChanged = string.Join(" / ",
-                UWSkillCheck.GetResult(16),
-                UWCombat.GetRawBaseDamage(0, true, 18, 10, 0),
-                lOCircleThree.ManaCost,
-                UWExperience.GetMaximumHealth(20, 5),
-                UWExperience.GetNextLevelExperience(1),
-                lOVitals.Poison);
+            string changed = string.Join(" / ",
+                Session.SkillCheck.GetResult(16),
+                Session.Combat.GetRawBaseDamage(0, true, 18, 10, 0),
+                Session.RunicMagic.ManaCostOf(circleThree),
+                Session.Experience.GetMaximumHealth(20, 5),
+                Session.Experience.GetNextLevelExperience(1),
+                vitals.Poison);
 
-            Check.Str("rules reach the game: with a rules.json", lsChanged, "Failure / 17 / 12 / 60 / 1000 / 6");
-            Check.Int("rules reach the game: a long spell's duration from the set's dice", UWSpellCasting.RollStability(0x80), 5);
+            Check.Str("rules reach the game: with a rules.json", changed, "Failure / 17 / 12 / 60 / 1000 / 6");
+            Check.Int("rules reach the game: a long spell's duration from the set's dice", Session.SpellCasting.RollStability(0x80), 5);
         }
 
         /// <summary>
-        /// THE SAME FOR WAVE 2 (2026-10-26): one call site per domain of critter.*, respawn.* and
+        /// THE SAME FOR THE CREATURES: one call site per domain of critter.*, respawn.* and
         /// motion.*, and the switch that left UWSettings - first at the original's values, then with a
-        /// rules.json of the current session. The lava, the Void and the swing's charge step are read
-        /// by the Unity hosts (UWPlayerTerrain, UWVoidEffects, UWPlayerAttackHost) and are the user
-        /// test's.
+        /// rules.json of the current session. The lava and the swing's charge step are
+        /// read by the Unity hosts (UWPlayerTerrain, UWPlayerAttackController) and are checked by hand.
         /// </summary>
-        private static void fCheckRulesReachTheCreatures(CheckContext pOContext)
+        private void CheckRulesReachTheCreatures(CheckContext context)
         {
             // The data first: loading it begins a session of its own.
-            DataImport lOData = pOContext.Data;
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
+            DataImport data = context.Data;
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 3);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            UWTilePos lOPlayerTile = new UWTilePos(10, 10);
+            UWTilePos playerTile = new UWTilePos(10, 10);
 
-            string lsOriginal = string.Join(" / ",
-                UWCritterCombat.GetStrongScoreBonus(0),
-                UWCritterCombat.HalveOnEasy(5, true),
-                UWCritterCombat.ShouldDropCorpse(1, 6),
-                UWCritterCombat.GetKillExperience(10, 4, 0),
-                UWCritterRules.IsFarFromBoth(10, 1, 10, 1),
-                UWPlayerVitals.GetMovingNoise(1f),
-                UWRespawnRules.IsNearPlayer(lOPlayerTile, 18, 10),
-                UWImpactRules.CausesDamage(4),
-                UWImpactRules.ApplyAcrobat(3, 15, true),
-                UWArmourProtection.ResistBlowsAddsArmour);
+            string original = string.Join(" / ",
+                Session.CritterCombat.GetStrongScoreBonus(0),
+                Session.CritterCombat.HalveOnEasy(5, true),
+                Session.CritterCombat.ShouldDropCorpse(1, 6),
+                Session.CritterCombat.GetKillExperience(10, 4, 0),
+                UWCritterRules.IsFarFromBoth(10, 1, 10, 1, Session.Rules.Critter.Sense.FarTilesSquared),
+                UWPlayerNoise.GetMovingNoise(Session.Rules, 1f),
+                Session.RespawnRules.IsNearPlayer(playerTile, 18, 10),
+                Session.ImpactRules.CausesDamage(4),
+                Session.ImpactRules.ApplyAcrobat(3, 15, true),
+                Session.ArmourProtection.ResistBlowsAddsArmour);
 
             Check.Str("rules reach the creatures: at the original's values (strong score, easy, corpse, strong kill, far,"
                 + " noise, respawn near, impact, Acrobat, Resist Blows)",
-                lsOriginal, "7 / 2 / True / 66 / True / 10 / False / True / 1 / False");
+                original, "7 / 2 / True / 66 / True / 10 / False / True / 1 / False");
 
-            UWRulesJson.Apply(lOSession.Rules,
+            UWRulesJson.Apply(session.Rules,
                 "{ \"critter.strong.toHitBase\": 10, \"critter.easyHalvesDamage\": false, \"critter.corpse.chance\": 3,"
                 + " \"critter.strong.experienceBase\": 32, \"critter.sense.farTilesSquared\": 200, \"critter.noise.speedFactor\": 20,"
                 + " \"respawn.playerNearTiles\": 9, \"motion.impact.damageThreshold\": 5, \"motion.impact.acrobatFull\": 60,"
                 + " \"combat.resistBlowsAddsArmour\": true, \"motion.speed.forward\": 1000 }");
 
-            string lsChanged = string.Join(" / ",
-                UWCritterCombat.GetStrongScoreBonus(0),
-                UWCritterCombat.HalveOnEasy(5, true),
-                UWCritterCombat.ShouldDropCorpse(1, 6),
-                UWCritterCombat.GetKillExperience(10, 4, 0),
-                UWCritterRules.IsFarFromBoth(10, 1, 10, 1),
-                UWPlayerVitals.GetMovingNoise(1f),
-                UWRespawnRules.IsNearPlayer(lOPlayerTile, 18, 10),
-                UWImpactRules.CausesDamage(4),
-                UWImpactRules.ApplyAcrobat(3, 15, true),
-                UWArmourProtection.ResistBlowsAddsArmour);
+            string changed = string.Join(" / ",
+                Session.CritterCombat.GetStrongScoreBonus(0),
+                Session.CritterCombat.HalveOnEasy(5, true),
+                Session.CritterCombat.ShouldDropCorpse(1, 6),
+                Session.CritterCombat.GetKillExperience(10, 4, 0),
+                UWCritterRules.IsFarFromBoth(10, 1, 10, 1, Session.Rules.Critter.Sense.FarTilesSquared),
+                UWPlayerNoise.GetMovingNoise(Session.Rules, 1f),
+                Session.RespawnRules.IsNearPlayer(playerTile, 18, 10),
+                Session.ImpactRules.CausesDamage(4),
+                Session.ImpactRules.ApplyAcrobat(3, 15, true),
+                Session.ArmourProtection.ResistBlowsAddsArmour);
 
-            Check.Str("rules reach the creatures: with a rules.json", lsChanged, "10 / 5 / False / 88 / False / 20 / True / False / 2 / True");
+            Check.Str("rules reach the creatures: with a rules.json", changed, "10 / 5 / False / 88 / False / 20 / True / False / 2 / True");
 
             // The motion core reads its speeds when the player is made and placed.
-            if (lOData == null || lOData.CommonObjectProperties == null)
+            if (data == null || data.GameData.CommonObjectProperties == null)
             {
                 Check.Pass("rules reach the motion core", "no COMOBJ.DAT here, nothing to place");
 
                 return;
             }
 
-            UWPlayerMotion lOPlayer = new UWPlayerMotion(new FakeMotionWorld(), lOData.CommonObjectProperties);
+            UWPlayerMotion player = new UWPlayerMotion(new FakeMotionWorld(_context), data.GameData.CommonObjectProperties);
 
-            lOPlayer.PlaceInTile(8, 8);
-            Check.Int("rules reach the motion core: a placed player's forward speed from the set", lOPlayer.ForwardSpeed, 1000);
+            player.PlaceInTile(8, 8);
+            Check.Int("rules reach the motion core: a placed player's forward speed from the set", player.ForwardSpeed, 1000);
         }
 
         /// <summary>A table keeps its length: the first table of the set given too short is reported
         /// and keeps its default (none before a domain brings one).</summary>
-        private static void fCheckRulesTableLength()
+        private static void CheckRulesTableLength()
         {
-            UWRuleEntry lOTable = UWRules.Entries.FirstOrDefault(lOEntry => lOEntry.ValueType == typeof(int[]));
+            UWRuleEntry table = UWRules.Entries.FirstOrDefault(entry => entry.ValueType == typeof(int[]));
 
-            if (lOTable == null)
+            if (table == null)
                 return;
 
-            UWRules lORules = UWRules.CreateOriginal();
-            int[] liDefault = (int[])lOTable.GetValue(lORules);
-            UWRulesReport lOReport = UWRulesJson.Apply(lORules, "{ \"" + lOTable.Key + "\": [1, 2, 3] }");
+            UWRules rules = UWRules.CreateOriginal();
+            int[] defaults = (int[])table.GetValue(rules);
+            UWRulesReport report = UWRulesJson.Apply(rules, "{ \"" + table.Key + "\": [1, 2, 3] }");
 
-            Check.Str("rules file: a table keeps its length", string.Join(" | ", lOReport.Problems),
-                lOTable.Key + ": wants " + liDefault.Length + " numbers, not 3 - the default stays");
-            Check.Str("rules file: a table of the wrong length keeps its default", fRuleText(lOTable.GetValue(lORules)),
-                fRuleText(lOTable.GetAnchorValue()));
+            Check.Str("rules file: a table keeps its length", string.Join(" | ", report.Problems),
+                table.Key + ": wants " + defaults.Length + " numbers, not 3 - the default stays");
+            Check.Str("rules file: a table of the wrong length keeps its default", RuleText(table.GetValue(rules)),
+                RuleText(table.GetAnchorValue()));
         }
 
-        /// <summary>Another value of the same kind that every rule accepts: one more (a table: each
-        /// entry one more), the other switch.</summary>
-        /// <summary>Another value: one more, or one less where one more would pass the rule's
-        /// maximum.</summary>
-        private static object fOtherValue(object pOValue, int piMaximum)
+        /// <summary>Another value of the same kind that every rule accepts: one more, or one less where one more
+        /// would pass the rule's maximum (a table: each entry so; a switch: the other one).</summary>
+        private static object OtherValue(object value, int maximum)
         {
-            switch (pOValue)
+            switch (value)
             {
-                case bool lbValue:
-                    return !lbValue;
+                case bool flag:
+                    return !flag;
 
-                case int[] liTable:
-                    return liTable.Select(liValue => liValue < piMaximum ? liValue + 1 : liValue - 1).ToArray();
+                case int[] table:
+                    return table.Select(number => number < maximum ? number + 1 : number - 1).ToArray();
 
                 default:
-                    return (int)pOValue < piMaximum ? (int)pOValue + 1 : (int)pOValue - 1;
+                    return (int)value < maximum ? (int)value + 1 : (int)value - 1;
             }
         }
 
-        private static string fRuleText(object pOValue)
+        private static string RuleText(object value)
         {
-            switch (pOValue)
+            switch (value)
             {
                 case null:
                     return "null";
 
-                case bool lbValue:
-                    return lbValue ? "true" : "false";
+                case bool flag:
+                    return flag ? "true" : "false";
 
-                case int[] liTable:
-                    return "[" + string.Join(", ", liTable.Select(liValue => liValue.ToString(CultureInfo.InvariantCulture))) + "]";
+                case int[] table:
+                    return "[" + string.Join(", ", table.Select(number => number.ToString(CultureInfo.InvariantCulture))) + "]";
 
                 default:
-                    return Convert.ToString(pOValue, CultureInfo.InvariantCulture);
+                    return Convert.ToString(value, CultureInfo.InvariantCulture);
             }
         }
 
         /// <summary>Two sets written as files are the same; on a difference the first differing
         /// line (a whole file is too long for the report).</summary>
-        private static void fExpectSameRules(string psName, string psActual, string psExpected)
+        private static void ExpectSameRules(string name, string actual, string expected)
         {
-            if (psActual == psExpected)
+            if (actual == expected)
             {
-                Check.Pass(psName, "the same");
+                Check.Pass(name, "the same");
 
                 return;
             }
 
-            string[] lsActual = psActual.Split('\n');
-            string[] lsExpected = psExpected.Split('\n');
+            string[] actualLines = actual.Split('\n');
+            string[] expectedLines = expected.Split('\n');
 
-            for (int liAt = 0; liAt < lsActual.Length || liAt < lsExpected.Length; liAt++)
+            for (int at = 0; at < actualLines.Length || at < expectedLines.Length; at++)
             {
-                string lsA = liAt < lsActual.Length ? lsActual[liAt] : "(end)";
-                string lsE = liAt < lsExpected.Length ? lsExpected[liAt] : "(end)";
+                string a = at < actualLines.Length ? actualLines[at] : "(end)";
+                string e = at < expectedLines.Length ? expectedLines[at] : "(end)";
 
-                if (lsA != lsE)
+                if (a != e)
                 {
-                    Check.Fail(psName, "now " + lsA.Trim() + ", expected " + lsE.Trim());
+                    Check.Fail(name, "now " + a.Trim() + ", expected " + e.Trim());
 
                     return;
                 }
             }
         }
 
-        private static string fReportText(UWRulesReport pOReport)
+        private static string ReportText(UWRulesReport report)
         {
-            return (pOReport.Error ?? string.Empty) + string.Join(" | ", pOReport.Problems);
+            return (report.Error ?? string.Empty) + string.Join(" | ", report.Problems);
         }
     }
 }

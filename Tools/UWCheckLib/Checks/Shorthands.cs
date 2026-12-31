@@ -3,26 +3,26 @@ namespace UnderworldRevisited.Tools
     /// <summary>
     /// The short forms the older checks call; each hands on to Check.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fExpectBool(string psName, bool pbActual, bool pbExpected)
+        private static void ExpectBool(string name, bool actual, bool expected)
         {
-            Check.Bool(psName, pbActual, pbExpected);
+            Check.Bool(name, actual, expected);
         }
 
-        private static void fExpectInt(string psName, int piActual, int piExpected)
+        private static void ExpectInt(string name, int actual, int expected)
         {
-            Check.Int(psName, piActual, piExpected);
+            Check.Int(name, actual, expected);
         }
 
-        private static void fPass(string psName, string psDetail)
+        private static void Pass(string name, string detail)
         {
-            Check.Pass(psName, psDetail);
+            Check.Pass(name, detail);
         }
 
-        private static void fFail(string psName, string psDetail)
+        private static void Fail(string name, string detail)
         {
-            Check.Fail(psName, psDetail);
+            Check.Fail(name, detail);
         }
     }
 }

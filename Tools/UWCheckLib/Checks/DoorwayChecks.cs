@@ -6,206 +6,206 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE PLAYER IN A CLOSING DOOR'S WAY, THE CORE'S ALONE (cleanup plan 2, phase D2 step W11a, a fix on main 2026-12-02):
+        /// THE PLAYER IN A CLOSING DOOR'S WAY, THE CORE'S ALONE:
         /// check_door asks can_place with the closed door at its own spot (UWMobileWorld.ClosedDoorBlocked, UnderworldExhumed
         /// uw1 obj/EFFECT.C:441), and the player is one of the bodies it meets. Every door of every level of both games with
         /// the player put from eight eighths before to eight behind the door's eighth along its facing, on the floor there -
-        /// pinned in Pins/doorway.txt; and the rule the user watched in the original on 2026-12-02 (level 1, the door on
+        /// pinned in Pins/doorway.txt; and the rule seen in the original (level 1, the door on
         /// 21/15 at the west edge of its tile): the door shuts with the player at fine 192 of its tile, six eighths from it,
         /// and not with the player on its own spot. Re-record with --only Doorway --record when a change is meant.
         /// </summary>
-        private static void fCheckDoorway(CheckContext pOContext)
+        private void CheckDoorway(CheckContext context)
         {
             Check.Group("Doorway (check_door with the player before and behind every door pinned; the original's test at 21/15)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            UWGameSession lOBefore = UWGameSession.Current;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
+                if (context.Data != null && context.Data.Session.World.Levels != null)
                 {
-                    fDoorwayOf("uw1", pOContext.Data, UWGame.Uw1, lONow);
-                    fDoorwayRule(pOContext.Data);
+                    DoorwayOf("uw1", context.Data, UWGame.Uw1, now);
+                    DoorwayRule(context.Data);
                 }
 
-                if (pOContext.Uw2DataPath != null)
-                    fDoorwayOf("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, lONow);
+                if (context.Uw2DataPath != null)
+                    DoorwayOf("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2, now);
                 else
                     Check.Pass("doorway: uw2", "no second game here: skipped");
 
-                fComparePins(pOContext, "doorway.txt", "doorway", lONow, lsKey => lsKey.Substring(0, 3));
+                ComparePins(context, "doorway.txt", "doorway", now, key => key.Substring(0, 3));
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
         /// <summary>How far before and behind the door's eighth the player is put, in eighths.</summary>
         private const int DoorwaySpan = 8;
 
-        /// <summary>The player piAlong eighths along the door's facing from the door's eighth (negative: behind it), on the
+        /// <summary>The player along eighths along the door's facing from the door's eighth (negative: behind it), on the
         /// floor there: b the door is blocked, f it fits, # the spot is in rock.</summary>
-        private static char fDoorwayAt(MobileFixture pOFixture, UWLevel pOLevel, UWObject pODoor, int piAlong)
+        private static char DoorwayAt(MobileFixture fixture, UWLevel level, UWObject door, int along)
         {
-            int liX8 = (pODoor.TileX << 3) + pODoor.XPos;
-            int liY8 = (pODoor.TileY << 3) + pODoor.YPos;
-            int liFacing = (pODoor.Heading & 7) << 5;
+            int x8 = (door.TileX << 3) + door.XPos;
+            int y8 = (door.TileY << 3) + door.YPos;
+            int facing = (door.Heading & 7) << 5;
 
-            if (piAlong > 0)
-                UWAreaSpellRules.MoveAlong(ref liX8, ref liY8, liFacing, piAlong);
-            else if (piAlong < 0)
-                UWAreaSpellRules.MoveAlong(ref liX8, ref liY8, (liFacing + 0x80) & 0xFF, -piAlong);
+            if (along > 0)
+                UWAreaSpellRules.MoveAlong(ref x8, ref y8, facing, along);
+            else if (along < 0)
+                UWAreaSpellRules.MoveAlong(ref x8, ref y8, (facing + 0x80) & 0xFF, -along);
 
-            UWTile lOTile = pOLevel.GetTile(liX8 >> 3, liY8 >> 3);
+            UWTile tile = level.GetTile(x8 >> 3, y8 >> 3);
 
-            if (lOTile == null || lOTile.TileType == UWTile.TileTypeEnum.solid)
+            if (tile == null || tile.TileType == UWTile.TileTypeEnum.solid)
                 return '#';
 
-            pOFixture.HasPlayer = true;
-            pOFixture.PlayerX8 = liX8;
-            pOFixture.PlayerY8 = liY8;
-            pOFixture.PlayerZ = fFloorZ(lOTile);
+            fixture.HasPlayer = true;
+            fixture.PlayerX8 = x8;
+            fixture.PlayerY8 = y8;
+            fixture.PlayerZ = FloorZ(tile);
 
-            bool lbBlocked = pOFixture.Mobile.ClosedDoorBlocked(pODoor);
+            bool blocked = fixture.Mobile.ClosedDoorBlocked(door);
 
-            pOFixture.HasPlayer = false;
+            fixture.HasPlayer = false;
 
-            return lbBlocked ? 'b' : 'f';
+            return blocked ? 'b' : 'f';
         }
 
-        private static void fDoorwayOf(string psGame, DataImport pOData, UWGame peGame, SortedDictionary<string, string> pONow)
+        private void DoorwayOf(string gameName, DataImport data, UWGame game, SortedDictionary<string, string> now)
         {
-            int liDoors = 0;
-            int liOnSpotFree = 0;
-            int liFarBlocked = 0;
-            Dictionary<int, int> lOReach = new Dictionary<int, int>();
+            int doors = 0;
+            int onSpotFree = 0;
+            int farBlocked = 0;
+            Dictionary<int, int> reachCounts = new Dictionary<int, int>();
 
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null)
+                if (level == null)
                     continue;
 
-                MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, peGame);
-                StringBuilder lOText = new StringBuilder();
-                int liLevelDoors = 0;
+                MobileFixture fixture = MakeMobileFixture(data, level, game);
+                StringBuilder text = new StringBuilder();
+                int levelDoors = 0;
 
-                lOFixture.HasPlayer = false;
+                fixture.HasPlayer = false;
 
-                for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+                for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
                 {
-                    for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                    for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                     {
-                        UWTile lOTile = lOLevel.GetTile(liX, liY);
+                        UWTile tile = level.GetTile(x, y);
 
-                        if (lOTile == null || lOTile.ObjectsInTile == null)
+                        if (tile == null || tile.ObjectsInTile == null)
                             continue;
 
-                        foreach (UWObject lODoor in lOTile.ObjectsInTile)
+                        foreach (UWObject door in tile.ObjectsInTile)
                         {
-                            if (lODoor == null || lODoor.ID < 0x140 || lODoor.ID > 0x14F)
+                            if (door == null || door.ID < 0x140 || door.ID > 0x14F)
                                 continue;
 
-                            liLevelDoors++;
-                            lOText.Append(liX).Append('/').Append(liY).Append('h').Append(lODoor.Heading & 7).Append(':');
+                            levelDoors++;
+                            text.Append(x).Append('/').Append(y).Append('h').Append(door.Heading & 7).Append(':');
 
                             // Something of the level stands in it already: the player changes nothing.
-                            if (lOFixture.Mobile.ClosedDoorBlocked(lODoor))
+                            if (fixture.Mobile.ClosedDoorBlocked(door))
                             {
-                                lOText.Append("B;");
+                                text.Append("B;");
                                 continue;
                             }
 
-                            int liReach = 0;
+                            int reach = 0;
 
-                            for (int liAlong = -DoorwaySpan; liAlong <= DoorwaySpan; liAlong++)
+                            for (int along = -DoorwaySpan; along <= DoorwaySpan; along++)
                             {
-                                char lcAt = fDoorwayAt(lOFixture, lOLevel, lODoor, liAlong);
+                                char at = DoorwayAt(fixture, level, door, along);
 
-                                lOText.Append(lcAt);
+                                text.Append(at);
 
-                                if (lcAt == 'b' && Math.Abs(liAlong) > liReach)
-                                    liReach = Math.Abs(liAlong);
+                                if (at == 'b' && Math.Abs(along) > reach)
+                                    reach = Math.Abs(along);
 
-                                if (liAlong == 0 && lcAt == 'f')
-                                    liOnSpotFree++;
+                                if (along == 0 && at == 'f')
+                                    onSpotFree++;
 
-                                if (Math.Abs(liAlong) == DoorwaySpan && lcAt == 'b')
-                                    liFarBlocked++;
+                                if (Math.Abs(along) == DoorwaySpan && at == 'b')
+                                    farBlocked++;
                             }
 
-                            lOReach[liReach] = lOReach.TryGetValue(liReach, out int liCount) ? liCount + 1 : 1;
-                            lOText.Append(';');
+                            reachCounts[reach] = reachCounts.TryGetValue(reach, out int count) ? count + 1 : 1;
+                            text.Append(';');
                         }
                     }
                 }
 
-                liDoors += liLevelDoors;
+                doors += levelDoors;
 
-                pONow[string.Format("{0} level {1:00}", psGame, liLevel + 1)] = string.Format("{0} doors, {1}", liLevelDoors,
-                    fGoldenHash(lOText.ToString()));
+                now[string.Format("{0} level {1:00}", gameName, levelIndex + 1)] = string.Format("{0} doors, {1}", levelDoors,
+                    GoldenHash(text.ToString()));
             }
 
-            StringBuilder lOSummary = new StringBuilder();
-            List<int> lOKeys = new List<int>(lOReach.Keys);
+            StringBuilder summary = new StringBuilder();
+            List<int> keys = new List<int>(reachCounts.Keys);
 
-            lOKeys.Sort();
+            keys.Sort();
 
-            foreach (int liKey in lOKeys)
-                lOSummary.Append(' ').Append(liKey).Append(":").Append(lOReach[liKey]);
+            foreach (int key in keys)
+                summary.Append(' ').Append(key).Append(":").Append(reachCounts[key]);
 
-            Check.Pass("doorway: " + psGame, liDoors + " doors; the farthest eighth the player blocks from, by doors:" + lOSummary);
-            fWallThat(liFarBlocked == 0, "doorway: " + psGame + ": the player a tile away blocks no door", liFarBlocked + " did");
-            Check.Pass("doorway: " + psGame + ": doors the player on their own spot does not block (their floor apart)",
-                liOnSpotFree.ToString());
+            Check.Pass("doorway: " + gameName, doors + " doors; the farthest eighth the player blocks from, by doors:" + summary);
+            WallThat(farBlocked == 0, "doorway: " + gameName + ": the player a tile away blocks no door", farBlocked + " did");
+            Check.Pass("doorway: " + gameName + ": doors the player on their own spot does not block (their floor apart)",
+                onSpotFree.ToString());
         }
 
-        /// <summary>The user's test in the original (SAVE3, 2026-12-02): level 1, the door on 21/15 (fine 0/4, heading 2),
+        /// <summary>The rule seen in the original (SAVE3): level 1, the door on 21/15 (fine 0/4, heading 2),
         /// opened, the player at fine 192/128 of its tile - it shuts; and it must not shut on the player on its own spot.</summary>
-        private static void fDoorwayRule(DataImport pOData)
+        private void DoorwayRule(DataImport data)
         {
             const int DoorTileX = 21;
             const int DoorTileY = 15;
 
-            UWLevel lOLevel = pOData.Levels[0];
-            UWTile lOTile = lOLevel.GetTile(DoorTileX, DoorTileY);
-            UWObject lODoor = null;
+            UWLevel level = data.Session.World.Levels[0];
+            UWTile tile = level.GetTile(DoorTileX, DoorTileY);
+            UWObject door = null;
 
-            if (lOTile != null && lOTile.ObjectsInTile != null)
-                foreach (UWObject lOObject in lOTile.ObjectsInTile)
-                    if (lOObject != null && lOObject.ID >= 0x140 && lOObject.ID <= 0x14F)
-                        lODoor = lOObject;
+            if (tile != null && tile.ObjectsInTile != null)
+                foreach (UWObject obj in tile.ObjectsInTile)
+                    if (obj != null && obj.ID >= 0x140 && obj.ID <= 0x14F)
+                        door = obj;
 
-            if (lODoor == null)
+            if (door == null)
             {
-                fWallThat(false, "doorway: the door on level 1, 21/15", "not found");
+                WallThat(false, "doorway: the door on level 1, 21/15", "not found");
                 return;
             }
 
-            MobileFixture lOFixture = fMobileFixture(pOData, lOLevel, UWGame.Uw1);
-            string lsDoor = string.Format("fine {0}/{1}, heading {2}", lODoor.XPos, lODoor.YPos, lODoor.Heading & 7);
+            MobileFixture fixture = MakeMobileFixture(data, level, UWGame.Uw1);
+            string doorText = string.Format("fine {0}/{1}, heading {2}", door.XPos, door.YPos, door.Heading & 7);
 
-            lOFixture.HasPlayer = true;
-            lOFixture.PlayerX8 = (DoorTileX << 3) + 6;
-            lOFixture.PlayerY8 = (DoorTileY << 3) + 4;
-            lOFixture.PlayerZ = fFloorZ(lOTile);
+            fixture.HasPlayer = true;
+            fixture.PlayerX8 = (DoorTileX << 3) + 6;
+            fixture.PlayerY8 = (DoorTileY << 3) + 4;
+            fixture.PlayerZ = FloorZ(tile);
 
-            fWallThat(!lOFixture.Mobile.ClosedDoorBlocked(lODoor),
-                "doorway: level 1, 21/15 shuts with the player at fine 192 of its tile, as in the original", lsDoor);
+            WallThat(!fixture.Mobile.ClosedDoorBlocked(door),
+                "doorway: level 1, 21/15 shuts with the player at fine 192 of its tile, as in the original", doorText);
 
-            lOFixture.PlayerX8 = (DoorTileX << 3) + lODoor.XPos;
-            lOFixture.PlayerY8 = (DoorTileY << 3) + lODoor.YPos;
+            fixture.PlayerX8 = (DoorTileX << 3) + door.XPos;
+            fixture.PlayerY8 = (DoorTileY << 3) + door.YPos;
 
-            fWallThat(lOFixture.Mobile.ClosedDoorBlocked(lODoor), "doorway: level 1, 21/15 does not shut on the player on its own spot",
-                lsDoor);
+            WallThat(fixture.Mobile.ClosedDoorBlocked(door), "doorway: level 1, 21/15 does not shut on the player on its own spot",
+                doorText);
 
-            lOFixture.HasPlayer = false;
+            fixture.HasPlayer = false;
         }
     }
 }

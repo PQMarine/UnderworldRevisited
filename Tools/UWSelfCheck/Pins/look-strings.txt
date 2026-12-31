@@ -17,4 +17,4 @@ scenery = 138976 145f1ef7ce570f8b
 shrine = 713 1b442690eea2c6bb
 special = 10240 9b47db8684f8a644
 trap = 32833 ad84ff2a7d10982c
-world = 42587 d30a217dc153cdb3
+world = 37852 4955e8d13648001f

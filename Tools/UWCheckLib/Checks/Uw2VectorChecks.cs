@@ -13,7 +13,7 @@ namespace UnderworldRevisited.Tools
     /// is ours. check_res, debris_type and is_sharp differ between the games (UE's list of differences)
     /// and are held to the second game's variants in phase 4.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>The game's generator from a recorded state; every draw one roll of rand(), n == 0 included,
         /// as UWSessionRandom draws.</summary>
@@ -21,163 +21,163 @@ namespace UnderworldRevisited.Tools
         {
             public readonly UWOriginalRandom Generator;
 
-            public VectorRandom(uint puState)
+            public VectorRandom(uint state)
             {
-                Generator = UWOriginalRandom.FromState(puState);
+                Generator = UWOriginalRandom.FromState(state);
             }
 
-            public int Next(int piMaxExclusive)
+            public int Next(int maxExclusive)
             {
-                int liRoll = Generator.Next();
+                int roll = Generator.Next();
 
-                return piMaxExclusive <= 0 ? 0 : liRoll % piMaxExclusive;
+                return maxExclusive <= 0 ? 0 : roll % maxExclusive;
             }
 
-            public int Next(int piMin, int piMaxExclusive) => piMin + Next(piMaxExclusive - piMin);
+            public int Next(int min, int maxExclusive) => min + Next(maxExclusive - min);
         }
 
-        private static void fCheckUw2Vectors(CheckContext pOContext)
+        private void CheckUw2Vectors(CheckContext context)
         {
             Check.Group("UE's UW2.EXE test vectors (UW2 plan, phase 1 step 6)");
 
-            string lsFolder = CheckContext.ProjectRoot == null ? null : Path.Combine(CheckContext.ProjectRoot, "Tools", "Fixtures", "uw2-vectors");
+            string folder = CheckContext.ProjectRoot == null ? null : Path.Combine(CheckContext.ProjectRoot, "Tools", "Fixtures", "uw2-vectors");
 
-            if (lsFolder == null || !Directory.Exists(lsFolder))
+            if (folder == null || !Directory.Exists(folder))
             {
                 Check.Pass("vectors", "no source tree here: skipped");
 
                 return;
             }
 
-            Dictionary<string, List<Dictionary<string, long>>> lOTables = new Dictionary<string, List<Dictionary<string, long>>>();
-            List<string> lsCounts = new List<string>();
+            Dictionary<string, List<Dictionary<string, long>>> tables = new Dictionary<string, List<Dictionary<string, long>>>();
+            List<string> counts = new List<string>();
 
-            foreach (string lsFile in Directory.GetFiles(lsFolder, "*.csv"))
+            foreach (string file in Directory.GetFiles(folder, "*.csv"))
             {
-                List<Dictionary<string, long>> lORows = fReadVectors(lsFile);
+                List<Dictionary<string, long>> rows = ReadVectors(file);
 
-                lOTables[Path.GetFileNameWithoutExtension(lsFile)] = lORows;
+                tables[Path.GetFileNameWithoutExtension(file)] = rows;
             }
 
-            foreach (string lsName in new[] { "check_res", "compute_hitangle", "debris_type", "is_sharp", "move_along", "pickloc", "rollem", "sincos", "skill_check", "sqrt" })
-                lsCounts.Add(lsName + ":" + (lOTables.TryGetValue(lsName, out List<Dictionary<string, long>> lORows) ? lORows.Count : -1));
+            foreach (string name in new[] { "check_res", "compute_hitangle", "debris_type", "is_sharp", "move_along", "pickloc", "rollem", "sincos", "skill_check", "sqrt" })
+                counts.Add(name + ":" + (tables.TryGetValue(name, out List<Dictionary<string, long>> rows) ? rows.Count : -1));
 
-            Check.Str("vectors: the ten tables and their rows", string.Join(" ", lsCounts),
+            Check.Str("vectors: the ten tables and their rows", string.Join(" ", counts),
                 "check_res:400 compute_hitangle:200 debris_type:300 is_sharp:300 move_along:400 pickloc:300 rollem:300 sincos:400 skill_check:300 sqrt:300");
 
-            IUWRandom lIBefore = UWGameSession.Current.Random.Active;
+            IUWRandom before = Session.Random.Active;
 
             try
             {
-                fCheckVectorTable(lOTables, "skill_check", "the skill check (UWSkillCheck.Check)", lORow =>
+                CheckVectorTable(tables, "skill_check", "the skill check (UWSkillCheck.Check)", row =>
                 {
-                    VectorRandom lORandom = fUseVectorRandom(lORow);
-                    int liResult = (int)UWSkillCheck.Check((int)lORow["value"], (int)lORow["target"]);
+                    VectorRandom random = UseVectorRandom(row);
+                    int result = (int)Session.SkillCheck.Check((int)row["value"], (int)row["target"]);
 
-                    return liResult == lORow["result"] && lORandom.Generator.State == (uint)lORow["seed_out"];
+                    return result == row["result"] && random.Generator.State == (uint)row["seed_out"];
                 });
 
-                // Both games' rollem scales each draw, rand() * sides / 0x8000 (UE uw1 sys/UTIL.C:72, uw2
-                // sys/UTIL.C:73); UWRandom.RollDice took rand() % sides until 2026-10-29 (44 of 300 rows agreed).
-                fCheckVectorTable(lOTables, "rollem", "the dice (UWRandom.RollDice)", lORow =>
+                // Both games' rollem scales each draw, rand() * sides / 0x8000 (UE uw1 sys/UTIL.C:72, uw2 sys/UTIL.C:73); a plain
+                // rand() % sides does not agree with the vectors.
+                CheckVectorTable(tables, "rollem", "the dice (UWSessionRandom.RollDice)", row =>
                 {
-                    VectorRandom lORandom = fUseVectorRandom(lORow);
-                    int liTotal = UWRandom.RollDice((int)lORow["dice"], (int)lORow["sides"]);
+                    VectorRandom random = UseVectorRandom(row);
+                    int total = Session.Random.RollDice((int)row["dice"], (int)row["sides"]);
 
-                    return liTotal == lORow["total"] && lORandom.Generator.State == (uint)lORow["seed_out"];
+                    return total == row["total"] && random.Generator.State == (uint)row["seed_out"];
                 });
 
-                fCheckVectorTable(lOTables, "pickloc", "the body part a blow lands on (UWArmourProtection.PickBodyPart)", lORow =>
+                CheckVectorTable(tables, "pickloc", "the body part a blow lands on (UWArmourProtection.PickBodyPart)", row =>
                 {
-                    VectorRandom lORandom = fUseVectorRandom(lORow);
-                    int liPart = UWArmourProtection.PickBodyPart((int)lORow["dz"], (int)lORow["dtop"], (int)lORow["az"], (int)lORow["atop"]);
+                    VectorRandom random = UseVectorRandom(row);
+                    int part = Session.ArmourProtection.PickBodyPart((int)row["dz"], (int)row["dtop"], (int)row["az"], (int)row["atop"]);
 
-                    return liPart == lORow["loc"] && lORandom.Generator.State == (uint)lORow["seed_out"];
+                    return part == row["loc"] && random.Generator.State == (uint)row["seed_out"];
                 });
             }
             finally
             {
-                UWRandom.Use(ReferenceEquals(lIBefore, UWGameSession.Current.Random) ? null : lIBefore);
+                Session.Random.Use(ReferenceEquals(before, Session.Random) ? null : before);
             }
 
-            fCheckVectorTable(lOTables, "move_along", "a step along a heading (UWAreaSpellRules.MoveAlong)", lORow =>
+            CheckVectorTable(tables, "move_along", "a step along a heading (UWAreaSpellRules.MoveAlong)", row =>
             {
-                UWTilePos lOTo = UWAreaSpellRules.MoveAlong(new UWTilePos((int)lORow["x"], (int)lORow["y"]), (int)lORow["heading"], (int)lORow["dist"]);
+                UWTilePos to = UWAreaSpellRules.MoveAlong(new UWTilePos((int)row["x"], (int)row["y"]), (int)row["heading"], (int)row["dist"]);
 
-                return (short)lOTo.X == lORow["x_out"] && (short)lOTo.Y == lORow["y_out"];
+                return (short)to.X == row["x_out"] && (short)to.Y == row["y_out"];
             });
 
-            fCheckVectorTable(lOTables, "sincos", "sine and cosine (UWMotionTables.SinCos)", lORow =>
+            CheckVectorTable(tables, "sincos", "sine and cosine (UWMotionTables.SinCos)", row =>
             {
-                UWMotionTables.SinCos((int)lORow["angle"], out int liSin, out int liCos);
+                UWMotionTables.SinCos((int)row["angle"], out int sin, out int cos);
 
-                return liSin == lORow["a"] && liCos == lORow["b"];
+                return sin == row["a"] && cos == row["b"];
             });
 
-            fCheckVectorTable(lOTables, "sqrt", "the square root (UWVanillaMath.Sqrt)", lORow => UWVanillaMath.Sqrt((int)lORow["value"]) == lORow["root"]);
+            CheckVectorTable(tables, "sqrt", "the square root (UWVanillaMath.Sqrt)", row => UWVanillaMath.Sqrt((int)row["value"]) == row["root"]);
 
-            fCheckVectorTable(lOTables, "compute_hitangle", "the flank (UWCritterRules.GetFlankingBonus, headings in bits 7-9)", lORow =>
-                UWCritterRules.GetFlankingBonus((int)(lORow["att_pos"] >> 7) & 7, (int)(lORow["def_pos"] >> 7) & 7) == lORow["hitangle"]);
+            CheckVectorTable(tables, "compute_hitangle", "the flank (UWCritterRules.GetFlankingBonus, headings in bits 7-9)", row =>
+                UWCritterRules.GetFlankingBonus((int)(row["att_pos"] >> 7) & 7, (int)(row["def_pos"] >> 7) & 7) == row["hitangle"]);
         }
 
         /// <summary>The game's generator at the row's state, put in front of the session's.</summary>
-        private static VectorRandom fUseVectorRandom(Dictionary<string, long> pORow)
+        private VectorRandom UseVectorRandom(Dictionary<string, long> row)
         {
-            VectorRandom lORandom = new VectorRandom((uint)pORow["seed"]);
+            VectorRandom random = new VectorRandom((uint)row["seed"]);
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
-            return lORandom;
+            return random;
         }
 
         /// <summary>One table through our code: how many rows agree, the first rows that do not.</summary>
-        private static void fCheckVectorTable(Dictionary<string, List<Dictionary<string, long>>> pOTables, string psName, string psWhat,
-            Func<Dictionary<string, long>, bool> pFAgrees, string psExpected = null)
+        private static void CheckVectorTable(Dictionary<string, List<Dictionary<string, long>>> tables, string name, string what,
+            Func<Dictionary<string, long>, bool> agrees, string expected = null)
         {
-            if (!pOTables.TryGetValue(psName, out List<Dictionary<string, long>> lORows))
+            if (!tables.TryGetValue(name, out List<Dictionary<string, long>> rows))
                 return;
 
-            int liAgree = 0;
-            List<string> lsFirst = new List<string>();
+            int agree = 0;
+            List<string> first = new List<string>();
 
-            for (int liAt = 0; liAt < lORows.Count; liAt++)
+            for (int at = 0; at < rows.Count; at++)
             {
-                if (pFAgrees(lORows[liAt]))
-                    liAgree++;
-                else if (lsFirst.Count < 3)
-                    lsFirst.Add("row " + (liAt + 1));
+                if (agrees(rows[at]))
+                    agree++;
+                else if (first.Count < 3)
+                    first.Add("row " + (at + 1));
             }
 
-            Check.Str("vectors: " + psName + ", " + psWhat + ", rows agreeing", liAgree + "/" + lORows.Count
-                + (lsFirst.Count > 0 ? " (" + string.Join(", ", lsFirst) + ")" : string.Empty), psExpected ?? lORows.Count + "/" + lORows.Count);
+            Check.Str("vectors: " + name + ", " + what + ", rows agreeing", agree + "/" + rows.Count
+                + (first.Count > 0 ? " (" + string.Join(", ", first) + ")" : string.Empty), expected ?? rows.Count + "/" + rows.Count);
         }
 
         /// <summary>A table: the header's names, then a row of decimal numbers each.</summary>
-        private static List<Dictionary<string, long>> fReadVectors(string psPath)
+        private static List<Dictionary<string, long>> ReadVectors(string path)
         {
-            List<Dictionary<string, long>> lORows = new List<Dictionary<string, long>>();
-            string[] lsLines = File.ReadAllLines(psPath);
+            List<Dictionary<string, long>> rows = new List<Dictionary<string, long>>();
+            string[] lines = File.ReadAllLines(path);
 
-            if (lsLines.Length == 0)
-                return lORows;
+            if (lines.Length == 0)
+                return rows;
 
-            string[] lsNames = lsLines[0].Trim().Split(',');
+            string[] names = lines[0].Trim().Split(',');
 
-            for (int liLine = 1; liLine < lsLines.Length; liLine++)
+            for (int line = 1; line < lines.Length; line++)
             {
-                if (lsLines[liLine].Trim().Length == 0)
+                if (lines[line].Trim().Length == 0)
                     continue;
 
-                string[] lsValues = lsLines[liLine].Trim().Split(',');
-                Dictionary<string, long> lORow = new Dictionary<string, long>();
+                string[] values = lines[line].Trim().Split(',');
+                Dictionary<string, long> row = new Dictionary<string, long>();
 
-                for (int liAt = 0; liAt < lsNames.Length && liAt < lsValues.Length; liAt++)
-                    lORow[lsNames[liAt]] = long.Parse(lsValues[liAt], System.Globalization.CultureInfo.InvariantCulture);
+                for (int at = 0; at < names.Length && at < values.Length; at++)
+                    row[names[at]] = long.Parse(values[at], System.Globalization.CultureInfo.InvariantCulture);
 
-                lORows.Add(lORow);
+                rows.Add(row);
             }
 
-            return lORows;
+            return rows;
         }
     }
 }

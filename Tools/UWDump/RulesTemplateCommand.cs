@@ -11,96 +11,96 @@ namespace UnderworldRevisited.Tools
     public static partial class Program
     {
         /// <summary>
-        /// THE RULE SET'S TEMPLATE (cleanup phase 10, 2026-10-25): every key of UWRules at the
+        /// THE RULE SET'S TEMPLATE: every key of UWRules at the
         /// original's value, each with its one-line meaning as a comment above it - a valid
         /// rules.json as it stands (UWRulesJson reads the comments), generated from the defaults so
         /// it cannot drift from the code. A filter keeps the keys that contain it
         /// (rules-template magic.). --game uw2 writes the second game's set (its profile's
-        /// CreateOriginalRules, 2026-11-25) with the note that not every key reaches it yet.
+        /// CreateOriginalRules) with the note that not every key reaches it yet.
         /// </summary>
-        private static int fPrintRulesTemplate(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintRulesTemplate(DumpContext context, List<string> args)
         {
-            string lsFilter = pOArgs.Count > 0 ? pOArgs[0] : null;
-            string lsTemplate = UWRulesJson.Write(UWRules.CreateOriginal(pOContext.Game), true, pOContext.Game.Game);
+            string filter = args.Count > 0 ? args[0] : null;
+            string template = UWRulesJson.Write(UWRules.CreateOriginal(context.Game), true, context.Game.Game);
 
-            if (lsFilter != null)
+            if (filter != null)
             {
                 // The same file with only the matching keys (each with its comment line above it); the
                 // last kept line loses its comma.
-                string[] lsLines = lsTemplate.Split('\n');
-                List<string> lsKept = new List<string>();
+                string[] lines = template.Split('\n');
+                List<string> kept = new List<string>();
 
-                for (int liAt = 0; liAt < lsLines.Length; liAt++)
+                for (int at = 0; at < lines.Length; at++)
                 {
-                    string lsLine = lsLines[liAt];
+                    string line = lines[at];
 
-                    if (lsLine.StartsWith("  \"", StringComparison.Ordinal))
+                    if (line.StartsWith("  \"", StringComparison.Ordinal))
                     {
-                        if (lsLine.IndexOf(lsFilter, StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (line.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            lsKept.Add(lsLines[liAt - 1]);
-                            lsKept.Add(lsLine.TrimEnd(','));
+                            kept.Add(lines[at - 1]);
+                            kept.Add(line.TrimEnd(','));
                         }
 
                         continue;
                     }
 
-                    if (!lsLine.StartsWith("  //", StringComparison.Ordinal))
-                        lsKept.Add(lsLine);
+                    if (!line.StartsWith("  //", StringComparison.Ordinal))
+                        kept.Add(line);
                 }
 
-                for (int liAt = 0; liAt < lsKept.Count; liAt++)
+                for (int at = 0; at < kept.Count; at++)
                 {
-                    if (lsKept[liAt].StartsWith("  \"", StringComparison.Ordinal) && liAt + 2 < lsKept.Count
-                        && lsKept[liAt + 2].StartsWith("  \"", StringComparison.Ordinal))
-                        lsKept[liAt] += ",";
+                    if (kept[at].StartsWith("  \"", StringComparison.Ordinal) && at + 2 < kept.Count
+                        && kept[at + 2].StartsWith("  \"", StringComparison.Ordinal))
+                        kept[at] += ",";
                 }
 
-                lsTemplate = string.Join("\n", lsKept);
+                template = string.Join("\n", kept);
             }
 
-            fWriteRaw(lsTemplate);
+            WriteRaw(template);
 
             return 0;
         }
 
         /// <summary>
         /// Every constant and table of the engine-free layer as "Type.Name = value", sorted - the
-        /// inventory the rule set is cut from domain by domain (section 6 of the cleanup plan): about
+        /// inventory the rule set is cut from domain by domain: about
         /// 300 of them are gameplay numbers that become rules, the rest are file-format facts that
-        /// stay. It is the self-check's constant pin (Pins/rule-constants.txt) byte for byte. Until
-        /// cleanup phase 10 this was rules-template. A filter keeps the lines whose name contains it
+        /// stay. It is the self-check's constant pin (Pins/rule-constants.txt) byte for byte.
+        /// A filter keeps the lines whose name contains it
         /// (constants UWSkillCheck).
         /// </summary>
-        private static int fPrintConstants(DumpContext pOContext, List<string> pOArgs)
+        private static int PrintConstants(DumpContext context, List<string> args)
         {
-            string lsFilter = pOArgs.Count > 0 ? pOArgs[0] : null;
-            SortedDictionary<string, string> lOConstants = UWConstantScan.Scan(out int liSkipped);
-            StringBuilder lOText = new StringBuilder();
+            string filter = args.Count > 0 ? args[0] : null;
+            SortedDictionary<string, string> constants = UWConstantScan.Scan(out int skipped);
+            StringBuilder text = new StringBuilder();
 
-            foreach (KeyValuePair<string, string> lOEntry in lOConstants)
+            foreach (KeyValuePair<string, string> entry in constants)
             {
-                if (lsFilter != null && lOEntry.Key.IndexOf(lsFilter, StringComparison.OrdinalIgnoreCase) < 0)
+                if (filter != null && entry.Key.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                lOText.Append(lOEntry.Key).Append(" = ").Append(lOEntry.Value).Append('\n');
+                text.Append(entry.Key).Append(" = ").Append(entry.Value).Append('\n');
             }
 
-            fWriteRaw(lOText.ToString());
+            WriteRaw(text.ToString());
 
-            if (liSkipped > 0)
-                Console.Error.WriteLine(liSkipped + " type(s) could not be reflected.");
+            if (skipped > 0)
+                Console.Error.WriteLine(skipped + " type(s) could not be reflected.");
 
-            return liSkipped == 0 ? 0 : 5;
+            return skipped == 0 ? 0 : 5;
         }
 
         /// <summary>Raw bytes, so the text is the pin's to the byte (no CRLF, no code page).</summary>
-        private static void fWriteRaw(string psText)
+        private static void WriteRaw(string text)
         {
-            byte[] lyText = new UTF8Encoding(false).GetBytes(psText);
+            byte[] bytes = new UTF8Encoding(false).GetBytes(text);
 
-            using (Stream lOStdout = Console.OpenStandardOutput())
-                lOStdout.Write(lyText, 0, lyText.Length);
+            using (Stream stdout = Console.OpenStandardOutput())
+                stdout.Write(bytes, 0, bytes.Length);
         }
     }
 }

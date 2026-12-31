@@ -4,82 +4,82 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// A CHANGED RULE REACHES THE GAME, wave 2 part B (cleanup phase 10, 2026-10-26): one call site
+    /// A CHANGED RULE REACHES THE GAME, part B: one call site
     /// per domain of trade, inventory, lights, story and levels, and each quirk and deviation
     /// switch both ways where an engine-free call shows it - first at the original's values, then
     /// with a rules.json on the current session. A rule declared but still read from its const
     /// somewhere, or a switch whose other branch is not reached, would show here.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>The game window's "Fix bugs of the original" (bug plan A): Judy takes no push with it on, every
         /// creature does with it off, a creature off the list always does, and a rules.json key decides one switch
         /// against the option.</summary>
-        private static void fCheckOriginalBugFixes()
+        private void CheckOriginalBugFixes()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
-            string lsNoFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uwr-no-rules-here.json");
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 3);
+            string noFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uwr-no-rules-here.json");
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            lOSession.ApplyRulesFile(lsNoFile, true);
+            session.ApplyRulesFile(noFile, true);
 
-            string lsOn = UWCreatureActor.TakesPush(lOSession.Rules, 23) + " " + UWCreatureActor.TakesPush(lOSession.Rules, 6) + " "
-                + lOSession.Rules.Deviations.ConversationPatches + " " + lOSession.Rules.Deviations.TidyLeakedObjects;
+            string on = UWCreatureMovement.TakesPush(session.Rules, 23) + " " + UWCreatureMovement.TakesPush(session.Rules, 6) + " "
+                + session.Rules.Deviations.ConversationPatches + " " + session.Rules.Deviations.TidyLeakedObjects;
 
-            lOSession.ApplyRulesFile(lsNoFile, false);
+            session.ApplyRulesFile(noFile, false);
 
-            string lsOff = UWCreatureActor.TakesPush(lOSession.Rules, 23) + " " + UWCreatureActor.TakesPush(lOSession.Rules, 6) + " "
-                + lOSession.Rules.Deviations.ConversationPatches + " " + lOSession.Rules.Deviations.TidyLeakedObjects;
+            string off = UWCreatureMovement.TakesPush(session.Rules, 23) + " " + UWCreatureMovement.TakesPush(session.Rules, 6) + " "
+                + session.Rules.Deviations.ConversationPatches + " " + session.Rules.Deviations.TidyLeakedObjects;
 
             Check.Str("bug fixes: Judy is not pushed, others are, the patches run, leaked copies are freed (option on / off)",
-                lsOn + " / " + lsOff, "False True True True / True True False False");
+                on + " / " + off, "False True True True / True True False False");
 
-            lOSession.ApplyRulesFile(lsNoFile, true);
-            UWRulesJson.Apply(lOSession.Rules, "{ \"deviations.unpushableNpcs\": false }");
+            session.ApplyRulesFile(noFile, true);
+            UWRulesJson.Apply(session.Rules, "{ \"deviations.unpushableNpcs\": false }");
 
             Check.Str("bug fixes: a rules.json key takes back one switch, the other stays",
-                UWCreatureActor.TakesPush(lOSession.Rules, 23) + " " + lOSession.Rules.Deviations.ConversationPatches, "True True");
+                UWCreatureMovement.TakesPush(session.Rules, 23) + " " + session.Rules.Deviations.ConversationPatches, "True True");
 
-            // "Remove exploits of the original" (2026-11-07): off by default, apart from the bug option.
-            lOSession.ApplyRulesFile(lsNoFile);
+            // "Remove exploits of the original": off by default, apart from the bug option.
+            session.ApplyRulesFile(noFile);
 
-            string lsDefault = lOSession.Rules.Deviations.DebrisLosesSpell.ToString();
+            string defaultValue = session.Rules.Deviations.DebrisLosesSpell.ToString();
 
-            lOSession.ApplyRulesFile(lsNoFile, false, true);
+            session.ApplyRulesFile(noFile, false, true);
 
-            string lsRemoved = lOSession.Rules.Deviations.DebrisLosesSpell + " " + lOSession.Rules.Deviations.UnpushableNpcs;
+            string removed = session.Rules.Deviations.DebrisLosesSpell + " " + session.Rules.Deviations.UnpushableNpcs;
 
-            lOSession.ApplyRulesFile(lsNoFile, true, false);
+            session.ApplyRulesFile(noFile, true, false);
 
             Check.Str("exploits: the debris spell stays by default, goes with the option alone, the bug option leaves it",
-                lsDefault + " / " + lsRemoved + " / " + lOSession.Rules.Deviations.DebrisLosesSpell, "False / True False / False");
+                defaultValue + " / " + removed + " / " + session.Rules.Deviations.DebrisLosesSpell, "False / True False / False");
 
-            UWGameSession.MakeCurrent(new UWGameSession(UWGameProfiles.Uw1, 3));
+            Session = new UWGameSession(UWGameProfiles.Uw1, 3);
         }
 
-        private static void fCheckRulesReachTheGameWave2B()
+        private void CheckRulesReachTheGameWave2B()
         {
-            UWGameSession lOSession = new UWGameSession(UWGameProfiles.Uw1, 3);
+            UWGameSession session = new UWGameSession(UWGameProfiles.Uw1, 3);
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            string lsOriginal = fWave2BSites();
+            string original = Wave2BSites();
 
             Check.Str("rules reach the game, wave 2 B: at the original's values"
                 + " (appraisal, reach, light, start tile, volcano, lair, taper, orb mana)",
-                lsOriginal, "68 / 144 / 3 False / 32 2 / Flame / False / False / False");
+                original, "68 / 144 / 3 False / 32 2 / Flame / False / False / False");
 
-            UWRulesReport lOReport = UWRulesJson.Apply(lOSession.Rules,
+            UWRulesReport report = UWRulesJson.Apply(session.Rules,
                 "{ \"trade.appraisal.base\": 25, \"inventory.reach.useDistanceSquared\": 200,"
                 + " \"lights.sources.paletteLightLevel\": [2, 1, 5, 3, 3, 1, 1, 2, 2],"
                 + " \"lights.sources.openFire\": [1, 1, 1, 1, 1, 0, 0, 0, 0],"
                 + " \"story.start.tileX\": 10, \"story.volcano.centre\": 20, \"levels.lair\": 5,"
                 + " \"quirks.litTaperStaysLit\": false, \"deviations.orbManaAsideOnlyWhileOrbStands\": false }");
 
-            Check.Str("rules reach the game, wave 2 B: the file taken", lOReport.Summary, "rules.json: 9 rules taken");
+            Check.Str("rules reach the game, wave 2 B: the file taken", report.Summary, "rules.json: 9 rules taken");
             Check.Str("rules reach the game, wave 2 B: with a rules.json",
-                fWave2BSites(), "113 / 200 / 5 True / 10 2 / NotApplicable / True / True / True");
+                Wave2BSites(), "113 / 200 / 5 True / 10 2 / NotApplicable / True / True / True");
         }
 
         /// <summary>The sites, as one line: the partner's appraisal error (trade.appraisal), the bare
@@ -88,46 +88,46 @@ namespace UnderworldRevisited.Tools
         /// volcano's level (story.volcano), the orb standing on level index 5 (levels.lair), a lit taper put into the
         /// world going out (quirks.litTaperStaysLit), and the mana held back on the lair's level
         /// after the orb broke (deviations.orbManaAsideOnlyWhileOrbStands).</summary>
-        private static string fWave2BSites()
+        private string Wave2BSites()
         {
-            UWRules lORules = UWRules.Current;
-            UWConversationTrade lOTrade = new UWConversationTrade(null, null, null, piLine => { }, psLine => { }, psText => 0,
-                UWGameSession.Current);
-            object lOAccuracy = typeof(UWConversationTrade)
-                .GetField("miAccuracy", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(lOTrade);
+            UWRules rules = Session.Rules;
+            UWConversationTrade trade = new UWConversationTrade(null, null, new UWConversationPlayer(Session), null, line => { }, line => { }, text => 0,
+                Session);
+            object accuracy = typeof(UWConversationTrade)
+                .GetField("_accuracy", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(trade);
 
-            UWLightSourceTable.TryGet(UWObjectIds.Lantern, out UWLightSourceTable.Row lOLantern);
+            Session.LightSourceTable.TryGet(UWObjectIds.Lantern, out UWLightSourceTable.Row lantern);
 
-            UWPlayerData.NewCharacter lOCharacter = new UWPlayerData.NewCharacter();
-            int liTalismans = UWQuestFlags.Get(UWEndgameRules.TalismanQuestFlag);
+            UWNewCharacter character = new UWNewCharacter(Session.Rules);
+            int talismans = Session.Quests.Get(UWEndgameRules.TalismanQuestFlag);
 
-            UWQuestFlags.Set(UWEndgameRules.TalismanQuestFlag, 2);
+            Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 2);
 
-            string lsTalisman = UWEndgameRules.DropTalismanInLava(310, UWLevelIds.Volcano, 32, 32, true, true, out _).ToString();
+            string talisman = Session.EndgameRules.DropTalismanInLava(310, UWLevelIds.Volcano, 32, 32, true, true, out _).ToString();
 
-            UWQuestFlags.Set(UWEndgameRules.TalismanQuestFlag, liTalismans);
+            Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, talismans);
 
-            UWGameFlags.OrbDestroyed = false;
+            Session.Story.OrbDestroyed = false;
 
-            bool lbOrbStands = UWTybalOrbRules.OrbStands(5);
-            UWObject lOTaper = new UWObject(UWObjectIds.LitTaper);
-            bool lbTaperOut = UWObjectMechanics.ExtinguishInWorld(lOTaper, null);
+            bool orbStands = Session.TybalOrbRules.OrbStands(5);
+            UWObject taper = new UWObject(UWObjectIds.LitTaper);
+            bool taperOut = Session.ObjectMechanics.ExtinguishInWorld(taper, null);
 
-            UWGameFlags.OrbDestroyed = true;
+            Session.Story.OrbDestroyed = true;
 
-            bool lbManaAside = UWTybalOrbRules.KeepsMaxManaAside(lORules.Levels.Lair);
+            bool manaAside = Session.TybalOrbRules.KeepsMaxManaAside(rules.Levels.Lair);
 
-            UWGameFlags.OrbDestroyed = false;
+            Session.Story.OrbDestroyed = false;
 
             return string.Join(" / ",
-                lOAccuracy,
-                UWReachRules.GetPickupDistanceSquared(false),
-                (int)lOLantern.PaletteLightLevel + " " + lOLantern.OpenFire,
-                lOCharacter.StartTileX + " " + lOCharacter.StartTileY,
-                lsTalisman,
-                lbOrbStands,
-                lbTaperOut,
-                lbManaAside);
+                accuracy,
+                Session.ReachRules.GetPickupDistanceSquared(false),
+                (int)lantern.PaletteLightLevel + " " + lantern.OpenFire,
+                character.StartTileX + " " + character.StartTileY,
+                talisman,
+                orbStands,
+                taperOut,
+                manaAside);
         }
     }
 }

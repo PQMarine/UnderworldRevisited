@@ -7,285 +7,283 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE ONE PLACE WHERE A LEVEL'S OBJECT LISTS CHANGE (cleanup step 2.12, 2026-10-12):
+    /// THE ONE PLACE WHERE A LEVEL'S OBJECT LISTS CHANGE:
     /// UWWorldEdit on level 1 of the loaded world - a slot reserved and given back, an object
     /// placed, moved, forgotten and removed with the tile chain, the free lists and the events
     /// in step, the culling of a full level. The world is changed; the runner reloads it.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        /// <summary>EFFECT.C update_animobj and toast_animobj (2026-10-17): only listed class-7
+        /// <summary>EFFECT.C update_animobj and toast_animobj: only listed class-7
         /// objects animate; a finite length runs out and the object goes when its class has
-        /// flag 0x20 (the blood splash saved right after a blow, per user in the original).</summary>
-        private static void fCheckAnimationFate()
+        /// flag 0x20 (the blood splash saved right after a blow).</summary>
+        private static void CheckAnimationFate()
         {
             Check.Group("Animation list fate (EFFECT.C update_animobj, toast_animobj)");
 
-            List<UWObject> lOMaster = new List<UWObject>();
+            List<UWObject> master = new List<UWObject>();
 
-            for (int liAt = 0; liAt < 8; liAt++)
-                lOMaster.Add(new UWObject(0x1C0));
+            for (int at = 0; at < 8; at++)
+                master.Add(new UWObject(0x1C0));
 
-            byte[] lyBlock = new byte[UWAnimationOverlay.BlockLength];
+            byte[] block = new byte[UWAnimationOverlay.BlockLength];
 
             // Object 5 for ever, object 6 with two frames left.
-            UWBinary.Write16(lyBlock, 0, 5 << 6);
-            UWBinary.Write16(lyBlock, 2, 0xFFFF);
-            UWBinary.Write16(lyBlock, 6, 6 << 6);
-            UWBinary.Write16(lyBlock, 8, 2);
+            UWBinary.Write16(block, 0, 5 << 6);
+            UWBinary.Write16(block, 2, 0xFFFF);
+            UWBinary.Write16(block, 6, 6 << 6);
+            UWBinary.Write16(block, 8, 2);
 
             // Load takes offset 0 for a missing block, so the block sits at 1.
-            byte[] lyPadded = new byte[UWAnimationOverlay.BlockLength + 1];
+            byte[] padded = new byte[UWAnimationOverlay.BlockLength + 1];
 
-            System.Array.Copy(lyBlock, 0, lyPadded, 1, lyBlock.Length);
+            System.Array.Copy(block, 0, padded, 1, block.Length);
 
-            UWAnimationOverlay lOList = UWAnimationOverlay.Load(lyPadded, 1, lOMaster);
+            UWAnimationOverlay list = UWAnimationOverlay.Load(padded, 1, master);
 
-            fExpectBool("the block loads with two entries", lOList.IsLoaded && lOList.Entries.Count == 2, true);
+            ExpectBool("the block loads with two entries", list.IsLoaded && list.Entries.Count == 2, true);
 
             const int RemoveAndCycle = 0x21;
 
-            fExpectInt("listed for ever: animates", (int)lOList.GetFate(lOMaster[5], true, RemoveAndCycle, out int _),
+            ExpectInt("listed for ever: animates", (int)list.GetFate(master[5], true, RemoveAndCycle, out int _),
                 (int)UWAnimationOverlay.Fate.Forever);
-            fExpectInt("two frames left: plays out and goes", (int)lOList.GetFate(lOMaster[6], true, RemoveAndCycle, out int liLength),
+            ExpectInt("two frames left: plays out and goes", (int)list.GetFate(master[6], true, RemoveAndCycle, out int length),
                 (int)UWAnimationOverlay.Fate.ExpiresAndGoes);
-            fExpectInt("... with its length", liLength, 2);
-            fExpectInt("a class without flag 0x20 stops instead", (int)lOList.GetFate(lOMaster[6], true, 0x01, out int _),
+            ExpectInt("... with its length", length, 2);
+            ExpectInt("a class without flag 0x20 stops instead", (int)list.GetFate(master[6], true, 0x01, out int _),
                 (int)UWAnimationOverlay.Fate.ExpiresAndStops);
-            fExpectInt("the level's object off the list stands still", (int)lOList.GetFate(lOMaster[7], true, RemoveAndCycle, out int _),
+            ExpectInt("the level's object off the list stands still", (int)list.GetFate(master[7], true, RemoveAndCycle, out int _),
                 (int)UWAnimationOverlay.Fate.StandsStill);
-            fExpectInt("a view-only effect keeps its own clock", (int)lOList.GetFate(new UWObject(0x1C0), false, RemoveAndCycle, out int _),
+            ExpectInt("a view-only effect keeps its own clock", (int)list.GetFate(new UWObject(0x1C0), false, RemoveAndCycle, out int _),
                 (int)UWAnimationOverlay.Fate.Forever);
-            fExpectInt("an unloaded list leaves everything animating",
-                (int)new UWAnimationOverlay().GetFate(lOMaster[7], true, RemoveAndCycle, out int _), (int)UWAnimationOverlay.Fate.Forever);
+            ExpectInt("an unloaded list leaves everything animating",
+                (int)new UWAnimationOverlay().GetFate(master[7], true, RemoveAndCycle, out int _), (int)UWAnimationOverlay.Fate.Forever);
         }
 
-        private static void fCheckWorldEdit(CheckContext pOContext)
+        private void CheckWorldEdit(CheckContext context)
         {
             Check.Group("World edit (UWWorldEdit: slots, tile chain, events)");
 
-            DataImport lOData = pOContext.Data;
-            UWLevel lOLevel = lOData.Levels != null && lOData.Levels.Count > 0 ? lOData.Levels[0] : null;
+            DataImport data = context.Data;
+            UWLevel level = data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null || lOLevel.TileData == null)
+            if (level == null || level.TileData == null)
             {
                 Check.Fail("world edit", "no level 1");
 
                 return;
             }
 
-            UWTileQueries lOQueries = new UWTileQueries(lOLevel, lOData);
-            UWWorldEdit lOEdit = new UWWorldEdit(lOQueries);
-            List<string> lOEvents = new List<string>();
+            UWTileQueries queries = new UWTileQueries(level, data, Session);
+            UWWorldEdit edit = new UWWorldEdit(queries);
+            List<string> events = new List<string>();
 
-            lOEdit.ObjectPlaced += (pOObject, piX, piY) => lOEvents.Add(string.Format("placed {0:X} {1}/{2}", pOObject.ID, piX, piY));
-            lOEdit.ObjectRemoved += pOObject => lOEvents.Add(string.Format("removed {0:X}", pOObject.ID));
-            lOEdit.ObjectMoved += (pOObject, piFromX, piFromY, piToX, piToY) =>
-                lOEvents.Add(string.Format("moved {0:X} {1}/{2} {3}/{4}", pOObject.ID, piFromX, piFromY, piToX, piToY));
-            lOEdit.LevelCleared += () => lOEvents.Add("cleared");
+            edit.ObjectPlaced += (obj, x, y) => events.Add(string.Format("placed {0:X} {1}/{2}", obj.ID, x, y));
+            edit.ObjectRemoved += obj => events.Add(string.Format("removed {0:X}", obj.ID));
+            edit.ObjectMoved += (obj, fromX, fromY, toX, toY) =>
+                events.Add(string.Format("moved {0:X} {1}/{2} {3}/{4}", obj.ID, fromX, fromY, toX, toY));
+            edit.LevelCleared += () => events.Add("cleared");
 
-            UWTilePos lOFirst;
-            UWTilePos lOSecond;
-            UWTilePos lOSolid;
+            UWTilePos first;
+            UWTilePos second;
+            UWTilePos solid;
 
-            if (!fFindWorldEditTiles(lOQueries, out lOFirst, out lOSecond, out lOSolid))
+            if (!FindWorldEditTiles(queries, out first, out second, out solid))
             {
                 Check.Fail("world edit", "level 1 has no two dry open tiles");
 
                 return;
             }
 
-            fCheckWorldEditPlacement(lOData, lOLevel, lOEdit, lOEvents, lOFirst, lOSecond, lOSolid);
-            fCheckWorldEditOrder(pOContext, lOLevel, lOEdit, lOFirst, lOSecond);
-            fCheckWorldEditCreature(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
-            fCheckWorldEditFullLevel(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
-            fCheckWorldEditListsAgree(lOLevel);
-            fCheckWorldEditEffects(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
-            fCheckLevelChangeOrder(lOData);
-            fCheckSlotsAtCreation(pOContext);
-            fCheckWorldEditWipe(lOData, lOLevel, lOEdit, lOEvents, lOFirst);
+            CheckWorldEditPlacement(data, level, edit, events, first, second, solid);
+            CheckWorldEditOrder(context, level, edit, first, second);
+            CheckWorldEditCreature(data, level, edit, events, first);
+            CheckWorldEditFullLevel(data, level, edit, events, first);
+            CheckWorldEditListsAgree(level);
+            CheckWorldEditEffects(data, level, edit, events, first);
+            CheckLevelChangeOrder(data);
+            CheckSlotsAtCreation(context);
+            CheckWorldEditWipe(data, level, edit, events, first);
         }
 
         /// <summary>
-        /// SLOTS AT CREATION (2026-12-03, cleanup plan 2 phase D2 step W13c, decision D15), on level 3 of a world of
+        /// SLOTS AT CREATION, on level 3 of a world of
         /// its own: a thing has its number from the moment it joins the level, keeps it while the player carries it,
         /// and gives it back when it is destroyed - to the next new thing, as the original's Obj_Free and Obj_Alloc
         /// pass it on. The file: a level in which only the inventory took its slots comes back byte for byte, the
         /// carried things' slots are free in it and on top again, and the writer numbers only what no placement saw.
         /// </summary>
-        private static void fCheckSlotsAtCreation(CheckContext pOContext)
+        private void CheckSlotsAtCreation(CheckContext context)
         {
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
                 const int LevelIndex = 2;
 
-                DataImport lOData = pOContext.Data;
-                UWGameSession lOSession = UWSaveCodec.Load(lOData.GameData, null);
-                UWLevel lOLevel = lOSession.World.Levels.Count > LevelIndex ? lOSession.World.Levels[LevelIndex] : null;
-                UWTileQueries lOQueries = lOLevel != null ? new UWTileQueries(lOLevel, lOData) : null;
-                UWTilePos lOFirst = default(UWTilePos);
-                UWTilePos lOSecond = default(UWTilePos);
-                UWTilePos lOSolid;
-                UWObject lOOld = null;
+                DataImport data = context.Data;
+                UWGameSession session = UWSaveCodec.Load(data.GameData, null);
+                UWLevel level = session.World.Levels.Count > LevelIndex ? session.World.Levels[LevelIndex] : null;
+                UWTileQueries queries = level != null ? new UWTileQueries(level, data, Session) : null;
+                UWTilePos first = default(UWTilePos);
+                UWTilePos second = default(UWTilePos);
+                UWTilePos solid;
+                UWObject old = null;
 
-                if (lOLevel == null || lOLevel.FreeStaticSlots == null || lOLevel.FreeStaticSlots.Count < 16
-                    || !fFindWorldEditTiles(lOQueries, out lOFirst, out lOSecond, out lOSolid))
+                if (level == null || level.FreeStaticSlots == null || level.FreeStaticSlots.Count < 16
+                    || !FindWorldEditTiles(queries, out first, out second, out solid))
                 {
                     Check.Fail("slots at creation", "level 3 has no free list or no two dry open tiles");
 
                     return;
                 }
 
-                foreach (UWTile lOTile in lOLevel.TileData)
+                foreach (UWTile tile in level.TileData)
                 {
-                    if (lOOld != null || lOTile == null || lOTile.ObjectsInTile == null)
+                    if (old != null || tile == null || tile.ObjectsInTile == null)
                         continue;
 
-                    lOOld = lOTile.ObjectsInTile.Find(pOAt => pOAt != null && !(pOAt is UWNpc) && pOAt.ID > 0 && pOAt.ID < UWObjectIds.FirstContainer
-                        && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(pOAt)));
+                    old = tile.ObjectsInTile.Find(at => at != null && !(at is UWNpc) && at.ID > 0 && at.ID < UWObjectIds.FirstContainer
+                        && UWLevArkLayout.IsStaticSlot(level.Masterlist.IndexOf(at)));
                 }
 
-                if (lOOld == null)
+                if (old == null)
                 {
                     Check.Fail("slots at creation", "level 3 has no lying thing");
 
                     return;
                 }
 
-                UWCommonObjectProperties lOProperties = lOData.CommonObjectProperties;
-                byte[] lyOriginal = lOSession.World.Ark.ReadBlock(lOSession.Game.LevArk.MapBlock(LevelIndex));
-                List<int> lOFileFree = UWLevArkCodec.ReadStaticFreeList(lyOriginal, 0);
-                UWWorldEdit lOEdit = new UWWorldEdit(lOQueries);
-                List<UWObject> lOCarried = new List<UWObject>();
+                UWCommonObjectProperties properties = data.GameData.CommonObjectProperties;
+                byte[] original = session.World.Ark.ReadBlock(session.Game.LevArk.MapBlock(LevelIndex));
+                List<int> fileFree = UWLevArkCodec.ReadStaticFreeList(original, 0);
+                UWWorldEdit edit = new UWWorldEdit(queries);
+                List<UWObject> carried = new List<UWObject>();
 
-                lOEdit.CarriedRoots = () => lOCarried;
+                edit.CarriedRoots = () => carried;
 
                 // The inventory arrives: a sack with two things in it and a dagger.
-                UWObject lOSack = UWObjectFactory.Create(UWObjectIds.FirstContainer, lOProperties);
+                UWObject sack = new UWObjectFactory(properties, null).Create(UWObjectIds.FirstContainer);
 
-                lOSack.HasQuantity = false;
-                lOSack.Quantity = 0;
-                lOSack.EnsureContentsLoaded(lOLevel.Masterlist);
-                lOSack.Contents.Add(UWObjectFactory.Create(1, lOProperties));
-                lOSack.Contents.Add(UWObjectFactory.Create(2, lOProperties));
+                sack.HasQuantity = false;
+                sack.Quantity = 0;
+                sack.Contents.Add(new UWObjectFactory(properties, null).Create(1));
+                sack.Contents.Add(new UWObjectFactory(properties, null).Create(2));
 
-                UWObject lODagger = UWObjectFactory.Create(3, lOProperties);
+                UWObject dagger = new UWObjectFactory(properties, null).Create(3);
 
-                lOCarried.Add(lOSack);
-                lOCarried.Add(lODagger);
-                UWLevelChangeRules.Arrive(lOEdit, lOCarried, UWObjectLimitRules.CountObjects(lOCarried), lOFirst.X, lOFirst.Y);
+                carried.Add(sack);
+                carried.Add(dagger);
+                edit.ArriveInLevel(carried, UWObjectLimitRules.CountObjects(carried), first.X, first.Y);
 
                 Check.Bool("slots at creation: a level in which only the inventory took its slots is saved byte for byte",
-                    fSameBlock(UWLevelWriter.BuildBlock(lOLevel, lyOriginal), lyOriginal), true);
+                    SameBlock(Session.LevelWriter.BuildBlock(level, original), original), true);
 
                 // A carried thing put down brings its number along, and takes it along again when it is picked up.
-                int liDagger = lODagger.SlotIndex;
-                bool lbPut = lOEdit.Place(lODagger, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                int daggerSlot = dagger.SlotIndex;
+                bool put = edit.Place(dagger, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
 
-                lOCarried.Remove(lODagger);
-                Check.Bool("slots at creation: a carried thing put down lies in the slot it was carried in (" + liDagger + ")",
-                    lbPut && lOLevel.Masterlist.IndexOf(lODagger) == liDagger && lODagger.SlotIndex == 0 && !lOLevel.IsStaticSlotFree(liDagger), true);
+                carried.Remove(dagger);
+                Check.Bool("slots at creation: a carried thing put down lies in the slot it was carried in (" + daggerSlot + ")",
+                    put && level.Masterlist.IndexOf(dagger) == daggerSlot && dagger.SlotIndex == 0 && !level.IsStaticSlotFree(daggerSlot), true);
 
-                lOEdit.Remove(lODagger);
-                lOCarried.Add(lODagger);
-                lOEdit.SettleLeftSlots();
+                edit.Remove(dagger);
+                carried.Add(dagger);
+                edit.SettleLeftSlots();
                 Check.Bool("slots at creation: ... and picked up again it carries that number, which is not free",
-                    lODagger.SlotIndex == liDagger && !lOLevel.IsStaticSlotFree(liDagger), true);
+                    dagger.SlotIndex == daggerSlot && !level.IsStaticSlotFree(daggerSlot), true);
 
                 // A thing of the level picked up keeps its number; the next new thing takes the top of the free list.
-                int liOld = lOLevel.Masterlist.IndexOf(lOOld);
-                int liTop = lOLevel.FreeStaticSlots[lOLevel.FreeStaticSlots.Count - 1];
+                int oldIndex = level.Masterlist.IndexOf(old);
+                int top = level.FreeStaticSlots[level.FreeStaticSlots.Count - 1];
 
-                lOEdit.Remove(lOOld);
-                lOCarried.Add(lOOld);
+                edit.Remove(old);
+                carried.Add(old);
 
-                UWObject lONew = UWObjectFactory.Create(4, lOProperties);
+                UWObject created = new UWObjectFactory(properties, null).Create(4);
 
-                lbPut = lOEdit.Place(lONew, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
-                Check.Bool("slots at creation: a new thing takes the top of the free list at once (" + liTop + ")",
-                    lbPut && lOLevel.Masterlist.IndexOf(lONew) == liTop && !lOLevel.IsStaticSlotFree(liTop), true);
-                Check.Bool("slots at creation: a thing of the level picked up keeps its number (" + liOld + ") as its carried one",
-                    lOOld.SlotIndex == liOld && !lOLevel.IsStaticSlotFree(liOld), true);
+                put = edit.Place(created, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                Check.Bool("slots at creation: a new thing takes the top of the free list at once (" + top + ")",
+                    put && level.Masterlist.IndexOf(created) == top && !level.IsStaticSlotFree(top), true);
+                Check.Bool("slots at creation: a thing of the level picked up keeps its number (" + oldIndex + ") as its carried one",
+                    old.SlotIndex == oldIndex && !level.IsStaticSlotFree(oldIndex), true);
 
-                lbPut = lOEdit.Place(lOOld, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
-                lOCarried.Remove(lOOld);
+                put = edit.Place(old, second.X, second.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                carried.Remove(old);
                 Check.Bool("slots at creation: ... and lies in it again when it is put down elsewhere",
-                    lbPut && lOLevel.Masterlist.IndexOf(lOOld) == liOld && lOOld.SlotIndex == 0, true);
+                    put && level.Masterlist.IndexOf(old) == oldIndex && old.SlotIndex == 0, true);
 
                 // Destroyed: the slot goes back, and the next new thing takes it.
-                lOEdit.Remove(lOOld);
+                edit.Remove(old);
 
-                UWObject lONext = UWObjectFactory.Create(5, lOProperties);
+                UWObject next = new UWObjectFactory(properties, null).Create(5);
 
-                lbPut = lOEdit.Place(lONext, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
-                Check.Bool("slots at creation: a thing destroyed gives its slot back, and the next new thing takes it (" + liOld + ")",
-                    lbPut && lOLevel.Masterlist.IndexOf(lONext) == liOld, true);
+                put = edit.Place(next, second.X, second.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                Check.Bool("slots at creation: a thing destroyed gives its slot back, and the next new thing takes it (" + oldIndex + ")",
+                    put && level.Masterlist.IndexOf(next) == oldIndex, true);
 
                 // The file: nothing left for the writer to number, the carried things' slots free and on top as they were.
-                byte[] lySaved = UWLevelWriter.BuildBlock(lOLevel, lyOriginal);
-                List<int> lOSavedFree = UWLevArkCodec.ReadStaticFreeList(lySaved, 0);
+                byte[] saved = Session.LevelWriter.BuildBlock(level, original, out _, out int numberedAtSave);
+                List<int> savedFree = UWLevArkCodec.ReadStaticFreeList(saved, 0);
 
-                Check.Int("slots at creation: saved, the writer had nothing to number", UWLevelWriter.LastNumbered, 0);
+                Check.Int("slots at creation: saved, the writer had nothing to number", numberedAtSave, 0);
                 Check.Seq("slots at creation: ... the four carried things' slots are free in the file and on top, in the file's order",
-                    lOSavedFree.GetRange(Math.Max(0, lOSavedFree.Count - 4), Math.Min(4, lOSavedFree.Count)).ToArray(),
-                    lOFileFree.GetRange(lOFileFree.Count - 4, 4).ToArray());
+                    savedFree.GetRange(Math.Max(0, savedFree.Count - 4), Math.Min(4, savedFree.Count)).ToArray(),
+                    fileFree.GetRange(fileFree.Count - 4, 4).ToArray());
                 Check.Bool("slots at creation: ... the new thing's slot is not, and the list has one less",
-                    !lOSavedFree.Contains(liTop) && lOSavedFree.Count == lOFileFree.Count - 1, true);
+                    !savedFree.Contains(top) && savedFree.Count == fileFree.Count - 1, true);
 
                 // A thing no placement saw - put into a lying sack by hand - is the writer's to number still.
-                UWObject lOLying = UWObjectFactory.Create(UWObjectIds.FirstContainer, lOProperties);
+                UWObject lying = new UWObjectFactory(properties, null).Create(UWObjectIds.FirstContainer);
 
-                lOLying.HasQuantity = false;
-                lOLying.Quantity = 0;
-                lOLying.EnsureContentsLoaded(lOLevel.Masterlist);
-                lOLying.Contents.Add(UWObjectFactory.Create(6, lOProperties));
-                lOEdit.Place(lOLying, lOFirst.X, lOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown);
+                lying.HasQuantity = false;
+                lying.Quantity = 0;
+                lying.Contents.Add(new UWObjectFactory(properties, null).Create(6));
+                edit.Place(lying, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown);
                 Check.Bool("slots at creation: a sack put down has its number, and so has what is in it",
-                    UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOLying))
-                    && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOLying.Contents[0])), true);
+                    UWLevArkLayout.IsStaticSlot(level.Masterlist.IndexOf(lying))
+                    && UWLevArkLayout.IsStaticSlot(level.Masterlist.IndexOf(lying.Contents[0])), true);
 
-                UWObject lOUnseen = UWObjectFactory.Create(7, lOProperties);
+                UWObject unseen = new UWObjectFactory(properties, null).Create(7);
 
-                lOLying.Contents.Add(lOUnseen);
-                UWLevelWriter.BuildBlock(lOLevel, lyOriginal);
+                lying.Contents.Add(unseen);
+                Session.LevelWriter.BuildBlock(level, original, out _, out int numberedUnseen);
                 Check.Bool("slots at creation: a thing no placement saw is numbered by the writer (1), and its slot leaves the level's list",
-                    UWLevelWriter.LastNumbered == 1 && UWLevArkLayout.IsStaticSlot(lOLevel.Masterlist.IndexOf(lOUnseen))
-                    && !lOLevel.IsStaticSlotFree(lOLevel.Masterlist.IndexOf(lOUnseen)), true);
+                    numberedUnseen == 1 && UWLevArkLayout.IsStaticSlot(level.Masterlist.IndexOf(unseen))
+                    && !level.IsStaticSlotFree(level.Masterlist.IndexOf(unseen)), true);
 
                 // The level's list run empty although slots are free (lost where nobody told the level): they come back.
-                List<int> lOFreeNow = new List<int>(lOLevel.FreeStaticSlots);
+                List<int> freeNow = new List<int>(level.FreeStaticSlots);
 
-                while (lOLevel.TakeStaticSlot() > 0)
+                while (level.TakeStaticSlot() > 0)
                 {
                 }
 
-                UWObject lOLast = UWObjectFactory.Create(8, lOProperties);
+                UWObject last = new UWObjectFactory(properties, null).Create(8);
 
-                lOFreeNow.Sort();
-                lbPut = lOEdit.Place(lOLast, lOSecond.X, lOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
+                freeNow.Sort();
+                put = edit.Place(last, second.X, second.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed;
                 Check.Bool("slots at creation: the list run empty, every slot nothing holds comes back and the highest is taken",
-                    lbPut && lOLevel.Masterlist.IndexOf(lOLast) == lOFreeNow[lOFreeNow.Count - 1]
-                    && lOLevel.FreeStaticSlots.Count == lOFreeNow.Count - 1, true);
-                Check.Bool("slots at creation: ... not the carried things' (" + lOSack.SlotIndex + ", " + liDagger + ")",
-                    !lOLevel.IsStaticSlotFree(lOSack.SlotIndex) && !lOLevel.IsStaticSlotFree(lOSack.Contents[1].SlotIndex)
-                    && !lOLevel.IsStaticSlotFree(liDagger), true);
+                    put && level.Masterlist.IndexOf(last) == freeNow[freeNow.Count - 1]
+                    && level.FreeStaticSlots.Count == freeNow.Count - 1, true);
+                Check.Bool("slots at creation: ... not the carried things' (" + sack.SlotIndex + ", " + daggerSlot + ")",
+                    !level.IsStaticSlotFree(sack.SlotIndex) && !level.IsStaticSlotFree(sack.Contents[1].SlotIndex)
+                    && !level.IsStaticSlotFree(daggerSlot), true);
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        private static bool fSameBlock(byte[] pyOne, byte[] pyOther)
+        private static bool SameBlock(byte[] one, byte[] other)
         {
-            if (pyOne == null || pyOther == null || pyOne.Length != pyOther.Length)
+            if (one == null || other == null || one.Length != other.Length)
                 return false;
 
-            for (int liAt = 0; liAt < pyOne.Length; liAt++)
+            for (int at = 0; at < one.Length; at++)
             {
-                if (pyOne[liAt] != pyOther[liAt])
+                if (one[at] != other[at])
                     return false;
             }
 
@@ -293,123 +291,122 @@ namespace UnderworldRevisited.Tools
         }
 
         /// <summary>Two dry open tiles of level 1 (no water, no lava) and a solid one.</summary>
-        private static bool fFindWorldEditTiles(UWTileQueries pOQueries, out UWTilePos pOFirst, out UWTilePos pOSecond,
-            out UWTilePos pOSolid)
+        private static bool FindWorldEditTiles(UWTileQueries queries, out UWTilePos first, out UWTilePos second,
+            out UWTilePos solid)
         {
-            List<UWTilePos> lOOpen = new List<UWTilePos>();
+            List<UWTilePos> open = new List<UWTilePos>();
 
-            pOSolid = new UWTilePos(0, 0);
+            solid = new UWTilePos(0, 0);
 
-            for (int liY = 0; liY < UWWorldScale.TilesPerAxis; liY++)
+            for (int y = 0; y < UWWorldScale.TilesPerAxis; y++)
             {
-                for (int liX = 0; liX < UWWorldScale.TilesPerAxis; liX++)
+                for (int x = 0; x < UWWorldScale.TilesPerAxis; x++)
                 {
-                    UWTile lOTile = pOQueries.GetTile(liX, liY);
+                    UWTile tile = queries.GetTile(x, y);
 
-                    if (lOTile != null && lOTile.TileType == UWTile.TileTypeEnum.open && !pOQueries.IsDestructiveTile(lOTile))
-                        lOOpen.Add(new UWTilePos(liX, liY));
+                    if (tile != null && tile.TileType == UWTile.TileTypeEnum.open && !queries.IsDestructiveTile(tile))
+                        open.Add(new UWTilePos(x, y));
                 }
             }
 
-            pOFirst = lOOpen.Count > 0 ? lOOpen[0] : new UWTilePos(0, 0);
-            pOSecond = lOOpen.Count > 1 ? lOOpen[1] : new UWTilePos(0, 0);
+            first = open.Count > 0 ? open[0] : new UWTilePos(0, 0);
+            second = open.Count > 1 ? open[1] : new UWTilePos(0, 0);
 
-            return lOOpen.Count > 1 && pOQueries.GetTile(0, 0).TileType == UWTile.TileTypeEnum.solid;
+            return open.Count > 1 && queries.GetTile(0, 0).TileType == UWTile.TileTypeEnum.solid;
         }
 
         /// <summary>An item into a tile, on to another, off the map's lists again; a solid tile
         /// refuses and leaves the record as it was.</summary>
-        private static void fCheckWorldEditPlacement(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
-            List<string> pOEvents, UWTilePos pOFirst, UWTilePos pOSecond, UWTilePos pOSolid)
+        private void CheckWorldEditPlacement(DataImport data, UWLevel level, UWWorldEdit edit,
+            List<string> events, UWTilePos first, UWTilePos second, UWTilePos solid)
         {
-            UWTile lOFirst = pOLevel.GetTile(pOFirst.X, pOFirst.Y);
-            UWTile lOSecond = pOLevel.GetTile(pOSecond.X, pOSecond.Y);
-            UWObject lODagger = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
-            int liBefore = lOFirst.ObjectsInTile.Count;
+            UWTile firstTile = level.GetTile(first.X, first.Y);
+            UWTile secondTile = level.GetTile(second.X, second.Y);
+            UWObject dagger = data.GameData.ObjectFactory.Create(1);
+            int before = firstTile.ObjectsInTile.Count;
 
-            pOEvents.Clear();
+            events.Clear();
 
-            Check.Bool("place: an item into a dry open tile", pOEdit.Place(lODagger, pOFirst.X, pOFirst.Y, 5, 2, 7, true,
+            Check.Bool("place: an item into a dry open tile", edit.Place(dagger, first.X, first.Y, 5, 2, 7, true,
                 UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed, true);
             Check.Bool("place: ... put down, appended at the end of the tile's chain",
-                lOFirst.ObjectsInTile.Count == liBefore + 1 && lOFirst.ObjectsInTile[liBefore] == lODagger, true);
+                firstTile.ObjectsInTile.Count == before + 1 && firstTile.ObjectsInTile[before] == dagger, true);
             Check.Int("place: ... the record names the tile and the spot (x*1000 + y*100 + xpos*10 + ypos)",
-                (lODagger.TileX * 1000) + (lODagger.TileY * 100) + (lODagger.XPos * 10) + lODagger.YPos,
-                (pOFirst.X * 1000) + (pOFirst.Y * 100) + 52);
-            Check.Int("place: ... and the height", lODagger.ZPos, 7);
-            Check.Str("place: ... ObjectPlaced after it joined the list", string.Join("; ", pOEvents),
-                string.Format("placed 1 {0}/{1}", pOFirst.X, pOFirst.Y));
+                (dagger.TileX * 1000) + (dagger.TileY * 100) + (dagger.XPos * 10) + dagger.YPos,
+                (first.X * 1000) + (first.Y * 100) + 52);
+            Check.Int("place: ... and the height", dagger.ZPos, 7);
+            Check.Str("place: ... ObjectPlaced after it joined the list", string.Join("; ", events),
+                string.Format("placed 1 {0}/{1}", first.X, first.Y));
 
-            pOEvents.Clear();
-            pOEdit.Move(lODagger, pOFirst.X, pOFirst.Y);
-            Check.Int("move: within its tile nothing happens", pOEvents.Count, 0);
+            events.Clear();
+            edit.Move(dagger, first.X, first.Y);
+            Check.Int("move: within its tile nothing happens", events.Count, 0);
 
-            pOEdit.Move(lODagger, pOSecond.X, pOSecond.Y);
-            Check.Bool("move: out of the first tile's chain", lOFirst.ObjectsInTile.Contains(lODagger), false);
+            edit.Move(dagger, second.X, second.Y);
+            Check.Bool("move: out of the first tile's chain", firstTile.ObjectsInTile.Contains(dagger), false);
             Check.Bool("move: ... to the head of the second's (set_phys_data's Obj_Add)",
-                lOSecond.ObjectsInTile[0] == lODagger, true);
-            Check.Int("move: ... the record follows", (lODagger.TileX * 100) + lODagger.TileY, (pOSecond.X * 100) + pOSecond.Y);
-            Check.Str("move: ... ObjectMoved names both tiles", string.Join("; ", pOEvents),
-                string.Format("moved 1 {0}/{1} {2}/{3}", pOFirst.X, pOFirst.Y, pOSecond.X, pOSecond.Y));
+                secondTile.ObjectsInTile[0] == dagger, true);
+            Check.Int("move: ... the record follows", (dagger.TileX * 100) + dagger.TileY, (second.X * 100) + second.Y);
+            Check.Str("move: ... ObjectMoved names both tiles", string.Join("; ", events),
+                string.Format("moved 1 {0}/{1} {2}/{3}", first.X, first.Y, second.X, second.Y));
 
-            pOEvents.Clear();
-            Check.Bool("remove: the item leaves the world", pOEdit.Remove(lODagger), true);
-            Check.Bool("remove: ... out of the chain", lOSecond.ObjectsInTile.Contains(lODagger), false);
-            Check.Str("remove: ... ObjectRemoved for the picture", string.Join("; ", pOEvents), "removed 1");
-            Check.Bool("remove: a second time it is in no list", pOEdit.Remove(lODagger), false);
+            events.Clear();
+            Check.Bool("remove: the item leaves the world", edit.Remove(dagger), true);
+            Check.Bool("remove: ... out of the chain", secondTile.ObjectsInTile.Contains(dagger), false);
+            Check.Str("remove: ... ObjectRemoved for the picture", string.Join("; ", events), "removed 1");
+            Check.Bool("remove: a second time it is in no list", edit.Remove(dagger), false);
 
-            UWObject lORock = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
+            UWObject rock = data.GameData.ObjectFactory.Create(1);
 
-            lORock.TileX = 9;
-            lORock.XPos = 1;
-            pOEvents.Clear();
-            Check.Bool("place: a solid tile refuses", pOEdit.Place(lORock, pOSolid.X, pOSolid.Y, 5, 5, 5, true,
+            rock.TileX = 9;
+            rock.XPos = 1;
+            events.Clear();
+            Check.Bool("place: a solid tile refuses", edit.Place(rock, solid.X, solid.Y, 5, 5, 5, true,
                 UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Refused, true);
-            Check.Int("place: ... the record is left as it was", (lORock.TileX * 10) + lORock.XPos, 91);
-            Check.Int("place: ... and nothing is told", pOEvents.Count, 0);
+            Check.Int("place: ... the record is left as it was", (rock.TileX * 10) + rock.XPos, 91);
+            Check.Int("place: ... and nothing is told", events.Count, 0);
 
-            // A CREATURE PUT DOWN takes the tile into its record (drop_around_place's SET_HOMEX and SET_HOMEY, 2026-12-02): a
+            // A CREATURE PUT DOWN takes the tile into its record (drop_around_place's SET_HOMEX and SET_HOMEY): a
             // creation trap's copy of a creature of this level; put at the point itself (put_at's fallback) it keeps the word.
-            UWNpc lOTemplate = null;
+            UWNpc template = null;
 
-            foreach (UWObject lOObject in pOLevel.Masterlist)
+            foreach (UWObject obj in level.Masterlist)
             {
-                if (lOObject is UWNpc lONpc && lONpc.RawNpcBytes != null && pOLevel.GetTile(lONpc.TileX, lONpc.TileY) != null
-                    && (lONpc.TileX != pOSecond.X || lONpc.TileY != pOSecond.Y) && (lONpc.TileX != pOFirst.X || lONpc.TileY != pOFirst.Y))
+                if (obj is UWNpc npc && level.GetTile(npc.TileX, npc.TileY) != null
+                    && (npc.TileX != second.X || npc.TileY != second.Y) && (npc.TileX != first.X || npc.TileY != first.Y))
                 {
-                    lOTemplate = lONpc;
+                    template = npc;
 
                     break;
                 }
             }
 
-            if (lOTemplate == null)
+            if (template == null)
             {
                 Check.Fail("place: a creature's tile", "no creature with its bytes on this level");
 
                 return;
             }
 
-            UWCritterRecord lOTemplateRecord = new UWCritterRecord(lOTemplate);
-            int liTemplateTile = (lOTemplateRecord.TileX * 100) + lOTemplateRecord.TileY;
-            UWNpc lOCopy = UWObject.Clone(lOTemplate, pOLevel.Masterlist) as UWNpc;
-            UWNpc lOAtPoint = UWObject.Clone(lOTemplate, pOLevel.Masterlist) as UWNpc;
+            int templateTile = (template.RecordTileX * 100) + template.RecordTileY;
+            UWNpc copy = UWObject.Clone(template, level.Masterlist) as UWNpc;
+            UWNpc atPoint = UWObject.Clone(template, level.Masterlist) as UWNpc;
 
-            Check.Bool("place: a creation trap's copy of a creature put down", pOEdit.Place(lOCopy, pOSecond.X, pOSecond.Y, 4, 4,
-                lOCopy.ZPos, true, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed, true);
+            Check.Bool("place: a creation trap's copy of a creature put down", edit.Place(copy, second.X, second.Y, 4, 4,
+                copy.ZPos, true, UWWorldEdit.Arrival.PutDown) == UWWorldEdit.PlaceResult.Placed, true);
             Check.Int("place: ... its record takes the tile it was put on (drop_around_place, SET_HOMEX/Y)",
-                (new UWCritterRecord(lOCopy).TileX * 100) + new UWCritterRecord(lOCopy).TileY, (pOSecond.X * 100) + pOSecond.Y);
-            Check.Int("place: ... the template's record keeps its own", (lOTemplateRecord.TileX * 100) + lOTemplateRecord.TileY, liTemplateTile);
-            Check.Bool("place: a copy put at the point itself (put_at's fallback)", pOEdit.Place(lOAtPoint, pOFirst.X, pOFirst.Y, 4, 4,
-                lOAtPoint.ZPos, true, UWWorldEdit.Arrival.PutAtPoint) == UWWorldEdit.PlaceResult.Placed, true);
+                (copy.RecordTileX * 100) + copy.RecordTileY, (second.X * 100) + second.Y);
+            Check.Int("place: ... the template's record keeps its own", (template.RecordTileX * 100) + template.RecordTileY, templateTile);
+            Check.Bool("place: a copy put at the point itself (put_at's fallback)", edit.Place(atPoint, first.X, first.Y, 4, 4,
+                atPoint.ZPos, true, UWWorldEdit.Arrival.PutAtPoint) == UWWorldEdit.PlaceResult.Placed, true);
             Check.Int("place: ... keeps the copied tile word, as the original does",
-                (new UWCritterRecord(lOAtPoint).TileX * 100) + new UWCritterRecord(lOAtPoint).TileY, liTemplateTile);
-            pOEdit.Remove(lOCopy);
-            pOEdit.Remove(lOAtPoint);
+                (atPoint.RecordTileX * 100) + atPoint.RecordTileY, templateTile);
+            edit.Remove(copy);
+            edit.Remove(atPoint);
         }
 
         /// <summary>
-        /// THE ORDER WITHIN A SQUARE (cleanup 4.0 follow-up, 2026-10-18): Obj_Add puts an object at
+        /// THE ORDER WITHIN A SQUARE: Obj_Add puts an object at
         /// the head of a square's list, Obj_AddEnd at its tail, and UWWorldEdit.Arrival says which
         /// an arrival is. A creature walking into a square with objects lands at the head
         /// (set_phys_data), what is put down lands at the tail (drop_around_place, ReturnObject),
@@ -417,16 +414,16 @@ namespace UnderworldRevisited.Tools
         /// debris takes the place of what it replaces (SET_ITEM). The saved chain is the list's
         /// order: the moved creature is the first object of its square in the block written.
         /// </summary>
-        private static void fCheckWorldEditOrder(CheckContext pOContext, UWLevel pOLevel, UWWorldEdit pOEdit,
-            UWTilePos pOFirst, UWTilePos pOSecond)
+        private void CheckWorldEditOrder(CheckContext context, UWLevel level, UWWorldEdit edit,
+            UWTilePos first, UWTilePos second)
         {
-            DataImport lOData = pOContext.Data;
-            UWTile lOFirst = pOLevel.GetTile(pOFirst.X, pOFirst.Y);
-            UWObject lODropped = UWObjectFactory.Create(1, lOData.CommonObjectProperties);
-            UWObject lOThrown = UWObjectFactory.Create(2, lOData.CommonObjectProperties);
-            UWObject lOFood = UWObjectFactory.Create(0xB0, lOData.CommonObjectProperties);
-            UWObject lOAtPoint = UWObjectFactory.Create(3, lOData.CommonObjectProperties);
-            UWObject lOBat = UWObjectFactory.Create(0x40, lOData.CommonObjectProperties);
+            DataImport data = context.Data;
+            UWTile firstTile = level.GetTile(first.X, first.Y);
+            UWObject dropped = data.GameData.ObjectFactory.Create(1);
+            UWObject thrown = data.GameData.ObjectFactory.Create(2);
+            UWObject food = data.GameData.ObjectFactory.Create(0xB0);
+            UWObject atPoint = data.GameData.ObjectFactory.Create(3);
+            UWObject bat = data.GameData.ObjectFactory.Create(0x40);
 
             Check.Seq("order: head for Moved, Landed, Created, PutAtPoint; not for PutDown, InPlace",
                 new[]
@@ -440,238 +437,238 @@ namespace UnderworldRevisited.Tools
                 },
                 new[] { 1, 1, 1, 1, 0, 0 });
 
-            pOEdit.Place(lODropped, pOFirst.X, pOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown);
+            edit.Place(dropped, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown);
             Check.Bool("order: put down - the tail",
-                lOFirst.ObjectsInTile[lOFirst.ObjectsInTile.Count - 1] == lODropped, true);
+                firstTile.ObjectsInTile[firstTile.ObjectsInTile.Count - 1] == dropped, true);
 
-            pOEdit.Place(lOThrown, pOFirst.X, pOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Landed);
-            Check.Bool("order: come to rest - the head", lOFirst.ObjectsInTile[0] == lOThrown, true);
+            edit.Place(thrown, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Landed);
+            Check.Bool("order: come to rest - the head", firstTile.ObjectsInTile[0] == thrown, true);
 
-            pOEdit.Place(lOFood, pOFirst.X, pOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
+            edit.Place(food, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
             Check.Bool("order: conjured on the spot - the head, before the landed one",
-                lOFirst.ObjectsInTile[0] == lOFood && lOFirst.ObjectsInTile[1] == lOThrown, true);
+                firstTile.ObjectsInTile[0] == food && firstTile.ObjectsInTile[1] == thrown, true);
 
-            pOEdit.Place(lOAtPoint, pOFirst.X, pOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutAtPoint);
-            Check.Bool("order: put_at with no spot - the head", lOFirst.ObjectsInTile[0] == lOAtPoint, true);
+            edit.Place(atPoint, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutAtPoint);
+            Check.Bool("order: put_at with no spot - the head", firstTile.ObjectsInTile[0] == atPoint, true);
 
             // A creature in the next square walks into the first, which holds objects now.
-            pOEdit.Place(lOBat, pOSecond.X, pOSecond.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
-            pOEdit.Move(lOBat, pOFirst.X, pOFirst.Y);
+            edit.Place(bat, second.X, second.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
+            edit.Move(bat, first.X, first.Y);
             Check.Bool("order: a creature walking into a square with objects - the head",
-                lOFirst.ObjectsInTile.Count > 1 && lOFirst.ObjectsInTile[0] == lOBat, true);
+                firstTile.ObjectsInTile.Count > 1 && firstTile.ObjectsInTile[0] == bat, true);
 
             // The thrown thing becomes debris where it lies: the pile takes its place.
-            int liAt = pOEdit.ListIndexOf(lOThrown);
-            UWObject lODebris = UWObjectFactory.Create(UWObjectIds.FirstDebris, lOData.CommonObjectProperties);
+            int at = edit.ListIndexOf(thrown);
+            UWObject debris = data.GameData.ObjectFactory.Create(UWObjectIds.FirstDebris);
 
-            pOEdit.Remove(lOThrown);
-            pOEdit.Place(lODebris, pOFirst.X, pOFirst.Y, 3, 3, 0, false, UWWorldEdit.Arrival.InPlace, liAt);
-            Check.Bool("order: debris in place of what it replaces (index " + liAt + ")",
-                liAt > 0 && pOEdit.ListIndexOf(lODebris) == liAt, true);
+            edit.Remove(thrown);
+            edit.Place(debris, first.X, first.Y, 3, 3, 0, false, UWWorldEdit.Arrival.InPlace, at);
+            Check.Bool("order: debris in place of what it replaces (index " + at + ")",
+                at > 0 && edit.ListIndexOf(debris) == at, true);
 
-            fCheckSavedChainOrder(pOContext, pOLevel, lOFirst, lOBat);
+            CheckSavedChainOrder(context, level, firstTile, bat);
 
-            foreach (UWObject lOPlaced in new[] { lODropped, lOFood, lOAtPoint, lOBat, lODebris })
-                pOEdit.Remove(lOPlaced);
+            foreach (UWObject placed in new[] { dropped, food, atPoint, bat, debris })
+                edit.Remove(placed);
         }
 
         /// <summary>The block UWLevelWriter builds from the level: the square's chain holds the
         /// list's ids in the list's order, the moved creature first.</summary>
-        private static void fCheckSavedChainOrder(CheckContext pOContext, UWLevel pOLevel, UWTile pOTile, UWObject pOFirst)
+        private void CheckSavedChainOrder(CheckContext context, UWLevel level, UWTile tile, UWObject first)
         {
-            string lsArk = pOContext.DataPath != null ? Path.Combine(pOContext.DataPath, "LEV.ARK") : null;
+            string arkPath = context.DataPath != null ? Path.Combine(context.DataPath, "LEV.ARK") : null;
 
-            if (lsArk == null || !File.Exists(lsArk))
+            if (arkPath == null || !File.Exists(arkPath))
             {
                 Check.Fail("order: the saved chain", "no LEV.ARK");
 
                 return;
             }
 
-            byte[] lyArk = File.ReadAllBytes(lsArk);
-            uint luOffset = BitConverter.ToUInt32(lyArk, 2 + (UWLevArkFile.Uw1.MapBlock(pOLevel.LevelNumber - 1) * 4));
-            byte[] lyOriginal = new byte[UWLevArkFile.Uw1.BlockSize];
+            byte[] ark = File.ReadAllBytes(arkPath);
+            uint offset = BitConverter.ToUInt32(ark, 2 + (UWLevArkFile.Uw1.MapBlock(level.LevelNumber - 1) * 4));
+            byte[] original = new byte[UWLevArkFile.Uw1.BlockSize];
 
-            Array.Copy(lyArk, (int)luOffset, lyOriginal, 0, lyOriginal.Length);
+            Array.Copy(ark, (int)offset, original, 0, original.Length);
 
-            byte[] lyBuilt = UWLevelWriter.BuildBlock(pOLevel, lyOriginal);
-            int liTileAt = ((pOTile.Z * UWWorldScale.TilesPerAxis) + pOTile.X) * UWLevArkLayout.TileRecordSize;
-            int liIndex = (int)(BitConverter.ToUInt32(lyBuilt, liTileAt) >> UWLevArkLayout.TileFirstObjectShift);
-            List<int> lOChain = new List<int>();
-            List<int> lOList = new List<int>();
+            byte[] built = Session.LevelWriter.BuildBlock(level, original);
+            int tileAt = ((tile.Z * UWWorldScale.TilesPerAxis) + tile.X) * UWLevArkLayout.TileRecordSize;
+            int index = (int)(BitConverter.ToUInt32(built, tileAt) >> UWLevArkLayout.TileFirstObjectShift);
+            List<int> chain = new List<int>();
+            List<int> list = new List<int>();
 
-            for (int liGuard = 0; liIndex != 0 && liGuard < 1024; liGuard++)
+            for (int guard = 0; index != 0 && guard < 1024; guard++)
             {
-                int liRecord = liIndex < UWLevArkLayout.MobileCount
-                    ? UWLevArkLayout.MobileBase + (liIndex * UWLevArkLayout.MobileRecordSize)
-                    : UWLevArkLayout.StaticBase + ((liIndex - UWLevArkLayout.MobileCount) * UWLevArkLayout.StaticRecordSize);
+                int record = index < UWLevArkLayout.MobileCount
+                    ? UWLevArkLayout.MobileBase + (index * UWLevArkLayout.MobileRecordSize)
+                    : UWLevArkLayout.StaticBase + ((index - UWLevArkLayout.MobileCount) * UWLevArkLayout.StaticRecordSize);
 
-                lOChain.Add(BitConverter.ToUInt16(lyBuilt, liRecord) & 0x1FF);
-                liIndex = BitConverter.ToUInt16(lyBuilt, liRecord + 4) >> 6;
+                chain.Add(BitConverter.ToUInt16(built, record) & 0x1FF);
+                index = BitConverter.ToUInt16(built, record + 4) >> 6;
             }
 
-            foreach (UWObject lOObject in pOTile.ObjectsInTile)
-                lOList.Add(lOObject.ID);
+            foreach (UWObject obj in tile.ObjectsInTile)
+                list.Add(obj.ID);
 
-            Check.Str("order: the saved chain is the list's order", string.Join(",", lOChain), string.Join(",", lOList));
-            Check.Int("order: ... the moved creature first", lOChain.Count > 0 ? lOChain[0] : -1, pOFirst.ID);
+            Check.Str("order: the saved chain is the list's order", string.Join(",", chain), string.Join(",", list));
+            Check.Int("order: ... the moved creature first", chain.Count > 0 ? chain[0] : -1, first.ID);
         }
 
         /// <summary>A creature takes its mobile slot from the top of the free list when placed and
         /// gives it back on removal - onto the top again, out of the active list; Forget gives it
         /// back without a word to the picture.</summary>
-        private static void fCheckWorldEditCreature(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
-            List<string> pOEvents, UWTilePos pOAt)
+        private static void CheckWorldEditCreature(DataImport data, UWLevel level, UWWorldEdit edit,
+            List<string> events, UWTilePos at)
         {
-            int liTop = pOLevel.FreeMobileSlots.Count > 0 ? pOLevel.FreeMobileSlots[pOLevel.FreeMobileSlots.Count - 1] : -1;
-            int liFree = pOLevel.FreeMobileSlots.Count;
-            UWObject lOBat = UWObjectFactory.Create(0x40, pOData.CommonObjectProperties);
+            int top = level.FreeMobileSlots.Count > 0 ? level.FreeMobileSlots[level.FreeMobileSlots.Count - 1] : -1;
+            int free = level.FreeMobileSlots.Count;
+            UWObject bat = data.GameData.ObjectFactory.Create(0x40);
 
-            Check.Bool("creature: placed", pOEdit.Place(lOBat, pOAt.X, pOAt.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created)
+            Check.Bool("creature: placed", edit.Place(bat, at.X, at.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created)
                 == UWWorldEdit.PlaceResult.Placed, true);
-            Check.Int("creature: ... takes the top of the mobile free list", pOLevel.Masterlist.IndexOf(lOBat), liTop);
-            Check.Int("creature: ... which leaves it", pOLevel.FreeMobileSlots.Count, liFree - 1);
+            Check.Int("creature: ... takes the top of the mobile free list", level.Masterlist.IndexOf(bat), top);
+            Check.Int("creature: ... which leaves it", level.FreeMobileSlots.Count, free - 1);
             Check.Bool("creature: ... and joins the active list at the end",
-                pOLevel.ActiveMobiles.Count > 0 && pOLevel.ActiveMobiles[pOLevel.ActiveMobiles.Count - 1] == liTop, true);
+                level.ActiveMobiles.Count > 0 && level.ActiveMobiles[level.ActiveMobiles.Count - 1] == top, true);
 
-            pOEvents.Clear();
-            Check.Bool("creature: removed", pOEdit.Remove(lOBat), true);
+            events.Clear();
+            Check.Bool("creature: removed", edit.Remove(bat), true);
             Check.Bool("creature: ... its slot is the top of the free list again",
-                pOLevel.FreeMobileSlots.Count == liFree && pOLevel.FreeMobileSlots[liFree - 1] == liTop, true);
-            Check.Int("creature: ... and out of the active list", pOLevel.GetActiveMobileOrder(liTop), int.MaxValue);
+                level.FreeMobileSlots.Count == free && level.FreeMobileSlots[free - 1] == top, true);
+            Check.Int("creature: ... and out of the active list", level.GetActiveMobileOrder(top), int.MaxValue);
 
-            UWObject lOSecondBat = UWObjectFactory.Create(0x40, pOData.CommonObjectProperties);
+            UWObject secondBat = data.GameData.ObjectFactory.Create(0x40);
 
-            pOEdit.Place(lOSecondBat, pOAt.X, pOAt.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
-            Check.Int("creature: the next one takes the same slot", pOLevel.Masterlist.IndexOf(lOSecondBat), liTop);
+            edit.Place(secondBat, at.X, at.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
+            Check.Int("creature: the next one takes the same slot", level.Masterlist.IndexOf(secondBat), top);
 
-            pOEvents.Clear();
-            Check.Bool("forget: a dying creature leaves the list", pOEdit.Forget(lOSecondBat), true);
-            Check.Int("forget: ... without a word to the picture", pOEvents.Count, 0);
+            events.Clear();
+            Check.Bool("forget: a dying creature leaves the list", edit.Forget(secondBat), true);
+            Check.Int("forget: ... without a word to the picture", events.Count, 0);
             Check.Bool("forget: ... and gives its slot back",
-                pOLevel.FreeMobileSlots.Count == liFree && pOLevel.FreeMobileSlots[liFree - 1] == liTop, true);
+                level.FreeMobileSlots.Count == free && level.FreeMobileSlots[free - 1] == top, true);
         }
 
         /// <summary>A level with no static slot left: GetFreeObject culls up to ten far objects
         /// and refuses the new one when that does not suffice.</summary>
-        private static void fCheckWorldEditFullLevel(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
-            List<string> pOEvents, UWTilePos pOAt)
+        private static void CheckWorldEditFullLevel(DataImport data, UWLevel level, UWWorldEdit edit,
+            List<string> events, UWTilePos at)
         {
-            int liMobile;
-            int liStatic;
+            int mobile;
+            int staticCount;
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStatic);
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
 
             // The player carries what fills the level to the last slot: nothing to cull for.
-            pOEdit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots - liStatic - 1;
-            pOEdit.PlayerTile = () => pOAt;
-            pOEvents.Clear();
+            edit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots - staticCount - 1;
+            edit.PlayerTile = () => at;
+            events.Clear();
 
-            UWObject lOLast = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
+            UWObject last = data.GameData.ObjectFactory.Create(1);
 
             Check.Bool("full: the last slot is taken without culling",
-                pOEdit.Place(lOLast, pOAt.X, pOAt.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown)
+                edit.Place(last, at.X, at.Y, 3, 3, 0, false, UWWorldEdit.Arrival.PutDown)
                 == UWWorldEdit.PlaceResult.Placed, true);
-            Check.Int("full: ... nothing culled (its own ObjectPlaced only)", pOEvents.Count, 1);
+            Check.Int("full: ... nothing culled (its own ObjectPlaced only)", events.Count, 1);
 
             // Now carrying as much as the level holds: every request culls, and it never suffices.
-            pOEdit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots;
-            pOEvents.Clear();
+            edit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots;
+            events.Clear();
 
-            UWObject lORefused = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
-            UWWorldEdit.PlaceResult leResult = pOEdit.Place(lORefused, pOAt.X, pOAt.Y, 3, 3, 0, false,
+            UWObject refused = data.GameData.ObjectFactory.Create(1);
+            UWWorldEdit.PlaceResult result = edit.Place(refused, at.X, at.Y, 3, 3, 0, false,
                 UWWorldEdit.Arrival.PutDown);
-            int liCulled = pOEvents.FindAll(psEvent => psEvent.StartsWith("removed")).Count;
+            int culled = events.FindAll(entry => entry.StartsWith("removed")).Count;
 
-            Check.Bool("full: an object finds no slot and is refused", leResult == UWWorldEdit.PlaceResult.Refused, true);
-            Check.Bool("full: ... after culling some far objects, ten at most (" + liCulled + ")",
-                liCulled > 0 && liCulled <= UWObjectLimitRules.StaticCullLimit, true);
+            Check.Bool("full: an object finds no slot and is refused", result == UWWorldEdit.PlaceResult.Refused, true);
+            Check.Bool("full: ... after culling some far objects, ten at most (" + culled + ")",
+                culled > 0 && culled <= UWObjectLimitRules.StaticCullLimit, true);
             Check.Bool("full: ... and only removals were told",
-                pOEvents.TrueForAll(psEvent => psEvent.StartsWith("removed")), true);
+                events.TrueForAll(entry => entry.StartsWith("removed")), true);
 
-            pOEdit.CarriedObjectCount = null;
-            pOEdit.Remove(lOLast);
+            edit.CarriedObjectCount = null;
+            edit.Remove(last);
         }
 
         /// <summary>Decision 8: an effect takes the top of the static free list while it lives and
         /// counts against the static slots, as put_effect's CreateObj does; with no slot free there
         /// is no effect, and nothing is culled for one. Giving the slots back, the last first,
         /// leaves the free list as it was.</summary>
-        private static void fCheckWorldEditEffects(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
-            List<string> pOEvents, UWTilePos pOAt)
+        private static void CheckWorldEditEffects(DataImport data, UWLevel level, UWWorldEdit edit,
+            List<string> events, UWTilePos at)
         {
             // What the checks before this one took away is settled first (UWLevel.LeftStaticSlots).
-            pOEdit.SettleLeftSlots();
+            edit.SettleLeftSlots();
 
-            List<int> lOFreeBefore = new List<int>(pOLevel.FreeStaticSlots);
-            int liTop = lOFreeBefore[lOFreeBefore.Count - 1];
-            int liMobile;
-            int liStatic;
-            int liToken;
+            List<int> freeBefore = new List<int>(level.FreeStaticSlots);
+            int top = freeBefore[freeBefore.Count - 1];
+            int mobile;
+            int staticCount;
+            int token;
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStatic);
-            pOEvents.Clear();
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
+            events.Clear();
 
-            Check.Bool("effect: takes a slot", pOEdit.TryTakeEffectSlot(out liToken), true);
+            Check.Bool("effect: takes a slot", edit.TryTakeEffectSlot(out token), true);
             Check.Bool("effect: ... the top of the static free list",
-                pOLevel.FreeStaticSlots.Count == lOFreeBefore.Count - 1 && !pOLevel.IsStaticSlotFree(liTop), true);
-            Check.Int("effect: ... held while it lives", pOEdit.EffectSlotsHeld, 1);
+                level.FreeStaticSlots.Count == freeBefore.Count - 1 && !level.IsStaticSlotFree(top), true);
+            Check.Int("effect: ... held while it lives", edit.EffectSlotsHeld, 1);
 
-            int liCountAfter;
+            int countAfter;
 
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liCountAfter);
-            Check.Int("effect: ... in no tile list (the count of the level is the same)", liCountAfter, liStatic);
-            Check.Int("effect: ... and nothing told to the view", pOEvents.Count, 0);
+            UWObjectLimitRules.CountUsage(level, out mobile, out countAfter);
+            Check.Int("effect: ... in no tile list (the count of the level is the same)", countAfter, staticCount);
+            Check.Int("effect: ... and nothing told to the view", events.Count, 0);
 
-            pOEdit.ReleaseEffectSlot(liToken);
+            edit.ReleaseEffectSlot(token);
             Check.Bool("effect: ended, its slot is the top again",
-                pOLevel.FreeStaticSlots.Count == lOFreeBefore.Count && pOLevel.FreeStaticSlots[lOFreeBefore.Count - 1] == liTop, true);
-            Check.Int("effect: ... none held", pOEdit.EffectSlotsHeld, 0);
+                level.FreeStaticSlots.Count == freeBefore.Count && level.FreeStaticSlots[freeBefore.Count - 1] == top, true);
+            Check.Int("effect: ... none held", edit.EffectSlotsHeld, 0);
 
-            pOEdit.ReleaseEffectSlot(liToken);
-            Check.Int("effect: giving it back twice changes nothing", pOLevel.FreeStaticSlots.Count, lOFreeBefore.Count);
+            edit.ReleaseEffectSlot(token);
+            Check.Int("effect: giving it back twice changes nothing", level.FreeStaticSlots.Count, freeBefore.Count);
 
             // One static slot left: the first effect takes it, the second finds none and culls nothing.
-            pOEdit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots - liStatic - 1;
+            edit.CarriedObjectCount = () => UWObjectLimitRules.StaticSlots - staticCount - 1;
 
-            int liFirst;
-            int liSecond;
+            int first;
+            int second;
 
-            Check.Bool("effect: the last free slot", pOEdit.TryTakeEffectSlot(out liFirst), true);
-            Check.Bool("effect: then there is none - no effect", pOEdit.TryTakeEffectSlot(out liSecond), false);
-            Check.Int("effect: ... and nothing was culled for it", pOEvents.Count, 0);
+            Check.Bool("effect: the last free slot", edit.TryTakeEffectSlot(out first), true);
+            Check.Bool("effect: then there is none - no effect", edit.TryTakeEffectSlot(out second), false);
+            Check.Int("effect: ... and nothing was culled for it", events.Count, 0);
 
-            UWObject lOItem = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
+            UWObject item = data.GameData.ObjectFactory.Create(1);
 
-            pOEdit.PlayerTile = () => pOAt;
+            edit.PlayerTile = () => at;
 
-            UWWorldEdit.PlaceResult leResult = pOEdit.Place(lOItem, pOAt.X, pOAt.Y, 3, 3, 0, false,
+            UWWorldEdit.PlaceResult result = edit.Place(item, at.X, at.Y, 3, 3, 0, false,
                 UWWorldEdit.Arrival.PutDown);
 
             Check.Bool("effect: a running effect's slot counts for an object placed meanwhile (it culls)",
-                pOEvents.Exists(psEvent => psEvent.StartsWith("removed")), true);
+                events.Exists(entry => entry.StartsWith("removed")), true);
 
-            if (leResult != UWWorldEdit.PlaceResult.Refused)
-                pOEdit.Remove(lOItem);
+            if (result != UWWorldEdit.PlaceResult.Refused)
+                edit.Remove(item);
 
-            pOEdit.CarriedObjectCount = null;
+            edit.CarriedObjectCount = null;
 
-            int liThird;
+            int third;
 
-            pOEdit.TryTakeEffectSlot(out liThird);
-            pOEdit.ReleaseAllEffectSlots();
-            Check.Int("effect: all given back, none held", pOEdit.EffectSlotsHeld, 0);
+            edit.TryTakeEffectSlot(out third);
+            edit.ReleaseAllEffectSlots();
+            Check.Int("effect: all given back, none held", edit.EffectSlotsHeld, 0);
 
-            // Since the slots at creation (2026-12-03) the thing placed meanwhile took a number and gave it back, and the
+            // The thing placed meanwhile took a number and gave it back, and the
             // culled things' numbers came back with it: every slot free before is free again, and one more for each
             // thing that went.
-            int liStaticNow;
+            int staticNow;
 
-            pOEdit.SettleLeftSlots();
-            UWObjectLimitRules.CountUsage(pOLevel, out liMobile, out liStaticNow);
+            edit.SettleLeftSlots();
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticNow);
             Check.Bool("effect: ... every static slot free before is free again, and the culled things' with them",
-                lOFreeBefore.TrueForAll(pOLevel.IsStaticSlotFree)
-                && pOLevel.FreeStaticSlots.Count == lOFreeBefore.Count + (liStatic - liStaticNow), true);
+                freeBefore.TrueForAll(level.IsStaticSlotFree)
+                && level.FreeStaticSlots.Count == freeBefore.Count + (staticCount - staticNow), true);
         }
 
         /// <summary>
@@ -681,137 +678,136 @@ namespace UnderworldRevisited.Tools
         /// Leaving gives back the effects' slots and then the carried ones, so the free list is
         /// what it was. On level 2 of the loaded world.
         /// </summary>
-        private static void fCheckLevelChangeOrder(DataImport pOData)
+        private void CheckLevelChangeOrder(DataImport data)
         {
-            UWLevel lOLevel = pOData.Levels.Count > 1 ? pOData.Levels[1] : null;
+            UWLevel level = data.Session.World.Levels.Count > 1 ? data.Session.World.Levels[1] : null;
 
-            if (lOLevel == null || lOLevel.FreeStaticSlots == null || lOLevel.FreeStaticSlots.Count < 8)
+            if (level == null || level.FreeStaticSlots == null || level.FreeStaticSlots.Count < 8)
             {
                 Check.Fail("level change", "level 2 has no static free list to take from");
 
                 return;
             }
 
-            UWWorldEdit lOEdit = new UWWorldEdit(new UWTileQueries(lOLevel, pOData));
-            UWObject lOSack = UWObjectFactory.Create(UWObjectIds.FirstContainer, pOData.CommonObjectProperties);
+            UWWorldEdit edit = new UWWorldEdit(new UWTileQueries(level, data, Session));
+            UWObject sack = data.GameData.ObjectFactory.Create(UWObjectIds.FirstContainer);
 
-            lOSack.HasQuantity = false;
-            lOSack.Quantity = 0;
-            lOSack.EnsureContentsLoaded(lOLevel.Masterlist);
-            lOSack.Contents.Add(UWObjectFactory.Create(1, pOData.CommonObjectProperties));
-            lOSack.Contents.Add(UWObjectFactory.Create(2, pOData.CommonObjectProperties));
+            sack.HasQuantity = false;
+            sack.Quantity = 0;
+            sack.Contents.Add(data.GameData.ObjectFactory.Create(1));
+            sack.Contents.Add(data.GameData.ObjectFactory.Create(2));
 
-            UWObject lODagger = UWObjectFactory.Create(1, pOData.CommonObjectProperties);
-            List<UWObject> lOChain = new List<UWObject> { lOSack, lODagger };
-            int liCarried = UWObjectLimitRules.CountObjects(lOChain);
-            List<int> lOFreeBefore = new List<int>(lOLevel.FreeStaticSlots);
-            int liTop = lOFreeBefore.Count - 1;
-            int liCulled = UWLevelChangeRules.Arrive(lOEdit, lOChain, liCarried, 32, 32);
+            UWObject dagger = data.GameData.ObjectFactory.Create(1);
+            List<UWObject> chain = new List<UWObject> { sack, dagger };
+            int carriedCount = UWObjectLimitRules.CountObjects(chain);
+            List<int> freeBefore = new List<int>(level.FreeStaticSlots);
+            int top = freeBefore.Count - 1;
+            int culled = edit.ArriveInLevel(chain, carriedCount, 32, 32);
 
-            Check.Int("level change: four carried objects arrive in a level with room, nothing culled", liCulled, 0);
+            Check.Int("level change: four carried objects arrive in a level with room, nothing culled", culled, 0);
             Check.Seq("level change: ... numbered in chain order, the sack before its contents, from the top",
-                new[] { lOSack.SlotIndex, lOSack.Contents[0].SlotIndex, lOSack.Contents[1].SlotIndex, lODagger.SlotIndex },
-                new[] { lOFreeBefore[liTop], lOFreeBefore[liTop - 1], lOFreeBefore[liTop - 2], lOFreeBefore[liTop - 3] });
+                new[] { sack.SlotIndex, sack.Contents[0].SlotIndex, sack.Contents[1].SlotIndex, dagger.SlotIndex },
+                new[] { freeBefore[top], freeBefore[top - 1], freeBefore[top - 2], freeBefore[top - 3] });
 
-            int liToken;
+            int token;
 
-            lOEdit.TryTakeEffectSlot(out liToken);
-            UWLevelChangeRules.Leave(lOEdit, lOChain);
+            edit.TryTakeEffectSlot(out token);
+            edit.LeaveLevel(chain);
 
-            List<int> lOFreeAfter = new List<int>(lOLevel.FreeStaticSlots);
-            List<int> lOSortedBefore = new List<int>(lOFreeBefore);
+            List<int> freeAfter = new List<int>(level.FreeStaticSlots);
+            List<int> sortedBefore = new List<int>(freeBefore);
 
-            lOFreeAfter.Sort();
-            lOSortedBefore.Sort();
+            freeAfter.Sort();
+            sortedBefore.Sort();
             Check.Bool("level change: leaving gives back the effect's slot and the carried ones - the same slots free",
-                string.Join(",", lOFreeAfter) == string.Join(",", lOSortedBefore), true);
+                string.Join(",", freeAfter) == string.Join(",", sortedBefore), true);
             Check.Int("level change: ... the effect's first, so it lies below the four carried ones (ClearObjectList's order)",
-                lOLevel.FreeStaticSlots[lOLevel.FreeStaticSlots.Count - 5], lOFreeBefore[liTop - 4]);
+                level.FreeStaticSlots[level.FreeStaticSlots.Count - 5], freeBefore[top - 4]);
             Check.Int("level change: ... no number left on the carried objects",
-                lOSack.SlotIndex + lOSack.Contents[0].SlotIndex + lOSack.Contents[1].SlotIndex + lODagger.SlotIndex, 0);
+                sack.SlotIndex + sack.Contents[0].SlotIndex + sack.Contents[1].SlotIndex + dagger.SlotIndex, 0);
 
             // A full level: the inventory exceeds the free static slots by five.
-            int liMobile;
-            int liStatic;
+            int mobile;
+            int staticCount;
 
-            UWObjectLimitRules.CountUsage(lOLevel, out liMobile, out liStatic);
+            UWObjectLimitRules.CountUsage(level, out mobile, out staticCount);
 
-            bool lbNumberedFirst = true;
-            int liRemoved = 0;
+            bool numberedFirst = true;
+            int removed = 0;
 
-            lOEdit.ObjectRemoved += pOObject =>
+            edit.ObjectRemoved += obj =>
             {
-                if (liRemoved++ == 0)
-                    lbNumberedFirst = lOChain.TrueForAll(pOCarried => pOCarried.SlotIndex > 0);
+                if (removed++ == 0)
+                    numberedFirst = chain.TrueForAll(carried => carried.SlotIndex > 0);
             };
 
-            liCulled = UWLevelChangeRules.Arrive(lOEdit, lOChain, UWObjectLimitRules.StaticSlots - liStatic + 5, 32, 32);
+            culled = edit.ArriveInLevel(chain, UWObjectLimitRules.StaticSlots - staticCount + 5, 32, 32);
 
-            Check.Bool("level change: arriving in a full level culls (" + liCulled + ")", liCulled > 0 && liCulled == liRemoved, true);
-            Check.Bool("level change: ... after the carried objects took their numbers", lbNumberedFirst, true);
+            Check.Bool("level change: arriving in a full level culls (" + culled + ")", culled > 0 && culled == removed, true);
+            Check.Bool("level change: ... after the carried objects took their numbers", numberedFirst, true);
 
-            UWObjectLimitRules.CountUsage(lOLevel, out liMobile, out int liStaticAfter);
-            Check.Bool("level change: ... until level and inventory fit (" + liStaticAfter + " in the level)",
-                liStaticAfter + UWObjectLimitRules.StaticSlots - liStatic + 5 <= UWObjectLimitRules.StaticSlots, true);
+            UWObjectLimitRules.CountUsage(level, out mobile, out int staticAfter);
+            Check.Bool("level change: ... until level and inventory fit (" + staticAfter + " in the level)",
+                staticAfter + UWObjectLimitRules.StaticSlots - staticCount + 5 <= UWObjectLimitRules.StaticSlots, true);
 
-            UWLevelChangeRules.Leave(lOEdit, lOChain);
+            edit.LeaveLevel(chain);
         }
 
         /// <summary>Armageddon (WipeAll): every tile list empty and the object store as Map_ObjFix
         /// (OBJECTS.C) leaves it - every slot free, the highest on top, the active list and the
         /// animation list empty. Runs last: level 1 stays empty until the runner reloads.</summary>
-        private static void fCheckWorldEditWipe(DataImport pOData, UWLevel pOLevel, UWWorldEdit pOEdit,
-            List<string> pOEvents, UWTilePos pOAt)
+        private static void CheckWorldEditWipe(DataImport data, UWLevel level, UWWorldEdit edit,
+            List<string> events, UWTilePos at)
         {
-            pOEvents.Clear();
-            pOEdit.WipeAll();
+            events.Clear();
+            edit.WipeAll();
 
-            int liLeft = 0;
+            int left = 0;
 
-            foreach (UWTile lOTile in pOLevel.TileData)
-                liLeft += lOTile.ObjectsInTile.Count;
+            foreach (UWTile tile in level.TileData)
+                left += tile.ObjectsInTile.Count;
 
-            Check.Int("wipe: no object left in any tile", liLeft, 0);
-            Check.Str("wipe: ... LevelCleared once, nothing else", string.Join("; ", pOEvents), "cleared");
-            Check.Int("wipe: every mobile slot from 2 is free", pOLevel.FreeMobileSlots.Count, 254);
-            Check.Int("wipe: ... the highest on top", pOLevel.FreeMobileSlots[pOLevel.FreeMobileSlots.Count - 1], 255);
-            Check.Int("wipe: every static slot is free", pOLevel.FreeStaticSlots.Count, 768);
-            Check.Int("wipe: ... the highest on top", pOLevel.FreeStaticSlots[pOLevel.FreeStaticSlots.Count - 1], 1023);
-            Check.Int("wipe: the active list is empty", pOLevel.ActiveMobiles.Count, 0);
-            Check.Int("wipe: the animation list is empty", pOLevel.Animations.Entries.Count, 0);
+            Check.Int("wipe: no object left in any tile", left, 0);
+            Check.Str("wipe: ... LevelCleared once, nothing else", string.Join("; ", events), "cleared");
+            Check.Int("wipe: every mobile slot from 2 is free", level.FreeMobileSlots.Count, 254);
+            Check.Int("wipe: ... the highest on top", level.FreeMobileSlots[level.FreeMobileSlots.Count - 1], 255);
+            Check.Int("wipe: every static slot is free", level.FreeStaticSlots.Count, 768);
+            Check.Int("wipe: ... the highest on top", level.FreeStaticSlots[level.FreeStaticSlots.Count - 1], 1023);
+            Check.Int("wipe: the active list is empty", level.ActiveMobiles.Count, 0);
+            Check.Int("wipe: the animation list is empty", level.Animations.Entries.Count, 0);
 
-            UWObject lOBat = UWObjectFactory.Create(0x40, pOData.CommonObjectProperties);
+            UWObject bat = data.GameData.ObjectFactory.Create(0x40);
 
-            pOEdit.Place(lOBat, pOAt.X, pOAt.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
-            Check.Int("wipe: a creature made afterwards takes slot 255", pOLevel.Masterlist.IndexOf(lOBat), 255);
-            Check.Int("wipe: ... the first of the active list", pOLevel.GetActiveMobileOrder(255), 0);
+            edit.Place(bat, at.X, at.Y, 3, 3, 0, false, UWWorldEdit.Arrival.Created);
+            Check.Int("wipe: a creature made afterwards takes slot 255", level.Masterlist.IndexOf(bat), 255);
+            Check.Int("wipe: ... the first of the active list", level.GetActiveMobileOrder(255), 0);
         }
 
         /// <summary>No slot both free and in use: the mobile free list and the active list are
         /// disjoint, and no creature in a tile list sits on a free slot.</summary>
-        private static void fCheckWorldEditListsAgree(UWLevel pOLevel)
+        private static void CheckWorldEditListsAgree(UWLevel level)
         {
-            HashSet<int> lOFree = new HashSet<int>(pOLevel.FreeMobileSlots);
-            int liClashes = 0;
+            HashSet<int> free = new HashSet<int>(level.FreeMobileSlots);
+            int clashes = 0;
 
-            foreach (int liActive in pOLevel.ActiveMobiles)
+            foreach (int active in level.ActiveMobiles)
             {
-                if (lOFree.Contains(liActive))
-                    liClashes++;
+                if (free.Contains(active))
+                    clashes++;
             }
 
-            foreach (UWTile lOTile in pOLevel.TileData)
+            foreach (UWTile tile in level.TileData)
             {
-                foreach (UWObject lOObject in lOTile.ObjectsInTile)
+                foreach (UWObject obj in tile.ObjectsInTile)
                 {
-                    int liIndex = lOObject is UWNpc ? pOLevel.Masterlist.IndexOf(lOObject) : -1;
+                    int index = obj is UWNpc ? level.Masterlist.IndexOf(obj) : -1;
 
-                    if (liIndex >= 0 && lOFree.Contains(liIndex))
-                        liClashes++;
+                    if (index >= 0 && free.Contains(index))
+                        clashes++;
                 }
             }
 
-            Check.Int("lists: no mobile slot is free and in use at once", liClashes, 0);
+            Check.Int("lists: no mobile slot is free and in use at once", clashes, 0);
         }
     }
 }

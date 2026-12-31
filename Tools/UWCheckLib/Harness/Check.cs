@@ -23,96 +23,96 @@ namespace UnderworldRevisited.Tools
         /// <summary>Every failure as its line, in order (for the --junit report).</summary>
         public static readonly List<string> FailLines = new List<string>();
 
-        public static void Pass(string psName, string psDetail)
+        public static void Pass(string name, string detail)
         {
             Passes++;
 
             if (!Quiet)
-                Console.WriteLine(string.Format("  OK   {0,-10} {1}", psName, psDetail));
+                Console.WriteLine(string.Format("  OK   {0,-10} {1}", name, detail));
         }
 
-        public static void Fail(string psName, string psDetail)
+        public static void Fail(string name, string detail)
         {
             Failures++;
 
-            string lsLine = string.Format("  FAIL {0,-10} {1}", psName, psDetail);
+            string line = string.Format("  FAIL {0,-10} {1}", name, detail);
 
-            FailLines.Add(lsLine.Trim());
-            Console.WriteLine(lsLine);
+            FailLines.Add(line.Trim());
+            Console.WriteLine(line);
         }
 
         /// <summary>A group heading, printed as the checks always did: a blank line, then the title.</summary>
-        public static void Group(string psTitle)
+        public static void Group(string title)
         {
-            CurrentGroup = psTitle;
+            CurrentGroup = title;
 
             if (Quiet)
                 return;
 
             Console.WriteLine();
-            Console.WriteLine(psTitle);
+            Console.WriteLine(title);
         }
 
-        public static void Bool(string psName, bool pbActual, bool pbExpected)
+        public static void Bool(string name, bool actual, bool expected)
         {
-            if (pbActual == pbExpected)
-                Pass(psName, pbActual.ToString());
+            if (actual == expected)
+                Pass(name, actual.ToString());
             else
-                Fail(psName, "got " + pbActual + ", expected " + pbExpected);
+                Fail(name, "got " + actual + ", expected " + expected);
         }
 
-        public static void Int(string psName, int piActual, int piExpected)
+        public static void Int(string name, int actual, int expected)
         {
-            if (piActual == piExpected)
-                Pass(psName, piActual.ToString());
+            if (actual == expected)
+                Pass(name, actual.ToString());
             else
-                Fail(psName, "got " + piActual + ", expected " + piExpected);
+                Fail(name, "got " + actual + ", expected " + expected);
         }
 
-        public static void Str(string psName, string psActual, string psExpected)
+        public static void Str(string name, string actual, string expected)
         {
-            if (string.Equals(psActual, psExpected, StringComparison.Ordinal))
-                Pass(psName, psActual ?? "null");
+            if (string.Equals(actual, expected, StringComparison.Ordinal))
+                Pass(name, actual ?? "null");
             else
-                Fail(psName, "got \"" + (psActual ?? "null") + "\", expected \"" + (psExpected ?? "null") + "\"");
+                Fail(name, "got \"" + (actual ?? "null") + "\", expected \"" + (expected ?? "null") + "\"");
         }
 
         /// <summary>Within a tolerance, for the few float rules.</summary>
-        public static void Near(string psName, double pdActual, double pdExpected, double pdTolerance)
+        public static void Near(string name, double actual, double expected, double tolerance)
         {
-            if (Math.Abs(pdActual - pdExpected) <= pdTolerance)
-                Pass(psName, pdActual.ToString("R"));
+            if (Math.Abs(actual - expected) <= tolerance)
+                Pass(name, actual.ToString("R"));
             else
-                Fail(psName, "got " + pdActual.ToString("R") + ", expected " + pdExpected.ToString("R") + " within " + pdTolerance.ToString("R"));
+                Fail(name, "got " + actual.ToString("R") + ", expected " + expected.ToString("R") + " within " + tolerance.ToString("R"));
         }
 
         /// <summary>Two sequences element by element; the first difference is reported.</summary>
-        public static void Seq(string psName, int[] piActual, int[] piExpected)
+        public static void Seq(string name, int[] actual, int[] expected)
         {
-            if (piActual == null || piExpected == null)
+            if (actual == null || expected == null)
             {
-                Bool(psName, piActual == null && piExpected == null, true);
+                Bool(name, actual == null && expected == null, true);
                 return;
             }
 
-            int liCount = Math.Min(piActual.Length, piExpected.Length);
+            int count = Math.Min(actual.Length, expected.Length);
 
-            for (int liAt = 0; liAt < liCount; liAt++)
+            for (int at = 0; at < count; at++)
             {
-                if (piActual[liAt] != piExpected[liAt])
+                if (actual[at] != expected[at])
                 {
-                    Fail(psName, "differs at " + liAt + ": got " + piActual[liAt] + ", expected " + piExpected[liAt]);
+                    Fail(name, "differs at " + at + ": got " + actual[at] + ", expected " + expected[at]);
                     return;
                 }
             }
 
-            if (piActual.Length != piExpected.Length)
+            if (actual.Length != expected.Length)
             {
-                Fail(psName, "length " + piActual.Length + ", expected " + piExpected.Length);
+                Fail(name, "length " + actual.Length + ", expected " + expected.Length);
                 return;
             }
 
-            Pass(psName, string.Join(" ", piActual));
+            Pass(name, string.Join(" ", actual));
         }
     }
 }

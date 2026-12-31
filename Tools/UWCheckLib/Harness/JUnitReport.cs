@@ -13,81 +13,81 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     public static class JUnitReport
     {
-        public static void Write(string psPath, string psSuite, IReadOnlyList<CheckRunner.GroupResult> pOResults,
-            long plTotalMilliseconds)
+        public static void Write(string path, string suite, IReadOnlyList<CheckRunner.GroupResult> results,
+            long totalMilliseconds)
         {
-            int liFailed = 0;
-            int liSkipped = 0;
+            int failed = 0;
+            int skipped = 0;
 
-            foreach (CheckRunner.GroupResult lOResult in pOResults)
+            foreach (CheckRunner.GroupResult result in results)
             {
-                if (lOResult.Skipped)
-                    liSkipped++;
-                else if (lOResult.Failures > 0)
-                    liFailed++;
+                if (result.Skipped)
+                    skipped++;
+                else if (result.Failures > 0)
+                    failed++;
             }
 
-            XmlWriterSettings lOSettings = new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false) };
+            XmlWriterSettings settings = new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false) };
 
-            using (XmlWriter lOWriter = XmlWriter.Create(psPath, lOSettings))
+            using (XmlWriter writer = XmlWriter.Create(path, settings))
             {
-                lOWriter.WriteStartDocument();
-                lOWriter.WriteStartElement("testsuites");
-                lOWriter.WriteStartElement("testsuite");
-                lOWriter.WriteAttributeString("name", psSuite);
-                lOWriter.WriteAttributeString("tests", pOResults.Count.ToString(CultureInfo.InvariantCulture));
-                lOWriter.WriteAttributeString("failures", liFailed.ToString(CultureInfo.InvariantCulture));
-                lOWriter.WriteAttributeString("errors", "0");
-                lOWriter.WriteAttributeString("skipped", liSkipped.ToString(CultureInfo.InvariantCulture));
-                lOWriter.WriteAttributeString("time", fSeconds(plTotalMilliseconds));
+                writer.WriteStartDocument();
+                writer.WriteStartElement("testsuites");
+                writer.WriteStartElement("testsuite");
+                writer.WriteAttributeString("name", suite);
+                writer.WriteAttributeString("tests", results.Count.ToString(CultureInfo.InvariantCulture));
+                writer.WriteAttributeString("failures", failed.ToString(CultureInfo.InvariantCulture));
+                writer.WriteAttributeString("errors", "0");
+                writer.WriteAttributeString("skipped", skipped.ToString(CultureInfo.InvariantCulture));
+                writer.WriteAttributeString("time", Seconds(totalMilliseconds));
 
-                foreach (CheckRunner.GroupResult lOResult in pOResults)
+                foreach (CheckRunner.GroupResult result in results)
                 {
-                    string[] lsTags = lOResult.Entry.Tags;
+                    string[] tags = result.Entry.Tags;
 
-                    lOWriter.WriteStartElement("testcase");
-                    lOWriter.WriteAttributeString("classname", psSuite + "." + (lsTags.Length > 0 ? lsTags[0] : "misc"));
-                    lOWriter.WriteAttributeString("name", lOResult.Name);
-                    lOWriter.WriteAttributeString("time", fSeconds(lOResult.Milliseconds));
+                    writer.WriteStartElement("testcase");
+                    writer.WriteAttributeString("classname", suite + "." + (tags.Length > 0 ? tags[0] : "misc"));
+                    writer.WriteAttributeString("name", result.Name);
+                    writer.WriteAttributeString("time", Seconds(result.Milliseconds));
 
-                    if (lOResult.Skipped)
+                    if (result.Skipped)
                     {
-                        lOWriter.WriteStartElement("skipped");
-                        lOWriter.WriteAttributeString("message", "needs the game data");
-                        lOWriter.WriteEndElement();
+                        writer.WriteStartElement("skipped");
+                        writer.WriteAttributeString("message", "needs the game data");
+                        writer.WriteEndElement();
                     }
-                    else if (lOResult.Failures > 0)
+                    else if (result.Failures > 0)
                     {
-                        lOWriter.WriteStartElement("failure");
-                        lOWriter.WriteAttributeString("message", lOResult.Failures + " of "
-                            + (lOResult.Passes + lOResult.Failures) + " check(s) failed");
-                        lOWriter.WriteString(fXmlSafe(string.Join("\n", lOResult.FailLines)));
-                        lOWriter.WriteEndElement();
+                        writer.WriteStartElement("failure");
+                        writer.WriteAttributeString("message", result.Failures + " of "
+                            + (result.Passes + result.Failures) + " check(s) failed");
+                        writer.WriteString(XmlSafe(string.Join("\n", result.FailLines)));
+                        writer.WriteEndElement();
                     }
 
-                    lOWriter.WriteEndElement();
+                    writer.WriteEndElement();
                 }
 
-                lOWriter.WriteEndElement();
-                lOWriter.WriteEndElement();
-                lOWriter.WriteEndDocument();
+                writer.WriteEndElement();
+                writer.WriteEndElement();
+                writer.WriteEndDocument();
             }
         }
 
-        private static string fSeconds(long plMilliseconds)
+        private static string Seconds(long milliseconds)
         {
-            return (plMilliseconds / 1000.0).ToString("0.000", CultureInfo.InvariantCulture);
+            return (milliseconds / 1000.0).ToString("0.000", CultureInfo.InvariantCulture);
         }
 
         /// <summary>A check's detail may quote raw bytes; XML has no place for control characters.</summary>
-        private static string fXmlSafe(string psText)
+        private static string XmlSafe(string text)
         {
-            StringBuilder lOText = new StringBuilder(psText.Length);
+            StringBuilder safeText = new StringBuilder(text.Length);
 
-            foreach (char lcAt in psText)
-                lOText.Append(lcAt < 0x20 && lcAt != '\n' && lcAt != '\t' ? '?' : lcAt);
+            foreach (char at in text)
+                safeText.Append(at < 0x20 && at != '\n' && at != '\t' ? '?' : at);
 
-            return lOText.ToString();
+            return safeText.ToString();
         }
     }
 }

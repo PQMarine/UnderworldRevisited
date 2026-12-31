@@ -5,7 +5,7 @@ using System.Globalization;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The command line of a check runner (section 9.1 of the cleanup plan): the filters go into
+    /// The command line of a check runner: the filters go into
     /// the runner, --quiet into Check, the rest is kept here for the runner's Main. A runner over
     /// another source of rules (a mod validator) takes the same options.
     /// </summary>
@@ -39,64 +39,64 @@ namespace UnderworldRevisited.Tools
         /// <summary>What was wrong with the command line, or null.</summary>
         public string Error;
 
-        public static CheckOptions Parse(string[] psArgs, CheckRunner pORunner)
+        public static CheckOptions Parse(string[] args, CheckRunner runner)
         {
-            CheckOptions lOOptions = new CheckOptions();
+            CheckOptions options = new CheckOptions();
 
-            for (int liAt = 0; liAt < psArgs.Length && lOOptions.Error == null; liAt++)
+            for (int at = 0; at < args.Length && options.Error == null; at++)
             {
-                string lsArg = psArgs[liAt];
+                string arg = args[at];
 
-                switch (lsArg)
+                switch (arg)
                 {
-                    case "--only": pORunner.Only.AddRange(fSplit(fValue(psArgs, ref liAt, lOOptions))); break;
-                    case "--skip": pORunner.Skip.AddRange(fSplit(fValue(psArgs, ref liAt, lOOptions))); break;
-                    case "--tag": pORunner.Tags.AddRange(fSplit(fValue(psArgs, ref liAt, lOOptions))); break;
+                    case "--only": runner.Only.AddRange(Split(Value(args, ref at, options))); break;
+                    case "--skip": runner.Skip.AddRange(Split(Value(args, ref at, options))); break;
+                    case "--tag": runner.Tags.AddRange(Split(Value(args, ref at, options))); break;
                     case "--seed":
-                        string lsSeed = fValue(psArgs, ref liAt, lOOptions);
+                        string seed = Value(args, ref at, options);
 
-                        if (lsSeed != null && !int.TryParse(lsSeed, NumberStyles.Integer, CultureInfo.InvariantCulture, out pORunner.SeedOffset))
-                            lOOptions.Error = "--seed needs a whole number, not " + lsSeed;
+                        if (seed != null && !int.TryParse(seed, NumberStyles.Integer, CultureInfo.InvariantCulture, out runner.SeedOffset))
+                            options.Error = "--seed needs a whole number, not " + seed;
 
                         break;
-                    case "--saves": lOOptions.Saves = fValue(psArgs, ref liAt, lOOptions); break;
-                    case "--uw2-saves": lOOptions.Uw2Saves = fValue(psArgs, ref liAt, lOOptions); break;
-                    case "--root": lOOptions.Root = fValue(psArgs, ref liAt, lOOptions); break;
-                    case "--junit": lOOptions.JUnitPath = fValue(psArgs, ref liAt, lOOptions); break;
-                    case "--list": lOOptions.List = true; break;
+                    case "--saves": options.Saves = Value(args, ref at, options); break;
+                    case "--uw2-saves": options.Uw2Saves = Value(args, ref at, options); break;
+                    case "--root": options.Root = Value(args, ref at, options); break;
+                    case "--junit": options.JUnitPath = Value(args, ref at, options); break;
+                    case "--list": options.List = true; break;
                     case "--quiet": Check.Quiet = true; break;
-                    case "--no-data": pORunner.NoData = true; break;
-                    case "--times": pORunner.Times = true; break;
-                    case "--record": lOOptions.Record = true; break;
+                    case "--no-data": runner.NoData = true; break;
+                    case "--times": runner.Times = true; break;
+                    case "--record": options.Record = true; break;
                     case "--sweep":
-                        string lsRuns = fValue(psArgs, ref liAt, lOOptions);
+                        string runs = Value(args, ref at, options);
 
-                        if (lsRuns != null && (!int.TryParse(lsRuns, NumberStyles.Integer, CultureInfo.InvariantCulture, out lOOptions.SweepRuns) || lOOptions.SweepRuns < 1))
-                            lOOptions.Error = "--sweep needs a positive whole number, not " + lsRuns;
+                        if (runs != null && (!int.TryParse(runs, NumberStyles.Integer, CultureInfo.InvariantCulture, out options.SweepRuns) || options.SweepRuns < 1))
+                            options.Error = "--sweep needs a positive whole number, not " + runs;
 
                         break;
                     case "--help":
                     case "-h":
-                        lOOptions.Help = true;
+                        options.Help = true;
                         break;
                     default:
-                        if (lsArg.StartsWith("--", StringComparison.Ordinal))
-                            lOOptions.Error = "Unknown option " + lsArg;
+                        if (arg.StartsWith("--", StringComparison.Ordinal))
+                            options.Error = "Unknown option " + arg;
                         else
-                            lOOptions.DataArgument = lsArg;
+                            options.DataArgument = arg;
 
                         break;
                 }
             }
 
-            return lOOptions;
+            return options;
         }
 
         /// <summary>The options as the usage lists them, under the runner's own first lines.</summary>
-        public static void PrintUsage(string psTool)
+        public static void PrintUsage(string tool)
         {
-            Console.WriteLine("  " + psTool + " <path> [options]");
-            Console.WriteLine("  " + psTool + " --no-data [options]");
+            Console.WriteLine("  " + tool + " <path> [options]");
+            Console.WriteLine("  " + tool + " --no-data [options]");
             Console.WriteLine();
             Console.WriteLine("<path> is the DATA folder of an installation, or the GOG installation");
             Console.WriteLine("folder or game.gog itself.");
@@ -120,28 +120,28 @@ namespace UnderworldRevisited.Tools
             Console.WriteLine("command line; 3: no group matched the filter.");
         }
 
-        private static string fValue(string[] psArgs, ref int piAt, CheckOptions pOOptions)
+        private static string Value(string[] args, ref int at, CheckOptions options)
         {
-            if (piAt + 1 >= psArgs.Length)
+            if (at + 1 >= args.Length)
             {
-                pOOptions.Error = psArgs[piAt] + " needs a value";
+                options.Error = args[at] + " needs a value";
 
                 return null;
             }
 
-            piAt++;
+            at++;
 
-            return psArgs[piAt];
+            return args[at];
         }
 
-        private static IEnumerable<string> fSplit(string psList)
+        private static IEnumerable<string> Split(string list)
         {
-            if (string.IsNullOrEmpty(psList))
+            if (string.IsNullOrEmpty(list))
                 yield break;
 
-            foreach (string lsPart in psList.Split(','))
-                if (lsPart.Trim().Length > 0)
-                    yield return lsPart.Trim();
+            foreach (string part in list.Split(','))
+                if (part.Trim().Length > 0)
+                    yield return part.Trim();
         }
     }
 }

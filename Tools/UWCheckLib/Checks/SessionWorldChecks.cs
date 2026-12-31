@@ -6,437 +6,423 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE CORE WORLD ON THE SESSION (cleanup plan 2, phase G step G-f3c-1, 2026-12-19; D150 (a), D151 (a), D152 (a)): the
+    /// THE CORE WORLD ON THE SESSION: the
     /// session's world made on the first level of each game without Unity - its tile questions, world edit and placement
     /// made once per level from the session, the core world (UWLevelWorld) answering IUWWorld from them; the things put
     /// into the world, taken out again (what the tile list held decides), dropped at a world point, at a creature, at a
     /// player with no motion (nothing); the creatures by index, a blow by index and on no body; the ward rune, the boulder;
-    /// the put-down into water asking the seat only; the seat's parts asked through a recording seat, nothing shown without
-    /// one. G-f3c-2 (D153 (a), D154 (a), D155 (a)): the creatures' world on the session (UWLevelCreatures) - made once, the
+    /// the put-down into water asking the port only; the pictures asked through a recording port, nothing shown without
+    /// one; the fight left by the core. The creatures' world on the session (UWLevelCreatures) - made once, the
     /// actors built with it, its player before his motion, a static index, a door's contact at the data's point, a record
-    /// moved between tile lists, a creature's missile; its seat's blows, talk, music and remote eye; the plates asking the
-    /// world's seat for a trap host.
+    /// moved between tile lists, a creature's missile; its port's blows, music and remote eye, its talk through the talk's port; the
+    /// plates' trap host.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckSessionWorld(CheckContext pOContext)
+        private void CheckSessionWorld(CheckContext context)
         {
-            Check.Group("Session world (G-f3c-1: IUWWorld, the edit and the placement on the session, the scene a seat)");
+            Check.Group("Session world (G-f3c-1: IUWWorld, the edit and the placement on the session, the pictures a port)");
 
-            UWGameSession lOBefore = UWGameSession.Current;
+            UWGameSession before = Session;
 
             try
             {
-                if (pOContext.Data != null && pOContext.Data.Levels != null)
-                    fSessionWorld("uw1", pOContext.Data, UWGame.Uw1);
+                if (context.Data != null && context.Data.Session.World.Levels != null)
+                    SessionWorld("uw1", context.Data, UWGame.Uw1);
 
-                if (pOContext.Uw2DataPath != null)
-                    fSessionWorld("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2);
+                if (context.Uw2DataPath != null)
+                    SessionWorld("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), UWGame.Uw2);
                 else
                     Check.Pass("session world: uw2", "no second game here: skipped");
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
 
-        /// <summary>The seat that writes down what it was asked.</summary>
-        private sealed class WorldSceneLog : IUWWorldScene
+        /// <summary>The world's port that writes down what it was asked.</summary>
+        private sealed class WorldPortLog : IUWWorldPort
         {
-            public readonly List<string> Log = new List<string>();
+            private readonly List<string> _log;
 
-            public IUWPresentation Presentation { get; } = UWSilentPresentation.Of(null);
-
-            public IUWPresentation ScrollPresentation => Presentation;
-
-            public IUWTravelScene TravelScene => null;
-
-            public IUWTrapScene TrapScene => null;
-
-            public IUWNightScene NightScene => null;
-
-            public void LeaveFight() => Log.Add("leave fight");
-
-            public void ShowObjectHidden(int piObject, bool pbHidden) => Log.Add("hidden " + piObject + " " + pbHidden);
-
-            public bool RedrawPicture(UWObject pOObject)
+            public WorldPortLog(List<string> log)
             {
-                Log.Add("redraw " + pOObject.ID);
+                _log = log;
+            }
+
+            public void ShowHidden(UWObject obj, bool hidden) => _log.Add("hidden " + obj.ID + " " + hidden);
+
+            public bool Redraw(UWObject obj)
+            {
+                _log.Add("redraw " + obj.ID);
 
                 return true;
             }
 
-            public void ShowEffectAt(int piEffectObjectId, UWSpot pOSpot, float pfSeconds) => Log.Add("effect " + piEffectObjectId + " at " + pOSpot.Tile.X + "/" + pOSpot.Tile.Y);
+            public void ShowEffectAtPicture(UWObject obj, int effectObjectId, float seconds) => _log.Add("effect " + effectObjectId + " at a picture");
 
-            public void ShowEffectAtPicture(UWObject pOObject, int piEffectObjectId, float pfSeconds) => Log.Add("effect " + piEffectObjectId + " at a picture");
+            public void ShowSplash(UWObject obj, int tileX, int tileY) => _log.Add("splash " + tileX + "/" + tileY);
 
-            public void ShowSplash(UWObject pOObject, int piTileX, int piTileY) => Log.Add("splash " + piTileX + "/" + piTileY);
+            public void PlayDoorBurst(UWObject door, UWTilePos tile) => _log.Add("door sound 0x" + door.ID.ToString("X"));
 
-            public void HideCreature(UWNpc pONpc) => Log.Add("hide creature");
-
-            public IUWBlastHost BlastHost => null;
-
-            public object SatelliteShooter => null;
-
-            public IUWMotionWorld PlacementMotion() => UWGameSession.Current.World.MakeMotion(UWGameSession.Current, UWGameSession.Current.World.Data);
-
-            public CreatureSceneLog Creatures;
-
-            public IUWCreatureScene CreatureScene => Creatures;
-
-            public IUWDeathSeat DeathSeat { get; set; }
-
-            public void PlayEnd() => Log.Add("play end");
-
-            public UWEndgameSequence.IHost EndgameCamera()
+            public void ShowSmoke(UWObject obj, UWTilePos tile, float seconds)
             {
-                Log.Add("endgame camera");
-
-                return null;
+                _log.Add("smoke 0x" + obj.ID.ToString("X") + " " + seconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
             }
 
-            public float MoongateStepSeconds => 0f;
+            public void DropPicture(UWObject obj) => _log.Add("drop picture 0x" + obj.ID.ToString("X"));
         }
 
-        /// <summary>The creatures' seat that writes down what it was asked (G-f3c-2).</summary>
-        private sealed class CreatureSceneLog : IUWCreatureScene
+        /// <summary>The creatures' port that writes down what it was asked.</summary>
+        private sealed class CreaturePortLog : IUWCreaturePort
         {
             public readonly List<string> Log = new List<string>();
 
             public UWTilePos? RemoteEye;
 
-            public bool TryGetRemoteEyeTile(out UWTilePos pOTile)
+            public bool TryGetRemoteEyeTile(out UWTilePos tile)
             {
-                pOTile = RemoteEye ?? default;
+                tile = RemoteEye ?? default;
 
                 return RemoteEye.HasValue;
             }
 
-            public void ShowBlowOnPlayer(in UWAttackOutcome pOOutcome) => Log.Add("blow on player");
+            public void ShowBlowOnPlayer(in UWAttackOutcome outcome) => Log.Add("blow on player");
 
-            public void ShowBlowOnObject(UWCreatureActor pOAttacker, UWContactPoint pOPoint, int piVolume) => Log.Add("blow on object " + pOPoint.X8 + "/" + pOPoint.Y8);
+            public void ShowBlowOnObject(UWCreatureActor attacker, UWContactPoint point, int volume) => Log.Add("blow on object " + point.X8 + "/" + point.Y8);
 
-            public void ShowBlowOnWorld(UWCreatureActor pOAttacker, UWContactPoint pOPoint) => Log.Add("blow on world " + pOPoint.X8 + "/" + pOPoint.Y8);
-
-            public bool CanTalk => true;
-
-            public void Talk(UWNpc pONpc) => Log.Add("talk");
+            public void ShowBlowOnWorld(UWCreatureActor attacker, UWContactPoint point) => Log.Add("blow on world " + point.X8 + "/" + point.Y8);
 
             public int MusicTheme => 7;
 
             public void MarkCombatMusic() => Log.Add("combat music");
         }
 
-        private static void fSessionWorld(string psGame, DataImport pOData, UWGame peGame)
+        private void SessionWorld(string gameName, DataImport data, UWGame game)
         {
-            UWLevel lOLevel = pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+            UWLevel level = data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null)
+            if (level == null)
                 return;
 
-            string lsName = "session world: " + psGame + " ";
-            UWGameSession lOSession = new UWGameSession(pOData.GameData, 0x1234);
-            UWSessionWorld lOWorld = lOSession.World;
-            UWCommonObjectProperties lOCommon = pOData.CommonObjectProperties;
+            string name = "session world: " + gameName + " ";
+            UWGameSession session = new UWGameSession(data.GameData, 0x1234);
+            UWSessionWorld world = session.World;
+            UWCommonObjectProperties common = data.GameData.CommonObjectProperties;
 
-            UWGameSession.MakeCurrent(lOSession);
+            Session = session;
 
-            // NO LEVEL, NO WORLD FOR THE RULES; THE LEVEL'S BUILD AS THE LOADER DOES IT.
-            bool lbNoneBefore = lOWorld.LevelWorld == null;
+            // NO LEVEL, NO WORLD FOR THE RULES; THE LEVEL'S BUILD AS UWLevelBuild DOES IT.
+            bool noneBefore = world.LevelWorld == null;
 
-            lOWorld.EnterLevel(0, lOLevel, pOData);
-            lOWorld.Actors.BuildFrom(lOLevel, pOData.ObjectClassProperties, lOCommon, peGame, lOWorld.Creatures, lOSession);
-            lOWorld.Bodies.MakeAllFor(lOLevel, lOCommon);
-            lOWorld.IsLevelBuilt = true;
-            lOWorld.MakeMotion(lOSession, pOData);
+            world.EnterLevel(0, level, data);
+            world.Actors.BuildFrom(level, data.GameData.ObjectClassProperties, common, game, world.Creatures, session);
+            world.Bodies.MakeAllFor(level, common);
+            world.IsLevelBuilt = true;
+            world.MakeMotion(data);
 
-            UWLevelWorld lOCore = lOWorld.OwnWorld;
-            IUWWorld lIWorld = lOWorld.LevelWorld;
+            UWLevelWorld core = world.OwnWorld;
+            IUWWorld levelWorld = world.LevelWorld;
 
-            fMissileCheck(lsName + "none for the rules before a level; then the core world, made once, the session's level, data and index",
-                lbNoneBefore && lOCore != null && lOWorld.OwnWorld == lOCore && lIWorld == lOCore && lOCore.Level == lOLevel
-                && lOCore.Data == pOData && lOCore.LevelIndex == 0 && lOCore.LevelCount == pOData.Levels.Count
-                && lOCore.Session == lOSession, true);
+            MissileCheck(name + "none for the rules before a level; then the core world, made once, the session's level, data and index",
+                noneBefore && core != null && world.OwnWorld == core && levelWorld == core && core.Level == level
+                && core.Data == data && core.LevelIndex == 0 && core.LevelCount == data.Session.World.Levels.Count
+                && core.Session == session, true);
 
-            fMissileCheck(lsName + "the tile questions, the edit and the placement made once for the level, one on the other",
-                lOCore.Tiles != null && lOCore.Tiles == lOWorld.Queries && lOCore.Tiles.Level == lOLevel
-                && lOWorld.Edit == lOWorld.Edit && lOWorld.Edit.Queries == lOCore.Tiles
-                && lOWorld.Placement == lOWorld.Placement && lOWorld.Placement.Edit == lOWorld.Edit
-                && lOWorld.Edit.Bodies == lOWorld.Bodies && lOWorld.Edit.Actors == lOWorld.Actors && lOWorld.Edit.Doors == lOWorld.Doors, true);
+            MissileCheck(name + "the tile questions, the edit and the placement made once for the level, one on the other",
+                core.Tiles != null && core.Tiles == world.Queries && core.Tiles.Level == level
+                && world.Edit == world.Edit && world.Edit.Queries == core.Tiles
+                && world.Placement == world.Placement && world.Placement.Edit == world.Edit
+                && world.Edit.Bodies == world.Bodies && world.Edit.Actors == world.Actors && world.Edit.Doors == world.Doors, true);
 
-            fMissileCheck(lsName + "the edit's player: off the map before his motion (D151 (a)); without a seat a silent presentation, no schedules, no travel",
-                lOWorld.PlayerTile().X == -100 && lOWorld.Edit.PlayerTile().X == -100
-                && lOCore.Presentation != null && !lOCore.Presentation.ShowsMessages && lOCore.Schedules == null
-                && !lOCore.Travel(new UWTravelTarget()), true);
+            MissileCheck(name + "the edit's player: off the map before his motion (D151 (a)); without a seat a silent presentation, no schedules, no travel",
+                world.PlayerTile().X == -100 && world.Edit.PlayerTile().X == -100
+                && core.Presentation != null && !core.Presentation.ShowsMessages && session.SchedulesUw2.Host() == null
+                && !core.Travel(new UWTravelTarget()), true);
 
             // THINGS IN AND OUT (an open square in the level's middle, or the second game's start).
-            int liOpen = peGame == UWGame.Uw2
+            int open = game == UWGame.Uw2
                 ? UWGameProfileUw2.NewGameTileX + (UWGameProfileUw2.NewGameTileY * UWWorldScale.TilesPerAxis)
-                : fGoldenMiddleOpenTile(lOLevel);
-            UWTilePos lOAt = new UWTilePos(liOpen % UWWorldScale.TilesPerAxis, liOpen / UWWorldScale.TilesPerAxis);
-            UWTile lOTile = lOLevel.GetTile(lOAt.X, lOAt.Y);
-            int liCountBefore = lOTile.ObjectsInTile.Count;
-            int liFloorZ = ((lOTile.FloorHeight >> 4) & 0xF) * 8;
+                : GoldenMiddleOpenTile(level);
+            UWTilePos at = new UWTilePos(open % UWWorldScale.TilesPerAxis, open / UWWorldScale.TilesPerAxis);
+            UWTile tile = level.GetTile(at.X, at.Y);
+            int countBefore = tile.ObjectsInTile.Count;
+            int floorZ = ((tile.FloorHeight >> 4) & 0xF) * 8;
 
             // A new thing of kind 1 on the square's middle eighth at its floor (put_at starts at the thing's own spot).
-            UWObject fNewThing()
+            UWObject NewThing()
             {
-                UWObject lONew = UWObjectFactory.Create(1, lOCommon);
+                UWObject created = new UWObjectFactory(common, null).Create(1);
 
-                lONew.XPos = 4;
-                lONew.YPos = 4;
-                lONew.ZPos = (ushort)liFloorZ;
+                created.XPos = 4;
+                created.YPos = 4;
+                created.ZPos = (ushort)floorZ;
 
-                return lONew;
+                return created;
             }
 
-            UWObject lOThing = fNewThing();
-            bool lbPut = lOCore.PutAt(lOThing, lOAt, 2);
-            UWTile lOPutTile = lOLevel.GetTile(lOThing.TileX, lOThing.TileY);
-            bool lbListed = lOPutTile != null && lOPutTile.ObjectsInTile.Contains(lOThing);
-            bool lbRemoved = lOCore.Remove(lOThing);
-            bool lbGone = lOPutTile != null && !lOPutTile.ObjectsInTile.Contains(lOThing);
-            bool lbAgain = lOCore.Remove(lOThing);
+            UWObject obj = NewThing();
+            bool put = core.Objects.PutAt(obj, at, 2);
+            UWTile putTile = level.GetTile(obj.TileX, obj.TileY);
+            bool listed = putTile != null && putTile.ObjectsInTile.Contains(obj);
+            bool removed = core.Objects.Remove(obj);
+            bool gone = putTile != null && !putTile.ObjectsInTile.Contains(obj);
+            bool again = core.Objects.Remove(obj);
 
-            fMissileCheck(lsName + "a thing put at a square lies in a list; removed it leaves it, a second time it is in none (D150 (a))",
-                lbPut && lbListed && lbRemoved && lbGone && !lbAgain, true, lbPut + "/" + lbListed + "/" + lbRemoved + "/" + lbGone + "/" + lbAgain);
+            MissileCheck(name + "a thing put at a square lies in a list; removed it leaves it, a second time it is in none (D150 (a))",
+                put && listed && removed && gone && !again, true, put + "/" + listed + "/" + removed + "/" + gone + "/" + again);
 
-            float lfX = UWUnits.SubTileToWorldAxis(lOAt.X, 4);
-            float lfZ = UWUnits.SubTileToWorldAxis(lOAt.Y, 4);
-            UWObject lODropped = fNewThing();
-            bool lbDropped = lOCore.DropObjectAt(lODropped, lfX, lfZ);
+            float x = UWUnits.SubTileToWorldAxis(at.X, 4);
+            float z = UWUnits.SubTileToWorldAxis(at.Y, 4);
+            UWObject dropped = NewThing();
+            bool wasDropped = core.Objects.DropAt(dropped, x, z);
 
-            fMissileCheck(lsName + "dropped at a world point: on that square at its eighth, at the head of its list (creat_spell's Obj_Add)",
-                lbDropped && lODropped.TileX == lOAt.X && lODropped.TileY == lOAt.Y && lODropped.XPos == 4 && lODropped.YPos == 4
-                && lOTile.ObjectsInTile.Count > 0 && lOTile.ObjectsInTile[0] == lODropped, true,
-                lODropped.TileX + "/" + lODropped.TileY + " " + lODropped.XPos + "/" + lODropped.YPos);
+            MissileCheck(name + "dropped at a world point: on that square at its eighth, at the head of its list (creat_spell's Obj_Add)",
+                wasDropped && dropped.TileX == at.X && dropped.TileY == at.Y && dropped.XPos == 4 && dropped.YPos == 4
+                && tile.ObjectsInTile.Count > 0 && tile.ObjectsInTile[0] == dropped, true,
+                dropped.TileX + "/" + dropped.TileY + " " + dropped.XPos + "/" + dropped.YPos);
 
-            lOCore.Remove(lODropped);
+            core.Objects.Remove(dropped);
 
-            UWObject lOToPlayer = fNewThing();
+            UWObject toPlayer = NewThing();
 
-            lOCore.DropAtPlayer(lOToPlayer);
-            lOCore.DropAroundPlayer(lOToPlayer);
+            core.Objects.DropAtPlayer(toPlayer);
+            core.Objects.DropAroundPlayer(toPlayer);
 
-            fMissileCheck(lsName + "at a player with no motion nothing is dropped; the gift to the hand with no inventory fails",
-                lOTile.ObjectsInTile.Count == liCountBefore
-                && (lOSession.PlayerState.Inventory != null || !lOCore.GiveToHand(lOToPlayer, false)), true,
-                lOTile.ObjectsInTile.Count + " vs " + liCountBefore + (lOSession.PlayerState.Inventory != null ? ", an inventory" : ""));
+            MissileCheck(name + "at a player with no motion nothing is dropped; the gift to the hand with no inventory fails",
+                tile.ObjectsInTile.Count == countBefore
+                && (session.PlayerState.Inventory != null || !core.Objects.GiveToHand(toPlayer, false)), true,
+                tile.ObjectsInTile.Count + " vs " + countBefore + (session.PlayerState.Inventory != null ? ", an inventory" : ""));
 
             // THE CREATURES BY INDEX.
-            UWCreatureActor lOActor = null;
+            UWCreatureActor actor = null;
 
-            foreach (UWCreatureActor lOCandidate in lOWorld.Actors.Active)
+            foreach (UWCreatureActor candidate in world.Actors.Active)
             {
-                if (lOCandidate != null && lOCandidate.Npc != null && lOCandidate.Record != null && lOCandidate.CurrentHitPoints > 10)
+                if (candidate != null && candidate.Npc != null && candidate.Npc != null && candidate.CurrentHitPoints > 10)
                 {
-                    lOActor = lOCandidate;
+                    actor = candidate;
 
                     break;
                 }
             }
 
-            if (lOActor == null)
+            if (actor == null)
             {
-                Check.Pass(lsName + "creatures", "no creature with more than 10 hit points on the first level: skipped");
+                Check.Pass(name + "creatures", "no creature with more than 10 hit points on the first level: skipped");
             }
             else
             {
-                int liBefore = lOActor.CurrentHitPoints;
-                int liByIndex = lOCore.CreatureHitPoints(lOActor.Index);
+                int before = actor.CurrentHitPoints;
+                int byIndex = core.Creatures.HitPointsOf(actor.Index);
 
-                lOCore.Damage(UWDamageTarget.Creature(lOActor.Index, UWLevelWorld.NoBody), UWBlow.PlayerBlow(5));
+                core.Blows.Damage(UWDamageTarget.Creature(actor.Index, UWLevelWorld.NoBody), UWBlow.PlayerBlow(5));
 
-                int liAfterNoBody = lOActor.CurrentHitPoints;
+                int afterNoBody = actor.CurrentHitPoints;
 
-                lOCore.Damage(UWDamageTarget.Creature(lOActor.Index), UWBlow.PlayerBlow(5));
+                core.Blows.Damage(UWDamageTarget.Creature(actor.Index), UWBlow.PlayerBlow(5));
 
-                int liAfterBlow = lOActor.CurrentHitPoints;
+                int afterBlow = actor.CurrentHitPoints;
 
-                fMissileCheck(lsName + "a creature by its index: its hit points, none at 0 and 1; a blow on no body falls on nothing, by its index it lands",
-                    lOCore.ActorAt(lOActor.Index) == lOActor && lOCore.ActorAt(0) == null && lOCore.ActorAt(1) == null
-                    && liByIndex == liBefore && liAfterNoBody == liBefore && liAfterBlow < liBefore, true,
-                    "index " + lOActor.Index + ": " + liBefore + " -> " + liAfterNoBody + " -> " + liAfterBlow);
+                MissileCheck(name + "a creature by its index: its hit points, none at 0 and 1; a blow on no body falls on nothing, by its index it lands",
+                    core.Creatures.ActorAt(actor.Index) == actor && core.Creatures.ActorAt(0) == null && core.Creatures.ActorAt(1) == null
+                    && byIndex == before && afterNoBody == before && afterBlow < before, true,
+                    "index " + actor.Index + ": " + before + " -> " + afterNoBody + " -> " + afterBlow);
 
-                UWObject lOGift = fNewThing();
-                bool lbAtCreature = lOCore.DropAtCreature(lOGift, lOActor.Npc);
-                int liAway = Math.Max(Math.Abs(lOGift.TileX - lOActor.Record.TileX), Math.Abs(lOGift.TileY - lOActor.Record.TileY));
+                UWObject gift = NewThing();
+                bool atCreature = core.Objects.DropAtCreature(gift, actor.Npc);
+                int away = Math.Max(Math.Abs(gift.TileX - actor.Npc.RecordTileX), Math.Abs(gift.TileY - actor.Npc.RecordTileY));
 
-                fMissileCheck(lsName + "dropped at a creature: around its record's spot (near_mob_put_at, radius 5 eighths)",
-                    !lbAtCreature || liAway <= 1, true, lbAtCreature + ", " + liAway + " squares away");
+                MissileCheck(name + "dropped at a creature: around its record's spot (near_mob_put_at, radius 5 eighths)",
+                    !atCreature || away <= 1, true, atCreature + ", " + away + " squares away");
 
-                if (lbAtCreature)
-                    lOCore.Remove(lOGift);
+                if (atCreature)
+                    core.Objects.Remove(gift);
             }
 
             // THE WARD RUNE AND THE BOULDER.
-            bool lbRune = lOCore.SpawnWardRune(lOAt.X, lOAt.Y);
-            bool lbBoulder = lOCore.DropBoulder(UWObjectIds.LargeBoulderB, lOAt.X, lOAt.Y);
-            int liFlights = lOWorld.Motion.Mobile.FlightCount;
+            bool rune = core.Objects.SpawnWardRune(at.X, at.Y);
+            bool boulder = core.Objects.DropBoulder(UWObjectIds.LargeBoulderB, at.X, at.Y);
+            int flights = world.Motion.Mobile.FlightCount;
 
-            lOWorld.Motion.EndAllFlights();
+            world.Motion.EndAllFlights();
 
-            fMissileCheck(lsName + "a ward rune cast on the square; a boulder dropped there flies", lbRune && lbBoulder && liFlights == 1, true,
-                lbRune + "/" + lbBoulder + ", " + liFlights + " flights");
+            MissileCheck(name + "a ward rune cast on the square; a boulder dropped there flies", rune && boulder && flights == 1, true,
+                rune + "/" + boulder + ", " + flights + " flights");
 
-            // THE CREATURES' WORLD (G-f3c-2): the session's, made once, from the session alone.
-            UWLevelCreatures lOCreatures = lOWorld.Creatures;
+            // THE CREATURES' WORLD: the session's, made once, from the session alone.
+            UWLevelCreatures creatures = world.Creatures;
 
-            fMissileCheck(lsName + "the creatures' world made once on the session: the core world, the session's motion engines, the body height from the data",
-                lOCreatures != null && lOWorld.Creatures == lOCreatures && lOCreatures.World == lIWorld
-                && lOCreatures.Motion == lOWorld.Motion.CreatureMotion && lOCreatures.Route == lOWorld.Motion.TileRoute
-                && lOCreatures.Traverse == lOWorld.Motion.TileTraverse && lOCreatures.PlayerBodyHeightZ > 0, true,
-                "body height " + lOCreatures.PlayerBodyHeightZ);
+            MissileCheck(name + "the creatures' world made once on the session: the core world, the session's motion engines, the body height from the data",
+                creatures != null && world.Creatures == creatures && creatures.World == levelWorld
+                && creatures.Motion == world.Motion.CreatureMotion && creatures.Route == world.Motion.TileRoute
+                && creatures.Traverse == world.Motion.TileTraverse && creatures.PlayerBodyHeightZ > 0, true,
+                "body height " + creatures.PlayerBodyHeightZ);
 
-            fMissileCheck(lsName + "the creatures' player before his motion: none, nothing to see, no defender, the view tile off the map; no seat, no talk, theme 0",
-                !lOCreatures.HasPlayer && !lOCreatures.SnapshotPlayer().Exists && !lOCreatures.TryGetPlayerAsDefender(out _, out _, out _)
-                && lOCreatures.ViewTile.X == -100 && !lOCreatures.CanTalk && lOCreatures.MusicTheme == 0, true);
+            MissileCheck(name + "the creatures' player before his motion: none, nothing to see, no defender, the view tile off the map; no port, no talk, theme 0",
+                !creatures.HasPlayer && !creatures.SnapshotPlayer().Exists && !creatures.TryGetPlayerAsDefender(out _, out _, out _)
+                && creatures.ViewTile.X == -100 && !creatures.CanTalk && creatures.MusicTheme == 0, true);
 
-            UWObject lOStatic = fNewThing();
+            UWObject staticObject = NewThing();
 
-            lOCore.PutAt(lOStatic, lOAt, 2);
+            core.Objects.PutAt(staticObject, at, 2);
 
-            int liStaticIndex = lOWorld.Motion.Mobile.StaticIndexOf(lOStatic);
-            bool lbStatic = lOCreatures.TryGetStaticObject(liStaticIndex, out UWObject lOStaticSeen);
-            bool lbNotStatic = !lOCreatures.TryGetStaticObject(1, out _);
+            int staticIndex = world.Motion.Mobile.StaticIndexOf(staticObject);
+            bool hasStatic = creatures.TryGetStaticObject(staticIndex, out UWObject staticSeen);
+            bool notStatic = !creatures.TryGetStaticObject(1, out _);
 
-            lOCore.Remove(lOStatic);
+            core.Objects.Remove(staticObject);
 
-            fMissileCheck(lsName + "a lying thing's collision index answered from the session's motion, a creature's refused", lbStatic && lOStaticSeen == lOStatic && lbNotStatic, true,
-                "index " + liStaticIndex + ": " + lbStatic + "/" + (lOStaticSeen == lOStatic) + "/" + lbNotStatic);
+            MissileCheck(name + "a lying thing's collision index answered from the session's motion, a creature's refused", hasStatic && staticSeen == staticObject && notStatic, true,
+                "index " + staticIndex + ": " + hasStatic + "/" + (staticSeen == staticObject) + "/" + notStatic);
 
-            UWObject lODoor = null;
+            UWObject door = null;
 
-            foreach (UWObject lOCandidate in lOLevel.Masterlist)
+            foreach (UWObject candidate in level.Masterlist)
             {
-                if (lOCandidate != null && UWObjectIds.IsDoor(lOCandidate.ID) && lOCandidate.TileX < UWWorldScale.TilesPerAxis
-                    && lOWorld.Bodies.Of(lOCandidate, null, lOLevel) != null)
+                if (candidate != null && UWObjectIds.IsDoor(candidate.ID) && candidate.TileX < UWWorldScale.TilesPerAxis
+                    && world.Bodies.Of(candidate, null, level) != null)
                 {
-                    lODoor = lOCandidate;
+                    door = candidate;
 
                     break;
                 }
             }
 
-            if (lODoor != null)
+            if (door != null)
             {
-                UWMeleeContact lODoorContact = lOCreatures.DoorContact(lODoor);
-                UWContactPoint lODoorPoint = lODoorContact.Place as UWContactPoint;
+                UWMeleeContact doorContact = creatures.DoorContact(door);
+                UWContactPoint doorPoint = doorContact.Place as UWContactPoint;
 
-                fMissileCheck(lsName + "a door's contact: its body as the target, named by its id, at the data's point (D154 (a)); a thing that is no door none",
-                    lODoorContact.Kind == UWMeleeContactKind.Object && lODoorContact.Target.Body != null
-                    && lODoorContact.Name == string.Format("object 0x{0:X3}", lODoor.ID) && lODoorPoint != null && lODoorPoint.Object == lODoor
-                    && lODoorPoint.X8 == (lODoor.TileX << 3) + lODoor.XPos && lODoorPoint.Y8 == (lODoor.TileY << 3) + lODoor.YPos
-                    && lOCreatures.DoorContact(fNewThing()).Kind == UWMeleeContactKind.Nothing, true,
-                    lODoorContact.Kind + " " + lODoorContact.Name);
+                MissileCheck(name + "a door's contact: its body as the target, named by its id, at the data's point (D154 (a)); a thing that is no door none",
+                    doorContact.Kind == UWMeleeContactKind.Object && doorContact.Target.Body != null
+                    && doorContact.Name == string.Format("object 0x{0:X3}", door.ID) && doorPoint != null && doorPoint.Object == door
+                    && doorPoint.X8 == (door.TileX << 3) + door.XPos && doorPoint.Y8 == (door.TileY << 3) + door.YPos
+                    && creatures.DoorContact(NewThing()).Kind == UWMeleeContactKind.Nothing, true,
+                    doorContact.Kind + " " + doorContact.Name);
             }
             else
             {
-                Check.Pass(lsName + "a door's contact", "no door with a body on the first level: skipped");
+                Check.Pass(name + "a door's contact", "no door with a body on the first level: skipped");
             }
 
-            fMissileCheck(lsName + "no attacker, no defender", lOCreatures.FindMeleeDefender(null, 4).Kind == UWMeleeContactKind.Nothing, true);
+            MissileCheck(name + "no attacker, no defender", creatures.FindMeleeDefender(null, 4).Kind == UWMeleeContactKind.Nothing, true);
 
-            if (lOActor != null)
+            if (actor != null)
             {
-                int liFrom = lOActor.Npc.TileX;
-                int liFromY = lOActor.Npc.TileY;
+                int from = actor.Npc.TileX;
+                int fromY = actor.Npc.TileY;
 
-                lOCreatures.MoveObjectData(lOActor.Npc, lOAt.X, lOAt.Y);
+                creatures.MoveObjectData(actor.Npc, at.X, at.Y);
 
-                bool lbMoved = lOTile.ObjectsInTile.Contains(lOActor.Npc);
+                bool moved = tile.ObjectsInTile.Contains(actor.Npc);
 
-                lOCreatures.MoveObjectData(lOActor.Npc, liFrom, liFromY);
+                creatures.MoveObjectData(actor.Npc, from, fromY);
 
-                bool lbBack = !lOTile.ObjectsInTile.Contains(lOActor.Npc) && lOLevel.GetTile(liFrom, liFromY).ObjectsInTile.Contains(lOActor.Npc);
-                bool lbLaunched = lOCreatures.LaunchMissile(lOActor, MissileArrow, 0, 1, UWDamageTypes.Physical, 0);
-                int liLaunched = lOWorld.Motion.Mobile.FlightCount;
+                bool back = !tile.ObjectsInTile.Contains(actor.Npc) && level.GetTile(from, fromY).ObjectsInTile.Contains(actor.Npc);
+                bool launched = creatures.LaunchMissile(actor, MissileArrow, 0, 1, UWDamageTypes.Physical, 0);
+                int flightCount = world.Motion.Mobile.FlightCount;
 
-                lOWorld.Motion.EndAllFlights();
+                world.Motion.EndAllFlights();
 
-                fMissileCheck(lsName + "a creature's record moved between tile lists by the world edit and back; its missile flies",
-                    lbMoved && lbBack && lbLaunched && liLaunched == 1, true, lbMoved + "/" + lbBack + "/" + lbLaunched + ", " + liLaunched + " flights");
+                MissileCheck(name + "a creature's record moved between tile lists by the world edit and back; its missile flies",
+                    moved && back && launched && flightCount == 1, true, moved + "/" + back + "/" + launched + ", " + flightCount + " flights");
             }
 
-            // THE SEAT: ASKED FOR THE PICTURES ONLY.
-            WorldSceneLog lOScene = new WorldSceneLog();
-            UWObject lOShown = fNewThing();
+            // THE PORT: ASKED FOR THE PICTURES ONLY.
+            List<string> shownLog = new List<string>();
+            UWObject shown = NewThing();
 
-            lOCore.PutAt(lOShown, lOAt, 2);
+            core.Objects.PutAt(shown, at, 2);
 
-            int liShown = lOLevel.ObjectIndexOf(lOShown);
+            world.Edit.PutInWater(shown, at.X, at.Y);
+            core.Objects.SetHidden(shown, true);
 
-            lOWorld.Edit.PutInWater(lOShown, lOAt.X, lOAt.Y);
-            lOCore.SetObjectHidden(liShown, true);
+            bool noPort = !core.Objects.Redraw(shown);
 
-            bool lbNoSeat = !lOCore.RedrawObject(liShown);
+            session.Ports.World = new WorldPortLog(shownLog);
+            session.Ports.Presentation = new LoggingPresentation(shownLog);
+            core.Objects.SetHidden(shown, true);
 
-            lOWorld.Scene = lOScene;
-            lOCore.SetObjectHidden(liShown, true);
+            bool redrawn = core.Objects.Redraw(shown);
 
-            bool lbRedrawn = lOCore.RedrawObject(liShown);
+            core.Objects.ShowEffectAt(shown, UWObjectMechanics.SplashEffectObjectId, 1f);
+            world.Edit.PutInWater(shown, at.X, at.Y);
 
-            lOCore.ShowEffectAtObject(liShown, UWObjectMechanics.SplashEffectObjectId, 1f);
-            lOWorld.Edit.PutInWater(lOShown, lOAt.X, lOAt.Y);
-            lOCore.Player.LeaveCombatMode();
+            bool splashes = session.Game.Facts.Motion.PutDownSplashes;
+            string log = string.Join(", ", shownLog);
 
-            bool lbSplashes = lOSession.Game.Motion.PutDownSplashes;
-            string lsLog = string.Join(", ", lOScene.Log);
+            MissileCheck(name + "the port shows what the core world asks: hidden, redrawn, the effect at the thing's spot, "
+                + (splashes ? "the put-down's splash" : "no splash in this game") + "; nothing without it",
+                noPort && redrawn && ReferenceEquals(core.Presentation, session.Presentation)
+                && shownLog.Contains("hidden " + shown.ID + " True") && shownLog.Contains("redraw " + shown.ID)
+                && shownLog.Exists(line => line.StartsWith("effect")) && shownLog.Contains("splash " + at.X + "/" + at.Y) == splashes, true, log);
 
-            fMissileCheck(lsName + "the seat shows what the core world asks: hidden, redrawn, the effect at the thing's spot, "
-                + (lbSplashes ? "the put-down's splash" : "no splash in this game") + ", the fight left; nothing without it",
-                lbNoSeat && lbRedrawn && lOCore.Presentation == lOScene.Presentation
-                && lOScene.Log.Contains("hidden " + liShown + " True") && lOScene.Log.Contains("redraw " + lOShown.ID)
-                && lOScene.Log.Contains("effect " + UWObjectMechanics.SplashEffectObjectId + " at " + lOAt.X + "/" + lOAt.Y)
-                && lOScene.Log.Contains("splash " + lOAt.X + "/" + lOAt.Y) == lbSplashes && lOScene.Log.Contains("leave fight"), true, lsLog);
+            // THE CREATURES' PORT, THE TALK'S AND THE PLATES.
+            UWContactPoint point = new UWContactPoint(null, (at.X << 3) + 4, (at.Y << 3) + 4, floorZ);
+            UWMeleeContact wall = UWMeleeContact.OfWorld("the wall", point);
 
-            // THE CREATURES' SEAT AND THE PLATES (G-f3c-2): through the world's seat, nothing without the creatures' part.
-            UWContactPoint lOPoint = new UWContactPoint(null, (lOAt.X << 3) + 4, (lOAt.Y << 3) + 4, liFloorZ);
-            UWMeleeContact lOWall = UWMeleeContact.OfWorld("the wall", lOPoint);
+            creatures.ShowBlowOnWorld(actor, wall);
 
-            lOCreatures.ShowBlowOnWorld(lOActor, lOWall);
+            bool noCreaturePort = !creatures.CanTalk && creatures.MusicTheme == 0;
+            CreaturePortLog creaturePort = new CreaturePortLog { RemoteEye = new UWTilePos(5, 6) };
 
-            bool lbNoCreatureSeat = !lOCreatures.CanTalk && lOCreatures.MusicTheme == 0;
-            CreatureSceneLog lOCreatureScene = new CreatureSceneLog { RemoteEye = new UWTilePos(5, 6) };
+            session.Ports.Creatures = creaturePort;
+            session.Ports.Talk = new RecordingUsePort();
+            creatures.ShowBlowOnWorld(actor, wall);
+            creatures.ShowBlowOnObject(actor, UWMeleeContact.OfObject(default, true, "a thing", point), 5);
+            creatures.ShowBlowOnPlayer(default);
+            creatures.MarkCombatMusic();
 
-            lOScene.Creatures = lOCreatureScene;
-            lOCreatures.ShowBlowOnWorld(lOActor, lOWall);
-            lOCreatures.ShowBlowOnObject(lOActor, UWMeleeContact.OfObject(default, true, "a thing", lOPoint), 5);
-            lOCreatures.ShowBlowOnPlayer(default);
-            lOCreatures.Talk(null);
-            lOCreatures.MarkCombatMusic();
+            string creatureLog = string.Join(", ", creaturePort.Log);
 
-            string lsCreatureLog = string.Join(", ", lOCreatureScene.Log);
+            MissileCheck(name + "the creatures' port shows the blows at the data's point, plays the fight's music, and its remote eye is the view tile; a talk can open through the talk's port",
+                noCreaturePort && creatures.CanTalk && creatures.MusicTheme == 7 && creatures.ViewTile.X == 5 && creatures.ViewTile.Y == 6
+                && creaturePort.Log.Count == 4 && creaturePort.Log[0] == "blow on world " + point.X8 + "/" + point.Y8
+                && creaturePort.Log[1] == "blow on object " + point.X8 + "/" + point.Y8, true, creatureLog);
 
-            fMissileCheck(lsName + "the creatures' seat shows the blows at the data's point, talks, plays the fight's music, and its remote eye is the view tile",
-                lbNoCreatureSeat && lOCreatures.CanTalk && lOCreatures.MusicTheme == 7 && lOCreatures.ViewTile.X == 5 && lOCreatures.ViewTile.Y == 6
-                && lOCreatureScene.Log.Count == 5 && lOCreatureScene.Log[0] == "blow on world " + lOPoint.X8 + "/" + lOPoint.Y8
-                && lOCreatureScene.Log[1] == "blow on object " + lOPoint.X8 + "/" + lOPoint.Y8, true, lsCreatureLog);
+            // THE FIGHT LEFT BY A RULE: the core's, the music through the port; nothing without a drawn weapon.
+            FightMusicPort music = new FightMusicPort();
 
-            lOScene.Creatures = null;
-            lOScene.Log.Clear();
+            session.Ports.Presentation = music;
+            core.Player.LeaveCombatMode();
 
-            IUWTrapHost lIPlateHost = lOWorld.Traps.IntoScroll(UWTrapRules.Setter.Thing);
+            bool sheathedBefore = music.Changes.Count == 0;
 
-            lOWorld.Scene = null;
+            session.Start.NewCharacter(new UWNewCharacter(session.Rules) { Name = "Sheath" });
+            session.PlayerState.DrawWeapon(true);
 
-            bool lbPlatesUnseated = lOCore.CheckPlates(lOAt.X, lOAt.Y, liFloorZ, UWTrapRulesUw2.EnterMode, UWTrapRules.Setter.Thing);
-            int liFiredUnseated = lOCore.RunRespawn(true);
+            bool drawn = session.Command.IsFight;
 
-            lOWorld.Scene = lOScene;
+            core.Player.LeaveCombatMode();
 
-            fMissileCheck(lsName + "the plates' host is the session's by the setter (D155 (a), G-f4b); without a scene the tile "
-                + "without a plate fires nothing", lIPlateHost != null && lIPlateHost.Firing.ByThing && !lbPlatesUnseated, true,
-                (lIPlateHost != null) + " " + lbPlatesUnseated);
+            UWFightChange wanted = game == UWGame.Uw2 ? UWFightChange.PutAway : UWFightChange.Sheathed;
+
+            MissileCheck(name + "the avatar leaves the fight by the core: the weapon put away, the music told, nothing with none drawn",
+                sheathedBefore && drawn && !session.Command.IsFight && music.Changes.Count == 1 && music.Changes[0] == wanted, true,
+                sheathedBefore + " " + drawn + " " + session.Command.IsFight + " " + string.Join(", ", music.Changes));
+
+            session.Ports.World = null;
+            session.Ports.Presentation = null;
+            session.Ports.Creatures = null;
+            session.Ports.Talk = null;
+
+            IUWTrapHost plateHost = world.Traps.IntoScroll(UWTrapRules.Setter.Thing);
+
+            bool platesUnseated = core.CheckPlates(at.X, at.Y, floorZ, UWTrapRulesUw2.EnterMode, UWTrapRules.Setter.Thing);
+            int firedUnseated = core.Creatures.Respawn(true);
+
+            MissileCheck(name + "the plates' host is the session's by the setter (D155 (a), G-f4b); without a port the tile "
+                + "without a plate fires nothing", plateHost != null && plateHost.Firing.ByThing && !platesUnseated, true,
+                (plateHost != null) + " " + platesUnseated);
 
             // The first game's level holds respawn traps (four fire); the second game's checked level none.
-            fMissileCheck(lsName + "the night's respawn fires its traps without a scene too (the session's silent host, G-f4c-1)",
-                peGame == UWGame.Uw2 || liFiredUnseated > 0, true, liFiredUnseated + " fired");
+            MissileCheck(name + "the night's respawn fires its traps without a port too (the session's silent host, G-f4c-1)",
+                game == UWGame.Uw2 || firedUnseated > 0, true, firedUnseated + " fired");
 
-            lOCore.Remove(lOShown);
-            lOWorld.Scene = null;
-            lOWorld.DropMotion();
+            core.Objects.Remove(shown);
+            world.DropMotion();
         }
     }
 }

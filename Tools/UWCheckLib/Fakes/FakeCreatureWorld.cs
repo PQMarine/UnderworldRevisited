@@ -4,10 +4,10 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The creature actor's surroundings (cleanup step 4.11): its view, its world, the player as
+    /// The creature actor's surroundings: its view, its world, the player as
     /// a defender, the bodies of a blow, and a defender that records the wear.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A view without a scene: every call a line of the log, the events apart.</summary>
         private sealed class FakeCreatureView : ICreatureView
@@ -24,8 +24,8 @@ namespace UnderworldRevisited.Tools
 
             public UWDamageTarget DamageTarget => UWDamageTarget.Creature(Actor != null ? Actor.Index : 0);
 
-            public UWCreatureRef Ref => new UWCreatureRef(Actor != null ? Actor.Npc : null, Actor != null ? Actor.Record : null,
-                Actor != null ? new UWTilePos(Actor.Record.TileX, Actor.Record.TileY) : UWSpot.Nowhere.Tile, Health != null && Health.IsDestroyed,
+            public UWCreatureRef Ref => new UWCreatureRef(Actor != null ? Actor.Npc : null, Actor != null ? Actor.Npc : null,
+                Actor != null ? new UWTilePos(Actor.Npc.RecordTileX, Actor.Npc.RecordTileY) : UWSpot.Nowhere.Tile, Health != null && Health.IsDestroyed,
                 Actor != null ? Actor.Index : 0);
 
             public void MarkDestroyed()
@@ -36,38 +36,38 @@ namespace UnderworldRevisited.Tools
                 Log.Add("destroyed");
             }
 
-            public void PlaceBody(int piInterval) { Log.Add("place " + piInterval); }
+            public void PlaceBody(int interval) { Log.Add("place " + interval); }
 
             public void SetBodyNow() { Log.Add("body now"); }
 
-            public void FollowFloor(int piOldZPos, int piNewZPos) { Log.Add("floor " + piOldZPos + " to " + piNewZPos); }
+            public void FollowFloor(int oldZPos, int newZPos) { Log.Add("floor " + oldZPos + " to " + newZPos); }
 
-            public void ShowMotion(UWCritterBrain.Motion pOMotion) { Log.Add("motion " + pOMotion.Animation + "/" + pOMotion.Frame); }
+            public void ShowMotion(UWCritterBrain.Motion motion) { Log.Add("motion " + motion.Animation + "/" + motion.Frame); }
 
-            public void PlaySound(int piSound) { Log.Add("sound " + piSound); }
+            public void PlaySound(int sound) { Log.Add("sound " + sound); }
 
             public void PlayMissSound() { Log.Add("miss"); }
 
-            public void PlayStruckSound(in UWAttackOutcome pOOutcome) { Log.Add(pOOutcome.Hit ? "struck" : "blocked"); }
+            public void PlayStruckSound(in UWAttackOutcome outcome) { Log.Add(outcome.Hit ? "struck" : "blocked"); }
 
-            public void ShowHitEffect(int piPart, int piDamage, int piMissileZ) { Log.Add("hit effect " + piPart); }
+            public void ShowHitEffect(int part, int damage, int missileZ) { Log.Add("hit effect " + part); }
 
             public void ShowDrowning() { Log.Add("drowning"); }
 
             public void CompleteDeath() { Log.Add("complete death"); }
 
-            public void Trace(string psFormat, params object[] pOArguments)
+            public void Trace(string format, params object[] arguments)
             {
             }
 
-            public void Event(string psFormat, params object[] pOArguments)
+            public void Event(string format, params object[] arguments)
             {
-                Events.Add(pOArguments == null || pOArguments.Length == 0 ? psFormat : string.Format(psFormat, pOArguments));
+                Events.Add(arguments == null || arguments.Length == 0 ? format : string.Format(format, arguments));
             }
 
-            public bool HasEvent(string psStart)
+            public bool HasEvent(string start)
             {
-                return Events.Exists(psEvent => psEvent.StartsWith(psStart));
+                return Events.Exists(entry => entry.StartsWith(start));
             }
         }
 
@@ -78,13 +78,13 @@ namespace UnderworldRevisited.Tools
 
             public int Defence => 5;
 
-            public int ProtectionAt(int piPart) => 0;
+            public int ProtectionAt(int part) => 0;
 
-            public int ArmourAt(int piPart) => 0;
+            public int ArmourAt(int part) => 0;
 
-            public bool IsArmourMetalAt(int piPart) => false;
+            public bool IsArmourMetalAt(int part) => false;
 
-            public void OnCriticalHit(int piPart)
+            public void OnCriticalHit(int part)
             {
             }
         }
@@ -103,9 +103,9 @@ namespace UnderworldRevisited.Tools
 
             public readonly Dictionary<UWObject, UWCreatureActor> Actors = new Dictionary<UWObject, UWCreatureActor>();
 
-            public FakeCreatureWorld(FakeWorld pOWorld)
+            public FakeCreatureWorld(FakeWorld world)
             {
-                WorldFake = pOWorld;
+                WorldFake = world;
             }
 
             public IUWWorld World => WorldFake;
@@ -116,18 +116,18 @@ namespace UnderworldRevisited.Tools
 
             public UWTileTraverse Traverse => null;
 
-            public bool TryGetStaticObject(int piIndex, out UWObject pOObject)
+            public bool TryGetStaticObject(int index, out UWObject obj)
             {
-                pOObject = null;
+                obj = null;
 
                 return false;
             }
 
-            public void MoveObjectData(UWNpc pONpc, int piTileX, int piTileY) { Log.Add("relink " + piTileX + "/" + piTileY); }
+            public void MoveObjectData(UWNpc npc, int tileX, int tileY) { Log.Add("relink " + tileX + "/" + tileY); }
 
-            public UWCreatureActor ActorOf(UWObject pOObject)
+            public UWCreatureActor ActorOf(UWObject obj)
             {
-                return pOObject != null && Actors.TryGetValue(pOObject, out UWCreatureActor lOActor) ? lOActor : null;
+                return obj != null && Actors.TryGetValue(obj, out UWCreatureActor actor) ? actor : null;
             }
 
             public bool PlayerThere = true;
@@ -140,41 +140,41 @@ namespace UnderworldRevisited.Tools
 
             public UWTilePos ViewTile => new UWTilePos(-100, -100);
 
-            public bool TryGetPlayerAsDefender(out IUWAttackDefender pIDefender, out int piFeetZ, out int piBodyHeightZ)
+            public bool TryGetPlayerAsDefender(out IUWAttackDefender defender, out int feetZ, out int bodyHeightZ)
             {
                 Log.Add("player status");
-                pIDefender = new FakePlayerDefender();
-                piFeetZ = Player.ZPos;
-                piBodyHeightZ = 16;
+                defender = new FakePlayerDefender();
+                feetZ = Player.ZPos;
+                bodyHeightZ = 16;
 
                 return PlayerThere;
             }
 
             public UWMeleeContact Contact = UWMeleeContact.Nothing;
 
-            public UWMeleeContact FindMeleeDefender(UWCreatureActor pOAttacker, int piNinth) => Contact;
+            public UWMeleeContact FindMeleeDefender(UWCreatureActor attacker, int ninth) => Contact;
 
-            public UWMeleeContact DoorContact(UWObject pODoorData)
+            public UWMeleeContact DoorContact(UWObject doorData)
             {
-                return UWMeleeContact.OfObject(UWDamageTarget.ObjectOf(pODoorData), true, "door", null);
+                return UWMeleeContact.OfObject(UWDamageTarget.ObjectOf(doorData), true, "door", null);
             }
 
-            public void ShowBlowOnPlayer(in UWAttackOutcome pOOutcome) { Log.Add(pOOutcome.Hit ? "player struck" : "player blocked"); }
+            public void ShowBlowOnPlayer(in UWAttackOutcome outcome) { Log.Add(outcome.Hit ? "player struck" : "player blocked"); }
 
-            public void ShowBlowOnObject(UWCreatureActor pOAttacker, in UWMeleeContact pOContact, int piVolume)
+            public void ShowBlowOnObject(UWCreatureActor attacker, in UWMeleeContact contact, int volume)
             {
-                Log.Add("object blow " + piVolume);
+                Log.Add("object blow " + volume);
             }
 
-            public void ShowBlowOnWorld(UWCreatureActor pOAttacker, in UWMeleeContact pOContact) { Log.Add("world blow"); }
+            public void ShowBlowOnWorld(UWCreatureActor attacker, in UWMeleeContact contact) { Log.Add("world blow"); }
 
 
             public bool LaunchRoom = true;
 
-            public bool LaunchMissile(UWCreatureActor pOLauncher, int piObjectId, int piPitch, int piBaseDamage, int piDamageType,
-                int piImpactId, int piLaunchSound = UWSoundEffectId.Miss)
+            public bool LaunchMissile(UWCreatureActor launcher, int objectId, int pitch, int baseDamage, int damageType,
+                int impactId, int launchSound = UWSoundEffectId.Miss)
             {
-                Log.Add(string.Format("launch {0:X} base {1} type {2}", piObjectId, piBaseDamage, piDamageType));
+                Log.Add(string.Format("launch {0:X} base {1} type {2}", objectId, baseDamage, damageType));
 
                 return LaunchRoom;
             }
@@ -183,7 +183,7 @@ namespace UnderworldRevisited.Tools
 
             public bool CanTalk => Talks;
 
-            public void Talk(UWNpc pONpc) { Log.Add("talk"); }
+            public void Talk(UWNpc npc) { Log.Add("talk"); }
 
             public int Theme;
 
@@ -201,7 +201,7 @@ namespace UnderworldRevisited.Tools
 
             public UWHealth Health;
 
-            public ICritterHost Host => Actor;
+            public ICritterHost Host => Actor.Host;
         }
 
         /// <summary>The Unity world's bodies for one actor, as UWWorld's Bodies carry a blow out: the
@@ -210,29 +210,29 @@ namespace UnderworldRevisited.Tools
         /// (UWDamageable.CreatureTakesBlow, UWCritter, UWCreatureActor.TakeBlow).</summary>
         private sealed class ActorBlowBodies : IUWBlowBodies
         {
-            private readonly UWCreatureActor mOActor;
+            private readonly UWCreatureActor _actor;
 
-            public ActorBlowBodies(UWCreatureActor pOActor)
+            public ActorBlowBodies(UWCreatureActor actor)
             {
-                mOActor = pOActor;
+                _actor = actor;
             }
 
-            public bool CreatureTakesBlows(UWDamageTarget pOTarget) => mOActor.TakesBlows;
+            public bool CreatureTakesBlows(UWDamageTarget target) => _actor.TakesBlows;
 
-            public void DamageBody(UWDamageTarget pOTarget, int piDamage, int piDamageType, int piAttacker)
+            public void DamageBody(UWDamageTarget target, int damage, int damageType, int attacker)
             {
-                mOActor.TakeBlow(piDamage, piAttacker);
+                _actor.TakeBlow(damage, attacker);
             }
 
-            public void DamagePlayer(UWDamageRequest pORequest)
-            {
-            }
-
-            public void PlayerStruckBy(int piAttacker)
+            public void DamagePlayer(UWDamageRequest request)
             {
             }
 
-            public void StrikeThingInFlight(int piFlightIndex, int piDamage, int piDamageType)
+            public void PlayerStruckBy(int attacker)
+            {
+            }
+
+            public void StrikeThingInFlight(int flightIndex, int damage, int damageType)
             {
             }
         }
@@ -240,31 +240,31 @@ namespace UnderworldRevisited.Tools
         /// <summary>The player as defender for the order check: counts the draws made before the wear.</summary>
         private sealed class WearRecordingDefender : IUWAttackDefender
         {
-            private readonly RecordingRandom mORandom;
+            private readonly RecordingRandom _random;
 
             public int DrawsBeforeWear = -1;
 
             public int WornPart = UWAttackResolution.NoPart;
 
-            public WearRecordingDefender(RecordingRandom pORandom)
+            public WearRecordingDefender(RecordingRandom random)
             {
-                mORandom = pORandom;
+                _random = random;
             }
 
             public UWDefenderKind DefenderKind => UWDefenderKind.Player;
 
             public int Defence => 0;
 
-            public int ProtectionAt(int piPart) => 0;
+            public int ProtectionAt(int part) => 0;
 
-            public int ArmourAt(int piPart) => 0;
+            public int ArmourAt(int part) => 0;
 
-            public bool IsArmourMetalAt(int piPart) => false;
+            public bool IsArmourMetalAt(int part) => false;
 
-            public void OnCriticalHit(int piPart)
+            public void OnCriticalHit(int part)
             {
-                DrawsBeforeWear = mORandom.Ranges.Count;
-                WornPart = piPart;
+                DrawsBeforeWear = _random.Ranges.Count;
+                WornPart = part;
             }
         }
     }

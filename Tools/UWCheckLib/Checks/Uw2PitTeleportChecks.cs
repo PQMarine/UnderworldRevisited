@@ -4,84 +4,84 @@ using UWDataImport.UWData;
 
 namespace UnderworldRevisited.Tools
 {
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>
-        /// THE FALL INTO THE PIT ON UW2 LEVEL 3 (per user 2026-11-22, SAVE3: from 51/27 west into the pit 50/27 onto its
-        /// teleport trigger 0x1A0; the original teleports without fall damage). The run in Original and in Modern: in
-        /// which frame the move trigger is met and in which the fall damage comes, walking in at half the run.
+        /// THE FALL INTO THE PIT ON UW2 LEVEL 3: from 51/27 west into the pit 50/27 onto its teleport trigger 0x1A0; the
+        /// original teleports without fall damage. The run in Original and in Modern: in which frame the move trigger is met
+        /// and in which the fall damage comes, walking in at half the run.
         /// </summary>
-        private static void fCheckUw2PitTeleport(CheckContext pOContext)
+        private void CheckUw2PitTeleport(CheckContext context)
         {
             Check.Group("The fall into the pit on level 3 (UW2)");
 
-            string lsData = pOContext.Uw2DataPath;
+            string data = context.Uw2DataPath;
 
-            if (lsData == null)
+            if (data == null)
             {
                 Check.Pass("pit teleport", "no second game here: skipped");
 
                 return;
             }
 
-            DataImport lOImport = new DataImport(lsData, null, null, UWGameProfiles.Uw2);
-            UWGameSession lOBefore = UWGameSession.Current;
+            DataImport import = new DataImport(data, null, null, UWGameProfiles.Uw2);
+            UWGameSession before = Session;
 
-            UWGameSession.MakeCurrent(lOImport.Session);
+            Session = import.Session;
 
             try
             {
-                foreach (bool lbModern in new[] { false, true })
+                foreach (bool modern in new[] { false, true })
                 {
-                    LevelMotionWorld lOLevel = new LevelMotionWorld(lOImport.Levels[2], lOImport.Terrain, 1);
-                    UWPlayerMotion lOMotion = new UWPlayerMotion(lOLevel, lOImport.CommonObjectProperties);
+                    LevelMotionWorld level = new LevelMotionWorld(_context, import.Session.World.Levels[2], import.GameData.Terrain, 1);
+                    UWPlayerMotion motion = new UWPlayerMotion(level, import.GameData.CommonObjectProperties);
 
-                    lOMotion.PlaceInTile(51, 27);
-                    lOMotion.PlaceAt((51 << 8) + 96, (27 << 8) + 72, lOMotion.Params.Z, 0xC000);
-                    lOMotion.Precise = lbModern;
-                    lOMotion.FineTicks = lbModern;
-                    lOMotion.Modern = lbModern;
-                    lOMotion.RampFrameTicks = lbModern ? 0 : 8;
-                    lOMotion.CameraYaw = 0xC000;
+                    motion.PlaceInTile(51, 27);
+                    motion.PlaceAt((51 << 8) + 96, (27 << 8) + 72, motion.Params.Z, 0xC000);
+                    motion.Precise = modern;
+                    motion.FineTicks = modern;
+                    motion.Modern = modern;
+                    motion.RampFrameTicks = modern ? 0 : 8;
+                    motion.CameraYaw = 0xC000;
 
-                    List<string> lOTrace = new List<string>();
-                    int liTriggerFrame = -1;
-                    int liDamageFrame = -1;
+                    List<string> trace = new List<string>();
+                    int triggerFrame = -1;
+                    int damageFrame = -1;
 
-                    for (int liAt = 0; liAt < 3000 && (liTriggerFrame < 0 || liDamageFrame < 0 || liAt < liTriggerFrame + 40); liAt++)
+                    for (int at = 0; at < 3000 && (triggerFrame < 0 || damageFrame < 0 || at < triggerFrame + 40); at++)
                     {
-                        lOMotion.MotionCommand = UWPlayerMotion.Command.Walk;
-                        lOMotion.Walk = liTriggerFrame < 0 ? UWPlayerMotion.WalkRun / 2 : 0;
+                        motion.MotionCommand = UWPlayerMotion.Command.Walk;
+                        motion.Walk = triggerFrame < 0 ? UWPlayerMotion.WalkRun / 2 : 0;
 
-                        bool lbResult = lbModern ? lOMotion.Frame((liAt & 1) == 0 ? ModernFrameA : ModernFrameB) : lOMotion.Frame(8);
+                        bool result = modern ? motion.Frame((at & 1) == 0 ? ModernFrameA : ModernFrameB) : motion.Frame(8);
 
-                        if (liTriggerFrame < 0 && lOLevel.Triggers.Count > 0)
+                        if (triggerFrame < 0 && level.Triggers.Count > 0)
                         {
-                            liTriggerFrame = liAt;
-                            lOTrace.Add("trigger@" + liAt + " z" + lOMotion.Params.Z);
+                            triggerFrame = at;
+                            trace.Add("trigger@" + at + " z" + motion.Params.Z);
                         }
 
-                        if (lbResult && lOMotion.Last.FallDamage > 0)
+                        if (result && motion.Last.FallDamage > 0)
                         {
-                            if (liDamageFrame < 0)
-                                liDamageFrame = liAt;
+                            if (damageFrame < 0)
+                                damageFrame = at;
 
-                            lOTrace.Add("damage " + lOMotion.Last.FallDamage + "@" + liAt + " z" + lOMotion.Params.Z);
+                            trace.Add("damage " + motion.Last.FallDamage + "@" + at + " z" + motion.Params.Z);
                         }
                     }
 
                     // No fall damage before the trigger (the host's frame drops a landing's damage in the trigger's step and
                     // holds the player still through the teleport's fade). Original meets it at its top in the air, as the
                     // original's set_targz aims; Modern on touching down (UWCharacterMotor's landing look).
-                    bool lbOk = liTriggerFrame >= 0 && (liDamageFrame < 0 || liDamageFrame >= liTriggerFrame) && lOMotion.TileX == 50;
+                    bool ok = triggerFrame >= 0 && (damageFrame < 0 || damageFrame >= triggerFrame) && motion.TileX == 50;
 
-                    Check.Bool("pit teleport: " + (lbModern ? "Modern" : "Original") + " meets the trigger before any fall damage ("
-                        + string.Join(", ", lOTrace) + ")", lbOk, true);
+                    Check.Bool("pit teleport: " + (modern ? "Modern" : "Original") + " meets the trigger before any fall damage ("
+                        + string.Join(", ", trace) + ")", ok, true);
                 }
             }
             finally
             {
-                UWGameSession.MakeCurrent(lOBefore);
+                Session = before;
             }
         }
     }

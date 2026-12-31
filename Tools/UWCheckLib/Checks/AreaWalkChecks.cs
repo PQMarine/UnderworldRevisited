@@ -5,7 +5,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 4.0 (2026-10-18, decision 11 of the cleanup plan): who an area spell or a
+    /// Who an area spell or a
     /// blast strikes comes from the squares and their object lists, as process_area and
     /// damage_square choose it (UnderworldExhumed SPELLS.C) - no physics. Checked on the fake
     /// world's level: the walk order (x, then y, then the list), the square reaching centre +
@@ -14,383 +14,383 @@ namespace UnderworldRevisited.Tools
     /// clipping at the map's edge, and the blast's order on one square. On the real level 1: the
     /// tile lists hold the creatures, and the caster's own index is left out.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckAreaWalk()
+        private void CheckAreaWalk()
         {
             Check.Group("Area walk (UWAreaWalk: process_area, damage_square - cleanup step 4.0)");
 
-            fCheckAreaWalkOrder();
-            fCheckAreaWalkCount();
-            fCheckAreaWalkClassSeven();
-            fCheckAreaWalkConfusionCount();
-            fCheckAreaWalkRandom();
-            fCheckAreaWalkMapEdge();
-            fCheckAreaWalkOpenSquares();
-            fCheckDamageSquare();
+            CheckAreaWalkOrder();
+            CheckAreaWalkCount();
+            CheckAreaWalkClassSeven();
+            CheckAreaWalkConfusionCount();
+            CheckAreaWalkRandom();
+            CheckAreaWalkMapEdge();
+            CheckAreaWalkOpenSquares();
+            CheckDamageSquare();
         }
 
         /// <summary>The second game's AREA_OBJECTS (uw2 process_area): every open square handed over with no object,
         /// before that square's list; the first game's walk hands over only the list.</summary>
-        private static void fCheckAreaWalkOpenSquares()
+        private void CheckAreaWalkOpenSquares()
         {
-            FakeWorld lOWorld = fCastWorld();
+            FakeWorld world = CastWorld();
 
-            lOWorld.PutCreature(20, 20, "D");
+            world.PutCreature(20, 20, "D");
 
-            List<string> lOSeen = new List<string>();
+            List<string> allSeen = new List<string>();
 
-            UWAreaWalk.Square(lOWorld.Level, new UWTilePos(20, 20), 1, 99, UWCritterBrain.PlayerIndex, UWAreaWalk.Objects,
-                (pOTile, pOTarget) =>
+            Session.AreaWalk.Square(world.Level, new UWTilePos(20, 20), 1, 99, UWCritterBrain.PlayerIndex, UWAreaWalk.Objects,
+                (tile, target) =>
                 {
-                    lOSeen.Add(lOWorld.NameOf(pOTarget) + "@" + pOTile.X + "/" + pOTile.Z);
+                    allSeen.Add(world.NameOf(target) + "@" + tile.X + "/" + tile.Z);
 
                     return false;
                 }, true);
 
-            int liOpen = 0;
+            int open = 0;
 
-            for (int liX = 19; liX <= 21 + 1; liX++)
+            for (int x = 19; x <= 21 + 1; x++)
             {
-                for (int liY = 19; liY <= 21 + 1; liY++)
+                for (int y = 19; y <= 21 + 1; y++)
                 {
-                    if (lOWorld.Level.GetTile(liX, liY).TileType != UWTile.TileTypeEnum.solid)
-                        liOpen++;
+                    if (world.Level.GetTile(x, y).TileType != UWTile.TileTypeEnum.solid)
+                        open++;
                 }
             }
 
-            fExpectInt("area walk uw2: every open square handed over with no object",
-                lOSeen.FindAll(psSeen => psSeen.StartsWith("nothing@")).Count, liOpen);
-            fExpectBool("area walk uw2: a square before its list (" + string.Join(", ", lOSeen.FindAll(psSeen => psSeen.EndsWith("@20/20"))) + ")",
-                lOSeen.IndexOf("D@20/20") == lOSeen.IndexOf("nothing@20/20") + 1, true);
+            ExpectInt("area walk uw2: every open square handed over with no object",
+                allSeen.FindAll(seen => seen.StartsWith("nothing@")).Count, open);
+            ExpectBool("area walk uw2: a square before its list (" + string.Join(", ", allSeen.FindAll(seen => seen.EndsWith("@20/20"))) + ")",
+                allSeen.IndexOf("D@20/20") == allSeen.IndexOf("nothing@20/20") + 1, true);
         }
 
         /// <summary>The fake world of a cast with a handler that notes every creature it is handed
         /// and never counts, so the whole walk shows.</summary>
-        private static List<string> fWalkAll(FakeWorld pOWorld, UWTilePos pOCentre, int piRadius, int piType)
+        private List<string> WalkAll(FakeWorld world, UWTilePos centre, int radius, int type)
         {
-            List<string> lOSeen = new List<string>();
+            List<string> seen = new List<string>();
 
-            UWAreaWalk.Square(pOWorld.Level, pOCentre, piRadius, 99, UWCritterBrain.PlayerIndex, piType,
-                (pOTile, pOTarget) =>
+            Session.AreaWalk.Square(world.Level, centre, radius, 99, UWCritterBrain.PlayerIndex, type,
+                (tile, target) =>
                 {
-                    lOSeen.Add(pOWorld.NameOf(pOTarget) + "@" + pOTile.X + "/" + pOTile.Z);
+                    seen.Add(world.NameOf(target) + "@" + tile.X + "/" + tile.Z);
 
                     return false;
                 });
 
-            return lOSeen;
+            return seen;
         }
 
         /// <summary>x ascending, within it y ascending, within a square the list order; the square
         /// from centre - 2 to centre + 3 both ways; AREA_CRITTERS hands over no item.</summary>
-        private static void fCheckAreaWalkOrder()
+        private void CheckAreaWalkOrder()
         {
-            FakeWorld lOWorld = fCastWorld();
+            FakeWorld world = CastWorld();
 
-            lOWorld.PutCreature(21, 19, "A");
-            lOWorld.PutCreature(19, 21, "B");
-            lOWorld.PutCreature(19, 19, "C");
-            lOWorld.PutCreature(20, 20, "D");
+            world.PutCreature(21, 19, "A");
+            world.PutCreature(19, 21, "B");
+            world.PutCreature(19, 19, "C");
+            world.PutCreature(20, 20, "D");
 
-            UWObject lOItem = new UWObject(0x01) { TileX = 20, TileY = 20 };
+            UWObject item = new UWObject(0x01) { TileX = 20, TileY = 20 };
 
-            lOWorld.Level.GetTile(20, 20).ObjectsInTile.Add(lOItem);
-            lOWorld.Names[lOItem] = "item";
-            lOWorld.PutCreature(20, 20, "E");
-            lOWorld.PutCreature(23, 23, "F");
-            lOWorld.PutCreature(17, 20, "G");
-            lOWorld.PutCreature(20, 17, "H");
+            world.Level.GetTile(20, 20).ObjectsInTile.Add(item);
+            world.Names[item] = "item";
+            world.PutCreature(20, 20, "E");
+            world.PutCreature(23, 23, "F");
+            world.PutCreature(17, 20, "G");
+            world.PutCreature(20, 17, "H");
 
-            List<string> lOSeen = fWalkAll(lOWorld, new UWTilePos(20, 20), 2, UWAreaWalk.Critters);
+            List<string> allSeen = WalkAll(world, new UWTilePos(20, 20), 2, UWAreaWalk.Critters);
 
-            fExpectBool("area walk: creatures by x, then y, then the square's list (" + string.Join(", ", lOSeen) + ")",
-                string.Join(", ", lOSeen) == "C@19/19, B@19/21, D@20/20, E@20/20, A@21/19, F@23/23", true);
-            fExpectBool("area walk: centre - 3 lies outside, on both axes",
-                !lOSeen.Exists(psSeen => psSeen.StartsWith("G@") || psSeen.StartsWith("H@")), true);
+            ExpectBool("area walk: creatures by x, then y, then the square's list (" + string.Join(", ", allSeen) + ")",
+                string.Join(", ", allSeen) == "C@19/19, B@19/21, D@20/20, E@20/20, A@21/19, F@23/23", true);
+            ExpectBool("area walk: centre - 3 lies outside, on both axes",
+                !allSeen.Exists(seen => seen.StartsWith("G@") || seen.StartsWith("H@")), true);
 
-            lOSeen = fWalkAll(lOWorld, new UWTilePos(20, 20), 2, UWAreaWalk.Objects);
+            allSeen = WalkAll(world, new UWTilePos(20, 20), 2, UWAreaWalk.Objects);
 
-            fExpectBool("area walk: AREA_OBJECTS hands over the item in its place in the list",
-                lOSeen.IndexOf("item@20/20") == lOSeen.IndexOf("D@20/20") + 1
-                && lOSeen.IndexOf("E@20/20") == lOSeen.IndexOf("item@20/20") + 1, true);
+            ExpectBool("area walk: AREA_OBJECTS hands over the item in its place in the list",
+                allSeen.IndexOf("item@20/20") == allSeen.IndexOf("D@20/20") + 1
+                && allSeen.IndexOf("E@20/20") == allSeen.IndexOf("item@20/20") + 1, true);
         }
 
         /// <summary>The count ends the walk at once, in the middle of a square; a call that does not
         /// take effect uses none; the caster's own index is no target (shown on level 1 below).</summary>
-        private static void fCheckAreaWalkCount()
+        private void CheckAreaWalkCount()
         {
-            FakeWorld lOWorld = fCastWorld();
+            FakeWorld world = CastWorld();
 
-            lOWorld.PutCreature(20, 20, "D");
-            lOWorld.PutCreature(20, 20, "E");
-            lOWorld.PutCreature(20, 20, "F");
-            lOWorld.PutCreature(21, 20, "G");
+            world.PutCreature(20, 20, "D");
+            world.PutCreature(20, 20, "E");
+            world.PutCreature(20, 20, "F");
+            world.PutCreature(21, 20, "G");
 
-            List<string> lOHit = new List<string>();
+            List<string> hit = new List<string>();
 
-            UWAreaWalk.Square(lOWorld.Level, new UWTilePos(20, 20), 2, 2, UWCritterBrain.PlayerIndex, UWAreaWalk.Critters,
-                (pOTile, pOTarget) =>
+            Session.AreaWalk.Square(world.Level, new UWTilePos(20, 20), 2, 2, UWCritterBrain.PlayerIndex, UWAreaWalk.Critters,
+                (tile, target) =>
                 {
-                    lOHit.Add(lOWorld.NameOf(pOTarget));
+                    hit.Add(world.NameOf(target));
 
                     // D finds nothing to act on and passes it on (Smite Undead on the living).
-                    return lOWorld.NameOf(pOTarget) != "D";
+                    return world.NameOf(target) != "D";
                 });
 
-            fExpectBool("area walk: count 2 ends after E and F, inside the square (" + string.Join(", ", lOHit) + ")",
-                string.Join(", ", lOHit) == "D, E, F", true);
+            ExpectBool("area walk: count 2 ends after E and F, inside the square (" + string.Join(", ", hit) + ")",
+                string.Join(", ", hit) == "D, E, F", true);
         }
 
         /// <summary>A class 7 spell (count 1): the first creature in the walk takes it; one that
         /// finds nothing to act on passes it on; of two on one square the first in the list; the
         /// tile right in front of the player lies outside the area.</summary>
-        private static void fCheckAreaWalkClassSeven()
+        private void CheckAreaWalkClassSeven()
         {
             // The player on 10/10 looking north: the centre is 10/14, the square 8..13 / 12..17.
-            FakeWorld lOWorld = fCastWorld();
+            FakeWorld world = CastWorld();
 
-            lOWorld.PutCreature(10, 11, "near");
-            lOWorld.PutCreature(10, 13, "first");
-            lOWorld.PutCreature(10, 13, "second");
+            world.PutCreature(10, 11, "near");
+            world.PutCreature(10, 13, "first");
+            world.PutCreature(10, 13, "second");
 
-            UWAreaSpellRules.CastTargetSpellInArea(4, new FakeSpellHost(lOWorld, UWCastContext.ThePlayer));
+            Session.AreaSpellRules.CastTargetSpellInArea(4, new FakeSpellHost(world, UWCastContext.ThePlayer));
 
-            fExpectBool("class 7: of two on one square the first in the list takes it",
-                lOWorld.Log.Contains("target spell 4 on first") && !lOWorld.Log.Contains("target spell 4 on second"), true);
-            fExpectBool("class 7: the tile right in front of the player is not in the area",
-                lOWorld.Log.Contains("target spell 4 on near"), false);
+            ExpectBool("class 7: of two on one square the first in the list takes it",
+                world.Log.Contains("target spell 4 on first") && !world.Log.Contains("target spell 4 on second"), true);
+            ExpectBool("class 7: the tile right in front of the player is not in the area",
+                world.Log.Contains("target spell 4 on near"), false);
 
             // Smite Undead (minor 2) on a living creature: Missed, the next one takes it.
-            lOWorld = fCastWorld();
-            UWNpc lOLiving = lOWorld.PutCreature(9, 14, "living");
+            world = CastWorld();
+            UWNpc living = world.PutCreature(9, 14, "living");
 
-            lOWorld.PutCreature(11, 14, "undead");
-            lOWorld.Answers[lOLiving] = UWTargetSpellRules.Result.Missed;
+            world.PutCreature(11, 14, "undead");
+            world.Answers[living] = UWTargetSpellRules.Result.Missed;
 
-            UWAreaSpellRules.CastTargetSpellInArea(2, new FakeSpellHost(lOWorld, UWCastContext.ThePlayer));
+            Session.AreaSpellRules.CastTargetSpellInArea(2, new FakeSpellHost(world, UWCastContext.ThePlayer));
 
-            fExpectInt("class 7: Smite Undead passes the living on to the undead behind it",
-                fIndexOfSequence(lOWorld.Log, "target spell 2 on living", "target spell 2 on undead"), 0);
-            fExpectBool("class 7: ... the living one shows no picture", lOWorld.Log.Contains("effect 455 at living"), false);
+            ExpectInt("class 7: Smite Undead passes the living on to the undead behind it",
+                IndexOfSequence(world.Log, "target spell 2 on living", "target spell 2 on undead"), 0);
+            ExpectBool("class 7: ... the living one shows no picture", world.Log.Contains("effect 455 at living"), false);
 
             // A resisted spell (Spent) still uses the cast: nobody after it.
-            lOWorld = fCastWorld();
-            UWNpc lOResists = lOWorld.PutCreature(9, 14, "resists");
+            world = CastWorld();
+            UWNpc resists = world.PutCreature(9, 14, "resists");
 
-            lOWorld.PutCreature(11, 14, "behind");
-            lOWorld.Answers[lOResists] = UWTargetSpellRules.Result.Spent;
+            world.PutCreature(11, 14, "behind");
+            world.Answers[resists] = UWTargetSpellRules.Result.Spent;
 
-            UWAreaSpellRules.CastTargetSpellInArea(5, new FakeSpellHost(lOWorld, UWCastContext.ThePlayer));
+            Session.AreaSpellRules.CastTargetSpellInArea(5, new FakeSpellHost(world, UWCastContext.ThePlayer));
 
-            fExpectBool("class 7: a resisted spell is used up on the first",
-                lOWorld.Log.Contains("target spell 5 on resists") && !lOWorld.Log.Contains("target spell 5 on behind"), true);
+            ExpectBool("class 7: a resisted spell is used up on the first",
+                world.Log.Contains("target spell 5 on resists") && !world.Log.Contains("target spell 5 on behind"), true);
         }
 
         /// <summary>Confusion's count is 3d4 creatures: with the lowest roll three of five on one
         /// square, the first three of the list.</summary>
-        private static void fCheckAreaWalkConfusionCount()
+        private void CheckAreaWalkConfusionCount()
         {
-            UWRandom.Use(new FixedRandomSource(false));
+            Session.Random.Use(new FixedRandomSource(false));
 
             try
             {
-                FakeWorld lOWorld = fCastWorld();
+                FakeWorld world = CastWorld();
 
-                foreach (string lsName in new[] { "c1", "c2", "c3", "c4", "c5" })
-                    lOWorld.PutCreature(20, 20, lsName);
+                foreach (string name in new[] { "c1", "c2", "c3", "c4", "c5" })
+                    world.PutCreature(20, 20, name);
 
-                UWAreaSpellRules.CastAt(3, UWAreaWalk.Critters, new UWTilePos(20, 20),
-                    new FakeSpellHost(lOWorld, UWCastContext.ThePlayer));
+                Session.AreaSpellRules.CastAt(3, UWAreaWalk.Critters, new UWTilePos(20, 20),
+                    new FakeSpellHost(world, UWCastContext.ThePlayer));
 
-                fExpectBool("confusion: 3d4 at its lowest confuses the first three of the square",
-                    lOWorld.Log.Contains("confuse c3") && !lOWorld.Log.Contains("confuse c4"), true);
-                fExpectInt("confusion: ... three in all", lOWorld.Log.FindAll(psLine => psLine.StartsWith("confuse")).Count, 3);
+                ExpectBool("confusion: 3d4 at its lowest confuses the first three of the square",
+                    world.Log.Contains("confuse c3") && !world.Log.Contains("confuse c4"), true);
+                ExpectInt("confusion: ... three in all", world.Log.FindAll(line => line.StartsWith("confuse")).Count, 3);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
         }
 
         /// <summary>AREA_RANDOM: a square is struck when rand() % (w * h + 3) lies below the count
         /// left; solid squares draw no roll; up to five passes; the count ends the walk.</summary>
-        private static void fCheckAreaWalkRandom()
+        private void CheckAreaWalkRandom()
         {
-            FakeWorld lOWorld = fCastWorld();
-            ScriptedAreaRandom lORandom = new ScriptedAreaRandom();
-            List<string> lOStruck = new List<string>();
+            FakeWorld world = CastWorld();
+            ScriptedAreaRandom random = new ScriptedAreaRandom();
+            List<string> struck = new List<string>();
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
             try
             {
                 // Radius 1: w = h = 3, the walk 19..22 on both axes (16 squares), the roll % 12.
-                UWAreaWalk.Square(lOWorld.Level, new UWTilePos(20, 20), 1, 2, UWCritterBrain.PlayerIndex,
-                    UWAreaWalk.RandomSquares, (pOTile, pOTarget) => { lOStruck.Add(pOTile.X + "/" + pOTile.Z); return true; });
+                Session.AreaWalk.Square(world.Level, new UWTilePos(20, 20), 1, 2, UWCritterBrain.PlayerIndex,
+                    UWAreaWalk.RandomSquares, (tile, target) => { struck.Add(tile.X + "/" + tile.Z); return true; });
 
-                fExpectInt("AREA_RANDOM: nothing below the count - five passes of 16 rolls", lORandom.Ranges.Count, 80);
-                fExpectBool("AREA_RANDOM: each roll % (w * h + 3) = 12", lORandom.Ranges.TrueForAll(piRange => piRange == 12), true);
-                fExpectInt("AREA_RANDOM: ... and nothing struck", lOStruck.Count, 0);
+                ExpectInt("AREA_RANDOM: nothing below the count - five passes of 16 rolls", random.Ranges.Count, 80);
+                ExpectBool("AREA_RANDOM: each roll % (w * h + 3) = 12", random.Ranges.TrueForAll(range => range == 12), true);
+                ExpectInt("AREA_RANDOM: ... and nothing struck", struck.Count, 0);
 
                 // Rolls 1 and 0: 1 below the two left, then 0 below the one left - the count ends
                 // the walk.
-                lORandom = new ScriptedAreaRandom(1, 0);
-                lOStruck.Clear();
-                lOWorld.Level.GetTile(19, 19).TileType = UWTile.TileTypeEnum.solid;
-                UWRandom.Use(lORandom);
+                random = new ScriptedAreaRandom(1, 0);
+                struck.Clear();
+                world.Level.GetTile(19, 19).TileType = UWTile.TileTypeEnum.solid;
+                Session.Random.Use(random);
 
-                UWAreaWalk.Square(lOWorld.Level, new UWTilePos(20, 20), 1, 2, UWCritterBrain.PlayerIndex,
-                    UWAreaWalk.RandomSquares, (pOTile, pOTarget) => { lOStruck.Add(pOTile.X + "/" + pOTile.Z); return true; });
+                Session.AreaWalk.Square(world.Level, new UWTilePos(20, 20), 1, 2, UWCritterBrain.PlayerIndex,
+                    UWAreaWalk.RandomSquares, (tile, target) => { struck.Add(tile.X + "/" + tile.Z); return true; });
 
-                fExpectBool("AREA_RANDOM: the solid square draws no roll, the next two are struck (" + string.Join(", ", lOStruck) + ")",
-                    string.Join(", ", lOStruck) == "19/20, 19/21", true);
-                fExpectInt("AREA_RANDOM: the count ends the walk at once", lORandom.Ranges.Count, 2);
+                ExpectBool("AREA_RANDOM: the solid square draws no roll, the next two are struck (" + string.Join(", ", struck) + ")",
+                    string.Join(", ", struck) == "19/20, 19/21", true);
+                ExpectInt("AREA_RANDOM: the count ends the walk at once", random.Ranges.Count, 2);
 
                 // A stroke that does not take effect uses no count: the second pass goes on.
-                lORandom = new ScriptedAreaRandom(0);
-                lOStruck.Clear();
-                UWRandom.Use(lORandom);
+                random = new ScriptedAreaRandom(0);
+                struck.Clear();
+                Session.Random.Use(random);
 
-                UWAreaWalk.Square(lOWorld.Level, new UWTilePos(20, 20), 1, 1, UWCritterBrain.PlayerIndex,
-                    UWAreaWalk.RandomSquares, (pOTile, pOTarget) => { lOStruck.Add(pOTile.X + "/" + pOTile.Z); return false; });
+                Session.AreaWalk.Square(world.Level, new UWTilePos(20, 20), 1, 1, UWCritterBrain.PlayerIndex,
+                    UWAreaWalk.RandomSquares, (tile, target) => { struck.Add(tile.X + "/" + tile.Z); return false; });
 
-                fExpectInt("AREA_RANDOM: a stroke without effect leaves the count, all five passes run",
-                    lORandom.Ranges.Count, 75);
-                fExpectInt("AREA_RANDOM: ... the one low roll struck once", lOStruck.Count, 1);
+                ExpectInt("AREA_RANDOM: a stroke without effect leaves the count, all five passes run",
+                    random.Ranges.Count, 75);
+                ExpectInt("AREA_RANDOM: ... the one low roll struck once", struck.Count, 1);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
         }
 
         /// <summary>process_area clips the area to the map first; the clipped size is the roll's,
         /// and the walk still runs to x0 + w inclusive.</summary>
-        private static void fCheckAreaWalkMapEdge()
+        private void CheckAreaWalkMapEdge()
         {
-            FakeWorld lOWorld = fCastWorld();
-            ScriptedAreaRandom lORandom = new ScriptedAreaRandom();
+            FakeWorld world = CastWorld();
+            ScriptedAreaRandom random = new ScriptedAreaRandom();
 
-            UWRandom.Use(lORandom);
+            Session.Random.Use(random);
 
             try
             {
                 // Centre 62/62, radius 2: x0 60 + 5 = 65 clips both sizes to 4; the walk 60..63.
-                UWAreaWalk.Square(lOWorld.Level, new UWTilePos(62, 62), 2, 1, UWCritterBrain.PlayerIndex,
-                    UWAreaWalk.RandomSquares, (pOTile, pOTarget) => false);
+                Session.AreaWalk.Square(world.Level, new UWTilePos(62, 62), 2, 1, UWCritterBrain.PlayerIndex,
+                    UWAreaWalk.RandomSquares, (tile, target) => false);
 
-                fExpectInt("area walk at the far edge: both sizes clipped to 4 - the roll % 19",
-                    lORandom.Ranges.Count > 0 ? lORandom.Ranges[0] : -1, 19);
-                fExpectInt("area walk at the far edge: 60..63 on both axes, five passes", lORandom.Ranges.Count, 5 * 16);
+                ExpectInt("area walk at the far edge: both sizes clipped to 4 - the roll % 19",
+                    random.Ranges.Count > 0 ? random.Ranges[0] : -1, 19);
+                ExpectInt("area walk at the far edge: 60..63 on both axes, five passes", random.Ranges.Count, 5 * 16);
 
                 // Centre 1/1, radius 2: x0 and y0 -1 clip both to 0 and the sizes to 4.
-                lORandom = new ScriptedAreaRandom();
-                UWRandom.Use(lORandom);
+                random = new ScriptedAreaRandom();
+                Session.Random.Use(random);
 
-                UWAreaWalk.Square(lOWorld.Level, new UWTilePos(1, 1), 2, 1, UWCritterBrain.PlayerIndex,
-                    UWAreaWalk.RandomSquares, (pOTile, pOTarget) => false);
+                Session.AreaWalk.Square(world.Level, new UWTilePos(1, 1), 2, 1, UWCritterBrain.PlayerIndex,
+                    UWAreaWalk.RandomSquares, (tile, target) => false);
 
-                fExpectInt("area walk at the corner 0/0: both sizes 4 - the roll % 19",
-                    lORandom.Ranges.Count > 0 ? lORandom.Ranges[0] : -1, 19);
-                fExpectInt("area walk at the corner 0/0: 0..4 on both axes, five passes", lORandom.Ranges.Count, 5 * 25);
+                ExpectInt("area walk at the corner 0/0: both sizes 4 - the roll % 19",
+                    random.Ranges.Count > 0 ? random.Ranges[0] : -1, 19);
+                ExpectInt("area walk at the corner 0/0: 0..4 on both axes, five passes", random.Ranges.Count, 5 * 25);
             }
             finally
             {
-                UWRandom.Use(null);
+                Session.Random.Use(null);
             }
         }
 
         /// <summary>damage_square: the player first, then the list as it was - what leaves the square
         /// meanwhile is passed over, what joins it is not struck.</summary>
-        private static void fCheckDamageSquare()
+        private void CheckDamageSquare()
         {
-            FakeWorld lOWorld = fCastWorld();
-            UWTile lOTile = lOWorld.Level.GetTile(20, 20);
+            FakeWorld world = CastWorld();
+            UWTile tile = world.Level.GetTile(20, 20);
 
-            lOWorld.PutCreature(20, 20, "D");
+            world.PutCreature(20, 20, "D");
 
-            UWObject lOItem = new UWObject(0x01) { TileX = 20, TileY = 20 };
+            UWObject item = new UWObject(0x01) { TileX = 20, TileY = 20 };
 
-            lOTile.ObjectsInTile.Add(lOItem);
-            lOWorld.Names[lOItem] = "item";
-            lOWorld.PutCreature(20, 20, "E");
+            tile.ObjectsInTile.Add(item);
+            world.Names[item] = "item";
+            world.PutCreature(20, 20, "E");
 
-            List<string> lOStruck = new List<string>();
+            List<string> struck = new List<string>();
 
-            UWAreaWalk.DamageSquare(lOTile, () => lOStruck.Add("player"), pOObject =>
+            UWAreaWalk.DamageSquare(tile, () => struck.Add("player"), obj =>
             {
-                lOStruck.Add(lOWorld.NameOf(pOObject));
+                struck.Add(world.NameOf(obj));
 
                 // D dies at once: its remains join the square, and the item burns with it.
-                if (lOWorld.NameOf(pOObject) == "D")
+                if (world.NameOf(obj) == "D")
                 {
-                    lOTile.ObjectsInTile.Remove(lOItem);
-                    lOTile.ObjectsInTile.Add(new UWObject(0x01) { TileX = 20, TileY = 20 });
+                    tile.ObjectsInTile.Remove(item);
+                    tile.ObjectsInTile.Add(new UWObject(0x01) { TileX = 20, TileY = 20 });
                 }
             });
 
-            fExpectBool("damage_square: the player, then the list; gone ones passed over, new ones not struck ("
-                + string.Join(", ", lOStruck) + ")", string.Join(", ", lOStruck) == "player, D, E", true);
+            ExpectBool("damage_square: the player, then the list; gone ones passed over, new ones not struck ("
+                + string.Join(", ", struck) + ")", string.Join(", ", struck) == "player, D, E", true);
         }
 
         /// <summary>On level 1 as loaded: the tile lists hold the creatures, the walk finds the one
         /// on a square, and leaves it out when it is the caster.</summary>
-        private static void fCheckAreaWalkOnLevel(DataImport pOData)
+        private void CheckAreaWalkOnLevel(DataImport data)
         {
             Check.Group("Area walk on level 1 (cleanup step 4.0)");
 
-            UWLevel lOLevel = pOData != null && pOData.Levels != null && pOData.Levels.Count > 0 ? pOData.Levels[0] : null;
+            UWLevel level = data != null && data.Session.World.Levels != null && data.Session.World.Levels.Count > 0 ? data.Session.World.Levels[0] : null;
 
-            if (lOLevel == null || lOLevel.TileData == null)
+            if (level == null || level.TileData == null)
             {
                 Check.Bool("area walk on level 1: the level loads", false, true);
 
                 return;
             }
 
-            UWTile lOTile = null;
-            UWObject lOCreature = null;
+            UWTile tile = null;
+            UWObject creature = null;
 
-            foreach (UWTile lOCandidate in lOLevel.TileData)
+            foreach (UWTile candidate in level.TileData)
             {
-                lOCreature = lOCandidate != null && lOCandidate.ObjectsInTile != null
-                    ? lOCandidate.ObjectsInTile.Find(pOObject => pOObject != null
-                        && UWObjectIds.Major(pOObject.ID) == UWObjectIds.CreatureMajorClass)
+                creature = candidate != null && candidate.ObjectsInTile != null
+                    ? candidate.ObjectsInTile.Find(obj => obj != null
+                        && UWObjectIds.Major(obj.ID) == UWObjectIds.CreatureMajorClass)
                     : null;
 
-                if (lOCreature != null)
+                if (creature != null)
                 {
-                    lOTile = lOCandidate;
+                    tile = candidate;
 
                     break;
                 }
             }
 
-            fExpectBool("area walk on level 1: a tile list holds a creature", lOCreature != null, true);
+            ExpectBool("area walk on level 1: a tile list holds a creature", creature != null, true);
 
-            if (lOCreature == null)
+            if (creature == null)
                 return;
 
-            int liIndex = UWAreaWalk.MobileIndexOf(lOLevel, lOCreature);
-            UWTilePos lOAt = new UWTilePos(lOTile.X, lOTile.Z);
-            List<UWObject> lOFound = new List<UWObject>();
-            UWAreaWalk.Handler lONote = (pOTileData, pOTarget) =>
+            int index = UWAreaWalk.MobileIndexOf(level, creature);
+            UWTilePos at = new UWTilePos(tile.X, tile.Z);
+            List<UWObject> found = new List<UWObject>();
+            UWAreaWalk.Handler note = (tileData, target) =>
             {
-                lOFound.Add(pOTarget);
+                found.Add(target);
 
                 return false;
             };
 
-            fExpectBool("area walk on level 1: the creature has a mobile index (" + liIndex + ")",
-                liIndex > UWCritterBrain.PlayerIndex && liIndex < 256, true);
+            ExpectBool("area walk on level 1: the creature has a mobile index (" + index + ")",
+                index > UWCritterBrain.PlayerIndex && index < 256, true);
 
-            UWAreaWalk.Square(lOLevel, lOAt, 0, 99, UWCritterBrain.PlayerIndex, UWAreaWalk.Critters, lONote);
-            fExpectBool("area walk on level 1: the player's walk finds it", lOFound.Contains(lOCreature), true);
+            Session.AreaWalk.Square(level, at, 0, 99, UWCritterBrain.PlayerIndex, UWAreaWalk.Critters, note);
+            ExpectBool("area walk on level 1: the player's walk finds it", found.Contains(creature), true);
 
-            lOFound.Clear();
-            UWAreaWalk.Square(lOLevel, lOAt, 0, 99, liIndex, UWAreaWalk.Critters, lONote);
-            fExpectBool("area walk on level 1: its own walk leaves it out", lOFound.Contains(lOCreature), false);
+            found.Clear();
+            Session.AreaWalk.Square(level, at, 0, 99, index, UWAreaWalk.Critters, note);
+            ExpectBool("area walk on level 1: its own walk leaves it out", found.Contains(creature), false);
         }
     }
 }

@@ -9,22 +9,22 @@ namespace UnderworldRevisited.Tools
     /// The inventory model (UWInventoryModel): carrying, splitting, consuming, putting away, the
     /// nested bags and combining - moved out of InventoryRuleChecks unchanged.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static UWObject fStack(int piId, int piCount)
+        private static UWObject Stack(int id, int count)
         {
-            return new UWObject((ushort)piId) { HasQuantity = true, Quantity = (ushort)piCount };
+            return new UWObject((ushort)id) { HasQuantity = true, Quantity = (ushort)count };
         }
 
         /// <summary>UWInventoryModel: carrying with a count, splitting a stack to the pointer,
         /// consuming one piece, removing, and the modern put-away.</summary>
-        private static void fCheckInventoryModel(DataImport pOData)
+        private void CheckInventoryModel(DataImport data)
         {
             Check.Group("Inventory model (CanCarry, TakeFromStack, TryConsumeOne, RemoveItem, DropCursorItemAnywhere)");
 
-            UWCommonObjectProperties lOProperties = pOData.CommonObjectProperties;
+            UWCommonObjectProperties properties = data.GameData.CommonObjectProperties;
 
-            if (lOProperties == null || pOData.Session.PlayerState.Record.CharacterUw1 == null)
+            if (properties == null || data.Session.PlayerState.Record.FileUw1 == null)
             {
                 Check.Fail("inventory model", "no COMOBJ.DAT or no player");
 
@@ -33,478 +33,479 @@ namespace UnderworldRevisited.Tools
 
             // The template PLAYER.DAT carries no capacity (0x4C is 0 there); a character with 400
             // tenth-stones stands in for the check. The runner reloads the game state afterwards.
-            byte[] lyPlain = (byte[])pOData.Session.PlayerState.Record.CharacterUw1.PlainBytes.Clone();
+            UWPlayerRecordUw1 strong = UWPlayerRecordUw1.FromPlain(data.Session.PlayerState.Record.FileUw1.ToPlain());
 
-            UWBinary.Write16(lyPlain, 0x4C, 400);
-            pOData.ReplaceInitialPlayer(UWPlayerData.FromPlain(lyPlain));
+            UWBinary.Write16(strong.Record, UWPlayerRecordLayout.MaxWeight, 400);
+            data.Session.PlayerState.Record.Replace(strong);
 
-            UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => null);
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            int liCapacity = pOData.Session.PlayerState.Record.CharacterUw1.MaxWeight - lOModel.GetCarriedTenthStones(lOProperties);
-            UWCommonObjectProperties.Entry lOEntry;
+            UWInventoryModel model = new UWInventoryModel(() => data, () => null, Session);
+            int stone = UWObjectMechanics.SlingStoneObjectId;
+            int capacity = data.Session.PlayerState.Record.FileUw1.MaxWeight - model.GetCarriedTenthStones();
+            UWCommonObjectProperties.Entry entry;
 
-            Check.Bool("carry: the template player can carry something", liCapacity > 0, true);
-            Check.Bool("carry: the sling stone has a mass", lOProperties.TryGet(liStone, out lOEntry) && lOEntry.MassTenthStones > 0, true);
+            Check.Bool("carry: the template player can carry something", capacity > 0, true);
+            Check.Bool("carry: the sling stone has a mass", properties.TryGet(stone, out entry) && entry.MassTenthStones > 0, true);
 
-            int liMass = lOEntry.MassTenthStones;
-            int liTooMany = (liCapacity / liMass) + 2;
-            UWObject lOHeap = fStack(liStone, liTooMany);
+            int mass = entry.MassTenthStones;
+            int tooMany = (capacity / mass) + 2;
+            UWObject heap = Stack(stone, tooMany);
 
-            Check.Bool("carry: a heap heavier than the capacity is refused", lOModel.CanCarry(lOHeap), false);
-            Check.Bool("carry: one stone of it is not", lOModel.CanCarry(lOHeap, 1), true);
+            Check.Bool("carry: a heap heavier than the capacity is refused", model.CanCarry(heap), false);
+            Check.Bool("carry: one stone of it is not", model.CanCarry(heap, 1), true);
             Check.Bool("carry: a count above the stack weighs the whole stack",
-                lOModel.CanCarry(lOHeap, liTooMany + 5), false);
-            Check.Bool("carry: exactly the capacity fits", lOModel.CanCarry(fStack(liStone, liCapacity / liMass)), true);
-            Check.Bool("carry: nothing is refused without an item", lOModel.CanCarry(null), true);
+                model.CanCarry(heap, tooMany + 5), false);
+            Check.Bool("carry: exactly the capacity fits", model.CanCarry(Stack(stone, capacity / mass)), true);
+            Check.Bool("carry: nothing is refused without an item", model.CanCarry(null), true);
 
-            // ItemWeight (INVDATA.C): mass times the raw count, so a count of 0 weighs nothing
-            // (C10, decided 2026-10-15); a special link weighs one piece.
-            Check.Int("weight: a stack of three stones weighs three", UWInventoryWeight.GetItemTenthStones(fStack(liStone, 3),
-                lOProperties), 3 * liMass);
-            Check.Int("weight: a stack with a count of 0 weighs nothing", UWInventoryWeight.GetItemTenthStones(fStack(liStone, 0),
-                lOProperties), 0);
-            Check.Int("weight: a special link weighs one piece", UWInventoryWeight.GetItemTenthStones(
-                fStack(liStone, UWStackRules.SpecialPropertyThreshold + 5), lOProperties), liMass);
+            // ItemWeight (INVDATA.C): mass times the raw count, so a count of 0 weighs nothing;
+            // a special link weighs one piece.
+            Check.Int("weight: a stack of three stones weighs three", properties.WeighTenthStones(Stack(stone, 3)), 3 * mass);
+            Check.Int("weight: a stack with a count of 0 weighs nothing", properties.WeighTenthStones(Stack(stone, 0)), 0);
+            Check.Int("weight: a special link weighs one piece", properties.WeighTenthStones(Stack(stone, UWObject.SpecialPropertyThreshold + 5)), mass);
 
             // Splitting: part of the stack goes to the pointer, the stack keeps the rest.
-            UWObject lOFive = fStack(liStone, 5);
-            lOModel.Backpack[0] = lOFive;
+            UWObject five = Stack(stone, 5);
+            model.Backpack[0] = five;
 
-            Check.Bool("split: two of five go to the pointer", lOModel.TakeFromStack(lOFive, 2), true);
-            Check.Int("split: ... the pointer holds two", lOModel.CursorItem != null ? UWStackRules.Count(lOModel.CursorItem) : -1, 2);
-            Check.Int("split: ... three stay", UWStackRules.Count(lOFive), 3);
-            Check.Bool("split: ... the stack stays in its place", lOModel.Backpack[0] == lOFive, true);
-            lOModel.TakeCursorItem();
-            Check.Bool("split: the whole stack does not split", lOModel.TakeFromStack(lOFive, 3), false);
-            Check.Bool("split: nor more than it has", lOModel.TakeFromStack(lOFive, 4), false);
-            Check.Bool("split: nor a count of zero", lOModel.TakeFromStack(lOFive, 0), false);
+            Check.Bool("split: two of five go to the pointer", model.TakeFromStack(five, 2), true);
+            Check.Int("split: ... the pointer holds two", model.CursorItem != null ? model.CursorItem.StackCount : -1, 2);
+            Check.Int("split: ... three stay", five.StackCount, 3);
+            Check.Bool("split: ... the stack stays in its place", model.Backpack[0] == five, true);
+            model.TakeCursorItem();
+            Check.Bool("split: the whole stack does not split", model.TakeFromStack(five, 3), false);
+            Check.Bool("split: nor more than it has", model.TakeFromStack(five, 4), false);
+            Check.Bool("split: nor a count of zero", model.TakeFromStack(five, 0), false);
 
-            UWObject lOEnchanted = new UWObject(0x20) { Quantity = 719 };
-            Check.Bool("split: a special property is one piece and never splits", lOModel.TakeFromStack(lOEnchanted, 1), false);
+            UWObject enchanted = new UWObject(0x20) { Quantity = 719 };
+            Check.Bool("split: a special property is one piece and never splits", model.TakeFromStack(enchanted, 1), false);
 
             // Consuming: a stack loses one, a single piece leaves its place, a special property goes whole.
-            Check.Bool("consume: one of three", lOModel.TryConsumeOne(lOFive), true);
-            Check.Int("consume: ... two stay", UWStackRules.Count(lOFive), 2);
-            lOFive.Quantity = 1;
-            Check.Bool("consume: the last piece leaves the backpack", lOModel.TryConsumeOne(lOFive), true);
-            Check.Bool("consume: ... slot empty", lOModel.Backpack[0] == null, true);
-            lOModel.Backpack[1] = lOEnchanted;
-            Check.Bool("consume: enchanted armour goes whole", lOModel.TryConsumeOne(lOEnchanted), true);
-            Check.Bool("consume: ... slot empty, the link field untouched", lOModel.Backpack[1] == null && lOEnchanted.Quantity == 719, true);
-            Check.Bool("consume: nothing happens to a thing that is not carried", lOModel.TryConsumeOne(new UWObject(1)), false);
+            Check.Bool("consume: one of three", model.TryConsumeOne(five), true);
+            Check.Int("consume: ... two stay", five.StackCount, 2);
+            five.Quantity = 1;
+            Check.Bool("consume: the last piece leaves the backpack", model.TryConsumeOne(five), true);
+            Check.Bool("consume: ... slot empty", model.Backpack[0] == null, true);
+            model.Backpack[1] = enchanted;
+            Check.Bool("consume: enchanted armour goes whole", model.TryConsumeOne(enchanted), true);
+            Check.Bool("consume: ... slot empty, the link field untouched", model.Backpack[1] == null && enchanted.Quantity == 719, true);
+            Check.Bool("consume: nothing happens to a thing that is not carried", model.TryConsumeOne(new UWObject(1)), false);
 
-            UWObject lODagger = new UWObject(1);
-            lOModel.Backpack[2] = lODagger;
-            Check.Bool("remove: a backpack item", lOModel.RemoveItem(lODagger), true);
-            Check.Bool("remove: ... gone", lOModel.Backpack[2] == null, true);
-            Check.Bool("remove: not twice", lOModel.RemoveItem(lODagger), false);
+            UWObject dagger = new UWObject(1);
+            model.Backpack[2] = dagger;
+            Check.Bool("remove: a backpack item", model.RemoveItem(dagger), true);
+            Check.Bool("remove: ... gone", model.Backpack[2] == null, true);
+            Check.Bool("remove: not twice", model.RemoveItem(dagger), false);
 
             // The modern put-away: onto a matching stack, else a free place.
-            UWModelReset(lOModel);
-            lOModel.Backpack[3] = fStack(liStone, 3);
-            lOModel.BeginDragFromExternal(fStack(liStone, 2));
-            Check.Bool("put away: two stones join the three", lOModel.DropCursorItemAnywhere(), true);
-            Check.Int("put away: ... five", UWStackRules.Count(lOModel.Backpack[3]), 5);
-            Check.Bool("put away: ... the pointer is empty", lOModel.CursorItem == null, true);
+            UWModelReset(model);
+            model.Backpack[3] = Stack(stone, 3);
+            model.BeginDragFromExternal(Stack(stone, 2));
+            Check.Bool("put away: two stones join the three", model.DropCursorItemAnywhere(), true);
+            Check.Int("put away: ... five", model.Backpack[3].StackCount, 5);
+            Check.Bool("put away: ... the pointer is empty", model.CursorItem == null, true);
 
-            lOModel.Backpack[3].Quantity = (ushort)UWStackRules.MaxStackCount;
-            lOModel.BeginDragFromExternal(fStack(liStone, 2));
-            Check.Bool("put away: a full stack of 511 does not take two more", lOModel.DropCursorItemAnywhere(), true);
-            Check.Int("put away: ... the stack stays at 511", UWStackRules.Count(lOModel.Backpack[3]), UWStackRules.MaxStackCount);
-            Check.Bool("put away: ... the two lie in the first free place", lOModel.Backpack[0] != null && UWStackRules.Count(lOModel.Backpack[0]) == 2, true);
+            model.Backpack[3].Quantity = (ushort)UWObject.MaxStackCount;
+            model.BeginDragFromExternal(Stack(stone, 2));
+            Check.Bool("put away: a full stack of 511 does not take two more", model.DropCursorItemAnywhere(), true);
+            Check.Int("put away: ... the stack stays at 511", model.Backpack[3].StackCount, UWObject.MaxStackCount);
+            Check.Bool("put away: ... the two lie in the first free place", model.Backpack[0] != null && model.Backpack[0].StackCount == 2, true);
 
-            UWModelReset(lOModel);
+            UWModelReset(model);
 
-            for (int liSlot = 0; liSlot < lOModel.Backpack.Length; liSlot++)
-                lOModel.Backpack[liSlot] = new UWObject(1);
+            for (int slot = 0; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = new UWObject(1);
 
-            Check.Bool("put away: a full backpack without bags takes nothing", lOModel.TryStoreAnywhere(new UWObject(2)), false);
-            Check.Bool("put away: ... and the pointer is empty again", lOModel.CursorItem == null, true);
-            Check.Bool("put away: a free place takes the thing", fFreeSlot(lOModel, 4) && lOModel.TryStoreAnywhere(lODagger), true);
-            Check.Bool("put away: ... in that place", lOModel.Backpack[4] == lODagger, true);
+            Check.Bool("put away: a full backpack without bags takes nothing", model.TryStoreAnywhere(new UWObject(2)), false);
+            Check.Bool("put away: ... and the pointer is empty again", model.CursorItem == null, true);
+            Check.Bool("put away: a free place takes the thing", FreeSlot(model, 4) && model.TryStoreAnywhere(dagger), true);
+            Check.Bool("put away: ... in that place", model.Backpack[4] == dagger, true);
 
-            fCheckCombining(pOData, lOModel);
-            fCheckDropOnEquippedBag(lOModel);
-            fCheckNestedBags(pOData, lOModel);
-            fCheckCarriedLightPlace(pOData, lOModel);
+            CheckCombining(data, model);
+            CheckDropOnEquippedBag(model);
+            CheckNestedBags(data, model);
+            CheckCarriedLightPlace(data, model);
         }
 
         /// <summary>
-        /// WHERE THE CARRIED LIGHT BURNS (per user 2026-12-05, the Remastered light shines from that side): the carried
+        /// WHERE THE CARRIED LIGHT BURNS (the Remastered light shines from that side): the carried
         /// light's announcement names the hand place of the light the search picks - the brightest, of equally bright
         /// ones the first in the original's order (right shoulder, left shoulder, right hand, left hand) -, none for a
         /// light on the pointer, which counts first, and the character's handedness.
         /// </summary>
-        private static void fCheckCarriedLightPlace(DataImport pOData, UWInventoryModel pOModel)
+        private static void CheckCarriedLightPlace(DataImport data, UWInventoryModel model)
         {
-            UWInventoryModel.CarriedLight lOSeen = default;
-            Action<UWInventoryModel.CarriedLight> lFSeen = pOLight => lOSeen = pOLight;
-            int liTorch = UWObjectIds.Torch + UWObjectIds.LitLightOffset;
-            int liLantern = UWObjectIds.Lantern + UWObjectIds.LitLightOffset;
-            int liLeftHand = (int)UWArmorItemMap.BodySlot.LeftHandSlot;
-            int liRightShoulder = (int)UWArmorItemMap.BodySlot.RightOffHandSlot;
-            int liRightHand = (int)UWArmorItemMap.BodySlot.RightHandSlot;
+            UWInventoryModel.CarriedLight seen = default;
+            Action<UWInventoryModel.CarriedLight> recordSeen = light => seen = light;
+            int torch = UWObjectIds.Torch + UWObjectIds.LitLightOffset;
+            int lantern = UWObjectIds.Lantern + UWObjectIds.LitLightOffset;
+            int leftHand = (int)UWArmorItemMap.BodySlot.LeftHandSlot;
+            int rightShoulder = (int)UWArmorItemMap.BodySlot.RightOffHandSlot;
+            int rightHand = (int)UWArmorItemMap.BodySlot.RightHandSlot;
 
-            UWModelReset(pOModel);
-            pOModel.CarriedLightChanged += lFSeen;
+            UWModelReset(model);
+            model.CarriedLightChanged += recordSeen;
 
-            pOModel.EquipSlots[liLeftHand] = new UWObject((ushort)liTorch);
-            pOModel.ApplyCarriedLight();
-            Check.Str("light place: a torch in the left hand", lOSeen.ObjectId + " " + lOSeen.Slot + " left " + lOSeen.IsInLeftPlace,
-                liTorch + " LeftHandSlot left True");
+            model.EquipSlots[leftHand] = new UWObject((ushort)torch);
+            model.ApplyCarriedLight();
+            Check.Str("light place: a torch in the left hand", seen.ObjectId + " " + seen.Slot + " left " + seen.IsInLeftPlace,
+                torch + " LeftHandSlot left True");
 
-            pOModel.EquipSlots[liRightShoulder] = new UWObject((ushort)liTorch);
-            pOModel.ApplyCarriedLight();
-            Check.Str("light place: two torches, the right shoulder first in the original's order", lOSeen.Slot + " left " + lOSeen.IsInLeftPlace,
+            model.EquipSlots[rightShoulder] = new UWObject((ushort)torch);
+            model.ApplyCarriedLight();
+            Check.Str("light place: two torches, the right shoulder first in the original's order", seen.Slot + " left " + seen.IsInLeftPlace,
                 "RightOffHandSlot left False");
 
-            UWObjectProperties lOProperties = pOData.ObjectProperties;
-            int liTorchLight = lOProperties != null ? lOProperties.GetLightBrightness(liTorch) : 0;
-            int liLanternLight = lOProperties != null ? lOProperties.GetLightBrightness(liLantern) : 0;
+            UWObjectProperties properties = data.GameData.ObjectProperties;
+            int torchLight = properties != null ? properties.GetLightBrightness(torch) : 0;
+            int lanternLight = properties != null ? properties.GetLightBrightness(lantern) : 0;
 
-            if (liLanternLight != liTorchLight)
+            if (lanternLight != torchLight)
             {
-                pOModel.EquipSlots[liRightShoulder] = null;
-                pOModel.EquipSlots[liRightHand] = new UWObject((ushort)liLantern);
-                pOModel.ApplyCarriedLight();
+                model.EquipSlots[rightShoulder] = null;
+                model.EquipSlots[rightHand] = new UWObject((ushort)lantern);
+                model.ApplyCarriedLight();
                 Check.Str("light place: the brighter of a lantern and a torch, wherever it lies",
-                    lOSeen.Slot.ToString(), liLanternLight > liTorchLight ? "RightHandSlot" : "LeftHandSlot");
+                    seen.Slot.ToString(), lanternLight > torchLight ? "RightHandSlot" : "LeftHandSlot");
             }
 
             // The brighter of the two on the pointer: as bright as the brightest in a hand, it counts first.
-            int liBrighter = liLanternLight > liTorchLight ? liLantern : liTorch;
+            int brighter = lanternLight > torchLight ? lantern : torch;
 
-            pOModel.IsLeftHanded = true;
-            pOModel.BeginDragFromExternal(new UWObject((ushort)liBrighter));
-            pOModel.ApplyCarriedLight();
+            model.IsLeftHanded = true;
+            model.BeginDragFromExternal(new UWObject((ushort)brighter));
+            model.ApplyCarriedLight();
             Check.Str("light place: a burning light on the pointer counts first, no hand place, the handedness told",
-                lOSeen.ObjectId + " " + (lOSeen.Slot.HasValue ? lOSeen.Slot.ToString() : "none") + " pointer " + lOSeen.IsOnPointer + " left-handed " + lOSeen.IsLeftHanded,
-                liBrighter + " none pointer True left-handed True");
+                seen.ObjectId + " " + (seen.Slot.HasValue ? seen.Slot.ToString() : "none") + " pointer " + seen.IsOnPointer + " left-handed " + seen.IsLeftHanded,
+                brighter + " none pointer True left-handed True");
 
-            pOModel.CarriedLightChanged -= lFSeen;
-            pOModel.IsLeftHanded = false;
+            model.CarriedLightChanged -= recordSeen;
+            model.IsLeftHanded = false;
 
-            for (int liSlot = 0; liSlot < pOModel.EquipSlots.Length; liSlot++)
-                pOModel.EquipSlots[liSlot] = null;
+            for (int slot = 0; slot < model.EquipSlots.Length; slot++)
+                model.EquipSlots[slot] = null;
 
-            UWModelReset(pOModel);
-            pOModel.ApplyCarriedLight();
+            UWModelReset(model);
+            model.ApplyCarriedLight();
         }
 
-        /// <summary>ItemFitsSlot's loop over the open bags (A43, 2026-10-15): a box inside a full
+        /// <summary>ItemFitsSlot's loop over the open bags: a box inside a full
         /// sack takes nothing more, though the box itself has room - "The box is too full.".</summary>
-        private static void fCheckNestedBags(DataImport pOData, UWInventoryModel pOModel)
+        private static void CheckNestedBags(DataImport data, UWInventoryModel model)
         {
-            int liOuter = -1;
-            int liInner = -1;
-            int liOuterCapacity = 0;
+            int outer = -1;
+            int inner = -1;
+            int outerCapacity = 0;
 
-            for (int liId = 0x80; liId <= 0x8F; liId++)
+            for (int id = 0x80; id <= 0x8F; id++)
             {
-                if (liId == UWObjectMechanics.RuneBagId || pOData.ObjectClassProperties == null
-                    || !pOData.ObjectClassProperties.TryGetContainer(liId, out UWObjectClassProperties.Container lOEntry))
+                if (id == UWObjectMechanics.RuneBagId || data.GameData.ObjectClassProperties == null
+                    || !data.GameData.ObjectClassProperties.TryGetContainer(id, out UWObjectClassProperties.Container entry))
                     continue;
 
-                if (liOuter < 0 && lOEntry.CapacityTenthStones > 0 && lOEntry.ObjectMask == UWObjectClassProperties.ContainerMaskAll)
+                if (outer < 0 && entry.CapacityTenthStones > 0 && entry.ObjectMask == UWObjectClassProperties.ContainerMaskAll)
                 {
-                    liOuter = liId;
-                    liOuterCapacity = lOEntry.CapacityTenthStones;
+                    outer = id;
+                    outerCapacity = entry.CapacityTenthStones;
                 }
-                else if (liInner < 0 && liOuter >= 0 && lOEntry.ObjectMask == UWObjectClassProperties.ContainerMaskAll)
+                else if (inner < 0 && outer >= 0 && entry.ObjectMask == UWObjectClassProperties.ContainerMaskAll)
                 {
-                    liInner = liId;
+                    inner = id;
                 }
             }
 
-            UWCommonObjectProperties lOProperties = pOData.CommonObjectProperties;
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            int liStoneMass = lOProperties != null && lOProperties.TryGet(liStone, out UWCommonObjectProperties.Entry lOStone)
-                ? lOStone.MassTenthStones : 0;
+            UWCommonObjectProperties properties = data.GameData.CommonObjectProperties;
+            int stoneId = UWObjectMechanics.SlingStoneObjectId;
+            int stoneMass = properties != null && properties.TryGet(stoneId, out UWCommonObjectProperties.Entry stone)
+                ? stone.MassTenthStones : 0;
 
-            fExpectBool("nested bags: two plain containers and a stone with a mass", liOuter >= 0 && liInner >= 0 && liStoneMass > 0, true);
+            ExpectBool("nested bags: two plain containers and a stone with a mass", outer >= 0 && inner >= 0 && stoneMass > 0, true);
 
-            if (liOuter < 0 || liInner < 0 || liStoneMass <= 0)
+            if (outer < 0 || inner < 0 || stoneMass <= 0)
                 return;
 
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            UWObject lOInner = fBag(liInner);
-            int liInnerWeight = UWInventoryWeight.GetItemTenthStones(lOInner, lOProperties);
-            int liFill = (liOuterCapacity - liInnerWeight) / liStoneMass;
-            UWObject lOOuter = fBag(liOuter);
+            UWObject innerBag = Bag(inner);
+            int innerWeight = properties.WeighTenthStones(innerBag);
+            int fill = (outerCapacity - innerWeight) / stoneMass;
+            UWObject outerBag = Bag(outer);
 
-            lOOuter.Contents.Add(lOInner);
-            lOOuter.Contents.Add(fStack(liStone, liFill));
+            outerBag.Contents.Add(innerBag);
+            outerBag.Contents.Add(Stack(stoneId, fill));
 
-            pOModel.Backpack[0] = lOOuter;
-            pOModel.BeginDragFromExternal(fStack(liStone, 1));
+            model.Backpack[0] = outerBag;
+            model.BeginDragFromExternal(Stack(stoneId, 1));
 
             Check.Bool("nested bags: the full sack refuses a stone dropped into the box inside it",
-                pOModel.DropCursorItemInContainerAt(lOInner, 0), false);
-            Check.Bool("nested bags: ... naming the box", pOModel.LastContainerRejection == UWContainerCapacity.ResultEnum.TooHeavy
-                && pOModel.LastContainerRejectionContainer == lOInner, true);
+                model.DropCursorItemInContainerAt(innerBag, 0), false);
+            Check.Bool("nested bags: ... naming the box", model.LastContainerRejection == UWContainerCapacity.ResultEnum.TooHeavy
+                && model.LastContainerRejectionContainer == innerBag, true);
             Check.Bool("nested bags: ... dropped onto the box in the sack's slot too",
-                pOModel.DropCursorItemInContainerAt(lOOuter, 0), false);
+                model.DropCursorItemInContainerAt(outerBag, 0), false);
 
-            lOOuter.Contents.RemoveAt(1);
+            outerBag.Contents.RemoveAt(1);
 
-            Check.Bool("nested bags: with the sack emptied the box takes it", pOModel.DropCursorItemInContainerAt(lOInner, 0), true);
+            Check.Bool("nested bags: with the sack emptied the box takes it", model.DropCursorItemInContainerAt(innerBag, 0), true);
 
-            fCheckNestedPutAway(pOModel, lOProperties, liInner, liOuter, liOuterCapacity, liStone, liStoneMass);
-            UWModelReset(pOModel);
+            CheckNestedPutAway(model, properties, inner, outer, outerCapacity, stoneId, stoneMass);
+            UWModelReset(model);
         }
 
         /// <summary>Issue 13: the modern put-away (the E key) asks the bags around a bag too. A full sack in the
         /// first place of a full backpack, a box inside it with room of its own.</summary>
-        private static void fCheckNestedPutAway(UWInventoryModel pOModel, UWCommonObjectProperties pOProperties, int piInner, int piOuter,
-            int piOuterCapacity, int piStone, int piStoneMass)
+        private static void CheckNestedPutAway(UWInventoryModel model, UWCommonObjectProperties properties, int inner, int outer,
+            int outerCapacity, int stone, int stoneMass)
         {
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            UWObject lOInner = fBag(piInner);
-            UWObject lOOuter = fBag(piOuter);
-            int liFill = (piOuterCapacity - UWInventoryWeight.GetItemTenthStones(lOInner, pOProperties)) / piStoneMass;
+            UWObject innerBag = Bag(inner);
+            UWObject outerBag = Bag(outer);
+            int fill = (outerCapacity - properties.WeighTenthStones(innerBag)) / stoneMass;
 
-            lOOuter.Contents.Add(lOInner);
-            lOOuter.Contents.Add(fStack(piStone, liFill));
-            pOModel.Backpack[0] = lOOuter;
+            outerBag.Contents.Add(innerBag);
+            outerBag.Contents.Add(Stack(stone, fill));
+            model.Backpack[0] = outerBag;
 
-            for (int liSlot = 1; liSlot < pOModel.Backpack.Length; liSlot++)
-                pOModel.Backpack[liSlot] = new UWObject(1);
+            for (int slot = 1; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = new UWObject(1);
 
-            Check.Bool("nested put-away: the box in the full sack takes no stone", pOModel.TryStoreAnywhere(fStack(piStone, 1)), false);
-            Check.Int("nested put-away: ... the box stays empty", lOInner.Contents.Count, 0);
-            Check.Bool("nested put-away: ... the pointer is empty again", pOModel.CursorItem == null, true);
+            Check.Bool("nested put-away: the box in the full sack takes no stone", model.TryStoreAnywhere(Stack(stone, 1)), false);
+            Check.Int("nested put-away: ... the box stays empty", innerBag.Contents.Count, 0);
+            Check.Bool("nested put-away: ... the pointer is empty again", model.CursorItem == null, true);
 
             // A stack waiting in the box takes the other road, the matching stacks first.
-            lOOuter.Contents.RemoveAt(1);
-            lOInner.Contents.Add(fStack(piStone, liFill));
+            outerBag.Contents.RemoveAt(1);
+            innerBag.Contents.Add(Stack(stone, fill));
 
-            Check.Bool("nested put-away: a stack in the box of a full sack takes no stone either", pOModel.TryStoreAnywhere(fStack(piStone, 1)), false);
-            Check.Int("nested put-away: ... the stack stays as it was", UWStackRules.Count(lOInner.Contents[0]), liFill);
+            Check.Bool("nested put-away: a stack in the box of a full sack takes no stone either", model.TryStoreAnywhere(Stack(stone, 1)), false);
+            Check.Int("nested put-away: ... the stack stays as it was", innerBag.Contents[0].StackCount, fill);
 
             // With room in both the box takes it: the check must not close the bags.
-            lOInner.Contents.Clear();
+            innerBag.Contents.Clear();
 
-            Check.Bool("nested put-away: with room in both the box or the sack takes it", pOModel.TryStoreAnywhere(fStack(piStone, 1)), true);
+            Check.Bool("nested put-away: with room in both the box or the sack takes it", model.TryStoreAnywhere(Stack(stone, 1)), true);
         }
 
-        /// <summary>AddToOccupiedSlot (A36, 2026-10-15): a bag on a shoulder or in a hand takes
+        /// <summary>AddToOccupiedSlot: a bag on a shoulder or in a hand takes
         /// what is dropped onto it; putting a piece ON (the modern equip) swaps instead.</summary>
-        private static void fCheckDropOnEquippedBag(UWInventoryModel pOModel)
+        private static void CheckDropOnEquippedBag(UWInventoryModel model)
         {
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            UWObject lOSack = fBag(0x80);
-            UWObject lOApple = new UWObject(0xB4);
+            UWObject sack = Bag(0x80);
+            UWObject apple = new UWObject(0xB4);
 
-            pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] = lOSack;
-            pOModel.BeginDragFromExternal(lOApple);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] = sack;
+            model.BeginDragFromExternal(apple);
 
             Check.Bool("bag on a shoulder: the apple goes in",
-                pOModel.DropCursorItemInEquip(UWArmorItemMap.BodySlot.RightOffHandSlot), true);
+                model.DropCursorItemInEquip(UWArmorItemMap.BodySlot.RightOffHandSlot), true);
             Check.Bool("bag on a shoulder: ... the sack stays, the pointer is empty, the apple inside",
-                pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] == lOSack && pOModel.CursorItem == null
-                && lOSack.Contents.Contains(lOApple), true);
+                model.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] == sack && model.CursorItem == null
+                && sack.Contents.Contains(apple), true);
 
-            UWObject lOTorch = new UWObject((ushort)UWObjectMechanics.TorchObjectId);
+            UWObject torch = new UWObject((ushort)UWObjectMechanics.TorchObjectId);
 
-            pOModel.BeginDragFromExternal(lOTorch);
-            pOModel.DropCursorItemInEquip(UWArmorItemMap.BodySlot.RightOffHandSlot, false);
+            model.BeginDragFromExternal(torch);
+            model.DropCursorItemInEquip(UWArmorItemMap.BodySlot.RightOffHandSlot, false);
 
-            Check.Bool("bag on a shoulder: putting a piece on swaps it", pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot]
-                == lOTorch && pOModel.CursorItem == lOSack, true);
+            Check.Bool("bag on a shoulder: putting a piece on swaps it", model.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot]
+                == torch && model.CursorItem == sack, true);
 
-            pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] = null;
-            UWModelReset(pOModel);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.RightOffHandSlot] = null;
+            UWModelReset(model);
 
-            // The open bag's icon when it is the outermost (A44): a full pack refuses at once, even
+            // The open bag's icon when it is the outermost: a full pack refuses at once, even
             // with a matching stack in it; with a place free a stack in a hand takes it too.
-            int liStone = UWObjectMechanics.SlingStoneObjectId;
-            UWObject lOPackStones = fStack(liStone, 3);
+            int stone = UWObjectMechanics.SlingStoneObjectId;
+            UWObject packStones = Stack(stone, 3);
 
-            for (int liSlot = 0; liSlot < pOModel.Backpack.Length; liSlot++)
-                pOModel.Backpack[liSlot] = new UWObject(1);
+            for (int slot = 0; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = new UWObject(1);
 
-            pOModel.Backpack[0] = lOPackStones;
-            pOModel.BeginDragFromExternal(fStack(liStone, 2));
+            model.Backpack[0] = packStones;
+            model.BeginDragFromExternal(Stack(stone, 2));
 
-            Check.Bool("bag icon: a full pack refuses, matching stack or not", pOModel.DropCursorItemInFirstFreeBackpackSlot(), false);
-            Check.Int("bag icon: ... the stack keeps its three", UWStackRules.Count(lOPackStones), 3);
+            Check.Bool("bag icon: a full pack refuses, matching stack or not", model.DropCursorItemInFirstFreeBackpackSlot(), false);
+            Check.Int("bag icon: ... the stack keeps its three", packStones.StackCount, 3);
 
-            pOModel.Backpack[5] = null;
-            pOModel.Backpack[0] = null;
+            model.Backpack[5] = null;
+            model.Backpack[0] = null;
 
-            UWObject lOHandStones = fStack(liStone, 4);
+            UWObject handStones = Stack(stone, 4);
 
-            pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.LeftOffHandSlot] = lOHandStones;
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.LeftOffHandSlot] = handStones;
 
-            Check.Bool("bag icon: with a place free the stack in a hand takes them", pOModel.DropCursorItemInFirstFreeBackpackSlot(), true);
-            Check.Int("bag icon: ... six in the hand", UWStackRules.Count(lOHandStones), 6);
+            Check.Bool("bag icon: with a place free the stack in a hand takes them", model.DropCursorItemInFirstFreeBackpackSlot(), true);
+            Check.Int("bag icon: ... six in the hand", handStones.StackCount, 6);
 
-            pOModel.EquipSlots[(int)UWArmorItemMap.BodySlot.LeftOffHandSlot] = null;
-            UWModelReset(pOModel);
+            model.EquipSlots[(int)UWArmorItemMap.BodySlot.LeftOffHandSlot] = null;
+            UWModelReset(model);
         }
 
-        /// <summary>AddToOccupiedSlot's combining (A37, 2026-10-15): a NEW object of quality 40, the
+        /// <summary>AddToOccupiedSlot's combining: a NEW object of quality 40, the
         /// pointer item's place taken by it when that is used up, a stack or a thing holding
         /// something refused.</summary>
-        private static void fCheckCombining(DataImport pOData, UWInventoryModel pOModel)
+        private static void CheckCombining(DataImport data, UWInventoryModel model)
         {
-            UWObjectCombining.Rule lOBoth = default;
-            UWObjectCombining.Rule lOKeeps = default;
-            bool lbBoth = false;
-            bool lbKeeps = false;
+            UWObjectCombining.Rule bothRule = default;
+            UWObjectCombining.Rule keepsRule = default;
+            bool both = false;
+            bool keeps = false;
 
-            foreach (UWObjectCombining.Rule lORule in pOData.ObjectCombining.Rules)
+            foreach (UWObjectCombining.Rule rule in data.GameData.ObjectCombining.Rules)
             {
-                if (!lbBoth && lORule.FirstIsConsumed && lORule.SecondIsConsumed)
+                if (!both && rule.FirstIsConsumed && rule.SecondIsConsumed)
                 {
-                    lOBoth = lORule;
-                    lbBoth = true;
+                    bothRule = rule;
+                    both = true;
                 }
 
-                if (!lbKeeps && lORule.FirstIsConsumed != lORule.SecondIsConsumed)
+                if (!keeps && rule.FirstIsConsumed != rule.SecondIsConsumed)
                 {
-                    lOKeeps = lORule;
-                    lbKeeps = true;
+                    keepsRule = rule;
+                    keeps = true;
                 }
             }
 
-            Check.Bool("combine: CMB.DAT has a rule using up both and one keeping one", lbBoth && lbKeeps, true);
+            Check.Bool("combine: CMB.DAT has a rule using up both and one keeping one", both && keeps, true);
 
-            if (!lbBoth || !lbKeeps)
+            if (!both || !keeps)
                 return;
 
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            UWObject lOFirst = new UWObject((ushort)lOBoth.FirstObjectId) { Quality = 9 };
-            pOModel.Backpack[1] = new UWObject((ushort)lOBoth.SecondObjectId) { Quality = 9 };
-            pOModel.BeginDragFromExternal(lOFirst);
+            UWObject first = new UWObject((ushort)bothRule.FirstObjectId) { Quality = 9 };
+            model.Backpack[1] = new UWObject((ushort)bothRule.SecondObjectId) { Quality = 9 };
+            model.BeginDragFromExternal(first);
 
-            Check.Bool("combine: both used up", pOModel.DropCursorItemInBackpack(1), true);
-            Check.Bool("combine: ... the result is a new object on the pointer", pOModel.CursorItem != null
-                && pOModel.CursorItem != lOFirst && pOModel.CursorItem.ID == lOBoth.ResultObjectId, true);
-            Check.Int("combine: ... of CreateObj's quality 40", pOModel.CursorItem != null ? pOModel.CursorItem.Quality : -1, 40);
-            Check.Bool("combine: ... and the place is empty", pOModel.Backpack[1] == null, true);
+            Check.Bool("combine: both used up", model.DropCursorItemInBackpack(1), true);
+            Check.Bool("combine: ... the result is a new object on the pointer", model.CursorItem != null
+                && model.CursorItem != first && model.CursorItem.ID == bothRule.ResultObjectId, true);
+            Check.Int("combine: ... of CreateObj's quality 40", model.CursorItem != null ? model.CursorItem.Quality : -1, 40);
+            Check.Bool("combine: ... and the place is empty", model.Backpack[1] == null, true);
 
             // The rule keeping one side: the kept one at the pointer, the used-up one in the place,
             // so the result takes that place.
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            int liKept = lOKeeps.FirstIsConsumed ? lOKeeps.SecondObjectId : lOKeeps.FirstObjectId;
-            int liUsed = lOKeeps.FirstIsConsumed ? lOKeeps.FirstObjectId : lOKeeps.SecondObjectId;
-            UWObject lOKeptItem = new UWObject((ushort)liKept);
+            int keptId = keepsRule.FirstIsConsumed ? keepsRule.SecondObjectId : keepsRule.FirstObjectId;
+            int used = keepsRule.FirstIsConsumed ? keepsRule.FirstObjectId : keepsRule.SecondObjectId;
+            UWObject keptItem = new UWObject((ushort)keptId);
 
-            pOModel.Backpack[2] = new UWObject((ushort)liUsed);
-            pOModel.BeginDragFromExternal(lOKeptItem);
+            model.Backpack[2] = new UWObject((ushort)used);
+            model.BeginDragFromExternal(keptItem);
 
-            Check.Bool("combine: one kept", pOModel.DropCursorItemInBackpack(2), true);
-            Check.Bool("combine: ... the kept one stays at the pointer", pOModel.CursorItem == lOKeptItem, true);
-            Check.Bool("combine: ... the result takes the used-up one's place", pOModel.Backpack[2] != null
-                && pOModel.Backpack[2].ID == lOKeeps.ResultObjectId, true);
+            Check.Bool("combine: one kept", model.DropCursorItemInBackpack(2), true);
+            Check.Bool("combine: ... the kept one stays at the pointer", model.CursorItem == keptItem, true);
+            Check.Bool("combine: ... the result takes the used-up one's place", model.Backpack[2] != null
+                && model.Backpack[2].ID == keepsRule.ResultObjectId, true);
 
             // A stack of two is refused (ObjsBeCombinable) - the drop swaps instead.
-            UWModelReset(pOModel);
+            UWModelReset(model);
 
-            UWObject lOStack = new UWObject((ushort)liUsed) { HasQuantity = true, Quantity = 2 };
-            UWObject lOKept = new UWObject((ushort)liKept);
+            UWObject stack = new UWObject((ushort)used) { HasQuantity = true, Quantity = 2 };
+            UWObject kept = new UWObject((ushort)keptId);
 
-            pOModel.Backpack[2] = lOStack;
-            pOModel.BeginDragFromExternal(lOKept);
-            pOModel.DropCursorItemInBackpack(2);
+            model.Backpack[2] = stack;
+            model.BeginDragFromExternal(kept);
+            model.DropCursorItemInBackpack(2);
 
-            Check.Bool("combine: a stack of two is refused, the two swap", pOModel.Backpack[2] == lOKept
-                && pOModel.CursorItem == lOStack && UWStackRules.Count(lOStack) == 2, true);
+            Check.Bool("combine: a stack of two is refused, the two swap", model.Backpack[2] == kept
+                && model.CursorItem == stack && stack.StackCount == 2, true);
 
-            UWModelReset(pOModel);
+            UWModelReset(model);
         }
 
-        private static void UWModelReset(UWInventoryModel pOModel)
+        private static void UWModelReset(UWInventoryModel model)
         {
-            for (int liSlot = 0; liSlot < pOModel.Backpack.Length; liSlot++)
-                pOModel.Backpack[liSlot] = null;
+            for (int slot = 0; slot < model.Backpack.Length; slot++)
+                model.Backpack[slot] = null;
 
-            pOModel.TakeCursorItem();
+            model.TakeCursorItem();
         }
 
-        private static bool fFreeSlot(UWInventoryModel pOModel, int piSlot)
+        private static bool FreeSlot(UWInventoryModel model, int slot)
         {
-            pOModel.Backpack[piSlot] = null;
+            model.Backpack[slot] = null;
 
             return true;
         }
 
         /// <summary>
-        /// A BAG IN A BAG TAKEN FROM THE WORLD (2026-11-05, a forum report reproduced by the user:
-        /// the stew's ingredients in a bowl in a sack became a mist cloud of level 2). The sack is
-        /// picked up on one level with the bowl inside unopened; on another level the bowl is
-        /// opened. Its things must be its own, not what lies at the same place of the other
-        /// level's list.
+        /// A BAG IN A BAG TAKEN FROM THE WORLD (the stew's ingredients in a bowl in a sack became a
+        /// mist cloud of level 2). The sack is picked up on one level with the bowl inside unopened;
+        /// on another level the bowl is opened. Its things must be its own, not what lies at the
+        /// same place of the other level's list.
         /// </summary>
-        private static void fCheckNestedPickUp(DataImport pOData)
+        private void CheckNestedPickUp(DataImport data)
         {
             Check.Group("Nested pick-up (a container in a picked-up container keeps its things across a level change)");
 
-            if (pOData.Levels == null || pOData.Levels.Count < 2 || pOData.Levels[0].Masterlist == null || pOData.Levels[1].Masterlist == null)
+            if (data.Session.World.Levels == null || data.Session.World.Levels.Count < 2 || data.Session.World.Levels[0].Masterlist == null || data.Session.World.Levels[1].Masterlist == null)
             {
                 Check.Fail("nested pick-up", "two levels are needed");
 
                 return;
             }
 
-            List<UWObject> lOFirst = pOData.Levels[0].Masterlist;
-            List<UWObject> lOSecond = pOData.Levels[1].Masterlist;
+            List<UWObject> first = data.Session.World.Levels[0].Masterlist;
+            List<UWObject> second = data.Session.World.Levels[1].Masterlist;
 
             // Three new places at the end of both lists: sack, bowl and a dead rotworm on the first
             // level, a lever where the rotworm lies on the second.
-            int liAt = System.Math.Max(lOFirst.Count, lOSecond.Count);
+            int at = System.Math.Max(first.Count, second.Count);
 
-            while (lOFirst.Count < liAt + 3)
-                lOFirst.Add(null);
+            while (first.Count < at + 3)
+                first.Add(null);
 
-            while (lOSecond.Count < liAt + 3)
-                lOSecond.Add(null);
+            while (second.Count < at + 3)
+                second.Add(null);
 
-            UWObject lOSack = new UWObject(0x80) { Quantity = (ushort)(liAt + 1) };
-            UWObject lOBowl = new UWObject(UWStewRules.BowlObjectId) { Quantity = (ushort)(liAt + 2) };
-            UWObject lOWorm = new UWObject(0xD9);
+            UWObject sack = new UWObject(0x80) { Quantity = (ushort)(at + 1) };
+            UWObject bowl = new UWObject(UWStewRules.BowlObjectId) { Quantity = (ushort)(at + 2) };
+            UWObject worm = new UWObject(0xD9);
 
-            lOFirst[liAt] = lOSack;
-            lOFirst[liAt + 1] = lOBowl;
-            lOFirst[liAt + 2] = lOWorm;
-            lOSecond[liAt + 2] = new UWObject(0x175);
+            first[at] = sack;
+            first[at + 1] = bowl;
+            first[at + 2] = worm;
+            second[at + 2] = new UWObject(0x175);
 
-            UWLevel lOCurrent = pOData.Levels[0];
-            UWInventoryModel lOModel = new UWInventoryModel(() => pOData, () => lOCurrent);
+            UWLevel current = data.Session.World.Levels[0];
+            UWInventoryModel model = new UWInventoryModel(() => data, () => current, Session);
 
-            lOModel.PickUpToCursor(lOSack);
+            model.PickUpToCursor(sack);
 
-            Check.Bool("the sack's things came along", lOSack.Contents != null && lOSack.Contents.Count == 1 && lOSack.Contents[0] == lOBowl, true);
-            Check.Bool("the bowl's things came along at once, not on opening", lOBowl.Contents != null, true);
+            Check.Bool("the sack's things came along", sack.Contents.Count == 1 && sack.Contents[0] == bowl, true);
+            Check.Int("the bowl's things came along at once, not on opening", bowl.Contents.Count, 1);
 
-            // The level changes; the bowl is opened there (as UWInventoryModel resolves a container
-            // it opens, against the level of the moment).
-            lOCurrent = pOData.Levels[1];
-            lOBowl.EnsureContentsLoaded(lOCurrent.Masterlist);
+            // The level changes; the bowl is adopted again there (as a bag laid down and taken up unopened).
+            current = data.Session.World.Levels[1];
+            bowl.ResolveContentsDeep(current.Masterlist);
 
             Check.Bool("on the other level the bowl still holds the rotworm, not that level's lever",
-                lOBowl.Contents != null && lOBowl.Contents.Count == 1 && lOBowl.Contents[0] == lOWorm, true);
+                bowl.Contents.Count == 1 && bowl.Contents[0] == worm, true);
+
+            // A link left behind in a thing that holds something (a conversation's x_obj_stuff writes the field) names nothing.
+            bowl.Quantity = (ushort)(at + 2);
+            bowl.ResolveContents(second);
+            Check.Int("a leftover link adds nothing to what the bowl holds", bowl.Contents.Count, 1);
+            bowl.Quantity = 0;
 
             // The same through a gift (GiveToPlayer: a partner's trade, a conversation's gift).
-            UWObject lOGiftSack = new UWObject(0x80) { Quantity = (ushort)(liAt + 1) };
-            UWObject lOGiftBowl = new UWObject(UWStewRules.BowlObjectId) { Quantity = (ushort)(liAt + 2) };
+            UWObject giftSack = new UWObject(0x80) { Quantity = (ushort)(at + 1) };
+            UWObject giftBowl = new UWObject(UWStewRules.BowlObjectId) { Quantity = (ushort)(at + 2) };
 
-            lOFirst[liAt] = lOGiftSack;
-            lOFirst[liAt + 1] = lOGiftBowl;
-            lOCurrent = pOData.Levels[0];
+            first[at] = giftSack;
+            first[at + 1] = giftBowl;
+            current = data.Session.World.Levels[0];
 
-            UWInventoryModel lOGifted = new UWInventoryModel(() => pOData, () => lOCurrent);
+            UWInventoryModel gifted = new UWInventoryModel(() => data, () => current, Session);
 
-            lOGifted.GiveToPlayer(lOGiftSack, false);
+            gifted.GiveToPlayer(giftSack, false);
 
-            Check.Bool("a gift's bag in the bag is resolved at once", lOGiftBowl.Contents != null && lOGiftBowl.Contents.Count == 1
-                && lOGiftBowl.Contents[0] == lOWorm, true);
+            Check.Bool("a gift's bag in the bag is resolved at once", giftBowl.Contents.Count == 1
+                && giftBowl.Contents[0] == worm, true);
         }
     }
 }

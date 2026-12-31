@@ -4,7 +4,7 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Snapshots the engine-free layer's static state before a check group and puts it back
+    /// Snapshots the session's state before a check group and puts it back
     /// afterwards, whatever the group did and whether it threw: the random source (a group may
     /// seed it and forget to unseed), the quest flags and game variables, the story flags, the
     /// armour switch and the creature motion's lava quirk. Each group therefore starts from the
@@ -12,60 +12,64 @@ namespace UnderworldRevisited.Tools
     /// </summary>
     public sealed class StateGuard
     {
-        private readonly IUWRandom mIRandom;
-        private readonly Dictionary<int, int> mOQuestFlags;
-        private readonly Dictionary<int, int> mOVariables;
-        private readonly bool mbTalismansDestroyable;
-        private readonly bool mbGaramonBuried;
-        private readonly bool mbCupOfWonderFound;
-        private readonly bool mbKeyOfTruthGiven;
-        private readonly bool mbOrbDestroyed;
-        private readonly int miOrbManaBackup;
-        private readonly int miSilverTreeLevel;
-        private readonly int miMoonstoneLevel;
-        private readonly bool mbResistBlowsAddsArmour;
+        private readonly CheckContext _context;
+        private readonly IUWRandom _random;
+        private readonly Dictionary<int, int> _questFlags;
+        private readonly Dictionary<int, int> _variables;
+        private readonly bool _talismansDestroyable;
+        private readonly bool _garamonBuried;
+        private readonly bool _cupOfWonderFound;
+        private readonly bool _keyOfTruthGiven;
+        private readonly bool _orbDestroyed;
+        private readonly int _orbManaBackup;
+        private readonly int _silverTreeLevel;
+        private readonly int _moonstoneLevel;
+        private readonly bool _resistBlowsAddsArmour;
 
-        public StateGuard()
+        private UWGameSession Session => _context.Session;
+
+        public StateGuard(CheckContext context)
         {
-            mIRandom = UWRandom.Source;
-            mOQuestFlags = new Dictionary<int, int>(UWQuestFlags.All);
-            mOVariables = new Dictionary<int, int>(UWGameVariables.All);
-            mbTalismansDestroyable = UWGameFlags.TalismansDestroyable;
-            mbGaramonBuried = UWGameFlags.GaramonBuried;
-            mbCupOfWonderFound = UWGameFlags.CupOfWonderFound;
-            mbKeyOfTruthGiven = UWGameFlags.KeyOfTruthGiven;
-            mbOrbDestroyed = UWGameFlags.OrbDestroyed;
-            miOrbManaBackup = UWGameFlags.OrbManaBackup;
-            miSilverTreeLevel = UWGameFlags.SilverTreeLevel;
-            miMoonstoneLevel = UWGameFlags.MoonstoneLevel;
-            mbResistBlowsAddsArmour = UWArmourProtection.ResistBlowsAddsArmour;
+            _context = context;
+            _random = Session.Random.Active;
+            _questFlags = new Dictionary<int, int>(Session.Quests.All);
+            _variables = new Dictionary<int, int>(Session.Variables.All);
+            _talismansDestroyable = Session.Story.TalismansDestroyable;
+            _garamonBuried = Session.Story.GaramonBuried;
+            _cupOfWonderFound = Session.Story.CupOfWonderFound;
+            _keyOfTruthGiven = Session.Story.KeyOfTruthGiven;
+            _orbDestroyed = Session.Story.OrbDestroyed;
+            _orbManaBackup = Session.Story.OrbManaBackup;
+            _silverTreeLevel = Session.Story.SilverTreeLevel;
+            _moonstoneLevel = Session.Story.MoonstoneLevel;
+            _resistBlowsAddsArmour = Session.ArmourProtection.ResistBlowsAddsArmour;
         }
 
         public void Restore()
         {
-            UWRandom.Use(mIRandom);
+            Session.Random.Use(_random);
 
-            UWQuestFlags.Clear();
-            foreach (KeyValuePair<int, int> lOFlag in mOQuestFlags)
-                UWQuestFlags.Set(lOFlag.Key, lOFlag.Value);
+            Session.Quests.Clear();
+            foreach (KeyValuePair<int, int> flag in _questFlags)
+                Session.Quests.Set(flag.Key, flag.Value);
 
-            UWGameVariables.Clear();
-            foreach (KeyValuePair<int, int> lOVariable in mOVariables)
-                UWGameVariables.Set(lOVariable.Key, lOVariable.Value);
+            Session.Variables.Clear();
+            foreach (KeyValuePair<int, int> variable in _variables)
+                Session.Variables.Set(variable.Key, variable.Value);
 
-            UWGameFlags.TalismansDestroyable = mbTalismansDestroyable;
-            UWGameFlags.GaramonBuried = mbGaramonBuried;
-            UWGameFlags.CupOfWonderFound = mbCupOfWonderFound;
-            UWGameFlags.KeyOfTruthGiven = mbKeyOfTruthGiven;
-            UWGameFlags.OrbDestroyed = mbOrbDestroyed;
-            UWGameFlags.OrbManaBackup = miOrbManaBackup;
-            UWGameFlags.SilverTreeLevel = miSilverTreeLevel;
-            UWGameFlags.MoonstoneLevel = miMoonstoneLevel;
-            UWArmourProtection.ResistBlowsAddsArmour = mbResistBlowsAddsArmour;
+            Session.Story.TalismansDestroyable = _talismansDestroyable;
+            Session.Story.GaramonBuried = _garamonBuried;
+            Session.Story.CupOfWonderFound = _cupOfWonderFound;
+            Session.Story.KeyOfTruthGiven = _keyOfTruthGiven;
+            Session.Story.OrbDestroyed = _orbDestroyed;
+            Session.Story.OrbManaBackup = _orbManaBackup;
+            Session.Story.SilverTreeLevel = _silverTreeLevel;
+            Session.Story.MoonstoneLevel = _moonstoneLevel;
+            Session.ArmourProtection.ResistBlowsAddsArmour = _resistBlowsAddsArmour;
 
             // The lava quirk is a per-session flag that starts cleared; a group that drops it
             // on purpose must not hand it on.
-            UWCreatureMotion.ResetHandlers();
+            Session.Quirks.ResetHandlers();
         }
     }
 }

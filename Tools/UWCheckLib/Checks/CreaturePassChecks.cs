@@ -5,14 +5,14 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// WALKING THROUGH PEACEFUL PEOPLE (UWCreaturePass, the aid of 2026-11-19 for the second game's castle): who counts
+    /// WALKING THROUGH PEACEFUL PEOPLE (UWCreaturePass, the aid for the second game's castle): who counts
     /// as peaceful (the conversation's own test), where the aid works (only the second game's level of the rule set),
     /// the overlap that keeps a pair passing, and the player's movement in Smooth (the core) and Modern (the motor): a
     /// creature in the way blocks without the pass test, and with it the player walks through and pushes nobody.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckCreaturePass(DataImport pOData)
+        private void CheckCreaturePass(DataImport data)
         {
             Check.Group("Walking through peaceful people (UW2 castle aid)");
 
@@ -25,74 +25,74 @@ namespace UnderworldRevisited.Tools
             Check.Bool("pass: hostile is not", UWCreaturePass.IsPeaceful(8, 0, UWNpc.AttitudeHostile, false), false);
             Check.Bool("pass: an ally is", UWCreaturePass.IsPeaceful(5, 1, UWNpc.AttitudeHostile, true), true);
             Check.Bool("pass: the conversation's test agrees (a hostile one answers no)",
-                UWClickRules.CreatureAnswers(136, 8, 0, UWNpc.AttitudeHostile, false), false);
+                UWClickRules.CreatureAnswers(136, 8, 0, UWNpc.AttitudeHostile, false, Session.Game.Conversation), false);
 
             // The overlap that keeps a pair passing: the player radius 2, a creature radius 2 (one eighth smaller).
             Check.Bool("pass: overlap at the same spot", UWCreaturePass.Overlap(100, 100, 2, 100, 100, 2), true);
             Check.Bool("pass: overlap three eighths apart", UWCreaturePass.Overlap(100, 100, 2, 103, 100, 2), true);
             Check.Bool("pass: apart at four eighths", UWCreaturePass.Overlap(100, 100, 2, 104, 100, 2), false);
 
-            foreach (bool lbModern in new[] { false, true })
+            foreach (bool modern in new[] { false, true })
             {
-                string lsMode = lbModern ? "Modern" : "Smooth";
-                int liPushes;
-                bool lbAsked;
+                string mode = modern ? "Modern" : "Smooth";
+                int pushes;
+                bool asked;
 
-                double lfBlocked = fPassRun(pOData, lbModern, false, out liPushes, out lbAsked);
+                double blocked = PassRun(data, modern, false, out pushes, out asked);
 
-                Check.Bool("pass: " + lsMode + " - a creature in the way blocks without the test (x " + lfBlocked.ToString("F2") + ")",
-                    lfBlocked < 10.6, true);
+                Check.Bool("pass: " + mode + " - a creature in the way blocks without the test (x " + blocked.ToString("F2") + ")",
+                    blocked < 10.6, true);
 
-                double lfPassed = fPassRun(pOData, lbModern, true, out liPushes, out lbAsked);
+                double passed = PassRun(data, modern, true, out pushes, out asked);
 
-                Check.Bool("pass: " + lsMode + " - with the test the player walks through (x " + lfPassed.ToString("F2") + ")",
-                    lfPassed > 11.5, true);
-                Check.Int("pass: " + lsMode + " - ... and pushes nobody", liPushes, 0);
-                Check.Bool("pass: " + lsMode + " - ... the test is asked as the player, mover 1", lbAsked, true);
+                Check.Bool("pass: " + mode + " - with the test the player walks through (x " + passed.ToString("F2") + ")",
+                    passed > 11.5, true);
+                Check.Int("pass: " + mode + " - ... and pushes nobody", pushes, 0);
+                Check.Bool("pass: " + mode + " - ... the test is asked as the player, mover 1", asked, true);
             }
         }
 
         /// <summary>The player walks east from tile 6/15 toward a creature in the middle of tile 10/15 for 300 frames; the
         /// x reached in tiles, with or without a pass test that lets that creature through.</summary>
-        private static double fPassRun(DataImport pOData, bool pbModern, bool pbPass, out int piPushes, out bool pbAskedAsPlayer)
+        private double PassRun(DataImport data, bool modern, bool pass, out int pushes, out bool askedAsPlayer)
         {
-            FakeMotionWorld lOWorld = new FakeMotionWorld();
+            FakeMotionWorld world = new FakeMotionWorld(_context);
 
-            lOWorld.AddBody(10, 15, new UWMotionBody { Index = 52, ItemId = MotorRat, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
+            world.AddBody(10, 15, new UWMotionBody { Index = 52, ItemId = MotorRat, XPos = 4, YPos = 4, ZPos = 16, IsMobile = true, IsCreature = true });
 
-            UWPlayerMotion lOPlayer = new UWPlayerMotion(lOWorld, pOData.CommonObjectProperties);
-            bool lbAsked = false;
+            UWPlayerMotion player = new UWPlayerMotion(world, data.GameData.CommonObjectProperties);
+            bool asked = false;
 
-            lOPlayer.PlaceInTile(6, 15);
-            lOPlayer.Precise = true;
-            lOPlayer.FineTicks = true;
-            lOPlayer.Modern = pbModern;
-            lOPlayer.RampFrameTicks = 0;
-            lOPlayer.CameraYaw = 0x4000;
-            lOPlayer.MotionYaw = 0x4000;
+            player.PlaceInTile(6, 15);
+            player.Precise = true;
+            player.FineTicks = true;
+            player.Modern = modern;
+            player.RampFrameTicks = 0;
+            player.CameraYaw = 0x4000;
+            player.MotionYaw = 0x4000;
 
-            if (pbPass)
+            if (pass)
             {
-                lOPlayer.PassesThrough = (piMover, pOBody) =>
+                player.PassesThrough = (mover, body) =>
                 {
-                    if (piMover == 1)
-                        lbAsked = true;
+                    if (mover == 1)
+                        asked = true;
 
-                    return piMover == 1 && pOBody.Index == 52;
+                    return mover == 1 && body.Index == 52;
                 };
             }
 
-            for (int liFrame = 0; liFrame < 300; liFrame++)
+            for (int frame = 0; frame < 300; frame++)
             {
-                lOPlayer.MotionCommand = UWPlayerMotion.Command.Walk;
-                lOPlayer.Walk = UWPlayerMotion.WalkRun;
-                lOPlayer.Frame((liFrame & 1) == 0 ? ModernFrameA : ModernFrameB);
+                player.MotionCommand = UWPlayerMotion.Command.Walk;
+                player.Walk = UWPlayerMotion.WalkRun;
+                player.Frame((frame & 1) == 0 ? ModernFrameA : ModernFrameB);
             }
 
-            piPushes = lOWorld.Pushes;
-            pbAskedAsPlayer = lbAsked;
+            pushes = world.Pushes;
+            askedAsPlayer = asked;
 
-            return lOPlayer.FineX / 256.0;
+            return player.FineX / 256.0;
         }
     }
 }

@@ -20,7 +20,7 @@ Shader "UW/BillboardPalette"
         _Cutoff ("Alpha threshold", Range(0, 1)) = 0.5
         _DepthBias ("Offset towards camera (world units)", Float) = 0
 
-        // Set for creatures (UWCritterAnimator) and items (UWLevelLoader), see UWOwnTile.hlsl.
+        // Set for creatures (UWCritterAnimator) and items (UWLevelMaterials), see UWOwnTile.hlsl.
         [Toggle(_UW_OWN_TILE)] _OwnTile ("Own tile does not cover", Float) = 0
         [HideInInspector] _BigRadius ("A big object's radius in eighths (creatures), 0 for items", Float) = 0
         [HideInInspector] _KeyBonus ("Added to the painter sort key (-1 for animations)", Float) = 0

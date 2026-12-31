@@ -59,6 +59,24 @@ handing over the jeweled axe, which only a later gift gives; and one way of offe
 gives the password to his treasure chamber without looking at the trade area. The game runs a
 corrected copy; the loaded data and every export keep the original words.
 
+**A gift arrives with something in hand.** While the player holds something on the pointer, the
+original's characters hand nothing over: the thing stays with them, but their conversation notes it
+as given and never offers it again. The Shield of Valor, the Standard of Honor and, in the second
+game, Dupre's key to the sewers can be lost that way, and a first gift still on the pointer refuses
+a second. Ours puts the gift into a free slot of the trade area, or on the floor when all are
+taken, as the original does with one too heavy to carry.
+
+**The delgnigzator and Altara's rod cannot be lost.** The second game protects its quest things from
+blows, water and lava with a bit in their record or by their kind, but forgot these two. There is one
+delgnigzator, and Altara makes her rod once. Broken, or put down in water or lava, they are gone and
+the quest with them. Ours sets the bit on both, as the original does on the others; it is kept in
+the save.
+
+**A Rune of Warding cast at a wall lies before the wall.** The original lays the rune a good square
+ahead without looking what is there. Close to a wall it ends up inside the wall, where no creature
+reaches it: the message says it is placed, the mana is spent and the rune never goes off. Ours lays
+it on the last open square before the wall, at the nearest the player's own.
+
 **Judy cannot be pushed into the lava.** She stands guard on level 5 at the edge of her ledge,
 lava right below. In the original one push, by the player walking into her or by a creature,
 carries her over the edge in a single step at a speed where her edge check no longer holds,
@@ -109,7 +127,8 @@ These, and the other fixes of the original's bugs that can cost the game, follow
 "Fix bugs of the original" in the Game window (on by default, settings.json FixOriginalBugs).
 A rules.json key decides a single one against it: deviations.conversationPatches,
 deviations.unpushableNpcs, deviations.tidyLeakedObjects, deviations.groundedFlightBouncesOnIce,
-deviations.everyEnterExitTrigger, deviations.misplacedObjectsMoved, deviations.voidWakesAtSleepHeight.
+deviations.everyEnterExitTrigger, deviations.misplacedObjectsMoved, deviations.voidWakesAtSleepHeight,
+deviations.giftsNeedNoFreeHand, deviations.questThingsProtected, deviations.wardRuneStaysOutOfWalls.
 
 **The debris of a broken potion or scroll can be made to cast nothing.** A thing destroyed by a
 fireball, a trap or its own impact on a wall becomes a pile of debris that keeps the thing's fields.
@@ -168,6 +187,15 @@ a mantra, and the spaces belong to a name.
 **A night does not touch objects flying through the air.** After an undisturbed night the
 original also lands or removes the moving objects of the level; ours lets them fly on.
 
+**What still falls when a level is left is not lost.** When the player leaves a level, the original
+puts every moving object that is not a creature through its culling test: most ordinary things are
+deleted, valuable ones are put on the floor. This also takes the thing on the pointer of a player who
+dies in the air and comes back on another level: it is still falling when the level changes, so a
+dagger is always gone and most keys stay (seen in the original of the second game). Ours has no
+such test: the thing on the pointer lies on the floor at once, the bones of the first game fall and
+stay, and anything else in flight stays in its level. Where a player who dies on the ground has no
+room around him for the thing, the culling test decides in ours as in the original.
+
 **Arriving where nothing fits kills on the arrival tile.** When no free tile is found around the
 arrival and even clearing the tiles does not help, the original leaves the player at his old
 place with no hit points left; ours puts him on the arrival tile first.
@@ -200,6 +228,9 @@ and goes back on the keys in both games (per user, 2026-11-12).
 the inventory only by dragging with the right button; the first game takes either. Ours keeps
 either button for the second game too, so both games handle their items the same way (per user,
 2026-11-18).
+
+**A save game's name takes no backslash.** The originals accept one in the typed name. In our message scroll a
+backslash starts a colour code, so it is refused while typing, in both games.
 
 **There is no keyboard pointer.** In both originals Tab and Shift+Tab jump the pointer between the view, the
 panel and the bottom right, the keypad's 1 to 9 slide it towards that edge or corner, INS and DEL are the left
@@ -245,6 +276,14 @@ keeps the first, darker colour throughout, as the first game does, which is bett
 **A blow does not start dragging an inventory item.** In the original, a blow charged with the
 button held keeps charging while the pointer moves over the inventory, and passing over an item
 starts dragging it at the same time.
+
+**Ultima Underworld's command icon also ends a begun strike.** In both originals a click on the weapon
+hand drops a strike that is being drawn back; the command icon does so only in the second game, in the
+first the strike stays noted. In ours every change of the fight mode ends it, so that no old strike can
+come out when the weapon is drawn again.
+
+**A failed save says why.** The originals only say that the save failed. Ours adds the cause below the
+line, for example a folder that cannot be written.
 
 **The use-mode pointer stays after a drop into the trade area.** In the original the pointer
 turns back to the normal one while the use mode stays lit.

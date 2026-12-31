@@ -103,9 +103,9 @@ compile.
 Unity, as a .NET Standard 2.1 library. The tools below run on top of it, and they keep the
 claim honest: if the layer ever grew an engine dependency, their build would break.
 
-Input, camera, collision, rendering and audio output stay on the Unity side. What
-is left before the game logic can run without Unity is handing each rule its game session
-instead of the transitional `UWGameSession.Current`.
+Input, camera, collision, rendering and audio output stay on the Unity side. The library
+knows no current game: whoever runs one holds its session (`UWGameSession`) and hands it on. On
+the Unity side that is `UWRunningGame`, without an engine `UWGameFacade`.
 
 ## Tools
 
@@ -180,7 +180,13 @@ dotnet run --project Tools/UWSoundDump -- <DATA path> <output folder> mt32 <ROM 
 
 `Tools/UWSoundFontTrim` made the General MIDI soundfont that ships with the game: it cuts a
 SoundFont 2 file down to the presets and key ranges the music plays, without changing a kept
-zone (the result renders bit for bit like the full file).
+zone (the result renders bit for bit like the full file). `presets.txt` beside it lists them for
+both games and names the source; the self-check fails when a piece plays a note the shipped file
+lacks:
+
+```
+dotnet run --project Tools/UWSoundFontTrim -- FluidR3_GM.sf2 Assets/StreamingAssets/UWMusic/UWGeneralMidi.sf2 @Tools/UWSoundFontTrim/presets.txt
+```
 
 `Tools/UWRuleIndex` and `Tools/UWOriginalCoverage` write the indexes in `Docs`: where the
 original is implemented ([RULES-INDEX.md](RULES-INDEX.md)), and which routines of `UW.EXE`

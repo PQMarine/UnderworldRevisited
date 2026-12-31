@@ -7,91 +7,90 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 8c (2026-10-25): the debug panel's engine-free report (UWDebugReport from a
+    /// The debug panel's engine-free report (UWDebugReport from a
     /// UWDebugSnapshot), the folded sections' text (UWDebugFolds), the light of a changed value
     /// (UWDebugFlash) and the columns (UWDebugColumns). Data-free.
     ///
-    /// NO LINE OF THE OLD OVERLAY LOST: fLegacyOverlayText below is the F1 overlay's text as
-    /// UWDebugOverlay.fBuildText, fDescribeLookTarget, fAppendNearestCritter and UWCritter's
-    /// DescribeCombatStats and GetTrace wrote it until cleanup 8c, format for format, on the same
+    /// NO LINE OF THE OLD OVERLAY LOST: LegacyOverlayText below is the F1 overlay's text as the
+    /// old overlay wrote it, format for format, on the same
     /// snapshot; every word and number of it must appear in the new report (its titles, labels,
     /// values and footer), for fixture snapshots that switch on every optional line between them.
-    /// The few words that changed on purpose are listed in msRenamedWords.
+    /// The few words that changed on purpose are listed in s_renamedWords.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>Words of the old text the report says otherwise: the section "Creature" for the
         /// old "Enemy", "Trap log" for "Traps:", and the "on" of "floor on tile (3,4)", which the
         /// surface's rows say as Surface and Tile.</summary>
-        private static readonly HashSet<string> msRenamedWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> s_renamedWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "enemy", "traps", "on"
         };
 
-        private static void fCheckDebugReport()
+        private static void CheckDebugReport()
         {
             Check.Group("Debug report (UWDebugReport, UWDebugFolds, UWDebugFlash, UWDebugColumns - cleanup step 8c)");
 
-            fCheckDebugReportCoverage();
-            fCheckDebugReportRows();
-            fCheckDebugFolds();
-            fCheckDebugFlash();
-            fCheckDebugColumns();
-            fCheckTestMarks();
+            CheckDebugReportCoverage();
+            CheckDebugReportRows();
+            CheckDebugFolds();
+            CheckDebugFlash();
+            CheckDebugColumns();
+            CheckTestMarks();
         }
 
-        /// <summary>The test marks of test-focus.json (UWTestMarks, 2026-11-15): the file read, the marks numbered in
+        /// <summary>The test marks of test-focus.json (UWTestMarks): the file read, the marks numbered in
         /// their order, matched by game, level and square, the direction in words, and the report's Test section on top
         /// with the marked lines tagged.</summary>
-        private static void fCheckTestMarks()
+        private static void CheckTestMarks()
         {
-            UWTestMarks lOMarks = UWTestMarks.Parse("{ \"test\": \"44.8\", \"title\": \"Creatures\", \"marks\": ["
+            UWTestMarks marks = UWTestMarks.Parse("{ \"test\": \"44.8\", \"title\": \"Creatures\", \"marks\": ["
                 + "{ \"game\": \"uw2\", \"level\": 1, \"x\": 29, \"y\": 46, \"label\": \"edge\", \"expect\": \"goal 1\" },"
-                + "{ \"level\": 1, \"x\": 30, \"y\": 46, \"label\": \"edge 2\" } ] }", out string lsError);
+                + "{ \"level\": 1, \"x\": 30, \"y\": 46, \"label\": \"edge 2\" } ] }", out string error);
 
             Check.Str("test marks: read, numbered in order, game optional",
-                lsError + "|" + lOMarks.Test + " " + lOMarks.Marks.Count + " " + lOMarks.Marks[0].Number + lOMarks.Marks[0].Game + " "
-                + lOMarks.Marks[1].Number + (lOMarks.Marks[1].Game ?? "any") + " " + lOMarks.Marks[0].Expect,
+                error + "|" + marks.Test + " " + marks.Marks.Count + " " + marks.Marks[0].Number + marks.Marks[0].Game + " "
+                + marks.Marks[1].Number + (marks.Marks[1].Game ?? "any") + " " + marks.Marks[0].Expect,
                 "|44.8 2 1uw2 2any goal 1");
 
-            List<int> lONumbers = new List<int>();
+            List<int> numbers = new List<int>();
 
-            lOMarks.Collect(true, 1, 29, 46, lONumbers);
-            lOMarks.Collect(false, 1, 29, 46, lONumbers);
-            lOMarks.Collect(false, 1, 30, 46, lONumbers);
-            lOMarks.Collect(true, 2, 30, 46, lONumbers);
+            marks.Collect(true, 1, 29, 46, numbers);
+            marks.Collect(false, 1, 29, 46, numbers);
+            marks.Collect(false, 1, 30, 46, numbers);
+            marks.Collect(true, 2, 30, 46, numbers);
 
-            Check.Str("test marks: matched by game, level and square (mark 2 in both games)", string.Join(",", lONumbers), "1,2");
+            Check.Str("test marks: matched by game, level and square (mark 2 in both games)", string.Join(",", numbers), "1,2");
 
-            UWTestMarks.Parse("{ \"marks\": 3 }", out string lsBad);
+            UWTestMarks.Parse("{ \"marks\": 3 }", out string bad);
 
-            Check.Str("test marks: a file without a list of marks is refused", lsBad, "no \"marks\" list");
+            Check.Str("test marks: a file without a list of marks is refused", bad, "no \"marks\" list");
 
             Check.Str("test marks: the direction in words (north is +y)",
                 UWTestMarks.Direction(29, 45, 29, 46, 0) + " | " + UWTestMarks.Direction(31, 50, 29, 46, -1) + " | "
                 + UWTestMarks.Direction(5, 5, 5, 5, 0) + " | " + UWTestMarks.Direction(5, 5, 8, 2, 2),
                 "1 north | 4 south, 2 west, 1 down | here | 3 south, 3 east, 2 up");
 
-            UWDebugSnapshot lOSnapshot = fDebugFull();
+            UWDebugSnapshot snapshot = DebugFull();
 
-            lOSnapshot.Test = "44.8: Creatures";
-            lOSnapshot.TestMarks.Add(new UWDebugTestMark { Number = 1, Label = "edge", Expect = "goal 1", Where = "1 north", IsHere = true });
-            lOSnapshot.Traps.Add(new UWTrapLog.Entry { Time = 99.5f, Text = "hack trap (q 62, own 1)  <- enter trigger on 29/46 target 29/53 by Miranda", Marks = new[] { 1 } });
-            lOSnapshot.MarkedTraps.Add(lOSnapshot.Traps[lOSnapshot.Traps.Count - 1]);
+            snapshot.Test = "44.8: Creatures";
+            snapshot.TestMarks.Add(new UWDebugTestMark { Number = 1, Label = "edge", Expect = "goal 1", Where = "1 north", IsHere = true });
+            snapshot.Traps.Add(new UWTrapLog.Entry { Time = 99.5f, Text = "hack trap (q 62, own 1)  <- enter trigger on 29/46 target 29/53 by Miranda", Marks = new[] { 1 } });
+            snapshot.MarkedTraps.Add(snapshot.Traps[snapshot.Traps.Count - 1]);
 
-            UWDebugReport lOReport = UWDebugReport.Build(lOSnapshot);
-            UWDebugSection lOTest = lOReport.Find(UWDebugReport.TestId);
-            UWDebugSection lOTraps = lOReport.Find(UWDebugReport.TrapsId);
+            UWDebugReport report = UWDebugReport.Build(snapshot);
+            UWDebugSection test = report.Find(UWDebugReport.TestId);
+            UWDebugSection traps = report.Find(UWDebugReport.TrapsId);
 
             Check.Str("test marks: the Test section comes first, the mark with where and what to expect, the marked line under it",
-                fDebugSectionIds(lOReport).Split(',')[0] + " | " + lOTest.Title + " | " + fDebugRow(lOReport, "test", "mark:1") + " | "
-                + fDebugRow(lOReport, "test", "mark:1:expect") + " | " + lOTest.Rows[lOTest.Rows.Count - 1].Value,
+                DebugSectionIds(report).Split(',')[0] + " | " + test.Title + " | " + DebugRow(report, "test", "mark:1") + " | "
+                + DebugRow(report, "test", "mark:1:expect") + " | " + test.Rows[test.Rows.Count - 1].Value,
                 "test | Test 44.8: Creatures | [1]: edge - 1 north | : expect: goal 1 | [1] hack trap (q 62, own 1)  <- enter trigger on 29/46 target 29/53 by Miranda");
 
-            Check.Str("test marks: the trap log tags the marked line and sets it off", lOTraps.Rows[0].Value.Substring(0, 4) + " " + lOTraps.Rows[0].Emphasis,
+            Check.Str("test marks: the trap log tags the marked line and sets it off", traps.Rows[0].Value.Substring(0, 4) + " " + traps.Rows[0].Emphasis,
                 "[1]  Accent");
 
-            Check.Str("test marks: without a file there is no Test section", fDebugSectionIds(UWDebugReport.Build(fDebugFull())), "place,player,look,creature,variables,traps");
+            Check.Str("test marks: without a file there is no Test section", DebugSectionIds(UWDebugReport.Build(DebugFull())), "place,player,look,creature,variables,traps");
         }
 
         // ------------------------------------------------- Fixtures
@@ -99,9 +98,9 @@ namespace UnderworldRevisited.Tools
         /// <summary>Everything on: the motion core with two records, two traps on the tile (one linked),
         /// poisoned, a typed hit with a shake, every armour extra and two enchantments, an object looked
         /// at, a creature with its stats, alarm, a collided step and a trace, variables and three traps.</summary>
-        private static UWDebugSnapshot fDebugFull()
+        private static UWDebugSnapshot DebugFull()
         {
-            UWDebugSnapshot lOSnapshot = new UWDebugSnapshot
+            UWDebugSnapshot snapshot = new UWDebugSnapshot
             {
                 Level = 3,
                 HideKey = "Shift+F1",
@@ -155,258 +154,257 @@ namespace UnderworldRevisited.Tools
                 }
             };
 
-            lOSnapshot.Motion.Records.Add(new UWDebugMotion.Record { ItemId = 0x141, Index = 412, Dx = 3, Dy = -2, Bottom = 0, Top = 24, Flags = 0x5 });
-            lOSnapshot.Motion.Records.Add(new UWDebugMotion.Record { ItemId = 0x0BF, Index = 9, Dx = 0, Dy = 7, Bottom = 8, Top = 16, Flags = 0 });
-            lOSnapshot.TileTraps.Add(new UWDebugTileTrap { Name = "move trigger", Quality = 1, Owner = 2, LinkedName = "damage trap" });
-            lOSnapshot.TileTraps.Add(new UWDebugTileTrap { Name = "a_look trigger", Quality = 0, Owner = 0 });
+            snapshot.Motion.Records.Add(new UWDebugMotion.Record { ItemId = 0x141, Index = 412, Dx = 3, Dy = -2, Bottom = 0, Top = 24, Flags = 0x5 });
+            snapshot.Motion.Records.Add(new UWDebugMotion.Record { ItemId = 0x0BF, Index = 9, Dx = 0, Dy = 7, Bottom = 8, Top = 16, Flags = 0 });
+            snapshot.TileTraps.Add(new UWDebugTileTrap { Name = "move trigger", Quality = 1, Owner = 2, LinkedName = "damage trap" });
+            snapshot.TileTraps.Add(new UWDebugTileTrap { Name = "a_look trigger", Quality = 0, Owner = 0 });
 
-            int[] laArmour = { 3, 1, 2, 4 };
-            int[] laProtection = { 2, 0, 0, 1 };
+            int[] armour = { 3, 1, 2, 4 };
+            int[] protection = { 2, 0, 0, 1 };
 
-            Array.Copy(laArmour, lOSnapshot.Player.Armour, 4);
-            Array.Copy(laProtection, lOSnapshot.Player.Protection, 4);
-            lOSnapshot.Player.Enchantments.Add(new UWDebugEnchantment { Slot = "Helmet", ObjectId = 0x51, Major = 2, Minor = 0x1F, Protection = 2 });
-            lOSnapshot.Player.Enchantments.Add(new UWDebugEnchantment { Slot = "LeftRing", ObjectId = 0x38, Major = 1, Minor = 0x4 });
+            Array.Copy(armour, snapshot.Player.Armour, 4);
+            Array.Copy(protection, snapshot.Player.Protection, 4);
+            snapshot.Player.Enchantments.Add(new UWDebugEnchantment { Slot = "Helmet", ObjectId = 0x51, Major = 2, Minor = 0x1F, Protection = 2 });
+            snapshot.Player.Enchantments.Add(new UWDebugEnchantment { Slot = "LeftRing", ObjectId = 0x38, Major = 1, Minor = 0x4 });
 
-            lOSnapshot.Creature.Trace.Add("88.1s goal 5 -> 6");
-            lOSnapshot.Creature.Trace.Add("99.9s attack rolled 7 of 12");
+            snapshot.Creature.Trace.Add("88.1s goal 5 -> 6");
+            snapshot.Creature.Trace.Add("99.9s attack rolled 7 of 12");
 
-            lOSnapshot.Variables.Add(new KeyValuePair<int, int>(0, 0));
-            lOSnapshot.Variables.Add(new KeyValuePair<int, int>(12, 3));
-            lOSnapshot.Variables.Add(new KeyValuePair<int, int>(40, -1));
+            snapshot.Variables.Add(new KeyValuePair<int, int>(0, 0));
+            snapshot.Variables.Add(new KeyValuePair<int, int>(12, 3));
+            snapshot.Variables.Add(new KeyValuePair<int, int>(40, -1));
 
-            lOSnapshot.Traps.Add(new UWTrapLog.Entry { Time = 40f, Text = "damage trap (q 4, own 0)  <- move trigger target 31/2  [repeatable]  damage 4" });
-            lOSnapshot.Traps.Add(new UWTrapLog.Entry { Time = 88.6f, Text = "text string trap (q 1, own 0)  [one-shot]" });
-            lOSnapshot.Traps.Add(new UWTrapLog.Entry { Time = 99.2f, Text = "camera trap (q 0, own 0)  NOT BUILT" });
+            snapshot.Traps.Add(new UWTrapLog.Entry { Time = 40f, Text = "damage trap (q 4, own 0)  <- move trigger target 31/2  [repeatable]  damage 4" });
+            snapshot.Traps.Add(new UWTrapLog.Entry { Time = 88.6f, Text = "text string trap (q 1, own 0)  [one-shot]" });
+            snapshot.Traps.Add(new UWTrapLog.Entry { Time = 99.2f, Text = "camera trap (q 0, own 0)  NOT BUILT" });
 
-            return lOSnapshot;
+            return snapshot;
         }
 
         /// <summary>The other branches: each look kind, no creature on the level, a creature without a
         /// record, no place, an untyped hit without a shake, the CritterTrace mode.</summary>
-        private static List<KeyValuePair<string, UWDebugSnapshot>> fDebugFixtures()
+        private static List<KeyValuePair<string, UWDebugSnapshot>> DebugFixtures()
         {
-            List<KeyValuePair<string, UWDebugSnapshot>> lOFixtures = new List<KeyValuePair<string, UWDebugSnapshot>>();
+            List<KeyValuePair<string, UWDebugSnapshot>> fixtures = new List<KeyValuePair<string, UWDebugSnapshot>>();
 
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("full", fDebugFull()));
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("full", DebugFull()));
 
-            UWDebugSnapshot lOSurface = fDebugFull();
+            UWDebugSnapshot surface = DebugFull();
 
-            lOSurface.Motion = null;
-            lOSurface.TileTraps.Clear();
-            lOSurface.HasTile = false;
-            lOSurface.Player.Poison = 0;
-            lOSurface.Player.LastDamageType = UWDamageTypes.None;
-            lOSurface.Player.Shook = false;
-            lOSurface.Player.Resistance = 0;
-            lOSurface.Player.Proof = 0;
-            lOSurface.Player.Stealth = 0;
-            lOSurface.Player.DragonSkinBoots = false;
-            lOSurface.Look = new UWDebugLook { Kind = UWDebugLookKind.Surface, Surface = "wall", TileX = 32, TileY = 2, TextureIndex = 41, TileType = "diag_se" };
-            lOSurface.Creature.HasRecord = false;
-            lOSurface.Creature.LookedAt = false;
-            lOSurface.Variables.Clear();
-            lOSurface.Traps.Clear();
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("surface", lOSurface));
+            surface.Motion = null;
+            surface.TileTraps.Clear();
+            surface.HasTile = false;
+            surface.Player.Poison = 0;
+            surface.Player.LastDamageType = UWDamageTypes.None;
+            surface.Player.Shook = false;
+            surface.Player.Resistance = 0;
+            surface.Player.Proof = 0;
+            surface.Player.Stealth = 0;
+            surface.Player.DragonSkinBoots = false;
+            surface.Look = new UWDebugLook { Kind = UWDebugLookKind.Surface, Surface = "wall", TileX = 32, TileY = 2, TextureIndex = 41, TileType = "diag_se" };
+            surface.Creature.HasRecord = false;
+            surface.Creature.LookedAt = false;
+            surface.Variables.Clear();
+            surface.Traps.Clear();
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("surface", surface));
 
-            UWDebugSnapshot lOCollider = fDebugFull();
+            UWDebugSnapshot collider = DebugFull();
 
-            lOCollider.Look = new UWDebugLook { Kind = UWDebugLookKind.Collider, ColliderName = "Door 12", HasEntity = true, Description = "a door" };
-            lOCollider.Creature.HasStats = false;
-            lOCollider.Creature.HasAlarm = false;
-            lOCollider.Creature.Collided = false;
-            lOCollider.Creature.IsCaster = false;
-            lOCollider.Player.HasLastHit = false;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("collider", lOCollider));
+            collider.Look = new UWDebugLook { Kind = UWDebugLookKind.Collider, ColliderName = "Door 12", HasEntity = true, Description = "a door" };
+            collider.Creature.HasStats = false;
+            collider.Creature.HasAlarm = false;
+            collider.Creature.Collided = false;
+            collider.Creature.IsCaster = false;
+            collider.Player.HasLastHit = false;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("collider", collider));
 
-            UWDebugSnapshot lOBare = fDebugFull();
+            UWDebugSnapshot bare = DebugFull();
 
-            lOBare.Look = new UWDebugLook { Kind = UWDebugLookKind.Collider, ColliderName = "Bridge" };
-            lOBare.CreatureCount = 0;
-            lOBare.Creature = null;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("bare collider, no creature", lOBare));
+            bare.Look = new UWDebugLook { Kind = UWDebugLookKind.Collider, ColliderName = "Bridge" };
+            bare.CreatureCount = 0;
+            bare.Creature = null;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("bare collider, no creature", bare));
 
-            UWDebugSnapshot lONothing = new UWDebugSnapshot { Level = 1, HideKey = "Shift+F1", Now = 3f, CreatureCount = 2 };
+            UWDebugSnapshot nothing = new UWDebugSnapshot { Level = 1, HideKey = "Shift+F1", Now = 3f, CreatureCount = 2 };
 
-            lONothing.Look.Kind = UWDebugLookKind.Nothing;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("no place, nothing looked at", lONothing));
+            nothing.Look.Kind = UWDebugLookKind.Nothing;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("no place, nothing looked at", nothing));
 
-            UWDebugSnapshot lONoCamera = new UWDebugSnapshot { Level = 9, HideKey = "Shift+F1", HasBackpack = true, BackpackCount = 0, BackpackSize = 8 };
+            UWDebugSnapshot noCamera = new UWDebugSnapshot { Level = 9, HideKey = "Shift+F1", HasBackpack = true, BackpackCount = 0, BackpackSize = 8 };
 
-            lONoCamera.Look.Kind = UWDebugLookKind.NoCamera;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("no camera", lONoCamera));
+            noCamera.Look.Kind = UWDebugLookKind.NoCamera;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("no camera", noCamera));
 
-            UWDebugSnapshot lOTrace = fDebugFull();
+            UWDebugSnapshot trace = DebugFull();
 
-            lOTrace.CritterTrace = true;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("critter trace", lOTrace));
+            trace.CritterTrace = true;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("critter trace", trace));
 
-            UWDebugSnapshot lOTraceNone = fDebugFull();
+            UWDebugSnapshot traceNone = DebugFull();
 
-            lOTraceNone.CritterTrace = true;
-            lOTraceNone.CreatureCount = 0;
-            lOTraceNone.Creature = null;
-            lOFixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("critter trace, no creature", lOTraceNone));
+            traceNone.CritterTrace = true;
+            traceNone.CreatureCount = 0;
+            traceNone.Creature = null;
+            fixtures.Add(new KeyValuePair<string, UWDebugSnapshot>("critter trace, no creature", traceNone));
 
-            return lOFixtures;
+            return fixtures;
         }
 
         // ------------------------------------------------- The old overlay's text
 
-        private static string fLegacyF(string psFormat, params object[] pOArguments)
+        private static string LegacyF(string format, params object[] arguments)
         {
-            return string.Format(CultureInfo.InvariantCulture, psFormat, pOArguments);
+            return string.Format(CultureInfo.InvariantCulture, format, arguments);
         }
 
-        /// <summary>The F1 overlay's text as UWDebugOverlay wrote it until cleanup 8c (fBuildText and the
-        /// methods it called), format for format, from the snapshot's values.</summary>
-        private static string fLegacyOverlayText(UWDebugSnapshot pOSnapshot)
+        /// <summary>The F1 overlay's text as the old overlay wrote it, format for format, from the snapshot's values.</summary>
+        private static string LegacyOverlayText(UWDebugSnapshot snapshot)
         {
-            StringBuilder lOText = new StringBuilder();
+            StringBuilder text = new StringBuilder();
 
-            if (pOSnapshot.CritterTrace)
+            if (snapshot.CritterTrace)
             {
-                lOText.Append(fLegacyF("Level {0}", pOSnapshot.Level));
-                fLegacyCritter(lOText, pOSnapshot);
-                lOText.Append(fLegacyF("\n[{0}] hides", pOSnapshot.HideKey));
+                text.Append(LegacyF("Level {0}", snapshot.Level));
+                LegacyCritter(text, snapshot);
+                text.Append(LegacyF("\n[{0}] hides", snapshot.HideKey));
 
-                return lOText.ToString();
+                return text.ToString();
             }
 
-            lOText.Append(fLegacyF("Level {0}", pOSnapshot.Level));
+            text.Append(LegacyF("Level {0}", snapshot.Level));
 
-            if (pOSnapshot.HasBackpack)
-                lOText.Append(fLegacyF("   Backpack {0}/{1}", pOSnapshot.BackpackCount, pOSnapshot.BackpackSize));
+            if (snapshot.HasBackpack)
+                text.Append(LegacyF("   Backpack {0}/{1}", snapshot.BackpackCount, snapshot.BackpackSize));
 
-            if (pOSnapshot.HasPlace)
+            if (snapshot.HasPlace)
             {
-                lOText.Append(fLegacyF("   Tile ({0},{1})", pOSnapshot.TileX, pOSnapshot.TileZ));
-                lOText.Append(fLegacyF("\nPosition {0:F0} / {1:F0} / {2:F0}", pOSnapshot.X, pOSnapshot.Y, pOSnapshot.Z));
+                text.Append(LegacyF("   Tile ({0},{1})", snapshot.TileX, snapshot.TileZ));
+                text.Append(LegacyF("\nPosition {0:F0} / {1:F0} / {2:F0}", snapshot.X, snapshot.Y, snapshot.Z));
 
-                if (pOSnapshot.HasTile)
-                    lOText.Append(fLegacyF("   {0}, floor {1}", pOSnapshot.TileType, pOSnapshot.FloorHeight));
+                if (snapshot.HasTile)
+                    text.Append(LegacyF("   {0}, floor {1}", snapshot.TileType, snapshot.FloorHeight));
 
-                fLegacyCharacter(lOText, pOSnapshot);
+                LegacyCharacter(text, snapshot);
 
-                foreach (UWDebugTileTrap lOTrap in pOSnapshot.TileTraps)
+                foreach (UWDebugTileTrap trap in snapshot.TileTraps)
                 {
-                    lOText.Append(fLegacyF("\n  on this tile: {0} (q {1}, own {2})", lOTrap.Name, lOTrap.Quality, lOTrap.Owner));
+                    text.Append(LegacyF("\n  on this tile: {0} (q {1}, own {2})", trap.Name, trap.Quality, trap.Owner));
 
-                    if (lOTrap.LinkedName != null)
-                        lOText.Append(fLegacyF(" -> {0}", lOTrap.LinkedName));
+                    if (trap.LinkedName != null)
+                        text.Append(LegacyF(" -> {0}", trap.LinkedName));
                 }
 
-                lOText.Append(fLegacyF("\nHeading {0:F0} degrees ({1})", pOSnapshot.Yaw, UWDebugReport.Compass(pOSnapshot.Yaw)));
-                lOText.Append(fLegacyF("\nOriginal  x {0} (0x54={0:X4})  y {1} (0x56={1:X4})", pOSnapshot.OriginalX, pOSnapshot.OriginalY));
-                lOText.Append(fLegacyF("\n          zpos {0} (0x58={1:X4})  heading {2} (0x5A={2:X4})",
-                    pOSnapshot.OriginalZ >> 3, pOSnapshot.OriginalZ, pOSnapshot.OriginalHeading));
+                text.Append(LegacyF("\nHeading {0:F0} degrees ({1})", snapshot.Yaw, UWDebugReport.Compass(snapshot.Yaw)));
+                text.Append(LegacyF("\nOriginal  x {0} (0x54={0:X4})  y {1} (0x56={1:X4})", snapshot.OriginalX, snapshot.OriginalY));
+                text.Append(LegacyF("\n          zpos {0} (0x58={1:X4})  heading {2} (0x5A={2:X4})",
+                    snapshot.OriginalZ >> 3, snapshot.OriginalZ, snapshot.OriginalHeading));
 
-                UWDebugMotion lOMotion = pOSnapshot.Motion;
+                UWDebugMotion motion = snapshot.Motion;
 
-                if (lOMotion != null)
+                if (motion != null)
                 {
-                    lOText.Append(fLegacyF("\nCore      x {0} y {1} z {2} (fine)  speed {3} vz {4} gravity {5}  contact 0x{6:X}  state {7}{8}",
-                        lOMotion.X, lOMotion.Y, lOMotion.Z, lOMotion.Speed, lOMotion.Vz, lOMotion.Gravity, lOMotion.Contact, lOMotion.State,
-                        lOMotion.Precise ? (lOMotion.FineTicks ? "  precise, fine ticks" : "  precise") : string.Empty));
-                    lOText.Append(fLegacyF("\n          flags 0x{0:X} all 0x{1:X}  centre floor {2}  max floor {3}  records {4} (overlap {5} from {6})",
-                        lOMotion.Flags, lOMotion.AllFlags, lOMotion.CentreFloor, lOMotion.MaxFloor, lOMotion.Count, lOMotion.Overlap, lOMotion.First));
+                    text.Append(LegacyF("\nCore      x {0} y {1} z {2} (fine)  speed {3} vz {4} gravity {5}  contact 0x{6:X}  state {7}{8}",
+                        motion.X, motion.Y, motion.Z, motion.Speed, motion.Vz, motion.Gravity, motion.Contact, motion.State,
+                        motion.Precise ? (motion.FineTicks ? "  precise, fine ticks" : "  precise") : string.Empty));
+                    text.Append(LegacyF("\n          flags 0x{0:X} all 0x{1:X}  centre floor {2}  max floor {3}  records {4} (overlap {5} from {6})",
+                        motion.Flags, motion.AllFlags, motion.CentreFloor, motion.MaxFloor, motion.Count, motion.Overlap, motion.First));
 
-                    for (int liAt = 0; liAt < lOMotion.Records.Count; liAt++)
+                    for (int at = 0; at < motion.Records.Count; at++)
                     {
-                        UWDebugMotion.Record lORecord = lOMotion.Records[liAt];
+                        UWDebugMotion.Record record = motion.Records[at];
 
-                        lOText.Append(fLegacyF("\n          record {0}: item 0x{1:X3} index {2} at {3}/{4} z {5}..{6} flags 0x{7:X}",
-                            liAt, lORecord.ItemId, lORecord.Index, lORecord.Dx, lORecord.Dy, lORecord.Bottom, lORecord.Top, lORecord.Flags));
+                        text.Append(LegacyF("\n          record {0}: item 0x{1:X3} index {2} at {3}/{4} z {5}..{6} flags 0x{7:X}",
+                            at, record.ItemId, record.Index, record.Dx, record.Dy, record.Bottom, record.Top, record.Flags));
                     }
                 }
             }
 
-            lOText.Append("\n");
-            lOText.Append(fLegacyLook(pOSnapshot.Look));
+            text.Append("\n");
+            text.Append(LegacyLook(snapshot.Look));
 
-            fLegacyCritter(lOText, pOSnapshot);
+            LegacyCritter(text, snapshot);
 
-            bool lbAny = false;
+            bool any = false;
 
-            foreach (KeyValuePair<int, int> lOPair in pOSnapshot.Variables)
+            foreach (KeyValuePair<int, int> pair in snapshot.Variables)
             {
-                if (lOPair.Value == 0)
+                if (pair.Value == 0)
                     continue;
 
-                if (!lbAny)
+                if (!any)
                 {
-                    lOText.Append("\nVariables:");
-                    lbAny = true;
+                    text.Append("\nVariables:");
+                    any = true;
                 }
 
-                lOText.Append(fLegacyF(" {0}={1}", lOPair.Key, lOPair.Value));
+                text.Append(LegacyF(" {0}={1}", pair.Key, pair.Value));
             }
 
-            if (pOSnapshot.Traps.Count > 0)
+            if (snapshot.Traps.Count > 0)
             {
-                lOText.Append("\nTraps:");
+                text.Append("\nTraps:");
 
-                for (int liAt = pOSnapshot.Traps.Count - 1; liAt >= 0; liAt--)
-                    lOText.Append(fLegacyF("\n  {0:F0}s ago  {1}", pOSnapshot.Now - pOSnapshot.Traps[liAt].Time, pOSnapshot.Traps[liAt].Text));
+                for (int at = snapshot.Traps.Count - 1; at >= 0; at--)
+                    text.Append(LegacyF("\n  {0:F0}s ago  {1}", snapshot.Now - snapshot.Traps[at].Time, snapshot.Traps[at].Text));
             }
 
-            lOText.Append(fLegacyF("\n[{0}] hides", pOSnapshot.HideKey));
+            text.Append(LegacyF("\n[{0}] hides", snapshot.HideKey));
 
-            return lOText.ToString();
+            return text.ToString();
         }
 
-        private static void fLegacyCharacter(StringBuilder pOText, UWDebugSnapshot pOSnapshot)
+        private static void LegacyCharacter(StringBuilder text, UWDebugSnapshot snapshot)
         {
-            UWDebugPlayer lOPlayer = pOSnapshot.Player;
+            UWDebugPlayer player = snapshot.Player;
 
-            if (lOPlayer == null)
+            if (player == null)
                 return;
 
-            pOText.Append(fLegacyF("\nHealth {0}/{1}   Mana {2:F0}/{3:F0}", lOPlayer.HitPoints, lOPlayer.MaxHitPoints, lOPlayer.Mana, lOPlayer.MaxMana));
+            text.Append(LegacyF("\nHealth {0}/{1}   Mana {2:F0}/{3:F0}", player.HitPoints, player.MaxHitPoints, player.Mana, player.MaxMana));
 
-            if (lOPlayer.Poison > 0)
-                pOText.Append(fLegacyF("   POISONED {0}", lOPlayer.Poison));
+            if (player.Poison > 0)
+                text.Append(LegacyF("   POISONED {0}", player.Poison));
 
-            if (lOPlayer.HasLastHit)
+            if (player.HasLastHit)
             {
-                string lsType = lOPlayer.LastDamageType == UWDamageTypes.None ? "untyped" : UWDebugReport.DescribeDamageTypes(lOPlayer.LastDamageType);
+                string type = player.LastDamageType == UWDamageTypes.None ? "untyped" : UWDebugReport.DescribeDamageTypes(player.LastDamageType);
 
-                pOText.Append(fLegacyF("\nLast hit {0} ({1}) {2:F1}s ago", lOPlayer.LastDamage, lsType, lOPlayer.LastHitAge));
-                pOText.Append(lOPlayer.Shook ? fLegacyF(", shake level {0}", lOPlayer.ShakeLevel) : ", no shake");
+                text.Append(LegacyF("\nLast hit {0} ({1}) {2:F1}s ago", player.LastDamage, type, player.LastHitAge));
+                text.Append(player.Shook ? LegacyF(", shake level {0}", player.ShakeLevel) : ", no shake");
             }
 
-            pOText.Append(fLegacyF("\nArmour  body {0}/{1}  hands {2}/{3}  legs {4}/{5}  head {6}/{7}   (armour/protection)",
-                lOPlayer.Armour[0], lOPlayer.Protection[0], lOPlayer.Armour[1], lOPlayer.Protection[1],
-                lOPlayer.Armour[2], lOPlayer.Protection[2], lOPlayer.Armour[3], lOPlayer.Protection[3]));
-            pOText.Append(fLegacyF("   Defence {0} (skill {1} + half of {2})", lOPlayer.DefenceCheck, lOPlayer.Defence, lOPlayer.DefenceSkill));
+            text.Append(LegacyF("\nArmour  body {0}/{1}  hands {2}/{3}  legs {4}/{5}  head {6}/{7}   (armour/protection)",
+                player.Armour[0], player.Protection[0], player.Armour[1], player.Protection[1],
+                player.Armour[2], player.Protection[2], player.Armour[3], player.Protection[3]));
+            text.Append(LegacyF("   Defence {0} (skill {1} + half of {2})", player.DefenceCheck, player.Defence, player.DefenceSkill));
 
-            if (lOPlayer.Resistance > 0)
-                pOText.Append(fLegacyF("   Resistance +{0}", lOPlayer.Resistance));
+            if (player.Resistance > 0)
+                text.Append(LegacyF("   Resistance +{0}", player.Resistance));
 
-            if (lOPlayer.Proof != 0)
-                pOText.Append(fLegacyF("   Immune to {0}", UWDebugReport.DescribeDamageTypes(lOPlayer.Proof)));
+            if (player.Proof != 0)
+                text.Append(LegacyF("   Immune to {0}", UWDebugReport.DescribeDamageTypes(player.Proof)));
 
-            if (lOPlayer.Stealth != 0)
-                pOText.Append(fLegacyF("   Stealth 0x{0:X}", lOPlayer.Stealth));
+            if (player.Stealth != 0)
+                text.Append(LegacyF("   Stealth 0x{0:X}", player.Stealth));
 
-            if (lOPlayer.DragonSkinBoots)
-                pOText.Append("   Dragon skin boots (lava-proof)");
+            if (player.DragonSkinBoots)
+                text.Append("   Dragon skin boots (lava-proof)");
 
-            if (!pOSnapshot.HasBackpack)
+            if (!snapshot.HasBackpack)
                 return;
 
-            foreach (UWDebugEnchantment lOEnchantment in lOPlayer.Enchantments)
+            foreach (UWDebugEnchantment enchantment in player.Enchantments)
             {
-                pOText.Append(fLegacyF("\n  {0}: object {1}, spell {2}-{3:X}", lOEnchantment.Slot, lOEnchantment.ObjectId, lOEnchantment.Major, lOEnchantment.Minor));
+                text.Append(LegacyF("\n  {0}: object {1}, spell {2}-{3:X}", enchantment.Slot, enchantment.ObjectId, enchantment.Major, enchantment.Minor));
 
-                if (lOEnchantment.Protection > 0)
-                    pOText.Append(fLegacyF("  Protection +{0}", lOEnchantment.Protection));
+                if (enchantment.Protection > 0)
+                    text.Append(LegacyF("  Protection +{0}", enchantment.Protection));
             }
         }
 
-        private static string fLegacyLook(UWDebugLook pOLook)
+        private static string LegacyLook(UWDebugLook look)
         {
-            switch (pOLook.Kind)
+            switch (look.Kind)
             {
                 case UWDebugLookKind.NoCamera:
                     return "Look target: no camera";
@@ -415,218 +413,218 @@ namespace UnderworldRevisited.Tools
                     return "Look target: nothing";
 
                 case UWDebugLookKind.Object:
-                    return fLegacyF("Look target: object 0x{0:X4} ({1}), texture {2}\n   tile ({3},{4}), height {5}, heading {6}, {7}",
-                        pOLook.ObjectId, pOLook.Category, pOLook.Texture, pOLook.TileX, pOLook.TileY, pOLook.Height, pOLook.Heading, pOLook.Description);
+                    return LegacyF("Look target: object 0x{0:X4} ({1}), texture {2}\n   tile ({3},{4}), height {5}, heading {6}, {7}",
+                        look.ObjectId, look.Category, look.Texture, look.TileX, look.TileY, look.Height, look.Heading, look.Description);
 
                 case UWDebugLookKind.Surface:
-                    return fLegacyF("Look target: {0} on tile ({1},{2}), texture {3}, {4}",
-                        pOLook.Surface, pOLook.TileX, pOLook.TileY, pOLook.TextureIndex, pOLook.TileType);
+                    return LegacyF("Look target: {0} on tile ({1},{2}), texture {3}, {4}",
+                        look.Surface, look.TileX, look.TileY, look.TextureIndex, look.TileType);
 
                 default:
-                    return pOLook.HasEntity
-                        ? fLegacyF("Look target: {0} ({1})", pOLook.ColliderName, pOLook.Description)
-                        : "Look target: " + pOLook.ColliderName;
+                    return look.HasEntity
+                        ? LegacyF("Look target: {0} ({1})", look.ColliderName, look.Description)
+                        : "Look target: " + look.ColliderName;
             }
         }
 
-        /// <summary>fAppendNearestCritter with UWCritter.DescribeCombatStats and GetTrace.</summary>
-        private static void fLegacyCritter(StringBuilder pOText, UWDebugSnapshot pOSnapshot)
+        /// <summary>The nearest creature's lines of the old overlay, with the creature's combat stats and trace.</summary>
+        private static void LegacyCritter(StringBuilder text, UWDebugSnapshot snapshot)
         {
-            if (pOSnapshot.CreatureCount == 0)
+            if (snapshot.CreatureCount == 0)
             {
-                pOText.Append("\nEnemy: none on this level");
+                text.Append("\nEnemy: none on this level");
 
                 return;
             }
 
-            UWDebugCreature lOCreature = pOSnapshot.Creature;
+            UWDebugCreature creature = snapshot.Creature;
 
-            if (lOCreature == null)
+            if (creature == null)
                 return;
 
-            pOText.Append(fLegacyF("\nEnemy {0} ({1} of {2})  {3:F0} away ({4:F1} tiles)  {5}  attack {6}",
-                lOCreature.Name, lOCreature.LookedAt ? "looked at" : "nearest", pOSnapshot.CreatureCount,
-                lOCreature.Distance, lOCreature.Distance / UWWorldScale.TileSize, lOCreature.State, lOCreature.AttackKind));
+            text.Append(LegacyF("\nEnemy {0} ({1} of {2})  {3:F0} away ({4:F1} tiles)  {5}  attack {6}",
+                creature.Name, creature.LookedAt ? "looked at" : "nearest", snapshot.CreatureCount,
+                creature.Distance, creature.Distance / UWWorldScale.TileSize, creature.State, creature.AttackKind));
 
-            if (!lOCreature.HasRecord)
-                pOText.Append("  (no record)");
+            if (!creature.HasRecord)
+                text.Append("  (no record)");
             else
             {
-                pOText.Append(fLegacyF("\n  Goal {0}  gtarg {1}  backup {2}  attitude {3}  hp {4}  index {5}",
-                    lOCreature.Goal, lOCreature.GTarg, lOCreature.BackupGoal, lOCreature.Attitude, lOCreature.HitPoints, lOCreature.Index));
-                pOText.Append(fLegacyF("\n  Ally {0}  passive {1}  hearing {2}  kind {3}",
-                    lOCreature.IsAlly ? 1 : 0, lOCreature.IsPassive ? 1 : 0, lOCreature.NoiseRange, lOCreature.Kind));
+                text.Append(LegacyF("\n  Goal {0}  gtarg {1}  backup {2}  attitude {3}  hp {4}  index {5}",
+                    creature.Goal, creature.GTarg, creature.BackupGoal, creature.Attitude, creature.HitPoints, creature.Index));
+                text.Append(LegacyF("\n  Ally {0}  passive {1}  hearing {2}  kind {3}",
+                    creature.IsAlly ? 1 : 0, creature.IsPassive ? 1 : 0, creature.NoiseRange, creature.Kind));
 
-                if (lOCreature.HasAlarm)
-                    pOText.Append(fLegacyF("\n  Alarm: victim {0} kind {1} at {2}/{3}, age {4} of {5}, fresh {6}, manhattan {7}",
-                        lOCreature.AlarmVictim, lOCreature.AlarmKind, lOCreature.AlarmTileX, lOCreature.AlarmTileY, lOCreature.AlarmAge,
-                        UWCritterRules.KinAlarmPitTicks, lOCreature.AlarmFresh ? 1 : 0, lOCreature.AlarmManhattan));
+                if (creature.HasAlarm)
+                    text.Append(LegacyF("\n  Alarm: victim {0} kind {1} at {2}/{3}, age {4} of {5}, fresh {6}, manhattan {7}",
+                        creature.AlarmVictim, creature.AlarmKind, creature.AlarmTileX, creature.AlarmTileY, creature.AlarmAge,
+                        UWCritterRules.KinAlarmPitTicks, creature.AlarmFresh ? 1 : 0, creature.AlarmManhattan));
                 else
-                    pOText.Append("\n  Alarm: none");
+                    text.Append("\n  Alarm: none");
 
-                pOText.Append(fLegacyF("\n  Slot {0} of phase {1}  interval {2}  anim 0x{3:X2} frame {4}  speed {5}  heading {6}  facing {7}+{8}",
-                    lOCreature.DueSlot, lOCreature.Phase, lOCreature.Interval, lOCreature.Animation, lOCreature.Frame,
-                    lOCreature.Speed, lOCreature.FineHeading, lOCreature.FacingEighth, lOCreature.FacingResidual));
-                pOText.Append(fLegacyF("\n  Confirmed {0}  heard {1}  blocked {2}  path {3}  straight {4}  stand {5}  relentless {6}  charge {7}  pitch {8}",
-                    lOCreature.Confirmed ? 1 : 0, lOCreature.Heard ? 1 : 0, lOCreature.Blocked ? 1 : 0, lOCreature.HasPath ? 1 : 0,
-                    lOCreature.Straight ? 1 : 0, lOCreature.Stand ? 1 : 0, lOCreature.Relentless ? 1 : 0, lOCreature.Charge, lOCreature.Pitch));
-                pOText.Append(fLegacyF("\n  Destination {0}/{1} h{2}  tile {3}/{4} fine {5}/{6} z {7}  shots {8}",
-                    lOCreature.DestinationX, lOCreature.DestinationY, lOCreature.DestinationHeight, lOCreature.TileX, lOCreature.TileY,
-                    lOCreature.FineX, lOCreature.FineY, lOCreature.ZPos, lOCreature.Shots));
+                text.Append(LegacyF("\n  Slot {0} of phase {1}  interval {2}  anim 0x{3:X2} frame {4}  speed {5}  heading {6}  facing {7}+{8}",
+                    creature.DueSlot, creature.Phase, creature.Interval, creature.Animation, creature.Frame,
+                    creature.Speed, creature.FineHeading, creature.FacingEighth, creature.FacingResidual));
+                text.Append(LegacyF("\n  Confirmed {0}  heard {1}  blocked {2}  path {3}  straight {4}  stand {5}  relentless {6}  charge {7}  pitch {8}",
+                    creature.Confirmed ? 1 : 0, creature.Heard ? 1 : 0, creature.Blocked ? 1 : 0, creature.HasPath ? 1 : 0,
+                    creature.Straight ? 1 : 0, creature.Stand ? 1 : 0, creature.Relentless ? 1 : 0, creature.Charge, creature.Pitch));
+                text.Append(LegacyF("\n  Destination {0}/{1} h{2}  tile {3}/{4} fine {5}/{6} z {7}  shots {8}",
+                    creature.DestinationX, creature.DestinationY, creature.DestinationHeight, creature.TileX, creature.TileY,
+                    creature.FineX, creature.FineY, creature.ZPos, creature.Shots));
 
-                if (lOCreature.HasStats)
-                    pOText.Append(fLegacyF("\n  Vitality {0}  morale {1}  initiative {2}  hear {3}  see {4}  door skill {5}  {6}{7}",
-                        lOCreature.Vitality, lOCreature.Morale, lOCreature.Initiative, lOCreature.NoiseRange, lOCreature.SightRange,
-                        lOCreature.DoorSkill, lOCreature.Mover + " ", lOCreature.IsCaster ? "caster" : ""));
+                if (creature.HasStats)
+                    text.Append(LegacyF("\n  Vitality {0}  morale {1}  initiative {2}  hear {3}  see {4}  door skill {5}  {6}{7}",
+                        creature.Vitality, creature.Morale, creature.Initiative, creature.NoiseRange, creature.SightRange,
+                        creature.DoorSkill, creature.Mover + " ", creature.IsCaster ? "caster" : ""));
 
-                if (lOCreature.Collided)
-                    pOText.Append(fLegacyF("\n  Last step collided: object {0} item 0x{1:X3}{2}",
-                        lOCreature.HitObjectIndex, lOCreature.HitObjectItemId, lOCreature.HitClosedDoor ? " (closed door)" : ""));
+                if (creature.Collided)
+                    text.Append(LegacyF("\n  Last step collided: object {0} item 0x{1:X3}{2}",
+                        creature.HitObjectIndex, creature.HitObjectItemId, creature.HitClosedDoor ? " (closed door)" : ""));
 
-                pOText.Append(fLegacyF("\n  y {0:F0}  tile floor {1}  picture slot 0x{2:X2} frame {3}  last event: {4}",
-                    lOCreature.BodyY, lOCreature.TileFloor, lOCreature.PictureSlot, lOCreature.PictureFrame, lOCreature.LastEvent));
+                text.Append(LegacyF("\n  y {0:F0}  tile floor {1}  picture slot 0x{2:X2} frame {3}  last event: {4}",
+                    creature.BodyY, creature.TileFloor, creature.PictureSlot, creature.PictureFrame, creature.LastEvent));
             }
 
-            foreach (string lsLine in lOCreature.Trace)
-                pOText.Append("\n    ").Append(lsLine);
+            foreach (string line in creature.Trace)
+                text.Append("\n    ").Append(line);
         }
 
         // ------------------------------------------------- Coverage and rows
 
         /// <summary>The words and numbers of a text: its runs of letters and digits, lower case.</summary>
-        private static HashSet<string> fDebugTokens(string psText)
+        private static HashSet<string> DebugTokens(string text)
         {
-            HashSet<string> lOTokens = new HashSet<string>(StringComparer.Ordinal);
-            StringBuilder lOToken = new StringBuilder();
+            HashSet<string> tokens = new HashSet<string>(StringComparer.Ordinal);
+            StringBuilder token = new StringBuilder();
 
-            foreach (char lcChar in psText + " ")
+            foreach (char ch in text + " ")
             {
-                if (char.IsLetterOrDigit(lcChar))
+                if (char.IsLetterOrDigit(ch))
                 {
-                    lOToken.Append(char.ToLowerInvariant(lcChar));
+                    token.Append(char.ToLowerInvariant(ch));
                     continue;
                 }
 
-                if (lOToken.Length > 0)
+                if (token.Length > 0)
                 {
-                    lOTokens.Add(lOToken.ToString());
-                    lOToken.Clear();
+                    tokens.Add(token.ToString());
+                    token.Clear();
                 }
             }
 
-            return lOTokens;
+            return tokens;
         }
 
-        private static void fCheckDebugReportCoverage()
+        private static void CheckDebugReportCoverage()
         {
-            foreach (KeyValuePair<string, UWDebugSnapshot> lOFixture in fDebugFixtures())
+            foreach (KeyValuePair<string, UWDebugSnapshot> fixture in DebugFixtures())
             {
-                string lsLegacy = fLegacyOverlayText(lOFixture.Value);
-                UWDebugReport lOReport = UWDebugReport.Build(lOFixture.Value);
-                HashSet<string> lONew = fDebugTokens(lOReport.ToText());
-                List<string> lOMissing = new List<string>();
+                string legacy = LegacyOverlayText(fixture.Value);
+                UWDebugReport report = UWDebugReport.Build(fixture.Value);
+                HashSet<string> newTokens = DebugTokens(report.ToText());
+                List<string> missing = new List<string>();
 
-                foreach (string lsToken in fDebugTokens(lsLegacy))
+                foreach (string token in DebugTokens(legacy))
                 {
-                    if (!lONew.Contains(lsToken) && !msRenamedWords.Contains(lsToken))
-                        lOMissing.Add(lsToken);
+                    if (!newTokens.Contains(token) && !s_renamedWords.Contains(token))
+                        missing.Add(token);
                 }
 
-                lOMissing.Sort(StringComparer.Ordinal);
-                Check.Str("report: every word and number of the old overlay (" + lOFixture.Key + ")", string.Join(" ", lOMissing), string.Empty);
+                missing.Sort(StringComparer.Ordinal);
+                Check.Str("report: every word and number of the old overlay (" + fixture.Key + ")", string.Join(" ", missing), string.Empty);
             }
 
             // The old overlay's lines, one by one, each into the rows that carry it now: the coverage
             // check above holds for the words; these say where they went.
-            UWDebugReport lOFull = UWDebugReport.Build(fDebugFull());
+            UWDebugReport full = UWDebugReport.Build(DebugFull());
 
-            Check.Str("report: the six sections in order", fDebugSectionIds(lOFull), "place,player,look,creature,variables,traps");
-            Check.Str("report: the footer", lOFull.Footer, "Shift+F1 hides");
+            Check.Str("report: the six sections in order", DebugSectionIds(full), "place,player,look,creature,variables,traps");
+            Check.Str("report: the footer", full.Footer, "Shift+F1 hides");
         }
 
-        private static string fDebugSectionIds(UWDebugReport pOReport)
+        private static string DebugSectionIds(UWDebugReport report)
         {
-            List<string> lOIds = new List<string>();
+            List<string> ids = new List<string>();
 
-            foreach (UWDebugSection lOSection in pOReport.Sections)
-                lOIds.Add(lOSection.Id);
+            foreach (UWDebugSection section in report.Sections)
+                ids.Add(section.Id);
 
-            return string.Join(",", lOIds);
+            return string.Join(",", ids);
         }
 
-        private static string fDebugRow(UWDebugReport pOReport, string psSection, string psKey)
+        private static string DebugRow(UWDebugReport report, string section, string key)
         {
-            UWDebugSection lOSection = pOReport.Find(psSection);
-            UWDebugRow lORow = lOSection != null ? lOSection.Find(psKey) : null;
+            UWDebugSection debugSection = report.Find(section);
+            UWDebugRow row = debugSection != null ? debugSection.Find(key) : null;
 
-            return lORow == null ? "<missing>" : lORow.Label + ": " + lORow.Value;
+            return row == null ? "<missing>" : row.Label + ": " + row.Value;
         }
 
-        private static void fCheckDebugReportRows()
+        private static void CheckDebugReportRows()
         {
-            UWDebugReport lOFull = UWDebugReport.Build(fDebugFull());
+            UWDebugReport full = UWDebugReport.Build(DebugFull());
 
             // "Level 3   Backpack 5/8   Tile (31,2)", "Position 2020 / 213 / 128   open, floor 16"
-            Check.Str("place: level", fDebugRow(lOFull, "place", "Level"), "Level: 3");
-            Check.Str("place: tile", fDebugRow(lOFull, "place", "Tile"), "Tile: 31, 2");
-            Check.Str("place: position", fDebugRow(lOFull, "place", "Position"), "Position: 2020 / 213 / 128");
-            Check.Str("place: tile type", fDebugRow(lOFull, "place", "Tile type"), "Tile type: open");
-            Check.Str("place: floor", fDebugRow(lOFull, "place", "Floor"), "Floor: 16");
-            Check.Str("player: backpack", fDebugRow(lOFull, "player", "Backpack"), "Backpack: 5/8");
+            Check.Str("place: level", DebugRow(full, "place", "Level"), "Level: 3");
+            Check.Str("place: tile", DebugRow(full, "place", "Tile"), "Tile: 31, 2");
+            Check.Str("place: position", DebugRow(full, "place", "Position"), "Position: 2020 / 213 / 128");
+            Check.Str("place: tile type", DebugRow(full, "place", "Tile type"), "Tile type: open");
+            Check.Str("place: floor", DebugRow(full, "place", "Floor"), "Floor: 16");
+            Check.Str("player: backpack", DebugRow(full, "player", "Backpack"), "Backpack: 5/8");
 
             // "Heading 94 degrees (East)" and the original's units.
-            Check.Str("place: heading", fDebugRow(lOFull, "place", "Heading"), "Heading: 94 degrees");
-            Check.Str("place: compass", fDebugRow(lOFull, "place", "Compass"), "Compass: East");
-            Check.Str("place: original x", fDebugRow(lOFull, "place", "orig-x"), "x: 7989 (0x54=1F35)");
-            Check.Str("place: original zpos", fDebugRow(lOFull, "place", "orig-z"), "zpos: 12 (0x58=0060)");
-            Check.Str("place: original heading", fDebugRow(lOFull, "place", "orig-heading"), "heading: 16384 (0x5A=4000)");
-            Check.Str("place: core state", fDebugRow(lOFull, "place", "core-state"), "State: Walking, precise, fine ticks");
-            Check.Str("place: core records", fDebugRow(lOFull, "place", "core-records"), "Records: 2 (overlap 1 from -1)");
-            Check.Str("place: a core record", fDebugRow(lOFull, "place", "record 0"), "record 0: item 0x141 index 412 at 3/-2 z 0..24 flags 0x5");
-            Check.Str("place: a trap on the tile", fDebugRow(lOFull, "place", "tiletrap0"), "On this tile: move trigger (q 1, own 2) -> damage trap");
+            Check.Str("place: heading", DebugRow(full, "place", "Heading"), "Heading: 94 degrees");
+            Check.Str("place: compass", DebugRow(full, "place", "Compass"), "Compass: East");
+            Check.Str("place: original x", DebugRow(full, "place", "orig-x"), "x: 7989 (0x54=1F35)");
+            Check.Str("place: original zpos", DebugRow(full, "place", "orig-z"), "zpos: 12 (0x58=0060)");
+            Check.Str("place: original heading", DebugRow(full, "place", "orig-heading"), "heading: 16384 (0x5A=4000)");
+            Check.Str("place: core state", DebugRow(full, "place", "core-state"), "State: Walking, precise, fine ticks");
+            Check.Str("place: core records", DebugRow(full, "place", "core-records"), "Records: 2 (overlap 1 from -1)");
+            Check.Str("place: a core record", DebugRow(full, "place", "record 0"), "record 0: item 0x141 index 412 at 3/-2 z 0..24 flags 0x5");
+            Check.Str("place: a trap on the tile", DebugRow(full, "place", "tiletrap0"), "On this tile: move trigger (q 1, own 2) -> damage trap");
 
             // "Health 27/30   Mana 12/20   POISONED 4", "Last hit 3 (Fire) 1.2s ago, shake level 2" - whole
-            // numbers since cleanup phase 10 (27.5 and 11.6 until then, the health shown with its fraction).
-            Check.Str("player: health", fDebugRow(lOFull, "player", "Health"), "Health: 27/30");
-            Check.Str("player: mana", fDebugRow(lOFull, "player", "Mana"), "Mana: 12/20");
-            Check.Str("player: poisoned", fDebugRow(lOFull, "player", "Poisoned"), "Poisoned: 4");
-            Check.Str("player: last hit", fDebugRow(lOFull, "player", "Last hit"), "Last hit: 3 (Fire), shake level 2");
-            Check.Str("player: armour", fDebugRow(lOFull, "player", "Head"), "Head: 4 / 1");
-            Check.Str("player: defence", fDebugRow(lOFull, "player", "Defence"), "Defence: 17 (skill 12 + half of Sword)");
-            Check.Str("player: immunity", fDebugRow(lOFull, "player", "Immune to"), "Immune to: Magic 3/3, Poison");
-            Check.Str("player: enchantment", fDebugRow(lOFull, "player", "enchant:Helmet"), "Helmet: object 81, spell 2-1F, Protection +2");
+            // numbers, the health shown without a fraction.
+            Check.Str("player: health", DebugRow(full, "player", "Health"), "Health: 27/30");
+            Check.Str("player: mana", DebugRow(full, "player", "Mana"), "Mana: 12/20");
+            Check.Str("player: poisoned", DebugRow(full, "player", "Poisoned"), "Poisoned: 4");
+            Check.Str("player: last hit", DebugRow(full, "player", "Last hit"), "Last hit: 3 (Fire), shake level 2");
+            Check.Str("player: armour", DebugRow(full, "player", "Head"), "Head: 4 / 1");
+            Check.Str("player: defence", DebugRow(full, "player", "Defence"), "Defence: 17 (skill 12 + half of Sword)");
+            Check.Str("player: immunity", DebugRow(full, "player", "Immune to"), "Immune to: Magic 3/3, Poison");
+            Check.Str("player: enchantment", DebugRow(full, "player", "enchant:Helmet"), "Helmet: object 81, spell 2-1F, Protection +2");
 
-            Check.Str("look: object", fDebugRow(lOFull, "look", "Object"), "Object: 0x0123 (Weapon)");
-            Check.Str("creature: chosen", fDebugRow(lOFull, "creature", "Chosen"), "Chosen: looked at of 4 on the level");
-            Check.Str("creature: distance", fDebugRow(lOFull, "creature", "Distance"), "Distance: 130 away (2.0 tiles)");
-            Check.Str("creature: anim", fDebugRow(lOFull, "creature", "Anim"), "Anim: 0x0A");
-            Check.Str("creature: mover", fDebugRow(lOFull, "creature", "Mover"), "Mover: walker caster");
-            Check.Str("creature: last step", fDebugRow(lOFull, "creature", "Last step"), "Last step: collided: object 412 item 0x141 (closed door)");
-            Check.Bool("creature: the record's numbers are grid cells", lOFull.Find("creature").Find("Goal").Is(UWDebugRowFlags.Cell), true);
+            Check.Str("look: object", DebugRow(full, "look", "Object"), "Object: 0x0123 (Weapon)");
+            Check.Str("creature: chosen", DebugRow(full, "creature", "Chosen"), "Chosen: looked at of 4 on the level");
+            Check.Str("creature: distance", DebugRow(full, "creature", "Distance"), "Distance: 130 away (2.0 tiles)");
+            Check.Str("creature: anim", DebugRow(full, "creature", "Anim"), "Anim: 0x0A");
+            Check.Str("creature: mover", DebugRow(full, "creature", "Mover"), "Mover: walker caster");
+            Check.Str("creature: last step", DebugRow(full, "creature", "Last step"), "Last step: collided: object 412 item 0x141 (closed door)");
+            Check.Bool("creature: the record's numbers are grid cells", full.Find("creature").Find("Goal").Is(UWDebugRowFlags.Cell), true);
 
-            Check.Str("variables: a grid of the set ones", fDebugRow(lOFull, "variables", "12") + "; " + fDebugRow(lOFull, "variables", "40")
-                + "; " + fDebugRow(lOFull, "variables", "0"), "12: 3; 40: -1; <missing>");
+            Check.Str("variables: a grid of the set ones", DebugRow(full, "variables", "12") + "; " + DebugRow(full, "variables", "40")
+                + "; " + DebugRow(full, "variables", "0"), "12: 3; 40: -1; <missing>");
 
-            UWDebugSection lOTraps = lOFull.Find("traps");
+            UWDebugSection traps = full.Find("traps");
 
-            Check.Str("traps: latest first, with their age", lOTraps.Rows[0].Label + " | " + lOTraps.Rows[2].Label, "1s ago | 60s ago");
-            Check.Bool("traps: a trap not built is a warning", lOTraps.Rows[0].Emphasis == UWDebugEmphasis.Warning, true);
-            Check.Bool("traps: the lines are log lines", lOTraps.Rows[1].Is(UWDebugRowFlags.Log), true);
+            Check.Str("traps: latest first, with their age", traps.Rows[0].Label + " | " + traps.Rows[2].Label, "1s ago | 60s ago");
+            Check.Bool("traps: a trap not built is a warning", traps.Rows[0].Emphasis == UWDebugEmphasis.Warning, true);
+            Check.Bool("traps: the lines are log lines", traps.Rows[1].Is(UWDebugRowFlags.Log), true);
 
-            UWDebugReport lOTrace = UWDebugReport.Build(fDebugFixtures()[6].Value);
+            UWDebugReport trace = UWDebugReport.Build(DebugFixtures()[6].Value);
 
-            Check.Str("critter trace: its own view, one section", fDebugSectionIds(lOTrace), "critter");
-            Check.Str("critter trace: the level first", lOTrace.Sections[0].Rows[0].Label, "Level");
+            Check.Str("critter trace: its own view, one section", DebugSectionIds(trace), "critter");
+            Check.Str("critter trace: the level first", trace.Sections[0].Rows[0].Label, "Level");
 
-            UWDebugReport lOEmpty = UWDebugReport.Build(new UWDebugSnapshot { Level = 1, HideKey = "Shift+F1" });
+            UWDebugReport empty = UWDebugReport.Build(new UWDebugSnapshot { Level = 1, HideKey = "Shift+F1" });
 
-            Check.Str("empty: the variables say none", fDebugRow(lOEmpty, "variables", "Variables"), "Variables: none set");
-            Check.Str("empty: the trap log says none", fDebugRow(lOEmpty, "traps", "Traps"), "Traps: none fired yet");
+            Check.Str("empty: the variables say none", DebugRow(empty, "variables", "Variables"), "Variables: none set");
+            Check.Str("empty: the trap log says none", DebugRow(empty, "traps", "Traps"), "Traps: none fired yet");
         }
 
         // ------------------------------------------------- Folds, light, columns
 
-        private static void fCheckDebugFolds()
+        private static void CheckDebugFolds()
         {
             Check.Int("folds: an older file folds nothing", UWDebugFolds.Parse("").Count, 0);
             Check.Int("folds: null folds nothing", UWDebugFolds.Parse(null).Count, 0);
@@ -637,78 +635,78 @@ namespace UnderworldRevisited.Tools
             Check.Str("folds: nothing folded writes empty", UWDebugFolds.Format(new string[0]), string.Empty);
         }
 
-        private static UWDebugReport fFlashReport(string psValue, string psLive, params string[] paLog)
+        private static UWDebugReport FlashReport(string value, string live, params string[] log)
         {
-            UWDebugReport lOReport = new UWDebugReport();
-            UWDebugSection lOSection = new UWDebugSection("s", "S");
+            UWDebugReport report = new UWDebugReport();
+            UWDebugSection section = new UWDebugSection("s", "S");
 
-            lOSection.Add("Value", psValue);
-            lOSection.Live("Live", psLive);
+            section.Add("Value", value);
+            section.Live("Live", live);
 
-            foreach (string lsLog in paLog)
-                lOSection.Add(lsLog, "text", UWDebugEmphasis.Normal, UWDebugRowFlags.Log, "log:" + lsLog);
+            foreach (string logLine in log)
+                section.Add(logLine, "text", UWDebugEmphasis.Normal, UWDebugRowFlags.Log, "log:" + logLine);
 
-            lOReport.Sections.Add(lOSection);
+            report.Sections.Add(section);
 
-            return lOReport;
+            return report;
         }
 
-        private static float fFlashOf(UWDebugFlash pOFlash, UWDebugReport pOReport, string psKey, float pfNow)
+        private static float FlashOf(UWDebugFlash flash, UWDebugReport report, string key, float now)
         {
-            UWDebugSection lOSection = pOReport.Sections[0];
+            UWDebugSection section = report.Sections[0];
 
-            return pOFlash.Strength(lOSection, lOSection.Find(psKey), pfNow);
+            return flash.Strength(section, section.Find(key), now);
         }
 
-        private static void fCheckDebugFlash()
+        private static void CheckDebugFlash()
         {
-            UWDebugFlash lOFlash = new UWDebugFlash();
-            UWDebugReport lOFirst = fFlashReport("1", "a", "t1");
+            UWDebugFlash flash = new UWDebugFlash();
+            UWDebugReport first = FlashReport("1", "a", "t1");
 
-            lOFlash.Note(lOFirst, 10f);
-            Check.Near("light: the first report lights nothing", fFlashOf(lOFlash, lOFirst, "Value", 10f), 0, 0.0001);
-            Check.Near("light: not even its log lines", fFlashOf(lOFlash, lOFirst, "log:t1", 10f), 0, 0.0001);
+            flash.Note(first, 10f);
+            Check.Near("light: the first report lights nothing", FlashOf(flash, first, "Value", 10f), 0, 0.0001);
+            Check.Near("light: not even its log lines", FlashOf(flash, first, "log:t1", 10f), 0, 0.0001);
 
-            UWDebugReport lOSame = fFlashReport("1", "b", "t1");
+            UWDebugReport same = FlashReport("1", "b", "t1");
 
-            lOFlash.Note(lOSame, 10.1f);
-            Check.Near("light: a live row that changes stays dark", fFlashOf(lOFlash, lOSame, "Live", 10.1f), 0, 0.0001);
-            Check.Near("light: an unchanged value stays dark", fFlashOf(lOFlash, lOSame, "Value", 10.1f), 0, 0.0001);
+            flash.Note(same, 10.1f);
+            Check.Near("light: a live row that changes stays dark", FlashOf(flash, same, "Live", 10.1f), 0, 0.0001);
+            Check.Near("light: an unchanged value stays dark", FlashOf(flash, same, "Value", 10.1f), 0, 0.0001);
 
-            UWDebugReport lOChanged = fFlashReport("2", "c", "t1", "t2");
+            UWDebugReport changed = FlashReport("2", "c", "t1", "t2");
 
-            lOFlash.Note(lOChanged, 11f);
-            Check.Near("light: a changed value lights fully", fFlashOf(lOFlash, lOChanged, "Value", 11f), 1, 0.0001);
-            Check.Near("light: a new log line lights", fFlashOf(lOFlash, lOChanged, "log:t2", 11f), 1, 0.0001);
-            Check.Near("light: an old log line does not", fFlashOf(lOFlash, lOChanged, "log:t1", 11f), 0, 0.0001);
+            flash.Note(changed, 11f);
+            Check.Near("light: a changed value lights fully", FlashOf(flash, changed, "Value", 11f), 1, 0.0001);
+            Check.Near("light: a new log line lights", FlashOf(flash, changed, "log:t2", 11f), 1, 0.0001);
+            Check.Near("light: an old log line does not", FlashOf(flash, changed, "log:t1", 11f), 0, 0.0001);
 
             // Fading by the clock, however many frames come between.
-            for (int liFrame = 1; liFrame <= 30; liFrame++)
-                lOFlash.Note(fFlashReport("2", "d", "t1", "t2"), 11f + (liFrame * 0.01f));
+            for (int frame = 1; frame <= 30; frame++)
+                flash.Note(FlashReport("2", "d", "t1", "t2"), 11f + (frame * 0.01f));
 
-            Check.Near("light: half faded after half the time, whatever the frames", fFlashOf(lOFlash, lOChanged, "Value", 11.5f), 0.5, 0.0001);
-            Check.Near("light: gone after FadeSeconds", fFlashOf(lOFlash, lOChanged, "Value", 11f + UWDebugFlash.FadeSeconds), 0, 0.0001);
+            Check.Near("light: half faded after half the time, whatever the frames", FlashOf(flash, changed, "Value", 11.5f), 0.5, 0.0001);
+            Check.Near("light: gone after FadeSeconds", FlashOf(flash, changed, "Value", 11f + UWDebugFlash.FadeSeconds), 0, 0.0001);
 
-            lOFlash.Reset();
-            lOFlash.Note(fFlashReport("3", "e", "t3"), 20f);
-            Check.Near("light: after a reset the next report lights nothing", fFlashOf(lOFlash, fFlashReport("3", "e", "t3"), "Value", 20f), 0, 0.0001);
+            flash.Reset();
+            flash.Note(FlashReport("3", "e", "t3"), 20f);
+            Check.Near("light: after a reset the next report lights nothing", FlashOf(flash, FlashReport("3", "e", "t3"), "Value", 20f), 0, 0.0001);
         }
 
-        private static void fCheckDebugColumns()
+        private static void CheckDebugColumns()
         {
             Check.Int("columns: two when both fit", UWDebugColumns.Count(800f, 380f, 12f), 2);
             Check.Int("columns: one when narrow", UWDebugColumns.Count(700f, 380f, 12f), 1);
 
-            int[] laColumnOf = new int[5];
-            float lfTaller = UWDebugColumns.Split(new[] { 100f, 200f, 50f, 150f, 80f }, 2, laColumnOf);
+            int[] columnOf = new int[5];
+            float taller = UWDebugColumns.Split(new[] { 100f, 200f, 50f, 150f, 80f }, 2, columnOf);
 
-            Check.Seq("columns: in order, the taller column lowest", laColumnOf, new[] { 0, 0, 1, 1, 1 });
-            Check.Near("columns: its height", lfTaller, 300, 0.0001);
+            Check.Seq("columns: in order, the taller column lowest", columnOf, new[] { 0, 0, 1, 1, 1 });
+            Check.Near("columns: its height", taller, 300, 0.0001);
 
-            lfTaller = UWDebugColumns.Split(new[] { 100f, 200f, 50f, 150f, 80f }, 1, laColumnOf);
+            taller = UWDebugColumns.Split(new[] { 100f, 200f, 50f, 150f, 80f }, 1, columnOf);
 
-            Check.Seq("columns: one column takes all", laColumnOf, new[] { 0, 0, 0, 0, 0 });
-            Check.Near("columns: one column's height is the sum", lfTaller, 580, 0.0001);
+            Check.Seq("columns: one column takes all", columnOf, new[] { 0, 0, 0, 0, 0 });
+            Check.Near("columns: one column's height is the sum", taller, 580, 0.0001);
         }
     }
 }

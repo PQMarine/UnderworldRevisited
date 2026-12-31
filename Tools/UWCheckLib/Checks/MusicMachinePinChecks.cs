@@ -5,16 +5,16 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MUSIC'S CHANGE MACHINE, PINNED (cleanup plan 2 phase B step 11, its sixth cluster, 2026-11-29): both games'
+    /// THE MUSIC'S CHANGE MACHINE, PINNED: both games'
     /// selectors through the same scripted run - requests, blows, the weapon drawn and sheathed, pieces ending, the map,
-    /// a damage - on five seeds, every frame's theme and request kept in Pins/music-machine.txt. Recorded before the two
-    /// change/loop machines became one. Since G-f4c-2 (2026-12-20) the selectors draw from the presentation's generator,
-    /// seeded with the rules' one; the run's last number "r" is the rules' generator, which the music no longer moves.
+    /// a damage - on five seeds, every frame's theme and request kept in Pins/music-machine.txt. The selectors draw from the
+    /// presentation's generator, seeded with the rules' one; the run's last number "r" is the rules' generator, which the
+    /// music does not move.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>A player whose piece ends when the script says so.</summary>
-        private sealed class ScriptedMusicOutput : IUWMusicOutput
+        private sealed class ScriptedMusicOutput : IUWMusicOutputPort
         {
             public bool IsReady => true;
 
@@ -22,10 +22,10 @@ namespace UnderworldRevisited.Tools
 
             public readonly List<string> Log = new List<string>();
 
-            public void Play(int piTheme)
+            public void Play(int theme)
             {
                 IsPlaying = true;
-                Log.Add("play " + piTheme);
+                Log.Add("play " + theme);
             }
 
             public void Stop()
@@ -35,31 +35,31 @@ namespace UnderworldRevisited.Tools
             }
         }
 
-        private static void fCheckMusicMachinePin(CheckContext pOContext)
+        private void CheckMusicMachinePin(CheckContext context)
         {
             Check.Group("Music change machine (both games' selectors through one script)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
-            IUWRandom lIBefore = UWRandom.Source;
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            IUWRandom before = Session.Random.Active;
 
             try
             {
-                for (int liSeed = 1; liSeed <= 5; liSeed++)
+                for (int seed = 1; seed <= 5; seed++)
                 {
-                    lONow["uw1 seed " + liSeed] = fMusicScriptUw1(liSeed);
-                    lONow["uw2 seed " + liSeed] = fMusicScriptUw2(liSeed);
+                    now["uw1 seed " + seed] = MusicScriptUw1(seed);
+                    now["uw2 seed " + seed] = MusicScriptUw2(seed);
                 }
             }
             finally
             {
-                UWRandom.Use(lIBefore);
+                Session.Random.Use(before);
             }
 
-            fComparePins(pOContext, "music-machine.txt", "music machine", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "music-machine.txt", "music machine", now, key => key.Substring(0, 3));
         }
 
         /// <summary>The script's frames: what happens before each refresh at that time.</summary>
-        private static readonly (float Time, string What)[] msMusicScript =
+        private static readonly (float Time, string What)[] s_musicScript =
         {
             (0f, "level"), (1f, "-"), (2f, "end"), (3f, "-"), (4f, "draw"), (5f, "-"), (6f, "blow"), (7f, "hurt"), (8f, "-"),
             (12f, "hurt-low"), (13f, "-"), (16f, "hurt"), (17f, "end"), (30f, "-"), (31f, "sheathe"), (32f, "end"), (33f, "map"),
@@ -67,74 +67,74 @@ namespace UnderworldRevisited.Tools
             (42f, "draw"), (43f, "end"), (44f, "-")
         };
 
-        private static string fMusicScriptUw1(int piSeed)
+        private string MusicScriptUw1(int seed)
         {
-            ScriptedMusicOutput lOOut = new ScriptedMusicOutput();
-            UWMusicSelector lOSelector = new UWMusicSelector(lOOut);
-            StringBuilder lOText = new StringBuilder();
-            bool lbDrawn = false;
+            ScriptedMusicOutput output = new ScriptedMusicOutput();
+            UWMusicSelector selector = new UWMusicSelector(output, () => Session.PresentationRandom);
+            StringBuilder text = new StringBuilder();
+            bool drawn = false;
 
-            UWRandom.UseSeed(piSeed);
-            UWGameSession.Current.PresentationRandom.Reseed(piSeed);
+            Session.Random.Reseed(seed);
+            Session.PresentationRandom.Reseed(seed);
 
-            foreach ((float lfTime, string lsWhat) in msMusicScript)
+            foreach ((float time, string what) in s_musicScript)
             {
-                switch (lsWhat)
+                switch (what)
                 {
-                    case "level": lOSelector.PickLevelTheme(); break;
-                    case "end": lOOut.IsPlaying = false; break;
-                    case "draw": lbDrawn = true; lOSelector.OnWeaponDrawn(); break;
-                    case "sheathe": lbDrawn = false; lOSelector.OnCombatModeLeft(); break;
-                    case "blow": lOSelector.MarkCombat(lfTime); break;
-                    case "hurt": lOSelector.OnPlayerDamaged(100, 100, lfTime, false); break;
-                    case "hurt-low": lOSelector.OnPlayerDamaged(5, 100, lfTime, false); break;
-                    case "map": lOSelector.OnGameView = false; lOSelector.ChangeTheme(UWMusicSelector.MapsAndLegendsTheme); break;
-                    case "game": lOSelector.OnGameView = true; lOSelector.ResumeAfterInterruption(lbDrawn); break;
-                    case "victory": lOSelector.ChangeTheme(UWMusicSelector.FanfareTheme); break;
-                    case "request": lOSelector.ChangeTheme(UWMusicSelector.FirstLevelTheme); break;
+                    case "level": selector.PickLevelTheme(); break;
+                    case "end": output.IsPlaying = false; break;
+                    case "draw": drawn = true; selector.OnWeaponDrawn(); break;
+                    case "sheathe": drawn = false; selector.OnWeaponSheathed(); break;
+                    case "blow": selector.MarkCombat(time); break;
+                    case "hurt": selector.OnPlayerDamaged(100, 100, time, false); break;
+                    case "hurt-low": selector.OnPlayerDamaged(5, 100, time, false); break;
+                    case "map": selector.OnGameView = false; selector.ChangeTheme(UWMusicSelector.MapsAndLegendsTheme); break;
+                    case "game": selector.OnGameView = true; selector.ResumeAfterInterruption(drawn); break;
+                    case "victory": selector.ChangeTheme(UWMusicSelector.FanfareTheme); break;
+                    case "request": selector.ChangeTheme(UWMusicSelector.FirstLevelTheme); break;
                 }
 
-                lOSelector.Refresh(lbDrawn, lfTime);
-                lOText.Append(lfTime).Append(':').Append(lOSelector.CurrentTheme).Append('/').Append(lOSelector.NewTheme).Append(' ');
+                selector.Refresh(drawn, time);
+                text.Append(time).Append(':').Append(selector.CurrentTheme).Append('/').Append(selector.NewTheme).Append(' ');
             }
 
-            return lOText + "| " + string.Join("; ", lOOut.Log) + " | r" + UWRandom.Next(1000);
+            return text + "| " + string.Join("; ", output.Log) + " | r" + Session.Random.Next(1000);
         }
 
-        private static string fMusicScriptUw2(int piSeed)
+        private string MusicScriptUw2(int seed)
         {
-            ScriptedMusicOutput lOOut = new ScriptedMusicOutput();
-            UWMusicSelectorUw2 lOSelector = new UWMusicSelectorUw2(lOOut);
-            StringBuilder lOText = new StringBuilder();
-            bool lbDrawn = false;
-            bool lbGame = true;
-            int liLevel = 10;
+            ScriptedMusicOutput output = new ScriptedMusicOutput();
+            UWMusicSelectorUw2 selector = new UWMusicSelectorUw2(output, () => Session.PresentationRandom);
+            StringBuilder text = new StringBuilder();
+            bool drawn = false;
+            bool game = true;
+            int level = 10;
 
-            UWRandom.UseSeed(piSeed);
-            UWGameSession.Current.PresentationRandom.Reseed(piSeed);
+            Session.Random.Reseed(seed);
+            Session.PresentationRandom.Reseed(seed);
 
-            foreach ((float lfTime, string lsWhat) in msMusicScript)
+            foreach ((float time, string what) in s_musicScript)
             {
-                switch (lsWhat)
+                switch (what)
                 {
-                    case "level": lOSelector.TurnOn(liLevel); break;
-                    case "end": lOOut.IsPlaying = false; break;
-                    case "draw": lbDrawn = true; lOSelector.OnWeaponDrawn(); break;
-                    case "sheathe": lbDrawn = false; lOSelector.OnWeaponSheathed(liLevel); break;
-                    case "blow": lOSelector.MarkCombat(lfTime); break;
-                    case "hurt": lOSelector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(100, 100)); lOSelector.MarkCombat(lfTime); break;
-                    case "hurt-low": lOSelector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(5, 100)); lOSelector.MarkCombat(lfTime); break;
-                    case "map": lbGame = false; lOSelector.SetNewMusic(UWMusicSelectorUw2.FollowTheme); break;
-                    case "game": lbGame = true; liLevel = 20; lOSelector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, liLevel); break;
-                    case "victory": lOSelector.SetNewMusic(UWMusicSelectorUw2.VictoryTheme); break;
-                    case "request": lOSelector.SetNewMusic(UWMusicSelectorUw2.FirstWalkingTheme); break;
+                    case "level": selector.TurnOn(level); break;
+                    case "end": output.IsPlaying = false; break;
+                    case "draw": drawn = true; selector.OnWeaponDrawn(); break;
+                    case "sheathe": drawn = false; selector.OnWeaponPutAway(level); break;
+                    case "blow": selector.MarkCombat(time); break;
+                    case "hurt": selector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(100, 100)); selector.MarkCombat(time); break;
+                    case "hurt-low": selector.SetNewMusic(UWMusicSelectorUw2.PlayerDamagedTheme(5, 100)); selector.MarkCombat(time); break;
+                    case "map": game = false; selector.SetNewMusic(UWMusicSelectorUw2.FollowTheme); break;
+                    case "game": game = true; level = 20; selector.SetRandomWalkingMusic(UWMusicSelectorUw2.PickKeep, level); break;
+                    case "victory": selector.SetNewMusic(UWMusicSelectorUw2.VictoryTheme); break;
+                    case "request": selector.SetNewMusic(UWMusicSelectorUw2.FirstWalkingTheme); break;
                 }
 
-                lOSelector.ChangeMusicMaybe(lbDrawn, lbGame, liLevel, lfTime);
-                lOText.Append(lfTime).Append(':').Append(lOSelector.CurrentTheme).Append('/').Append(lOSelector.NewTheme).Append(' ');
+                selector.ChangeMusicMaybe(drawn, game, level, time);
+                text.Append(time).Append(':').Append(selector.CurrentTheme).Append('/').Append(selector.NewTheme).Append(' ');
             }
 
-            return lOText + "| " + string.Join("; ", lOOut.Log) + " | r" + UWRandom.Next(1000);
+            return text + "| " + string.Join("; ", output.Log) + " | r" + Session.Random.Next(1000);
         }
     }
 }

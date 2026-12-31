@@ -7,70 +7,67 @@ using System.Text.RegularExpressions;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MODERN INTERFACE NAMES NO GAME (Docs/UW2-PLAN.md, "The modern interface for UW2: one interface, two
-    /// hosts", rule 1; stage U3 part D, 2026-11-23): the modern windows ask the running game through
+    /// THE MODERN INTERFACE NAMES NO GAME (one interface, one session): the modern windows ask the running game through
     /// IUWModernSession and its domain interfaces, so no UWModern* source may name a component of either game.
-    /// A scan of the sources, comments left out. Excepted are the two games' own sides: the hosts, the
-    /// conversation hosts, the first game's world input, the root's wiring (UWModernUi) and the second game's
-    /// stopgap, which goes with stage U4.
+    /// A scan of the sources, comments left out. Excepted are the two games' own sides
+    /// (IUWModernGame, IUWModernArt) and the root's wiring (UWModernUi).
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
         /// <summary>What a window may not name: the first game's components and the second game's.</summary>
-        private static readonly string[] msSeamForbidden =
+        private static readonly string[] s_seamForbidden =
         {
-            "UWCharacter", "Interaction", "UWInventory", "UWGameUI", "UWHudRunes", "UWGameActions", "UWPlayerData", "UWItemDrag",
-            "UWSaveFlow", "UWGameScreenUw2", "UWWorldViewUw2", "UWVitalsUw2", "UWPlayerRecordUw2", "UWAttackUw2"
+            "UWCharacter", "UWInventory", "UWGameUI", "UWHudRunes", "UWPlayerRecordUw1", "UWItemDrag",
+            "UWGameScreenUw2", "UWWorldViewUw2", "UWVitalsUw2", "UWPlayerRecordUw2", "UWWaitingClickUw2"
         };
 
         /// <summary>The games' own sides among the UWModern* sources.</summary>
-        private static readonly HashSet<string> msSeamGameSide = new HashSet<string>(StringComparer.Ordinal)
+        private static readonly HashSet<string> s_seamGameSide = new HashSet<string>(StringComparer.Ordinal)
         {
-            "UWModernUi.cs", "UWModernSessionUw1.cs", "UWModernSessionUw2.cs", "UWModernConversationHostUw1.cs", "UWModernConversationHostUw2.cs",
-            "UWModernWorldInput.cs"
+            "UWModernUi.cs", "UWModernGameUw1.cs", "UWModernGameUw2.cs", "UWModernArtUw1.cs", "UWModernArtUw2.cs"
         };
 
-        private static void fCheckModernInterfaceSeam()
+        private static void CheckModernInterfaceSeam()
         {
             Check.Group("Modern interface: the windows name no game (rule 1 of the UW2 plan's modern interface)");
 
-            string lsRoot = CheckContext.ProjectRoot;
+            string root = CheckContext.ProjectRoot;
 
-            if (lsRoot == null)
+            if (root == null)
             {
                 Check.Pass("windows: no game's component named", "skipped - no source tree");
 
                 return;
             }
 
-            string lsFolder = Path.Combine(lsRoot, "Assets", "UWScripts");
-            Regex lOToken = new Regex("\\b(" + string.Join("|", msSeamForbidden) + ")\\b");
-            StringBuilder lOFound = new StringBuilder();
-            int liFiles = 0;
+            string folder = Path.Combine(root, "Assets", "UWScripts");
+            Regex token = new Regex("\\b(" + string.Join("|", s_seamForbidden) + ")\\b");
+            StringBuilder found = new StringBuilder();
+            int files = 0;
 
-            foreach (string lsFile in Directory.GetFiles(lsFolder, "UWModern*.cs"))
+            foreach (string file in Directory.GetFiles(folder, "UWModern*.cs", SearchOption.AllDirectories))
             {
-                string lsName = Path.GetFileName(lsFile);
+                string name = Path.GetFileName(file);
 
-                if (msSeamGameSide.Contains(lsName))
+                if (s_seamGameSide.Contains(name))
                     continue;
 
-                liFiles++;
+                files++;
 
-                string[] lsLines = File.ReadAllLines(lsFile);
+                string[] lines = File.ReadAllLines(file);
 
-                for (int liLine = 0; liLine < lsLines.Length; liLine++)
+                for (int line = 0; line < lines.Length; line++)
                 {
                     // Comments may name what a window replaced or stands beside.
-                    string lsCode = Regex.Replace(lsLines[liLine], "//.*$", string.Empty);
+                    string code = Regex.Replace(lines[line], "//.*$", string.Empty);
 
-                    foreach (Match lOMatch in lOToken.Matches(lsCode))
-                        lOFound.Append(lsName).Append(':').Append(liLine + 1).Append(' ').Append(lOMatch.Value).Append("; ");
+                    foreach (Match match in token.Matches(code))
+                        found.Append(name).Append(':').Append(line + 1).Append(' ').Append(match.Value).Append("; ");
                 }
             }
 
-            Check.Bool("windows: sources found", liFiles > 30, true);
-            Check.Str("windows: no game's component named", lOFound.ToString(), string.Empty);
+            Check.Bool("windows: sources found", files > 30, true);
+            Check.Str("windows: no game's component named", found.ToString(), string.Empty);
         }
     }
 }

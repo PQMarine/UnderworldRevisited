@@ -1,3 +1,4 @@
+using UnderworldRevisited.World;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -19,7 +20,7 @@ using UnityEngine.Rendering.Universal;
 ///      difference there.
 ///
 /// Added later (see the comments in the code): the occlusion radius is scaled to our
-/// world (fTuneAmbientOcclusion), the renderer is switched to Forward+ for the torch
+/// world (TuneAmbientOcclusion), the renderer is switched to Forward+ for the torch
 /// lights, and the pipeline gets point light shadows, soft shadows and a larger shadow
 /// distance.
 ///
@@ -39,85 +40,85 @@ public static class UWRemasterSetup
     [MenuItem("Underworld Revisited/Remastered/Set up URP")]
     public static void Run()
     {
-        bool lbChanged = fSetUpRenderer();
+        bool changed = SetUpRenderer();
 
-        lbChanged |= fSetUpPipeline();
+        changed |= SetUpPipeline();
 
-        if (lbChanged)
+        if (changed)
         {
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
 
-        Debug.Log(lbChanged ? "Remastered: URP set up." : "Remastered: URP was already set up.");
+        Debug.Log(changed ? "Remastered: URP set up." : "Remastered: URP was already set up.");
     }
 
-    private static bool fSetUpRenderer()
+    private static bool SetUpRenderer()
     {
-        UniversalRendererData lOData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
+        UniversalRendererData data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
 
-        if (lOData == null)
+        if (data == null)
         {
             Debug.LogError("Remastered: " + RendererPath + " not found.");
             return false;
         }
 
-        SerializedObject lOSerialized = new SerializedObject(lOData);
-        bool lbChanged = false;
+        SerializedObject serialized = new SerializedObject(data);
+        bool changed = false;
 
-        SerializedProperty lOPostProcess = lOSerialized.FindProperty("postProcessData");
+        SerializedProperty postProcess = serialized.FindProperty("postProcessData");
 
-        if (lOPostProcess != null && lOPostProcess.objectReferenceValue == null)
+        if (postProcess != null && postProcess.objectReferenceValue == null)
         {
-            Object lOAsset = AssetDatabase.LoadAssetAtPath<Object>(PostProcessDataPath);
+            Object asset = AssetDatabase.LoadAssetAtPath<Object>(PostProcessDataPath);
 
-            if (lOAsset == null)
+            if (asset == null)
                 Debug.LogError("Remastered: " + PostProcessDataPath + " not found - without it there is no post-processing.");
             else
             {
-                lOPostProcess.objectReferenceValue = lOAsset;
-                lbChanged = true;
+                postProcess.objectReferenceValue = asset;
+                changed = true;
             }
         }
 
-        if (!fHasAmbientOcclusion(lOData))
+        if (!HasAmbientOcclusion(data))
         {
-            fAddAmbientOcclusion(lOData, lOSerialized);
-            lbChanged = true;
+            AddAmbientOcclusion(data, serialized);
+            changed = true;
         }
 
-        lbChanged |= fTuneAmbientOcclusion(lOData);
+        changed |= TuneAmbientOcclusion(data);
 
         // FORWARD+ for the torch light (UWRemasterLights): in plain Forward each object
         // gets at most four additional lights, and in our port an object is a whole
         // chunk of 16 by 16 tiles. Forward+ looks up the lights per screen cluster. The
         // three lit shaders got the cluster loop for this; the palette path
         // uses no lights at all and is unaffected.
-        SerializedProperty lOMode = lOSerialized.FindProperty("m_RenderingMode");
+        SerializedProperty mode = serialized.FindProperty("m_RenderingMode");
 
-        if (lOMode != null && lOMode.intValue != 2)
+        if (mode != null && mode.intValue != 2)
         {
-            lOMode.intValue = 2;
-            lbChanged = true;
+            mode.intValue = 2;
+            changed = true;
         }
 
-        if (lbChanged)
+        if (changed)
         {
-            lOSerialized.ApplyModifiedProperties();
-            EditorUtility.SetDirty(lOData);
+            serialized.ApplyModifiedProperties();
+            EditorUtility.SetDirty(data);
         }
 
-        return lbChanged;
+        return changed;
     }
 
-    private static bool fHasAmbientOcclusion(UniversalRendererData pOData)
+    private static bool HasAmbientOcclusion(UniversalRendererData data)
     {
-        if (pOData.rendererFeatures == null)
+        if (data.rendererFeatures == null)
             return false;
 
-        for (int liAt = 0; liAt < pOData.rendererFeatures.Count; liAt++)
+        for (int at = 0; at < data.rendererFeatures.Count; at++)
         {
-            if (pOData.rendererFeatures[liAt] is ScreenSpaceAmbientOcclusion)
+            if (data.rendererFeatures[at] is ScreenSpaceAmbientOcclusion)
                 return true;
         }
 
@@ -129,31 +130,31 @@ public static class UWRemasterSetup
     /// ScriptableRendererDataEditor.AddComponent): as a sub-object of the renderer asset,
     /// entered in both lists, the second one holding the local file identifier.
     /// </summary>
-    private static void fAddAmbientOcclusion(UniversalRendererData pOData, SerializedObject pOSerialized)
+    private static void AddAmbientOcclusion(UniversalRendererData data, SerializedObject serialized)
     {
-        ScreenSpaceAmbientOcclusion lOFeature = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+        ScreenSpaceAmbientOcclusion feature = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
 
-        lOFeature.name = "ScreenSpaceAmbientOcclusion";
-        lOFeature.hideFlags |= HideFlags.HideInHierarchy;
+        feature.name = "ScreenSpaceAmbientOcclusion";
+        feature.hideFlags |= HideFlags.HideInHierarchy;
 
         // Off until Remastered mode switches it on.
-        lOFeature.SetActive(false);
+        feature.SetActive(false);
 
-        AssetDatabase.AddObjectToAsset(lOFeature, pOData);
+        AssetDatabase.AddObjectToAsset(feature, data);
 
-        string lsGuid;
-        long llLocalId;
+        string guid;
+        long localId;
 
-        AssetDatabase.TryGetGUIDAndLocalFileIdentifier(lOFeature, out lsGuid, out llLocalId);
+        AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out guid, out localId);
 
-        SerializedProperty lOFeatures = pOSerialized.FindProperty("m_RendererFeatures");
-        SerializedProperty lOMap = pOSerialized.FindProperty("m_RendererFeatureMap");
+        SerializedProperty features = serialized.FindProperty("m_RendererFeatures");
+        SerializedProperty map = serialized.FindProperty("m_RendererFeatureMap");
 
-        lOFeatures.arraySize++;
-        lOFeatures.GetArrayElementAtIndex(lOFeatures.arraySize - 1).objectReferenceValue = lOFeature;
+        features.arraySize++;
+        features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = feature;
 
-        lOMap.arraySize++;
-        lOMap.GetArrayElementAtIndex(lOMap.arraySize - 1).longValue = llLocalId;
+        map.arraySize++;
+        map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
     }
 
     /// <summary>
@@ -165,30 +166,30 @@ public static class UWRemasterSetup
     /// It is only touched while the radius is still the tiny default value - whoever set it
     /// in the inspector should keep it.
     /// </summary>
-    private static bool fTuneAmbientOcclusion(UniversalRendererData pOData)
+    private static bool TuneAmbientOcclusion(UniversalRendererData data)
     {
-        for (int liAt = 0; liAt < pOData.rendererFeatures.Count; liAt++)
+        for (int at = 0; at < data.rendererFeatures.Count; at++)
         {
-            ScreenSpaceAmbientOcclusion lOFeature = pOData.rendererFeatures[liAt] as ScreenSpaceAmbientOcclusion;
+            ScreenSpaceAmbientOcclusion feature = data.rendererFeatures[at] as ScreenSpaceAmbientOcclusion;
 
-            if (lOFeature == null)
+            if (feature == null)
                 continue;
 
-            SerializedObject lOSerialized = new SerializedObject(lOFeature);
-            SerializedProperty lORadius = lOSerialized.FindProperty("m_Settings.Radius");
+            SerializedObject serialized = new SerializedObject(feature);
+            SerializedProperty radius = serialized.FindProperty("m_Settings.Radius");
 
-            if (lORadius == null || lORadius.floatValue >= 1f)
+            if (radius == null || radius.floatValue >= 1f)
                 return false;
 
-            lORadius.floatValue = 4f;
+            radius.floatValue = 4f;
 
-            SerializedProperty lOIntensity = lOSerialized.FindProperty("m_Settings.Intensity");
+            SerializedProperty intensity = serialized.FindProperty("m_Settings.Intensity");
 
-            if (lOIntensity != null)
-                lOIntensity.floatValue = 1.5f;
+            if (intensity != null)
+                intensity.floatValue = 1.5f;
 
-            lOSerialized.ApplyModifiedProperties();
-            EditorUtility.SetDirty(lOFeature);
+            serialized.ApplyModifiedProperties();
+            EditorUtility.SetDirty(feature);
 
             return true;
         }
@@ -198,42 +199,42 @@ public static class UWRemasterSetup
 
     /// <summary>Colour grading to HDR - tonemapping is made for it. Also switches on
     /// point light and soft shadows and raises the shadow distance to ShadowDistance.</summary>
-    private static bool fSetUpPipeline()
+    private static bool SetUpPipeline()
     {
-        UniversalRenderPipelineAsset lOPipeline =
+        UniversalRenderPipelineAsset pipeline =
             AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
 
-        if (lOPipeline == null)
+        if (pipeline == null)
         {
             Debug.LogError("Remastered: " + PipelinePath + " not found.");
             return false;
         }
 
-        SerializedObject lOSerialized = new SerializedObject(lOPipeline);
-        bool lbChanged = false;
+        SerializedObject serialized = new SerializedObject(pipeline);
+        bool changed = false;
 
-        lbChanged |= fSetInt(lOSerialized, "m_ColorGradingMode", 1);
+        changed |= SetInt(serialized, "m_ColorGradingMode", 1);
 
         // Shadows for point lights: the player light and the torches of Remastered mode.
         // In the other modes no light casts shadows, so it costs nothing there.
-        lbChanged |= fSetInt(lOSerialized, "m_AdditionalLightShadowsSupported", 1);
-        lbChanged |= fSetInt(lOSerialized, "m_SoftShadowsSupported", 1);
+        changed |= SetInt(serialized, "m_AdditionalLightShadowsSupported", 1);
+        changed |= SetInt(serialized, "m_SoftShadowsSupported", 1);
 
         // The shadow distance was set to 50 - URP works in metres, for us that is less than
         // one tile. Shadows beyond it simply disappeared.
-        SerializedProperty lODistance = lOSerialized.FindProperty("m_ShadowDistance");
+        SerializedProperty distance = serialized.FindProperty("m_ShadowDistance");
 
-        if (lODistance != null && lODistance.floatValue < ShadowDistance)
+        if (distance != null && distance.floatValue < ShadowDistance)
         {
-            lODistance.floatValue = ShadowDistance;
-            lbChanged = true;
+            distance.floatValue = ShadowDistance;
+            changed = true;
         }
 
-        if (!lbChanged)
+        if (!changed)
             return false;
 
-        lOSerialized.ApplyModifiedProperties();
-        EditorUtility.SetDirty(lOPipeline);
+        serialized.ApplyModifiedProperties();
+        EditorUtility.SetDirty(pipeline);
 
         return true;
     }
@@ -241,14 +242,14 @@ public static class UWRemasterSetup
     /// <summary>Sixteen tiles - no torch reaches further.</summary>
     private const float ShadowDistance = 1024f;
 
-    private static bool fSetInt(SerializedObject pOSerialized, string psName, int piValue)
+    private static bool SetInt(SerializedObject serialized, string name, int value)
     {
-        SerializedProperty lOProperty = pOSerialized.FindProperty(psName);
+        SerializedProperty property = serialized.FindProperty(name);
 
-        if (lOProperty == null || lOProperty.intValue == piValue)
+        if (property == null || property.intValue == value)
             return false;
 
-        lOProperty.intValue = piValue;
+        property.intValue = value;
 
         return true;
     }

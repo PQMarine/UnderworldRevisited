@@ -8,64 +8,61 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// THE MODS WINDOW'S ORDER (order.json, UWModOrder; per user 2026-11-09) on a made-up folder: the mods it names
+    /// THE MODS WINDOW'S ORDER (order.json, UWModOrder) on a made-up folder: the mods it names
     /// first in its order, the rest alphabetically; one switched off is not loaded and one requiring it neither;
     /// the window's list holds them all with why; a broken order.json gives every mod on; the file written and
     /// read back; a mod's readme or description.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckModOrder()
+        private static void CheckModOrder()
         {
             Check.Group("Mods: the load order and the switches (UWModOrder, order.json)");
 
-            string lsRoot = Path.Combine(Path.GetTempPath(), "uwselfcheck-modorder-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(Path.GetTempPath(), "uwselfcheck-modorder-" + Guid.NewGuid().ToString("N"));
 
             try
             {
-                fModFolder(lsRoot, "alpha", "{ \"id\": \"o.alpha\", \"name\": \"Alpha\" }");
-                fModFolder(lsRoot, "beta", "{ \"id\": \"o.beta\" }");
-                fModFolder(lsRoot, "gamma", "{ \"id\": \"o.gamma\", \"requires\": [\"o.beta\"] }");
-                fModFolder(lsRoot, "delta", "{ \"id\": \"o.delta\", \"description\": \"Delta's own words.\" }");
-                fModFolder(lsRoot, "broken", "{ \"id\": ");
-                File.WriteAllText(Path.Combine(lsRoot, "alpha", "README.md"), "# Alpha\r\nWhat it does.", new UTF8Encoding(false));
-                File.WriteAllText(Path.Combine(lsRoot, UWModOrder.FileName),
+                ModFolder(root, "alpha", "{ \"id\": \"o.alpha\", \"name\": \"Alpha\" }");
+                ModFolder(root, "beta", "{ \"id\": \"o.beta\" }");
+                ModFolder(root, "gamma", "{ \"id\": \"o.gamma\", \"requires\": [\"o.beta\"] }");
+                ModFolder(root, "delta", "{ \"id\": \"o.delta\", \"description\": \"Delta's own words.\" }");
+                ModFolder(root, "broken", "{ \"id\": ");
+                File.WriteAllText(Path.Combine(root, "alpha", "README.md"), "# Alpha\r\nWhat it does.", new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(root, UWModOrder.FileName),
                     "{ \"order\": [\"o.delta\", \"o.alpha\", \"o.gone\"], \"disabled\": [\"o.beta\"] }", new UTF8Encoding(false));
 
-                UWModCatalog lOCatalog = UWModCatalog.Scan(lsRoot);
+                UWModCatalog catalog = UWModCatalog.Scan(root);
 
                 Check.Str("order: the named first in the file's order, the rest alphabetically (the window's list)",
-                    string.Join(" ", lOCatalog.All.ConvertAll(pOEntry => pOEntry.Id)), "o.delta o.alpha o.beta o.gamma");
+                    string.Join(" ", catalog.All.ConvertAll(entry => entry.Id)), "o.delta o.alpha o.beta o.gamma");
                 Check.Str("order: loaded in that order, the switched-off one and what requires it not",
-                    string.Join(" ", lOCatalog.Loaded.ConvertAll(pOEntry => pOEntry.Id)), "o.delta o.alpha");
+                    string.Join(" ", catalog.Loaded.ConvertAll(entry => entry.Id)), "o.delta o.alpha");
                 Check.Str("order: why - switched off, and the one requiring it",
-                    lOCatalog.ReasonOf("o.beta") + " | " + lOCatalog.ReasonOf("o.gamma") + " | " + (lOCatalog.ReasonOf("o.alpha") ?? "loaded"),
+                    catalog.ReasonOf("o.beta") + " | " + catalog.ReasonOf("o.gamma") + " | " + (catalog.ReasonOf("o.alpha") ?? "loaded"),
                     "switched off | needs o.beta, which is switched off | loaded");
                 Check.Str("order: switched off is no failure; the broken mod.json is the one unreadable",
-                    lOCatalog.Disabled.Count + " " + lOCatalog.Unreadable.Count + " " + (lOCatalog.Unreadable.Count == 1 && lOCatalog.Unreadable[0].StartsWith("broken")),
+                    catalog.Disabled.Count + " " + catalog.Unreadable.Count + " " + (catalog.Unreadable.Count == 1 && catalog.Unreadable[0].StartsWith("broken")),
                     "1 1 True");
-                UWModCatalog.Broken lOBrokenOne = lOCatalog.BrokenMods.Count == 1 ? lOCatalog.BrokenMods[0] : null;
+                UWModCatalog.Broken brokenOne = catalog.BrokenMods.Count == 1 ? catalog.BrokenMods[0] : null;
 
                 Check.Str("broken: kept with its name, kind and place for the window; a mod's place from the folder on",
-                    lOBrokenOne == null ? "none" : lOBrokenOne.Name + " " + lOBrokenOne.Kind + " " + lOCatalog.WhereInFolder(lOBrokenOne.Location)
-                        + " " + lOCatalog.WhereInFolder(lOCatalog.All.Find(pOEntry => pOEntry.Id == "o.alpha").Source.Location),
+                    brokenOne == null ? "none" : brokenOne.Name + " " + brokenOne.Kind + " " + catalog.WhereInFolder(brokenOne.Location)
+                        + " " + catalog.WhereInFolder(catalog.All.Find(entry => entry.Id == "o.alpha").Source.Location),
                     "broken BadManifest broken alpha");
 
                 Check.Str("readme: a README.md first, else mod.json's description, else none",
-                    lOCatalog.All.Find(pOEntry => pOEntry.Id == "o.alpha").Readme().Replace("\n", "/") + " | "
-                    + lOCatalog.All.Find(pOEntry => pOEntry.Id == "o.delta").Readme() + " | "
-                    + (lOCatalog.All.Find(pOEntry => pOEntry.Id == "o.beta").Readme() ?? "none"),
+                    catalog.All.Find(entry => entry.Id == "o.alpha").Readme().Replace("\n", "/") + " | "
+                    + catalog.All.Find(entry => entry.Id == "o.delta").Readme() + " | "
+                    + (catalog.All.Find(entry => entry.Id == "o.beta").Readme() ?? "none"),
                     "# Alpha/What it does. | Delta's own words. | none");
 
                 // A description without end (the editor sets none) cut for the window.
-                UWModCatalog.Entry lOLong = new UWModCatalog.Entry
-                {
-                    Source = UWModSource.Folder(Path.Combine(lsRoot, "beta")),
-                    Manifest = new UWModManifest { Id = "o.long", Description = new string('x', UWModCatalog.ReadmeLimit + 500) }
-                };
+                UWModCatalog.Entry longEntry = new UWModCatalog.Entry(UWModSource.Folder(Path.Combine(root, "beta")),
+                    new UWModManifest { Id = "o.long", Description = new string('x', UWModCatalog.ReadmeLimit + 500) });
 
                 Check.Str("readme: a description longer than the window takes is cut, with a mark",
-                    lOLong.Readme().Length + " " + lOLong.Readme().EndsWith("\n..."), (UWModCatalog.ReadmeLimit + 4) + " True");
+                    longEntry.Readme().Length + " " + longEntry.Readme().EndsWith("\n..."), (UWModCatalog.ReadmeLimit + 4) + " True");
 
                 // A README.md as rich text.
                 Check.Str("markdown: heading, joined paragraph, bold and italic, a list, a link, code, a rule, a Unity tag left alone",
@@ -76,32 +73,32 @@ namespace UnderworldRevisited.Tools
                     + "• item one/    • nested/1. first//See the site (https://x.org) and code with my_mod_name.///    raw *text*/< b>not bold< /b>");
 
                 // Written and read back; switching on again.
-                UWModOrder lOOrder = new UWModOrder();
+                UWModOrder order = new UWModOrder();
 
-                lOOrder.Order.AddRange(new[] { "o.gamma", "o.beta", "o.alpha", "o.delta" });
-                Check.Bool("write: order.json written", lOOrder.Write(lsRoot) == null, true);
+                order.Order.AddRange(new[] { "o.gamma", "o.beta", "o.alpha", "o.delta" });
+                Check.Bool("write: order.json written", order.Write(root) == null, true);
 
-                UWModCatalog lOAgain = UWModCatalog.Scan(lsRoot);
+                UWModCatalog again = UWModCatalog.Scan(root);
 
                 Check.Str("write: read back, nothing off - every mod loaded, each after what it requires",
-                    string.Join(" ", lOAgain.Loaded.ConvertAll(pOEntry => pOEntry.Id)), "o.beta o.gamma o.alpha o.delta");
-                Check.Str("write: the file's text", lOOrder.ToJson().Replace("\n", "/"),
+                    string.Join(" ", again.Loaded.ConvertAll(entry => entry.Id)), "o.beta o.gamma o.alpha o.delta");
+                Check.Str("write: the file's text", order.ToJson().Replace("\n", "/"),
                     "{/  \"order\": [/    \"o.gamma\",/    \"o.beta\",/    \"o.alpha\",/    \"o.delta\"/  ],/  \"disabled\": []/}/");
 
                 // A broken order.json: every mod on, alphabetically, with a warning.
-                File.WriteAllText(Path.Combine(lsRoot, UWModOrder.FileName), "{ \"order\": [ ", new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(root, UWModOrder.FileName), "{ \"order\": [ ", new UTF8Encoding(false));
 
-                UWModCatalog lOBroken = UWModCatalog.Scan(lsRoot);
+                UWModCatalog broken = UWModCatalog.Scan(root);
 
                 Check.Str("broken order.json: every mod on, alphabetically, a warning",
-                    string.Join(" ", lOBroken.Loaded.ConvertAll(pOEntry => pOEntry.Id)) + " " + lOBroken.Warnings.Exists(psLine => psLine.StartsWith(UWModOrder.FileName)),
+                    string.Join(" ", broken.Loaded.ConvertAll(entry => entry.Id)) + " " + broken.Warnings.Exists(line => line.StartsWith(UWModOrder.FileName)),
                     "o.alpha o.beta o.delta o.gamma True");
             }
             finally
             {
                 try
                 {
-                    Directory.Delete(lsRoot, true);
+                    Directory.Delete(root, true);
                 }
                 catch (IOException)
                 {

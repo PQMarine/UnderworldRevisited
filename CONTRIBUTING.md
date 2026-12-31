@@ -73,10 +73,19 @@ to you.
 - Run the self-check before you send a change; it must pass:
   `dotnet run --project Tools/UWSelfCheck -- "<your GOG or Steam installation>"`. A rule that can be
   tested without Unity should get a case there.
+- `Tools/Smoke/RunTour.ps1` starts the built game and visits every level of both games, in the
+  palette picture and in Remastered. Errors in the log, views without a world and missing shaders
+  are failures, and a page with pictures of the levels and the best-known places is written. Give
+  it saves of your own with `-Uw1Save` and `-Uw2Save`, and keep the pictures private: they show
+  the game's art.
 - **Where things go:** the game rules live in the engine-free layer `Assets/UWDataImport`
-  (no `UnityEngine`), the Unity side in `Assets/UWScripts`.
-- **Style:** follow the file you change. Names carry their kind as a prefix (`mO`, `lO`,
-  `pO`, `li`, `pb`, `ls`, ...), private methods start with `f`. Comments and messages are in
+  (no `UnityEngine`), the Unity side in `Assets/UWScripts`, in a folder and a namespace for each
+  area: `Shared` (input, pointer, interface kit, sound, the start), `World` (the 3D world and
+  what the player does in it), `Uw1`, `Uw2`, `ModernUi`, `Setup` (menu bar, help, manual) and
+  `Diagnostics` (the test runs). The self-check group `UnityAreas` pins which area uses which.
+- **Style:** follow the file you change. Names follow the common .NET style (`PascalCase` for
+  types and members, `camelCase` for parameters and locals, `_camelCase` for private fields,
+  `s_camelCase` for private static ones). Comments and messages are in
   English; a comment explains why, and for a game rule names the original routine it follows.
 
 ## What must not go in

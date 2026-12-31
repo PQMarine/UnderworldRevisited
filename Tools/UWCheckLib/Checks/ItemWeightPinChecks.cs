@@ -6,67 +6,67 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// A THING'S WEIGHT, PINNED (cleanup plan 2 phase B step 11, its eleventh cluster, 2026-11-29): every object lying in a
-    /// square of the shipped levels of both games weighed by the second game's ItemWeight (UWTrapRulesUw2, the plates) with the level's
-    /// list for its contents, kept per level as a hash in Pins/item-weight.txt. Recorded before ItemWeight became the
-    /// inventory's one weight (UWInventoryWeight).
+    /// A THING'S WEIGHT, PINNED: every object lying in a square of the shipped levels of both games weighed by the second
+    /// game's ItemWeight (UWTrapRulesUw2, the plates) with the level's list for its contents, kept per level as a hash in
+    /// Pins/item-weight.txt.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckItemWeightPin(CheckContext pOContext)
+        private static void CheckItemWeightPin(CheckContext context)
         {
             Check.Group("A thing's weight (every shipped object of both games)");
 
-            SortedDictionary<string, string> lONow = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
+            SortedDictionary<string, string> now = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
 
-            if (pOContext.Data != null)
-                fWeighLevels("uw1", pOContext.Data, lONow);
+            if (context.Data != null)
+                WeighLevels("uw1", context.Data, now);
 
-            if (pOContext.Uw2DataPath != null)
-                fWeighLevels("uw2", new DataImport(pOContext.Uw2DataPath, null, null, UWGameProfiles.Uw2), lONow);
+            if (context.Uw2DataPath != null)
+                WeighLevels("uw2", new DataImport(context.Uw2DataPath, null, null, UWGameProfiles.Uw2), now);
 
-            fComparePins(pOContext, "item-weight.txt", "item weight", lONow, psKey => psKey.Substring(0, 3));
+            ComparePins(context, "item-weight.txt", "item weight", now, key => key.Substring(0, 3));
         }
 
-        private static void fWeighLevels(string psGame, DataImport pOData, SortedDictionary<string, string> pONow)
+        private static void WeighLevels(string game, DataImport data, SortedDictionary<string, string> now)
         {
-            for (int liLevel = 0; liLevel < pOData.Levels.Count; liLevel++)
+            for (int levelIndex = 0; levelIndex < data.Session.World.Levels.Count; levelIndex++)
             {
-                UWLevel lOLevel = pOData.Levels[liLevel];
+                UWLevel level = data.Session.World.Levels[levelIndex];
 
-                if (lOLevel == null || lOLevel.Masterlist == null)
+                if (level == null || level.Masterlist == null)
                     continue;
 
-                StringBuilder lOText = new StringBuilder();
-                uint luHash = 2166136261u;
-                long llTotal = 0;
-                int liWeighed = 0;
+                StringBuilder text = new StringBuilder();
+                uint hash = 2166136261u;
+                long total = 0;
+                int weighed = 0;
 
                 // The things lying in the squares (a freed record's chain may run in a circle; the game weighs only these).
-                List<UWObject> lOLying = new List<UWObject>();
+                List<UWObject> lying = new List<UWObject>();
 
-                foreach (UWTile lOTile in lOLevel.TileData)
+                foreach (UWTile tile in level.TileData)
                 {
-                    if (lOTile != null && lOTile.ObjectsInTile != null)
-                        lOLying.AddRange(lOTile.ObjectsInTile);
+                    if (tile != null && tile.ObjectsInTile != null)
+                        lying.AddRange(tile.ObjectsInTile);
                 }
 
-                foreach (UWObject lOThing in lOLying)
+                foreach (UWObject obj in lying)
                 {
-                    if (lOThing == null)
+                    // A trap or trigger has no contents, its link names what it works on.
+                    if (obj == null || UWObjectIds.Major(obj.ID) == UWObjectMechanics.TrapMajorClass)
                         continue;
 
-                    int liAt = lOLevel.Masterlist.IndexOf(lOThing);
+                    int at = level.Masterlist.IndexOf(obj);
 
-                    int liWeight = UWInventoryWeight.GetItemTenthStones(lOThing, pOData.CommonObjectProperties, lOLevel.Masterlist);
+                    int weight = data.GameData.CommonObjectProperties.WeighTenthStones(obj);
 
-                    luHash = (luHash ^ (uint)liAt) * 16777619u;
-                    luHash = (luHash ^ (uint)liWeight) * 16777619u;
-                    llTotal += liWeight;
-                    liWeighed++;
+                    hash = (hash ^ (uint)at) * 16777619u;
+                    hash = (hash ^ (uint)weight) * 16777619u;
+                    total += weight;
+                    weighed++;
                 }
 
-                pONow[psGame + " level " + (liLevel + 1).ToString("D2")] = liWeighed + " things, " + llTotal + " tenths, " + luHash.ToString("X8");
+                now[game + " level " + (levelIndex + 1).ToString("D2")] = weighed + " things, " + total + " tenths, " + hash.ToString("X8");
             }
         }
     }

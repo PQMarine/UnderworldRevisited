@@ -4,162 +4,162 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// Cleanup step 3.3 (2026-10-17): IUWWorld.Damage with UWBlow. Pinned: what each site's blow
-    /// carries (type, attacker) and where it lands in a fake world - since cleanup step 4.8
-    /// (2026-10-18) a creature takes the attacker with the damage: a missile's launcher, a
+    /// IUWWorldBlows.Damage with UWBlow. Pinned: what each site's blow
+    /// carries (type, attacker) and where it lands in a fake world. A creature takes the attacker with
+    /// the damage: a missile's launcher, a
     /// creature's blow its index, damage nobody dealt nobody, the player's blow (a miss with 0) and
     /// the target spells the player, a blast its caster unless it strikes the caster himself;
     /// nothing on a destroyed creature, the curse and the backfire on the player only, a damage
     /// trap's strike on a thing in flight.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckBlow()
+        private void CheckBlow()
         {
-            Check.Group("Blow (UWBlow, UWBlowRouting, IUWWorld.Damage - cleanup step 3.3)");
+            Check.Group("Blow (UWBlow, UWBlowRouting, IUWWorldBlows.Damage - cleanup step 3.3)");
 
-            fCheckBlowFactories();
-            fCheckBlowRouting();
+            CheckBlowFactories();
+            CheckBlowRouting();
         }
 
-        private static void fExpectBlow(string psName, UWBlow pOBlow, int piType, int piAttacker)
+        private static void ExpectBlow(string name, UWBlow blow, int type, int attacker)
         {
-            fExpectInt(psName + ": damage type", pOBlow.DamageType, piType);
-            fExpectInt(psName + ": attacker", pOBlow.Attacker, piAttacker);
+            ExpectInt(name + ": damage type", blow.DamageType, type);
+            ExpectInt(name + ": attacker", blow.Attacker, attacker);
         }
 
-        /// <summary>Each site's blow as it was before the step; the attacker is the one the struck
-        /// creature's damage event took (the pending one until cleanup step 4.8).</summary>
-        private static void fCheckBlowFactories()
+        /// <summary>Each site's blow; the attacker is the one the struck
+        /// creature's damage event takes.</summary>
+        private static void CheckBlowFactories()
         {
-            fExpectBlow("player's blow (bash, the player's)", UWBlow.PlayerBlow(5), UWDamageTypes.Physical, UWCritterBrain.PlayerIndex);
-            fExpectBlow("player's miss (0, the player's)", UWBlow.PlayerBlow(0), UWDamageTypes.Physical, UWCritterBrain.PlayerIndex);
-            fExpectBlow("creature's blow (bash, its index)", UWBlow.CreatureBlow(4, 9), UWDamageTypes.Physical, 9);
-            fExpectBlow("missile (its type, its launcher)", UWBlow.Missile(3, UWDamageTypes.Missile, 12), UWDamageTypes.Missile, 12);
+            ExpectBlow("player's blow (bash, the player's)", UWBlow.PlayerBlow(5), UWDamageTypes.Physical, UWCritterBrain.PlayerIndex);
+            ExpectBlow("player's miss (0, the player's)", UWBlow.PlayerBlow(0), UWDamageTypes.Physical, UWCritterBrain.PlayerIndex);
+            ExpectBlow("creature's blow (bash, its index)", UWBlow.CreatureBlow(4, 9), UWDamageTypes.Physical, 9);
+            ExpectBlow("missile (its type, its launcher)", UWBlow.Missile(3, UWDamageTypes.Missile, 12), UWDamageTypes.Missile, 12);
 
-            fExpectInt("blast: a creature's blast is charged to the caster",
+            ExpectInt("blast: a creature's blast is charged to the caster",
                 UWBlow.Blast(6, UWDamageTypes.Fire, 9).Attacker, 9);
-            fExpectInt("blast: the player's blast is charged to the player",
+            ExpectInt("blast: the player's blast is charged to the player",
                 UWBlow.Blast(6, UWDamageTypes.Fire, UWCritterBrain.PlayerIndex).Attacker, UWCritterBrain.PlayerIndex);
-            fExpectInt("blast: a blast without an attacker is nobody's (damage_square from src 0, cleanup 4.10)",
+            ExpectInt("blast: a blast without an attacker is nobody's (damage_square from src 0, cleanup 4.10)",
                 UWBlow.Blast(6, UWDamageTypes.Fire, UWBlow.NoBlastAttacker).Attacker, UWBlow.Nobody);
-            fExpectInt("blast: a blast from 0 is nobody's", UWBlow.Blast(6, UWDamageTypes.Fire, UWBlow.Nobody).Attacker,
+            ExpectInt("blast: a blast from 0 is nobody's", UWBlow.Blast(6, UWDamageTypes.Fire, UWBlow.Nobody).Attacker,
                 UWBlow.Nobody);
-            fExpectInt("blast: keeps the blast's type", UWBlow.Blast(6, UWDamageTypes.Magic, 1).DamageType,
+            ExpectInt("blast: keeps the blast's type", UWBlow.Blast(6, UWDamageTypes.Magic, 1).DamageType,
                 UWDamageTypes.Magic);
 
-            fExpectBlow("target spell (the player's)", UWBlow.TargetSpell(0xFF, UWDamageTypes.Magic), UWDamageTypes.Magic,
+            ExpectBlow("target spell (the player's)", UWBlow.TargetSpell(0xFF, UWDamageTypes.Magic), UWDamageTypes.Magic,
                 UWCritterBrain.PlayerIndex);
-            fExpectBlow("damage trap on a creature (nobody's)", UWBlow.Trap(8, UWDamageTypes.Physical), UWDamageTypes.Physical,
+            ExpectBlow("damage trap on a creature (nobody's)", UWBlow.Trap(8, UWDamageTypes.Physical), UWDamageTypes.Physical,
                 UWBlow.Nobody);
-            fExpectBlow("ward (bash, nobody's)", UWBlow.Ward(3), UWDamageTypes.Physical, UWBlow.Nobody);
-            fExpectBlow("lava under a creature (plain fire, nobody's)", UWBlow.Lava(1), UWDamageTypes.PlainFire, UWBlow.Nobody);
-            fExpectBool("a blow to the player strikes the player only",
+            ExpectBlow("ward (bash, nobody's)", UWBlow.Ward(3), UWDamageTypes.Physical, UWBlow.Nobody);
+            ExpectBlow("lava under a creature (plain fire, nobody's)", UWBlow.Lava(1), UWDamageTypes.PlainFire, UWBlow.Nobody);
+            ExpectBool("a blow to the player strikes the player only",
                 UWBlow.ToPlayer(UWDamageRequest.Curse(3)).StrikesPlayerOnly && !UWBlow.PlayerBlow(2).StrikesPlayerOnly, true);
-            fExpectInt("nobody is attacker 0 (damage_critter's who = 0)", UWBlow.Nobody, 0);
+            ExpectInt("nobody is attacker 0 (damage_critter's who = 0)", UWBlow.Nobody, 0);
         }
 
         /// <summary>The routing in a fake world: what lands where, in which order.</summary>
-        private static void fCheckBlowRouting()
+        private void CheckBlowRouting()
         {
-            UWDamageTarget lOCreature = UWDamageTarget.Creature(7);
+            UWDamageTarget creature = UWDamageTarget.Creature(7);
 
-            List<string> lOLog = fLand(lOCreature, UWBlow.Missile(4, UWDamageTypes.Missile, 12));
-            fExpectBool("missile on a creature: the damage with the launcher",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 4 type 64 by 12", true);
+            List<string> log = Land(creature, UWBlow.Missile(4, UWDamageTypes.Missile, 12));
+            ExpectBool("missile on a creature: the damage with the launcher",
+                log.Count == 1 && log[0] == "Creature 7 takes 4 type 64 by 12", true);
 
-            lOLog = fLand(lOCreature, UWBlow.CreatureBlow(5, 9));
-            fExpectBool("creature's blow: the damage with the attacker",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 5 type 4 by 9", true);
+            log = Land(creature, UWBlow.CreatureBlow(5, 9));
+            ExpectBool("creature's blow: the damage with the attacker",
+                log.Count == 1 && log[0] == "Creature 7 takes 5 type 4 by 9", true);
 
-            lOLog = fLand(lOCreature, UWBlow.CreatureBlow(0, 9));
-            fExpectBool("creature's blow that missed: 0 still lands, so the defender records the attacker",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 0 type 4 by 9", true);
+            log = Land(creature, UWBlow.CreatureBlow(0, 9));
+            ExpectBool("creature's blow that missed: 0 still lands, so the defender records the attacker",
+                log.Count == 1 && log[0] == "Creature 7 takes 0 type 4 by 9", true);
 
-            lOLog = fLand(lOCreature, UWBlow.Ward(3));
-            fExpectBool("ward: nobody's", lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 3 type 4 by 0", true);
+            log = Land(creature, UWBlow.Ward(3));
+            ExpectBool("ward: nobody's", log.Count == 1 && log[0] == "Creature 7 takes 3 type 4 by 0", true);
 
-            lOLog = fLand(lOCreature, UWBlow.Lava(1));
-            fExpectBool("lava: plain fire, nobody's", lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 1 type 8 by 0", true);
+            log = Land(creature, UWBlow.Lava(1));
+            ExpectBool("lava: plain fire, nobody's", log.Count == 1 && log[0] == "Creature 7 takes 1 type 8 by 0", true);
 
-            lOLog = fLand(lOCreature, UWBlow.PlayerBlow(6));
-            fExpectBool("player's blow: bash, the player's", lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 6 type 4 by 1", true);
+            log = Land(creature, UWBlow.PlayerBlow(6));
+            ExpectBool("player's blow: bash, the player's", log.Count == 1 && log[0] == "Creature 7 takes 6 type 4 by 1", true);
 
-            lOLog = fLand(lOCreature, UWBlow.PlayerBlow(0));
-            fExpectBool("player's miss: 0 lands, the creature records the player",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 0 type 4 by 1", true);
+            log = Land(creature, UWBlow.PlayerBlow(0));
+            ExpectBool("player's miss: 0 lands, the creature records the player",
+                log.Count == 1 && log[0] == "Creature 7 takes 0 type 4 by 1", true);
 
             // A MAGE CAUGHT IN ITS OWN FIREBALL is hit by the mage (damage_critter stores the
-            // launcher's own index; cleanup 4.10, 2026-10-18 - the player's until then).
-            lOLog = fLand(lOCreature, UWBlow.Blast(6, UWDamageTypes.Fire, 7));
-            fExpectBool("blast on its own caster: the caster's, not the player's",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 6 type 11 by 7", true);
+            // launcher's own index).
+            log = Land(creature, UWBlow.Blast(6, UWDamageTypes.Fire, 7));
+            ExpectBool("blast on its own caster: the caster's, not the player's",
+                log.Count == 1 && log[0] == "Creature 7 takes 6 type 11 by 7", true);
 
-            lOLog = fLand(lOCreature, UWBlow.Blast(6, UWDamageTypes.Fire, UWBlow.NoBlastAttacker));
-            fExpectBool("blast nobody launched: nobody's, not the player's",
-                lOLog.Count == 1 && lOLog[0] == "Creature 7 takes 6 type 11 by 0", true);
+            log = Land(creature, UWBlow.Blast(6, UWDamageTypes.Fire, UWBlow.NoBlastAttacker));
+            ExpectBool("blast nobody launched: nobody's, not the player's",
+                log.Count == 1 && log[0] == "Creature 7 takes 6 type 11 by 0", true);
 
-            FakeWorld lOWorld = new FakeWorld();
+            FakeWorld world = new FakeWorld(_context);
 
-            // Only a REMOVED creature takes nothing; a dying one takes the blow with its attacker since
-            // cleanup step 4.12c (2026-10-19, as the original's damage_critter; "destroyed" until then).
-            lOWorld.RemovedCreatures.Add(7);
-            lOWorld.Damage(lOCreature, UWBlow.CreatureBlow(5, 9));
-            lOWorld.Damage(lOCreature, UWBlow.Missile(5, UWDamageTypes.Missile, 9));
-            fExpectInt("a removed creature: no attacker, no damage", lOWorld.Blows.Count, 0);
+            // Only a REMOVED creature takes nothing; a dying one takes the blow with its attacker,
+            // as the original's damage_critter.
+            world.RemovedCreatures.Add(7);
+            world.Blows.Damage(creature, UWBlow.CreatureBlow(5, 9));
+            world.Blows.Damage(creature, UWBlow.Missile(5, UWDamageTypes.Missile, 9));
+            ExpectInt("a removed creature: no attacker, no damage", world.BlowLines.Count, 0);
 
-            lOLog = fLand(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(5)));
-            fExpectBool("trap on the player: his hit points, type 4 (whack_thing, B5)",
-                lOLog.Count == 1 && lOLog[0] == "player takes 5 type 4", true);
+            log = Land(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Trap(5)));
+            ExpectBool("trap on the player: his hit points, type 4 (whack_thing, B5)",
+                log.Count == 1 && log[0] == "player takes 5 type 4", true);
 
-            lOLog = fLand(UWDamageTarget.ThePlayer, UWBlow.Trap(5, UWDamageTypes.Physical));
-            fExpectBool("a blow without a request on the player: plain damage of its type",
-                lOLog.Count == 1 && lOLog[0] == "player takes 5 type 4", true);
+            log = Land(UWDamageTarget.ThePlayer, UWBlow.Trap(5, UWDamageTypes.Physical));
+            ExpectBool("a blow without a request on the player: plain damage of its type",
+                log.Count == 1 && log[0] == "player takes 5 type 4", true);
 
-            lOLog = fLand(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Curse(3)));
-            fExpectBool("curse: the player's curse with its dice", lOLog.Count == 1 && lOLog[0] == "player cursed 3", true);
+            log = Land(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Curse(3)));
+            ExpectBool("curse: the player's curse with its dice", log.Count == 1 && log[0] == "player cursed 3", true);
 
-            lOLog = fLand(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Backfire(2)));
-            fExpectBool("backfire: the player's backfire with its dice", lOLog.Count == 1 && lOLog[0] == "player backfire 2", true);
+            log = Land(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(UWDamageRequest.Backfire(2)));
+            ExpectBool("backfire: the player's backfire with its dice", log.Count == 1 && log[0] == "player backfire 2", true);
 
-            lOLog = fLand(lOCreature, UWBlow.ToPlayer(UWDamageRequest.Curse(3)));
-            fExpectInt("curse on a creature: nothing", lOLog.Count, 0);
+            log = Land(creature, UWBlow.ToPlayer(UWDamageRequest.Curse(3)));
+            ExpectInt("curse on a creature: nothing", log.Count, 0);
 
-            // The player's end takes a request whole (cleanup step 4.2, 2026-10-17).
-            FakeWorld lORequestWorld = new FakeWorld();
-            UWDamageRequest lOBlowRequest = UWDamageRequest.CreatureBlow(9, 2, true);
+            // The player's end takes a request whole.
+            FakeWorld requestWorld = new FakeWorld(_context);
+            UWDamageRequest blowRequest = Session.DamagePipeline.CreatureBlow(9, 2, true);
 
-            lORequestWorld.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(lOBlowRequest));
-            fExpectBool("request: reaches the player's end whole (part, armour, halving, flash)",
-                lORequestWorld.PlayerRequests.Count == 1 && lORequestWorld.PlayerRequests[0].BodyPart == 2
-                && lORequestWorld.PlayerRequests[0].SubtractArmour && lORequestWorld.PlayerRequests[0].HalveOnEasy
-                && lORequestWorld.PlayerRequests[0].FlashColour == UWDamageRequest.CriticalFlashColour, true);
+            requestWorld.Blows.Damage(UWDamageTarget.ThePlayer, UWBlow.ToPlayer(blowRequest));
+            ExpectBool("request: reaches the player's end whole (part, armour, halving, flash)",
+                requestWorld.PlayerRequests.Count == 1 && requestWorld.PlayerRequests[0].BodyPart == 2
+                && requestWorld.PlayerRequests[0].SubtractArmour && requestWorld.PlayerRequests[0].HalveOnEasy
+                && requestWorld.PlayerRequests[0].FlashColour == UWDamageRequest.CriticalFlashColour, true);
 
-            lOLog = fLand(lOCreature, UWBlow.ToPlayer(UWDamageRequest.Lava(1)));
-            fExpectInt("request on a creature: nothing, it strikes the player only", lOLog.Count, 0);
+            log = Land(creature, UWBlow.ToPlayer(UWDamageRequest.Lava(1)));
+            ExpectInt("request on a creature: nothing, it strikes the player only", log.Count, 0);
 
-            lOLog = fLand(UWDamageTarget.ObjectOf(new UWObject(0x140)), UWBlow.ToPlayer(UWDamageRequest.Lava(1)));
-            fExpectInt("request on an object: nothing", lOLog.Count, 0);
+            log = Land(UWDamageTarget.ObjectOf(new UWObject(0x140)), UWBlow.ToPlayer(UWDamageRequest.Lava(1)));
+            ExpectInt("request on an object: nothing", log.Count, 0);
 
-            lOLog = fLand(UWDamageTarget.ObjectOf(new UWObject(0x140)), UWBlow.CreatureBlow(4, 9));
-            fExpectBool("creature's blow on a door: only the damage, an object keeps no attacker",
-                lOLog.Count == 1 && lOLog[0] == "object 320 takes 4 type 4", true);
+            log = Land(UWDamageTarget.ObjectOf(new UWObject(0x140)), UWBlow.CreatureBlow(4, 9));
+            ExpectBool("creature's blow on a door: only the damage, an object keeps no attacker",
+                log.Count == 1 && log[0] == "object 320 takes 4 type 4", true);
 
-            lOLog = fLand(UWDamageTarget.InFlight(1030), UWBlow.Trap(6, UWDamageTypes.Physical));
-            fExpectBool("damage trap on a thing in flight: its strike, bash",
-                lOLog.Count == 1 && lOLog[0] == "flight 1030 takes 6 type 4", true);
+            log = Land(UWDamageTarget.InFlight(1030), UWBlow.Trap(6, UWDamageTypes.Physical));
+            ExpectBool("damage trap on a thing in flight: its strike, bash",
+                log.Count == 1 && log[0] == "flight 1030 takes 6 type 4", true);
 
-            UWBlowRouting.Land(null, lOCreature, UWBlow.PlayerBlow(1));
-            fExpectBool("routing without bodies does nothing", true, true);
+            Session.BlowRouting.Land(null, creature, UWBlow.PlayerBlow(1));
+            ExpectBool("routing without bodies does nothing", true, true);
         }
 
-        private static List<string> fLand(UWDamageTarget pOTarget, UWBlow pOBlow)
+        private List<string> Land(UWDamageTarget target, UWBlow blow)
         {
-            FakeWorld lOWorld = new FakeWorld();
+            FakeWorld world = new FakeWorld(_context);
 
-            lOWorld.Damage(pOTarget, pOBlow);
+            world.Blows.Damage(target, blow);
 
-            return lOWorld.Blows;
+            return world.BlowLines;
         }
     }
 }

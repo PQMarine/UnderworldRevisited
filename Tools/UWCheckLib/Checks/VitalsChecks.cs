@@ -4,267 +4,266 @@ using UWDataImport.UWData;
 namespace UnderworldRevisited.Tools
 {
     /// <summary>
-    /// The reference audit of 2026-10-12, vitals and player data: the rules of UWPlayerVitals
-    /// and UWPlayerData that were brought to the original (UnderworldExhumed) that day, each with
-    /// the function it follows.
+    /// The reference audit of vitals and player data: the rules of UWPlayerVitals and UWPlayerFile
+    /// that follow the original (UnderworldExhumed), each with the function it follows.
     /// </summary>
-    public static partial class SelfChecks
+    public sealed partial class SelfChecks
     {
-        private static void fCheckVitals(UWDataImport.DataImport pOData)
+        private void CheckVitals(UWDataImport.DataImport data)
         {
             Check.Group("Vitals and player data (reference audit 2026-10-12)");
 
-            fCheckNameLength(pOData);
+            CheckNameLength(data);
 
-            fCheckSpellDuration();
-            fCheckPlayerDataRoundTrip();
-            fCheckCurseFloor();
-            fCheckFlaskSteps();
-            fCheckTrainerMana();
-            fCheckSkillRaiseModes();
-            fCheckPlayerCompute();
-            fCheckLoreReset();
-            fCheckLeeches(pOData);
-            fCheckMotionStateNoise();
-            fCheckPoisonMinute();
-            fCheckStatusPassEvents();
-            fCheckCombatShake();
+            CheckSpellDuration();
+            CheckPlayerDataRoundTrip();
+            CheckCurseFloor();
+            CheckFlaskSteps();
+            CheckTrainerMana();
+            CheckSkillRaiseModes();
+            CheckPlayerCompute();
+            CheckLoreReset();
+            CheckLeeches(data);
+            CheckMotionStateNoise();
+            CheckPoisonMinute();
+            CheckStatusPassEvents();
+            CheckCombatShake();
 
             Check.Group("Vitals: what they tell, as events (cleanup step 3.6)");
 
-            fCheckVitalsEvents();
+            CheckVitalsEvents();
         }
 
         /// <summary>
-        /// The callbacks of IUWVitalsHost became events on UWPlayerVitals (cleanup step 3.6,
-        /// 2026-10-17): each is raised where the callback was called, in the same order, and
-        /// nobody listening is what no host was.
+        /// The callbacks of IUWVitalsHost are events on UWPlayerVitals: each is raised where the callback
+        /// was called, in the same order, and nobody listening is what no host was.
         /// </summary>
-        private static void fCheckVitalsEvents()
+        private void CheckVitalsEvents()
         {
-            System.Collections.Generic.List<string> lOTold = new System.Collections.Generic.List<string>();
-            UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost());
+            System.Collections.Generic.List<string> told = new System.Collections.Generic.List<string>();
+            UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost(), Session);
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
 
-            lOVitals.VitalsChanged += () => lOTold.Add("vitals");
-            lOVitals.DamageRecorded += () => lOTold.Add("damage");
-            lOVitals.MessageDue += psLine => lOTold.Add("message");
-            lOVitals.UnsteadyShakeDue += piTicks => lOTold.Add("unsteady " + piTicks);
-            lOVitals.StatusPassDue += () => lOTold.Add("status pass");
-            lOVitals.ActiveSpellsChanged += (pbHaste, pbRoaming, pbFrozen, pbTelekinesis) => lOTold.Add("spells");
+            vitals.VitalsChanged += () => told.Add("vitals");
+            vitals.DamageRecorded += () => told.Add("damage");
+            vitals.Skills.MessageDue += line => told.Add("message");
+            vitals.Needs.UnsteadyShakeDue += ticks => told.Add("unsteady " + ticks);
+            vitals.StatusPassDue += () => told.Add("status pass");
+            vitals.Spells.ActiveSpellsChanged += (haste, roaming, frozen, telekinesis) => told.Add("spells");
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(3, UWDamageTypes.None));
-            fExpectInt("vitals events: a hit is recorded, then the flasks change",
-                fIndexOfSequence(lOTold, "damage", "vitals"), 0);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Plain(3, UWDamageTypes.None));
+            ExpectInt("vitals events: a hit is recorded, then the flasks change",
+                IndexOfSequence(told, "damage", "vitals"), 0);
 
-            lOTold.Clear();
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(0, UWDamageTypes.None));
-            fExpectInt("vitals events: no damage, nothing told", lOTold.Count, 0);
+            told.Clear();
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Plain(0, UWDamageTypes.None));
+            ExpectInt("vitals events: no damage, nothing told", told.Count, 0);
 
-            int liLevel = lOVitals.Level;
+            int level = vitals.Skills.Level;
 
-            lOVitals.ChangeExperience(100000, 1);
-            fExpectBool("vitals events: a level-up is a message (level " + liLevel + " -> " + lOVitals.Level + ")",
-                lOVitals.Level > liLevel && lOTold.Contains("message"), true);
+            vitals.Skills.ChangeExperience(100000, 1);
+            ExpectBool("vitals events: a level-up is a message (level " + level + " -> " + vitals.Skills.Level + ")",
+                vitals.Skills.Level > level && told.Contains("message"), true);
 
-            lOTold.Clear();
-            lOVitals.ShakeAfterPassingOut();
-            fExpectBool("vitals events: waking from a drink shakes 10 plus intoxication / 6",
-                lOTold.Count == 1 && lOTold[0] == "unsteady " + (10 + (lOVitals.Intoxication / 6)), true);
+            told.Clear();
+            vitals.Needs.ShakeAfterPassingOut();
+            ExpectBool("vitals events: waking from a drink shakes 10 plus intoxication / 6",
+                told.Count == 1 && told[0] == "unsteady " + (10 + (vitals.Needs.Intoxication / 6)), true);
 
-            lOTold.Clear();
-            lOVitals.RequestStatusPass();
-            fExpectBool("vitals events: the status pass is asked for", lOTold.Contains("status pass"), true);
+            told.Clear();
+            vitals.RequestStatusPass();
+            ExpectBool("vitals events: the status pass is asked for", told.Contains("status pass"), true);
 
-            lOTold.Clear();
-            lOVitals.EndAllSpells();
-            fExpectBool("vitals events: clearing the spells tells the active spells", lOTold.Contains("spells"), true);
+            told.Clear();
+            vitals.Spells.EndAllSpells();
+            ExpectBool("vitals events: clearing the spells tells the active spells", told.Contains("spells"), true);
 
             // Nobody listening: nothing is told and nothing breaks.
-            UWPlayerVitals lOAlone = new UWPlayerVitals(null);
+            UWPlayerVitals alone = new UWPlayerVitals(null, Session);
 
-            lOAlone.Initialise(null, UWPlayerVitals.StartValues.Default);
-            UWDamagePipeline.Apply(lOAlone, UWDamageRequest.Plain(3, UWDamageTypes.None));
-            lOAlone.ShakeAfterPassingOut();
-            lOAlone.ChangeExperience(100000, 1);
-            fExpectBool("vitals events: without listeners the vitals still change", lOAlone.CurrentHP < lOAlone.MaxHP, true);
+            alone.Initialise(null, UWPlayerVitals.StartValues.Default);
+            Session.DamagePipeline.Apply(alone, UWDamageRequest.Plain(3, UWDamageTypes.None));
+            alone.Needs.ShakeAfterPassingOut();
+            alone.Skills.ChangeExperience(100000, 1);
+            ExpectBool("vitals events: without listeners the vitals still change", alone.CurrentHP < alone.MaxHP, true);
         }
 
         /// <summary>COMBAT.C do_damage: only a blow or a missile shakes, level from the damage
-        /// before the Easy halving / 4, at most 3, none when nothing was dealt (C5, 2026-10-12).</summary>
-        private static void fCheckCombatShake()
+        /// before the Easy halving / 4, at most 3, none when nothing was dealt.</summary>
+        private void CheckCombatShake()
         {
-            CountingVitalsHost lOHost = new CountingVitalsHost();
-            UWPlayerVitals lOVitals = lOHost.Watch(new UWPlayerVitals(lOHost));
+            CountingVitalsHost host = new CountingVitalsHost();
+            UWPlayerVitals vitals = host.Watch(new UWPlayerVitals(host, Session));
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(12, UWDamageTypes.Physical));
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(8, UWDamageTypes.Poison));
-            fExpectInt("shake: plain damage (fall, poison, lava, trap) does not shake", lOHost.Shakes, 0);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Plain(12, UWDamageTypes.Physical));
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Plain(8, UWDamageTypes.Poison));
+            ExpectInt("shake: plain damage (fall, poison, lava, trap) does not shake", host.Shakes, 0);
 
-            // The blows through the damage pipeline since cleanup step 4.2 (2026-10-17), on Easy.
-            UWPlayerVitals.StartValues lOEasy = UWPlayerVitals.StartValues.Default;
+            // The blows go through the damage pipeline, on Easy.
+            UWPlayerVitals.StartValues easy = UWPlayerVitals.StartValues.Default;
 
-            lOEasy.EasyDifficulty = true;
+            easy.EasyDifficulty = true;
 
-            UWPlayerVitals lOEasyVitals = lOHost.Watch(new UWPlayerVitals(lOHost));
+            UWPlayerVitals easyVitals = host.Watch(new UWPlayerVitals(host, Session));
 
-            lOEasyVitals.Initialise(null, lOEasy);
+            easyVitals.Initialise(null, easy);
 
-            UWDamagePipeline.Apply(lOEasyVitals, UWDamageRequest.CreatureBlow(14, 0, false));
-            fExpectInt("shake: a blow of 14, 7 on Easy, shakes at level 3", lOHost.LastShakeLevel, 3);
+            Session.DamagePipeline.Apply(easyVitals, Session.DamagePipeline.CreatureBlow(14, 0, false));
+            ExpectInt("shake: a blow of 14, 7 on Easy, shakes at level 3", host.LastShakeLevel, 3);
 
-            UWDamagePipeline.Apply(lOEasyVitals, UWDamageRequest.CreatureBlow(5, 0, false));
-            fExpectInt("shake: a blow of 5 sets level 1 (overwriting)", lOHost.LastShakeLevel, 1);
+            Session.DamagePipeline.Apply(easyVitals, Session.DamagePipeline.CreatureBlow(5, 0, false));
+            ExpectInt("shake: a blow of 5 sets level 1 (overwriting)", host.LastShakeLevel, 1);
 
-            UWDamagePipeline.Apply(lOEasyVitals, UWDamageRequest.CreatureBlow(1, 0, false));
-            fExpectInt("shake: nothing dealt, no shake", lOHost.Shakes, 2);
+            Session.DamagePipeline.Apply(easyVitals, Session.DamagePipeline.CreatureBlow(1, 0, false));
+            ExpectInt("shake: nothing dealt, no shake", host.Shakes, 2);
         }
 
         /// <summary>
         /// PLAYTIME.C duration_check and set_curmagic, USEITEMS.C UseFood: the status pass where a
-        /// worn curse strikes comes when a spell begins or ends or the mushroom changes - never
-        /// on a quiet tick (C4, the user's decision of 2026-10-12).
+        /// worn curse strikes comes when a spell begins or ends or the mushroom changes, never
+        /// on a quiet tick.
         /// </summary>
-        private static void fCheckStatusPassEvents()
+        private void CheckStatusPassEvents()
         {
-            CountingVitalsHost lOHost = new CountingVitalsHost();
-            UWPlayerVitals lOVitals = lOHost.Watch(new UWPlayerVitals(lOHost));
+            CountingVitalsHost host = new CountingVitalsHost();
+            UWPlayerVitals vitals = host.Watch(new UWPlayerVitals(host, Session));
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
-            lOHost.StatusPasses = 0;
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            host.StatusPasses = 0;
 
-            for (int liTick = 0; liTick < 30; liTick++)
-                lOVitals.RunGameTick(0);
+            for (int tick = 0; tick < 30; tick++)
+                vitals.RunGameTick(0);
 
-            fExpectInt("status pass: thirty quiet ticks run none (no curse while standing still)", lOHost.StatusPasses, 0);
+            ExpectInt("status pass: thirty quiet ticks run none (no curse while standing still)", host.StatusPasses, 0);
 
-            lOVitals.TryAddActiveSpell(3, 1, 2);
-            fExpectInt("status pass: a spell begins (set_curmagic)", lOHost.StatusPasses, 1);
+            vitals.Spells.TryAddActiveSpell(3, 1, 2);
+            ExpectInt("status pass: a spell begins (set_curmagic)", host.StatusPasses, 1);
 
-            lOVitals.RunGameTick(0);
-            fExpectInt("status pass: a tick that only counts down runs none", lOHost.StatusPasses, 1);
+            vitals.RunGameTick(0);
+            ExpectInt("status pass: a tick that only counts down runs none", host.StatusPasses, 1);
 
-            lOVitals.RunGameTick(0);
-            fExpectInt("status pass: the spell ends (duration_check)", lOHost.StatusPasses, 2);
+            vitals.RunGameTick(0);
+            ExpectInt("status pass: the spell ends (duration_check)", host.StatusPasses, 2);
 
-            lOVitals.AddHallucination();
-            fExpectInt("status pass: the mushroom eaten (UseFood)", lOHost.StatusPasses, 3);
+            vitals.Needs.AddHallucination();
+            ExpectInt("status pass: the mushroom eaten (UseFood)", host.StatusPasses, 3);
 
-            lOVitals.RunGameTick(0);
-            fExpectInt("status pass: the mushroom wearing off", lOHost.StatusPasses, 4);
+            vitals.RunGameTick(0);
+            ExpectInt("status pass: the mushroom wearing off", host.StatusPasses, 4);
         }
 
         /// <summary>PLAYTIME.C duration_check: the poison works on the global plyregen[1] % 3.</summary>
-        private static void fCheckPoisonMinute()
+        private void CheckPoisonMinute()
         {
-            UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
+            UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
 
-            lOVitals.RunGameTick(0);
-            lOVitals.ApplyPoison(5);
-            lOVitals.RunGameTick(0);
-            fExpectInt("poison: poisoned after tick 1, nothing on tick 2", (int)lOVitals.CurrentHP, 10);
-            lOVitals.RunGameTick(0);
-            fExpectInt("poison: tick 3 is the minute and hurts 5", (int)lOVitals.CurrentHP, 5);
-            fExpectInt("poison: and drops to 4", lOVitals.Poison, 4);
+            vitals.RunGameTick(0);
+            vitals.ApplyPoison(5);
+            vitals.RunGameTick(0);
+            ExpectInt("poison: poisoned after tick 1, nothing on tick 2", (int)vitals.CurrentHP, 10);
+            vitals.RunGameTick(0);
+            ExpectInt("poison: tick 3 is the minute and hurts 5", (int)vitals.CurrentHP, 5);
+            ExpectInt("poison: and drops to 4", vitals.Poison, 4);
         }
 
         /// <summary>PLAYMOVE.C set_sound: four more for any motion_state bit, also standing.</summary>
-        private static void fCheckMotionStateNoise()
+        private void CheckMotionStateNoise()
         {
-            CountingVitalsHost lOHost = new CountingVitalsHost { IsInMotionState = true };
-            UWPlayerVitals lOVitals = lOHost.Watch(new UWPlayerVitals(lOHost));
+            CountingVitalsHost host = new CountingVitalsHost { IsInMotionState = true };
+            UWPlayerVitals vitals = host.Watch(new UWPlayerVitals(host, Session));
 
-            lOVitals.Initialise(null, UWPlayerVitals.StartValues.Default);
-            lOVitals.TickQuietness(UWPlayerTick.PitTicksPerSecond);
-            fExpectInt("noise: standing in a motion state (floating, lava, shaking) is 4", lOVitals.Quietness,
+            vitals.Initialise(null, UWPlayerVitals.StartValues.Default);
+            vitals.Noise.TickQuietness(UWPlayerTick.PitTicksPerSecond);
+            ExpectInt("noise: standing in a motion state (floating, lava, shaking) is 4", vitals.Noise.Quietness,
                 UWCritterRules.PlayerNoiseWater);
 
-            CountingVitalsHost lOQuiet = new CountingVitalsHost();
-            UWPlayerVitals lOStill = new UWPlayerVitals(lOQuiet);
+            CountingVitalsHost quiet = new CountingVitalsHost();
+            UWPlayerVitals still = new UWPlayerVitals(quiet, Session);
 
-            lOStill.Initialise(null, UWPlayerVitals.StartValues.Default);
-            lOStill.TickQuietness(UWPlayerTick.PitTicksPerSecond);
-            fExpectInt("noise: standing without one is 0", lOStill.Quietness, 0);
+            still.Initialise(null, UWPlayerVitals.StartValues.Default);
+            still.Noise.TickQuietness(UWPlayerTick.PitTicksPerSecond);
+            ExpectInt("noise: standing without one is 0", still.Noise.Quietness, 0);
         }
 
         /// <summary>USEITEMS.C UseMagic, the leeches: poison cleared, backfire(2), and line 0xE0
         /// (our 225) every time.</summary>
-        private static void fCheckLeeches(UWDataImport.DataImport pOData)
+        private void CheckLeeches(UWDataImport.DataImport data)
         {
-            UWInventoryModel lOInventory = new UWInventoryModel(() => pOData, () => null);
-            UWObject lOLeeches = new UWObject((ushort)UWItemUse.LeechObjectId);
-            BookHost lOHost = new BookHost();
-            UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
+            UWInventoryModel inventory = new UWInventoryModel(() => data, () => null, Session);
+            UWObject leeches = new UWObject((ushort)UWItemUse.LeechObjectId);
+            RecordingUsePort port = new RecordingUsePort();
+            UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
 
-            lOInventory.Backpack[2] = lOLeeches;
+            port.Register(Session);
+            inventory.Backpack[2] = leeches;
 
-            fExpectBool("leeches: used", UWItemUse.TryUseImmediately(lOLeeches, pOData, lOVitals, lOInventory, lOHost), true);
-            fExpectBool("leeches: the line comes without poison too", lOHost.GeneralMessages.Contains(225), true);
-            fExpectBool("leeches: they bite, at least 3 left", lOVitals.CurrentHP >= 3 && lOVitals.CurrentHP < 10, true);
-            fExpectBool("leeches: used up", lOHost.Consumed, true);
+            ExpectBool("leeches: used", Session.ItemUse.TryUseImmediately(leeches, data, vitals, inventory, UWUsedFrom.Pack), true);
+            ExpectBool("leeches: the line comes without poison too", port.Log.Contains("say 225"), true);
+            ExpectBool("leeches: they bite, at least 3 left", vitals.CurrentHP >= 3 && vitals.CurrentHP < 10, true);
+            ExpectBool("leeches: used up", inventory.Backpack[2] == null, true);
 
-            UWPlayerVitals lOWeak = fWoundedVitals(new FakeVitalsHost());
-            BookHost lOWeakHost = new BookHost();
-            UWObject lOMore = new UWObject((ushort)UWItemUse.LeechObjectId);
+            UWPlayerVitals weak = WoundedVitals(new FakeVitalsHost());
+            UWObject more = new UWObject((ushort)UWItemUse.LeechObjectId);
 
-            UWDamagePipeline.Apply(lOWeak, UWDamageRequest.Plain(7, UWDamageTypes.None));
-            lOWeak.ApplyPoison(5);
-            lOInventory.Backpack[2] = lOMore;
-            UWItemUse.TryUseImmediately(lOMore, pOData, lOWeak, lOInventory, lOWeakHost);
-            fExpectInt("leeches: at 3 hit points they do not bite", (int)lOWeak.CurrentHP, 3);
-            fExpectInt("leeches: and still take the poison", lOWeak.Poison, 0);
+            Session.DamagePipeline.Apply(weak, UWDamageRequest.Plain(7, UWDamageTypes.None));
+            weak.ApplyPoison(5);
+            inventory.Backpack[2] = more;
+            Session.ItemUse.TryUseImmediately(more, data, weak, inventory, UWUsedFrom.Pack);
+            RecordingUsePort.Remove(Session);
+            ExpectInt("leeches: at 3 hit points they do not bite", (int)weak.CurrentHP, 3);
+            ExpectInt("leeches: and still take the poison", weak.Poison, 0);
         }
 
         /// <summary>SKILLS.C get_skill clears the lore tries for Lore whatever the result;
         /// WORLDEV.C clear_loretry leaves the mobile objects themselves alone.</summary>
-        private static void fCheckLoreReset()
+        private void CheckLoreReset()
         {
-            CountingVitalsHost lOHost = new CountingVitalsHost();
-            UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+            CountingVitalsHost host = new CountingVitalsHost();
+            UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-            lOStart.Intelligence = 1;
+            start.Intelligence = 1;
 
-            UWPlayerVitals lOVitals = lOHost.Watch(new UWPlayerVitals(lOHost));
+            UWPlayerVitals vitals = host.Watch(new UWPlayerVitals(host, Session));
 
-            lOVitals.Initialise(null, lOStart);
+            vitals.Initialise(null, start);
 
-            int liLore = UWPlayerVitals.FirstNamedSkillNumber + (int)UWPlayerData.Skill.Lore;
+            int lore = UWPlayerSkills.FirstNamedSkillNumber + (int)UWSkill.Lore;
 
-            lOVitals.SetSkillByNumber(liLore, 5);
-            fExpectBool("lore: a raise above twice Intelligence fails", lOVitals.TryIncreaseSkill(liLore), false);
-            fExpectInt("lore: and still clears the lore tries", lOHost.Resets, 1);
-            fExpectInt("lore: and notes the skill for level 1 (player->lore[1], 0xC3)", lOVitals.LoreByLevel[1], 5);
-            fExpectInt("lore: other levels untouched", lOVitals.LoreByLevel[2], 0);
+            vitals.Skills.SetSkillByNumber(lore, 5);
+            ExpectBool("lore: a raise above twice Intelligence fails", vitals.Skills.TryIncreaseSkill(lore), false);
+            ExpectInt("lore: and still clears the lore tries", host.Resets, 1);
+            ExpectInt("lore: and notes the skill for level 1 (player->lore[1], 0xC3)", vitals.Record.LoreAt(1), 5);
+            ExpectInt("lore: other levels untouched", vitals.Record.LoreAt(2), 0);
 
-            System.Collections.Generic.List<UWObject> lOList = new System.Collections.Generic.List<UWObject>();
+            System.Collections.Generic.List<UWObject> list = new System.Collections.Generic.List<UWObject>();
 
-            for (int liSlot = 0; liSlot < UWLevArkLayout.MobileCount + 2; liSlot++)
-                lOList.Add(new UWObject(1) { Heading = 6 });
+            for (int slot = 0; slot < UWLevArkLayout.MobileCount + 2; slot++)
+                list.Add(new UWObject(1) { Heading = 6 });
 
-            UWLoreCheck.ResetAttempts(lOList, null);
-            fExpectInt("lore: a mobile slot keeps its heading (a creature's facing)", lOList[5].Heading, 6);
-            fExpectInt("lore: a static slot forgets the attempt", lOList[UWLevArkLayout.MobileCount + 1].Heading, 2);
+            UWLoreCheck.ResetAttempts(list, null);
+            ExpectInt("lore: a mobile slot keeps its heading (a creature's facing)", list[5].Heading, 6);
+            ExpectInt("lore: a static slot forgets the attempt", list[UWLevArkLayout.MobileCount + 1].Heading, 2);
         }
 
         /// <summary>player.h name[0x1E], CHARGEN.C pickopt: 29 characters survive the player
         /// record, and the input stops at the box's edge - the widest name it takes still fits the
         /// creation screen's 120-pixel name label (UWCharacterCreationScreen.LabelWidth).</summary>
-        private static void fCheckNameLength(UWDataImport.DataImport pOData)
+        private void CheckNameLength(UWDataImport.DataImport data)
         {
-            string lsLong = "Bartholomew Smith of Britain1";
+            string longName = "Bartholomew Smith of Britain1";
 
-            fExpectInt("name: 29 characters", UWCharacterGeneration.MaxNameLength, 29);
-            fExpectBool("name: 29 characters survive the player record",
-                UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = lsLong })).Name == lsLong, true);
-            fExpectBool("name: a 30th is cut",
-                UWPlayerData.FromPlain(UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter { Name = lsLong + "X" })).Name == lsLong, true);
+            ExpectInt("name: 29 characters", UWCharacterGeneration.MaxNameLength, 29);
+            ExpectBool("name: 29 characters survive the player record",
+                UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = longName }).Name == longName, true);
+            ExpectBool("name: a 30th is cut",
+                UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules) { Name = longName + "X" }).Name == longName, true);
 
-            UWFont lOFont = pOData != null && pOData.Fonts != null ? pOData.Fonts.Get(UWFonts.FontType.CharacterGeneration) : null;
+            UWFont font = data != null && data.GameData.Fonts != null ? data.GameData.Fonts.Get(UWFonts.FontType.CharacterGeneration) : null;
 
-            if (lOFont == null || !lOFont.IsLoaded)
+            if (font == null || !font.IsLoaded)
             {
                 // The GOG archive the check unpacks carries no FONT*.SYS.
                 Check.Pass("name: the widest name fits the label", "FONTCHAR.SYS not in this data folder, not measured");
@@ -272,246 +271,246 @@ namespace UnderworldRevisited.Tools
                 return;
             }
 
-            const string lsPrompt = "Name: ";
-            int liSpacing = UWTextLayout.CharacterSpacing;
-            char lcWidest = 'A';
+            const string Prompt = "Name: ";
+            int spacing = UWTextLayout.CharacterSpacing;
+            char widest = 'A';
 
-            for (char lcChar = ' '; lcChar <= '~'; lcChar++)
+            for (char ch = ' '; ch <= '~'; ch++)
             {
-                if (lOFont.MeasureText(lcChar.ToString(), 0, liSpacing) > lOFont.MeasureText(lcWidest.ToString(), 0, liSpacing))
-                    lcWidest = lcChar;
+                if (font.MeasureText(ch.ToString(), 0, spacing) > font.MeasureText(widest.ToString(), 0, spacing))
+                    widest = ch;
             }
 
-            string lsTyped = string.Empty;
+            string typed = string.Empty;
 
-            while (UWCharacterGeneration.AcceptsNameCharacter(lsTyped.Length, lOFont.MeasureText(lsPrompt + lsTyped, 0, liSpacing)))
-                lsTyped += lcWidest;
+            while (UWCharacterGeneration.AcceptsNameCharacter(typed.Length, font.MeasureText(Prompt + typed, 0, spacing)))
+                typed += widest;
 
-            int liWidth = lOFont.MeasureText(lsTyped, 0, liSpacing);
+            int width = font.MeasureText(typed, 0, spacing);
 
             Check.Bool("name: the widest name the input takes fits the 120-pixel label ("
-                + lsTyped.Length + " x '" + lcWidest + "', " + liWidth + " px)", liWidth <= 120, true);
+                + typed.Length + " x '" + widest + "', " + width + " px)", width <= 120, true);
         }
 
         /// <summary>
-        /// THE SETTING SkillRaises (per user, 2026-11-08): Highest always gives the chance point where it can
+        /// THE SETTING SkillRaises: Highest always gives the chance point where it can
         /// come; Fixed rolls it from what loading cannot change, so the same raise ends the same way whatever
         /// the random stands at, and keeps the original's odds; Off rolls as before.
         /// </summary>
-        private static void fCheckSkillRaiseModes()
+        private void CheckSkillRaiseModes()
         {
-            IUWGameHost lOOld = UWProgramRun.Current.Host;
+            IUWChoicesPort old = Session.Program.Choices;
 
             try
             {
                 // Mana from 10 under Intelligence 14: 11 (half the attribute is not above), and the chance
                 // point in 3 of Intelligence's range of 10 (14 - 11).
-                int fRaise(UWSkillRaiseEnum peMode, int piRandomBefore)
+                int Raise(UWSkillRaiseEnum mode, int randomBefore)
                 {
-                    UWProgramRun.Current.Host = new FakeGameHost { SkillRaises = peMode };
+                    Session.Program.Choices = new FakeChoicesPort { SkillRaises = mode };
 
-                    for (int i = 0; i < piRandomBefore; i++)
-                        UWRandom.Next(100);
+                    for (int i = 0; i < randomBefore; i++)
+                        Session.Random.Next(100);
 
-                    UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+                    UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-                    lOStart.Intelligence = 14;
+                    start.Intelligence = 14;
 
-                    UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 });
+                    UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 }, Session);
 
-                    lOVitals.Initialise(null, lOStart);
-                    lOVitals.SetSkillByNumber(UWPlayerVitals.ManaSkillNumber, 10);
-                    lOVitals.TryIncreaseSkill(UWPlayerVitals.ManaSkillNumber);
+                    vitals.Initialise(null, start);
+                    vitals.Skills.SetSkillByNumber(UWPlayerSkills.ManaSkillNumber, 10);
+                    vitals.Skills.TryIncreaseSkill(UWPlayerSkills.ManaSkillNumber);
 
-                    return lOVitals.GetSkillByNumber(UWPlayerVitals.ManaSkillNumber);
+                    return vitals.Skills.GetSkillByNumber(UWPlayerSkills.ManaSkillNumber);
                 }
 
-                fExpectInt("skill raises: Highest takes the chance point (10 to 12)", fRaise(UWSkillRaiseEnum.Highest, 0), 12);
-                fExpectInt("skill raises: ... wherever the random stands", fRaise(UWSkillRaiseEnum.Highest, 7), 12);
+                ExpectInt("skill raises: Highest takes the chance point (10 to 12)", Raise(UWSkillRaiseEnum.Highest, 0), 12);
+                ExpectInt("skill raises: ... wherever the random stands", Raise(UWSkillRaiseEnum.Highest, 7), 12);
 
-                System.Collections.Generic.HashSet<int> lOFixed = new System.Collections.Generic.HashSet<int>();
+                System.Collections.Generic.HashSet<int> fixedRaises = new System.Collections.Generic.HashSet<int>();
 
-                for (int liBefore = 0; liBefore < 12; liBefore++)
-                    lOFixed.Add(fRaise(UWSkillRaiseEnum.Fixed, liBefore));
+                for (int before = 0; before < 12; before++)
+                    fixedRaises.Add(Raise(UWSkillRaiseEnum.Fixed, before));
 
-                fExpectInt("skill raises: Fixed ends the same raise the same way, whatever the random (12 tries)", lOFixed.Count, 1);
+                ExpectInt("skill raises: Fixed ends the same raise the same way, whatever the random (12 tries)", fixedRaises.Count, 1);
 
-                System.Collections.Generic.HashSet<int> lOOff = new System.Collections.Generic.HashSet<int>();
+                System.Collections.Generic.HashSet<int> off = new System.Collections.Generic.HashSet<int>();
 
-                for (int liBefore = 0; liBefore < 40; liBefore++)
-                    lOOff.Add(fRaise(UWSkillRaiseEnum.Off, liBefore));
+                for (int before = 0; before < 40; before++)
+                    off.Add(Raise(UWSkillRaiseEnum.Off, before));
 
-                fExpectBool("skill raises: Off still rolls (11 and 12 both come in 40 tries)", lOOff.Contains(11) && lOOff.Contains(12), true);
+                ExpectBool("skill raises: Off still rolls (11 and 12 both come in 40 tries)", off.Contains(11) && off.Contains(12), true);
 
                 // The fixed roll spreads evenly: over many characters and raises, the share below k is k / range.
-                int liRange = 30;
-                int liBelow = 0;
-                int liCount = 0;
+                int range = 30;
+                int below = 0;
+                int count = 0;
 
-                foreach (string lsName in new[] { "", "PQMarine", "asd", "Avatar", "Murgo" })
+                foreach (string name in new[] { "", "PQMarine", "asd", "Avatar", "Murgo" })
                 {
-                    for (int liSkill = 0; liSkill < 20; liSkill++)
+                    for (int skill = 0; skill < 20; skill++)
                     {
-                        for (int liValue = 0; liValue < 30; liValue++)
+                        for (int value = 0; value < 30; value++)
                         {
-                            if (UWSkillRaise.FixedRoll(liRange, lsName, 15 + liSkill % 5, 20, 12 + liValue % 7, liSkill, liValue) < 10)
-                                liBelow++;
+                            if (UWSkillRaise.FixedRoll(range, name, 15 + skill % 5, 20, 12 + value % 7, skill, value) < 10)
+                                below++;
 
-                            liCount++;
+                            count++;
                         }
                     }
                 }
 
-                double ldShare = liBelow / (double)liCount;
+                double share = below / (double)count;
 
-                fExpectBool("skill raises: the fixed roll below 10 of 30 about a third of the time (" + ldShare.ToString("0.000") + ")",
-                    ldShare > 0.30 && ldShare < 0.37, true);
+                ExpectBool("skill raises: the fixed roll below 10 of 30 about a third of the time (" + share.ToString("0.000") + ")",
+                    share > 0.30 && share < 0.37, true);
                 // A group mantra's pick (Combat: three of the seven from attack) is fixed as well under Fixed,
-                // and still rolled under Off. fAdvanceGroup is private: called as Chant calls it.
-                System.Reflection.MethodInfo lOGroup = typeof(UWShrineRules).GetMethod("fAdvanceGroup",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                // and still rolled under Off. AdvanceGroup is private: called as Chant calls it.
+                System.Reflection.MethodInfo group = typeof(UWShrineRules).GetMethod("AdvanceGroup",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 
-                string fChantCombat(UWSkillRaiseEnum peMode, int piRandomBefore)
+                string ChantCombat(UWSkillRaiseEnum mode, int randomBefore)
                 {
-                    UWProgramRun.Current.Host = new FakeGameHost { SkillRaises = peMode };
+                    Session.Program.Choices = new FakeChoicesPort { SkillRaises = mode };
 
-                    for (int i = 0; i < piRandomBefore; i++)
-                        UWRandom.Next(100);
+                    for (int i = 0; i < randomBefore; i++)
+                        Session.Random.Next(100);
 
-                    UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+                    UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-                    lOStart.Strength = 20;
-                    lOStart.Dexterity = 20;
-                    lOStart.Intelligence = 20;
+                    start.Strength = 20;
+                    start.Dexterity = 20;
+                    start.Intelligence = 20;
 
-                    UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 });
+                    UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 }, Session);
 
-                    lOVitals.Initialise(null, lOStart);
+                    vitals.Initialise(null, start);
 
-                    for (int liSkill = 0; liSkill < 7; liSkill++)
-                        lOVitals.SetSkillByNumber(liSkill, 5);
+                    for (int skill = 0; skill < 7; skill++)
+                        vitals.Skills.SetSkillByNumber(skill, 5);
 
-                    lOGroup.Invoke(null, new object[] { 3, lOVitals, null, (Action<int>)(piIndex => { }), (Action<string>)(psLine => { }) });
+                    group.Invoke(Session.ShrineRules, new object[] { 3, vitals, (Action<int>)(index => { }), (Action<string>)(line => { }) });
 
-                    System.Text.StringBuilder lOValues = new System.Text.StringBuilder();
+                    System.Text.StringBuilder values = new System.Text.StringBuilder();
 
-                    for (int liSkill = 0; liSkill < 7; liSkill++)
-                        lOValues.Append(lOVitals.GetSkillByNumber(liSkill)).Append(' ');
+                    for (int skill = 0; skill < 7; skill++)
+                        values.Append(vitals.Skills.GetSkillByNumber(skill)).Append(' ');
 
-                    return lOValues.ToString();
+                    return values.ToString();
                 }
 
-                System.Collections.Generic.HashSet<string> lOGroupFixed = new System.Collections.Generic.HashSet<string>();
-                System.Collections.Generic.HashSet<string> lOGroupOff = new System.Collections.Generic.HashSet<string>();
+                System.Collections.Generic.HashSet<string> groupFixed = new System.Collections.Generic.HashSet<string>();
+                System.Collections.Generic.HashSet<string> groupOff = new System.Collections.Generic.HashSet<string>();
 
-                for (int liBefore = 0; liBefore < 20; liBefore++)
+                for (int before = 0; before < 20; before++)
                 {
-                    lOGroupFixed.Add(fChantCombat(UWSkillRaiseEnum.Fixed, liBefore));
-                    lOGroupOff.Add(fChantCombat(UWSkillRaiseEnum.Off, liBefore));
+                    groupFixed.Add(ChantCombat(UWSkillRaiseEnum.Fixed, before));
+                    groupOff.Add(ChantCombat(UWSkillRaiseEnum.Off, before));
                 }
 
-                fExpectInt("skill raises: Fixed, the Combat mantra picks and raises the same way whatever the random (20 tries)", lOGroupFixed.Count, 1);
-                fExpectBool("skill raises: Off, its pick still rolled (" + lOGroupOff.Count + " outcomes in 20 tries)", lOGroupOff.Count > 1, true);
+                ExpectInt("skill raises: Fixed, the Combat mantra picks and raises the same way whatever the random (20 tries)", groupFixed.Count, 1);
+                ExpectBool("skill raises: Off, its pick still rolled (" + groupOff.Count + " outcomes in 20 tries)", groupOff.Count > 1, true);
 
-                fExpectBool("skill raises: the fixed roll differs with the name",
+                ExpectBool("skill raises: the fixed roll differs with the name",
                     UWSkillRaise.FixedRoll(1000, "PQMarine", 20, 20, 20, 3, 10) != UWSkillRaise.FixedRoll(1000, "asd", 20, 20, 20, 3, 10), true);
             }
             finally
             {
-                UWProgramRun.Current.Host = lOOld;
+                Session.Program.Choices = old;
             }
         }
 
         /// <summary>SKILLS.C get_skill does not call player_compute: a raise leaves the maximum
         /// mana; the shrine's player_compute(0) sets it.</summary>
-        private static void fCheckTrainerMana()
+        private void CheckTrainerMana()
         {
-            UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+            UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-            lOStart.Intelligence = 24;
+            start.Intelligence = 24;
 
-            UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 });
+            UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 }, Session);
 
-            lOVitals.Initialise(null, lOStart);
-            lOVitals.SetMana(20, 5);
+            vitals.Initialise(null, start);
+            vitals.SetMana(20, 5);
 
-            fExpectBool("trainer: a Mana raise succeeds", lOVitals.TryIncreaseSkill(UWPlayerVitals.ManaSkillNumber), true);
-            fExpectInt("trainer: the maximum mana stays until the shrine or the next level", (int)lOVitals.MaxMana, 20);
+            ExpectBool("trainer: a Mana raise succeeds", vitals.Skills.TryIncreaseSkill(UWPlayerSkills.ManaSkillNumber), true);
+            ExpectInt("trainer: the maximum mana stays until the shrine or the next level", (int)vitals.MaxMana, 20);
 
-            lOVitals.RecomputeMaxima();
-            fExpectInt("trainer: player_compute then sets it from skill and Intelligence", (int)lOVitals.MaxMana,
-                UWExperience.GetMaximumMana(lOVitals.GetSkill(UWPlayerData.Skill.Mana), 24));
-            fExpectInt("trainer: and leaves the current mana", (int)lOVitals.CurrentMana, 5);
+            vitals.RecomputeMaxima();
+            ExpectInt("trainer: player_compute then sets it from skill and Intelligence", (int)vitals.MaxMana,
+                UWExperience.GetMaximumMana(vitals.Skills.GetSkill(UWSkill.Mana), 24));
+            ExpectInt("trainer: and leaves the current mana", (int)vitals.CurrentMana, 5);
         }
 
         /// <summary>SKILLS.C player_compute(0) after a shrine mantra: the maximum vitality becomes
         /// 30 + level * strength / 5, the current vitality is left above it.</summary>
-        private static void fCheckPlayerCompute()
+        private void CheckPlayerCompute()
         {
-            UWPlayerVitals.StartValues lOStart = UWPlayerVitals.StartValues.Default;
+            UWPlayerVitals.StartValues start = UWPlayerVitals.StartValues.Default;
 
-            lOStart.Strength = 20;
-            lOStart.Level = 5;
-            lOStart.FallbackMaxHP = 90;
+            start.Strength = 20;
+            start.Level = 5;
+            start.FallbackMaxHP = 90;
 
-            UWPlayerVitals lOVitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 });
+            UWPlayerVitals vitals = new UWPlayerVitals(new FakeVitalsHost { DungeonLevelIndex = 0 }, Session);
 
-            lOVitals.Initialise(null, lOStart);
-            fExpectInt("player_compute: the loaded maximum stays until then", (int)lOVitals.MaxHP, 90);
+            vitals.Initialise(null, start);
+            ExpectInt("player_compute: the loaded maximum stays until then", (int)vitals.MaxHP, 90);
 
-            lOVitals.RecomputeMaxima();
-            fExpectInt("player_compute: maximum vitality 30 + 5 * 20 / 5", (int)lOVitals.MaxHP, 50);
-            fExpectInt("player_compute: the current vitality is not cut", (int)lOVitals.CurrentHP, 90);
+            vitals.RecomputeMaxima();
+            ExpectInt("player_compute: maximum vitality 30 + 5 * 20 / 5", (int)vitals.MaxHP, 50);
+            ExpectInt("player_compute: the current vitality is not cut", (int)vitals.CurrentHP, 90);
         }
 
         /// <summary>PANELS.C set_screen_frame and adjust_flasks: twelve steps, value * 12 / max in
         /// whole numbers, bubbles only at steps 1 to 7 and from the second picture on.</summary>
-        private static void fCheckFlaskSteps()
+        private static void CheckFlaskSteps()
         {
-            fExpectInt("flasks: twelve steps", UWFlasks.FillLevels, 12);
-            fExpectInt("flasks: full is step 12", UWFlasks.GetLevel(30, 30), 12);
-            fExpectInt("flasks: above the maximum stays 12", UWFlasks.GetLevel(113, 90), 12);
-            fExpectInt("flasks: 10 of 30 is step 4", UWFlasks.GetLevel(10, 30), 4);
-            fExpectInt("flasks: 1 of 13 shows nothing", UWFlasks.GetLevel(1, 13), 0);
-            fExpectInt("flasks: no maximum shows nothing", UWFlasks.GetLevel(5, 0), 0);
-            fExpectBool("flasks: bubbles at steps 1 to 7",
+            ExpectInt("flasks: twelve steps", UWFlasks.FillLevels, 12);
+            ExpectInt("flasks: full is step 12", UWFlasks.GetLevel(30, 30), 12);
+            ExpectInt("flasks: above the maximum stays 12", UWFlasks.GetLevel(113, 90), 12);
+            ExpectInt("flasks: 10 of 30 is step 4", UWFlasks.GetLevel(10, 30), 4);
+            ExpectInt("flasks: 1 of 13 shows nothing", UWFlasks.GetLevel(1, 13), 0);
+            ExpectInt("flasks: no maximum shows nothing", UWFlasks.GetLevel(5, 0), 0);
+            ExpectBool("flasks: bubbles at steps 1 to 7",
                 UWFlaskAnimation.LowestLevel == 1 && UWFlaskAnimation.HighestLevel == 7, true);
-            fExpectInt("flasks: a bubbling starts on the second picture", UWFlaskAnimation.FirstShownFrame, 1);
+            ExpectInt("flasks: a bubbling starts on the second picture", UWFlaskAnimation.FirstShownFrame, 1);
         }
 
         /// <summary>SPELLS.C backfire, which the curse and Bronus' book call: at three hit points
         /// or less nothing happens (no flash), above it at least three remain.</summary>
-        private static void fCheckCurseFloor()
+        private void CheckCurseFloor()
         {
-            UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
+            UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
 
-            UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Plain(8, UWDamageTypes.None));
-            fExpectBool("curse: at 2 hit points it does not strike",
-                UWDamagePipeline.Apply(lOVitals, UWDamageRequest.Curse(5)).Landed, false);
-            fExpectInt("curse: and the 2 stay 2 (no lift to 3)", (int)lOVitals.CurrentHP, 2);
+            Session.DamagePipeline.Apply(vitals, UWDamageRequest.Plain(8, UWDamageTypes.None));
+            ExpectBool("curse: at 2 hit points it does not strike",
+                Session.DamagePipeline.Apply(vitals, UWDamageRequest.Curse(5)).Landed, false);
+            ExpectInt("curse: and the 2 stay 2 (no lift to 3)", (int)vitals.CurrentHP, 2);
 
-            UWPlayerVitals lOStrong = fWoundedVitals(new FakeVitalsHost());
+            UWPlayerVitals strong = WoundedVitals(new FakeVitalsHost());
 
-            fExpectBool("curse: at 10 hit points eight dice strike",
-                UWDamagePipeline.Apply(lOStrong, UWDamageRequest.Curse(8)).Landed, true);
-            fExpectInt("curse: and leaves at least 3", (int)lOStrong.CurrentHP, 3);
-            fExpectBool("curse: no dice, no strike", UWDamagePipeline.Apply(lOStrong, UWDamageRequest.Curse(0)).Landed, false);
+            ExpectBool("curse: at 10 hit points eight dice strike",
+                Session.DamagePipeline.Apply(strong, UWDamageRequest.Curse(8)).Landed, true);
+            ExpectInt("curse: and leaves at least 3", (int)strong.CurrentHP, 3);
+            ExpectBool("curse: no dice, no strike", Session.DamagePipeline.Apply(strong, UWDamageRequest.Curse(0)).Landed, false);
         }
 
         /// <summary>
-        /// PLAYER.DAT through our save writer (UWPlayerData.WritePosition) and back, in a scratch
+        /// PLAYER.DAT through the record's writers and back, in a scratch
         /// folder: the poison (bits 2-5 of word 0x5F, read_player_data loads it) survives.
         /// </summary>
-        private static void fCheckPlayerDataRoundTrip()
+        private void CheckPlayerDataRoundTrip()
         {
-            string lsFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
                 "UWSelfCheck-vitals-" + System.Guid.NewGuid().ToString("N"));
 
             try
             {
-                System.IO.Directory.CreateDirectory(lsFolder);
+                System.IO.Directory.CreateDirectory(folder);
 
-                byte[] lyPlain = UWPlayerData.BuildNewCharacter(new UWPlayerData.NewCharacter
+                UWPlayerRecordUw1 record = UWPlayerRecordUw1.NewCharacter(new UWNewCharacter(Session.Rules)
                 {
                     Name = "Selfcheck",
                     Strength = 20,
@@ -521,41 +520,40 @@ namespace UnderworldRevisited.Tools
                     MaxMana = 10
                 });
 
-                System.IO.File.WriteAllBytes(System.IO.Path.Combine(lsFolder, "PLAYER.DAT"), UWPlayerData.Encrypt(lyPlain, 0x2A));
+                ExpectInt("player data: a fresh character is not poisoned", record.Poison, 0);
 
-                int[] liFlags = new int[UWPlayerData.QuestFlagCount];
+                UWPlayerVitals vitals = new UWPlayerVitals(null, Session);
 
-                liFlags[UWPlayerData.TalismanQuestFlag] = 8;
-                liFlags[UWPlayerData.DreamQuestFlag] = 0x301;
+                vitals.Initialise(UWPlayerVitals.StartValues.Default, record);
+                vitals.ApplyConversationValues(0x80, 20, 0, 7);
+                record.SetQuest(UWPlayerRecordUw1.TalismanQuestFlag, 8);
+                record.SetQuest(UWPlayerRecordUw1.DreamQuestFlag, 0x301);
+                record.NoteLoreAt(1, 3);
+                record.NoteLoreAt(8, 9);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, UWSaveCodec.PlayerFileName), record.ToBytes());
 
-                string lsError = UWPlayerData.WritePosition(lsFolder, 1, 32 << 8, 2 << 8, 96 * 8, 0,
-                    new UWPlayerData.SavedState
-                    {
-                        Hunger = 0x80, CurrentVitality = 20, MaxVitality = 34, Poison = 7, QuestFlags = liFlags,
-                        LoreByLevel = new byte[] { 0, 3, 0, 0, 0, 0, 0, 0, 9 }
-                    });
+                UWPlayerRecordUw1 loaded = UWPlayerRecordUw1.Load(folder);
 
-                fExpectBool("player data: the writer accepts the scratch save", lsError == null, true);
+                ExpectInt("player data: poison 7 is read back from PLAYER.DAT", loaded.Poison, 7);
+                ExpectInt("player data: the hit points beside it are unchanged", loaded.Vitality, 20);
+                ExpectInt("player data: the dream word keeps dreams 8 and 9 (0x6F)",
+                    loaded.GetQuest(UWPlayerRecordUw1.DreamQuestFlag), 0x301);
+                ExpectInt("player data: the talismans beside it stay a byte",
+                    loaded.GetQuest(UWPlayerRecordUw1.TalismanQuestFlag), 8);
+                ExpectInt("player data: the first game variable after the dreams is untouched",
+                    loaded.GetVariable(0), 0);
+                ExpectInt("player data: Lore of level 1 at 0xC3", loaded.Record[0xC3], 3);
+                ExpectInt("player data: Lore of level 8 at 0xCA, past the eight", loaded.Record[0xCA], 9);
 
-                UWPlayerData lOLoaded = new UWPlayerData(lsFolder);
-
-                fExpectInt("player data: poison 7 is read back from PLAYER.DAT", lOLoaded.Poison, 7);
-                fExpectInt("player data: the hit points beside it are unchanged", lOLoaded.CurrentVitality, 20);
-                fExpectInt("player data: the dream word keeps dreams 8 and 9 (0x6F)",
-                    lOLoaded.GetQuestFlag(UWPlayerData.DreamQuestFlag), 0x301);
-                fExpectInt("player data: the talismans beside it stay a byte",
-                    lOLoaded.GetQuestFlag(UWPlayerData.TalismanQuestFlag), 8);
-                fExpectInt("player data: the first game variable after the dreams is untouched",
-                    lOLoaded.GetGameVariable(0), 0);
-                fExpectInt("player data: a fresh character is not poisoned", UWPlayerData.FromPlain(lyPlain).Poison, 0);
-                fExpectInt("player data: Lore of level 1 at 0xC3", lOLoaded.LoreByLevel[1], 3);
-                fExpectInt("player data: Lore of level 8 at 0xCA, past the eight", lOLoaded.LoreByLevel[8], 9);
+                // Loading keeps the player object's hit points, not the record's (INVSAVE.C getPlayerInvCopy).
+                loaded.Record[UWPlayerRecordLayout.Vitality] = 5;
+                ExpectInt("player data: the hit points loaded are the player object's", loaded.Vitality, 20);
             }
             finally
             {
                 try
                 {
-                    System.IO.Directory.Delete(lsFolder, true);
+                    System.IO.Directory.Delete(folder, true);
                 }
                 catch (System.IO.IOException)
                 {
@@ -566,53 +564,52 @@ namespace UnderworldRevisited.Tools
         /// <summary>PLAYTIME.C duration_check and dispel_spell: a spell of stability S lasts S
         /// ticks, the last spell moves into a freed slot, Levitate and Fly become Slow Fall for
         /// one more tick.</summary>
-        private static void fCheckSpellDuration()
+        private void CheckSpellDuration()
         {
-            UWPlayerVitals lOVitals = fWoundedVitals(new FakeVitalsHost());
+            UWPlayerVitals vitals = WoundedVitals(new FakeVitalsHost());
 
-            lOVitals.TryAddActiveSpell(3, 1, 3);
+            vitals.Spells.TryAddActiveSpell(3, 1, 3);
 
-            lOVitals.RunGameTick(0);
-            lOVitals.RunGameTick(0);
-            fExpectInt("spell duration: stability 3 still runs after two ticks", lOVitals.ActiveSpells.Count, 1);
-            fExpectInt("spell duration: and stands at one", lOVitals.ActiveSpells[0].Stability, 1);
+            vitals.RunGameTick(0);
+            vitals.RunGameTick(0);
+            ExpectInt("spell duration: stability 3 still runs after two ticks", vitals.Spells.ActiveSpells.Count, 1);
+            ExpectInt("spell duration: and stands at one", vitals.Spells.ActiveSpells[0].Stability, 1);
 
-            lOVitals.RunGameTick(0);
-            fExpectInt("spell duration: the third tick ends it", lOVitals.ActiveSpells.Count, 0);
+            vitals.RunGameTick(0);
+            ExpectInt("spell duration: the third tick ends it", vitals.Spells.ActiveSpells.Count, 0);
 
             // Three spells, the first ends: the last moves into its slot (C, B, not B, C).
-            lOVitals.TryAddActiveSpell(3, 1, 1);
-            lOVitals.TryAddActiveSpell(3, 2, 20);
-            lOVitals.TryAddActiveSpell(3, 3, 20);
-            lOVitals.RunGameTick(0);
-            fExpectBool("spell slots: the last spell takes the freed first slot",
-                lOVitals.ActiveSpells.Count == 2 && lOVitals.ActiveSpells[0].MinorClass == 3
-                && lOVitals.ActiveSpells[1].MinorClass == 2, true);
-            fExpectBool("spell slots: the moved spell is counted down in the same pass",
-                lOVitals.ActiveSpells[0].Stability == 19 && lOVitals.ActiveSpells[1].Stability == 19, true);
+            vitals.Spells.TryAddActiveSpell(3, 1, 1);
+            vitals.Spells.TryAddActiveSpell(3, 2, 20);
+            vitals.Spells.TryAddActiveSpell(3, 3, 20);
+            vitals.RunGameTick(0);
+            ExpectBool("spell slots: the last spell takes the freed first slot",
+                vitals.Spells.ActiveSpells.Count == 2 && vitals.Spells.ActiveSpells[0].MinorClass == 3
+                && vitals.Spells.ActiveSpells[1].MinorClass == 2, true);
+            ExpectBool("spell slots: the moved spell is counted down in the same pass",
+                vitals.Spells.ActiveSpells[0].Stability == 19 && vitals.Spells.ActiveSpells[1].Stability == 19, true);
 
-            lOVitals.CancelActiveSpell(0);
-            fExpectBool("spell slots: cancelling keeps the other", lOVitals.ActiveSpells.Count == 1
-                && lOVitals.ActiveSpells[0].MinorClass == 2, true);
-            lOVitals.CancelActiveSpell(0);
+            vitals.Spells.CancelActiveSpell(0);
+            ExpectBool("spell slots: cancelling keeps the other", vitals.Spells.ActiveSpells.Count == 1
+                && vitals.Spells.ActiveSpells[0].MinorClass == 2, true);
+            vitals.Spells.CancelActiveSpell(0);
 
             // Fly at its end: Slow Fall with stability one, gone on the next tick.
-            lOVitals.TryAddActiveSpell(1, 5, 1);
-            lOVitals.RunGameTick(0);
-            fExpectBool("spell duration: Fly turns into Slow Fall with stability one",
-                lOVitals.ActiveSpells.Count == 1 && lOVitals.ActiveSpells[0].MinorClass == 2
-                && lOVitals.ActiveSpells[0].Stability == 1, true);
-            lOVitals.RunGameTick(0);
-            fExpectInt("spell duration: the Slow Fall ends on the next tick", lOVitals.ActiveSpells.Count, 0);
+            vitals.Spells.TryAddActiveSpell(1, 5, 1);
+            vitals.RunGameTick(0);
+            ExpectBool("spell duration: Fly turns into Slow Fall with stability one",
+                vitals.Spells.ActiveSpells.Count == 1 && vitals.Spells.ActiveSpells[0].MinorClass == 2
+                && vitals.Spells.ActiveSpells[0].Stability == 1, true);
+            vitals.RunGameTick(0);
+            ExpectInt("spell duration: the Slow Fall ends on the next tick", vitals.Spells.ActiveSpells.Count, 0);
 
-            // A fresh Fly cancelled by its icon: the same dispel, Slow Fall "nearly done" (B3, per
-            // user on the original 2026-10-14).
-            lOVitals.TryAddActiveSpell(1, 5, 20);
-            lOVitals.CancelActiveSpell(0);
-            fExpectBool("spell icon: a cancelled fresh Fly becomes Slow Fall with stability one",
-                lOVitals.ActiveSpells.Count == 1 && lOVitals.ActiveSpells[0].MinorClass == 2
-                && lOVitals.ActiveSpells[0].Stability == 1, true);
-            lOVitals.CancelActiveSpell(0);
+            // A fresh Fly cancelled by its icon: the same dispel, Slow Fall "nearly done".
+            vitals.Spells.TryAddActiveSpell(1, 5, 20);
+            vitals.Spells.CancelActiveSpell(0);
+            ExpectBool("spell icon: a cancelled fresh Fly becomes Slow Fall with stability one",
+                vitals.Spells.ActiveSpells.Count == 1 && vitals.Spells.ActiveSpells[0].MinorClass == 2
+                && vitals.Spells.ActiveSpells[0].Stability == 1, true);
+            vitals.Spells.CancelActiveSpell(0);
         }
     }
 }

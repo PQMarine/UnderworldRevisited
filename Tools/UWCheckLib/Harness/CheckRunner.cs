@@ -57,120 +57,120 @@ namespace UnderworldRevisited.Tools
         /// </summary>
         public int SeedOffset;
 
-        private readonly List<GroupResult> mOResults = new List<GroupResult>();
-        private int miRan;
-        private int miSkipped;
+        private readonly List<GroupResult> _results = new List<GroupResult>();
+        private int _ran;
+        private int _skipped;
 
         public int Ran
         {
-            get { return miRan; }
+            get { return _ran; }
         }
 
         /// <summary>Every group that matched the filter, run or skipped, in the order of the run.</summary>
         public IReadOnlyList<GroupResult> Results
         {
-            get { return mOResults; }
+            get { return _results; }
         }
 
-        public bool Matches(CheckEntry pOEntry)
+        public bool Matches(CheckEntry entry)
         {
-            if (Only.Count > 0 && !fContainsAny(pOEntry.Name, Only))
+            if (Only.Count > 0 && !ContainsAny(entry.Name, Only))
                 return false;
 
-            if (Skip.Count > 0 && fContainsAny(pOEntry.Name, Skip))
+            if (Skip.Count > 0 && ContainsAny(entry.Name, Skip))
                 return false;
 
             if (Tags.Count > 0)
             {
-                bool lbTagged = false;
+                bool tagged = false;
 
-                foreach (string lsTag in Tags)
-                    lbTagged |= pOEntry.HasTag(lsTag);
+                foreach (string tag in Tags)
+                    tagged |= entry.HasTag(tag);
 
-                if (!lbTagged)
+                if (!tagged)
                     return false;
             }
 
             return true;
         }
 
-        public void Run(CheckCatalog pOCatalog, CheckContext pOContext)
+        public void Run(CheckCatalog catalog, CheckContext context)
         {
-            foreach (CheckEntry lOEntry in pOCatalog.Entries)
+            foreach (CheckEntry entry in catalog.Entries)
             {
-                if (!Matches(lOEntry))
+                if (!Matches(entry))
                     continue;
 
-                if (lOEntry.NeedsData && (NoData || !pOContext.HasData))
+                if (entry.NeedsData && (NoData || !context.HasData))
                 {
-                    miSkipped++;
-                    mOResults.Add(new GroupResult { Entry = lOEntry, Skipped = true });
+                    _skipped++;
+                    _results.Add(new GroupResult { Entry = entry, Skipped = true });
 
                     if (!Check.Quiet)
-                        Console.WriteLine(string.Format("  SKIP {0,-10} needs the game data", lOEntry.Name));
+                        Console.WriteLine(string.Format("  SKIP {0,-10} needs the game data", entry.Name));
 
                     continue;
                 }
 
-                fRunOne(lOEntry, pOContext);
+                RunOne(entry, context);
             }
         }
 
-        private void fRunOne(CheckEntry pOEntry, CheckContext pOContext)
+        private void RunOne(CheckEntry entry, CheckContext context)
         {
-            int liFailuresBefore = Check.Failures;
-            int liPassesBefore = Check.Passes;
-            int liFailLinesBefore = Check.FailLines.Count;
-            StateGuard lOGuard = new StateGuard();
-            Stopwatch lOWatch = Stopwatch.StartNew();
+            int failuresBefore = Check.Failures;
+            int passesBefore = Check.Passes;
+            int failLinesBefore = Check.FailLines.Count;
+            StateGuard guard = new StateGuard(context);
+            Stopwatch watch = Stopwatch.StartNew();
 
             // A fixed seed per group, derived from its name, so a group's rolls do not depend
             // on which groups ran before it. A group that needs a particular seed sets its own.
-            UWRandom.UseSeed(fSeedOf(pOEntry.Name) + SeedOffset);
+            context.Session.Random.Reseed(SeedOf(entry.Name) + SeedOffset);
 
             try
             {
-                pOEntry.Run(pOContext);
+                entry.Run(context);
             }
-            catch (Exception lOException)
+            catch (Exception exception)
             {
-                Check.Fail(pOEntry.Name, "threw " + lOException.GetType().Name + ": " + lOException.Message);
+                Check.Fail(entry.Name, "threw " + exception.GetType().Name + ": " + exception.Message);
             }
             finally
             {
-                lOWatch.Stop();
-                lOGuard.Restore();
+                watch.Stop();
+                guard.Restore();
 
-                if (pOEntry.MutatesData)
-                    pOContext.FreshData();
+                if (entry.MutatesData)
+                    context.FreshData();
             }
 
-            miRan++;
+            _ran++;
 
-            GroupResult lOResult = new GroupResult
+            GroupResult result = new GroupResult
             {
-                Entry = pOEntry,
-                Milliseconds = lOWatch.ElapsedMilliseconds,
-                Passes = Check.Passes - liPassesBefore,
-                Failures = Check.Failures - liFailuresBefore
+                Entry = entry,
+                Milliseconds = watch.ElapsedMilliseconds,
+                Passes = Check.Passes - passesBefore,
+                Failures = Check.Failures - failuresBefore
             };
 
-            lOResult.FailLines.AddRange(Check.FailLines.GetRange(liFailLinesBefore, Check.FailLines.Count - liFailLinesBefore));
-            mOResults.Add(lOResult);
+            result.FailLines.AddRange(Check.FailLines.GetRange(failLinesBefore, Check.FailLines.Count - failLinesBefore));
+            _results.Add(result);
         }
 
-        public void PrintSummary(long plTotalMilliseconds)
+        public void PrintSummary(long totalMilliseconds)
         {
             if (Times)
             {
                 Console.WriteLine();
                 Console.WriteLine("Group timings");
 
-                foreach (GroupResult lOResult in mOResults)
+                foreach (GroupResult result in _results)
                 {
-                    if (!lOResult.Skipped)
-                        Console.WriteLine(string.Format("  {0,6} ms  {1}{2}", lOResult.Milliseconds, lOResult.Name,
-                            lOResult.Failures > 0 ? "  (" + lOResult.Failures + " failed)" : ""));
+                    if (!result.Skipped)
+                        Console.WriteLine(string.Format("  {0,6} ms  {1}{2}", result.Milliseconds, result.Name,
+                            result.Failures > 0 ? "  (" + result.Failures + " failed)" : ""));
                 }
             }
 
@@ -179,38 +179,38 @@ namespace UnderworldRevisited.Tools
                 Console.WriteLine();
                 Console.WriteLine("Groups with failures:");
 
-                foreach (GroupResult lOResult in mOResults)
-                    if (lOResult.Failures > 0)
-                        Console.WriteLine("  " + lOResult.Name + " (" + lOResult.Failures + ")");
+                foreach (GroupResult result in _results)
+                    if (result.Failures > 0)
+                        Console.WriteLine("  " + result.Name + " (" + result.Failures + ")");
             }
 
             Console.WriteLine();
             Console.WriteLine(Check.Failures == 0
-                ? string.Format("Everything passed, in {0} ms.", plTotalMilliseconds)
-                : string.Format("{0} check(s) FAILED, in {1} ms.", Check.Failures, plTotalMilliseconds));
+                ? string.Format("Everything passed, in {0} ms.", totalMilliseconds)
+                : string.Format("{0} check(s) FAILED, in {1} ms.", Check.Failures, totalMilliseconds));
 
-            if (miSkipped > 0)
-                Console.WriteLine(string.Format("{0} group(s) skipped for want of the game data.", miSkipped));
+            if (_skipped > 0)
+                Console.WriteLine(string.Format("{0} group(s) skipped for want of the game data.", _skipped));
         }
 
-        private static bool fContainsAny(string psName, List<string> psParts)
+        private static bool ContainsAny(string name, List<string> parts)
         {
-            foreach (string lsPart in psParts)
-                if (psName.IndexOf(lsPart, StringComparison.OrdinalIgnoreCase) >= 0)
+            foreach (string part in parts)
+                if (name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
 
             return false;
         }
 
         /// <summary>A stable hash of the name (FNV-1a), the same on every run and machine.</summary>
-        private static int fSeedOf(string psName)
+        private static int SeedOf(string name)
         {
-            uint luHash = 2166136261u;
+            uint hash = 2166136261u;
 
-            foreach (char lcAt in psName)
-                luHash = unchecked((luHash ^ lcAt) * 16777619u);
+            foreach (char at in name)
+                hash = unchecked((hash ^ at) * 16777619u);
 
-            return (int)(luHash & 0x7FFFFFFF);
+            return (int)(hash & 0x7FFFFFFF);
         }
     }
 }
