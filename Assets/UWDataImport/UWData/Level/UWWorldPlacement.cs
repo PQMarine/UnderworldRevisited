@@ -95,6 +95,13 @@ namespace UWDataImport.UWData
             return ObjectFitsAt(itemId, index, x8, y8, z, flier, range, out int _);
         }
 
+        /// <summary>can_place for a creature of this level with its own slot, so it is not in its own way: what sends one
+        /// home asks it (up_crit, UWLevelExit).</summary>
+        public bool CreatureFitsAt(UWNpc npc, int x8, int y8, int z, bool flier, int range)
+        {
+            return ObjectFitsAt(npc.ID, Math.Max(0, UWAreaWalk.MobileIndexOf(Level, npc)), x8, y8, z, flier, range);
+        }
+
         private bool ObjectFitsAt(int itemId, int index, int x8, int y8, int z, bool flier, int range, out int stand)
         {
             UWMotionCore? core = ArrivalCore;

@@ -254,6 +254,19 @@ namespace UWDataImport.UWData
             _inputLine = null;
         }
 
+        /// <summary>THE ANSWERED LINE STANDS for a look's moment before the answers come back: converse_event_loop
+        /// (conv/CONVERSE.C of both games) waits scroll_wait(0x1f4) after whatever was printed over the menu, the count
+        /// prompt's line too. What the answer says joins it, as the next line printed.</summary>
+        public void EndInputAsLook(UWFont font, int frame, float now, bool buttonHeld)
+        {
+            string? line = _inputLine;
+
+            _inputLine = null;
+
+            if (!string.IsNullOrEmpty(line))
+                Look(font, line, frame, now, buttonHeld);
+        }
+
         private void ComposeInput(UWFont font, string text)
         {
             foreach (string line in UWTextLayout.WrapText(font, text, _measures.AnswersWidth))
@@ -374,10 +387,11 @@ namespace UWDataImport.UWData
 
         /// <summary>
         /// A frame of the look's text: a press (pageOn, asked only while [MORE] waits) brings the next page, then the buttons
-        /// must come up (scroll_wait's mouse_release). THE TEXT GIVES WAY after its moment, or at once on a left click, which
-        /// only brings the answers back, as in the original. True when the scroll changed.
+        /// must come up (scroll_wait's mouse_release). THE TEXT GIVES WAY after its moment, or at once on a left click or a key
+        /// (keyPressed), which only brings the answers back, as in the original - not on those of the frame it was said in,
+        /// which brought it. True when the scroll changed.
         /// </summary>
-        public bool StepLook(UWFont font, int frame, float now, bool leftReleased, bool buttonHeld, Func<bool> pageOn)
+        public bool StepLook(UWFont font, int frame, float now, bool leftReleased, bool buttonHeld, bool keyPressed, Func<bool> pageOn)
         {
             if (_pager.IsWaiting)
             {
@@ -392,14 +406,15 @@ namespace UWDataImport.UWData
             if (_pager.StepRelease(buttonHeld))
                 return false;
 
-            bool cutShort = leftReleased && !_lookIgnoresRelease;
+            bool isNew = frame == _lookFrame;
+            bool cutShort = leftReleased && !_lookIgnoresRelease && !isNew;
 
             if (leftReleased)
                 _lookIgnoresRelease = false;
 
             if (cutShort)
                 _lookCutFrame = frame;
-            else if (now < _lookUntil)
+            else if (now < _lookUntil && (!keyPressed || isNew))
                 return false;
 
             EndLook();

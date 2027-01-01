@@ -190,9 +190,11 @@ namespace UWDataImport.UWData
 
         public static readonly UWBoolSettingDef KnowledgeShowAll = Bool(nameof(UWUserData.KnowledgeShowAll), d => d.KnowledgeShowAll, (d, v) => d.KnowledgeShowAll = v);
 
+        public static readonly UWBoolSettingDef QuestLog = Bool(nameof(UWUserData.QuestLog), d => d.QuestLog, (d, v) => d.QuestLog = v);
+
         public static readonly UWBoolSettingDef HelpOpen = Bool(nameof(UWUserData.HelpOpen), d => d.HelpOpen, (d, v) => d.HelpOpen = v);
 
-        /// <summary>UWHelpTabId as a number: Stats 0 to Controls 6 - the numbers are the file's.</summary>
+        /// <summary>UWHelpTabId as a number: Stats 0 to Quests 8 - the numbers are the file's.</summary>
         public static readonly UWIntSettingDef HelpTab = Int(nameof(UWUserData.HelpTab), UWSettingKind.Choice, d => d.HelpTab, (d, v) => d.HelpTab = v);
 
         public static readonly UWBoolSettingDef CluebookConfirmed = Bool(nameof(UWUserData.CluebookConfirmed), d => d.CluebookConfirmed, (d, v) => d.CluebookConfirmed = v);
@@ -564,7 +566,7 @@ namespace UWDataImport.UWData
         public static readonly UWSettingDef[] All =
         {
             GogInstallPath, KeyBindings, ColourMode, ColourStrength, ColourBrightness, ColourContrast, MarkPoison, ManualAttributes,
-            FixOriginalBugs, RemoveExploits, KnowledgeShowAll, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, PassPeacefulUw1, CombatLog, CombatLogFilter, CombatLogWindow, CombatLogOpacity, CombatLogSettingsOpen, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
+            FixOriginalBugs, RemoveExploits, KnowledgeShowAll, QuestLog, LizardWords, ModernFont, ModernFontLanguage, SkillRaises, IceGrip, PassPeaceful, PassPeacefulUw1, CombatLog, CombatLogFilter, CombatLogWindow, CombatLogOpacity, CombatLogSettingsOpen, HelpOpen, HelpTab, CluebookConfirmed, HelpMapSpan, MinimapZoom, MinimapTurns, ModernUiPercent, ConversationTextPercent, ModernLayout,
             InterfacePreset, LayoutGame, OtherGameLayout, ClassicWide4By3, MinimapHidden, ActionBarHidden, ModernCompass, ModernCompassDisc, ModernCompassOutline, ModernScroll,
             ModernBacks, ModernScrollLines, ModernScrollWidth, ModernMessageLines, ModernMessageFade, InterfaceFont, ModernGemApart, ModernStoneShelf, ModernStoneShelfWidth,
             ModernFlasksApart, ModernRuneHollow, ModernRuneHollowOutline, ModernSpellHollow, ModernRuneTablet, ModernStatsPanel, ModernCharacterPage,

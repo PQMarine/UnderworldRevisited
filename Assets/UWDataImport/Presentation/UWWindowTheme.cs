@@ -6,7 +6,7 @@ namespace UWDataImport.Presentation
     /// (UWUserData.WindowTheme).</summary>
     public enum UWWindowThemeEnum
     {
-        /// <summary>The windows as phase 8b drew them: flat grey-blue grounds.</summary>
+        /// <summary>Flat grey-blue grounds.</summary>
         Plain = 0,
 
         /// <summary>The application icon's carved stone, its torchlight and the runes' ember.</summary>

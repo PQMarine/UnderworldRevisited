@@ -44,7 +44,7 @@ Shader "UW/Billboard"
         [HideInInspector] _DstBlend ("Destination blend", Float) = 0
         [HideInInspector] _ZWrite ("Depth write", Float) = 1
 
-        // A spell missile glows by itself (UWSpellProjectile, per renderer, per user 2026-10-04).
+        // A spell missile glows by itself (UWSpellProjectile, per renderer).
         [HideInInspector] _Glow ("Glows by itself", Float) = 0
     }
 
@@ -140,10 +140,10 @@ Shader "UW/Billboard"
                 // Pivot of the object in the world.
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
 
-                // Rotate around the vertical axis only - the sprites stand upright in space.
-                // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
-                // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
-                // camera POSITION, two sprites close together stood at an angle and could cross.
+                // Rotate around the vertical axis only - the sprites stand upright in space. PARALLEL TO
+                // THE SCREEN, as the original draws a sprite - a flat picture scaled by its distance.
+                // Turned to the camera POSITION, two sprites close together would stand at an angle and
+                // stab through one another.
                 float3 toCamera = UNITY_MATRIX_V[2].xyz;
                 toCamera.y = 0;
 
@@ -158,23 +158,22 @@ Shader "UW/Billboard"
 
                 OUT.positionWS = positionWS;
                 OUT.pivotWS = pivotWS;
-                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES (2026-10-29, found by the Reddit user
-                // Realistic_Koala5531 and confirmed against the original by the user): the original scales a
-                // sprite as a flat picture by its pivot's distance; the upright quad was foreshortened by the
-                // perspective and squashed when the view looked down. The picture now stands on the
-                // camera's right and up (up = right x towards-camera), anchored at the pivot. Only the
-                // picture moves: the world position handed on (lighting, fog, the own-tile rules) and the
-                // depth below stay the upright quad's, so a tilted top cannot lean into the wall behind.
+                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES: the original scales a sprite as a flat
+                // picture by its pivot's distance; an upright quad would be foreshortened by the perspective
+                // and squashed when the view looks down. So the picture stands on the camera's right and up
+                // (up = right x towards-camera), anchored at the pivot. Only the picture moves: the world
+                // position handed on (lighting, fog, the own-tile rules) and the depth below stay the upright
+                // quad's, so a tilted top cannot lean into the wall behind.
                 //
                 // ITS HEIGHT TIMES THE VIEW'S YY, cos(pitch) (by cos(roll) too), as in_scalebm scales a sprite's
                 // height and hotspot by MAT_YY (Underworld Exhumed uw1 port/3d/tmapops.c at 6879 and 6898;
                 // UltimaHacks' full-sprites turns it off): 92 percent at the original's bound of 22.5 degrees.
                 // Past that bound, which the original never passes (the modern scheme's free look), the factor
-                // stays at the bound's (per user 2026-10-29: as the original).
+                // stays at the bound's.
                 //
-                // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
-                // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
-                // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
+                // AND ITS LEAN HELD AT THAT BOUND (else, looking up at a goblin in the modern scheme, his
+                // head comes at the face): the picture leans with the view only up to sin 22.5 degrees of
+                // horizontal lean; past it, it keeps that lean and the perspective does the rest.
                 float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
@@ -186,9 +185,9 @@ Shader "UW/Billboard"
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
-                // sprite keeps its place and size on the screen and is merely sorted as if it
-                // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
-                // and a large bias - the flash on a struck model - grew the picture).
+                // sprite keeps its place and size on the screen and is merely sorted as if it stood
+                // _DepthBias units nearer (moving the vertices themselves would let a large bias -
+                // the flash on a struck model - grow the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
                 OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.normalWS = forward;
@@ -208,16 +207,16 @@ Shader "UW/Billboard"
 
                 clip(albedo.a - _Cutoff);
 
-                // THE TEXTURES' LOOK (per user 2026-11-25, UWSpriteFilter.hlsl): smooth or sharp bilinear inside the
-                // picture, its outline the nearest texel's as the cut above.
+                // THE TEXTURES' LOOK (UWSpriteFilter.hlsl): smooth or sharp bilinear inside the picture, its outline
+                // the nearest texel's as the cut above.
                 albedo = UWSpriteFilterColour(TEXTURE2D_ARGS(_MainTex, sampler_MainTex), IN.uv, _MainTex_TexelSize, albedo);
 
                 #if defined(_UW_OWN_TILE)
                 if (UWOwnTileBehindRock(IN.positionWS, IN.pivotWS))
                     discard;
 
-                // UNDER A BRIDGE'S DECK (per user 2026-11-19, UW1 SAVE3: a spider below a bridge showed through it in
-                // Remastered): the palette path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
+                // UNDER A BRIDGE'S DECK (else a spider below a bridge shows through it in Remastered): the palette
+                // path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
                 if (UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS))
                     discard;
 
@@ -260,8 +259,7 @@ Shader "UW/Billboard"
                         if (UWRemasterLightEffect())
                             return half4(UWRemasterLightEffectColour(lfIndex, 0.0, IN.pivotWS, 0.0, IN.positionCS.xy), albedo.a);
 
-                        // THE PALETTE ROTATION (per user, 2026-10-04: the fireball's colours did not
-                        // move in Remastered): a pixel of lava or water takes its colour from the
+                        // THE PALETTE ROTATION: a pixel of lava or water takes its colour from the
                         // rotated palette, as in the palette path - the atlas holds one still picture.
                         if (UWRemasterPaletteSwapped() || UWIsRotatingIndex(lfIndex))
                             albedo.rgb = UWRemasterPaletteColour(lfIndex);
@@ -320,8 +318,8 @@ Shader "UW/Billboard"
                 color += albedo.rgb * (lfGlowMask * _SpriteGlow);
 
                 // A spell missile glows: its own colour ADDED to the light, so it stays bright in
-                // the dark and still shows the light around it (per user, 2026-10-04: a floor at
-                // the own colour cut that off).
+                // the dark and still shows the light around it (the own colour as a floor would cut
+                // that off).
                 if (_Glow > 0.5)
                     color += albedo.rgb * 0.8h;
 
@@ -402,8 +400,8 @@ Shader "UW/Billboard"
 
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
                 // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
-                // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
-                // camera POSITION, two sprites close together stood at an angle and could cross.
+                // distance. Turned to the camera POSITION, two sprites close together would stand at an
+                // angle and stab through one another.
                 float3 toCamera = UNITY_MATRIX_V[2].xyz;
                 toCamera.y = 0;
 
@@ -418,23 +416,22 @@ Shader "UW/Billboard"
 
                 OUT.positionWS = positionWS;
                 OUT.pivotWS = pivotWS;
-                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES (2026-10-29, found by the Reddit user
-                // Realistic_Koala5531 and confirmed against the original by the user): the original scales a
-                // sprite as a flat picture by its pivot's distance; the upright quad was foreshortened by the
-                // perspective and squashed when the view looked down. The picture now stands on the
-                // camera's right and up (up = right x towards-camera), anchored at the pivot. Only the
-                // picture moves: the world position handed on (lighting, fog, the own-tile rules) and the
-                // depth below stay the upright quad's, so a tilted top cannot lean into the wall behind.
+                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES: the original scales a sprite as a flat
+                // picture by its pivot's distance; an upright quad would be foreshortened by the perspective
+                // and squashed when the view looks down. So the picture stands on the camera's right and up
+                // (up = right x towards-camera), anchored at the pivot. Only the picture moves: the world
+                // position handed on (lighting, fog, the own-tile rules) and the depth below stay the upright
+                // quad's, so a tilted top cannot lean into the wall behind.
                 //
                 // ITS HEIGHT TIMES THE VIEW'S YY, cos(pitch) (by cos(roll) too), as in_scalebm scales a sprite's
                 // height and hotspot by MAT_YY (Underworld Exhumed uw1 port/3d/tmapops.c at 6879 and 6898;
                 // UltimaHacks' full-sprites turns it off): 92 percent at the original's bound of 22.5 degrees.
                 // Past that bound, which the original never passes (the modern scheme's free look), the factor
-                // stays at the bound's (per user 2026-10-29: as the original).
+                // stays at the bound's.
                 //
-                // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
-                // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
-                // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
+                // AND ITS LEAN HELD AT THAT BOUND (else, looking up at a goblin in the modern scheme, his
+                // head comes at the face): the picture leans with the view only up to sin 22.5 degrees of
+                // horizontal lean; past it, it keeps that lean and the perspective does the rest.
                 float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
@@ -446,9 +443,9 @@ Shader "UW/Billboard"
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
-                // sprite keeps its place and size on the screen and is merely sorted as if it
-                // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
-                // and a large bias - the flash on a struck model - grew the picture).
+                // sprite keeps its place and size on the screen and is merely sorted as if it stood
+                // _DepthBias units nearer (moving the vertices themselves would let a large bias -
+                // the flash on a struck model - grow the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
                 OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
@@ -469,8 +466,8 @@ Shader "UW/Billboard"
                 if (UWOwnTileBehindRock(IN.positionWS, IN.pivotWS))
                     discard;
 
-                // UNDER A BRIDGE'S DECK (per user 2026-11-19, UW1 SAVE3: a spider below a bridge showed through it in
-                // Remastered): the palette path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
+                // UNDER A BRIDGE'S DECK (else a spider below a bridge shows through it in Remastered): the palette
+                // path's geometric rule (UWPainterUnderDeck) - the deck covers its whole tile.
                 if (UWPainterUnderDeck(IN.positionCS.xy, IN.pivotWS))
                     discard;
 

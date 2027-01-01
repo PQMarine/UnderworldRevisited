@@ -98,6 +98,8 @@ namespace UnderworldRevisited.Tools
                 ExpectBool("cup mantra: on its tile and level it is very near",
                     lines.Count == 1 && lines[0].EndsWith(UWShrineRules.VeryNearText + UWShrineRules.EndText), true);
 
+                ExpectBool("cup mantra: the answer is noted for the quest log", Session.QuestLog.Notes.Has(UWQuestNotes.KindEnum.Event, UWShrineRules.CupMantraEvent), true);
+
                 // Far away on level 1: a direction and the level phrase.
                 world = NightWorld();
                 lines.Clear();
@@ -112,8 +114,10 @@ namespace UnderworldRevisited.Tools
                 // Found: the mantra says nothing.
                 Session.Story.CupOfWonderFound = true;
                 lines.Clear();
+                Session.QuestLog.Clear();
                 Chant("INSAHN", data, world, lines);
                 ExpectInt("cup mantra: once the cup is found it says nothing", lines.Count, 0);
+                ExpectBool("cup mantra: ... and the quest log notes no answer", Session.QuestLog.Notes.Has(UWQuestNotes.KindEnum.Event, UWShrineRules.CupMantraEvent), false);
 
                 // Without a world the quest mantras do nothing.
                 Session.Story.CupOfWonderFound = false;

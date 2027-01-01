@@ -195,9 +195,9 @@ namespace UnderworldRevisited.Tools
             UWConversationScroll scroll = new UWConversationScroll(measures);
             string[] answers = { "Yes." };
 
-            bool Step(int frame, float now, bool released = false, bool held = false)
+            bool Step(int frame, float now, bool released = false, bool held = false, bool key = false)
             {
-                bool changed = scroll.StepLook(font, frame, now, released, held, () => false);
+                bool changed = scroll.StepLook(font, frame, now, released, held, key, () => false);
 
                 scroll.Compose(font, answers, false);
 
@@ -226,6 +226,21 @@ namespace UnderworldRevisited.Tools
             scroll.Look(font, "From the menu.", 8, 30f, true);
             Check.Bool(game + "look: the release of the press that brought it does nothing", !Step(9, 30.1f, true) && scroll.IsLookShown, true);
             Check.Bool(game + "look: ... the next one does", Step(10, 30.2f, true) && !scroll.IsLookShown, true);
+
+            // A key as well, but not the one of its own frame (Enter after the count).
+            scroll.ShowInput("Move how many? 3");
+            scroll.EndInputAsLook(font, 11, 40f, false);
+            Check.Bool(game + "look: the answered count stands, its own key and release do not end it",
+                !Step(11, 40f, true, false, true) && scroll.IsLookShown && !scroll.IsInputShown, true);
+            Check.Str(game + "look: ... alone in the scroll", Shown(scroll), "Move how many? 3");
+            Check.Bool(game + "look: ... for its moment", !Step(12, 41.9f) && Step(13, 42f), true);
+            scroll.ShowInput("Move how many? 3");
+            scroll.EndInputAsLook(font, 14, 50f, false);
+            scroll.Look(font, "Too heavy.", 14, 50f, false);
+            scroll.Compose(font, answers, false);
+            Check.Str(game + "look: what the count brings joins its line", Shown(scroll), "Move how many? 3|Too heavy.");
+            Check.Bool(game + "look: a later key ends it, no click is used up", Step(15, 50.1f, false, false, true) && !scroll.IsLookShown
+                && !scroll.TakesClick(15), true);
         }
 
         /// <summary>A text of ten lines, paged as a book read in a conversation.</summary>
@@ -237,7 +252,7 @@ namespace UnderworldRevisited.Tools
 
             bool Step(int frame, bool press, bool released = false, bool held = false)
             {
-                bool changed = scroll.StepLook(font, frame, 100f + frame, released, held, () =>
+                bool changed = scroll.StepLook(font, frame, 100f + frame, released, held, false, () =>
                 {
                     asked++;
 

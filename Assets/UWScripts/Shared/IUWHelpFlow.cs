@@ -34,6 +34,21 @@ namespace UnderworldRevisited.Shared
         /// <summary>A fold-out's button over the list's width; true when pressed.</summary>
         bool Fold(string text);
 
+        /// <summary>An entry's title over the list's width that shows or hides what stands below it, with a sign for which;
+        /// dimmed for one that is over; mark is a small word at its right end, null for none. True when pressed.</summary>
+        bool TitleRow(string title, string mark, bool isOpen, bool isDimmed);
+
+        /// <summary>A switch: its box, then its text. Returns the state it now stands at.</summary>
+        bool Tick(string text, bool value);
+
+        /// <summary>A text area of the player's own words that grows with them, named for the keyboard. Returns its text; closes
+        /// tells that Tab was pressed in it, which closes the help.</summary>
+        string TextArea(string name, string text, out bool closes);
+
+        /// <summary>A warning that must not be overlooked: a framed red box over the list's width, its title large, its lines
+        /// below.</summary>
+        void Warning(string title, IReadOnlyList<string> lines);
+
         /// <summary>A spell's row: its rune pictures, then its text; true when pressed while clickable.</summary>
         bool RuneRow(IReadOnlyList<Texture2D> icons, string text, bool clickable);
 

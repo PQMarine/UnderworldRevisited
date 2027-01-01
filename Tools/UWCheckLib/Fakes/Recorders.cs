@@ -214,9 +214,6 @@ namespace UnderworldRevisited.Tools
             {
                 Changed.Add(npc);
             }
-
-            /// <summary>Where the player stands, Nowhere by default (the level-exit case).</summary>
-            public UWSpot PlayerSpot { get; set; } = UWSpot.Nowhere;
         }
 
         /// <summary>Records what the animator tells the pictures, one token per call.</summary>

@@ -179,7 +179,7 @@ namespace UWDataImport.UWData
                 // healed, allies independent again, the attitude per race balanced (UWLevelExit; the second game's
                 // level moves on as if time had passed).
                 if (seat.Edit != null)
-                    _session.LevelExit.LeaveLevel(seat.Edit, _session.Game);
+                    _session.LevelExit.LeaveLevel(_session.World.Placement, _session.Game);
 
                 game.Leaving(_session, from, to, seat);
 

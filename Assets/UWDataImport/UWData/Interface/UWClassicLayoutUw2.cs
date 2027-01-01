@@ -226,9 +226,6 @@ namespace UWDataImport.UWData
             [UWClassicLayout.Exe("uw2 game/PLAYDATA.C:371 ActiveObj = AskInventory(8 - player->lefty)")]
             public const int RightHandSlot = UWWeaponStepsUw2.RightHandSlot;
 
-            [UWClassicLayout.Exe("uw2 ui/PANELS.C:700 load_weapcm, off = player->body == 1 ? 0x10 : 0")]
-            public const int SecondColourMapBody = 1;
-
             [UWClassicLayout.Exe("uw2 ui/PANELS.C:287 update_screen, the fast ones when now >> 5 changes")]
             public const int StepPitTicks = UWWeaponStepsUw2.StepPitTicks;
         }

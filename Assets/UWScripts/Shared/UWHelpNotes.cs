@@ -91,6 +91,19 @@ namespace UnderworldRevisited.Shared
             /// GitHub issue 19). Kept whatever the stamp says, as the notes.</summary>
             public string[] Knowledge = new string[0];
 
+            /// <summary>What the quest log keeps (UWQuestLogRecord, GitHub issue 35), whatever the stamp says: the lines shown, the
+            /// notes, the entries ticked off and the player's notes to them.</summary>
+            public string[] SeenLines = new string[0];
+
+            public string[] QuestNotes = new string[0];
+
+            public string[] QuestTicks = new string[0];
+
+            public string[] QuestTexts = new string[0];
+
+            /// <summary>The lines were kept from the character's first step on (UWQuestLog.IsFromStart).</summary>
+            public bool QuestsFromStart;
+
             /// <summary>Whether Mods was written (an empty list and none at all read alike otherwise).</summary>
             public bool ModsRecorded;
 
@@ -114,6 +127,7 @@ namespace UnderworldRevisited.Shared
             IsStale = false;
             SavedMods = null;
             session.Knowledge = new UWDataImport.UWData.UWKnowledge();
+            session.QuestLog.Clear();
             session.SleeperFeetZPos = -1;
         }
 
@@ -139,13 +153,18 @@ namespace UnderworldRevisited.Shared
             }
         }
 
-        /// <summary>Reads the file of a save folder; a folder without one gives empty notes. The knowledge and the sleeper's
-        /// feet go into session, the session made for this save (before it begins).</summary>
+        /// <summary>Reads the file of a save folder; a folder without one gives empty notes. The knowledge, the quest log and
+        /// the sleeper's feet go into session, the session made for this save (before it begins).</summary>
         public void LoadFrom(string folder, UWDataImport.UWData.UWGameSession session)
         {
             Reset(session);
             LoadCount++;
+            Read(folder, session);
+            session.QuestLog.NoteSaved();
+        }
 
+        private void Read(string folder, UWDataImport.UWData.UWGameSession session)
+        {
             if (string.IsNullOrEmpty(folder))
                 return;
 
@@ -168,6 +187,8 @@ namespace UnderworldRevisited.Shared
                 ActionBarIds = data.ActionBarIds ?? new int[0];
                 OpenBagIds = data.OpenBagIds ?? new int[0];
                 session.Knowledge = UWDataImport.UWData.UWKnowledge.Import(data.Knowledge);
+                session.QuestLog.Import(new UWDataImport.UWData.UWQuestLogRecord(data.SeenLines, data.QuestNotes, data.QuestTicks, data.QuestTexts,
+                    data.QuestsFromStart));
                 SavedMods = data.ModsRecorded ? data.Mods ?? new string[0] : null;
                 session.SleeperFeetZPos = data.SleeperFeet - 1;
                 IsStale = string.IsNullOrEmpty(data.SaveStamp) || data.SaveStamp != Stamp(folder);
@@ -188,6 +209,8 @@ namespace UnderworldRevisited.Shared
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
                 return;
 
+            UWDataImport.UWData.UWQuestLogRecord questLog = session.QuestLog.Export();
+
             try
             {
                 File.WriteAllText(Path.Combine(folder, FileName), JsonUtility.ToJson(new Data
@@ -200,6 +223,11 @@ namespace UnderworldRevisited.Shared
                     OpenBagIds = OpenBagIds ?? new int[0],
                     SaveStamp = Stamp(folder),
                     Knowledge = session.Knowledge.Export(),
+                    SeenLines = questLog.SeenLines,
+                    QuestNotes = questLog.Notes,
+                    QuestTicks = questLog.Ticks,
+                    QuestTexts = questLog.Texts,
+                    QuestsFromStart = questLog.IsFromStart,
                     ModsRecorded = true,
                     Mods = _mods.SaveRecord(session.Game),
                     SleeperFeet = session.SleeperFeetZPos + 1

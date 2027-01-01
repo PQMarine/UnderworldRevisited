@@ -240,7 +240,7 @@ namespace UnderworldRevisited.ModernUi
             else if (Modern.Panel != null)
             {
                 if (_help != null)
-                    _help.ShowMapTab();
+                    _help.ShowTab(UWHelpTabId.Map);
 
                 Modern.Panel.Open(UWModernPanel.TabEnum.Help);
             }

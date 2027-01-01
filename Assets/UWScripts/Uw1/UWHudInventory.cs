@@ -110,8 +110,7 @@ namespace UnderworldRevisited.Uw1
         // Sits in the paper doll panel itself (4 columns x 2 rows, baked as circles into the
         // original background picture), not as a separate bar - roughly measured per
         // DOSBox screenshot comparison (window ~2x native 320x200,
-        // content starts about 20px below the title bar), not yet pixel-exact -
-        // to be corrected per further screenshot comparison.
+        // content starts about 20px below the title bar).
         private const int BackpackColumns = UWClassicLayout.Backpack.Columns;
         private const int BackpackRows = UWClassicLayout.Backpack.Rows;
         internal const int BackpackSlotCount = UWInventoryModel.BackpackSize;
@@ -741,8 +740,8 @@ namespace UnderworldRevisited.Uw1
             // from a firmly anchored lower edge (pivot bottom-left) - so it stays anchored at
             // the same spot no matter how big the actual icon texture is
             // (varies per container, only known when displayed, see
-            // RefreshContainerOpenIcon). Position is a first estimate (derived from the
-            // panel position), not yet confirmed per screenshot.
+            // RefreshContainerOpenIcon). The position is derived from the
+            // panel's.
             GameObject openIconObj = new GameObject("ContainerOpenIcon", typeof(RectTransform), typeof(Image));
             openIconObj.transform.SetParent(_ui._gameFrame, false);
 

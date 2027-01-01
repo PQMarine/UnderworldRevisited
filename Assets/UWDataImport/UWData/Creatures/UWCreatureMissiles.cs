@@ -48,11 +48,8 @@ namespace UWDataImport.UWData
         /// <summary>
         /// NPCMissileLaunch at frame 4 of animation 5: the ammunition of the table (object 0x10 +
         /// ammo) from the creature's eye, aimed at its target. The damage is rolled with charge
-        /// 0x80 and flank 0 (deviation 46). The original computes the pitch from the height
-        /// difference over the missile's velocity; the port aims
-        /// straight at the target with the drop of a ballistic missile added - so the brain's
-        /// pitch is only traced here (TODO: use it once the projectile flies in the original.s units);
-        /// a SPELL missile uses it, see ReleaseSpellMissile.
+        /// 0x80 and flank 0 (deviation 46). It flies at the brain's pitch, which the original computes
+        /// from the height difference over the missile's velocity (GetPitchToGTarg).
         /// </summary>
         internal void OnMissileLaunched(int ammoIndex, int pitch)
         {

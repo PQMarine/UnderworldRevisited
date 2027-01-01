@@ -30,6 +30,8 @@ namespace UWDataImport.UWData
             Add("setting.FixOriginalBugs.hint", "Fixes bugs of the original game that can cost you the game: Goldthirst's gifts, Judy pushed into the lava, the object a too heavy stack leaves behind in a save, sticking to walls on ice under Levitate or Fly. Off plays them as the original. Docs/DEVIATIONS.md lists them.");
             Add("setting.KnowledgeShowAll", "Show every mantra and spell in the help");
             Add("setting.KnowledgeShowAll.hint", "Off, the help's Mantras and Spells tabs show those the manual names and those your character has learned in the game, from books, writings, conversations, or by chanting and casting. On, they show all of them at once.");
+            Add("setting.QuestLog", "Quest log in the help");
+            Add("setting.QuestLog.hint", "Adds a Quests tab to the help. Having a quest log at all is a spoiler: the original has none, and it shows what is a task. A task appears once a conversation, a book, a writing or a dream has told you of it, with the lines that did. You can write a note to it, and tick some off yourself. In an older save, tasks the game knows are done are listed too, mostly without the lines.");
             Add("setting.LizardWords", "Lizard words");
             Add("setting.LizardWords.hint", "In the lizardmen's conversations, a word's meaning in brackets behind it. Off shows the words as the original does. Learned does it for the words Murgo has mimed for you and lists them in the help's Mantras tab. All does it for every word.");
             Add("setting.LizardWords.choice.off", "Off");

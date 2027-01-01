@@ -388,6 +388,40 @@ namespace UnderworldRevisited.Diagnostics
             Scene.Input.Script.PointerAt = before;
         }
 
+        /// <summary>The first point of the screen that passes, looked for in small steps; null when none does.</summary>
+        protected static Vector2? FindPoint(Func<Vector2, bool> passes)
+        {
+            const float Step = 6f;
+
+            for (float y = Step; y < Screen.height; y += Step)
+            {
+                for (float x = Step; x < Screen.width; x += Step)
+                {
+                    if (passes(new Vector2(x, y)))
+                        return new Vector2(x, y);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>F pressed twice while the map lies open: the font switches there and back. Null when it did, else what went
+        /// wrong.</summary>
+        protected IEnumerator FontOverMap(Action<string> wrong)
+        {
+            bool before = UWTextLabel.UseModernFont;
+
+            yield return Keyboard.Press(UnityEngine.InputSystem.Key.F);
+
+            bool switched = UWTextLabel.UseModernFont != before;
+
+            yield return Keyboard.Press(UnityEngine.InputSystem.Key.F);
+
+            bool back = UWTextLabel.UseModernFont == before;
+
+            wrong(switched && back ? null : switched ? "F over the map did not switch the font back" : "F over the map did not switch the font");
+        }
+
         /// <summary>The lines said so far and the last of them (the scroll of either game).</summary>
         protected long SaidCount()
         {

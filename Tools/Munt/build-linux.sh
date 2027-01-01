@@ -8,8 +8,8 @@
 # The same settings as build-windows.bat (config.h beside this file): C interface only, internal
 # resampler, hidden symbols but the C API, libstdc++ and libgcc linked in so the library does not
 # depend on the C++ runtime of the system it runs on - and kept private (--exclude-libs): exported,
-# their 4000 symbols clashed with the player's own at exit, "free(): invalid size" on every quit
-# (2026-10-09) - symbols stripped. Build it on the oldest system
+# their 4000 symbols clash with the player's own at exit, "free(): invalid size" on every quit -
+# symbols stripped. Build it on the oldest system
 # to be supported (the shipped one on Ubuntu 22.04, glibc 2.35): it then needs at most glibc 2.34.
 # Needs g++ and unzip (or python3).
 set -e

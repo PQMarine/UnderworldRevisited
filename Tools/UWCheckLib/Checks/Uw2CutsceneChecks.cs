@@ -169,7 +169,7 @@ namespace UnderworldRevisited.Tools
                 UWCutsceneScript script = new UWCutsceneScript(Path.Combine(cuts, UWCutscene.FileName(cutscene, 0)), UWGame.Uw2);
                 CutsceneHostUw2 host = new CutsceneHostUw2 { CutsPath = cuts, DataPath = import.GameData.DataPath };
                 Session.Random.Reseed(7);
-                UWCutsceneRunnerUw2 runner = new UWCutsceneRunnerUw2(cutscene, script, import.GameData.Texts, host, new byte[0x300], true, false, Session.PresentationRandom);
+                UWCutsceneRunnerUw2 runner = new UWCutsceneRunnerUw2(cutscene, script, import.GameData.Texts, host, new byte[0x300], true, false, Session);
                 bool running = runner.Start();
                 int steps = 0;
 

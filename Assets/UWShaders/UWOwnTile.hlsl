@@ -3,37 +3,33 @@
 //
 // The original paints tile by tile from the back to the front, and whatever stands in a tile is
 // painted after that tile. So the tile's own floor, ceiling and walls never cover it - only what
-// belongs to a nearer tile does. Seen so far, all per user against the original:
+// belongs to a nearer tile does. In the original:
 //
 //   the lurker     its image hangs twelve of its nineteen rows below its ground point, ripple
-//                  included, and all of it shows above the water (2026-09-17; since then every
-//                  creature has the rule, Drog's feet sank into the floor)
+//                  included, and all of it shows above the water (every creature has the
+//                  rule, else Drog's feet sink into the floor)
 //   the shrine     level 3, 28/44: two units in its floor and, 55 units tall in 48 of room, into
-//                  the ceiling - in full in the original (2026-09-22)
-//   a goblin       attacking at a wall, now and then an arm went into the wall (2026-09-22)
-//   thrown items   do not vanish into the wall in the original (2026-09-22)
+//                  the ceiling - seen in full
+//   a goblin       attacking at a wall: no arm goes into the wall
+//   thrown items   do not vanish into the wall
 //
 // With a depth buffer: take the box of the tile the object stands in - its four sides, the
 // ground below and the ceiling above. A pixel outside that box, seen through it, takes the depth
 // of the point where its line of sight LEAVES the box. So it wins against the box's own faces and
 // still loses against everything nearer, which lies in front of that point.
 //
-// Until 2026-09-22 this only knew the plane at the ground point (then UWBelowGroundPlane.hlsl),
-// and a second file tried the floor and ceiling for 3D models on its own. Both are this one now.
+// A 3D MODEL has a front and a back on the same line of sight, and both leave the box at the same
+// point - pulled to the same depth, they would fight, and the back show through the front. So a
+// model only pulls the side that faces the viewer; the back keeps its own depth, lies behind the
+// plane and stays hidden. A sprite has a single side.
 //
-// A 3D MODEL has a front and a back on the same line of sight, and both leave the box at the
-// same point - pulled to the same depth, they fought, and the back showed through the front
-// (per user, 2026-09-22). So a model only pulls the side that faces the viewer; the back keeps
-// its own depth, lies behind the plane and stays hidden. A sprite has a single side.
-//
-// A DIAGONAL TILE (2026-10-27, ROADMAP "Next"): its diagonal wall lies inside the box and covered
-// a model standing in it - eleven pillars and a chest in UW1 stand on diagonal tiles (level 2 at
-// 40/60 and 41/60, level 4 at 19/20 among them), some reaching into the closed half. The original
-// paints the diagonal with its tile, before the tile's objects. So in a diagonal tile the box is
-// cut by the diagonal: the region is the box AND the open half, drawn in by the inset as well,
-// and a pixel outside it - in the closed half or beyond the box - takes the depth where its line
-// of sight leaves that region. Sprites use the plane rule below, which leaves the diagonal behind
-// them anyway.
+// A DIAGONAL TILE: its diagonal wall lies inside the box and would cover a model standing in it -
+// eleven pillars and a chest in UW1 stand on diagonal tiles (level 2 at 40/60 and 41/60, level 4 at
+// 19/20 among them), some reaching into the closed half. The original paints the diagonal with its
+// tile, before the tile's objects. So in a diagonal tile the box is cut by the diagonal: the region
+// is the box AND the open half, drawn in by the inset as well, and a pixel outside it - in the
+// closed half or beyond the box - takes the depth where its line of sight leaves that region.
+// Sprites use the plane rule below, which leaves the diagonal behind them anyway.
 #ifndef UW_OWN_TILE_INCLUDED
 #define UW_OWN_TILE_INCLUDED
 
@@ -199,11 +195,11 @@ float UWOwnTileDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float
     if (lfLeave < lfEnter || lfLeave <= 0.0 || lfLeave >= 1.0)
         return pfDepth;
 
-    // KEEP THE ORDER BEHIND THE EXIT POINT (per user, 2026-11-16: a table at the edge of its tile on level 1 of the second
-    // game, 18/51, reached into the next tile, and there its leg showed through its top). Two front faces outside the box
-    // on one line of sight left it at the same point and fought, as front and back did. So a pulled pixel goes a little
-    // further, by how far it really lies behind the exit point - growing with that distance, never more than this share of
-    // the inset, so it stays before the faces the box stands for.
+    // KEEP THE ORDER BEHIND THE EXIT POINT (a table at the edge of its tile on level 1 of the second game, 18/51,
+    // reaches into the next tile, and there its leg would show through its top). Two front faces outside the box on one
+    // line of sight leave it at the same point and would fight, as front and back do. So a pulled pixel goes a little
+    // further, by how far it really lies behind the exit point - growing with that distance, never more than this share
+    // of the inset, so it stays before the faces the box stands for.
     float lfRayLength = length(lRay);
     float lfPast = (1.0 - lfLeave) * lfRayLength;
     float lfKeep = UW_OWN_TILE_INSET * UW_OWN_TILE_KEEP_SHARE * (lfPast / (lfPast + UW_OWN_TILE_KEEP_SPAN));
@@ -211,20 +207,19 @@ float UWOwnTileDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float
     return UWOwnTileDeviceDepth(lEye + (lRay * (lfLeave + (lfKeep / max(lfRayLength, 1.0e-5)))));
 }
 
-// SPRITES IN THE ORIGINAL'S DRAW ORDER (per user, 2026-09-28; the order read the same day in
-// StartRendering_seg017_526, seg017_1FDD_DBC and the object sorting of segment 33). The original
-// has no depth buffer: it walks ROWS from the back to the front - rows across the CARDINAL
-// direction nearest to the view, not across the exact view - and in each row the columns from the
-// outside in, the viewer's column last; each tile paints floor, ceiling, walls, then its objects.
-// So an object is covered by nothing of its own tile and of the tiles painted before it, and by
-// everything painted after.
+// SPRITES IN THE ORIGINAL'S DRAW ORDER (read in StartRendering_seg017_526, seg017_1FDD_DBC and the
+// object sorting of segment 33). The original has no depth buffer: it walks ROWS from the back to
+// the front - rows across the CARDINAL direction nearest to the view, not across the exact view -
+// and in each row the columns from the outside in, the viewer's column last; each tile paints
+// floor, ceiling, walls, then its objects. So an object is covered by nothing of its own tile and
+// of the tiles painted before it, and by everything painted after.
 //
 // With a depth buffer: a sprite gets ONE depth for all its pixels, the near edge of its tile's row
-// (the inset inside it) plus a small step per the original's sort key. What that gives, all per
-// user the same day: a creature reaching into a neighbour tile is not covered by it; a spider
-// before a shield, a lizardman before an ash heap behind him, a spider before a headless; no sprite
-// stabs through another (one flat depth each); a mushroom on a lower tile beside the viewer stays
-// under the edge of the viewer's own tile.
+// (the inset inside it) plus a small step per the original's sort key. What that gives, as in the
+// original: a creature reaching into a neighbour tile is not covered by it; a spider before a
+// shield, a lizardman before an ash heap behind him, a spider before a headless; no sprite stabs
+// through another (one flat depth each); a mushroom on a lower tile beside the viewer stays under
+// the edge of the viewer's own tile.
 //
 //   - A BIG object (a creature: pfBigRadius, its COMOBJ radius) whose radius reaches past the near
 //     edge of its tile is painted with the tile of the NEARER row, one reaching past the inner side
@@ -241,9 +236,8 @@ float UWOwnTileDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float
 //   - Between tiles of one row the column order decides (left outer to inner, right outer to
 //     inner, the viewer's column last), counted three columns out; the key only inside a tile.
 //   - The animations 0x1C0-0x1FF sort one key step nearer (pfKeyBonus -1, as UWPainterObjectPlace
-//     does; per user 2026-11-22: in Palette colours a hit's blood or flash showed behind or inside
-//     the creature it struck - the effect stands on the creature's own spot with its radius, and
-//     without the step the two tied and fought over every pixel).
+//     does): a hit's blood or flash stands on the creature's own spot with its radius, and without
+//     the step the two would tie and fight over every pixel.
 //
 // NOT MODELLED: the original's hole for a big object in the viewer's row that pokes towards him
 // (deferred to a row that never comes - not drawn); the partition around doors and bridges.
@@ -257,23 +251,21 @@ float UWOwnTileDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float
 // for it, an open floor is at most 15 steps of 16.
 #define UW_SOLID_TILE_FLOOR 250.0
 
-// BEHIND ROCK (per user, 2026-10-03, Remastered only, level 1 at 27/15 looking south-east: bones
-// lying on 28/13 showed through the rock 28/14 - "sprites in general", the palette mode right).
-// The plane rule below puts a sprite at the near edge of its tile's row, and a wall INSIDE that
-// row - here the north face of 28/14, which runs along the row - lies behind that plane, so the
-// sprite won. The original paints that wall with the open tile in front of it (its right wall),
-// after the sprite's tile, and covers it; the palette path follows the order of the surface
-// behind each pixel (UWPainterSpriteVisible). Here the pixel's line of sight is walked through
-// the tile grid: if it crosses a solid tile before it reaches the sprite's own tile (or the tile
-// the pixel lies in), the rock covers the pixel.
+// BEHIND ROCK (Remastered only; level 1 at 27/15 looking south-east: bones lying on 28/13 behind
+// the rock 28/14). The plane rule below puts a sprite at the near edge of its tile's row, and a
+// wall INSIDE that row - here the north face of 28/14, which runs along the row - lies behind that
+// plane, so the sprite would win. The original paints that wall with the open tile in front of it
+// (its right wall), after the sprite's tile, and covers it; the palette path follows the order of
+// the surface behind each pixel (UWPainterSpriteVisible). Here the pixel's line of sight is walked
+// through the tile grid: if it crosses a solid tile before it reaches the sprite's own tile (or the
+// tile the pixel lies in), the rock covers the pixel.
 //
-// DIAGONALS AND STEPS TOO (per user, 2026-10-03, "do the diagonals and steps in Remastered"): the
-// same holds for a diagonal's wall and for the face of a higher floor inside the row. So the walk
-// keeps where the line enters and leaves each tile, and the piece in between is covered when one
-// of its ends lies in a diagonal's closed half (the open half is a triangle, so both ends inside
-// it means the whole piece is), or below the tile's floor (the lower end of a straight piece is one
-// of its ends). Slopes are left out of the floor test - their floor is not flat - and so is the
-// ceiling, which is the same height everywhere.
+// DIAGONALS AND STEPS TOO: the same holds for a diagonal's wall and for the face of a higher floor
+// inside the row. So the walk keeps where the line enters and leaves each tile, and the piece in
+// between is covered when one of its ends lies in a diagonal's closed half (the open half is a
+// triangle, so both ends inside it means the whole piece is), or below the tile's floor (the lower
+// end of a straight piece is one of its ends). Slopes are left out of the floor test - their floor
+// is not flat - and so is the ceiling, which is the same height everywhere.
 
 // How far the line may dip below a floor or into a diagonal's closed half before it counts.
 #define UW_STEP_TOLERANCE 1.0
@@ -341,10 +333,10 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
     [loop]
     for (int liAt = 0; liAt < 32; liAt++)
     {
-        // THE OWN TILE'S STEP (per user 2026-11-22, UW2 level 42 from 19/33: a shield and a skull on the raised 20/32 showed
-        // through the face of that step in Remastered and Palette colours, the palette mode right): where the line comes
-        // into the sprite's own tile below that tile's floor, it comes through the face of the step up to it, which the
-        // original paints with the lower tile in front, after the sprite. Not for the eye's own tile, not for a slope.
+        // THE OWN TILE'S STEP (UW2 level 42 from 19/33: a shield and a skull on the raised 20/32 behind the face of
+        // that step): where the line comes into the sprite's own tile below that tile's floor, it comes through the
+        // face of the step up to it, which the original paints with the lower tile in front, after the sprite. Not for
+        // the eye's own tile, not for a slope.
         if (all(lCell == lOwn) && liAt > 0)
         {
             int2 lOwnTexel = int2(lCell);
@@ -357,10 +349,9 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
                 if (round(lOwnTile.g) < 5.5 && lOwnTile.r < UW_SOLID_TILE_FLOOR && lfEntryY < lOwnTile.r - UW_STEP_TOLERANCE)
                     return true;
 
-                // THE OWN TILE'S DIAGONAL (per user 2026-11-22, UW2 level 50 from 26/55 looking north-east: two items in the
-                // open half of the diagonal 28/56 showed through its diagonal wall in Remastered and Palette colours, the
-                // palette mode right): where the line comes into the sprite's own diagonal tile through the closed half, it
-                // comes through the rock and the diagonal wall.
+                // THE OWN TILE'S DIAGONAL (UW2 level 50 from 26/55 looking north-east: two items in the open half of
+                // the diagonal 28/56 behind its diagonal wall): where the line comes into the sprite's own diagonal
+                // tile through the closed half, it comes through the rock and the diagonal wall.
                 float lfOwnType = round(lOwnTile.g);
 
                 if (lfOwnType > 1.5 && lfOwnType < 5.5)
@@ -413,16 +404,16 @@ bool UWOwnTileBehindRock(float3 pPositionWS, float3 pPivotWS)
     return false;
 }
 
-// A DOOR BEFORE THE SPRITE (per user, 2026-10-12, Remastered, level 1 at 3/50 looking south-east:
-// a goblin on 4/47 showed through the lintel and the side of the frame of the door on 4/49, the
-// palette path right). The plane rule below puts a sprite at the near edge of its tile's row, and
-// the door's tile lies inside that row, behind that plane. The original paints the door's tile -
-// nearer the viewer's column - after the goblin's, so its door and frame cover him and only the
-// opening shows him. So where the pixel's line of sight crosses a door's plane in a tile BEFORE
-// the sprite's own, the sprite is put just behind that plane: the leaf and the frame, in front of
-// it, cover the pixel, the opening does not. The walk is UWOwnTileBehindRock's; a door in the
-// sprite's own tile counts when the eye and the pivot lie on its two sides (2026-10-25). Returns the
-// fraction of the way from the eye to the pixel at the crossing, or -1 without one.
+// A DOOR BEFORE THE SPRITE (Remastered; level 1 at 3/50 looking south-east: a goblin on 4/47 behind
+// the lintel and the side of the frame of the door on 4/49). The plane rule below puts a sprite at
+// the near edge of its tile's row, and the door's tile lies inside that row, behind that plane. The
+// original paints the door's tile - nearer the viewer's column - after the goblin's, so its door and
+// frame cover him and only the opening shows him. So where the pixel's line of sight crosses a
+// door's plane in a tile BEFORE the sprite's own, the sprite is put just behind that plane: the leaf
+// and the frame, in front of it, cover the pixel, the opening does not. The walk is
+// UWOwnTileBehindRock's; a door in the sprite's own tile counts when the eye and the pivot lie on
+// its two sides. Returns the fraction of the way from the eye to the pixel at the crossing, or -1
+// without one.
 float UWOwnTileDoorCrossing(float3 pPositionWS, float3 pPivotWS)
 {
     if (_UWDoorPlanesReady < 0.5 || _UWOwnTileSize <= 0.0)
@@ -452,9 +443,8 @@ float UWOwnTileDoorCrossing(float3 pPositionWS, float3 pPivotWS)
 
         float4 lDoor = LOAD_TEXTURE2D(_UWDoorPlanes, lTexel);
 
-        // THE DOOR IN THE SPRITE'S OWN TILE (per user, 2026-10-25, Remastered, level 3 at 26/22
-        // looking east: the prisoner in his cell on 27/22 stood in front of the cell's portcullis,
-        // which sits in the same tile; the goblin behind a portcullis one tile further was right).
+        // THE DOOR IN THE SPRITE'S OWN TILE (Remastered; level 3 at 26/22 looking east: the
+        // prisoner in the cell on 27/22 behind the cell's portcullis, which sits in the same tile).
         // The original partitions that tile at the door: what stands beyond the plane is painted
         // before the door, what stands on the viewer's side after it. So the plane counts here when
         // the eye and the sprite's pivot lie on its two sides.
@@ -505,13 +495,13 @@ float UWOwnTileDoorCrossing(float3 pPositionWS, float3 pPivotWS)
     return -1.0;
 }
 
-// A 3D MODEL'S DEPTH: the own-tile box around its origin's tile, and for a BRIDGE (pfTieBias above 0) THE PAINTER'S TIES
-// (per user 2026-11-19: a bridge on UW1 level 7 resting on a pillar flickered at its edge). The bridge model covers exactly
-// its tile, its deck at the floor's height there, its sides in the plane of a higher neighbour's wall. The original draws a
-// tile's floor and walls before its objects and a nearer tile later (UnderworldExhumed GRIDDB.C grdb_elem): the deck covers
-// the floor of its tile, and the wall, drawn with the lower tile beside it, covers the bridge's side. Ties only: a face
-// pointing up or down comes pfTieBias nearer along the line of sight, any other goes as far back. Height and width stay
-// as in the data.
+// A 3D MODEL'S DEPTH: the own-tile box around its origin's tile, and for a BRIDGE (pfTieBias above 0) THE PAINTER'S
+// TIES (a bridge on UW1 level 7 resting on a pillar would flicker at its edge). The bridge model covers exactly its
+// tile, its deck at the floor's height there, its sides in the plane of a higher neighbour's wall. The original draws a
+// tile's floor and walls before its objects and a nearer tile later (UnderworldExhumed GRIDDB.C grdb_elem): the deck
+// covers the floor of its tile, and the wall, drawn with the lower tile beside it, covers the bridge's side. Ties only:
+// a face pointing up or down comes pfTieBias nearer along the line of sight, any other goes as far back. Height and
+// width stay as in the data.
 float UWModelOwnTileDepth(float3 pPositionWS, float pfFloorY, float pfTieBias, float pfDepth)
 {
     float3 lPivot = TransformObjectToWorld(float3(0, 0, 0));
@@ -526,10 +516,10 @@ float UWModelOwnTileDepth(float3 pPositionWS, float pfFloorY, float pfTieBias, f
     return UWOwnTileDepth(lAt, lPivot, pfFloorY, UWOwnTileDeviceDepth(lAt));
 }
 
-// NEAR A 3D MODEL (the Remastered billboard, UWPainterModelAfterSprite; per user 2026-11-19: the castle's people still
-// stood in front of a pillar beside them): a sprite pixel BESIDE its own tile keeps its true depth. The box rule pulls such a
-// pixel forward to where its line of sight leaves the tile - in front of a pillar standing in the next tile between that
-// point and the pixel. Above and below the tile (the feet in the floor, the head in the ceiling) the box rule stays.
+// NEAR A 3D MODEL (the Remastered billboard, UWPainterModelAfterSprite; the castle's people behind a pillar beside
+// them): a sprite pixel BESIDE its own tile keeps its true depth. The box rule would pull such a pixel forward to where
+// its line of sight leaves the tile - in front of a pillar standing in the next tile between that point and the pixel.
+// Above and below the tile (the feet in the floor, the head in the ceiling) the box rule stays.
 float UWOwnTileDepthBesideTrue(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float pfDepth)
 {
     if (_UWOwnTileSize > 0.0)
@@ -545,11 +535,11 @@ float UWOwnTileDepthBesideTrue(float3 pPositionWS, float3 pPivotWS, float pfGrou
     return UWOwnTileDepth(pPositionWS, pPivotWS, pfGroundY, pfDepth);
 }
 
-// How far behind a door's plane a sprite beyond it is put, in world units. MORE THAN HALF THE
-// DEPTH OF ANY DOOR ASSEMBLY (2026-10-25: 0.5 until then, and Urgo still stood in front of his
-// portcullis): the portcullis shows the far faces of its bars, as the original does - 1 unit
-// behind the plane for the horizontal bars (2 deep), 0.5 for the vertical ones; a door's frame
-// is 1.5 deep on each side (UWObjectSpawner.DoorAssemblyHalfDepth).
+// How far behind a door's plane a sprite beyond it is put, in world units. MORE THAN HALF THE DEPTH
+// OF ANY DOOR ASSEMBLY (with 0.5 Urgo stands in front of his portcullis): the portcullis shows the
+// far faces of its bars, as the original does - 1 unit behind the plane for the horizontal bars (2
+// deep), 0.5 for the vertical ones; a door's frame is 1.5 deep on each side
+// (UWObjectSpawner.DoorAssemblyHalfDepth).
 #define UW_BEHIND_DOOR 2.0
 
 float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY, float pfDepth, float pfBigRadius,
@@ -573,10 +563,9 @@ float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY,
     float lfHalf = lfSize * 0.5;
     float2 lTile = floor((pPivotWS.xz + lfHalf) / lfSize);
     float2 lEyeTile = floor((lEye.xz + lfHalf) / lfSize);
-    // UNDER ITS OWN TILE'S FLOOR (per user, 2026-09-28: a thrown mushroom falling past a ledge,
-    // its centre still over the higher tile, showed over that tile's floor; in the original it is
-    // covered): the original never has an object below its tile's floor, only our physics passes
-    // through that state - the sprite keeps its true depth, and the floor covers it.
+    // UNDER ITS OWN TILE'S FLOOR (a thrown mushroom falling past a ledge, its centre still over the
+    // higher tile): the original never has an object below its tile's floor, only our physics
+    // passes through that state - the sprite keeps its true depth, and the floor covers it.
     if (_UWFloorHeightsReady > 0.5)
     {
         int2 lTexel = clamp(int2(lTile), int2(0, 0), int2(63, 63));
@@ -646,8 +635,8 @@ float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY,
     float lfPivot = dot(lPivotRay.xz, lAhead);
 
     // A pivot beside or behind the eye: the nearest of all only IN the viewer's own tile (the
-    // spider standing on him); beside him in another tile the box rule, so his own tile covers
-    // it (per user, same day: a mushroom on the lower tile beside him still showed over his floor).
+    // spider standing on him); beside him in another tile the box rule, so his own tile covers it
+    // (a mushroom on the lower tile beside him).
     if (lfPivot <= 1.0)
     {
         if (any(abs(lTarget - lEyeTile) > 0.5))
@@ -664,12 +653,12 @@ float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY,
         lfFront = 0.0;
     }
 
-    // THE COLUMN ORDER INSIDE A ROW comes before the key (per user, same day: turning, an item
-    // further back slid in front now and then - two tiles of one row were compared by their keys,
-    // which are built differently left, right and in the middle). The original paints the left
-    // columns outer to inner, then the right ones outer to inner, the viewer's column last; the
-    // later a tile, the nearer. Counted up to three columns out, which is where sprites of
-    // neighbouring columns can still overlap.
+    // THE COLUMN ORDER INSIDE A ROW comes before the key (two tiles of one row cannot be compared
+    // by their keys, which are built differently left, right and in the middle: while turning, an
+    // item further back would slide in front now and then). The original paints the left columns
+    // outer to inner, then the right ones outer to inner, the viewer's column last; the later a
+    // tile, the nearer. Counted up to three columns out, which is where sprites of neighbouring
+    // columns can still overlap.
     float lfOut = min(abs(lfColumn), 3.0);
     float lfPainted = lfColumn == 0.0 ? 6.0 : (lfColumn < 0.0 ? 3.0 - lfOut : 6.0 - lfOut);
     float lfSlot = ((6.0 - lfPainted) * UW_OWN_TILE_KEY_STEPS) + lfKey + 1.0;
@@ -678,10 +667,10 @@ float UWOwnTileSpriteDepth(float3 pPositionWS, float3 pPivotWS, float pfGroundY,
     float lfTarget = lfFront + (lfSlot * lfStep) + (max(lfPivot - lfFront, 0.0) * 0.0001);
 
     // EVERY PIXEL ON THE SAME PLANE: the vertical plane lfTarget ahead of the eye along "ahead",
-    // met by this pixel's own line of sight (per user, same day: leather armour and boots of one
-    // tile swapped places when the view turned a little - the depth was taken along each sprite's
-    // own pivot ray, and two rays side by side turn by different amounts). Two sprites at one pixel
-    // now compare by lfTarget alone, whatever the angle; the original keeps the boots in front.
+    // met by this pixel's own line of sight (with the depth along each sprite's own pivot ray,
+    // leather armour and boots of one tile swap places when the view turns a little, as two rays
+    // side by side turn by different amounts). So two sprites at one pixel compare by lfTarget
+    // alone, whatever the angle; the original keeps the boots in front.
     float3 lRay = pPositionWS - lEye;
     float lfAlong = dot(lRay.xz, lAhead);
 

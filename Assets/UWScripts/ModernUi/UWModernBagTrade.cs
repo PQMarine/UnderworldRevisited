@@ -102,6 +102,10 @@ namespace UnderworldRevisited.ModernUi
             {
                 _tradePress = false;
 
+                // The click that ends a look's text marks nothing.
+                if (Conversation.ConsumesLeftClick)
+                    return;
+
                 if (_tradePressNpc)
                     trade.ToggleNpcSelected(_tradePressSlot);
                 else if (trade.PlayerItems[_tradePressSlot] != null)

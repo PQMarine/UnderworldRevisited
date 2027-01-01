@@ -81,6 +81,8 @@ of what is built was also read out of the original's executable.
 - What the character has learned: the help's Mantras and Spells tabs show the mantras and spells
   a book, a writing or a conversation has told of, or that were chanted or cast, and the
   lizardmen's words Murgo has mimed (issues 19 and 20)
+- A quest log for both games, off by default: a tab of the help with the tasks the character has heard of, in the
+  game's own words, which are open, done or no longer possible, with the player's ticks and notes (issue 35)
 - A Gameplay window of optional aids beside the bug fixes and the exploit option: choosing the
   attributes, the lizardmen's words with their meanings in their conversations, skill raises at
   their highest or fixed, to prevent save scumming, every mantra and spell in the help at once
@@ -125,6 +127,8 @@ of what is built was also read out of the original's executable.
 - Using, taking, aiming, conversations and the questions on the original's routines, laid Runes of Warding shown in
   the modern scheme, tracking in Ultima Underworld II, and the end of the code cleanup: the rules of both games run
   once in the engine-free core (0.33.0)
+- The quest log for both games, Ultima Underworld II's original function keys, and more bugs of the originals fixed
+  (0.34.0)
 
 ## Next
 
@@ -190,7 +194,6 @@ of what is built was also read out of the original's executable.
 
 - Ultima Underworld II after its beta: what its play-through and the players' reports turn up. [Docs/UW2-PLAN.md](Docs/UW2-PLAN.md) has
   the plan, derived from Underworld Exhumed's decompilation of `UW2.EXE`.
-- A quest log in the help window (issue 35), after Ultima Underworld II.
 - The game logic without Unity: since the code cleanup (0.8.0 to 0.9.2) the rules live in the
   engine-free layer; what is left is handing each rule its game session instead of the
   transitional `UWGameSession.Current`.

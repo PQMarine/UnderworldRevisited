@@ -19,12 +19,15 @@ namespace UnderworldRevisited.Diagnostics
 
         private bool IsBigMapUp => IsUw2 ? Uw2.IsMapOpen : Scene.GameUi.Map.IsMapVisible;
 
+        /// <summary>The options' key of the classic scheme: the last of the second game's six, the first of the first game's.</summary>
+        private UnityEngine.InputSystem.Key OptionsKey => IsUw2 ? UnityEngine.InputSystem.Key.F6 : UnityEngine.InputSystem.Key.F1;
+
         private bool IsMapCarried => IsUw2 ? Uw2.Screen.CarriesMap : Scene.GameUi.IsCarryingMap;
 
         /// <summary>
-        /// THE HOTKEYS OF THE CLASSIC SCHEME (UWHotkeys, one table for both games) with real keys: the options by F1 and by a
+        /// THE HOTKEYS OF THE CLASSIC SCHEME (UWHotkeys, one table for both games) with real keys: the options by their key and by a
         /// Ctrl shortcut, no map over them; no shortcut with Alt held too and none on O; the map by M only with one carried; a
-        /// key that pages a long text on does nothing else; F7 turns the panel while the view roams, F1 opens nothing.
+        /// key that pages a long text on does nothing else; F7 turns the panel while the view roams, the options' key opens nothing.
         /// </summary>
         internal IEnumerator ClassicKeys()
         {
@@ -38,10 +41,10 @@ namespace UnderworldRevisited.Diagnostics
             // The desktop's mouse stands anywhere: over the setup bar, folded out above the options, it would have the input.
             Scene.Input.Script.PointerAt = MiddleOfScreen;
 
-            yield return Keyboard.Press(UnityEngine.InputSystem.Key.F1);
+            yield return Keyboard.Press(OptionsKey);
 
             if (!IsOptionsUp)
-                problems.Add("F1 opened no options");
+                problems.Add(OptionsKey + " opened no options");
 
             yield return Keyboard.Press(UnityEngine.InputSystem.Key.M);
 
@@ -74,6 +77,7 @@ namespace UnderworldRevisited.Diagnostics
                 problems.Add("Escape left the detail page up");
 
             done.Add("the options");
+            yield return CommandKeys(problems, done);
             yield return EscapeUnderSetupBar(problems, done);
 
             yield return MapByKey(problems, done);
@@ -88,10 +92,10 @@ namespace UnderworldRevisited.Diagnostics
             }
             else
             {
-                yield return Keyboard.Press(UnityEngine.InputSystem.Key.F1);
+                yield return Keyboard.Press(OptionsKey);
 
                 if (IsOptionsUp)
-                    problems.Add("F1 opened the options while a long text waited");
+                    problems.Add(OptionsKey + " opened the options while a long text waited");
 
                 int[] pages = { 1 };
                 bool[] untaken = { false };
@@ -111,10 +115,10 @@ namespace UnderworldRevisited.Diagnostics
                 UWPanelTurn turn = IsUw2 ? Uw2.Screen.Hud.Panel.Turn : Scene.GameUi.Panel.Turn;
                 UWPanelTurn.SideEnum side = turn.Side;
 
-                yield return Keyboard.Press(UnityEngine.InputSystem.Key.F1);
+                yield return Keyboard.Press(OptionsKey);
 
                 if (IsOptionsUp)
-                    problems.Add("F1 opened the options while the view roamed");
+                    problems.Add(OptionsKey + " opened the options while the view roamed");
 
                 yield return Keyboard.Press(UnityEngine.InputSystem.Key.F7);
                 yield return WaitForPanel(() => turn.IsTurning);
@@ -137,10 +141,58 @@ namespace UnderworldRevisited.Diagnostics
                 Ok(Step, string.Join(", ", done));
         }
 
+        /// <summary>
+        /// THE COMMANDS' KEYS, F1 to F6, each game's in its icons' order (UWCommandKeys): each lights its command, the same key
+        /// again takes it back; the options' opens the panel (ClassicKeys), and in the second game closes it too.
+        /// </summary>
+        private IEnumerator CommandKeys(List<string> problems, List<string> done)
+        {
+            UWCommandMode[] modes = IsUw2
+                ? new[] { UWCommandMode.Fight, UWCommandMode.Use, UWCommandMode.Get, UWCommandMode.Talk, UWCommandMode.Look }
+                : new[] { UWCommandMode.Talk, UWCommandMode.Get, UWCommandMode.Look, UWCommandMode.Fight, UWCommandMode.Use };
+            UnityEngine.InputSystem.Key first = IsUw2 ? UnityEngine.InputSystem.Key.F1 : UnityEngine.InputSystem.Key.F2;
+
+            if (Scene.Controller.Command != UWCommandMode.None)
+                problems.Add("the command " + Scene.Controller.Command + " was lit before the first key");
+
+            for (int mode = 0; mode < modes.Length; mode++)
+            {
+                UnityEngine.InputSystem.Key key = first + mode;
+
+                yield return Keyboard.Press(key);
+
+                if (Scene.Controller.Command != modes[mode])
+                    problems.Add(key + " lit " + Scene.Controller.Command + ", not " + modes[mode]);
+
+                yield return Keyboard.Press(key);
+
+                if (Scene.Controller.Command != UWCommandMode.None)
+                    problems.Add(key + " again left " + Scene.Controller.Command);
+            }
+
+            if (IsUw2)
+            {
+                yield return Keyboard.Press(OptionsKey);
+
+                bool opened = IsOptionsUp;
+
+                yield return Keyboard.Press(OptionsKey);
+
+                if (!opened || IsOptionsUp)
+                    problems.Add(OptionsKey + " twice: the options " + (opened ? "opened" : "stayed shut") + ", then "
+                        + (IsOptionsUp ? "stayed up" : "were shut"));
+
+                if (IsOptionsUp)
+                    yield return Keyboard.Press(UnityEngine.InputSystem.Key.Escape);
+            }
+
+            done.Add("the commands");
+        }
+
         /// <summary>Escape in the options with the pointer on the setup bar above them.</summary>
         private IEnumerator EscapeUnderSetupBar(List<string> problems, List<string> done)
         {
-            yield return Keyboard.Press(UnityEngine.InputSystem.Key.F1);
+            yield return Keyboard.Press(OptionsKey);
 
             Scene.Input.Script.PointerAt = new Vector2(Screen.width / 2f, Screen.height - 2f);
             yield return null;

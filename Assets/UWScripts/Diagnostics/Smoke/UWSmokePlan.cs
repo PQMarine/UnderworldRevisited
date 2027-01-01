@@ -262,6 +262,7 @@ namespace UnderworldRevisited.Diagnostics
                 Add("classic", "save typed", _typing.SaveTypedUw2);
 
             Add("classic", "help", _classicScreen.Help);
+            Add("classic", "quest log", _classicScreen.QuestLog);
 
             Add("modern", "modern", _schemes.ToModern);
 

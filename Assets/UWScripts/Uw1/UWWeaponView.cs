@@ -37,6 +37,7 @@ namespace UnderworldRevisited.Uw1
         {
             _filterMode = filterMode;
             _textures = data.GameData.Textures;
+            _colours = new UWWeaponColours(data.GameData);
 
             // Another session player's hand: its frames counted anew.
             _shownFrameVersion = -1;
@@ -107,6 +108,16 @@ namespace UnderworldRevisited.Uw1
 
         private UWTextures _textures;
 
+        /// <summary>The hand's skin colour, by the character's body.</summary>
+        private UWWeaponColours _colours;
+
+        private UWTexture Coloured(UWTexture picture)
+        {
+            UWPlayerFile player = _owner.Scene.Session.PlayerState.Record.FileUw1;
+
+            return picture != null && _colours != null && player != null ? _colours.Of(picture, player.Body) : picture;
+        }
+
         public Texture2D PowerGemTeture { get; private set; }
 
         private int _shownFrameVersion = -1;
@@ -149,13 +160,13 @@ namespace UnderworldRevisited.Uw1
         {
             UWTexture frame = WeaponSwing.Frame;
 
-            CurrentWeaponTexture = GetCachedTexture(frame);
+            CurrentWeaponTexture = GetCachedTexture(Coloured(frame));
             CurrentWeaponSize = frame != null ? new Vector2(frame.Width, frame.Height) : Vector2.zero;
 
             UWExtendedPicture extended = frame != null && _textures != null
                 ? _textures.GetExtendedByType(frame.TextureType, frame.Index) : null;
 
-            CurrentWeaponExtended = extended != null ? GetCachedTexture(extended.Picture) : null;
+            CurrentWeaponExtended = extended != null ? GetCachedTexture(Coloured(extended.Picture)) : null;
             CurrentWeaponExtendedLeft = extended != null ? extended.Left : 0;
             CurrentWeaponExtendedTop = extended != null ? extended.Top : 0;
             CurrentWeaponExtendedSize = extended != null ? new Vector2(extended.Picture.Width, extended.Picture.Height) : Vector2.zero;

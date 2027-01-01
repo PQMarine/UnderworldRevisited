@@ -50,6 +50,7 @@ namespace UnderworldRevisited.Tools
             catalog.Add("CurrentSession", context => CheckCurrentSession(), false, "meta");
             catalog.Add("SessionStatics", context => CheckSessionStatics(), false, "meta");
             catalog.Add("GameIds", context => CheckGameIds(), false, "meta");
+            catalog.Add("GameLinks", context => CheckGameLinks(context), false, "meta", "pin");
             catalog.Add("ToolsBuild", context => CheckToolsBuild(), false, "meta");
             catalog.Add("UnityTime", context => CheckUnityTime(context), false, "meta", "pin");
             catalog.Add("DeviceReads", context => CheckDeviceReads(context), false, "meta", "input");
@@ -134,6 +135,8 @@ namespace UnderworldRevisited.Tools
             catalog.Add("LookupTables", context => CheckLookupTables(context.Data), true, "render", "pin");
             catalog.Add("TalkRefusal", context => CheckTalkRefusal(), false, "conversation", "original");
             catalog.Add("ConversationPatches", context => CheckConversationPatches(context.Data), true, "conversation");
+            catalog.Add("ConversationFixes", context => CheckConversationFixes(context), true, "conversation");
+            catalog.Add("ConversationArguments", context => CheckConversationArguments(), false, "conversation", "original");
             catalog.Add("ContainsWord", context => CheckContainsWord(), false, "conversation", "original");
             catalog.Add("NestedPlaceholders", context => CheckNestedPlaceholders(), false, "conversation", "original");
             catalog.Add("StartSquare", context => CheckStartSquare(context.Data), true, "player", "original");
@@ -334,6 +337,8 @@ namespace UnderworldRevisited.Tools
             catalog.Add("ConversationScroll", context => CheckConversationScroll(context.Data), true, "hud", "conversation", "original");
             catalog.Add("MessageLogModel", context => CheckMessageLogModel(), false, "hud", "original");
             catalog.Add("Knowledge", context => CheckKnowledge(context.Data), true, "player", "original");
+            catalog.Add("QuestLog", context => CheckQuestLog(context.Data), true, "player", "conversation");
+            catalog.Add("QuestLogUw2", context => CheckQuestLogUw2(context), false, "uw2", "player", "conversation");
             catalog.Add("PictureWords", context => CheckPictureWords(context.Data), true, "hud", "original");
             catalog.Add("CountInput", context => CheckCountInput(), false, "hud", "input", "inventory");
             catalog.Add("EasyStepKeys", context => CheckEasyStepKeys(), false, "input", "settings");

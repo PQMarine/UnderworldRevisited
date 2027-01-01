@@ -8,7 +8,7 @@ dotnet run --project Tools/UWRuleIndex
 
 Every routine and label of UW.EXE that our sources quote, with the files that
 quote it. Look here BEFORE building a rule: if the place is already listed, it
-has an owner. Todo.md says what is missing, this says where something lives.
+has an owner. This says where something is, not what is missing.
 
 The disassembly itself is not part of the repository and must not be published;
 what stands here are names and labels, never code.

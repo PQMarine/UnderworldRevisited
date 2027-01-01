@@ -31,7 +31,7 @@ namespace UnderworldRevisited.Uw1
     ///
     /// Escape does not close the menu - as in the original there is no world to return to.
     ///
-    /// SCREEN ONLY: for a game the port cannot play (IUWGameProfile.IsPlayable), the scene's start hands over its main
+    /// SCREEN ONLY: where the second game could not start (IUWGameProfile.IsPlayable), the scene's start hands over its main
     /// menu screen and nothing else - no buttons, no music, no data behind it; the menu bar over it offers the Game window
     /// only, to switch back (UWGameStart.SwitchGame).
     ///

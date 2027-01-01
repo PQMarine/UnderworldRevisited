@@ -11,7 +11,7 @@ namespace UnderworldRevisited.Tools
     {
         private void CheckVitals(UWDataImport.DataImport data)
         {
-            Check.Group("Vitals and player data (reference audit 2026-10-12)");
+            Check.Group("Vitals and player data");
 
             CheckNameLength(data);
 

@@ -18,11 +18,6 @@ namespace UWDataImport.UWData
         /// <summary>The pass rewrote this creature's record (tile, fine position, height, facing,
         /// hit points): the body and its health follow it.</summary>
         void CreatureChanged(UWNpc npc);
-
-        /// <summary>Where the player stands on this level (his feet), UWSpot.Nowhere when he is not on it. In the
-        /// original the player object lies in the tile lists like any other, so can_place sees him and nobody is sent
-        /// home onto him (for example a vorz of Talorus whose home is the sleeper's tile).</summary>
-        UWSpot PlayerSpot { get; }
     }
 
     /// <summary>
@@ -84,10 +79,10 @@ namespace UWDataImport.UWData
         /// Cleans up the level the player is leaving, in its data: the level is torn down
         /// afterwards, so nothing has to follow in the scene.
         /// </summary>
-        public void LeaveLevel(UWWorldEdit edit, IUWGameProfile game)
+        public void LeaveLevel(UWWorldPlacement placement, IUWGameProfile game)
         {
             int removed;
-            int sentHome = PassTime(edit, new DataOnlyHost(edit), out removed, game);
+            int sentHome = PassTime(placement, new DataOnlyHost(placement.Edit), out removed, game);
 
             if (sentHome > 0 || removed > 0)
                 UWLog.Info(string.Format("Level left: {0} creatures sent home, {1} removed.", sentHome, removed));
@@ -95,16 +90,17 @@ namespace UWDataImport.UWData
 
         /// <summary>
         /// The pass over every creature of the level - see the class comment. Returns how many
-        /// were sent home; removed how many temporary creatures went.
+        /// were sent home; removed how many temporary creatures went. placement: the level's, whose can_place decides who
+        /// fits at home.
         /// </summary>
-        public int PassTime(UWWorldEdit edit, IUWCreatureTimeHost host, out int removed, IUWGameProfile game)
+        public int PassTime(UWWorldPlacement placement, IUWCreatureTimeHost host, out int removed, IUWGameProfile game)
         {
             removed = 0;
 
-            if (edit == null || edit.Queries == null || edit.Queries.Level == null)
+            if (placement == null || placement.Level == null)
                 return 0;
 
-            UWTileQueries queries = edit.Queries;
+            UWTileQueries queries = placement.Queries;
 
             List<UWNpc> npcs = CollectNpcs(queries);
             List<UWNpc> kept = new List<UWNpc>();
@@ -133,7 +129,7 @@ namespace UWDataImport.UWData
                 Heal(queries, npc);
                 CountMood(queries, npc, mood);
 
-                if (SendHome(edit, npc, host.PlayerSpot))
+                if (SendHome(placement, npc))
                     sentHome++;
 
                 host.CreatureChanged(npc);
@@ -276,17 +272,15 @@ namespace UWDataImport.UWData
         /// half on a diagonal, and IF IT DOES NOT FIT there the creature stays where it is. A flier
         /// is set halfway between the floor and the top of the level ((floor * 8 + 0x80) / 2 in
         /// zpos), everyone else onto the floor.
-        /// THE FIT is the original's can_place (COLLIDE.C); ours asks the open half of the tile,
-        /// whether another creature in the home tile stands closer than both radii, and whether the
-        /// PLAYER is in the way (IsPlayerInTheWay): the original's player object lies in the tile
-        /// lists, so its ObjectCheck meets him. A creature whose
-        /// home is the sleeper's tile is not set down on him (UW2 Talorus, a vorz
-        /// at home on 56/21: in the original it stays beside him).
+        /// THE FIT is the original's can_place (COLLIDE.C; UWWorldPlacement.CreatureFitsAt) with the creature's own slot, its
+        /// kind's flier bit and range 8: walls and the closed half of a diagonal, a floor too high, the ceiling, solid
+        /// things, the creatures of this tile and the next ones, and the player, whose object lies in the tile lists like
+        /// any other - a creature whose home is the sleeper's tile stays beside him (UW2 Talorus, a vorz at home on 56/21).
         /// The current tile is the record's word 0x16, which the original compares with the post.
         /// </summary>
-        private bool SendHome(UWWorldEdit edit, UWNpc npc, UWSpot player)
+        private static bool SendHome(UWWorldPlacement placement, UWNpc npc)
         {
-            UWTileQueries queries = edit.Queries;
+            UWTileQueries queries = placement.Queries;
             int homeX = npc.HomeX;
             int homeY = npc.HomeY;
 
@@ -298,9 +292,7 @@ namespace UWDataImport.UWData
             if (home == null)
                 return false;
 
-            if (!UWSleepRules.TryGetAmbushSpot(home.TileType, out int subX, out int subY)
-                || !UWTileQueries.IsSubTileInOpenHalf(home.TileType, subX, subY)
-                || IsSpotTaken(queries, home, npc, subX, subY))
+            if (!UWSleepRules.TryGetAmbushSpot(home.TileType, out int subX, out int subY))
                 return false;
 
             int floorZ = System.Math.Max(0, System.Math.Min(127,
@@ -308,13 +300,15 @@ namespace UWDataImport.UWData
 
             UWObjectClassProperties.Critter stats;
 
-            if (TryGetStats(queries, npc, out stats) && stats.IsFlier)
+            bool flier = TryGetStats(queries, npc, out stats) && stats.IsFlier;
+
+            if (flier)
                 floorZ = (floorZ + FlierHeightTop) / 2;
 
-            if (IsPlayerInTheWay(queries, npc.ID, (homeX << 3) + subX, (homeY << 3) + subY, floorZ, player))
+            if (!placement.CreatureFitsAt(npc, (homeX << 3) + subX, (homeY << 3) + subY, floorZ, flier, HomeRange))
                 return false;
 
-            edit.Move(npc, homeX, homeY);
+            placement.Edit.Move(npc, homeX, homeY);
 
             // The word at 0x16 is the current tile and must match the tile list, otherwise
             // the creature appears twice in the original (see UWWorldCapture.CaptureCritter).
@@ -327,62 +321,11 @@ namespace UWDataImport.UWData
             return true;
         }
 
+        /// <summary>can_place's range for the way home: how far the floor may lie from the height, in zpos steps.</summary>
+        private const int HomeRange = 8;
+
         /// <summary>The zpos a flier's height is averaged with - the top of the level.</summary>
         private const int FlierHeightTop = 0x80;
-
-        /// <summary>
-        /// Whether the player stands where a creature of itemId would be set down at x8/y8 (absolute eighths) and
-        /// zpos z: the cores' boxes side by side (UWCreaturePass.Overlap - the creature's radius one smaller, as
-        /// ObjectCheck takes it for a creature) and the two heights overlapping (COMOBJ height), as can_place's object
-        /// list counts him. False when he is not on the level.
-        /// </summary>
-        public static bool IsPlayerInTheWay(UWTileQueries queries, int itemId, int x8, int y8, int z, UWSpot player)
-        {
-            if (!player.IsOnMap)
-                return false;
-
-            int playerId = UWObjectMechanics.AdventurerObjectId;
-
-            if (!UWCreaturePass.Overlap(player.EighthsX, player.EighthsY, queries.ObjectRadius(playerId),
-                x8, y8, queries.ObjectRadius(itemId)))
-                return false;
-
-            return z < player.ZPos + ObjectHeight(queries, playerId)
-                && player.ZPos < z + ObjectHeight(queries, itemId);
-        }
-
-        /// <summary>An object's COMOBJ height in zpos steps, 0 when unknown.</summary>
-        private static int ObjectHeight(UWTileQueries queries, int objectId)
-        {
-            UWCommonObjectProperties.Entry entry;
-
-            return queries.Data != null
-                && queries.Data.GameData.CommonObjectProperties.TryGet(objectId, out entry) ? entry.Height : 0;
-        }
-
-        /// <summary>Another creature in the home tile closer to the spot than both COMOBJ radii
-        /// together, in eighths.</summary>
-        private static bool IsSpotTaken(UWTileQueries queries, UWTile home, UWNpc npc, int subX, int subY)
-        {
-            int own = queries.ObjectRadius(npc.ID);
-
-            foreach (UWObject obj in home.ObjectsInTile)
-            {
-                UWNpc? other = obj as UWNpc;
-
-                if (other == null || other == npc)
-                    continue;
-
-                int reach = own + queries.ObjectRadius(other.ID);
-                int dx = other.XPos - subX;
-                int dy = other.YPos - subY;
-
-                if ((dx * dx) + (dy * dy) < reach * reach)
-                    return true;
-            }
-
-            return false;
-        }
 
         private static bool TryGetStats(UWTileQueries queries, UWNpc npc,
             out UWObjectClassProperties.Critter stats)
@@ -426,9 +369,6 @@ namespace UWDataImport.UWData
             public void CreatureChanged(UWNpc npc)
             {
             }
-
-            // The level is being left: the creatures are sent home without the player.
-            public UWSpot PlayerSpot => UWSpot.Nowhere;
         }
     }
 }

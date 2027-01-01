@@ -22,6 +22,8 @@ setting.FixOriginalBugs	Fehler des Originals beheben
 setting.FixOriginalBugs.hint	Behebt Fehler des Originals, die das Spiel kosten können: Goldthirsts Geschenke, Judy in der Lava, das Objekt, das ein zu schwerer Stapel im Spielstand zurücklässt, das Festkleben an Wänden auf Eis unter Levitation oder Flug. Aus spielt sie wie das Original. Docs/DEVIATIONS.md zählt sie auf.
 setting.KnowledgeShowAll	Alle Mantras und Zauber in der Hilfe zeigen
 setting.KnowledgeShowAll.hint	Aus zeigen die Tabs Mantras und Zauber der Hilfe die, die das Handbuch nennt, und die, die dein Charakter im Spiel gelernt hat, aus Büchern, Inschriften, Gesprächen oder durch Beten und Wirken. An zeigen sie alle auf einmal.
+setting.QuestLog	Questlog in der Hilfe
+setting.QuestLog.hint	Ergänzt die Hilfe um den Tab Aufgaben. Schon dass es ein Questlog gibt, ist ein Spoiler: Das Original hat keins, und es zeigt, was eine Aufgabe ist. Eine Aufgabe erscheint, sobald dir ein Gespräch, ein Buch, eine Inschrift oder ein Traum davon erzählt hat, mit den Zeilen dazu. Du kannst eine Notiz dazu schreiben und manche selbst abhaken. In einem älteren Spielstand stehen auch die Aufgaben, von denen das Spiel weiß, dass sie erledigt sind, meist ohne die Zeilen dazu.
 setting.LizardWords	Echsenwörter
 setting.LizardWords.hint	In den Gesprächen der Echsenmenschen steht die Bedeutung eines Wortes in Klammern dahinter. Aus zeigt die Wörter wie das Original. Gelernt tut das für die Wörter, die Murgo dir vorgemacht hat, und listet sie in der Hilfe unter Mantras. Alle tut das für jedes Wort.
 setting.LizardWords.choice.off	Aus
@@ -538,6 +540,7 @@ help.tab.mantras	Mantras
 help.tab.manual	Handbuch
 help.tab.controls	Steuerung
 help.tab.combat	Kampf
+help.tab.quests	Aufgaben
 help.stats.title	Werte
 help.stats.no_character	Kein Charakter geladen.
 help.stats.attributes	Attribute
@@ -693,6 +696,102 @@ help.knowledge.from_named	Von {0} erfahren.
 help.knowledge.from_door	Von einem brillanten Magier erfahren, der zufällig eine Tür ist.
 help.knowledge.from_chant	Am Schrein gebetet.
 help.knowledge.from_cast	Durch Wirken herausgefunden.
+help.quests.title	Aufgaben
+help.quests.intro	Was du bisher erfahren hast, in den Worten, die du gehört oder gelesen hast. Klicke auf eine Aufgabe, um sie zu lesen.
+help.quests.untold	Was du dazu gehört hast, verrät dieser ältere Spielstand nicht.
+help.quests.named	Bisher bekannt:
+help.quests.talk	{0}, Ebene {1}
+help.quests.book	Ein Buch oder eine Schriftrolle, Ebene {0}
+help.quests.writing	Eine Inschrift, Ebene {0}
+help.quests.vision	Eine Vision, Ebene {0}
+help.quests.opening	Der Auftrag des Barons
+help.quests.dream	Ein Traum
+help.quests.scene	Miterlebt auf Ebene {0}
+help.quests.done	Erledigt
+help.quests.lost	Nicht mehr möglich
+help.quests.found	{0} (gefunden)
+help.quests.destroyed	{0} (zerstört)
+help.quests.joined	{0} (mit dem großen Juwel verschmolzen)
+help.quests.severed	{0} (durchtrennt)
+help.quests.tick	Erledigt
+help.quests.note	Deine Notiz:
+help.quests.note.mark	Notiz
+help.quests.dead	Dieses Spiel ist nicht mehr zu gewinnen.
+help.quests.dead.judy	Judy ist tot, und nur von ihr hättest du etwas bekommen, das du für das Ende brauchst.
+help.quests.dead.shak	Shak ist tot, und nur er hätte dir etwas anfertigen können, das du für das Ende brauchst.
+help.quests.dead.garamon	Garamons Geist ist nicht mehr da, und ohne ihn lassen sich die Talismane nicht zerstören.
+help.quests.dead.altara	Altara ist nicht mehr da, und nur sie hätte dir etwas anfertigen können, das du für das Ende brauchst.
+help.quests.dead.zoranthus	Zoranthus ist tot, und ohne seine Hilfe ist das Ende nicht zu erreichen.
+help.quests.dead.load	Lade einen älteren Spielstand.
+quest.arial	Rette Arial, die Tochter des Barons
+quest.talismans	Die acht Talismane von Sir Cabirus
+quest.caliburn	Das Schwert der Gerechtigkeit
+quest.wizard	Der Magier in der Tiefe
+quest.medallion	Die Wachen und das Medaillon
+quest.maze	Der Weg durch das Labyrinth
+quest.orb	Was die Magie verschlingt
+quest.bones	Garamons Gebeine
+quest.demon	Der Dämon, der die Welt bedroht
+quest.infinity	Der Schlüssel in drei Teilen
+quest.truth	Gurstang und der Schlüssel der Wahrheit
+quest.courage	Der Schlüssel des Mutes
+quest.judy	Judy und ihr Tom
+quest.golem	Der Golem, eine Prüfung der Tapferkeit
+quest.taper	Die gestohlene Kerze der Opferbereitschaft
+quest.murgo	Dr. Owls verschwundener Diener
+quest.morlock	Bronus' Buch für Morlock
+quest.song	Mardins Lied der Wunder
+quest.mantra	Das Mantra in drei Teilen
+quest.derek	Besseres Werkzeug für Derek
+quest.rodrick	Rodrick, der Chaosritter
+quest.mines	Die Bestie in den Minen
+quest.ironwit	Ironwits Baupläne
+quest.ossikka	Was wurde aus Ossikka?
+quest.knights	Aufnahme bei den Rittern des Crux Ansata
+quest.plate	Die goldene Platte der Ritter
+quest.rawstag	Rawstags Tür
+quest.stew	Wurmeintopf für Sethar
+quest.boots	Stiefel aus Drachenhaut
+quest.zanium	Zanium für Anjor
+quest.vilus	Das Buch, das Vilus nie zurückgab
+quest.vas	Der Vas-Runenstein
+quest.candelabra	Delanreys Kerzenleuchter
+quest.tombs	Die Gräber des Kristalls
+quest.council	Der Rat im Thronsaal
+quest.gem	Im Schwarzsteinjuwel gefangen
+quest.sewers	Die Monster in der Kanalisation
+quest.gems	Die kleinen schwarzen Juwelen
+quest.lady	Eine Zauberin über einer Wüste
+quest.listener	Der Spion unter dem Schloss
+quest.pearl	Zwei Teile für Altaras Waffe
+quest.lines	Die Kraftlinien des Wächters
+quest.tory	Wer hat Lady Tory ermordet?
+quest.spell	Der Zauber hinter dem Juwel
+quest.horn	Das Horn des Praecor Loth
+quest.breath	Die Kraft, das Horn zu blasen
+quest.zoranthus	Ein Magier namens Zoranthus
+quest.seeker	Ein Zepter für Zoranthus
+quest.hour	Ort und Stunde des Zaubers
+quest.mors	Mors Gotha im Schloss
+quest.bishop	Handschuhe für den Gefangenen
+quest.dorstag	Das Juwel, das Dorstag sich nahm
+quest.talorus	Die Macht des Wächters über Talorus
+quest.exam	Die Abschlussprüfung der Akademie
+quest.shrine	Der Schrein der Spiritualität
+quest.servants	Die Forderungen der Bediensteten
+quest.water	Wasser für das Schloss
+quest.freemis	Rache an Freemis
+quest.garg	Der Troll hinter der Tür
+quest.mystell	Ein Beweis für Mystell
+quest.relk	Relks Kopf für Altara
+quest.banner	Das verlorene Banner von Killorn
+quest.trilkhai	Die Vergangenheit der Trilkhai
+quest.josie	Wasser für Josie
+quest.helena	Helenas Ehemann
+quest.trystero	Trysteros Gebeine
+quest.beatrice	Was Beatrice in Anodunos hält
+quest.flam	Eine Flam-Rune für Zogith
+quest.mokpo	Mokpo und seine Droge
 help.mantras.pieces	In den Visionen des Räucherwerks gesehen.
 help.lizard.title	Echsenwörter
 help.lizard.learned_from	Von Murgo vorgemacht.

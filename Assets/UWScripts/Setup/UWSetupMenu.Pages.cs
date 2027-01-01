@@ -849,6 +849,9 @@ namespace UnderworldRevisited.Setup
                 // character has learned (UWKnowledge); at once.
                 .Add(Toggle(Defs.KnowledgeShowAll, 30f))
                 .Add(Hint(Defs.KnowledgeShowAll, 10f))
+                // THE QUEST LOG (GitHub issue 35): the help's tab with the game's own lines on each task; at once.
+                .Add(Toggle(Defs.QuestLog, 30f))
+                .Add(Hint(Defs.QuestLog, 10f))
                 // THE AUTOMATIC KEY of the modern scheme and its key at the crosshair, one switch: off the key is used by hand
                 // as in the original; at once.
                 .Add(Toggle(Defs.AutoKey, 30f))

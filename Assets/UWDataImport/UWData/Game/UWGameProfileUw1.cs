@@ -96,6 +96,10 @@ namespace UWDataImport.UWData
 
         public UWEndRows End => UWEndRows.Uw1;
 
+        public UWCommandKeys CommandKeys => UWCommandKeys.Uw1;
+
+        public UWQuestTable QuestTable { get; } = new UWQuestTableUw1();
+
         public IUWMotionVariant Motion { get; } = new UWMotionVariantUw1();
 
         public IUWInventoryVariant Inventory { get; } = new UWInventoryVariantUw1();

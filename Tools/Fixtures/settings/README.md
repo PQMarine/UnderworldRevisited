@@ -23,14 +23,14 @@ format stay tied to what Unity writes.
   and a non-ASCII letter, a tiny float (JsonUtility writes it without an exponent), and a key
   nobody reads.
 - `current-defaults.json`: an empty file, so every property reads its default.
-- `debug-folds-2026-10-25.json`: the debug panel's folded sections (cleanup 8c), the one text added
+- `debug-folds-2026-10-25.json`: the debug panel's folded sections, the one text added
   since; every other property at its default.
-- `pointer-speed-2026-10-25.json`: the pointer's speed of the game's own pointer (cleanup 7.7B), the
+- `pointer-speed-2026-10-25.json`: the pointer's speed of the game's own pointer, the
   one number added since; every other property at its default.
-- `window-theme-2026-10-25.json`: the windows' theme Stone and its ground Clouds (cleanup phase 8d),
+- `window-theme-2026-10-25.json`: the windows' theme Stone and its ground Clouds,
   the two numbers added since; every other property at its default. Every older fixture reads
   Plain and the gradient.
-- `language-2026-10-26.json`: the language chosen in the Game window (translation wave 1), the one
+- `language-2026-10-26.json`: the language chosen in the Game window, the one
   text added since; every other property at its default. Every older fixture reads it empty (English).
 - `modern-motion-2026-10-28.json`: the motion Modern (the character motor) and its own ramp of 4 ticks,
   the mode's new value and the one number added since; every other property at its default. Every older
@@ -52,11 +52,11 @@ format stay tied to what Unity writes.
   window), added since; every other property at its default. Every older fixture reads it off.
 - `found-install-2026-12-05.json`: the installation the common folders' search found last (issue 49 follow-up), the
   one text added since, with backslashes; every other property at its default. Every older fixture reads it empty.
-- `combat-log-2026-12-08.json`: the combat log switched on, two of its four filters and the modern window's place (Todo
-  11.11, step L2), the switch, the number and the text added since; every other property at its default. Every older
+- `combat-log-2026-12-08.json`: the combat log switched on, two of its four filters and the modern window's place,
+  the switch, the number and the text added since; every other property at its default. Every older
   fixture reads the log off, all four filters and no place.
-- `combat-log-window-2026-12-08.json`: the combat log window's Background at 40 % and its settings unfolded (hand test
-  353), the number and the switch added since; every other property at its default. Every older fixture reads 100 % and
+- `combat-log-window-2026-12-08.json`: the combat log window's Background at 40 % and its settings unfolded,
+  the number and the switch added since; every other property at its default. Every older fixture reads 100 % and
   the settings folded.
 
 Record the expected and written files once with `UW_RECORD=1` in the environment after a

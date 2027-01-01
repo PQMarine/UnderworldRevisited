@@ -99,6 +99,13 @@ namespace UWDataImport.UWData
             return (entry.Byte9 & RenderTypeMask) != DirectionalRenderType;
         }
 
+        /// <summary>The item is known by its full name already, from an earlier look or the Name Enchantment spell; rolls
+        /// nothing.</summary>
+        public static bool IsNamed(UWObject item, UWCommonObjectProperties? common)
+        {
+            return CanBeIdentified(item, common) && (item.Heading & ResultMask) == ResultNamed;
+        }
+
         /// <summary>
         /// The level for this item. Rolls the first time and writes the
         /// result into the item; after that it returns the same again.

@@ -47,6 +47,9 @@ namespace UWDataImport.UWData
 
         public class Conversation
         {
+            /// <summary>The game whose cnv.ark it comes from: the slots mean other partners in each.</summary>
+            public UWGame Game = UWGame.Uw1;
+
             /// <summary>Slot in cnv.ark, zero-based.</summary>
             public int Slot;
 
@@ -125,11 +128,15 @@ namespace UWDataImport.UWData
             }
         }
 
+        private readonly UWGame _game;
+
         /// <summary>The conversations of either game: the second
         /// game's CNV.ARK through UWArk (its layout, the blocks compressed), each block one conversation
         /// in the first game's format (Parse).</summary>
         public UWConversations(string dataPath, UWGame game)
         {
+            _game = game;
+
             LoadPrivateGlobalSizes(dataPath);
 
             string file = Path.Combine(dataPath, "CNV.ARK");
@@ -191,10 +198,11 @@ namespace UWDataImport.UWData
 
         private Conversation Load(int slot)
         {
-            if (_ark != null)
-                return Parse(_ark.ReadBlock(slot), 0, slot);
+            Conversation result = _ark != null ? Parse(_ark.ReadBlock(slot), 0, slot) : Parse(_data, _offsets[slot], slot);
 
-            return Parse(_data, _offsets[slot], slot);
+            result.Game = _game;
+
+            return result;
         }
 
         /// <summary>

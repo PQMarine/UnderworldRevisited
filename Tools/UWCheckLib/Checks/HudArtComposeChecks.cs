@@ -364,7 +364,7 @@ namespace UnderworldRevisited.Tools
             }
 
             Check.Bool("classic wide uw2: bands and cuts ascend, every last cut left of the right block", order, true);
-            Check.Str("classic wide uw2: the cuts a band (the ledge four, per user)",
+            Check.Str("classic wide uw2: the cuts a band (the ledge four)",
                 geo.Cuts[0].Length + "" + geo.Cuts[1].Length + geo.Cuts[2].Length + geo.Cuts[3].Length, "2242");
             Check.Str("classic wide: dragons, the weapon's row and the projection's centre row, first and second game",
                 UWClassicWideGeometry.Uw1.HasDragons + " " + UWClassicWideGeometry.Uw1.WeaponRow + " " + UWClassicWideGeometry.Uw1.ProjectionCentreRow

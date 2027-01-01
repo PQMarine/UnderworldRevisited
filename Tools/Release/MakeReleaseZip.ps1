@@ -19,7 +19,7 @@ player would not start without a chmod. The tar is written by Git for Windows' G
 (C:\Program Files\Git\usr\bin\tar.exe), which can set the mode of UR.x86_64 to 755; without
 it the script falls back to a zip and says so (README.txt tells the player to chmod).
 
-THE TRANSLATION KIT (translation wave 6, 2026-10-26) is a package of its own beside the game's,
+THE TRANSLATION KIT is a package of its own beside the game's,
 Release\UnderworldRevisited-<version>-TranslationKit-win64.zip or ...-linux64.tar.gz (a tar.gz
 for the same reason as the game's: uwdump must stay executable): uwdump built from Tools/UWDump
 as one self-contained file (the .NET runtime inside, compressed, nothing trimmed - a translator
@@ -176,15 +176,14 @@ if (-not $KitOnly) {
     New-Item -ItemType Directory -Path $Stage | Out-Null
 
     # The build, without Unity's debug backup - and without the Linux build, which lives in
-    # Build\Linux inside the Windows build folder (the first win64 zip after the Linux build
-    # weighed 80 MB instead of 45 before this line, 2026-10-05).
+    # Build\Linux inside the Windows build folder and would nearly double the package.
     # Nor the build's Languages folder: it holds what was tried in the build (a translator's
-    # game-text pack, made-up test languages with pictures from the game - stopped by the check
-    # below on 2026-11-08); the package's languages come fresh from the project further down.
-    # Nor a portable test's portable.txt and UserData (UWUserFolder, 2026-11-09): the tester's own
+    # game-text pack, made-up test languages with pictures from the game - the check
+    # below stops on them); the package's languages come fresh from the project further down.
+    # Nor a portable test's portable.txt and UserData (UWUserFolder): the tester's own
     # settings, game data and mods.
-    # Nor any text or Markdown file lying loose in the build folder (2026-11-09: a draft of the Nexus Mods page
-    # lay there and went out with the releases, a Steam player read it); the package's README.txt comes below.
+    # Nor any text or Markdown file lying loose in the build folder (a draft would go out with the
+    # release); the package's README.txt comes below.
     Get-ChildItem $BuildDir -Force | Where-Object { $_.Name -notlike "*_BackUpThisFolder_ButDontShipItWithYourGame" -and -not (-not $IsLinux -and $_.Name -eq "Linux") -and $_.Name -ne "Languages" -and $_.Name -ne "portable.txt" -and $_.Name -ne "UserData" -and -not (-not $_.PSIsContainer -and ($_.Extension -eq ".txt" -or $_.Extension -eq ".md")) } |
         ForEach-Object { Copy-Item $_.FullName -Destination $Stage -Recurse -Force }
 
@@ -222,7 +221,7 @@ if (-not $KitOnly) {
 
     [System.IO.File]::WriteAllLines($RulesTemplate, [string[]]$RulesText, (New-Object System.Text.UTF8Encoding($false)))
 
-    # The second game's set at its own values (2026-11-25), with the note that not every key reaches it yet.
+    # The second game's set at its own values, with the note that not every key reaches it yet.
     $RulesTemplateUw2 = Join-Path $Stage "Docs\rules-template-uw2.jsonc"
     $RulesTextUw2 = & dotnet run --project $UWDump -c Release -- rules-template --game uw2 2>$null
 
@@ -293,8 +292,8 @@ if (-not $NoKit) {
         Copy-Item (Join-Path $ProjectRoot $File) -Destination $KitStage
     }
 
-    # The widescreen weapons' two files to double-click (Docs/WIDESCREEN-WEAPONS-PLAN.md, decided by the user
-    # 2026-11-09): Windows batch files, so the Windows kit only - on Linux the kit's README gives the commands.
+    # The widescreen weapons' two files to double-click (Docs/WIDESCREEN-WEAPONS-PLAN.md):
+    # Windows batch files, so the Windows kit only - on Linux the kit's README gives the commands.
     # They find uwdump one folder up.
     if (-not $IsLinux) {
         $Widescreen = Join-Path $KitStage "Widescreen weapons"

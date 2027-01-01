@@ -51,7 +51,7 @@ None.
 | ovr104 | 17 | 0 | 0 | built: attitude, calming on a level change, the anger at a theft, the nearby check before sleeping |
 | ovr105 | 36 | 8 | 0 | conversation: the cutscene functions, built |
 | ovr106 | 3 | 0 | 0 | engine: registering the event handlers |
-| ovr107 | 26 | 4 | 0 | built: traps and special cases - except three do-trap actions and Tyball's death, see Todo |
+| ovr107 | 26 | 4 | 0 | built: traps and special cases |
 | ovr109 | 18 | 0 | 0 | engine: start-up and the main loop |
 | ovr110 | 4 | 0 | 0 | engine: error messages |
 | ovr112 | 6 | 0 | 0 | engine: resource files |
@@ -63,7 +63,7 @@ None.
 | ovr118 | 11 | 0 | 0 | built: the level and savegame files, and clearing the object lists |
 | ovr119 | 12 | 1 | 0 | built: casting from the rune shelf and the active spell icons |
 | ovr120 | 20 | 4 | 0 | built: searching and removing things in the inventory |
-| ovr121 | 20 | 2 | 0 | built: the inventory panel, containers, splitting a stack, the weight - except the drop that eats, see Todo |
+| ovr121 | 20 | 2 | 0 | built: the inventory panel, containers, splitting a stack, the weight, eating by a drop on the head |
 | ovr122 | 10 | 0 | 0 | built: the look texts of every kind of object |
 | ovr123 | 4 | 0 | 0 | engine: clearing and building the tile map |
 | ovr125 | 2 | 0 | 0 | engine: reading a data file |
@@ -80,14 +80,14 @@ None.
 | ovr140 | 14 | 0 | 0 | built: changing level, the save games and their events |
 | ovr141 | 1 | 0 | 0 | engine: bitmaps |
 | ovr142 | 3 | 0 | 0 | engine: SHADES.DAT and its kin |
-| ovr143 | 26 | 9 | 0 | built: sleep, camp, shrine, hunger, dreams, eating, gate travel - except the damage while sleeping, see Todo |
+| ovr143 | 26 | 9 | 0 | built: sleep, camp, shrine, hunger, dreams, eating, gate travel |
 | ovr144 | 1 | 0 | 0 | game logic |
 | ovr145 | 9 | 0 | 0 | built: the character page of the side panel (UWHudPanel) |
 | ovr146 | 1 | 0 | 0 | game logic |
 | ovr149 | 1 | 0 | 0 | game logic |
 | ovr150 | 7 | 4 | 0 | built: the loot a death leaves behind (UWCritterLoot) |
 | ovr152 | 3 | 0 | 0 | engine: one of the full-screen displays |
-| ovr153 | 19 | 0 | 0 | built: triggers and traps - except the doors on sleeping and a check of the respawn, see Todo |
+| ovr153 | 19 | 0 | 0 | built: triggers and traps, the doors on sleeping, the respawn - except the reset of the mobile objects before a sleep's respawn |
 | ovr154 | 18 | 0 | 0 | engine: file reading |
 | seg000 | 8 | 0 | 0 | engine: the cursor |
 | seg001 | 5 | 0 | 0 | game logic |
@@ -111,7 +111,7 @@ None.
 | seg021 | 2 | 0 | 0 | game logic |
 | seg022 | 20 | 12 | 0 | built: combat, on the player's side too |
 | seg023 | 6 | 0 | 0 | built: damage to objects and doors (UWDamageTypes, UWDamageable, the door bashing) |
-| seg024 | 33 | 5 | 0 | built: the player commands and the tick driver, each routine checked 2026-09-21 |
+| seg024 | 33 | 5 | 0 | built: the player commands and the tick driver |
 | seg025 | 8 | 6 | 0 | built: preparing a projectile - the one path every flying thing takes (UWEffectPictures.ShowFlying) |
 | seg026 | 14 | 3 | 0 | physics: placing objects and sorting collisions |
 | seg027 | 29 | 3 | 0 | storage: the object arrays, free lists and chains - we keep lists and rebuild the layout on save |
@@ -127,7 +127,7 @@ None.
 | seg037 | 3 | 2 | 0 | built: the skill check and the refreshing of the panels |
 | seg038 | 32 | 7 | 0 | built: the spell effects of classes 5 to 9 and their helpers |
 | seg039 | 19 | 0 | 0 | engine: the message scroll's text |
-| seg040 | 39 | 9 | 0 | built: using things and the doors - except the orb, the book and the difficulty bonus, see Todo |
+| seg040 | 39 | 9 | 0 | built: using things and the doors |
 | seg041 | 4 | 2 | 0 | built: small helpers, among them the end of a mantra |
 | seg042 | 8 | 0 | 0 | engine: arithmetic helpers |
 | seg043 | 21 | 4 | 0 | engine: message scroll and prompts |
@@ -151,7 +151,7 @@ None.
 | `seg040_1FF6` | firing an object's trigger link - built in UWTrapRules as the trigger chain |
 | `seg024_24DC_109B` | the inventory action behind it (skill check plus trigger link) - reached through ovr121, which is built |
 | `seg040_352B_254B` | the click path into the projectile spells - built through UWCommandMode and UWTargetSpell |
-| `seg040_352B_16C4` | using a class 4/2 object - bedroll, musical instrument, silver seed, spike, cursed items: all built in UWItemUse and its host (checked 2026-09-21 during the ovr143 pass) |
+| `seg040_352B_16C4` | using a class 4/2 object - bedroll, musical instrument, silver seed, spike, cursed items: all built in UWItemUse and its host |
 | `DefuseTrap_sub_8E27D` | disarming a trap - built in UWTrapDisarming with its three messages |
 | `TalkingDoor_sub_69CB9` | the talking door - built in UWTrapRules as do-trap action 42 |
 

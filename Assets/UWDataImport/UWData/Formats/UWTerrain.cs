@@ -102,6 +102,13 @@ namespace UWDataImport.UWData
                 : TerrainType.Normal;
         }
 
+        /// <summary>Whether this is the wall decoration with the chained princess on it: Arial in her cell.</summary>
+        public bool IsChainedPrincess(UWObject obj)
+        {
+            return IsLoaded && obj.ID == UWClickRules.SpecialDecorationObjectId && obj.Texture != null
+                && GetWallTerrain(obj.Texture.Index) == TerrainType.ChainedPrincess;
+        }
+
         public TerrainType GetFloorTerrain(int textureIndex)
         {
             return textureIndex >= 0 && textureIndex < TextureCount

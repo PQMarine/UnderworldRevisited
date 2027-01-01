@@ -276,13 +276,14 @@ namespace UnderworldRevisited.Shared
             protected override UWControls Controls => _scheme._controls;
 
             /// <summary>The font group's gates (UWHotkeys group 0) and the quick group's (16), answered alike for both games: the key lock every
-            /// game's interface sets (UWInput.IsTextEntryActive), the screen menu, a cutscene holding the keys.</summary>
+            /// game's interface sets (UWInput.IsTextEntryActive), the main menu and the character creation (not the map: the font
+            /// switches over it), a cutscene holding the keys.</summary>
             public override bool Gate(UWHotkeyGate gate, UWHotkeyRow row)
             {
                 switch (gate)
                 {
                     case UWHotkeyGate.Typing: return Input.IsTextEntryActive;
-                    case UWHotkeyGate.ScreenMenu: return _scheme.Scene.IsScreenMenuOpen;
+                    case UWHotkeyGate.ScreenMenu: return _scheme.Scene.Screens.IsBeforeGame;
                     case UWHotkeyGate.Cutscene: return _scheme.Scene.IntroPlayer != null && _scheme.Scene.IntroPlayer.HoldsKeys;
                     case UWHotkeyGate.AnyPressTaken: return _scheme.Scene.InputLayers.IsAnyPressTaken;
 
@@ -358,8 +359,8 @@ namespace UnderworldRevisited.Shared
             }
 
             // The easy steps lie on the turn keys in the classic scheme and on the keys beside the walk
-            // in the modern one (decision 18): put anew - an unchanged step is left alone.
-            Input.ApplyEasySteps();
+            // in the modern one, and the options' key is the game's own or the game menu's: put anew - an unchanged one is left alone.
+            Input.ApplySchemeKeys();
 
             ApplyCursorState();
         }

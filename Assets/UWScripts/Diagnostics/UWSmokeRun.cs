@@ -102,10 +102,10 @@ namespace UnderworldRevisited.Diagnostics
         internal UWTilePos StartTile { get; private set; }
 
         /// <summary>
-        /// THE HELP ON ITS FIRST TAB: the help keeps the tab it was left on and reads it while the first scene loads
-        /// (UWHelpWindow), and its Manual tab looks for the game's documents in the usual GOG and Steam folders
+        /// THE HELP CLOSED AND ON ITS FIRST TAB: left open by the player it would cover the inventory the steps click. It
+        /// keeps the tab it was left on and reads it while the first scene loads (UWHelpWindow), and its Manual tab looks for the game's documents in the usual GOG and Steam folders
         /// (UWManual.Folders), which the start search step counts against the start. Before the first scene the run puts the
-        /// help on Stats and stops the settings' writing (as Start does again), so the player's own tab stays as it was.
+        /// help away and on Stats and stops the settings' writing (as Start does again), so the player's own tab stays as it was.
         /// </summary>
         internal static void BeforeFirstScene(UWSceneObjects scene)
         {
@@ -113,11 +113,15 @@ namespace UnderworldRevisited.Diagnostics
                 return;
 
             scene.Settings.SaveSuspended = true;
+            scene.Settings.HelpOpen = false;
             scene.Settings.HelpTab = (int)UWHelpTabId.Stats;
 
             // THE OPENING ON FOR THE RUN: the step 'opening' watches the logos, the title and the main menu whatever the
             // player chose. Not stored, as above.
             scene.Settings.ShowOpeningSequence = true;
+
+            // The step 'new character' answers every question with its first answer, which deals no attribute points.
+            scene.Settings.ManualAttributes = false;
         }
 
         /// <summary>The run begins when the command line asks for it.</summary>
@@ -161,6 +165,11 @@ namespace UnderworldRevisited.Diagnostics
         private void Start()
         {
             Scene.Settings.SaveSuspended = true;
+
+            // The steps press the built-in keys, not the player's own; nothing of it is written.
+            Scene.Settings.KeyBindings.Clear();
+            Scene.Input.ApplyKeyBindings();
+
             Scene.Input.Script.KeepsLook = true;
 
             // THE RUN GOES ON WITHOUT THE FOCUS: the scripts start the player minimized, so no key or click of whoever works

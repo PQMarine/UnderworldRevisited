@@ -114,6 +114,8 @@ on purpose is listed in [Docs/DEVIATIONS.md](Docs/DEVIATIONS.md), open points in
 - A gamepad in both schemes, with a pointer on the stick, a letter grid for typing and every button rebindable
 - A help window beside the view: stats with the hidden values, a live map, notes kept with the save game, the
   game's manual, and the mantras and spells your character has learned
+- An optional quest log in the help window: the tasks you have heard of, in the words you were told,
+  which are done, and your own notes to them
 - A modern readable font, and optional aids: dealing the attribute points yourself, skill raises without
   randomness or with rolls that stay the same after loading, and in the first game the lizardmen's words with their
   meanings

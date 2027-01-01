@@ -330,10 +330,11 @@ namespace UnderworldRevisited.Shared
 
         /// <summary>
         /// Is the main menu, a character creation or the second game's map showing? Then the only pointer is theirs, and the
-        /// special keys F11, N and F stay silent (DebugFunctions, UWGameUI's font toggle). Otherwise, typing the name
-        /// would toggle brightness and spectator mode as a side effect.
+        /// special keys F11 and N stay silent (DebugFunctions). Otherwise, typing the name
+        /// would toggle brightness and spectator mode as a side effect. The game's own keys ask
+        /// UWOpenScreens.IsBeforeGame, which leaves the map out: the font switches over it in both games.
         /// </summary>
-        public bool IsScreenMenuOpen => Screens.IsMainMenuOpen || Screens.IsCreationOpen || Uw2.IsMapOpen;
+        public bool IsScreenMenuOpen => Screens.IsBeforeGame || Uw2.IsMapOpen;
 
         // ------------------------------------------------- Known while switched off
 

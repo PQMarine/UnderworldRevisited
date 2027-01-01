@@ -214,6 +214,12 @@ The grammar asks for a case and takes the named form, else (outside the nominati
 form, else the singular. After a count it takes the form named for the count's category, else for
 `one` the singular (Russian 21, French 0), else the plural.
 
+### The Talismans (block 1, 262 to 270)
+
+The eight Talismans of the first game stand in block 1 under names of their own. They stand alone with their article,
+when the player looks at one, on the bags' label and in the quest log, so write them in the name format with the
+definite article (`md:...`, `fd:...`).
+
 ### Creatures and their names (block 7)
 
 Looking at a creature shows its attitude word, its kind (block 4) and the name of its conversation

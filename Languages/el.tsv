@@ -22,6 +22,8 @@ setting.FixOriginalBugs	Διόρθωση σφαλμάτων του πρωτοτ�
 setting.FixOriginalBugs.hint	Διορθώνει σφάλματα του πρωτοτύπου που μπορούν να σου κοστίσουν το παιχνίδι: τα δώρα του Goldthirst, η Judy που πέφτει στη λάβα, το αντικείμενο που αφήνει πίσω ένας πολύ βαρύς σωρός στην αποθήκευση, το κόλλημα στους τοίχους στον πάγο με Levitate ή Fly. Ανενεργό τα παίζει όπως το πρωτότυπο. Τα απαριθμεί το Docs/DEVIATIONS.md.
 setting.KnowledgeShowAll	Όλα τα μάντρα και τα ξόρκια στη βοήθεια
 setting.KnowledgeShowAll.hint	Ανενεργό, οι καρτέλες Μάντρα και Ξόρκια της βοήθειας δείχνουν όσα ονομάζει το εγχειρίδιο και όσα έχει μάθει ο χαρακτήρας σου στο παιχνίδι, από βιβλία, επιγραφές, συζητήσεις ή ψάλλοντας και ρίχνοντας. Ενεργό τα δείχνει όλα μαζί.
+setting.QuestLog	Ημερολόγιο αποστολών στη βοήθεια
+setting.QuestLog.hint	Προσθέτει στη βοήθεια την καρτέλα Αποστολές. Και μόνο το ότι υπάρχει ημερολόγιο αποστολών είναι spoiler: το πρωτότυπο δεν έχει, και δείχνει τι είναι αποστολή. Μια αποστολή εμφανίζεται μόλις σου μιλήσει γι' αυτήν μια συζήτηση, ένα βιβλίο, μια επιγραφή ή ένα όνειρο, με τα λόγια που το έκαναν. Μπορείς να της γράψεις μια σημείωση, και μερικές να τις σημειώσεις ο ίδιος ως ολοκληρωμένες. Σε μια παλιότερη αποθήκευση εμφανίζονται και οι αποστολές που το παιχνίδι ξέρει ότι έχουν ολοκληρωθεί, συνήθως χωρίς τα λόγια.
 setting.LizardWords	Λέξεις σαυρανθρώπων
 setting.LizardWords.hint	Στις συζητήσεις των σαυρανθρώπων η σημασία μιας λέξης σε αγκύλες πίσω της. Ανενεργό δείχνει τις λέξεις όπως το πρωτότυπο. Μαθημένες το κάνει για τις λέξεις που σου έδειξε ο Murgo με νοήματα και τις παραθέτει στη βοήθεια, καρτέλα Μάντρα. Όλες το κάνει για κάθε λέξη.
 setting.LizardWords.choice.off	Ανενεργό
@@ -541,6 +543,7 @@ help.tab.mantras	Μάντρα
 help.tab.manual	Εγχειρίδιο
 help.tab.controls	Χειριστήρια
 help.tab.combat	Μάχη
+help.tab.quests	Αποστολές
 help.stats.title	Στατιστικά
 help.stats.no_character	Δεν έχει φορτωθεί χαρακτήρας.
 help.stats.attributes	Χαρακτηριστικά
@@ -696,6 +699,102 @@ help.knowledge.from_named	Το είπε {0}.
 help.knowledge.from_door	Το είπε ένας λαμπρός μάγος που τυχαίνει να είναι πόρτα.
 help.knowledge.from_chant	Ψάλθηκε σε ιερό.
 help.knowledge.from_cast	Βρέθηκε ρίχνοντάς το.
+help.quests.title	Αποστολές
+help.quests.intro	Όσα έχεις μάθει ως τώρα, με τα λόγια που άκουσες ή διάβασες. Κάνε κλικ σε μια αποστολή για να τα διαβάσεις.
+help.quests.untold	Αυτή η παλιότερη αποθήκευση δεν λέει τι είχες ακούσει γι' αυτό.
+help.quests.named	Γνωστά ως τώρα:
+help.quests.talk	{0}, επίπεδο {1}
+help.quests.book	Βιβλίο ή πάπυρος, επίπεδο {0}
+help.quests.writing	Επιγραφή, επίπεδο {0}
+help.quests.vision	Όραμα, επίπεδο {0}
+help.quests.opening	Η εντολή του Βαρόνου
+help.quests.dream	Ένα όνειρο
+help.quests.scene	Το έζησες στο επίπεδο {0}
+help.quests.done	Ολοκληρωμένες
+help.quests.lost	Δεν γίνονται πια
+help.quests.found	{0} (βρέθηκε)
+help.quests.destroyed	{0} (καταστράφηκε)
+help.quests.joined	{0} (ενώθηκε με το μεγάλο πετράδι)
+help.quests.severed	{0} (κόπηκε)
+help.quests.tick	Ολοκληρώθηκε
+help.quests.note	Η σημείωσή σου:
+help.quests.note.mark	Σημείωση
+help.quests.dead	Αυτό το παιχνίδι δεν μπορεί πια να κερδηθεί.
+help.quests.dead.judy	Η Judy είναι νεκρή, και μόνο αυτή θα μπορούσε να σου δώσει κάτι που χρειάζεσαι για το τέλος.
+help.quests.dead.shak	Ο Shak είναι νεκρός, και μόνο αυτός θα μπορούσε να σου φτιάξει κάτι που χρειάζεσαι για το τέλος.
+help.quests.dead.garamon	Το φάντασμα του Garamon χάθηκε, και χωρίς αυτόν τα Φυλαχτά δεν μπορούν να καταστραφούν.
+help.quests.dead.altara	Η Altara δεν είναι πια εκεί, και μόνο αυτή θα μπορούσε να σου φτιάξει κάτι που χρειάζεσαι για το τέλος.
+help.quests.dead.zoranthus	Ο Zoranthus είναι νεκρός, και χωρίς τη βοήθειά του δεν γίνεται να φτάσεις στο τέλος.
+help.quests.dead.load	Φόρτωσε ένα παλαιότερο αποθηκευμένο παιχνίδι.
+quest.arial	Σώσε την Άριαλ, την κόρη του Βαρόνου
+quest.talismans	Τα οκτώ Φυλαχτά του Σερ Καμπίρους
+quest.caliburn	Το Ξίφος της Δικαιοσύνης
+quest.wizard	Ο Μάγος στα Βάθη
+quest.medallion	Οι Φρουροί και το Μενταγιόν
+quest.maze	Ο Δρόμος μέσα από τον Λαβύρινθο
+quest.orb	Τι Ρουφάει τη Μαγεία
+quest.bones	Τα Οστά του Γκάραμον
+quest.demon	Ο Δαίμονας που Απειλεί τον Κόσμο
+quest.infinity	Το Κλειδί σε Τρία Μέρη
+quest.truth	Ο Γκέρστανγκ και το Κλειδί της Αλήθειας
+quest.courage	Το Κλειδί του Θάρρους
+quest.judy	Η Τζούντι και ο Τομ της
+quest.golem	Το Γκόλεμ, Δοκιμασία Ανδρείας
+quest.taper	Το Κλεμμένο Κερί της Θυσίας
+quest.murgo	Ο Χαμένος Υπηρέτης του Δρ. Άουλ
+quest.morlock	Το Βιβλίο του Μπρόνους για τον Μόρλοκ
+quest.song	Το Τραγούδι των Θαυμάτων του Μάρντιν
+quest.mantra	Το Μάντρα σε Τρία Μέρη
+quest.derek	Καλύτερα Εργαλεία για τον Ντέρεκ
+quest.rodrick	Ρόντρικ, ο Ιππότης του Χάους
+quest.mines	Το Θηρίο στα Ορυχεία
+quest.ironwit	Τα Σχέδια του Άιρονγουιτ
+quest.ossikka	Τι Απέγινε ο Οσίκα
+quest.knights	Ένταξη στους Ιππότες του Crux Ansata
+quest.plate	Η Χρυσή Πλάκα των Ιπποτών
+quest.rawstag	Η Πόρτα του Ρόουσταγκ
+quest.stew	Σούπα με Σκουλήκια για τον Σεθάρ
+quest.boots	Μπότες από Δέρμα Δράκου
+quest.zanium	Ζάνιο για τον Άντζορ
+quest.vilus	Το Βιβλίο που ο Βίλους δεν Επέστρεψε
+quest.vas	Ο Ρουνόλιθος Vas
+quest.candelabra	Το Κηροπήγιο του Ντέλανρεϊ
+quest.tombs	Οι Τάφοι του Κρυστάλλου
+quest.council	Το Συμβούλιο στην Αίθουσα του Θρόνου
+quest.gem	Παγιδευμένοι στο Πετράδι από Μαύρο Βράχο
+quest.sewers	Τα Τέρατα στους Υπονόμους
+quest.gems	Τα Μικρά Μαύρα Πετράδια
+quest.lady	Μια Μάγισσα πάνω από μια Έρημο
+quest.listener	Ο Κατάσκοπος κάτω από το Κάστρο
+quest.pearl	Δύο Μέρη για το Όπλο της Altara
+quest.lines	Οι Γραμμές Δύναμης του Guardian
+quest.tory	Ποιος Σκότωσε τη Lady Tory;
+quest.spell	Το Ξόρκι πίσω από το Πετράδι
+quest.horn	Το Κέρας του Praecor Loth
+quest.breath	Η Δύναμη να Ηχήσει το Κέρας
+quest.zoranthus	Ένας Μάγος που τον Λένε Zoranthus
+quest.seeker	Ένα Σκήπτρο για τον Zoranthus
+quest.hour	Ο Τόπος και η Ώρα του Ξορκιού
+quest.mors	Η Mors Gotha στο Κάστρο
+quest.bishop	Γάντια για τον Κρατούμενο
+quest.dorstag	Το Πετράδι που Πήρε ο Dorstag
+quest.talorus	Η Εξουσία του Guardian στον Τάλορους
+quest.exam	Η Τελική Εξέταση της Ακαδημίας
+quest.shrine	Ο Βωμός της Πνευματικότητας
+quest.servants	Τα Αιτήματα των Υπηρετών
+quest.water	Νερό για το Κάστρο
+quest.freemis	Εκδίκηση για τον Freemis
+quest.garg	Το Τρολ πίσω από την Πόρτα
+quest.mystell	Μια Απόδειξη για τη Mystell
+quest.relk	Το Κεφάλι του Relk για την Altara
+quest.banner	Το Χαμένο Λάβαρο του Killorn
+quest.trilkhai	Το Παρελθόν των Trilkhai
+quest.josie	Νερό για την Josie
+quest.helena	Ο Σύζυγος της Helena
+quest.trystero	Τα Οστά του Trystero
+quest.beatrice	Τι Κρατάει τη Beatrice στο Anodunos
+quest.flam	Ένας Ρούνος Flam για τον Zogith
+quest.mokpo	Ο Mokpo και το Ναρκωτικό του
 help.mantras.pieces	Φάνηκαν στα οράματα του θυμιάματος.
 help.lizard.title	Λέξεις σαυρανθρώπων
 help.lizard.learned_from	Με νοήματα από τον Murgo.

@@ -93,6 +93,7 @@
   "deviations.followerLandsWhereItCanStand": true,
   "deviations.giftsNeedNoFreeHand": true,
   "deviations.groundedFlightBouncesOnIce": true,
+  "deviations.keepFallsWithLastBrain": true,
   "deviations.misplacedObjectsMoved": true,
   "deviations.orbManaAsideOnlyWhileOrbStands": true,
   "deviations.questThingsProtected": true,

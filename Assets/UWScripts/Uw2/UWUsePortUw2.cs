@@ -94,11 +94,11 @@ namespace UnderworldRevisited.Uw2
 
                 case UWReadRulesUw2.ReadEnum.HeaderAndText:
                     Scene.Scroll.AddMessage(Session.Texts.Items.ReadHeader(book.ID));
-                    Scene.Scroll.ShowPagedText(Uw2.Screen.Data.GameData.GetBookText(read.Text + 1));
+                    Scene.Scroll.ShowPagedText(Session.Look.ReadBook(read.Text + 1));
                     break;
 
                 case UWReadRulesUw2.ReadEnum.TextAlone:
-                    Scene.Scroll.ShowPagedText(Uw2.Screen.Data.GameData.GetBookText(read.Text + 1));
+                    Scene.Scroll.ShowPagedText(Session.Look.ReadBook(read.Text + 1));
                     break;
             }
         }

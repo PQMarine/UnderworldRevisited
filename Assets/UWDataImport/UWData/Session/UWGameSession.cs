@@ -57,6 +57,7 @@ namespace UWDataImport.UWData
             Data = data;
             Game = game;
             CombatLog = new UWCombatLog(this);
+            QuestLog = new UWQuestLog(this);
             PlayerState = new UWSessionPlayer(this);
             Terrain = new UWSessionTerrain(this);
             Movement = new UWSessionMovement(this);
@@ -287,6 +288,20 @@ namespace UWDataImport.UWData
         /// <summary>What the character has learned of the mantras and the hidden spells (UWKnowledge): ours, kept in the save's
         /// UWR.json (UWHelpNotes loads it into the session made for the save). A new session knows nothing.</summary>
         public UWKnowledge Knowledge { get; set; } = new UWKnowledge();
+
+        /// <summary>The quest log and everything it keeps: ours, in the save's UWR.json as the knowledge is.</summary>
+        public UWQuestLog QuestLog { get; }
+
+        /// <summary>A line of the game was shown - said by who, or read (null): string number index of block block, our
+        /// numbering. Kept for the quest log; in the first game it can teach a mantra or a spell (UWKnowledgeSources, whose
+        /// numbers are that game's).</summary>
+        public void SawLine(int block, int index, string? who)
+        {
+            QuestLog.SeenLines.Saw(block, index, World.LevelIndex + 1, who);
+
+            if (!Game.Facts.Help.ShowsTeachers)
+                Knowledge.SawString(block, index, who);
+        }
 
         /// <summary>The second game's sleeper's feet (zpos) when the dream took him to the Void, -1 for none: ours, kept in the
         /// save's UWR.json as the knowledge is (UWVoidRulesUw2.WakesAtSleepHeightApplied); go_void sets it, punt_void takes it.

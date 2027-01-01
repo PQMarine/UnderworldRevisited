@@ -46,6 +46,9 @@ namespace UnderworldRevisited.Shared
 
         public float Width => _width;
 
+        /// <summary>Where the last switch or text area stands on the screen (UWKitRows.OnScreen).</summary>
+        public Rect LastInput { get; private set; }
+
         /// <summary>Starts a list at the top-left corner, width wide; bottom is where the room ends
         /// (for Rest).</summary>
         public void Begin(float left, float top, float width, float bottom)
@@ -179,6 +182,103 @@ namespace UnderworldRevisited.Shared
             Rect rect = new Rect(_left, Place(0, 0, height), _width, height);
 
             return _kit.HelpButton(rect, text, look, UWGuiTheme.Panel, UWGuiTheme.Hover, UWGuiTheme.Text);
+        }
+
+        /// <summary>The title from the left behind its sign, wrapped inside the button before the mark.</summary>
+        public bool TitleRow(string title, string mark, bool isOpen, bool isDimmed)
+        {
+            const float SignWidth = 16f;
+            float textLeft = UWGuiTheme.HelpFoldoutPaddingX + SignWidth;
+            UWKitRows.HelpLook markLook = OneLine(UWHelpLookEnum.Dim, TextAnchor.MiddleRight);
+            float markWidth = mark == null ? 0f : Mathf.Ceil(_kit.HelpTextWidth(mark, markLook)) + UWGuiTheme.HelpFoldoutPaddingX;
+            float textWidth = Mathf.Max(1f, _width - textLeft - markWidth - UWGuiTheme.HelpFoldoutPaddingX);
+            UWKitRows.HelpLook look = MakeLook(UWGuiTheme.HelpTextSize, isDimmed ? UWGuiTheme.DimText : UWGuiTheme.Accent, true);
+            float textHeight = _kit.HelpTextHeight(title, look, textWidth);
+            float height = textHeight + (2f * UWGuiTheme.HelpFoldoutPaddingY);
+            float top = Place(0, 0, height);
+            bool pressed = _kit.HelpButton(new Rect(_left, top, _width, height), string.Empty, ButtonLook(UWGuiTheme.HelpFoldoutSize),
+                UWGuiTheme.Panel, UWGuiTheme.Hover, UWGuiTheme.Text);
+
+            _kit.HelpText(new Rect(_left + UWGuiTheme.HelpFoldoutPaddingX, top + UWGuiTheme.HelpFoldoutPaddingY, SignWidth, textHeight),
+                isOpen ? "-" : "+", look);
+            _kit.HelpText(new Rect(_left + textLeft, top + UWGuiTheme.HelpFoldoutPaddingY, textWidth, textHeight), title, look);
+
+            if (mark != null)
+                _kit.HelpText(new Rect(_left + _width - markWidth, top, markWidth - UWGuiTheme.HelpFoldoutPaddingX, height), mark, markLook);
+
+            return pressed;
+        }
+
+        /// <summary>The switch takes the click on its box and its text, not on the whole row.</summary>
+        public bool Tick(string text, bool value)
+        {
+            const float Height = 24f;
+            float width = Mathf.Min(_width, _kit.ToggleWidth(text, UWGuiTheme.HelpTextSize));
+
+            Rect rect = new Rect(_left, Place(0, 0, Height), width, Height);
+
+            LastInput = _kit.OnScreen(rect);
+
+            return _kit.Toggle(rect, value, text, UWGuiTheme.HelpTextSize);
+        }
+
+        public string TextArea(string name, string text, out bool closes)
+        {
+            const float LeastHeight = 52f;
+            UWKitRows.HelpLook look = Look(UWHelpLookEnum.Text);
+
+            // As typed: no tags read.
+            look.Rich = false;
+
+            float top = Place(0, 0, 0f);
+            string typed = _kit.GrowingTextArea(new Rect(_left, top, _width, LeastHeight), name, text, look, UWGuiTheme.HelpNotesPadding,
+                out float height);
+
+            _y += height;
+            LastInput = _kit.OnScreen(new Rect(_left, top, _width, height));
+            closes = _kit.TabIn(name);
+
+            return typed;
+        }
+
+        /// <summary>The warning's ground, frame and text: the same in every theme, so that it stands out from all of
+        /// them.</summary>
+        private static readonly Color s_warningGround = new Color(0.42f, 0.06f, 0.05f, 1f);
+
+        private static readonly Color s_warningFrame = new Color(0.95f, 0.25f, 0.18f, 1f);
+
+        private static readonly Color s_warningText = new Color(1f, 0.95f, 0.9f, 1f);
+
+        public void Warning(string title, IReadOnlyList<string> lines)
+        {
+            const float Frame = 2f;
+            const float Padding = 12f;
+            const float LineGap = 5f;
+            float textWidth = Mathf.Max(1f, _width - (2f * Padding));
+            UWKitRows.HelpLook titleLook = MakeLook(UWGuiTheme.HelpHeadingSize, s_warningText, true);
+            UWKitRows.HelpLook lineLook = MakeLook(UWGuiTheme.HelpTextSize, s_warningText, false);
+            float titleHeight = _kit.HelpTextHeight(title, titleLook, textWidth);
+            float height = titleHeight + (2f * Padding);
+
+            foreach (string line in lines)
+                height += LineGap + _kit.HelpTextHeight(line, lineLook, textWidth);
+
+            Rect box = new Rect(_left, Place(0, 0, height), _width, height);
+            float top = box.y + Padding;
+
+            _kit.Fill(box, s_warningFrame);
+            _kit.Fill(new Rect(box.x + Frame, box.y + Frame, box.width - (2f * Frame), box.height - (2f * Frame)), s_warningGround);
+            _kit.HelpText(new Rect(box.x + Padding, top, textWidth, titleHeight), title, titleLook);
+            top += titleHeight;
+
+            foreach (string line in lines)
+            {
+                float lineHeight = _kit.HelpTextHeight(line, lineLook, textWidth);
+
+                top += LineGap;
+                _kit.HelpText(new Rect(box.x + Padding, top, textWidth, lineHeight), line, lineLook);
+                top += lineHeight;
+            }
         }
 
         /// <summary>The rune pictures 22 units square, 3 apart (the Icon style's margin), then 8 and the

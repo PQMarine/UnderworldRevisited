@@ -55,6 +55,10 @@ namespace UWDataImport.UWData
         /// block 1 string 0x1F, which is our 32 and has no text).</summary>
         public const int EmptyMantra = 22;
 
+        /// <summary>The event (UWQuestNotes.KindEnum.Event) that a shrine has answered the mantra that tells of the Cup of Wonder.
+        /// The number stands in the saves' UWR.json.</summary>
+        public const int CupMantraEvent = 2;
+
         /// <summary>Where the Cup of Wonder lies, handed to the direction routine as fixed
         /// numbers (label 5AA pushes 4, 3, 0x2D, 0x18) - UWQuestPlaces and UWLevelIds hold them.
         /// The level is ONE-BASED here, as the host's DungeonLevel is.</summary>
@@ -254,6 +258,7 @@ namespace UWDataImport.UWData
 
             message(GetCupLine(direction ? GetCardinalDirection(tile.X, tile.Y, cupTileX, cupTileY) : -1,
                 otherLevel, dungeonLevel - cupLevel, !otherLevel && !direction && dungeonLevel != 0));
+            _session.QuestLog.Notes.Note(UWQuestNotes.KindEnum.Event, CupMantraEvent);
         }
 
         /// <summary>INSAHN's sentence from its parts: the prefix, the direction (cardinal, -1 for

@@ -7,7 +7,7 @@ namespace UWDataImport.UWData
     /// list item 3). Only Map Area has runes; the rest come from things or creatures.
     ///
     ///   0        cut a line of power: a Guardian marker within two squares
-    ///   2        Mind Blast, a creature's (not built: the creatures' own spells)
+    ///   2        Mind Blast, a creature's: not built
     ///   3, 4     the view swings, and unless the player resists, he hallucinates (level 2)
     ///   5        hallucination level 3
     ///   7        Map Area: a circle round the player onto the automap

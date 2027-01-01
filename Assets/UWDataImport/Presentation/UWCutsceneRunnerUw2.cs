@@ -178,6 +178,9 @@ namespace UWDataImport.Presentation
 
         private double[] _cycleStarted = new double[0];
 
+        /// <summary>The game in play, which keeps the lines shown or spoken.</summary>
+        private readonly UWGameSession _session;
+
         /// <summary>The presentation's generator, for the random picture.</summary>
         private readonly IUWRandom _random;
 
@@ -185,9 +188,10 @@ namespace UWDataImport.Presentation
         /// <param name="speech">speech_available: say starts its recording (else its text).</param>
         /// <param name="subtitlesWithSpeech">The port's subtitles beside a recording (CutsceneSubtitles).</param>
         public UWCutsceneRunnerUw2(int cutscene, UWCutsceneScript script, UWGameTexts texts, IUWCutscenePortUw2 host, byte[] startPalette,
-            bool speech, bool subtitlesWithSpeech, IUWRandom random)
+            bool speech, bool subtitlesWithSpeech, UWGameSession session)
         {
-            _random = random;
+            _session = session;
+            _random = session.PresentationRandom;
             _cutscene = cutscene;
             _script = script;
             _texts = texts;
@@ -892,6 +896,10 @@ namespace UWDataImport.Presentation
             }
         }
 
+        /// <summary>A line was shown or spoken: the session keeps it (UWGameSession.SawLine; our numbering is one
+        /// higher).</summary>
+        private void Said(int stringNumber) => _session.SawLine(UWCutsceneRunner.GetSpeechBlock(_cutscene), stringNumber + 1, null);
+
         /// <summary>cutsop_txt: the subtitle to draw after this frame, or none (string 0xFFFF). spoken: shown beside its
         /// recording (the port's subtitles with speech), as the recording says it where that differs (UWCutsceneSpoken).</summary>
         private void Txt(int colour, int stringNumber, bool spoken = false)
@@ -906,6 +914,7 @@ namespace UWDataImport.Presentation
                 return;
             }
 
+            Said(stringNumber);
             _textColour = colour & 0xFF;
             _text = _texts.Block(UWSound.SpeechStringBlock + _cutscene, stringNumber + 1, null);
 
@@ -918,6 +927,9 @@ namespace UWDataImport.Presentation
         /// nothing (with speech).</summary>
         private void Say(int colour, int stringNumber, int voice)
         {
+            if (_b5Speech && !_b0Skipping && stringNumber != UWCutsceneScript.NoText)
+                Said(stringNumber);
+
             if (!_b5Speech)
             {
                 Txt(colour, stringNumber);

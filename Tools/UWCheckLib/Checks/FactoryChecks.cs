@@ -84,7 +84,7 @@ namespace UnderworldRevisited.Tools
             Check.Bool("factory: a fish starts as a stack of one (the catch)",
                 new UWObjectFactory(common, null).Create(0xB6).HasQuantity, true);
             Check.Bool("factory: the silver seed does", new UWObjectFactory(common, null).Create(UWObjectIds.SilverSeed).HasQuantity, true);
-            Check.Bool("factory: the silver tree does (SAVE3)", new UWObjectFactory(common, null).Create(UWObjectIds.SilverTree).HasQuantity, true);
+            Check.Bool("factory: the silver tree does", new UWObjectFactory(common, null).Create(UWObjectIds.SilverTree).HasQuantity, true);
             Check.Bool("factory: the Cup of Wonder does too", new UWObjectFactory(common, null).Create(UWObjectIds.CupOfWonder).HasQuantity, true);
             Check.Bool("factory: the Key of Truth does too", new UWObjectFactory(common, null).Create(UWObjectIds.KeyOfTruth).HasQuantity, true);
             Check.Bool("factory: a move trigger has no count (its word is a link)",

@@ -46,17 +46,24 @@ Player|ToggleMap|0 | Open the map | "m"
 Player|ToggleFont|0 | Switch the font | "f"
 Player|ToggleHelp|0 | Open the help (not with Alt) | Tab
 Player|KeyOptions|0 | Options | F1
-Player|KeyTalk|0 | Talk mode | F2
-Player|KeyGet|0 | Get mode | F3
-Player|KeyLook|0 | Look mode | F4
-Player|KeyFight|0 | Fight (draw the weapon) | F5
-Player|KeyUse|0 | Use mode | F6
-Player|KeyPanel|0 | Turn the panel | F7
+Player|KeyTalk|0 | Talk mode (classic) | F2
+Player|KeyGet|0 | Get mode (classic) | F3
+Player|KeyLook|0 | Look mode (classic) | F4
+Player|KeyFight|0 | Fight (draw the weapon) (classic) | F5
+Player|KeyUse|0 | Use mode (classic) | F6
+Player|KeyPanel|0 | Turn the panel (classic) | F7
 Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
 Player|QuickSave|0 | Quick save | -
 Player|QuickLoad|0 | Quick load | -
+-- the second game's command keys
+Player|KeyOptions|0 | F6 | <Keyboard>/f6
+Player|KeyTalk|0 | F4 | <Keyboard>/f4
+Player|KeyGet|0 | F3 | <Keyboard>/f3
+Player|KeyLook|0 | F5 | <Keyboard>/f5
+Player|KeyFight|0 | F1 | <Keyboard>/f1
+Player|KeyUse|0 | F2 | <Keyboard>/f2
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Right Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -670,17 +677,24 @@ Player|ToggleMap|0 | Open the map | "m"
 Player|ToggleFont|0 | Switch the font | "f"
 Player|ToggleHelp|0 | Open the help (not with Alt) | Tab
 Player|KeyOptions|0 | Options | F1
-Player|KeyTalk|0 | Talk mode | F2
-Player|KeyGet|0 | Get mode | F3
-Player|KeyLook|0 | Look mode | F4
-Player|KeyFight|0 | Fight (draw the weapon) | F5
-Player|KeyUse|0 | Use mode | F6
-Player|KeyPanel|0 | Turn the panel | F7
+Player|KeyTalk|0 | Talk mode (classic) | F2
+Player|KeyGet|0 | Get mode (classic) | F3
+Player|KeyLook|0 | Look mode (classic) | F4
+Player|KeyFight|0 | Fight (draw the weapon) (classic) | F5
+Player|KeyUse|0 | Use mode (classic) | F6
+Player|KeyPanel|0 | Turn the panel (classic) | F7
 Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
 Player|QuickSave|0 | Quick save | -
 Player|QuickLoad|0 | Quick load | -
+-- the second game's command keys
+Player|KeyOptions|0 | F6 | <Keyboard>/f6
+Player|KeyTalk|0 | F4 | <Keyboard>/f4
+Player|KeyGet|0 | F3 | <Keyboard>/f3
+Player|KeyLook|0 | F5 | <Keyboard>/f5
+Player|KeyFight|0 | F1 | <Keyboard>/f1
+Player|KeyUse|0 | F2 | <Keyboard>/f2
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Right Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -1294,17 +1308,24 @@ Player|ToggleMap|0 | Open the map | Numpad 5
 Player|ToggleFont|0 | Switch the font | "f"
 Player|ToggleHelp|0 | Open the help (not with Alt) | Tab
 Player|KeyOptions|0 | Options | F1
-Player|KeyTalk|0 | Talk mode | F2
-Player|KeyGet|0 | Get mode | F3
-Player|KeyLook|0 | Look mode | F4
-Player|KeyFight|0 | Fight (draw the weapon) | F5
-Player|KeyUse|0 | Use mode | F6
-Player|KeyPanel|0 | Turn the panel | F7
+Player|KeyTalk|0 | Talk mode (classic) | F2
+Player|KeyGet|0 | Get mode (classic) | F3
+Player|KeyLook|0 | Look mode (classic) | F4
+Player|KeyFight|0 | Fight (draw the weapon) (classic) | F5
+Player|KeyUse|0 | Use mode (classic) | -
+Player|KeyPanel|0 | Turn the panel (classic) | F7
 Player|KeyCast|0 | Cast the runes on the shelf (classic) | F8
 Player|KeyTrack|0 | Track (look for creatures nearby) | F9
 Player|KeyCamp|0 | Make camp | F10
 Player|QuickSave|0 | Quick save | -
 Player|QuickLoad|0 | Quick load | -
+-- the second game's command keys
+Player|KeyOptions|0 | F6 | <Keyboard>/f6
+Player|KeyTalk|0 | F4 | <Keyboard>/f4
+Player|KeyGet|0 | F3 | <Keyboard>/f3
+Player|KeyLook|0 | F5 | <Keyboard>/f5
+Player|KeyFight|0 | F5 | <Keyboard>/f5
+Player|KeyUse|0 | - | 
 -- help, modern
 # The pointer / The mouse either turns the view (pointer locked, a crosshair in the middle) or moves a free pointer over the windows and the world. Only the right button switches between the two.
 Middle Button | Free the pointer, or lock it again to look around. The game menu has the other way round as an option: the pointer stays free and the view turns while the button is held. |
@@ -1387,7 +1408,7 @@ F2 | Talk mode |
 F3 | Get mode |
 F4 | Look mode |
 F5 | Fight (draw the weapon) |
-F6 | Use mode |
+- | Use mode |
 F7 | Turn the panel |
 F8 | Cast the runes on the shelf |
 F9 | Track (look for creatures nearby) |

@@ -371,15 +371,19 @@ namespace UnderworldRevisited.ModernUi
             _heading.AfterCompass();
         }
 
+        /// <summary>A flask of the HUD lies under the point.</summary>
+        internal bool IsOverFlask(Vector2 pointer) => _vitals != null && _vitals.Covers(pointer);
+
         /// <summary>Whether a screen point lies on an active spell (UWModernPointer: the right button
         /// ends it there instead of switching the pointer) - or on the heading, the compass, the rune
-        /// hollow or the original's stats page, which count as interface the same way
+        /// hollow, a flask or the original's stats page, which count as interface the same way
         /// (UWModernUi.IsOverUi).</summary>
         private bool IsOverParts(Vector2 pointer)
         {
             return (_spells != null && _spells.SpellAt(pointer) >= 0) || (_heading != null && _heading.ScreenRect.Contains(pointer))
                 || (_compass != null && _compass.ScreenRect.Contains(pointer))
                 || (_runeHollow != null && _runeHollow.ScreenRect.Contains(pointer))
+                || IsOverFlask(pointer)
                 || (_stats != null && _stats.ScreenRect.Contains(pointer));
         }
     }

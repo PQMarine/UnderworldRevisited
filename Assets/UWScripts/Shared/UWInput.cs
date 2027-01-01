@@ -184,12 +184,12 @@ namespace UnderworldRevisited.Shared
                 Bindings.ApplyTo(controls);
         }
 
-        /// <summary>The easy steps onto the walk and turn keys of the scheme in force, on every live
-        /// instance (UWKeyBindings.ApplyEasySteps; the scheme changed).</summary>
-        public void ApplyEasySteps()
+        /// <summary>The keys that hang on the game and the scheme in force, on every live instance
+        /// (UWKeyBindings.ApplySchemeKeys; the scheme changed or the start chose its game).</summary>
+        public void ApplySchemeKeys()
         {
             foreach (UWControls controls in _controls)
-                Bindings.ApplyEasySteps(controls, _scene.IsModernScheme);
+                Bindings.ApplySchemeKeys(controls, _scene.IsModernScheme);
         }
 
         /// <summary>The modifiers held now, for every site and for the shortcut modifier's rule.</summary>

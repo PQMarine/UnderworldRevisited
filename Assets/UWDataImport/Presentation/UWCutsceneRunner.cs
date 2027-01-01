@@ -314,10 +314,13 @@ namespace UWDataImport.Presentation
         /// and always in the viewport cutscenes, whose fades the original ignores.</summary>
         private bool _fadedIn;
 
+        /// <summary>The game in play, which keeps the lines shown or spoken (UWGameSession.SawLine).</summary>
+        private readonly UWGameSession _session;
+
         /// <summary>animation is the file the player opened before the start (the .N01, see
         /// GetFirstAnimationFile), or null if it is missing.</summary>
         public UWCutsceneRunner(int cutscene, UWCutsceneScript script, UWCutscene animation, UWGameTexts texts,
-            IUWCutscenePort host, Timing timing)
+            IUWCutscenePort host, Timing timing, UWGameSession session)
         {
             _cutscene = cutscene;
             _script = script;
@@ -325,6 +328,7 @@ namespace UWDataImport.Presentation
             _texts = texts;
             _host = host;
             _timing = timing;
+            _session = session;
             _steps = Run();
         }
 
@@ -1055,6 +1059,10 @@ namespace UWDataImport.Presentation
             // With the recording, the subtitle says what the recording says where its English text differs
             // (UWCutsceneSpoken); a translation keeps its own.
             string? shown = _speechPlaying && _timing.SubtitlesWithSpeech ? UWCutsceneSpoken.Subtitle(_script.Game, _cutscene, stringIndex, text) : text;
+
+            // Our numbering is one higher.
+            if (stringIndex != UWCutsceneScript.NoText)
+                _session.SawLine(GetSpeechBlock(_cutscene), stringIndex + 1, null);
 
             _host.ShowLine(stringIndex, _speechPlaying && !_timing.SubtitlesWithSpeech ? null : shown, colour, duration);
 

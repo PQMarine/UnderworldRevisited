@@ -158,6 +158,13 @@ namespace UnderworldRevisited.Diagnostics
             }
             else
             {
+                string font = null;
+
+                yield return FontOverMap(said => font = said);
+
+                if (font != null)
+                    problems.Add(font);
+
                 yield return Keyboard.Press(Escape);
 
                 done.Add("the map");
@@ -339,6 +346,25 @@ namespace UnderworldRevisited.Diagnostics
                     done.Add("the wheel over the minimap");
 
                 Scene.Settings.MinimapZoom = zoom;
+            }
+
+            // ------------------------------------------------- A flask
+
+            Vector2? flask = Modern.Hud != null ? FindPoint(point => Modern.Hud.IsOverFlask(point)) : null;
+
+            if (flask.HasValue)
+            {
+                long said = SaidCount();
+
+                if (Scene.PointerLayers.At(flask.Value.x, flask.Value.y) != UWPointerLayer.HudParts)
+                    problems.Add("a flask leaves its click to the world behind it");
+
+                yield return Click(false, flask.Value, flask.Value);
+
+                if (SaidCount() == said)
+                    problems.Add("a click on a flask said nothing");
+                else
+                    done.Add("a flask");
             }
 
             // ------------------------------------------------- The right button on the debug panel

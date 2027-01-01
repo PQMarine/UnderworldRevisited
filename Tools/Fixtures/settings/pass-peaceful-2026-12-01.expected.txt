@@ -112,6 +112,7 @@ PaletteLightSources = False
 PassPeaceful = False
 PassPeacefulUw1 = True
 PointerSpeed = 1
+QuestLog = False
 RemoveExploits = False
 ResolutionHeight = 0
 ResolutionWidth = 0

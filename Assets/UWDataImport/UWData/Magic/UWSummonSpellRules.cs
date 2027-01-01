@@ -84,8 +84,7 @@ namespace UWDataImport.UWData
         public const int ConjuredFoodQuality = UWObjectIds.MaxQuality;
 
         /// <summary>
-        /// Casts a class 8 spell. Returns false if that spell is not built yet -
-        /// the caller then behaves as before.
+        /// Casts a class 8 spell. Returns false for a minor class without a rule.
         /// </summary>
         public bool Cast(int minorClass, IUWSpellHost host)
         {
@@ -93,7 +92,7 @@ namespace UWDataImport.UWData
                 return false;
 
             // A CREATURE CASTS (creat_spell with a critter as the caster, SPELLS.C): Summon Monster,
-            // the only class 8 spell a creature holds (UWCreatureSpellHost) - its food and rune are not built.
+            // the only class 8 spell a creature holds (UWCreatureSpellHost); food and rune are the player's.
             if (host.Cast.ByCreature)
                 return minorClass == SummonMonsterSpell && SummonForCreature(host);
 

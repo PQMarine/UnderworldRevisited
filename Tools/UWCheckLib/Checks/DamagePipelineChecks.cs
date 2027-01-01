@@ -72,7 +72,7 @@ namespace UnderworldRevisited.Tools
             // missile_thwack's fromwho is the last_hit, 0 for a trap's, never -1 (COMBAT.C:761-780, 382-389);
             // so a trap's missile shakes.
             ExpectBool("request: a missile nobody fired shakes but tells no music", trapBolt.Shakes && !trapBolt.TellsMusic, true);
-            ExpectBool("request: his own missile shakes and tells the music as his own (damage_critter who 1, 2026-10-19)",
+            ExpectBool("request: his own missile shakes and tells the music as his own (damage_critter who 1)",
                 own.Shakes && own.Music == UWDamageMusic.Player, true);
 
             UWDamageRequest[] plainRequests =

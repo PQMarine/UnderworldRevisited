@@ -1,11 +1,11 @@
-// THE HALLUCINATION'S PALETTE ON THE WHOLE SCREEN (UWHallucinationState.PaletteEffect, per user
-// 2026-09-27): the original swaps the VGA palette, so every pixel changes - panels, paperdoll,
-// flasks and scroll included. Our interface pictures are colours, not indices, but each of
-// them is a colour of palette 0; this shader turns it back into its index through the cube of
-// the palette renderer (_UWInverseLookup, see UWTransparencyTables.BuildInverseLookup) and
-// paints that index in the current palette (row 0 of _UWColourTable, which holds the
-// hallucination's palette meanwhile). Put on every interface Graphic by UWUiPaletteSwap only
-// while the effect runs; otherwise the default UI material draws.
+// THE HALLUCINATION'S PALETTE ON THE WHOLE SCREEN (UWHallucinationState.PaletteEffect): the
+// original swaps the VGA palette, so every pixel changes - panels, paperdoll, flasks and scroll
+// included. Our interface pictures are colours, not indices, but each of them is a colour of
+// palette 0; this shader turns it back into its index through the cube of the palette renderer
+// (_UWInverseLookup, see UWTransparencyTables.BuildInverseLookup) and paints that index in the
+// current palette (row 0 of _UWColourTable, which holds the hallucination's palette meanwhile). Put
+// on every interface Graphic by UWUiPaletteSwap only while the effect runs; otherwise the default
+// UI material draws.
 //
 // Built like UI/Default: the same stencil block for masks, clipping and alpha clip, the font
 // atlas added through _TextureSampleAdd.

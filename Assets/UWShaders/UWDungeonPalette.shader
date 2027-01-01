@@ -87,11 +87,11 @@ Shader "UW/DungeonPalette"
 
             // The corner's distance in the ORIGINAL'S VIEW SPACE, as smooth_over takes it: scale_matrix has
             // folded the view into the matrix, X times 0.7887, Y as it is, depth times the zoom 0.7629
-            // (UWClassicLayout.Frame), so that the frustum's planes stand at |x| = z and |y| = z (code_pnt).
-            // A corner outside is pulled to those planes, about where the polygon's clipped corner lies:
-            // the top of a wall is the edge of the screen, not the ceiling. Measured 2026-10-30 on a wall 1.68
-            // tiles ahead: 4 at the foot, 6 at the clipped top, the rows of LIGHT.DAT read from the picture
-            // 4 to 5. In world units this came out two levels too dark.
+            // (UWClassicLayout.Frame), so that the frustum's planes stand at |x| = z and |y| = z (code_pnt). A
+            // corner outside is pulled to those planes, about where the polygon's clipped corner lies: the top
+            // of a wall is the edge of the screen, not the ceiling. Measured on a wall 1.68 tiles ahead: 4 at
+            // the foot, 6 at the clipped top, the rows of LIGHT.DAT read from the picture 4 to 5. In world
+            // units this comes out two levels too dark.
             float UWDungeonCornerDistance(float3 pOPositionWS)
             {
                 float3 lOView = TransformWorldToView(pOPositionWS);

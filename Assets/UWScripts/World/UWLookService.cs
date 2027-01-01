@@ -439,10 +439,7 @@ namespace UnderworldRevisited.World
             }
 
             int bookString = UWObjectMechanics.GetBookStringIndex(item);
-            string text = Data().GameData.GetBookText(bookString);
-
-            // What a book teaches - a mantra, a spell, Curse's name (GitHub issue 19).
-            _session.Knowledge.SawString(UWKnowledgeSources.BookBlock, bookString, null);
+            string text = _session.Look.ReadBook(bookString);
 
             // A TEXT NUMBER FROM 0x100 ON (the recipe, looked at) stands alone, without "You read
             // the ..." (BookLook, obj/LOOK.C).

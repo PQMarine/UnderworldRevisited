@@ -178,7 +178,9 @@ namespace UnderworldRevisited.Tools
                 outside + " | " + killorn + " " + (killornAfterTalk != null) + " | " + crashed + " " + world.Log.Contains("remove " + subject.ID),
                 "True 01 1 | False True | False True");
 
-            // I. The counted one (0x3A): the second death sets quest 50, shakes the screen by 0x58 and parks the count at 0x18.
+            // I. The counted one (0x3A) as the original counts: the second death sets quest 50, shakes the screen by 0x58 and parks
+            // the count at 0x18.
+            Session.Rules.Deviations.KeepFallsWithLastBrain = false;
             subject.WhoAmI = UWSpecialDeathsUw2.CountedWhoAmI;
             world.Log.Clear();
             Run(subject, 1, out none);
@@ -188,6 +190,36 @@ namespace UnderworldRevisited.Tools
             Check.Str("the counted one: quest 50 after the first, after the second; the shake; the count",
                 once + host.Record.GetQuest(50) + " " + world.Shown.Log.Contains("shake 88") + " "
                 + host.Record.GetQuest(UWSpecialDeathsUw2.CountedQuest), "01 True 24");
+
+            // Two of them, and a guard's password (5) or none in the count's byte: with the fix the keep falls with the last one,
+            // the byte stays the password until then and is raised from 0 to 1 only.
+            Session.Rules.Deviations.KeepFallsWithLastBrain = false;
+            string original = FallsWith(5) + " " + FallsWith(0);
+            Session.Rules.Deviations.KeepFallsWithLastBrain = true;
+            string ours = FallsWith(5) + " " + FallsWith(0);
+
+            Check.Str("the two brains, quest 50 and the count after each, with password 5 and without one: original | ours",
+                original + " | " + ours, "1/24,1/24 0/1,1/24 | 0/5,1/24 0/1,1/24");
+
+            string FallsWith(int password)
+            {
+                UWNpc second = active.First(n => n != subject && n.WhoAmI != UWSpecialDeathsUw2.CountedWhoAmI);
+                int secondWho = second.WhoAmI;
+
+                host.Record.SetQuest(50, 0);
+                host.Record.SetQuest(UWSpecialDeathsUw2.CountedQuest, password);
+                second.WhoAmI = UWSpecialDeathsUw2.CountedWhoAmI;
+                subject.WhoAmI = UWSpecialDeathsUw2.CountedWhoAmI;
+                Run(subject, 1, out _);
+                string first = host.Record.GetQuest(50) + "/" + host.Record.GetQuest(UWSpecialDeathsUw2.CountedQuest);
+
+                // The first body goes before the second one dies.
+                subject.WhoAmI = 0;
+                Run(second, 1, out _);
+                second.WhoAmI = (byte)secondWho;
+
+                return first + "," + host.Record.GetQuest(50) + "/" + host.Record.GetQuest(UWSpecialDeathsUw2.CountedQuest);
+            }
 
             // J. Bloodworms on level 4 count (quest byte 7), elsewhere not; the pit record's best goes into X clock 14.
             subject.WhoAmI = 0;

@@ -461,7 +461,7 @@ namespace UnderworldRevisited.Tools
             output.AppendLine();
             output.AppendLine("Every routine and label of UW.EXE that our sources quote, with the files that");
             output.AppendLine("quote it. Look here BEFORE building a rule: if the place is already listed, it");
-            output.AppendLine("has an owner. Todo.md says what is missing, this says where something lives.");
+            output.AppendLine("has an owner. This says where something is, not what is missing.");
             output.AppendLine();
             output.AppendLine("The disassembly itself is not part of the repository and must not be published;");
             output.AppendLine("what stands here are names and labels, never code.");

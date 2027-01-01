@@ -43,7 +43,7 @@ namespace UWDataImport.UWData
 
         /// <summary>
         /// THE SECOND GAME'S CLASS 8 (creat_spell, uw2 SPELLS2.C:471): 1 Create Food,
-        /// 5 Summon Demon so far - the runes of flame and stasis (2, 3) and the magic satellite (6) are not built yet.
+        /// 2 and 3 the runes of flame and stasis, 5 Summon Demon, 6 the magic satellite.
         /// Everything stands nine eighths ahead with the swerve of +-13 (the first game's summoning took twelve); with no
         /// room the player reads 0x125. do_spell's case 8 takes whatever happens, so the mana is paid. A creature's
         /// Summon Monster is the first game's.

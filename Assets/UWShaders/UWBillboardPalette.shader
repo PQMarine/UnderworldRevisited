@@ -30,7 +30,7 @@ Shader "UW/BillboardPalette"
         [HideInInspector] _DstBlend ("Destination blend", Float) = 0
         [HideInInspector] _ZWrite ("Write depth", Float) = 1
 
-        // A spell missile glows by itself (UWSpellProjectile, per renderer, per user 2026-10-04).
+        // A spell missile glows by itself (UWSpellProjectile, per renderer).
         [HideInInspector] _Glow ("Glows by itself", Float) = 0
         [HideInInspector] _UWGlowSprite ("A light source's picture (palette glow)", Float) = 0
     }
@@ -84,12 +84,11 @@ Shader "UW/BillboardPalette"
                 float _UWGlowSprite;
             CBUFFER_END
 
-            // NO access to a vertex channel. Sprites only have position and UV; the
-            // single-coloured faces of the 3D models go through UW/ModelPalette, precisely
-            // so that this shader places no requirement on other meshes. An attempt
-            // to do both here broke the animated sprites - their mesh changes
-            // per frame, so a channel added afterwards cannot reach all of them
-            // (2026-09-05).
+            // NO access to a vertex channel. Sprites only have position and UV; the single-coloured
+            // faces of the 3D models go through UW/ModelPalette, precisely so that this shader
+            // places no requirement on other meshes. An attempt to do both here broke the animated
+            // sprites - their mesh changes per frame, so a channel added afterwards cannot reach
+            // all of them.
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -111,8 +110,8 @@ Shader "UW/BillboardPalette"
                 float3 pivotWS = TransformObjectToWorld(float3(0, 0, 0));
 
                 // PARALLEL TO THE SCREEN, as the original draws a sprite - a flat picture scaled by its
-                // distance (per user, 2026-09-28: sprites still stabbed through one another). Turned to the
-                // camera POSITION, two sprites close together stood at an angle and could cross.
+                // distance. Turned to the camera POSITION, two sprites close together would stand at an
+                // angle and stab through one another.
                 float3 toCamera = UNITY_MATRIX_V[2].xyz;
                 toCamera.y = 0;
 
@@ -121,23 +120,22 @@ Shader "UW/BillboardPalette"
 
                 float3 positionWS = pivotWS + right * IN.positionOS.x + float3(0, 1, 0) * IN.positionOS.y;
 
-                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES (2026-10-29, found by the Reddit user
-                // Realistic_Koala5531 and confirmed against the original by the user): the original scales a
-                // sprite as a flat picture by its pivot's distance; the upright quad was foreshortened by the
-                // perspective and squashed when the view looked down. The picture now stands on the
-                // camera's right and up (up = right x towards-camera), anchored at the pivot. Only the
-                // picture moves: the world position handed on (lighting, fog, the own-tile rules) and the
-                // depth below stay the upright quad's, so a tilted top cannot lean into the wall behind.
+                // THE PICTURE PARALLEL TO THE SCREEN IN BOTH AXES: the original scales a sprite as a flat
+                // picture by its pivot's distance; an upright quad would be foreshortened by the perspective
+                // and squashed when the view looks down. So the picture stands on the camera's right and up
+                // (up = right x towards-camera), anchored at the pivot. Only the picture moves: the world
+                // position handed on (lighting, fog, the own-tile rules) and the depth below stay the upright
+                // quad's, so a tilted top cannot lean into the wall behind.
                 //
                 // ITS HEIGHT TIMES THE VIEW'S YY, cos(pitch) (by cos(roll) too), as in_scalebm scales a sprite's
                 // height and hotspot by MAT_YY (Underworld Exhumed uw1 port/3d/tmapops.c at 6879 and 6898;
                 // UltimaHacks' full-sprites turns it off): 92 percent at the original's bound of 22.5 degrees.
                 // Past that bound, which the original never passes (the modern scheme's free look), the factor
-                // stays at the bound's (per user 2026-10-29: as the original).
+                // stays at the bound's.
                 //
-                // AND ITS LEAN HELD AT THAT BOUND (per user 2026-10-29: looking up at a goblin in the modern
-                // scheme, his head came at the face): the picture leans with the view only up to sin 22.5
-                // degrees of horizontal lean; past it, it keeps that lean and the perspective does the rest.
+                // AND ITS LEAN HELD AT THAT BOUND (else, looking up at a goblin in the modern scheme, his
+                // head comes at the face): the picture leans with the view only up to sin 22.5 degrees of
+                // horizontal lean; past it, it keeps that lean and the perspective does the rest.
                 float3 screenUp = normalize(cross(right, normalize(UNITY_MATRIX_V[2].xyz)));
                 float3 screenLean = float3(screenUp.x, 0, screenUp.z);
                 float screenLeanLength = length(screenLean);
@@ -149,9 +147,9 @@ Shader "UW/BillboardPalette"
                 OUT.positionCS = TransformWorldToHClip(pivotWS + right * IN.positionOS.x + screenUp * (IN.positionOS.y * screenUpScale));
 
                 // THE DEPTH BIAS MOVES ONLY THE DEPTH towards the camera, not the picture: the
-                // sprite keeps its place and size on the screen and is merely sorted as if it
-                // stood _DepthBias units nearer (until 2026-10-12 the vertices themselves moved,
-                // and a large bias - the flash on a struck model - grew the picture).
+                // sprite keeps its place and size on the screen and is merely sorted as if it stood
+                // _DepthBias units nearer (moving the vertices themselves would let a large bias -
+                // the flash on a struck model - grow the picture).
                 float4 biasedCS = TransformWorldToHClip(positionWS + forward * _DepthBias);
                 OUT.positionCS.z = biasedCS.z / biasedCS.w * OUT.positionCS.w;
                 OUT.pivotWS = pivotWS;
@@ -193,11 +191,11 @@ Shader "UW/BillboardPalette"
                     : !UWPainterSpriteVisible(IN.positionCS.xy, lTile, IN.pivotWS, lfPart, _ChainIndex, _DepthBias))
                     discard;
 
-                // Inside one place (the same key) THE CHAIN ORDER DECIDES, as the original's stable sort keeps it: a thing
-                // later in its square's list is painted later (per user 2026-11-16: the plant set into its bowl on the
-                // castle shelf was drawn behind the bowl - same eighth, so same key, and the true distance tied). The
-                // distance only orders things of one chain place. Sixteen chain places, so each keeps several steps of
-                // the depth buffer (UW_PAINTER_CHAIN_STEPS; with 64 the order fell below one step and turned with the view).
+                // Inside one place (the same key) THE CHAIN ORDER DECIDES, as the original's stable sort keeps it: a
+                // thing later in its square's list is painted later (the plant set into its bowl on a castle shelf:
+                // same eighth, so same key, and the true distance ties). The distance only orders things of one chain
+                // place. Sixteen chain places, so each keeps several steps of the depth buffer (UW_PAINTER_CHAIN_STEPS;
+                // with 64 the order fell below one step and turned with the view).
                 outDepth = UWPainterSpriteBandDepth(UWPainterDepth(lTile, lfPart,
                     (min(_ChainIndex, UW_PAINTER_CHAIN_STEPS - 1.0) + UWPainterNearness(IN.pivotWS)) / UW_PAINTER_CHAIN_STEPS));
 
@@ -210,7 +208,7 @@ Shader "UW/BillboardPalette"
                 // Under the hallucination's light table the marker itself goes through the table
                 // first: LIGHT.DAT keeps 248 to 255 at every level, so the original evidently looks
                 // the index up and only then sees the marker - the effect's table sends it to black
-                // (or to one of its dots), and the ghost vanishes (per user, 2026-09-27).
+                // (or to one of its dots), and the ghost vanishes.
                 if (lfTable >= 0.0 && _UWLightEffect > 0.5)
                 {
                     return UWShadeIndex(UW_XFER_FIRST_MARKER + lfTable,
@@ -225,7 +223,7 @@ Shader "UW/BillboardPalette"
                 }
 
                 // A SPELL MISSILE GLOWS: the palette's own colour, as at full brightness - neither
-                // the distance nor the light level darkens it (per user, 2026-10-04).
+                // the distance nor the light level darkens it.
                 if (_Glow > 0.5)
                     return half4(UWShadeLookup(UWRotateIndex(UWToIndex(raw.r)), 0.0).rgb, raw.a);
 

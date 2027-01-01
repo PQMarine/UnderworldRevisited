@@ -98,8 +98,8 @@ namespace UnderworldRevisited.Shared
 
         // ------------------------------------------------- Paths
 
-        /// <summary>The path in force: the player's own if there is one, otherwise the built-in one from
-        /// UWControls (a gamepad stick's press following the stick swap); null where there is neither.</summary>
+        /// <summary>The path in force: the player's own if there is one, otherwise the built-in one
+        /// (UWKeyBindings.BuiltInPath); null where there is neither.</summary>
         public string Path(UWKeyBindings.Entry entry)
         {
             if (entry == null)
@@ -116,9 +116,7 @@ namespace UnderworldRevisited.Shared
             if (action == null || entry.Binding >= action.bindings.Count)
                 return null;
 
-            string builtIn = action.bindings[entry.Binding].path;
-
-            return entry.Gamepad ? _input.Bindings.SwappedPress(builtIn) : builtIn;
+            return _input.Bindings.BuiltInPath(entry, action.bindings[entry.Binding].path);
         }
 
         /// <summary>The path in force of a gamepad entry, or null.</summary>

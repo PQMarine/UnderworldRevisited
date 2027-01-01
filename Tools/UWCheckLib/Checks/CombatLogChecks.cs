@@ -52,7 +52,7 @@ namespace UnderworldRevisited.Tools
 
         private void CheckCombatLog(CheckContext context)
         {
-            Check.Group("Combat log (Todo 11.11, steps L1 and L2)");
+            Check.Group("Combat log");
 
             DataImport data = context.Data;
 

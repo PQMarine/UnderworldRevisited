@@ -225,7 +225,7 @@ namespace UnderworldRevisited.Uw2
         /// THE PANEL'S INPUT (busywaiting_new_options' loop): a press follows the pointer, lighting the button
         /// under it or the one lit before, and presses the button it comes up on; Up and Left light the
         /// previous button, Space, Right and Down the next, Enter presses the lit one, Escape closes and
-        /// clears the scroll, Alt+X says yes on the quit page, F6 returns from the game page. A setup window
+        /// clears the scroll, Alt+X says yes on the quit page, the options' key (F6) returns from the game page. A setup window
         /// over the game (the effects window Very High opens) has the input meanwhile; the bar above the panel only the clicks on it.
         /// </summary>
         internal void Update()
@@ -271,7 +271,7 @@ namespace UnderworldRevisited.Uw2
                 PressOption(_options.Highlight);
             else if (keys.altKey.isPressed && keys.xKey.wasPressedThisFrame && _options.Group == UWOptionsPanelUw2.GroupEnum.Quit)
                 PressOption(2);
-            else if (keys.f6Key.wasPressedThisFrame && _options.Group == UWOptionsPanelUw2.GroupEnum.Game)
+            else if (Input.Pressed(UWAct.KeyOptions) && _options.Group == UWOptionsPanelUw2.GroupEnum.Game)
                 PressOption(6);
             else
                 return;

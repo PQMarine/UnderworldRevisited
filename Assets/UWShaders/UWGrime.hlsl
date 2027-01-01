@@ -1,9 +1,8 @@
-// GRIME ALONG THE WALLS, shared by both render modes (moved out of UWPaletteEffects.hlsl the same
-// day the Remastered mode got it, per user 2026-10-07: "Mach grime fuer Remastered"). The palette
-// path turns its amount into shade levels and dithers the dirt's palette colour in
-// (UWPaletteEffects.hlsl, UWPaletteLookup.hlsl); UW/Dungeon darkens the albedo towards the tone
-// (_UWGrimeToneColour). One slider and one tone for both (_UWPaletteGrime, UWPaletteEffects.cs).
-// The tile size from _UWOwnTileSize, which UWOwnTile sets in both modes.
+// GRIME ALONG THE WALLS, shared by both render modes. The palette path turns its amount into shade
+// levels and dithers the dirt's palette colour in (UWPaletteEffects.hlsl, UWPaletteLookup.hlsl);
+// UW/Dungeon darkens the albedo towards the tone (_UWGrimeToneColour). One slider and one tone for
+// both (_UWPaletteGrime, UWPaletteEffects.cs). The tile size from _UWOwnTileSize, which UWOwnTile
+// sets in both modes.
 #ifndef UW_GRIME_INCLUDED
 #define UW_GRIME_INCLUDED
 
@@ -11,17 +10,13 @@
 
 #define UW_GRIME_TILE _UWOwnTileSize
 
-// GRIME ALONG THE WALLS (per user, 2026-10-07: "als sehe es so aus als ob sich dort Dreck
-// angesammelt hat, um den Uebergang zu kaschieren"): where a wall or a step up meets the floor, a
-// band of darker levels on the floor and a narrower one up the wall, its width wandering along the
-// edge so that it reads as dirt piled up, not as a shadow. Taken from the tile map
-// (_UWFloorHeights: floor height, solid as the ceiling, and the tile type), not from the picture,
-// so it neither flickers nor depends on the view. Snapped to the textures' texel grid (64 a
-// tile), so it looks painted in. Open tiles and slopes (their floor rising 16 units across the
-// tile, as UWTileQueries.FloorHeightAt has it; per user the same day: "bei Schraegen funktioniert
-// es noch nicht") and diagonal tiles, whose floor takes the band along the diagonal wall too
-// (per user: "an diagonalen Waenden ist grime nur an der Wand zu sehen"). Never on water or lava (per user: "bei Wasser und
-// fluessiger Lava sollte man es weglassen") - the tile map's third channel names the liquid.
+// GRIME ALONG THE WALLS, which hides the hard seam between them: where a wall or a step up meets the floor, a band of
+// darker levels on the floor and a narrower one up the wall, its width wandering along the edge so that it reads as
+// dirt piled up, not as a shadow. Taken from the tile map (_UWFloorHeights: floor height, solid as the ceiling, and the
+// tile type), not from the picture, so it neither flickers nor depends on the view. Snapped to the textures' texel grid
+// (64 a tile), so it looks painted in. Open tiles and slopes (their floor rising 16 units across the tile, as
+// UWTileQueries.FloorHeightAt has it) and diagonal tiles, whose floor takes the band along the diagonal wall too. Never
+// on water or lava, where no dirt piles up - the tile map's third channel names the liquid.
 float _UWPaletteGrime;
 
 float UWGrimeHash(float2 pPoint)

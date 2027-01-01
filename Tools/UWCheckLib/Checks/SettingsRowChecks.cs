@@ -92,7 +92,7 @@ namespace UnderworldRevisited.Tools
 
             Check.Str("rows: texts, ids and choices consistent", problems.ToString(), string.Empty);
             // The number of settings the table describes for the setup bar and the inspector.
-            Check.Int("rows: settings described for the setup bar and the inspector", described, 111);
+            Check.Int("rows: settings described for the setup bar and the inspector", described, 112);
 
             // A few texts as the dialogs show them.
             Check.Str("rows: the frame rates' texts", string.Join(",", UWUserSettingsTable.OriginalFrameTicks.ChoiceLabels), "64,32,21,16");

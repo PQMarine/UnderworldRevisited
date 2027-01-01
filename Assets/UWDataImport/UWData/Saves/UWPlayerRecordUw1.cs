@@ -89,7 +89,7 @@ namespace UWDataImport.UWData
 
         private const int NewClock = 0x10B3000;
 
-        private const int TalismanCount = 8;
+        internal const int TalismanCount = 8;
 
         /// <summary>Sound on, music on, detail level three (SettingsOffset). 30, 00 and 00 for this, the next byte and the
         /// alarm's kind made the original refuse the save; 35, 08 and FF are a fresh save's.</summary>

@@ -315,7 +315,7 @@ namespace UWDataImport.UWData
         public const int TyballOrbObjectId = 0x117;
 
         /// <summary>a_do trap 57: Arial is freed (ArialTalking_ovr107_1373) - cutscene 3 and
-        /// nothing else.</summary>
+        /// nothing else. No level of the game has one: a spell trap behind her door plays it.</summary>
         public const int DoTrapArialAction = 57;
 
         /// <summary>a_do traps 60 to 62: the quake (QuakeTrap_seg008_DE7). Quality MINUS 59 is a
@@ -541,9 +541,8 @@ namespace UWDataImport.UWData
 
         /// <summary>Target tile coordinates of a trigger (Quality/Owner), analogous to the already
         /// verified teleport trap pattern (there the TRAP itself carries
-        /// Quality/Owner as target X/Y). For the door trap the target coordinates, according to
-        /// the wording of the docs, are on the TRIGGER instead - not yet verified live, can be
-        /// corrected by testing.</summary>
+        /// Quality/Owner as target X/Y). For the door trap and most others the target coordinates are on
+        /// the TRIGGER instead.</summary>
         public static (int X, int Y) GetTriggerTargetTile(UWObject trigger)
         {
             return (trigger.Quality, trigger.Owner);

@@ -81,7 +81,7 @@ namespace UWDataImport.UWData
 
         public bool AdoptsLegacyFiles => false;
 
-        /// <summary>Not yet: its main menu screen only (UWScreensUw2), phase 0 step 5.</summary>
+        /// <summary>No: where its start fails, its main menu screen stands alone (UWScreensUw2).</summary>
         public bool IsPlayable => false;
 
         public UWArk.LayoutEnum ArchiveLayout => UWArk.LayoutEnum.Uw2;
@@ -155,6 +155,10 @@ namespace UWDataImport.UWData
         public IUWDeathVariant Death { get; } = new UWDeathVariantUw2();
 
         public UWEndRows End => UWEndRows.Uw2;
+
+        public UWCommandKeys CommandKeys => UWCommandKeys.Uw2;
+
+        public UWQuestTable QuestTable { get; } = new UWQuestTableUw2();
 
         public IUWMotionVariant Motion { get; } = new UWMotionVariantUw2();
 

@@ -52,6 +52,11 @@ namespace UWDataImport.UWData
 
         public const int VolcanoRadius = 6;
 
+        /// <summary>The wall the Key of Infinity opens, north of the picture it is used on (32/27).</summary>
+        public const int VolcanoWallX = 32;
+
+        public const int VolcanoWallY = 28;
+
         // ------------------------------------------------- The burial of Garamon
 
         /// <summary>The trigger that fires after the burial conversation, tile 54/52.</summary>

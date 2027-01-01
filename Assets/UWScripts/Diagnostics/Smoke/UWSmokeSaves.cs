@@ -366,6 +366,8 @@ namespace UnderworldRevisited.Diagnostics
 
             CaptureMeasure();
 
+            UWQuestLogRecord questLog = Scene.Session.QuestLog.Export();
+            string savedLog = MarkQuestLog();
             string error = UWSavegameWriter.SaveTo(Scene, slot, "smoke");
 
             if (error != null)
@@ -389,6 +391,7 @@ namespace UnderworldRevisited.Diagnostics
                 yield break;
 
             Plan.Walk.HeadingAfterLoad("heading after loading the save", savedYaw);
+            CheckQuestLog(savedLog);
 
             long loadedTime = SavedGameTime();
             long sinceLoad = Scene.Session.Clock.Now;
@@ -417,6 +420,60 @@ namespace UnderworldRevisited.Diagnostics
             Plan.Things.CheckWear("wear after save and load");
 
             yield return SaveTwice(slot, level, tile);
+
+            Scene.Session.QuestLog.Import(questLog);
+        }
+
+        /// <summary>The quest log filled with one of all it keeps, as a game whose lines were kept from its start; what it then
+        /// holds.</summary>
+        private string MarkQuestLog()
+        {
+            UWQuestLog log = Scene.Session.QuestLog;
+            string task = IsUw2 ? "quest.mokpo" : "quest.tombs";
+
+            log.Import(new UWQuestLogRecord(null, null, null, null, true));
+            log.SeenLines.Saw(0xE02, 57, 2, "Shak");
+            log.Notes.Note(UWQuestNotes.KindEnum.Event, 1);
+            log.Marks.SetTicked(task, true);
+            log.Marks.SetNote(task, "North done,\ns\u00fcd \"open\"");
+
+            // What the save and the pack tell by themselves is noted now, as it is after the load.
+            log.NoteSaved();
+            log.NoteCarried();
+
+            return QuestLogText();
+        }
+
+        private string QuestLogText()
+        {
+            UWQuestLogRecord record = Scene.Session.QuestLog.Export();
+
+            return string.Join("|", record.SeenLines) + " / " + string.Join("|", record.Notes) + " / " + string.Join("|", record.Ticks) + " / "
+                + string.Join("|", record.Texts) + " / " + (record.IsFromStart ? "from the start" : "older");
+        }
+
+        /// <summary>THE QUEST LOG'S ROUND TRIP through the save's UWR.json.</summary>
+        private void CheckQuestLog(string saved)
+        {
+            Scene.Session.QuestLog.NoteCarried();
+
+            string loaded = QuestLogText();
+
+            if (loaded == saved)
+                Ok("quest log after the load", loaded.Replace("\n", " "));
+            else
+                Fail("quest log after the load", "saved [" + saved + "], loaded [" + loaded + "]");
+        }
+
+        /// <summary>A save without our file, as the original writes it: the log has no marks and counts as an older game's.</summary>
+        private void CheckQuestLogWithoutFile()
+        {
+            UWQuestLogRecord record = Scene.Session.QuestLog.Export();
+
+            if (record.IsFromStart || record.Ticks.Length > 0 || record.Texts.Length > 0)
+                Fail("quest log without its file", QuestLogText());
+            else
+                Ok("quest log without its file", "no marks, an older game's");
         }
 
         /// <summary>The files a save replaces in its slot and backs up once (UWSaveCodec, D97 (b)).</summary>
@@ -447,7 +504,7 @@ namespace UnderworldRevisited.Diagnostics
         /// <summary>
         /// TWICE INTO THE SAME SLOT: the first save's files kept aside, a level further on saved into SAVE2 again - each
         /// replaced file gets a .bak holding the first save's, the player's file itself moves on; a third save leaves the .bak
-        /// as they are. SAVE2 then loads on the second level, and the first save's copy brings the game back to where the
+        /// as they are. SAVE2 then loads on the second level, without our UWR.json (CheckQuestLogWithoutFile), and the first save's copy brings the game back to where the
         /// following steps expect it.
         /// </summary>
         private IEnumerator SaveTwice(string slot, int level, UWTilePos tile)
@@ -514,10 +571,14 @@ namespace UnderworldRevisited.Diagnostics
             else
                 Fail("save twice", string.Join("; ", wrong));
 
+            File.Delete(Path.Combine(slot, UWHelpNotes.FileName));
+
             yield return Load(slot, 2, "load the second save");
 
             if (!WorldReady())
                 yield break;
+
+            CheckQuestLogWithoutFile();
 
             int loaded = Scene.LevelIndex;
 

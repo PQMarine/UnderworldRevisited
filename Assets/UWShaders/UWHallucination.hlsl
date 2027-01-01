@@ -4,10 +4,10 @@
 //
 // IN THE PALETTE PATH the effects fall out of the lookup chain itself (UWPaletteLookup.hlsl): the
 // colour table is built from the hallucination's palette, the light table is swapped. REMASTERED
-// draws colours and lights them with URP, so there the three were missing (per user,
-// 2026-09-27). Every Remastered surface knows its palette index, though - the walls from the
-// index array UWRemasterRenderPath sets, the sprites and decals from the index atlas of their
-// atlas (_IndexTex), the model faces from their vertex - and with it:
+// draws colours and lights them with URP, so there the three need work of their own. Every
+// Remastered surface knows its palette index, though - the walls from the index array
+// UWRemasterRenderPath sets, the sprites and decals from the index atlas of their atlas
+// (_IndexTex), the model faces from their vertex - and with it:
 //
 //   0  the scrambled mapper: the same texel scrambling as UW/DungeonPalette, on the colour, the
 //      normals and the index alike;
@@ -20,26 +20,25 @@
 // RAW COLOURS: Remastered puts the colour help on in its post-processing (UWRemasterRenderPath),
 // so its tables are built without it (UWShadePalette, pbColourHelp false).
 //
-// THE GHOSTS (XFER.DAT, audit row 12) are applied here as well: in Remastered they were drawn with
-// one fixed blend fitted over the whole palette (UWTransparencyTables.TryGetBlend), which the
-// lighting darkened further - nearly invisible (per user, 2026-09-27). Now the translucent pixel
-// takes the background's nearest palette index and replaces it through its table, as the
-// palette path does (UWBillboardPalette). Remastered's lit colours are no palette colours; the
-// nearest one keeps their brightness, and the table's result is taken as it is.
+// THE GHOSTS (XFER.DAT) are applied here as well: one fixed blend fitted over the whole palette
+// (UWTransparencyTables.TryGetBlend), darkened further by the lighting, would leave them nearly
+// invisible. So the translucent pixel takes the background's nearest palette index and replaces it
+// through its table, as the palette path does (UWBillboardPalette). Remastered's lit colours are no
+// palette colours; the nearest one keeps their brightness, and the table's result is taken as it
+// is.
 
 #ifndef UW_HALLUCINATION_INCLUDED
 #define UW_HALLUCINATION_INCLUDED
 
 #include "UWPaletteLookup.hlsl"
 
-// THE HALLUCINATION'S SCRAMBLED TEXTURE MAPPER (UWHallucinationState.ScrambleEffect,
-// seg031_99): the original forms a texel index from the row position times the
-// width - its fraction in the low bits - and the column, through a mask that
-// normally keeps only the row bits (0x3E0 for 32, 0xFC0 for 64 pixels). While the
-// effect runs the mask is random, the fraction leaks into the column, and the
-// surface turns into swirling bands of its own colours (per user with screenshots of
-// the original, 2026-09-27). x = the mask of the 64 pixel walls, y = of the 32 pixel
-// floors and ceilings, z = on. The slices after walls and floors are colour swatches.
+// THE HALLUCINATION'S SCRAMBLED TEXTURE MAPPER (UWHallucinationState.ScrambleEffect, seg031_99):
+// the original forms a texel index from the row position times the width - its fraction in the low
+// bits - and the column, through a mask that normally keeps only the row bits (0x3E0 for 32, 0xFC0
+// for 64 pixels). While the effect runs the mask is random, the fraction leaks into the column, and
+// the surface turns into swirling bands of its own colours. x = the mask of the 64 pixel walls, y =
+// of the 32 pixel floors and ceilings, z = on. The slices after walls and floors are colour
+// swatches.
 float4 _UWScramble;
 float _UWWallSlices;
 float _UWFloorSlices;
@@ -114,21 +113,18 @@ half3 UWRemasterPaletteColour(float pfIndex)
     return SAMPLE_TEXTURE2D(_UWRemasterPalettes, sampler_PointClamp, lOUV).rgb;
 }
 
-// DEMASTERING (per user, 2026-10-30, after a Reddit comment of 2026-10-29: "all the remastering
-// environmental effects but then force the render back to the original palette"): the Remastered
+// DEMASTERING, all of Remastered's effects forced back to the original's palette: the Remastered
 // lighting - relief, shadows, torches, occlusion - decides only HOW BRIGHT a pixel is; its colour is
 // the palette index's own at the matching level of the original's light table, dithered between two
 // levels as the palette path does. Every pixel stays a colour of the index's own ramp, which a nearest
 // colour search over the finished picture would not (it jumps hues). What this gives up: the
 // highlights and the colour of the light - the table only darkens.
 //
-// THE LEVELS: measured on LIGHT.DAT through the palette (2026-10-30), a level takes off about 5.9 percent
-// of the brightness of level 0, from 1.0 down to 0.117 at level 15 - close to a straight line, so
-// 17 levels per unit of light. Lava and fire stay bright by themselves: the table keeps them.
+// THE LEVELS: measured on LIGHT.DAT through the palette, a level takes off about 5.9 percent of the
+// brightness of level 0, from 1.0 down to 0.117 at level 15 - close to a straight line, so 17 levels per
+// unit of light. Lava and fire stay bright by themselves: the table keeps them.
 //
-// THE ORIGINAL'S CHECKER (per user, 2026-10-30: it is what gives the look), by UWDitherThreshold as in the
-// palette path. For a while this was a 4 by 4 matrix against "dither circles", which more likely were
-// water's cliff in the light table, below.
+// THE ORIGINAL'S CHECKER, which is what gives the look, by UWDitherThreshold as in the palette path.
 #define UW_DEMASTER_LEVELS 17.0
 
 float _UWDemaster;
@@ -156,13 +152,13 @@ half3 UWDemasterColour(float pfIndex, half3 pOLight, float pfExtraLevel, float2 
 
     float lfRotated = UWRotateIndex(pfIndex);
 
-    // WATER HAS NO WAY INTO THE DARK (per user, 2026-10-30: the way to black "looks bad in motion"):
-    // LIGHT.DAT keeps 48 to 63 at about the same brightness from level 1 to 14 and sends them to black at
+    // WATER HAS NO WAY INTO THE DARK, because the way to black looks bad in motion: LIGHT.DAT keeps 48 to
+    // 63 at about the same brightness from level 1 to 14 and sends them to black at
     // 15. The original's light goes by tiles and steps over that; this light dithers full blue
     // against black in a band that swims. So here the colour is darkened by the level's own share and
     // takes the nearest palette colour, which the palette has for it (a ramp of dark blues down to
-    // 4/8/24, measured the same day): still a palette colour every pixel, the other colours keep
-    // their ramp. Without the lookups (the hallucination's palette) the table as it is.
+    // 4/8/24): still a palette colour every pixel, the other colours keep their ramp. Without the
+    // lookups (the hallucination's palette) the table as it is.
     if (pfIndex > 47.5 && pfIndex < 63.5 && _UWRemasterXfer > 0.5)
     {
         float3 lOWanted = UWShadeLookup(lfRotated, 0.0).rgb * (1.0 - (lfLevel / UW_DEMASTER_LEVELS));

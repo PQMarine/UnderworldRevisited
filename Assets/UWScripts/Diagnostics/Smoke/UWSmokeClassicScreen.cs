@@ -202,23 +202,29 @@ namespace UnderworldRevisited.Diagnostics
             yield return Settled();
         }
 
-        /// <summary>The map opened and closed (the second game's only when the map is carried).</summary>
+        /// <summary>The map opened, F on it, and closed (the second game's screen itself where the save carries no map).</summary>
         internal IEnumerator Map()
         {
+            string font = null;
+
             if (IsUw2)
             {
                 UWGameScreenUw2 screen = Uw2.Screen;
 
-                if (screen == null || !screen.CarriesMap)
+                if (screen == null)
                 {
-                    Skip("map", "no map carried");
+                    Fail("map", "no game screen");
                     yield break;
                 }
 
-                bool opened = screen.OpenBigMap();
+                bool opened = !screen.CarriesMap || screen.OpenBigMap();
+
+                if (!screen.CarriesMap)
+                    screen.OpenMapScreen();
 
                 yield return Until("the map open", () => Uw2.IsMapOpen, 2f);
                 yield return Shot("map");
+                yield return FontOverMap(said => font = said);
 
                 bool shown = Uw2.IsMapOpen;
                 bool heldUw2 = Scene.Holds.IsHeld;
@@ -235,8 +241,10 @@ namespace UnderworldRevisited.Diagnostics
                     Fail("map", "the world ran on while the map lay open (the original's map screen runs no physics)");
                 else if (Uw2.IsMapOpen)
                     Fail("map", "did not close");
+                else if (font != null)
+                    Fail("map", font);
                 else if (ClockFree("map"))
-                    Ok("map", "opened (the world held) and closed");
+                    Ok("map", "opened (the world held), F switched the font, closed");
 
                 yield break;
             }
@@ -253,6 +261,7 @@ namespace UnderworldRevisited.Diagnostics
 
             yield return Until("the map open", () => hudMap.IsMapVisible, 2f);
             yield return Shot("map");
+            yield return FontOverMap(said => font = said);
 
             bool visible = hudMap.IsMapVisible;
             bool held = Scene.Holds.IsHeldBy(UWClockHolds.MapHold);
@@ -267,8 +276,10 @@ namespace UnderworldRevisited.Diagnostics
                 Fail("map", "the world ran on while the map lay open (the original's map screen runs no physics)");
             else if (hudMap.IsMapVisible)
                 Fail("map", "did not close");
+            else if (font != null)
+                Fail("map", font);
             else if (ClockFree("map"))
-                Ok("map", "opened (the world held) and closed");
+                Ok("map", "opened (the world held), F switched the font, closed");
         }
 
         /// <summary>The classic options opened and closed.</summary>
@@ -332,6 +343,278 @@ namespace UnderworldRevisited.Diagnostics
                 Fail("help", "did not close");
             else if (ClockFree("help"))
                 Ok("help", "opened and closed");
+        }
+
+        /// <summary>
+        /// THE QUEST LOG (GitHub issue 35): no tab while the log is off; switched on, the help offers it and shows it full,
+        /// every line of the game's table seen, with a done task and a thing had or burned (the first game: Garamon's ghost
+        /// dead), folded and with every line shown, then ticks a task off and writes a note to it (QuestMarks) and
+        /// shows an older save's (QuestsOfOlderSave). The talk before has left its lines. The setting, the lines seen and the game's state are put back.
+        /// </summary>
+        internal IEnumerator QuestLog()
+        {
+            UWHelpWindow help = Scene.Help;
+            UWHelpQuestsTab tab = new UWHelpQuestsTab { Window = help };
+            UWQuestLogRecord before = Scene.Session.QuestLog.Export();
+            int linesBefore = Scene.Session.QuestLog.SeenLines.Lines.Count;
+            List<string> wrongMarks = new List<string>();
+            string deadEnds = string.Empty;
+            bool wasOn = Scene.Settings.QuestLog;
+
+            Scene.Settings.QuestLog = false;
+
+            bool offeredWhileOff = tab.IsOffered;
+            int entries = 0;
+            int all = Scene.Session.Game.QuestTable.Quests.Count;
+            string pace = string.Empty;
+
+            Scene.Settings.QuestLog = true;
+
+            bool offered = tab.IsOffered;
+
+            if (offered)
+            {
+                Scene.Session.QuestLog.Clear();
+                SeeEveryQuestLine(Scene.Session.QuestLog.SeenLines);
+                // The first game's burned book; the second game has a gem by its note.
+                Scene.Session.QuestLog.Notes.Note(IsUw2 ? UWQuestNotes.KindEnum.Held : UWQuestNotes.KindEnum.Destroyed, IsUw2 ? 282 : 310);
+
+                UWStoryFlags story = Scene.Session.Story;
+                bool wasBuried = story.GaramonBuried;
+                bool wasDestroyable = story.TalismansDestroyable;
+
+                story.GaramonBuried = true;
+                story.TalismansDestroyable = false;
+                deadEnds = string.Join(" ", Scene.Session.QuestLog.DeadEnds());
+
+                List<UWQuestLog.Entry> shown = Scene.Session.QuestLog.Entries(Scene.Data.GameData.Texts);
+
+                entries = shown.Count;
+                help.SetOpenFromPanel(true);
+                yield return Until("the help open", () => UWHelpLayout.IsOpen, 2f);
+                help.ShowTab(UWHelpTabId.Quests);
+                yield return new WaitForSecondsRealtime(0.5f);
+                yield return Shot("questlog-folded");
+
+                // The list's end: the done and the lost tasks, then the task with its things shown, wherever it stands.
+                for (int shot = 0; shot < 2; shot++)
+                {
+                    help.Quests.SetUnfolded(IsUw2 ? "quest.gems" : "quest.talismans", shot == 1);
+                    yield return new WaitForSecondsRealtime(0.2f);
+                    help.Quests.Scroll = new Vector2(0f, help.Quests.KitContentHeight);
+                    yield return new WaitForSecondsRealtime(0.2f);
+
+                    if (shot == 1)
+                        yield return BringIntoView(help);
+
+                    yield return Shot(shot == 0 ? "questlog-end" : "questlog-things");
+                }
+
+                help.Quests.Scroll = Vector2.zero;
+
+                foreach (UWQuestLog.Entry entry in shown)
+                    help.Quests.SetUnfolded(entry.Quest.Id, true);
+
+                yield return new WaitForSecondsRealtime(0.5f);
+
+                int from = Time.frameCount;
+                float since = Time.realtimeSinceStartup;
+
+                yield return new WaitForSecondsRealtime(1f);
+                pace = " at " + ((Time.realtimeSinceStartup - since) * 1000f / (Time.frameCount - from)).ToString("0.0") + " ms a frame";
+                yield return Shot("questlog");
+
+                foreach (UWQuestLog.Entry entry in shown)
+                    help.Quests.SetUnfolded(entry.Quest.Id, false);
+
+                // Without the closing lines every task without a trace in the save can be ticked off.
+                Scene.Session.QuestLog.Clear();
+                SeeEveryQuestLine(Scene.Session.QuestLog.SeenLines, false);
+                help.ShowTab(UWHelpTabId.Stats);
+                help.ShowTab(UWHelpTabId.Quests);
+                yield return QuestMarks(help, IsUw2 ? "quest.mokpo" : "quest.tombs", wrongMarks);
+                yield return QuestsOfOlderSave(help, wrongMarks);
+                help.ShowTab(UWHelpTabId.Stats);
+                help.SetOpenFromPanel(false);
+                yield return Until("the help closed", () => !UWHelpLayout.IsOpen && !Scene.Holds.IsHeld, 2f);
+                Scene.Session.QuestLog.Import(before);
+                story.GaramonBuried = wasBuried;
+                story.TalismansDestroyable = wasDestroyable;
+            }
+
+            Scene.Settings.QuestLog = wasOn;
+
+            if (offeredWhileOff)
+                Fail("quest log", "offered while it is off");
+            else if (!offered)
+                Fail("quest log", "not offered");
+            else if (entries != all)
+                Fail("quest log", entries + " entries with every line seen, the table has " + all);
+            else if (!IsUw2 && !deadEnds.Contains("help.quests.dead.garamon"))
+                Fail("quest log", "Garamon's ghost dead and nothing said, only [" + deadEnds + "]");
+            else if (wrongMarks.Count > 0)
+                Fail("quest log", string.Join("; ", wrongMarks));
+            else if (linesBefore == 0)
+                Fail("quest log", "the talk left no line seen");
+            else if (ClockFree("quest log"))
+                Ok("quest log", "full with " + entries + " entries" + pace + ", " + linesBefore + " line(s) seen so far");
+        }
+
+        /// <summary>A game begun before the log, one task done by its own flag: the task is listed without a line and, unfolded,
+        /// drawn with its note's field and without a switch. The flag is put back.</summary>
+        private IEnumerator QuestsOfOlderSave(UWHelpWindow help, List<string> wrong)
+        {
+            UWPlayerRecordUw2 second = Scene.Session.PlayerState.Record.FileUw2;
+            string id = IsUw2 ? "quest.lady" : "quest.rodrick";
+            int flag = IsUw2 ? UWQuestTableUw2.DaggerGivenQuest : UWSpecialDeaths.RodricQuestFlag;
+            int was = IsUw2 ? second.GetQuest(flag) : Scene.Session.Quests.Get(flag);
+
+            void Set(int value)
+            {
+                if (IsUw2)
+                    second.SetQuest(flag, value);
+                else
+                    Scene.Session.Quests.Set(flag, value);
+            }
+
+            Scene.Session.QuestLog.Import(new UWQuestLogRecord(null, null, null, null));
+            Set(1);
+
+            UWQuestLog.Entry entry = Scene.Session.QuestLog.Entries(Scene.Data.GameData.Texts).Find(one => one.Quest.Id == id);
+
+            if (entry == null || entry.State != UWQuestStateEnum.Done || entry.Quotes.Count > 0)
+                wrong.Add("an older save's " + id + " is " + (entry == null ? "not listed" : entry.State + " with " + entry.Quotes.Count + " line(s)"));
+
+            // The marks' last step closed the help.
+            help.SetOpenFromPanel(true);
+            yield return Until("the help open again", () => UWHelpLayout.IsOpen, 2f);
+            help.ShowTab(UWHelpTabId.Stats);
+            help.ShowTab(UWHelpTabId.Quests);
+            help.Quests.Scroll = Vector2.zero;
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            bool isFolded = help.Quests.NotePlace.height <= 0f;
+
+            help.Quests.SetUnfolded(id, true);
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            if (!UWHelpLayout.IsOpen || !isFolded || help.Quests.NotePlace.height <= 0f || help.Quests.TickPlace.height > 0f)
+                wrong.Add("an older save's " + id + " is not drawn: help " + (UWHelpLayout.IsOpen ? "open" : "closed") + ", " + (isFolded ? "" : "not ")
+                    + "folded before, its note " + help.Quests.NotePlace.height.ToString("0") + " and its switch "
+                    + help.Quests.TickPlace.height.ToString("0") + " high");
+
+            yield return Shot("questlog-older");
+            help.Quests.SetUnfolded(id, false);
+            Set(was);
+        }
+
+        /// <summary>A task ticked off and given back by clicks, and a note typed to it: the keys are the note's until Escape, and
+        /// Tab in it closes the help.</summary>
+        private IEnumerator QuestMarks(UWHelpWindow help, string questId, List<string> wrong)
+        {
+            UWQuestMarks marks = Scene.Session.QuestLog.Marks;
+            UWQuestLog log = Scene.Session.QuestLog;
+
+            bool IsDone() => log.Entries(Scene.Data.GameData.Texts).Find(entry => entry.Quest.Id == questId).State == UWQuestStateEnum.Done;
+
+            help.Quests.SetUnfolded(questId, true);
+            yield return BringIntoView(help);
+            yield return ClickAt(help.Quests.TickPlace);
+
+            if (!marks.IsTicked(questId) || !IsDone())
+                wrong.Add("a click on its switch did not tick the task off");
+
+            yield return BringIntoView(help);
+            yield return Shot("questlog-ticked");
+            yield return ClickAt(help.Quests.TickPlace);
+
+            if (marks.IsTicked(questId) || IsDone())
+                wrong.Add("a second click did not give the task back");
+
+            // The note listens to the keyboard that is current when it is clicked (UWTextEntry.Begin).
+            Keyboard.Device();
+            yield return BringIntoView(help, true);
+            yield return ClickAt(help.Quests.NotePlace);
+
+            if (!help.IsTyping || !Scene.Input.IsTextEntryActive)
+                wrong.Add("a click on the note did not give it the keys");
+
+            yield return Keyboard.Type("North done,");
+
+            // Enough lines that the note grows below the list's view.
+            for (int line = 0; line < 4; line++)
+                yield return Keyboard.Press(UnityEngine.InputSystem.Key.Enter);
+
+            yield return Keyboard.Type("s\u00fcd open");
+            yield return Frames();
+
+            if (marks.NoteOf(questId) != "North done,\n\n\n\ns\u00fcd open")
+                wrong.Add("the note holds \"" + marks.NoteOf(questId).Replace("\n", "|") + "\"");
+
+            if (help.Quests.NotePlace.yMin < 0f)
+                wrong.Add("the list did not follow the note's cursor, its foot at " + help.Quests.NotePlace.yMin.ToString("0"));
+
+            yield return Shot("questlog-note");
+            yield return Keyboard.Press(UnityEngine.InputSystem.Key.Escape);
+            yield return Frames();
+
+            if (help.IsTyping || !UWHelpLayout.IsOpen)
+                wrong.Add(help.IsTyping ? "Escape left the keys with the note" : "Escape in the note closed the help");
+
+            yield return BringIntoView(help);
+            yield return ClickAt(help.Quests.NotePlace);
+            yield return Keyboard.Press(UnityEngine.InputSystem.Key.Tab);
+            yield return Frames();
+
+            if (UWHelpLayout.IsOpen || help.IsTyping || marks.NoteOf(questId).Contains("\t"))
+                wrong.Add("Tab in the note did not close the help");
+
+            help.Quests.SetUnfolded(questId, false);
+        }
+
+        private IEnumerator ClickAt(Rect place)
+        {
+            // Near its left end: the switch takes the click on its box and text.
+            Vector2 at = new Vector2(place.xMin + 8f, place.center.y);
+
+            yield return Click(false, at, at);
+            yield return Frames();
+        }
+
+        /// <summary>Scrolls the list until the unfolded entry's note stands on the screen; atFoot: at the list's foot.</summary>
+        private IEnumerator BringIntoView(UWHelpWindow help, bool atFoot = false)
+        {
+            const float Foot = 24f;
+
+            yield return new WaitForSecondsRealtime(0.2f);
+
+            float below = Foot - help.Quests.NotePlace.yMin;
+            float above = help.Quests.NotePlace.yMax - (Screen.height * 0.6f);
+
+            if (atFoot || below > 0f || above > 0f)
+                help.Quests.Scroll += new Vector2(0f, (atFoot || below > 0f ? below : -above) / UWGuiTheme.Scale);
+
+            yield return new WaitForSecondsRealtime(0.2f);
+        }
+
+        /// <summary>A player who has seen every line of the game's quest table, or only those that open the tasks.</summary>
+        private void SeeEveryQuestLine(UWSeenLines seen, bool withAdditions = true)
+        {
+            foreach (UWQuest quest in Scene.Session.Game.QuestTable.Quests)
+            {
+                foreach (UWQuest.Line line in quest.Lines)
+                    seen.Saw(line.Block, line.Index, 1, "Shak");
+
+                if (!withAdditions)
+                    continue;
+
+                foreach (UWQuest.Line line in quest.Additions)
+                    seen.Saw(line.Block, line.Index, 1, "Shak");
+
+                foreach (UWQuest.Part part in quest.Parts)
+                    foreach (UWQuest.Line line in part.Lines)
+                        seen.Saw(line.Block, line.Index, 1, "Shak");
+            }
         }
     }
 }

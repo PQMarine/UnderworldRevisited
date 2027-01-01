@@ -80,8 +80,9 @@ namespace UnderworldRevisited.Shared
 
             // THE GAME THIS START BUILDS: the one chosen last when
             // the installation holds it - the first start and every switch (UWGameStart.SwitchGame) come through
-            // here. A game the port cannot play yet shows its main menu screen and nothing more.
+            // here. Its command keys come with it (UWCommandKeys).
             installation.Game = installation.ChosenGame();
+            Scene.Input.ApplySchemeKeys();
 
             // The mod folder's catalog to the log, and the editor's packages fixed for this start - before any data
             // is read, since they change the game's files (UWMods.PinGameFiles, UWInstallation.DataPath).
@@ -107,7 +108,7 @@ namespace UnderworldRevisited.Shared
             if (StartChosenGame())
                 yield break;
 
-            // A game that could not start (its data unreadable): a game the port cannot play shows its menu screen alone,
+            // A game that could not start (its data unreadable): the second game shows its menu screen alone,
             // and where that cannot be read either the first game starts instead, as at launch.
             if (!installation.Game.IsPlayable)
             {
@@ -115,6 +116,7 @@ namespace UnderworldRevisited.Shared
                     yield break;
 
                 installation.Game = UWGameProfiles.Uw1;
+                Scene.Input.ApplySchemeKeys();
                 Scene.GameStart.ForgetStart();
 
                 if (StartChosenGame())
@@ -382,7 +384,7 @@ namespace UnderworldRevisited.Shared
 
             Scene.Ensure<UWMainMenu>(camera.gameObject).ShowScreenOnly(UWTextureFactory.FromPicture(screen, filter, "UW2 main menu"));
 
-            Debug.Log("[Game] " + Scene.Installation.Game.Title + ": its main menu screen (the port cannot play it yet).");
+            Debug.Log("[Game] " + Scene.Installation.Game.Title + ": its main menu screen only (the game could not start).");
 
             return true;
         }

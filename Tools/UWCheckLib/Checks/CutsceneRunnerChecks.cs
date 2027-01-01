@@ -71,7 +71,7 @@ namespace UnderworldRevisited.Tools
         {
             UWCutscene first = recorder.OpenAnimation(UWCutsceneRunner.GetFirstAnimationFile(cutscene));
             UWCutsceneRunner runner = new UWCutsceneRunner(cutscene, script, first, new UWGameTexts(strings, UWGameProfiles.Uw1), recorder,
-                recorder.Timing ?? new UWCutsceneRunner.Timing());
+                recorder.Timing ?? new UWCutsceneRunner.Timing(), new UWGameSession(UWGameProfiles.Uw1, 7));
 
             recorder.Runner = runner;
 

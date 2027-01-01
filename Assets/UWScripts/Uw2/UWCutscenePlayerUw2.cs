@@ -57,7 +57,7 @@ namespace UnderworldRevisited.Uw2
             bool windowed = cutscene >= UWCutsceneRunner.FirstViewportCutscene;
 
             _runner = new UWCutsceneRunnerUw2(cutscene, script, _player.Data.GameData.Texts, host, windowed ? host.LoadQuickPalette(0) : null, true, subtitles,
-                _player.Scene.Session.PresentationRandom);
+                _player.Scene.Session);
 
             _view.InViewport = windowed;
             _view.EnsureCanvas();

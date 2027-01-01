@@ -27,6 +27,9 @@ namespace UnderworldRevisited.Tools
 
             public readonly List<string> Said = new List<string>();
 
+            /// <summary>Each call as it arrived: the quests read and set, the host's own functions with their values.</summary>
+            public readonly List<string> Calls = new List<string>();
+
             /// <summary>Roll Random on the session's generator instead of answering 1.</summary>
             public bool RollDice;
 
@@ -34,9 +37,13 @@ namespace UnderworldRevisited.Tools
 
             public void Print(string text) { }
 
-            public int GetQuest(int flag) { return 0; }
+            public int GetQuest(int flag)
+            {
+                Calls.Add("get " + flag);
+                return 0;
+            }
 
-            public void SetQuest(int flag, int value) { }
+            public void SetQuest(int flag, int value) { Calls.Add("set " + flag + " " + value); }
 
             public int Random(int maximum)
             {
@@ -49,6 +56,7 @@ namespace UnderworldRevisited.Tools
             public int CallUnknown(string name, int functionId, IReadOnlyList<int> arguments,
                 IReadOnlyList<int> addresses, UWConversationVM vm)
             {
+                Calls.Add(name + " " + string.Join(" ", arguments));
                 return 0;
             }
         }

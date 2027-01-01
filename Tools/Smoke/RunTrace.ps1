@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-The session trace of both games (UWSessionTraceRun, cleanup plan 2 phase E step E4b-0): starts the built player once per
+The session trace of both games (UWSessionTraceRun): starts the built player once per
 game with -trace, waits for it to quit and keeps its trace.
 
 .DESCRIPTION
@@ -10,38 +10,38 @@ frame by frame. The traces go to -Out (default: %TEMP%\UnderworldRevisitedTrace)
 -Twice runs each game twice and says whether the two traces are the same (the run must repeat itself). -Against names a
 folder with earlier traces: the first line where each game's trace differs is printed.
 
-THE PICTURES (fewer hand tests T3, 2026-12-16): each run also leaves the screen at fixed seconds of the trace in
+THE PICTURES: each run also leaves the screen at fixed seconds of the trace in
 trace-<game>-shots\sNN.png (UWSessionTraceRun.ShotSeconds, a 960 x 600 window). With -Twice and -Against they are laid
 over the other run's: a pixel counts as changed when one of its colours moved by more than -ShotTolerance, and every
 picture with a change gets a diff picture in <Out>\shot-diffs (this run's picture darkened, the changed pixels red).
-The earlier pictures are private baselines kept beside the traces (D102), never in the repository.
+The earlier pictures are private baselines kept beside the traces, never in the repository.
 
-THE SOUNDS (T4, 2026-12-16): after each second that heard any, a line "sounds NN:" names what the game asked the sound
+THE SOUNDS: after each second that heard any, a line "sounds NN:" names what the game asked the sound
 for (UWAudioService.Heard): e<n> an effect, e<n>+<offset> with an offset to its velocity, e<n>@<volume> at a place with
 the volume its distance gave, "water" / "water off", "music <theme>" / "music off"; a repeat as "x<count>". The request,
 not what the mixer took, so the lines repeat at the trace's own rate; they are compared with the rest. A music piece
 ends on the trace's clock after as long as it plays on the AdLib (UWRunScript.Seconds): the
 sound thread ended it in real time, and the director's next theme came a second apart from run to run.
 
-THE MESSAGES (2026-12-16): after the sounds, a line "said NN: ... | ..." with the lines the game wrote into its message
+THE MESSAGES: after the sounds, a line "said NN: ... | ..." with the lines the game wrote into its message
 list during that second.
 
-THE TWO SCHEMES (T3): each game is traced in the original control scheme (trace-<game>.txt, the trace compared since E4b)
+THE TWO SCHEMES: each game is traced in the original control scheme (trace-<game>.txt)
 and in the modern one (trace-<game>-modern.txt, its pictures with the modern screen); the two traces must be the same,
 a scheme changes no rule. -Schemes original runs the first alone. The player starts minimized
 (-Shown keeps it visible), so keys and clicks made at the computer meanwhile do not reach it. Works in Windows
 PowerShell 5.1.
 
-THE SETTINGS (2026-12-16): the player runs on the settings' defaults, only the installations and the save folder
+THE SETTINGS: the player runs on the settings' defaults, only the installations and the save folder
 come from the player's settings.json (UWUserSettings.UseDefaultsKeepingPlaces), so what was set at play - the minimap's
 zoom, the layout of the game played last, the rules' switches - moves no picture and no line. Two are set apart from
 the defaults: the combat log on (the save's COMBAT.GZ) and the recorded music off (no file of the player's music folder
-decides when a theme changes). graphics.json is not read either (2026-12-17): the pictures are in the palette mode
+decides when a theme changes). graphics.json is not read either: the pictures are in the palette mode
 of a first start, whatever the player chose last.
 
-THE RUN WITHOUT UNITY (cleanup plan 2 G-f4c-2, 2026-12-20; D178 (a)): -Headless plays the same script once more per game
+THE RUN WITHOUT UNITY: -Headless plays the same script once more per game
 over the core alone (Tools\UWTraceRun, the game facade) into trace-<game>-headless.txt and compares it with the player's
-original-scheme trace: the state lines and the lines said must be the same. Left out (D181 (a)): the frames the world
+original-scheme trace: the state lines and the lines said must be the same. Left out: the frames the world
 took to come up, the "sounds NN:" lines, the pictures and UWR.json's hash. The installations are -Uw1Install and
 -Uw2Install (default D:\Ultima Underworld and D:\Ultima Underworld 2).
 
@@ -86,8 +86,9 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 
 function Invoke-Trace([string]$Game, [string]$Save, [string]$Report, [string]$Scheme) {
     if (Test-Path $Report) { Remove-Item $Report -Force }
-    $Arguments = @("-trace", $Game, "-smoke-save", "`"$Save`"", "-trace-report", "`"$Report`"", "-trace-scheme", $Scheme)
-    # Minimized (2026-12-07): without the focus no key or click of whoever works meanwhile reaches the run. -Shown
+    # In English whatever the settings say: the traces compared hold the game's lines and pictures.
+    $Arguments = @("-language", "en", "-trace", $Game, "-smoke-save", "`"$Save`"", "-trace-report", "`"$Report`"", "-trace-scheme", $Scheme)
+    # Minimized: without the focus no key or click of whoever works meanwhile reaches the run. -Shown
     # keeps it visible.
     if ($Shown) {
         $Process = Start-Process -FilePath $Player -ArgumentList $Arguments -PassThru
@@ -137,7 +138,7 @@ function Compare-Trace([string]$Game, [string]$A, [string]$B, [string]$What, [st
     return $true
 }
 
-# The pictures laid over each other (T3): System.Drawing through a small C# class. Windows PowerShell 5.1 finds it in
+# The pictures laid over each other: System.Drawing through a small C# class. Windows PowerShell 5.1 finds it in
 # System.Drawing; PowerShell 7 forwards its types to System.Drawing.Common and System.Drawing.Primitives, whose own
 # types (.NET 9 on) sit in System.Private.Windows.Core and .GdiPlus - those only where they exist.
 $DrawingAssemblies = @("System.Drawing")
@@ -240,7 +241,7 @@ public static class UWShotCompare
 }
 "@
 
-# The pictures of two runs (T3): each of the first run's against the second's; the changed ones named with their share
+# The pictures of two runs: each of the first run's against the second's; the changed ones named with their share
 # and their diff picture.
 function Compare-Shots([string]$Game, [string]$DirA, [string]$DirB, [string]$What, [string]$DiffTag) {
     if (-not (Test-Path $DirA)) { Write-Host "${Game}: no pictures at $DirA to compare with."; return $true }
@@ -320,7 +321,7 @@ foreach ($Run in @(@{ Game = "uw1"; Save = $Uw1Save; Install = $Uw1Install }, @{
 
     if ($Reports.ContainsKey("original") -and $Reports.ContainsKey("modern")) {
         # UWR.json, the port's own file beside the save, holds the modern action bar, which the modern scheme captures
-        # anew when saving: its hash is left out here and told apart (Todo: the classic save wrote an empty bar, 2026-12-16).
+        # anew when saving: its hash is left out here and told apart.
         if (-not (Compare-Trace $Run.Game $Reports["original"] $Reports["modern"] "the original and the modern scheme's traces (UWR.json left out)" " UWR\.json [0-9A-F]+")) { $AllWell = $false }
         $JsonA = Select-String -Path $Reports["original"] -Pattern "UWR\.json ([0-9A-F]+)" | ForEach-Object { $_.Matches[0].Groups[1].Value }
         $JsonB = Select-String -Path $Reports["modern"] -Pattern "UWR\.json ([0-9A-F]+)" | ForEach-Object { $_.Matches[0].Groups[1].Value }

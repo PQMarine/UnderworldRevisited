@@ -16,7 +16,7 @@ namespace UnderworldRevisited.Shared
     /// window of the menu bar offers the ones it holds, and a switch is the same as a new start - the choice is kept in
     /// settings.json (UWUserSettings.Game) and the scene starts again, so the start builds the chosen game on the one
     /// path every start takes (UWSceneStart: UWInstallation.ChosenGame, then the data of that game, or its main menu
-    /// screen only while the port cannot play it, IUWGameProfile.IsPlayable). Offered over the main menu only, as the game
+    /// screen only where the second game's start fails, IUWGameProfile.IsPlayable). Offered over the main menu only, as the game
     /// folder is: in a running game a switch would end it without the question whether to save, which the original's Quit does
     /// not ask either.
     /// </summary>

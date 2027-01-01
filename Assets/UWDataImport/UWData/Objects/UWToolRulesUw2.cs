@@ -96,7 +96,7 @@ namespace UWDataImport.UWData
 
         public const int LastKeyGem = 0x11F;
 
-        private const int LargeBlackrockGem = 0x168;
+        public const int LargeBlackrockGem = 0x168;
 
         private const int GemsXClock = 2;
 

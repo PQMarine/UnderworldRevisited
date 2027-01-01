@@ -1,6 +1,5 @@
-// THE PALETTE RENDERER'S OWN EFFECTS (UWPaletteEffects.cs, per user 2026-10-07: "alle
-// Grafikeffekte die Sinn machen im Palette Renderer"). Not the original's - it has none of them -
-// and each one is off unless the player turns it on.
+// THE PALETTE RENDERER'S OWN EFFECTS (UWPaletteEffects.cs). Not the original's - it has none of
+// them - and each one is off unless the player turns it on.
 //
 // ONLY THE SHADE LEVEL MOVES. The palette path has no colours to compute with: the textures hold
 // indices, the light picks one of sixteen levels, the colour table gives the colour
@@ -27,14 +26,13 @@ float _UWPaletteAO;
 // level the sources give (times 16, 255 none) - each one falls off by the player's own SHADES.DAT
 // table and walls shadow it.
 //
-// HOW FAR: first only within the player's own view distance (SHADES.DAT; per user the same
-// day, a source should not let one see further than SHADES.DAT allows) - but then a fire near the
-// edge of that distance lost its own surroundings and its glow lay on the floor in front of the
-// player ("wirkt immernoch unnatuerlich", per user with a screenshot). Now the limit is the reach
-// of the original's view sweep, 16 tiles (UWRenderSweep.Rows): within it the sweep mask shows the
-// sprites properly (UWSweepMask), so a fire and its glow belong together; beyond it the mask hides
-// the sprites, so the light runs out there too. A deliberate deviation: lit places beyond the
-// player's own light show, which the original draws black (and does not put on the map).
+// HOW FAR: not only within the player's own view distance (SHADES.DAT) - a fire near the edge of
+// that distance would lose its own surroundings and its glow lie on the floor in front of the
+// player, which looks unnatural. The limit is the reach of the original's view sweep, 16 tiles
+// (UWRenderSweep.Rows): within it the sweep mask shows the sprites properly (UWSweepMask), so a
+// fire and its glow belong together; beyond it the mask hides the sprites, so the light runs out
+// there too. A deliberate deviation: lit places beyond the player's own light show, which the
+// original draws black (and does not put on the map).
 #define UW_LIGHT_SOURCE_REACH_TILES 16.0
 TEXTURE2D(_UWPaletteLightMap);
 SAMPLER(sampler_UWPaletteLightMap);
@@ -57,8 +55,8 @@ float UWPaletteLightCap(float3 pPositionWS, float3 pNormalWS)
     float2 lUV = ((lPoint / _UWTileSpacing) + 0.5) / 64.0;
     float lfLevel = SAMPLE_TEXTURE2D(_UWPaletteLightMap, sampler_UWPaletteLightMap, lUV).r * (255.0 / 16.0);
 
-    // A SOFT EDGE (per user, the same day, with a screenshot: a lit floor ending in a hard curve
-    // looked odd): over the last tile and a half the sources' level runs out to the darkest.
+    // A SOFT EDGE (a lit floor ending in a hard curve looks odd): over the last tile and a half the
+    // sources' level runs out to the darkest.
     float lfFade = saturate((lfDistance - (lfReach - (1.5 * _UWTileSpacing))) / (1.5 * _UWTileSpacing));
 
     return lerp(lfLevel, 15.0, lfFade);
@@ -144,23 +142,19 @@ float3x3 UWPaletteTangentFrame(float3 pNormalWS, float3 pPositionWS, float2 pUv,
     return float3x3(lTangent * lfScale, lBitangent * lfScale, pNormalWS);
 }
 
-// DEPTH (stage 4b, per user the same day: "Oder wirkt es nur zusammen mit dem Parallax-Effekt
-// aus Remastered gut?"): the Remastered parallax occlusion mapping (UW/Dungeon, UWParallaxUv) on
-// the palette path. It only moves the texture coordinate - another texel of the same texture is
-// read, no new colour arises - so it keeps to the palette. Always snapped to whole texels and the
-// height read from a coarse mipmap (the Remastered "snap"), so the hard pixels jump texel by texel
-// instead of swimming; the height in the Remastered number of layers. With it a SELF SHADOW in
-// levels: from the point a ray runs over the height map towards the torch above the eye, and
-// what rises above it darkens the point (UW/Dungeon, UWSelfShadow).
+// DEPTH: the Remastered parallax occlusion mapping (UW/Dungeon, UWParallaxUv) on the palette path.
+// It only moves the texture coordinate - another texel of the same texture is read, no new colour
+// arises - so it keeps to the palette. The height comes in the Remastered number of layers. With it a SELF SHADOW in levels: from
+// the point a ray runs over the height map towards the torch above the eye, and what rises above it
+// darkens the point (UW/Dungeon, UWSelfShadow).
 //   _UWPaletteDepth        the slider, 0 off; the parallax depth is the Remastered one times
 //                          slider / 3, the self shadow that many levels at full shadow.
 //   _UWPaletteParallax     x the Remastered depth, y layers, z steps, w sign (UWPaletteEffects.cs)
 float _UWPaletteDepth;
 float4 _UWPaletteParallax;
 
-// NO SNAP TO WHOLE TEXELS (per user, 2026-10-07: "Ohne sieht es immer besser aus"): the shift is
-// free and the height read texel by texel. A snapped variant (rounded shift, the height from a
-// coarse mipmap) was tried and taken out, in both render modes.
+// NO SNAP TO WHOLE TEXELS: the shift is free and the height read texel by texel. A snapped variant
+// (rounded shift, the height from a coarse mipmap) looks worse, in both render modes.
 
 float UWPaletteSampleDepth(float2 pUv, float pfSlice)
 {
@@ -310,7 +304,7 @@ float UWReliefLevel(float3 pPositionWS, float3 pNormalWS, float2 pUv, float pfSl
 //             only their bright pixels - the flame, not the torch's handle: a pixel whose colour at
 //             full light has a channel above UW_GLOW_THRESHOLD, as the Remastered sprite glow
 //             takes the bright ones (UW/Billboard, _GlowThreshold).
-// Spell missiles glow already (_Glow, per user 2026-10-04).
+// Spell missiles glow already (_Glow).
 float _UWPaletteGlow;
 
 #define UW_GLOW_THRESHOLD 0.6

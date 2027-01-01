@@ -328,6 +328,7 @@ namespace UnderworldRevisited.Tools
 
             Session.Story.TalismansDestroyable = true;
             Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 2);
+            Session.QuestLog.Clear();
 
             UWPlayerVitals vitals = world.Body.Numbers;
             int hp = vitals.CurrentHP;
@@ -337,6 +338,8 @@ namespace UnderworldRevisited.Tools
             UWEndgameRules.TalismanOutcome dead = Session.EndgameRules.TalismanInLava(world, new UWObject(10), 32, 32, out int left);
 
             vitals.ApplyConversationValues(vitals.Needs.Hunger, hp, vitals.CurrentMana, vitals.Poison);
+
+            string deadNotes = string.Join("|", Session.QuestLog.Notes.Export());
 
             // No player's vitals counts as alive (the scene without a character before).
             world.Body.Numbers = null;
@@ -350,6 +353,8 @@ namespace UnderworldRevisited.Tools
                 + string.Join("; ", log.GetRange(linesBefore, log.Count - linesBefore)) + "]",
                 "NotApplicable Flame 1 Last 0 [general "
                 + UWEndgameSequence.RendingSoundMessage + "]");
+            Check.Str("orb and endgame: uw1 the quest log's notes name the burned ones alone", "[" + deadNotes + "] " + string.Join("|", Session.QuestLog.Notes.Export()),
+                "[] Destroyed 10|Destroyed 310");
 
             Session.Quests.Set(UWEndgameRules.TalismanQuestFlag, 0);
         }

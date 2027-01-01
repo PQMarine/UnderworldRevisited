@@ -90,6 +90,7 @@ namespace UWDataImport.UWData
             Text(FixOriginalBugs, true);
             Text(RemoveExploits, true);
             Text(KnowledgeShowAll, true);
+            Text(QuestLog, true);
             Text(LizardWords, true);
             Choices(LizardWords, new[] { "off", "learned", "all" });
             Text(SkillRaises, true);

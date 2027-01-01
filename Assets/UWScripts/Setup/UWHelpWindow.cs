@@ -21,11 +21,11 @@ namespace UnderworldRevisited.Setup
     /// the game frame (UWClassicConversationRenderer.Tick) and leaves the keys to the help while it
     /// has them.
     ///
-    /// THE TABS ARE CLASSES: each tab draws itself (UWHelpTab and its seven kinds); the window keeps
+    /// THE TABS ARE CLASSES: each tab draws itself (UWHelpTab and its kinds); the window keeps
     /// the frame - where the help lies in each scheme and preset, the scaling, the tab row, the
     /// reading mode's state and hold - and draws the active tab into it.
     ///
-    /// ON THE KIT: the window, its tab row, the seven tabs and the reading mode are drawn on the uGUI
+    /// ON THE KIT: the window, its tab row, the tabs and the reading mode are drawn on the uGUI
     /// kit (UWKitRows, its own canvas UWUiSorting.HelpWindow) in LateUpdate. The notes type into a
     /// text area of the kit (UWTextEntry, UWTypedKeys); the clicks come from the Input System through
     /// the modern root's gate (UWModernUi.WindowTakesPointer), the pad's pointer pressing the real
@@ -35,7 +35,7 @@ namespace UnderworldRevisited.Setup
     {
         private const float CanvasHeight = 200f;
 
-        /// <summary>Seven tabs do not fit in one row beside the 4:3 frame - two rows of four.</summary>
+        /// <summary>The tabs do not fit in one row beside the 4:3 frame - rows of four.</summary>
         private const int TabsPerRow = 4;
 
         /// <summary>Whether the player types in the notes - then the game's keys stay silent (see
@@ -75,7 +75,8 @@ namespace UnderworldRevisited.Setup
             _tabs = new UWHelpTab[]
             {
                 new UWHelpStatsTab(), new UWHelpMapTab(), new UWHelpNotesTab(), new UWHelpSpellsTab(),
-                new UWHelpMantrasTab(), _manual, new UWHelpControlsTab(), new UWHelpCombatTab()
+                new UWHelpMantrasTab(), _manual, new UWHelpControlsTab(), new UWHelpCombatTab(),
+                new UWHelpQuestsTab()
             };
             _context = new UWHelpContext(this);
 
@@ -198,11 +199,14 @@ namespace UnderworldRevisited.Setup
             }
         }
 
-        /// <summary>Turns to the map tab - for a click on the modern scheme's minimap
-        /// (UWModernMinimap), which opens the panel's Help tab on it.</summary>
-        internal void ShowMapTab()
+        /// <summary>The quest log's tab, for the smoke run to show its entries' lines.</summary>
+        internal UWHelpQuestsTab Quests => (UWHelpQuestsTab)_tabs[(int)UWHelpTabId.Quests];
+
+        /// <summary>Turns to a tab - the map's for a click on the modern scheme's minimap (UWModernMinimap), which opens the
+        /// panel's Help tab on it.</summary>
+        internal void ShowTab(UWHelpTabId id)
         {
-            Show(_tabs[(int)UWHelpTabId.Map]);
+            Show(_tabs[(int)id]);
         }
 
         /// <summary>Turns to a tab - its list back at the top - and stores it as the one to come back
@@ -465,10 +469,6 @@ namespace UnderworldRevisited.Setup
             Rect body = new Rect(inner.x, top, inner.width, Mathf.Max(0f, inner.yMax - top));
             UWHelpTab tab = _active;
 
-            // Only the notes type: another tab takes the keys from their area.
-            if (tab.Id != UWHelpTabId.Notes)
-                _kit.LetGoOfArea();
-
             if (tab.Scrolls)
             {
                 // The tab's list in a scroll list as IMGUI's scroll view: its height from the last frame,
@@ -488,7 +488,7 @@ namespace UnderworldRevisited.Setup
                 tab.DrawKit(_context, _kitFlow);
             }
 
-            // CapturesKeys is the notes while typing and the manual while it is read large; the
+            // CapturesKeys is the notes and the quest log while typing and the manual while it is read large; the
             // reading counts on its own (IsReading, set the moment it opens or closes), so IsTyping
             // stays the typing alone.
             IsTyping = tab.CapturesKeys && !IsReading;
@@ -515,7 +515,7 @@ namespace UnderworldRevisited.Setup
         }
 
         /// <summary>
-        /// The tab row on the kit: two rows of four (three in the second), the current tab in gold on the
+        /// The tab row on the kit: rows of four, the current tab in gold on the
         /// lit face, the others lighting under the pointer. SIZED BY TEXT: each row shares its width by
         /// UWRowSizing (the even shares while every title fits its share), and a row whose titles do not
         /// fit side by side at all breaks into more rows, so a longer language or a narrow help does not
@@ -526,7 +526,7 @@ namespace UnderworldRevisited.Setup
             UWKitRows.HelpLook look = UWHelpKitFlow.ButtonLook(UWGuiTheme.HelpTabSize);
             float y = inner.y;
 
-            // THE TABS ON OFFER (the combat log's only while it is switched on): a tab no longer offered
+            // THE TABS ON OFFER (the combat log's and the quest log's only while they are switched on): a tab no longer offered
             // gives way to the default one.
             _offered.Clear();
 

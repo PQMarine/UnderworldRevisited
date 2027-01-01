@@ -1,6 +1,5 @@
-// THE ORIGINAL'S DRAW ORDER AS THE DEPTH (the palette path, per user 2026-09-28: "we are only
-// patching around here" - the order read the same day in StartRendering_seg017_526,
-// seg017_1FDD_DBC and the object sorting of segment 33).
+// THE ORIGINAL'S DRAW ORDER AS THE DEPTH (the palette path; the order read in
+// StartRendering_seg017_526, seg017_1FDD_DBC and the object sorting of segment 33).
 //
 // The original has no depth buffer. It paints the view like a painter: ROWS from the back to the
 // front, rows across the CARDINAL direction nearest to the view (not across the exact view); in
@@ -13,10 +12,10 @@
 // test does what the painter did. The number is linear: row, column, part of the tile, and a
 // fraction inside the part (the true distance, only to keep pieces of one part in order).
 //
-// Used by UWBillboardPalette (items and creatures) only - the level, doors and 3D models went back
-// to the true depth the same day, see UWPainterSpriteVisible. The mesh still carries tile and kind
-// per vertex (UWChunkGeometry.TileInfo) and UWPainterLevelDepth stays for a later use. The
-// Remastered path keeps the true depth.
+// Used by UWBillboardPalette (items and creatures) only - the level, doors and 3D models keep the
+// true depth, see UWPainterSpriteVisible. The mesh still carries tile and kind per vertex
+// (UWChunkGeometry.TileInfo) and UWPainterLevelDepth stays for a later use. The Remastered path
+// keeps the true depth.
 #ifndef UW_PAINTER_ORDER_INCLUDED
 #define UW_PAINTER_ORDER_INCLUDED
 
@@ -220,16 +219,15 @@ float UWPainterObjectDepth(float3 pPivotWS, float pfBigRadius, float pfKeyBonus,
     return UWPainterDepth(lTile, lfPart, pfFraction);
 }
 
-// THE SPRITES AGAINST THE GEOMETRY (per user, 2026-09-28: with the level in the painter's order
-// water of a lower tile showed through the stone of a farther one - the original clips every tile
-// to the screen spans left visible by the nearer ones, and without that clipping the order alone
-// paints wrong). So the level, the doors and the 3D models keep their TRUE depth, which is right
-// between surfaces, and only the sprites follow the painter: a sprite pixel looks at the surface
-// the depth prepass found there (_CameraDepthTexture, the sprites are not in that pass), takes
-// the tile it belongs to - half a unit towards the eye, so a wall goes with the open tile it
-// bounds, as in the original - and is visible if the painter reaches the sprite's tile no
-// earlier than that tile. The sprite's own tile never covers it (its objects come after its
-// floor and walls).
+// THE SPRITES AGAINST THE GEOMETRY (with the level in the painter's order too, water of a lower
+// tile would show through the stone of a farther one: the original clips every tile to the screen
+// spans left visible by the nearer ones, and without that clipping the order alone paints wrong).
+// So the level, the doors and the 3D models keep their TRUE depth, which is right between surfaces,
+// and only the sprites follow the painter: a sprite pixel looks at the surface the depth prepass
+// found there (_CameraDepthTexture, the sprites are not in that pass), takes the tile it belongs to
+// - half a unit towards the eye, so a wall goes with the open tile it bounds, as in the original -
+// and is visible if the painter reaches the sprite's tile no earlier than that tile. The sprite's
+// own tile never covers it (its objects come after its floor and walls).
 float UWPainterTileOrder(float2 pTile)
 {
     float2 lAhead;
@@ -247,8 +245,8 @@ float UWPainterTileOrder(float2 pTile)
 
 // THE DOOR PARTITION (seg033_2EEF_43B with seg033_2EEF_281): in a tile with a door the original
 // paints the objects beyond the door plane first, then the door, then those on the viewer's side -
-// and a big creature just behind the door has been handed to the door's tile by then (per user,
-// 2026-09-28: creatures showed over doors and lintels). UWOwnTile.ClearDoors fills the planes.
+// and a big creature just behind the door has been handed to the door's tile by then.
+// UWOwnTile.ClearDoors fills the planes.
 #ifndef UW_DOOR_PLANES_DECLARED
 #define UW_DOOR_PLANES_DECLARED
 TEXTURE2D(_UWDoorPlanes);
@@ -273,11 +271,11 @@ bool UWPainterBeyondDoor(float2 pTile, float3 pPointWS)
     return (lfPoint - lDoor.b) * (lfEye - lDoor.b) < 0.0;
 }
 
-// A BRIDGE OVER THE SPRITE (per user, 2026-09-29: the Wine of Compassion under the plate of level
-// 6, 27/50, still showed a pixel through it with the depth test below - where the plate's edge met
-// the wall the depth prepass found a surface beyond the bottle). The plate covers its whole tile,
-// so the test is geometric: a sprite on the other side of the deck from the eye is hidden where
-// its pixel's ray crosses the deck inside the sprite's tile.
+// A BRIDGE OVER THE SPRITE (the Wine of Compassion under the plate of level 6, 27/50; the depth
+// test below would let a pixel of it through, because where the plate's edge meets the wall the
+// depth prepass finds a surface beyond the bottle). The plate covers its whole tile, so the test is
+// geometric: a sprite on the other side of the deck from the eye is hidden where its pixel's ray
+// crosses the deck inside the sprite's tile.
 bool UWPainterUnderDeck(float2 pPixel, float3 pPivotWS)
 {
     // The pivot's own tile, not the one a big creature is handed to.
@@ -304,12 +302,11 @@ bool UWPainterUnderDeck(float2 pPixel, float3 pPivotWS)
     float3 lRay = ComputeWorldSpacePosition(pPixel / _ScaledScreenParams.xy, lfAnyDepth, UNITY_MATRIX_I_VP)
         - _WorldSpaceCameraPos;
 
-    // THROUGH THE DECK (per user 2026-11-22, UW1 level 6: from some five squares away the tip of the Wine of Compassion
-    // showed above its plate, and the label named it; the original shows nothing there). The bottle is a little taller
-    // than its pit is deep, so at its own depth the tip stands about a unit and a half above the deck, and at a flat
-    // angle its ray meets the deck beyond the tile. The original paints what lies under a bridge before the bridge
-    // (GAMESORT.C z_part) and nothing of it shows: a pixel of such a sprite on the eye's side of the deck, at the
-    // sprite's own depth and inside its tile, is covered too.
+    // THROUGH THE DECK (UW1 level 6, the tip of the Wine of Compassion from some five squares away; the original shows
+    // nothing there). The bottle is a little taller than its pit is deep, so at its own depth the tip stands about a
+    // unit and a half above the deck, and at a flat angle its ray meets the deck beyond the tile. The original paints
+    // what lies under a bridge before the bridge (GAMESORT.C z_part) and nothing of it shows: a pixel of such a sprite
+    // on the eye's side of the deck, at the sprite's own depth and inside its tile, is covered too.
     float3 lAhead = -UNITY_MATRIX_V[2].xyz;
     float lfRayAhead = dot(lRay, lAhead);
 
@@ -334,9 +331,9 @@ bool UWPainterUnderDeck(float2 pPixel, float3 pPivotWS)
     return all(UWPainterTileOf(lCross) == lTile);
 }
 
-// THE TILES THE ORIGINAL DRAWS (per user, 2026-10-06: at a diagonal view things flashed through a
-// wall at the edge of the picture). The original paints only the tiles its sweep marks, so a thing
-// behind a wall at the edge is not there at all, while the order alone put it over the nearer wall.
+// THE TILES THE ORIGINAL DRAWS (else, at a diagonal view, things flash through a wall at the edge
+// of the picture). The original paints only the tiles its sweep marks, so a thing behind a wall at
+// the edge is not there at all, while the order alone would put it over the nearer wall.
 // UWSweepMaskDriver writes the mask every frame (UWSweepMask: the original's sweep, run at the
 // heading and a quarter turn to either side): 0 = in a cone and not drawn, hide; 1 = drawn or
 // undecided, the order decides.
@@ -353,8 +350,8 @@ bool UWPainterSweepHides(float2 pTile)
 }
 
 // Drawn only by a side run of the sweep (UWSweepMask.TrueDepth, 128): outside the original's own
-// cone, where its order does not hold - the sprite goes by the real depth (per user, 2026-10-10: in
-// the widened view a skeleton showed through a wall at the side).
+// cone, where its order does not hold - the sprite goes by the real depth (else a skeleton shows
+// through a wall at the side of the widened view).
 bool UWPainterSweepTrueDepth(float2 pTile)
 {
     if (_UWSweepMaskReady < 0.5 || any(pTile < 0.0) || any(pTile > 63.0))
@@ -374,11 +371,11 @@ bool UWPainterTileHasModel(float2 pTile)
     return LOAD_TEXTURE2D(_UWDoorPlanes, int2(pTile)).a > 0.5;
 }
 
-// THE MODELS OF A TILE IN THE PAINTER'S ORDER (UWOwnTile.RegisterModelTile, per user 2026-10-03:
-// the ruby in the gravestone of level 7, 17/34, was cut by the stone). Up to four per tile, each
-// 1 + eighth east + 8 * eighth north + 64 * big radius + 512 * place in the tile's chain; r below
-// zero when there were more. The original sorts a tile's objects by key, largest first, and keeps
-// the chain order on equal keys (the stable bubble sort seg033_2EEF_ED).
+// THE MODELS OF A TILE IN THE PAINTER'S ORDER (UWOwnTile.RegisterModelTile; the ruby in the
+// gravestone of level 7, 17/34, else cut by the stone). Up to four per tile, each 1 + eighth east +
+// 8 * eighth north + 64 * big radius + 512 * place in the tile's chain; r below zero when there
+// were more. The original sorts a tile's objects by key, largest first, and keeps the chain order
+// on equal keys (the stable bubble sort seg033_2EEF_ED).
 TEXTURE2D(_UWModelOrder);
 
 // The pivot of a noted model: the centre of its eighth (the height does not count for the key).
@@ -425,11 +422,11 @@ float UWPainterNearestModel(float pfModel, float2 pTile, float3 pPointWS, inout 
     return pfModel;
 }
 
-// THE TILE'S OWN FACES (per user, 2026-11-16, UW2 level 1, 39/45: the bowl on the shelf at the north wall was cut by
-// the wall when seen along it). A sprite turned to the eye beside a wall reaches into it, and the wall in front of that
-// part lies near the shelf's pivot - so it went with the shelf, painted after the bowl, and covered it. The original
-// paints the tile's floor, ceiling and walls before all its objects. A surface this close to the tile's floor or
-// ceiling, or to a side whose neighbour is solid, is the tile's own (_UWFloorHeights, UWOwnTile.SetFloorHeights).
+// THE TILE'S OWN FACES (UW2 level 1, 39/45: the bowl on the shelf at the north wall, seen along that wall). A sprite
+// turned to the eye beside a wall reaches into it, and the wall in front of that part lies near the shelf's pivot - so
+// it would go with the shelf, painted after the bowl, and cover it. The original paints the tile's floor, ceiling and
+// walls before all its objects. A surface this close to the tile's floor or ceiling, or to a side whose neighbour is
+// solid, is the tile's own (_UWFloorHeights, UWOwnTile.SetFloorHeights).
 #define UW_PAINTER_OWN_FACE 0.5
 
 bool UWPainterSolidTile(float2 pTile)
@@ -459,13 +456,12 @@ bool UWPainterOwnTileFace(float2 pTile, float3 pSurfaceWS)
         || (lIn.y > UW_PAINTER_TILE_SIZE - UW_PAINTER_OWN_FACE && UWPainterSolidTile(pTile + float2(0.0, 1.0)));
 }
 
-// Whether the surface behind the sprite's pixel belongs to a model painted after the sprite -
-// then it may cover it. The surface goes with the model whose pivot is nearest, within half a
-// tile (per user, 2026-10-03: the emerald in the gravestone of 17/35 was still cut, because the
-// pillar in the tile's corner is painted after it - with the nearer row, being big - and that
-// let the gravestone's face cover the emerald too). Farther from every model it is the tile's
-// floor or wall, which the original paints before the objects. True as well when the tile holds
-// more models than were noted.
+// Whether the surface behind the sprite's pixel belongs to a model painted after the sprite - then
+// it may cover it. The surface goes with the model whose pivot is nearest, within half a tile (the
+// emerald in the gravestone of 17/35: the pillar in the tile's corner is painted after it - with
+// the nearer row, being big - and that must not let the gravestone's face cover the emerald too).
+// Farther from every model it is the tile's floor or wall, which the original paints before the
+// objects. True as well when the tile holds more models than were noted.
 bool UWPainterModelPaintsAfter(float2 pTile, float3 pSurfaceWS, float pfSpritePlace, float pfSpriteChain)
 {
     if (any(pTile < 0.0) || any(pTile > 63.0))
@@ -491,15 +487,15 @@ bool UWPainterModelPaintsAfter(float2 pTile, float3 pSurfaceWS, float pfSpritePl
     return lfModel > 0.5 && UWPainterModelAfter(lfModel, pTile, pfSpritePlace, pfSpriteChain);
 }
 
-// THE MODEL A SURFACE BELONGS TO (per user 2026-12-13, UW2 SAVE1, level 1: from 19/51 looking west-north-west the table at
-// the north edge of 18/51 did not cover the pack and the flute at the south edge of 18/52 in the palette mode, nor did it
-// cover the flute from 19/52 looking west; the original covers both). A model's faces reach over its tile's edge, and the
-// painter paints the whole model at the model's PLACE - its own tile, or for a big model reaching past the near edge or the
-// inner side the nearer row or the inner column (UWPainterObjectPlace), where its key sorts it among that tile's things.
-// The surface goes with the nearest model of its tile or one of the eight neighbours, within half a tile
-// (UWPainterNearestModel), unless it is its tile's own floor, ceiling or wall; the model's tile in pOwner, its code in
-// pfModel. A tile with more models than noted is skipped. A neighbour's model only for a surface in a plain open tile
-// without a door (type 1 in _UWFloorHeights.g): a diagonal, a slope or a door frame there stays its tile's.
+// THE MODEL A SURFACE BELONGS TO (UW2 level 1: from 19/51 looking west-north-west the table at the north edge of 18/51
+// covers the pack and the flute at the south edge of 18/52, and from 19/52 looking west the flute, as in the original).
+// A model's faces reach over its tile's edge, and the painter paints the whole model at the model's PLACE - its own
+// tile, or for a big model reaching past the near edge or the inner side the nearer row or the inner column
+// (UWPainterObjectPlace), where its key sorts it among that tile's things. The surface goes with the nearest model of
+// its tile or one of the eight neighbours, within half a tile (UWPainterNearestModel), unless it is its tile's own
+// floor, ceiling or wall; the model's tile in pOwner, its code in pfModel. A tile with more models than noted is
+// skipped. A neighbour's model only for a surface in a plain open tile without a door (type 1 in _UWFloorHeights.g): a
+// diagonal, a slope or a door frame there stays its tile's.
 bool UWPainterSurfaceModel(float2 pTile, float3 pSurfaceWS, out float2 pOwner, out float pfModel)
 {
     pOwner = pTile;
@@ -542,13 +538,12 @@ bool UWPainterSurfaceModel(float2 pTile, float3 pSurfaceWS, out float2 pOwner, o
     return pfModel > 0.5;
 }
 
-// THE REMASTERED PATH'S QUESTION (per user 2026-11-19: an item behind a pillar showed in front of it in Remastered, hidden
-// in the palette mode as in the original): does a 3D model of the sprite's own tile come after it in the painter's order?
-// Remastered puts a sprite on a plane at the near edge of its tile (UWOwnTileSpriteDepth), in front of every model there;
-// where a model comes after the sprite, the palette path lets that model's nearer surfaces cover it - so Remastered takes
-// the sprite's true depth (the own-tile box) in such a tile. Any of the noted models counts; more than four, all do.
-// Whether a noted model of the tile comes after a sprite at pfPlace in the painter's order (any of them; more than four,
-// all do).
+// THE REMASTERED PATH'S QUESTION (an item behind a pillar is hidden, as in the palette mode and the original): does a
+// 3D model of the sprite's own tile come after it in the painter's order? Remastered puts a sprite on a plane at the
+// near edge of its tile (UWOwnTileSpriteDepth), in front of every model there; where a model comes after the sprite,
+// the palette path lets that model's nearer surfaces cover it - so Remastered takes the sprite's true depth (the
+// own-tile box) in such a tile. Any of the noted models counts; more than four, all do. Whether a noted model of the
+// tile comes after a sprite at pfPlace in the painter's order (any of them; more than four, all do).
 bool UWPainterTileModelsAfter(float2 pTile, float pfPlace, float pfSpriteChain)
 {
     if (!UWPainterTileHasModel(pTile))
@@ -565,10 +560,10 @@ bool UWPainterTileModelsAfter(float2 pTile, float pfPlace, float pfSpriteChain)
         || (lModels.a > 0.5 && UWPainterModelAfter(lModels.a, pTile, pfPlace, pfSpriteChain));
 }
 
-// THE TILES INWARD IN THE SAME ROW (per user the same day: boots beside a pillar standing one column further in still
-// showed over it): the painter does the inner columns of a row after the outer ones, so a model there comes after the
-// sprite at the same depth - beyond the near-edge plane the sprite was put on. Nearer rows lie in front of that plane
-// anyway, and the true depth decides them.
+// THE TILES INWARD IN THE SAME ROW (boots beside a pillar standing one column further in): the painter does the inner
+// columns of a row after the outer ones, so a model there comes after the sprite at the same depth - beyond the
+// near-edge plane the sprite was put on. Nearer rows lie in front of that plane anyway, and the true depth decides
+// them.
 bool UWPainterInnerHasModel(float2 pTile)
 {
     float2 lAhead;
@@ -579,8 +574,8 @@ bool UWPainterInnerHasModel(float2 pTile)
     float lfColumn = dot(pTile - UWPainterTileOf(_WorldSpaceCameraPos.xz), lRight);
     float2 lInward = -lRight * sign(lfColumn);
 
-    // Up to three columns in (per user the same day: a guard in the throne room two columns outside the pillars), as far
-    // as the plane rule counts the column order (UWOwnTileSpriteDepth); never past the viewer's own column.
+    // Up to three columns in (a guard in the throne room two columns outside the pillars), as far as the plane rule
+    // counts the column order (UWOwnTileSpriteDepth); never past the viewer's own column.
     for (int liStep = 1; liStep <= 3; liStep++)
         if (abs(lfColumn) > liStep - 0.5 && UWPainterTileHasModel(pTile + (lInward * liStep)))
             return true;
@@ -599,9 +594,9 @@ bool UWPainterTileHasDeck(float2 pTile)
     return lPlane.r > 0.5 && lPlane.g > 1.5;
 }
 
-// A 3D model or a bridge's deck in the tile or one of its eight neighbours (per user 2026-11-19, UW1 SAVE3: a spider under a
-// bridge two tiles long showed through the deck - its ray crossed the deck in the next tile, which the deck rule of its own
-// tile does not ask, and the near-edge plane put it in front of that deck).
+// A 3D model or a bridge's deck in the tile or one of its eight neighbours (a spider under a bridge two tiles long: its
+// ray crosses the deck in the next tile, which the deck rule of its own tile does not ask, and the near-edge plane
+// would put it in front of that deck).
 bool UWPainterModelAround(float2 pTile)
 {
     for (int liX = -1; liX <= 1; liX++)
@@ -612,11 +607,11 @@ bool UWPainterModelAround(float2 pTile)
     return false;
 }
 
-// THE DOOR OF THE SPRITE'S OWN TILE, THE SPRITE BEYOND IT (per user 2026-11-26, UW2 level 17, 22/35: bottles behind an open
-// door showed over its leaf in Remastered, hidden in the palette mode): the original paints what stands beyond a door's plane
-// before the door, so the whole door - the open leaf too, which reaches far into the tile - covers it where nearer. The
-// near-edge plane put the sprite only just behind the closed door's plane (UWOwnTileDoorCrossing), in front of the open leaf;
-// the true depth lets the leaf and the frame decide, as a model painted after it does.
+// THE DOOR OF THE SPRITE'S OWN TILE, THE SPRITE BEYOND IT (UW2 level 17, 22/35: bottles behind the leaf of an open
+// door): the original paints what stands beyond a door's plane before the door, so the whole door - the open leaf too,
+// which reaches far into the tile - covers it where nearer. The near-edge plane would put the sprite only just behind
+// the closed door's plane (UWOwnTileDoorCrossing), in front of the open leaf; the true depth lets the leaf and the
+// frame decide, as a model painted after it does.
 bool UWPainterBeyondOwnDoor(float3 pPivotWS)
 {
     float2 lOwn = UWPainterTileOf(pPivotWS.xz);
@@ -652,24 +647,24 @@ bool UWPainterModelAfterSprite(float3 pPivotWS, float pfBigRadius, float pfKeyBo
     if (UWPainterTileModelsAfter(lOwn, lfPlace, pfSpriteChain) || UWPainterInnerHasModel(lOwn))
         return true;
 
-    // A BIG OBJECT PAINTED WITH THE NEARER ROW OR THE INNER COLUMN (UWPainterObjectPlace; per user the same day: the
-    // castle's people walked in front of its pillars): its plane lies at that tile's near edge, so that tile's models and
-    // the one inward from it are asked as well.
+    // A BIG OBJECT PAINTED WITH THE NEARER ROW OR THE INNER COLUMN (UWPainterObjectPlace; the castle's people behind
+    // its pillars): its plane lies at that tile's near edge, so that tile's models and the one inward from it are asked
+    // as well.
     if (any(abs(lTile - lOwn) > 0.5) && (UWPainterTileModelsAfter(lTile, lfPlace, pfSpriteChain) || UWPainterInnerHasModel(lTile)))
         return true;
 
-    // THE EDGE CASES (per user the same day: now and then one of them still stood in front of a pillar two columns in or
-    // diagonally ahead): a sprite takes its true depth wherever a model stands around it or around the tile it is painted
-    // with - against a model the true depth is what the eye expects, and its own tile's faces still do not cover it (the
-    // own-tile box). Not every creature is marked big (COMOBJ's animated bit), so it holds for every sprite.
+    // THE EDGE CASES (one of them with a pillar two columns in or diagonally ahead): a sprite takes its true depth
+    // wherever a model stands around it or around the tile it is painted with - against a model the true depth is what
+    // the eye expects, and its own tile's faces still do not cover it (the own-tile box). Not every creature is marked
+    // big (COMOBJ's animated bit), so it holds for every sprite.
     return UWPainterModelAround(lOwn) || UWPainterModelAround(lTile);
 }
 
 // pfSpritePart is the sprite's part from UWPainterObjectPlace, pfSpriteChain its place in the
-// tile's chain (_ChainIndex). pfNearer is the sprite's _DepthBias: where the true depths decide,
-// it counts that many units nearer - the flash on a struck door, chest or barrel stands in the
-// object itself and must be drawn over it, as the original draws the effect after the object
-// (per user, 2026-10-13: on a door it fought the leaf pixel by pixel; the test allowed one unit).
+// tile's chain (_ChainIndex). pfNearer is the sprite's _DepthBias: where the true depths decide, it
+// counts that many units nearer - the flash on a struck door, chest or barrel stands in the object
+// itself and must be drawn over it, as the original draws the effect after the object (with one
+// unit only it fights a door's leaf pixel by pixel).
 bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, float pfSpritePart, float pfSpriteChain,
     float pfNearer)
 {
@@ -697,8 +692,7 @@ bool UWPainterSpriteVisible(float2 pPixel, float2 pSpriteTile, float3 pPivotWS, 
     // depth than its bias is that object - the struck door, chest or barrel under a flash, the
     // basin under its water - and the sprite is drawn over it whatever tile the pixel's surface
     // falls in. A door leaf lies on its tile's edge, so its pixels split between two tiles by the
-    // angle of view, and the half in the nearer tile still hid the flash (per user, 2026-10-13:
-    // looking left the left half was right, the right half still flickered).
+    // angle of view, and by the tiles alone the half in the nearer tile would hide the flash.
     if (pfNearer > 0.0)
     {
         float3 lAhead = -UNITY_MATRIX_V[2].xyz;
@@ -802,12 +796,12 @@ bool UWPainterSpriteVisibleTrue(float2 pPixel, float2 pSpriteTile, float3 pPivot
 // the eye farther from every wall). The geometry is not compared by depth any more but by
 // UWPainterSpriteVisible.
 //
-// HALF THE DEPTH RANGE, NOT A TENTH (per user, 2026-11-16: the plant in its bowl on a castle shelf
-// was in front of the bowl from one side and behind it from another). The band holds every place
-// of the order, some 92,000; in a tenth of the range each had about 18 steps of the depth buffer
-// (2^-24 near 1), and the chain order inside a place - a 64th of it - fell below one step, so the
-// nearness decided after all. Half the range gives a place about 90 steps; see the chain's share
-// in UWBillboardPalette.
+// HALF THE DEPTH RANGE, NOT A TENTH (else the plant in its bowl on a castle shelf is in front of
+// the bowl from one side and behind it from another). The band holds every place of the order, some
+// 92,000; in a tenth of the range each would have about 18 steps of the depth buffer (2^-24 near
+// 1), and the chain order inside a place - a 64th of it - fall below one step, so the nearness
+// would decide after all. Half the range gives a place about 90 steps; see the chain's share in
+// UWBillboardPalette.
 float UWPainterSpriteBandDepth(float pfPainterDepth)
 {
     #if UNITY_REVERSED_Z

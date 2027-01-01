@@ -47,7 +47,7 @@ namespace UnderworldRevisited.Tools
             Check.Near("view: bottom edge at row 62 from the bottom", plain.GameAreaBottom, 62 * 4f, 0.0001);
             ExpectBool("view: a point inside", plain.IsInGameArea(400f, 400f), true);
             ExpectBool("view: the edge is outside for the strict test", plain.IsInGameArea(200f, 400f), false);
-            ExpectBool("view: ... but inside for the pointer zones (per user, 2026-09-15)", plain.IsInGameAreaOrOnBorder(200f, 400f), true);
+            ExpectBool("view: ... but inside for the pointer zones", plain.IsInGameAreaOrOnBorder(200f, 400f), true);
             ExpectBool("view: beyond the edge is outside for both", plain.IsInGameAreaOrOnBorder(199f, 400f) || plain.IsInGameArea(199f, 400f), false);
             Check.Near("view: the bottom edge is fraction 0", plain.VerticalFractionInGameArea(62 * 4f), 0f, 0.0001);
             Check.Near("view: the top edge is fraction 1", plain.VerticalFractionInGameArea(183 * 4f), 1f, 0.0001);

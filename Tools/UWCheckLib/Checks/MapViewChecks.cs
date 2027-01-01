@@ -153,7 +153,7 @@ namespace UnderworldRevisited.Tools
             // from the bottom; AUTOMAP.C note->x = mx, note->y = my + 4).
             ExpectBool("map notes model: a click on the parchment starts a note",
                 model.Click(100f, 50f) == UWMapNotesModel.ClickEnum.NoteStarted && model.IsWriting, true);
-            ExpectBool("map notes model: ... at x and (199 - y) + 4 (the original's rows count up from 199, 2026-11-25)",
+            ExpectBool("map notes model: ... at x and (199 - y) + 4 (the original's rows count up from 199)",
                 notesOf(3)[0].X == 100 && notesOf(3)[0].Y == 153 && notesOf(3)[0].Text == string.Empty, true);
 
             int left;

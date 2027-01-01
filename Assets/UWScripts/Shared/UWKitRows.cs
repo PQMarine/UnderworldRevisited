@@ -101,6 +101,8 @@ namespace UnderworldRevisited.Shared
 
             /// <summary>Unity's rich text tags count (Paragraph).</summary>
             public bool Rich;
+
+            public bool Bold;
         }
 
         private static Look MakeLook(int size, Color colour, TextAnchor anchor, float padding = 0f, bool wraps = false)
@@ -340,6 +342,7 @@ namespace UnderworldRevisited.Shared
             PointerWithheld = false;
             _fieldDrawn = false;
             _fieldHit = false;
+            _areaDrawn = false;
 
             Layer root = LayerAt(0);
 
@@ -353,7 +356,7 @@ namespace UnderworldRevisited.Shared
         }
 
         /// <summary>Ends the frame: what it left unused hides, a press ends with the button's release,
-        /// a text field no longer drawn or clicked beside lets go.</summary>
+        /// a text field no longer drawn or clicked beside lets go, and a text area no longer drawn.</summary>
         public void End()
         {
             if (!_drawing)
@@ -375,6 +378,9 @@ namespace UnderworldRevisited.Shared
 
             if (_focusField != null && (!_fieldDrawn || (_down && !_fieldHit)))
                 LetGoOfField();
+
+            if (!_areaDrawn)
+                LetGoOfArea();
 
             _enter = false;
             _escape = false;
@@ -516,6 +522,15 @@ namespace UnderworldRevisited.Shared
 
         /// <summary>The pointer in the callers' coordinates of the current layer.</summary>
         private Vector2 PointerHere => _pointer - _layers[_layer].ToRoot;
+
+        /// <summary>A rectangle of the current layer in the screen's pixels from the bottom left, as the pointer's place is
+        /// given.</summary>
+        public Rect OnScreen(Rect rect)
+        {
+            Vector2 root = rect.position + _layers[_layer].ToRoot;
+
+            return new Rect(root.x * _scale, Screen.height - ((root.y + rect.height) * _scale), rect.width * _scale, rect.height * _scale);
+        }
 
         // ------------------------------------------------- Drawing the pieces
 
@@ -671,6 +686,11 @@ namespace UnderworldRevisited.Shared
             if (label.alignment != look.Anchor)
                 label.alignment = look.Anchor;
 
+            FontStyle style = look.Bold ? FontStyle.Bold : FontStyle.Normal;
+
+            if (label.fontStyle != style)
+                label.fontStyle = style;
+
             HorizontalWrapMode wrap = look.Wraps ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
 
             if (label.horizontalOverflow != wrap)
@@ -803,7 +823,12 @@ namespace UnderworldRevisited.Shared
                 return;
 
             _revealFocus = false;
+            Reveal(rect);
+        }
 
+        /// <summary>Asks for rect (the callers' coordinates of the current layer) to be shown in the next frame.</summary>
+        private void Reveal(Rect rect)
+        {
             Layer layer = _layers[_layer];
             Rect root = new Rect(rect.position + layer.ToRoot, rect.size);
 
@@ -2386,20 +2411,11 @@ namespace UnderworldRevisited.Shared
         /// every help piece, since the pool hands a piece to whatever is drawn next.</summary>
         private void SetHelpLabel(Slot slot, string text, in HelpLook look)
         {
-            SetLabel(slot, text, MakeLook(look.Size, look.Colour, look.Anchor, 0f, look.Wraps));
+            Look labelLook = MakeLook(look.Size, look.Colour, look.Anchor, 0f, look.Wraps);
 
-            Text label = slot.Label;
-
-            if (label == null)
-                return;
-
-            if (label.supportRichText != look.Rich)
-                label.supportRichText = look.Rich;
-
-            FontStyle style = look.Bold ? FontStyle.Bold : FontStyle.Normal;
-
-            if (label.fontStyle != style)
-                label.fontStyle = style;
+            labelLook.Rich = look.Rich;
+            labelLook.Bold = look.Bold;
+            SetLabel(slot, text, labelLook);
         }
 
         /// <summary>A button of the help on a face of its own, lighter under the pointer with its text in
@@ -2522,6 +2538,9 @@ namespace UnderworldRevisited.Shared
         private float _areaFocusedAt;
 
         private bool _areaTab;
+
+        /// <summary>The area with the keyboard was drawn this frame; one that was not lets go (End).</summary>
+        private bool _areaDrawn;
 
         /// <summary>The cursor moved or the text changed: the area scrolls to keep the cursor in view.</summary>
         private bool _areaCaretMoved;
@@ -2796,6 +2815,24 @@ namespace UnderworldRevisited.Shared
         /// </summary>
         public string TextArea(Rect view, string name, string text, in HelpLook look, float padding, ref Vector2 scroll)
         {
+            return DrawArea(ref view, name, text, look, padding, ref scroll, false);
+        }
+
+        /// <summary>A text area as tall as its text, at least as view, for one that stands in a scrolled list: it has no bar of
+        /// its own, the wheel stays the list's, and the list scrolls to keep the cursor in view. Returns its text; height is the
+        /// height it took.</summary>
+        public string GrowingTextArea(Rect view, string name, string text, in HelpLook look, float padding, out float height)
+        {
+            Vector2 scroll = Vector2.zero;
+            string typed = DrawArea(ref view, name, text, look, padding, ref scroll, true);
+
+            height = view.height;
+
+            return typed;
+        }
+
+        private string DrawArea(ref Rect view, string name, string text, in HelpLook look, float padding, ref Vector2 scroll, bool grows)
+        {
             bool focused = _areaFocus == name;
             int vertical = 0;
 
@@ -2820,6 +2857,9 @@ namespace UnderworldRevisited.Shared
             GenerateArea(shownText, look, width);
 
             float textHeight = AreaTextHeight();
+
+            if (grows)
+                view.height = Mathf.Max(view.height, Mathf.Ceil(textHeight + (2f * padding)));
 
             if (textHeight + (2f * padding) > view.height)
             {
@@ -2865,7 +2905,9 @@ namespace UnderworldRevisited.Shared
 
                 float caretTop = padding + top;
 
-                if (caretTop < scroll.y)
+                if (grows)
+                    Reveal(new Rect(view.x, view.y + caretTop, view.width, height));
+                else if (caretTop < scroll.y)
                     scroll.y = caretTop;
                 else if (caretTop + height > scroll.y + view.height)
                     scroll.y = caretTop + height - view.height;
@@ -2937,7 +2979,10 @@ namespace UnderworldRevisited.Shared
             EndScroll();
 
             if (focused)
+            {
                 _areaLastGiven = shownText;
+                _areaDrawn = true;
+            }
 
             return shownText;
         }

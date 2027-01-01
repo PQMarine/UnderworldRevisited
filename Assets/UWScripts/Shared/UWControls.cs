@@ -57,14 +57,14 @@ namespace UnderworldRevisited.Shared
             /// <summary>Between the original font and a modern one (see UWTextLabel).</summary>
             public readonly InputAction ToggleFont;
 
-            /// <summary>The help window beside the picture (UWHelpWindow) - our own key, Tab (F1 is
-            /// the original's options); ignored while Alt is held, so
+            /// <summary>The help window beside the picture (UWHelpWindow) - our own key, Tab (F1 to F10 are
+            /// the original's); ignored while Alt is held, so
             /// Alt+Tab to another program does not open it.</summary>
             public readonly InputAction ToggleHelp;
 
             /// <summary>THE ORIGINAL'S FUNCTION KEYS (key table of InitPlayerAndRegisterKeys):
-            /// F1 to F6 the command column's steps - options, talk, get, look, fight,
-            /// use -, F7 turns the panel, F8 casts the runes on the shelf, F9 uses the track skill,
+            /// F1 to F6 the command icons - bound here in the first game's order: options, talk, get, look, fight,
+            /// use; the second game's is its own (UWCommandKeys, UWKeyBindings.BuiltInPath) -, F7 turns the panel, F8 casts the runes on the shelf, F9 uses the track skill,
             /// F10 makes camp. Ignored with Shift, which our own F-keys take, and with
             /// Alt (Alt+F4) and Ctrl (the original's option shortcuts).</summary>
             public readonly InputAction KeyOptions;

@@ -238,6 +238,9 @@ namespace UnderworldRevisited.ModernUi
                 Session.Character.DescribeFlask(UWClickRules.FlaskPart.Mana);
         }
 
+        /// <summary>A flask lies under the point: a click there is the interface's (UWModernHud.IsOverParts).</summary>
+        internal bool Covers(Vector2 pointer) => IsOver(_healthFlask, pointer) || IsOver(_manaFlask, pointer);
+
         private static bool IsOver(RawImage image, Vector2 pointer)
         {
             return image != null && image.enabled && image.isActiveAndEnabled

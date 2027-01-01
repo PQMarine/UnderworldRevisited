@@ -133,7 +133,7 @@ namespace UnderworldRevisited.Uw2
         /// through the set's palette 0 indices, 0 transparent.</summary>
         private Sprite WeaponPicture(int index)
         {
-            int set = _screen.Record != null && _screen.Record.Body == UWClassicLayoutUw2.Weapon.SecondColourMapBody ? 1 : 0;
+            int set = _screen.Record != null ? UWMiscDataFiles.WeaponPalettes.SetOf(_screen.Record.Body) : 0;
             // The sprites' xBR (UWSpriteXbr.WeaponPasses): the scaled pictures under keys of their own.
             int passes = UWSpriteXbr.WeaponPasses(_screen.Scene);
             int key = (passes << 20) | (set << 16) | index;

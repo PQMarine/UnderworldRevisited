@@ -73,6 +73,10 @@ namespace UWDataImport.UWData
             "A Rune of Warding cast at a wall lies on the last open square before it (false: as the original, in the wall, where nothing sets it off). Set by the Game option Fix bugs of the original.")]
         public bool WardRuneStaysOutOfWalls = UWSummonSpellRules.WardRuneStaysOutOfWallsApplied;
 
+        [UWRule(typeof(UWSpecialDeathsUw2), nameof(UWSpecialDeathsUw2.KeepFallsWithLastBrainApplied),
+            "Killorn Keep falls with the last of its two brain creatures (false: as the original, with the first one when a guard has given out the Prison Tower's password, which shares the count's byte). Set by the Game option Fix bugs of the original.")]
+        public bool KeepFallsWithLastBrain = UWSpecialDeathsUw2.KeepFallsWithLastBrainApplied;
+
         /// <summary>
         /// THE GAME WINDOW'S "FIX BUGS OF THE ORIGINAL": one option for all of them, on by
         /// default. The switches of the original's bugs that can cost the game, set together before a rules.json is
@@ -90,6 +94,7 @@ namespace UWDataImport.UWData
             GiftsNeedNoFreeHand = on;
             QuestThingsProtected = on;
             WardRuneStaysOutOfWalls = on;
+            KeepFallsWithLastBrain = on;
         }
 
         /// <summary>

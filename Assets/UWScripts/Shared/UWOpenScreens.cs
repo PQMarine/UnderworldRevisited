@@ -40,6 +40,9 @@ namespace UnderworldRevisited.Shared
             IsMainMenuOpen = false;
         }
 
+        /// <summary>The main menu or a character creation: no game is in play, so its keys stay silent.</summary>
+        public bool IsBeforeGame => IsMainMenuOpen || IsCreationOpen;
+
         // ------------------------------------------------- The character creation (UWCharacterCreationScreenBase)
 
         /// <summary>Is a character creation shown? See UWSceneObjects.IsScreenMenuOpen.</summary>

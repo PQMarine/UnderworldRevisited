@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    THE RULES ON THEIR OWN (cleanup plan 2, phase C step 7, 2026-12-01): the part of the engine-free core a C++ twin
+    THE RULES ON THEIR OWN: the part of the engine-free core a C++ twin
     mirrors. Every file of the namespace UWDataImport.UWData and the facade DataImport.cs, without the UI models listed in
     ../UWUiModels.txt - so no sound (UWDataImport.Audio), no art (UWDataImport.Presentation), no installation
     (UWDataImport.Install) and no view, layout or input model. If a rule reaches for one of them, this project does not
@@ -198,6 +198,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\Game\UWStringIds.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWAct.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWClickRules.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWCommandKeys.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWHoldTap.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWInputContext.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Input\UWInputLayers.cs" />
@@ -416,6 +417,7 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\Pictures\UWTextures.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Pictures\UWWeaponAnimation.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Pictures\UWWeaponAnimations.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Pictures\UWWeaponColours.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\IUWPlayerAvatar.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\IUWPlayerPort.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\IUWPlayerVariant.cs" />
@@ -465,6 +467,18 @@
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\UWTrainersUw2.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\UWViewPitch.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Player\UWWornRegeneration.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuest.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestFacts.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestFactsUw1.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestFactsUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestLog.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestLogRecord.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestMarks.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestNotes.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestTable.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestTableUw1.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWQuestTableUw2.cs" />
+    <Compile Include="..\..\Assets\UWDataImport\UWData\Quests\UWSeenLines.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Rendering\UW3DModel.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Rendering\UW3DModelLayering.cs" />
     <Compile Include="..\..\Assets\UWDataImport\UWData\Rendering\UWBlackrockGemLook.cs" />

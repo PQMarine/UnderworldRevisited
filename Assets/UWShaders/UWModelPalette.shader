@@ -7,12 +7,10 @@
 // thereby places a requirement on EVERY mesh drawn with it, and
 // that requirement is written down nowhere in the code.
 //
-// So at first the branch was tried in the wall shader and the sprite shader.
-// That went wrong three times: walls, door frames and finally animated sprites turned black,
-// because their meshes do not carry the channel and Unity does not guarantee zeros for a
-// missing channel. For the animated sprites it could not even be fixed, because their mesh
-// changes every frame. With a separate shader the requirement sits where the data is
-// (2026-09-05).
+// So this is not a branch in the wall shader or the sprite shader: walls, door frames and animated
+// sprites would turn black there, because their meshes do not carry the channel and Unity does not
+// guarantee zeros for a missing channel. The animated sprites could not even get it, because their
+// mesh changes every frame. With a separate shader the requirement sits where the data is.
 //
 // The distance here counts per PIXEL and not to the pivot as with a sprite: a
 // chest face is part of a solid model and should shade across its depth.
@@ -104,9 +102,9 @@ Shader "UW/ModelPalette"
                 #endif
                 ) : SV_Target
             {
-                // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight) - an object whole or
-                // not at all, by the cell it stands in, as the original sorts it (GAMESORT.C): its pivot, not the pixel
-                // (a bridge reaches a tenth of a tile into the next cell, per user 2026-11-25 one tile too far).
+                // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight) - an object whole
+                // or not at all, by the cell it stands in, as the original sorts it (GAMESORT.C): its pivot, not the
+                // pixel (a bridge reaches a tenth of a tile into the next cell and would show one tile too far).
                 if (UWBeyondSight(UWTowardEye(TransformObjectToWorld(float3(0.0, 0.0, 0.0)))))
                     discard;
 

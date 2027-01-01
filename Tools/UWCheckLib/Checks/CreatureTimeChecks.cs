@@ -36,8 +36,10 @@ namespace UnderworldRevisited.Tools
                 return;
             }
 
+            MissileFixture fixture = BuildMissileFixture(data, level, UWGame.Uw1);
             UWTileQueries queries = new UWTileQueries(level, data, Session);
             UWWorldEdit edit = new UWWorldEdit(queries);
+            UWWorldPlacement placement = new UWWorldPlacement(edit) { MotionWorld = () => fixture };
 
             if (!FindMovableCreature(queries, out UWNpc npc, out UWTilePos away, out UWObjectClassProperties.Critter stats))
             {
@@ -69,7 +71,7 @@ namespace UnderworldRevisited.Tools
 
             RecordingTimeHost host = new RecordingTimeHost(edit);
 
-            Session.LevelExit.PassTime(edit, host, out int removed, UWGameProfiles.Uw1);
+            Session.LevelExit.PassTime(placement, host, out int removed, UWGameProfiles.Uw1);
 
             ExpectBool("time pass: sent home in the record's word 0x16", npc.RecordTileX == homeX && npc.RecordTileY == homeY, true);
             ExpectBool("time pass: ... and in the home tile's list", level.GetTile(homeX, homeY).ObjectsInTile.Contains(npc), true);
@@ -90,35 +92,53 @@ namespace UnderworldRevisited.Tools
                 ExpectBool("time pass: ... through the host", host.Removed.Contains(temporary), true);
             }
 
-            // THE PLAYER IN THE WAY: a vorz of Talorus at home on the sleeper's tile must not be set down on
-            // him (in the original his object lies in the tile lists and can_place refuses): pushed off again,
-            // the player on the home spot keeps it where it is; the same player high above it does not.
+            // WHAT IS IN THE WAY keeps it where it is (can_place over the tile lists), pushed off again each time: the player
+            // on the home spot (a vorz of Talorus at home on the sleeper's tile is not set down on him), a barrel there; the
+            // same player high above the spot does not.
             UWTile homeTile = level.GetTile(homeX, homeY);
             int homeZ = Math.Max(0, Math.Min(127, UWUnits.RoundToInt(homeTile.FloorHeight / UWWorldScale.ZPosStep)));
 
-            foreach (bool high in new[] { false, true })
+            UWSleepRules.TryGetAmbushSpot(homeTile.TileType, out int subX, out int subY);
+
+            bool GoesHome()
             {
                 edit.Move(npc, away.X, away.Y);
 
                 npc.RecordTileX = away.X;
                 npc.RecordTileY = away.Y;
 
-                UWSleepRules.TryGetAmbushSpot(homeTile.TileType, out int subX, out int subY);
+                Session.LevelExit.PassTime(placement, new RecordingTimeHost(edit), out _, UWGameProfiles.Uw1);
 
-                RecordingTimeHost sleeper = new RecordingTimeHost(edit)
-                {
-                    PlayerSpot = new UWSpot(new UWTilePos(homeX, homeY), subX, subY, homeZ + (high ? 100 : 0))
-                };
-
-                Session.LevelExit.PassTime(edit, sleeper, out _, UWGameProfiles.Uw1);
-
-                bool home = npc.RecordTileX == homeX && npc.RecordTileY == homeY;
-
-                ExpectBool(high ? "time pass: the player high above the home spot does not keep it away"
-                    : "time pass: the player on the home spot keeps it where it is (in the record and the list)",
-                    high ? home : !home && level.GetTile(away.X, away.Y).ObjectsInTile.Contains(npc), true);
+                return npc.RecordTileX == homeX && npc.RecordTileY == homeY;
             }
+
+            fixture.PlayerX8 = (homeX << 3) + subX;
+            fixture.PlayerY8 = (homeY << 3) + subY;
+            fixture.PlayerZ = homeZ;
+            fixture.HasPlayer = true;
+            ExpectBool("time pass: the player on the home spot keeps it where it is (in the record and the list)",
+                !GoesHome() && level.GetTile(away.X, away.Y).ObjectsInTile.Contains(npc), true);
+            fixture.PlayerZ = homeZ + 100;
+            ExpectBool("time pass: the player high above the home spot does not keep it away", GoesHome(), true);
+            fixture.HasPlayer = false;
+
+            UWObject barrel = new UWObject(BarrelId) { XPos = (ushort)subX, YPos = (ushort)subY, ZPos = homeZ };
+
+            homeTile.ObjectsInTile.Add(barrel);
+
+            try
+            {
+                ExpectBool("time pass: a barrel on the home spot keeps it where it is", GoesHome(), false);
+            }
+            finally
+            {
+                homeTile.ObjectsInTile.Remove(barrel);
+            }
+
+            ExpectBool("time pass: ... and without it it goes home", GoesHome(), true);
         }
+
+        private const ushort BarrelId = 0x15B;
 
         /// <summary>yearly_checkup (CRITTIME.C) from the 24th player tick (PLAYTIME.C).</summary>
         private void CheckYearlyCheckup(DataImport data)

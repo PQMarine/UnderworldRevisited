@@ -48,6 +48,33 @@ namespace UWDataImport.UWData
             port.SayCarriedLook(obj);
         }
 
+        /// <summary>The text of a book or scroll, taken to be shown (string number of block 3, our numbering): what it says
+        /// counts as seen - for what it teaches (GitHub issue 19) and for the quest log.</summary>
+        public string ReadBook(int bookString)
+        {
+            string text = _session.Data?.GetBookText(bookString) ?? string.Empty;
+
+            _session.SawLine(UWKnowledgeSources.BookBlock, bookString, null);
+
+            return text;
+        }
+
+        /// <summary>A wall inscription, taken to be shown: lead-in ("The writing reads: ") plus the text, both from string block 8
+        /// (UWObjectMechanics.GetWritingPrefixIndex, GetWritingTextIndex), which counts as seen as a book's does. Trailing line
+        /// breaks are dropped, inner ones stay (some texts are multi-line). Empty for a number without a text.</summary>
+        public string ReadWriting(int prefixIndex, int textIndex)
+        {
+            UWStrings? strings = _session.Data?.Strings;
+
+            if (strings == null || !strings.TryGetString(UWKnowledgeSources.WritingBlock, prefixIndex, out string? prefix)
+                || !strings.TryGetString(UWKnowledgeSources.WritingBlock, textIndex, out string? text))
+                return string.Empty;
+
+            _session.SawLine(UWKnowledgeSources.WritingBlock, textIndex, null);
+
+            return ((prefix ?? string.Empty).TrimEnd('\r', '\n') + text).TrimEnd('\r', '\n');
+        }
+
         /// <summary>
         /// RECTLOOK WITH LOOK -1, the use of a bridge, a gravestone or a plaque (UseRect's minor 2; uw1 obj/LOOK.C:262, uw2
         /// the same): the bridge is the core's - with its flags at 2 or more the floor texture they name ("You see ..."

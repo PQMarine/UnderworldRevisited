@@ -1469,8 +1469,8 @@ namespace UWDataImport.UWData
 
             try
             {
-                string message = data.GameData.GetLevelMessage(
-                    UWObjectMechanics.GetTextTrapStringIndex(trap));
+                int index = UWObjectMechanics.GetTextTrapStringIndex(trap);
+                string message = data.GameData.GetLevelMessage(index);
 
                 // Only trim the TRAILING line break that the entries in block 9 carry
                 // throughout - otherwise an empty line trails the message in the log
@@ -1478,7 +1478,10 @@ namespace UWDataImport.UWData
                 // multi-line; an earlier attempt removed all of them and squeezed the text
                 // into one line.
                 if (!string.IsNullOrWhiteSpace(message))
+                {
                     host.World.Presentation.AddMessage(message.TrimEnd('\r', '\n'));
+                    _session.SawLine(UWGameData.LevelMessageBlock, index, null);
+                }
             }
             catch
             {

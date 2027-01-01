@@ -126,7 +126,7 @@ namespace UnderworldRevisited.Shared
 
         [Header("Remastered")]
 
-        [Tooltip("How steep the relief from the height map (UWHeightMapBuilder) turns out. Since the height spans 0 to 1 instead of only varying by a third, 4 is too much: the joint edges tilted almost horizontal and went black. 2 is clearer than 1.2 (per user: less pronounced than hoped). Takes effect when BUILDING the normal array; a change while the game runs rebuilds it (takes a moment).")]
+        [Tooltip("How steep the relief from the height map (UWHeightMapBuilder) turns out. Since the height spans 0 to 1 instead of only varying by a third, 4 is too much: the joint edges tilted almost horizontal and went black. 1.2 shows too little. Takes effect when BUILDING the normal array; a change while the game runs rebuilds it (takes a moment).")]
         [Range(0.5f, 12f)]
         public float RemasterHeightStrength = 2f;
 
@@ -181,7 +181,7 @@ namespace UnderworldRevisited.Shared
         [Range(4f, 48f)]
         public float RemasterParallaxSteps = 16f;
 
-        [Tooltip("Reverses the direction of the parallax - for comparison only. Correct is OFF, since the handedness of the tangent frame is right (2026-09-13).")]
+        [Tooltip("Reverses the direction of the parallax - for comparison only. Correct is OFF, since the handedness of the tangent frame is right.")]
         public bool RemasterParallaxInvert = false;
 
         [Tooltip("How dark the relief's self-shadow gets: stones cast shadows into the joints, and the shadow moves with the light. 0 switches it off. Costs eight texture reads per pixel and light.")]
@@ -250,7 +250,7 @@ namespace UnderworldRevisited.Shared
         [Range(0f, 6f)]
         public float RemasterFireJitter = 1.5f;
 
-        [Tooltip("How strongly the GLOW OF THE SPRITE of a fire flickers along. Only very slightly - a pulsing flame image looks odd, whereas the light may flicker strongly (per user, 2026-09-12).")]
+        [Tooltip("How strongly the GLOW OF THE SPRITE of a fire flickers along. Only very slightly - a pulsing flame image looks odd, whereas the light may flicker strongly.")]
         [Range(0f, 0.3f)]
         public float RemasterSpriteFlicker = 0.06f;
 
@@ -315,10 +315,10 @@ namespace UnderworldRevisited.Shared
         public float HitEffectTowardsPlayer = 12f;
 
         [Header("Water and lava")]
-        [Tooltip("View height while swimming above the tile's floor height. The user's first estimate was 16 to 32; readjusted to 20 in comparison with the original. 17 since 2026-09-17 from UW.EXE: the camera sits 0xA4 above the body (seg034_2F89_BCD, 41 units), swimming subtracts the swim counter, which starts at 0x60 (24 units, per UnderworldGodot); failed swimming checks raise it further and the view sinks towards about 11.")]
+        [Tooltip("View height while swimming above the tile's floor height. 17 from UW.EXE: the camera sits 0xA4 above the body (seg034_2F89_BCD, 41 units), swimming subtracts the swim counter, which starts at 0x60 (24 units, per UnderworldGodot); failed swimming checks raise it further and the view sinks towards about 11.")]
         public float SwimViewHeight = 17f;
 
-        [Tooltip("How strongly the view sways while swimming without skill (units up and down). Halved on 2026-09-16: at 8 the view went so deep at the bottom of the sway that a lurker in front of it looked as if it were floating above the water.")]
+        [Tooltip("How strongly the view sways while swimming without skill (units up and down). At 8 the view goes so deep at the bottom of the sway that a lurker in front of it looks as if it were floating above the water.")]
         public float SwimSwayUnskilled = 4f;
 
         [Tooltip("How strongly the view still sways at full swimming skill.")]
@@ -327,7 +327,7 @@ namespace UnderworldRevisited.Shared
         [Tooltip("Sways per second.")]
         public float SwimSwayFrequency = 0.5f;
 
-        [Tooltip("How far the image tilts sideways while swimming without skill, in degrees. Small in the original, but faster than the up and down (per user, 2026-09-01).")]
+        [Tooltip("How far the image tilts sideways while swimming without skill, in degrees. Small in the original, but faster than the up and down.")]
         public float SwimRollUnskilled = 1.5f;
 
         [Tooltip("How far the image still tilts at full swimming skill.")]
@@ -358,16 +358,16 @@ namespace UnderworldRevisited.Shared
         // from the original: the 16-slot clock, the speed bytes of the creature table, the melee distances of
         // NPC_Goal5_Attack. What stays here is the physics substitute: the clearances below.
 
-        [Tooltip("Additional distance a creature keeps from diagonal walls. Diagonals need more than straight walls, because the creature's image follows the camera and overlaps a 45-degree wall differently at every rotation. 22 since 2026-09-28 (was 24): the original tests the corners of a box of the COMOBJ radius (2 eighths, 16 units), which against a 45-degree wall is 16 * 1.41 = 22.6 - and a diagonal corridor of two slant tiles is 45.25 wide, so 24 on each side shut every one of them (per user: Biden stuck at level 4, 15/33).")]
+        [Tooltip("Additional distance a creature keeps from diagonal walls. Diagonals need more than straight walls, because the creature's image follows the camera and overlaps a 45-degree wall differently at every rotation. 22: the original tests the corners of a box of the COMOBJ radius (2 eighths, 16 units), which against a 45-degree wall is 16 * 1.41 = 22.6 - and a diagonal corridor of two slant tiles is 45.25 wide, so 24 on each side would shut every one of them (Biden at level 4, 15/33).")]
         public float CritterDiagonalClearance = 22f;
 
-        [Tooltip("World units per radius point from COMOBJ.DAT. Every creature has radius 2 there. Larger values make creatures wider - then you can no longer get past a figure in a one-tile passage. 4 since 2026-09-17 (was 6, as wide as the player): in a SAVE4 of the original the player stood 20.25 units in front of Drog (player fine 64/160 on 13/35, Drog at eighths 2/2 plus 0xF), and our box of half width 12 plus the player radius 12 pushed the loaded player 4 units back, which made Drog look a quarter too small (per user with screenshots and the F1 position 816 / 2252 instead of 2248). With 4 the two may come within 20 units. Both have radius 2 in COMOBJ.DAT (goblin 71, adventurer 127), so the original evidently does not treat the radii as solid circles.")]
+        [Tooltip("World units per radius point from COMOBJ.DAT. Every creature has radius 2 there. Larger values make creatures wider - then you can no longer get past a figure in a one-tile passage. 4, not 6 as the player: in a saved game of the original the player stands 20.25 units in front of Drog (player fine 64/160 on 13/35, Drog at eighths 2/2 plus 0xF); a box of half width 12 plus the player radius 12 would push the loaded player 4 units back and make Drog look a quarter too small. With 4 the two may come within 20 units. Both have radius 2 in COMOBJ.DAT (goblin 71, adventurer 127), so the original evidently does not treat the radii as solid circles.")]
         public float CritterRadiusScale = 4f;
 
         [Tooltip("Distance a creature keeps from solid tiles (world units, 64 = one tile). Its image turns to face the camera and would otherwise partly stick into the wall. 0 switches the distance off.")]
         public float CritterWallClearance = 16f;
 
-        [Tooltip("Pull into the moongate at the end: seconds per step (64 steps). UW.EXE draws one frame per step without a wait; the original's frame rate is taken as 15 frames per second (per user, 2026-09-14: 0.1 too slow, one step per frame at 60 fps far too fast). 0 = one step per frame.")]
+        [Tooltip("Pull into the moongate at the end: seconds per step (64 steps). UW.EXE draws one frame per step without a wait; the original's frame rate is taken as 15 frames per second (0.1 looks too slow, one step per frame at 60 fps far too fast). 0 = one step per frame.")]
         [Range(0f, 0.2f)]
         public float MoongateStepSeconds = 1f / 15f;
 
@@ -383,32 +383,32 @@ namespace UnderworldRevisited.Shared
         [Range(0.05f, 5f)]
         public float VoidCreatureTurnSeconds = 0.5f;
 
-        [Tooltip("Distance a creature keeps from drops (world units): spots where the floor lies lower than it can climb. In the original creatures avoid the edge (per user, 2026-09-12: in our version a goblin on a ramp slid along the edge). Larger than the wall clearance, because a fall is worse than a wall.")]
+        [Tooltip("Distance a creature keeps from drops (world units): spots where the floor lies lower than it can climb. In the original creatures avoid the edge (at 0 a goblin on a ramp slides along it). Larger than the wall clearance, because a fall is worse than a wall.")]
         public float CritterDropClearance = 24f;
 
-        [Tooltip("Distance a WATER creature (the lurker) keeps from the shore, in world units. Stepping onto land is refused anyway; this keeps it from pressing against the bank, where half its picture would lie on dry ground (per user on the original, 2026-09-13). 0 switches it off.")]
+        [Tooltip("Distance a WATER creature (the lurker) keeps from the shore, in world units. Stepping onto land is refused anyway; this keeps it from pressing against the bank, where half its picture would lie on dry ground, as in the original. 0 switches it off.")]
         public float CritterShoreClearance = 16f;
 
         [Tooltip("Smallest collider height of a creature, in world units (one unit per picture pixel). The player climbs anything up to 16 units, so a flesh slug (15 pixels) or a rotworm (17) would be a step to walk onto instead of a body to bump into.")]
         public float CritterMinimumColliderHeight = 24f;
 
-        [Tooltip("How far a water creature is lifted above the tile floor, in world units. The painted ripple in its image lies three to four rows below the ground point, so at 0 the creature sits too deep. 10 was measured in the game: on level 1 the water tile floor is 16 and the lurker fits at y 26 (per user in the scene view, 2026-09-16). Negative sinks it. 0 since 2026-09-17: in the original a lurker lies exactly on the water floor (SAVE4, z 8 on floor 1), and its image is no longer cut off because the water floor no longer covers it (see UWOwnTile.hlsl). The lift of 10 made it look as if floating in front of walls.")]
+        [Tooltip("How far a water creature is lifted above the tile floor, in world units. Negative sinks it. 0: in the original a lurker lies exactly on the water floor (z 8 on floor 1). The painted ripple in its image lies three to four rows below the ground point, but the water floor does not cover it (see UWOwnTile.hlsl), and a lift of 10 makes it look as if floating in front of walls.")]
         public float SwimmerHeightOffset = 0f;
 
-        [Tooltip("Distance a WATER creature keeps from a HIGH edge - a solid tile or a floor more than one height level above the water - in world units. Larger than the shore distance, because against a wall rising out of the water the creature looked as if it were floating (per user, 2026-09-16). 24 since 2026-09-17: in a SAVE4 of the original a lurker pressed against a wall lay at ypos 5, 17 to 24 units from it; the floating came from the height, not from the distance. Like the shore distance it is a direction rule: it may not get closer than it already is.")]
+        [Tooltip("Distance a WATER creature keeps from a HIGH edge - a solid tile or a floor more than one height level above the water - in world units. Larger than the shore distance, because against a wall rising out of the water the creature looks as if it were floating. 24: in a saved game of the original a lurker pressed against a wall lies at ypos 5, 17 to 24 units from it. Like the shore distance it is a direction rule: it may not get closer than it already is.")]
         public float SwimmerHighEdgeClearance = 24f;
 
-        [Tooltip("The same for a WATER creature, and it has to be considerably larger. You fight a lurker from the SHORE, which lies one floor level (16 units) above the water. Standing there the player climbs another 16, so anything whose top is at or below the water floor plus 32 can be walked onto. A whole tile of 64 leaves a clear margin - in the original you cannot stand on a lurker from the shore either (per user, 2026-09-16).")]
+        [Tooltip("The same for a WATER creature, and it has to be considerably larger. You fight a lurker from the SHORE, which lies one floor level (16 units) above the water. Standing there the player climbs another 16, so anything whose top is at or below the water floor plus 32 can be walked onto. A whole tile of 64 leaves a clear margin - in the original you cannot stand on a lurker from the shore either.")]
         public float SwimmerMinimumColliderHeight = 64f;
 
-        [Tooltip("Vertical scale of creature images around their ground point; the width stays one unit per pixel. 1.3 since 2026-09-17: Drog on level 1 (SAVE4) stood at the same spot as in the original but looked squashed (per user with screenshots: he has to get bigger in any case). Measured about 1.35 from the screenshots, which was too much by eye; 1.25 still a little, 1.2 per user - all judged with square pixels. With DisplayAs4By3 on both screenshots side by side (Drog seen from behind in a corridor, same frame) he was as wide as in the original but about 8 percent shorter and looked bulkier (per user), so 1.3. Since 2026-10-29 the original's 1.25, its 4:5 (UWSpriteScale, in_scalebm; per user: keep to the original). Takes effect for frames built after the change, so reload the level.")]
+        [Tooltip("Vertical scale of creature images around their ground point; the width stays one unit per pixel. 1.25 is the original's, its 4:5 (UWSpriteScale, in_scalebm). Takes effect for frames built after the change, so reload the level.")]
         public float CritterSpriteHeightScale = UWDataImport.UWData.UWSpriteScale.PixelHeight;
 
-        [Tooltip("Horizontal shift of the wall texture on door frames and lintels, in tiles. 0.5 since 2026-09-17: the lintel above the portcullis behind Drog on level 1 needed its texture shifted (per user against the original, first estimate a quarter tile, confirmed at 0.5). Half a tile is exactly the difference between our frame UVs (-0.5 to 0.5 around the door centre) and the wall mesh (0 to 1 per tile), so the texture now lines up with the walls. Applied to every door frame since 2026-09-17 (per user); the setting was called PortcullisFrameTextureShift before. Takes effect on reload.")]
+        [Tooltip("Horizontal shift of the wall texture on door frames and lintels, in tiles. 0.5, as seen on the lintel above the portcullis behind Drog on level 1 in the original. Half a tile is exactly the difference between our frame UVs (-0.5 to 0.5 around the door centre) and the wall mesh (0 to 1 per tile), so with it the texture lines up with the walls. Applied to every door frame. Takes effect on reload.")]
         [UnityEngine.Serialization.FormerlySerializedAs("PortcullisFrameTextureShift")]
         public float DoorFrameTextureShift = 0.5f;
 
-        [Tooltip("Diagnosis of the creature AI: the Shift+F1 overlay then shows ONLY the looked-at creature, with the last eight decisions - goal changes, the flee roll with its numbers, refused steps. Debugging only, off for playing. Used for the lurker session of 2026-09-16/17 and switched off again afterwards; the tool stays for the next creature.")]
+        [Tooltip("Diagnosis of the creature AI: the Shift+F1 overlay then shows ONLY the looked-at creature, with the last eight decisions - goal changes, the flee roll with its numbers, refused steps. Debugging only, off for playing.")]
         public bool CritterTrace;
 
         [Tooltip("Logs why a pursuing creature could not take a step: tile, tile floor, what the ground ray found and how high the creature itself stands. At most one line per second and creature. Debugging only.")]
@@ -417,7 +417,7 @@ namespace UnderworldRevisited.Shared
         [Tooltip("Largest height difference a creature overcomes in one step (world units).")]
         public float CritterMaxStepHeight = 16f;
 
-        [Tooltip("Rotation steps per second for lava and water on walls and floors. The original moves the palette for this (uw-formats.txt 3.1.4); how fast is not stored anywhere in the data. Same value as AnimatedObjectFramesPerSecond: the fountain has four frames, the water four rotation steps, and in the original both run at the same rate (user, 2026-08-30). Also applies to creatures: the flames of the fire elemental sit on the same palette slots and, in the original as in ours, run at the same rate as lava and water (user, 2026-09-08).")]
+        [Tooltip("Rotation steps per second for lava and water on walls and floors. The original moves the palette for this (uw-formats.txt 3.1.4); how fast is not stored anywhere in the data. Same value as AnimatedObjectFramesPerSecond: the fountain has four frames, the water four rotation steps, and in the original both run at the same rate. Also applies to creatures: the flames of the fire elemental sit on the same palette slots and, in the original as in ours, run at the same rate as lava and water.")]
         [Range(1f, 30f)]
         public float PaletteRotationStepsPerSecond = 4f;
 
@@ -425,7 +425,7 @@ namespace UnderworldRevisited.Shared
         [Range(1f, 15f)]
         public float AnimatedObjectFramesPerSecond = 4f;
 
-        [Tooltip("Height offset of the animated objects in world units (one pixel = one unit). In the data the fountain water sits one height step (= 2 units) above its basin; in the original that is a hint at the draw order, not at the height, and in our version the order is handled by the depth offset in the shader. The fitting value by eye is -4 (user, 2026-08-30), i.e. two height steps - why it is exactly double is not resolved.")]
+        [Tooltip("Height offset of the animated objects in world units (one pixel = one unit). In the data the fountain water sits one height step (= 2 units) above its basin; in the original that is a hint at the draw order, not at the height, and in our version the order is handled by the depth offset in the shader. The fitting value by eye is -4, i.e. two height steps - why it is exactly double is not resolved.")]
         [Range(-8f, 8f)]
         public float AnimatedObjectHeightOffset = -4f;
 

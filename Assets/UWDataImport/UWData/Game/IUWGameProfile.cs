@@ -76,9 +76,9 @@ namespace UWDataImport.UWData
         /// game's only, from before the games had folders of their own (UWGameFolder.AdoptLegacyFile).</summary>
         bool AdoptsLegacyFiles { get; }
 
-        /// <summary>Whether the port builds a game of it (phase 0 step 5): the first game's yes; the
-        /// second's no until its formats and rules are there (phases 1 to 4) - the scene's start then
-        /// shows its main menu screen only.</summary>
+        /// <summary>What the scene's start does when this game could not be started (UWSceneStart): yes, the first game's,
+        /// and the setup screen asks for the game data; no, the second's, and its main menu screen stands alone, or the
+        /// first game starts instead where that cannot be read either. Both games are started and played the same.</summary>
         bool IsPlayable { get; }
 
         /// <summary>The layout of the game's archives, LEV.ARK and CNV.ARK among them (UWArk; phase 1
@@ -127,6 +127,12 @@ namespace UWDataImport.UWData
 
         /// <summary>The end's rows where the games part (UWEndRows).</summary>
         UWEndRows End { get; }
+
+        /// <summary>The command icons' function keys, F1 to F6 (UWCommandKeys).</summary>
+        UWCommandKeys CommandKeys { get; }
+
+        /// <summary>The quest log's entries (UWQuestTable).</summary>
+        UWQuestTable QuestTable { get; }
 
         /// <summary>The steps of the inventory where the games part (IUWInventoryVariant).</summary>
         IUWInventoryVariant Inventory { get; }

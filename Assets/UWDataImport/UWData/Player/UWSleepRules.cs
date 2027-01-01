@@ -101,7 +101,16 @@ namespace UWDataImport.UWData
         /// <summary>The dreams of Garamon exist as cutscenes 24 to 31 - octal in
         /// the file names, i.e. CS030 to CS037. The roll in Dream can also pick stages 8 and 9
         /// (cutscenes 32 and 33, CS040 and CS041), for which there is no file.</summary>
-        private const int FirstDreamCutscene = 0x18;
+        internal const int FirstDreamCutscene = 0x18;
+
+        /// <summary>The dreams that have a cutscene file, stages 0 to 7.</summary>
+        internal const int ShownDreamCount = 8;
+
+        /// <summary>The stage that Tyball's death makes due (UWSpecialDeaths).</summary>
+        private const int TyballDream = 2;
+
+        /// <summary>The stage that a Talisman thrown into the volcano too early makes due (UWEndgameRules).</summary>
+        private const int VolcanoDream = 3;
 
         /// <summary>This quest flag records which dreams have already played - one bit per
         /// dream.</summary>
@@ -468,6 +477,16 @@ namespace UWDataImport.UWData
             }
 
             _session.Quests.Set(DreamQuestFlag, flags ^ (1 << stage));
+        }
+
+        /// <summary>Whether quest flag 37 tells that the dream of this stage was dreamt: its bit is set by it, but for the two
+        /// the story makes due, whose bit is set while they wait and cleared by the dream. Tyball's has then been dreamt once he
+        /// is dead; of the volcano's the flag keeps nothing.</summary>
+        internal static bool WasDreamt(int flags, int stage, bool isTyballDead)
+        {
+            bool isSet = (flags & (1 << stage)) != 0;
+
+            return stage == TyballDream ? isTyballDead && !isSet : stage != VolcanoDream && isSet;
         }
 
         /// <summary>Which dream is due, or -1 for none - see Dream.</summary>

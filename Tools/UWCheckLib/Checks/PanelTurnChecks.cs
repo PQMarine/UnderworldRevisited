@@ -66,7 +66,7 @@ namespace UnderworldRevisited.Tools
             ExpectBool("turn: from the stats the chain goes back to the inventory", turn.ChainTarget == UWPanelTurn.SideEnum.Inventory, true);
 
             turn.Show(UWPanelTurn.SideEnum.Runes);
-            ExpectBool("turn: from the rune shelf the chain goes to the inventory, not the stats (per user 2026-09-03)",
+            ExpectBool("turn: from the rune shelf the chain goes to the inventory, not the stats",
                 turn.ChainTarget == UWPanelTurn.SideEnum.Inventory, true);
             ExpectBool("turn: from the rune shelf the rune bag goes back to the inventory", turn.RuneBagTarget == UWPanelTurn.SideEnum.Inventory, true);
 

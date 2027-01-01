@@ -90,7 +90,7 @@ namespace UWDataImport.UWData
 
             done = true;
 
-            switch (UWClickRules.TalkToThing(obj.ID, IsPrincess(session.Data, obj)))
+            switch (UWClickRules.TalkToThing(obj.ID, session.Data?.Terrain.IsChainedPrincess(obj) == true))
             {
                 case UWClickRules.ThingTalkAnswer.ChantMantra:
                     session.Use.AskMantra();
@@ -109,14 +109,8 @@ namespace UWDataImport.UWData
         /// <summary>The shrine and the chained princess.</summary>
         public bool AnswersTalk(UWGameSession session, UWObject? obj)
         {
-            return obj != null && UWClickRules.ThingAnswers(UWClickRules.TalkToThing(obj.ID, IsPrincess(session.Data, obj)));
-        }
-
-        /// <summary>Whether the decal's wall texture is the chained princess (w64_types 8, TERRAIN.DAT).</summary>
-        private static bool IsPrincess(UWGameData? data, UWObject obj)
-        {
-            return data != null && data.Terrain.IsLoaded && obj.Texture != null
-                && data.Terrain.GetWallTerrain(obj.Texture.Index) == UWTerrain.TerrainType.ChainedPrincess;
+            return obj != null && UWClickRules.ThingAnswers(UWClickRules.TalkToThing(obj.ID,
+                session.Data?.Terrain.IsChainedPrincess(obj) == true));
         }
 
         /// <summary>This game's UWConversationFacts.</summary>

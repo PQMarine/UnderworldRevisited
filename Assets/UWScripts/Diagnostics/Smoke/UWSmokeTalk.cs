@@ -129,7 +129,7 @@ namespace UnderworldRevisited.Diagnostics
         }
 
         /// <summary>"Move how many?" in a classic conversation has the answers' scroll for itself, nothing of it goes into the
-        /// message scroll, and the answers come back after it.</summary>
+        /// message scroll; answered, its line stands for a moment (converse_event_loop), then the answers come back.</summary>
         private IEnumerator CountInClassicTalk(UWConversationScreen conversation)
         {
             UWObject coins = new UWObject(SmokeCoinId) { HasQuantity = true, Quantity = 5 };
@@ -150,14 +150,22 @@ namespace UnderworldRevisited.Diagnostics
             for (int frame = 0; frame < 4; frame++)
                 yield return null;
 
+            string answered = string.Join("|", scroll.Lines);
+            bool stands = scroll.IsLookShown;
+
+            yield return Until("the answered count gone", () => !scroll.IsLookShown, 4f);
+            yield return null;
+
             string after = string.Join("|", scroll.Lines);
 
             if (!asked || during != UWCountPrompt.Question.TrimEnd() + " 1")
                 Fail("talk count", !asked ? "the stack did not ask how many" : "the scroll shows " + during);
+            else if (!stands || !answered.StartsWith(UWCountPrompt.Question.TrimEnd(), StringComparison.Ordinal))
+                Fail("talk count", "the answered line does not stand, the scroll shows " + answered);
             else if (after != answers || Scene.Scroll.SaidCount != said)
                 Fail("talk count", after != answers ? "after it stands " + after : "the message scroll got a line");
             else
-                Ok("talk count", "alone in the answers' scroll, then the answers again");
+                Ok("talk count", "alone in the answers' scroll, answered it stands for a moment, then the answers again");
         }
 
         /// <summary>The coin, a thing that comes in stacks, in both games.</summary>
@@ -242,6 +250,36 @@ namespace UnderworldRevisited.Diagnostics
                     wrong = "the count still stands after its answer";
 
                 text += ", two of five coins taken from the trade slot";
+
+                // THE CLICK THAT ENDS A LOOK MARKS NOTHING, the next one does.
+                trade.DropOnPlayerSlot(slot, new UWObject(SmokeCoinId));
+
+                bool marked = trade.PlayerSelected[slot];
+                Vector2? at = FindPoint(point => Modern.Conversation.TryGetTradeSlotAt(point, out bool npc, out int found) && !npc && found == slot);
+
+                if (wrong == null && at.HasValue)
+                {
+                    conversation.ShowLookText("You see a coin.");
+                    yield return Frames(3);
+
+                    bool shown = conversation.View.Scroll.IsLookShown;
+
+                    yield return Click(false, at.Value, at.Value);
+
+                    bool ended = shown && !conversation.View.Scroll.IsLookShown;
+                    bool kept = trade.PlayerSelected[slot] == marked;
+
+                    yield return Click(false, at.Value, at.Value);
+
+                    if (!ended || !kept)
+                        wrong = !ended ? "a click on the trade slot did not end the look" : "the click that ended the look marked the trade slot too";
+                    else if (trade.PlayerSelected[slot] == marked)
+                        wrong = "a click on the trade slot marked nothing";
+
+                    text += ", the click that ends a look marks nothing";
+                }
+
+                trade.TakeFromPlayerSlot(slot);
             }
 
             Scene.Scheme.Choose(UWControlScheme.SchemeEnum.Original);

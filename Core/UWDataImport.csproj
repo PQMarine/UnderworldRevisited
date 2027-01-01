@@ -12,7 +12,7 @@
     The language level matches what Unity 6 compiles, so nothing can creep in here that
     the editor would then refuse.
 
-    NAMESPACES (cleanup phase 10, 2026-10-26): one assembly, the parts told apart by namespace,
+    NAMESPACES: one assembly, the parts told apart by namespace,
     so that the rules core a port must mirror stands apart from what only feeds an engine.
     Audio, Presentation and Install have a folder of their own; UWData has one for each topic (Combat, Magic, Traps, ...),
     all in the one namespace.
@@ -31,7 +31,7 @@
       UWDataImport.Install   the GOG installation: finding game.gog, extracting it, the folder
                              dialog's logic (UWGogInstall, UWGameFolderBrowser)
 
-    THE RULES ON THEIR OWN (cleanup plan 2, phase C step 7, 2026-12-01): Core/Rules/UWRules.csproj compiles the rules
+    THE RULES ON THEIR OWN: Core/Rules/UWRules.csproj compiles the rules
     namespace and DataImport.cs without the UI models of Core/UWUiModels.txt; it builds with the self-check, so the
     boundary holds. This project still compiles every file, for the tools.
   -->

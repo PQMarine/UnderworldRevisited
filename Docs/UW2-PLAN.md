@@ -784,9 +784,8 @@ step by step: from step 2 on it has a character, from step 5 on a new game makes
    button in the view acts by the command as mous_in_3d (none or Look: the first game's "You see ..."
    with the block 4 name; Use: a door; the rest "not yet"), the left button still the door until part
    C. The walk's lines (locked, saved, not saved, nothing there, not yet) are the port's texts, English
-   and German. OPEN: UW2.EXE's F-keys (F1 use, F2 fight, F3 talk, F4 look, F5 get, F6 options) are not
-   the first game's - the command keys follow the first game's bindings until the second game gets key
-   defaults of its own.
+   and German. UW2.EXE's F-keys (F1 fight, F2 use, F3 get, F4 talk, F5 look, F6 options) are not
+   the first game's: the second game has key defaults of its own (UWCommandKeys).
    PART C BUILT 2026-10-29 (38179a89), CONFIRMED in the game by the user the same day - STEP 1 COMPLETE: mous_player and parse_playin are the same code in
    both games (UE uw1 and uw2 game/PLAYER.C mous_player, motion/PLAYMOVE.C), only the window differs - so
    the pointer's eight regions (fifteenths 5, 3 and 6 of 208 x 128, UWClassicLayoutUw2.PointerZones) pick
@@ -826,8 +825,8 @@ step by step: from step 2 on it has a character, from step 5 on a new game makes
    original - sheathed it is not drawn at all; the fight icon draws it (adjust_weapon: three steps,
    ready, three to sheathe, an eighth of a second each), its kind from the hand (PLAYDATA.C: a melee
    weapon by OBJECTS.DAT's skill, else the fist), WEAP.DAT and WEAP.GR by hand and kind, its sixteen
-   colours WEAP.CM's set for the body (load_weapcm; the first game's weapons are still shown
-   untinted). Swings and the sway with the speed are the fight's (phase 4). And do_fbuf_bms draws
+   colours WEAP.CM's set for the body (load_weapcm; the first game's weapons follow the same
+   rule, UWWeaponColours). Swings and the sway with the speed are the fight's (phase 4). And do_fbuf_bms draws
    3DWIN.GR 0 over the view each frame: the gargoyle's teeth in its first row, which the view had
    covered since step 1 (its second row equals the screen's pixels there; the frame buffer's y counts
    up, a picture's top row in the view is 127 - y).

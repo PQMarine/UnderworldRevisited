@@ -1,4 +1,4 @@
-# Makes the MADE-UP Japanese-looking test language "xj" (2026-11-08): every English word of the port's
+# Makes the MADE-UP Japanese-looking test language "xj": every English word of the port's
 # texts and of the game's strings becomes an invented run of kanji, hiragana or katakana, the words are
 # joined without blanks and the punctuation turns full-width, as Japanese writes. No language's words and
 # no text of the game: only the structure (ids, block/index, placeholders, codes) is kept, so the files

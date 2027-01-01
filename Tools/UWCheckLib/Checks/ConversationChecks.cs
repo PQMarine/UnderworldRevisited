@@ -83,7 +83,7 @@ namespace UnderworldRevisited.Tools
                 otherCode[1054] = 1581;
                 otherCode[1409] = 11;
 
-                UWConversations.Conversation other = new UWConversations.Conversation { Slot = 3, Code = otherCode };
+                UWConversations.Conversation other = new UWConversations.Conversation { Game = UWGame.Uw1, Slot = 3, Code = otherCode };
 
                 ExpectBool("conversation patch: other words at Goldthirst's places are left alone",
                     UWConversationPatches.GetCode(other) == otherCode, true);
@@ -260,6 +260,66 @@ namespace UnderworldRevisited.Tools
             ExpectBool("conversation: the hand-made program finishes", state == UWConversationVM.RunState.Finished, true);
             ExpectInt("conversation: play_hp untouched after a callee wrote -1 on the saved base pointer",
                 vm.GetImportedGlobal("play_hp"), 113);
+        }
+
+        /// <summary>A built-in takes the arguments it needs from the top of the stack, whatever count the script gives; where
+        /// one is missing, nothing happens (UWConversationVM.GetArgumentAddress). The calls are the scripts' own: a
+        /// Trilkhai's get_quest, Altara's set_quest and a goblin guard's set_attitude in the second game,
+        /// Sseetharee's set_race_attitude in the first.</summary>
+        private void CheckConversationArguments()
+        {
+            Check.Str("arguments: get_quest with one", CalledWith("get_quest", 18), "get 18");
+            Check.Str("arguments: get_quest with two asks for the last (conversation 59)", CalledWith("get_quest", 18, 1), "get 1");
+            Check.Str("arguments: set_quest with two", CalledWith("set_quest", 11, 1), "set 11 1");
+            Check.Str("arguments: set_quest with one sets nothing (conversation 45)", CalledWith("set_quest", 11), string.Empty);
+            Check.Str("arguments: set_attitude with two", CalledWith("set_attitude", 140, 0), "set_attitude 140 0");
+            Check.Str("arguments: set_attitude with one turns nobody (conversation 1)", CalledWith("set_attitude", 1), string.Empty);
+            Check.Str("arguments: set_race_attitude with one turns nobody (conversation 15)", CalledWith("set_race_attitude", 3), string.Empty);
+            Check.Str("arguments: a function of any count gets all it is given", CalledWith("babl_hack", 3, 2, 1), "babl_hack 3 2 1");
+        }
+
+        /// <summary>What a script's call of one function with these values brings to the host.</summary>
+        private string CalledWith(string function, params int[] values)
+        {
+            const int FunctionId = 5;
+
+            List<ushort> code = new List<ushort>();
+
+            void Word(UWConversationDisassembler.Opcode opcode, int? operand = null)
+            {
+                code.Add((ushort)opcode);
+
+                if (operand.HasValue)
+                    code.Add((ushort)operand.Value);
+            }
+
+            // One local each, as the scripts' compiler lays them out, and one above them nobody writes.
+            Word(UWConversationDisassembler.Opcode.START);
+            Word(UWConversationDisassembler.Opcode.PUSHBP);
+            Word(UWConversationDisassembler.Opcode.SPTOBP);
+            Word(UWConversationDisassembler.Opcode.PUSHI, values.Length + 1);
+            Word(UWConversationDisassembler.Opcode.ADDSP);
+
+            for (int index = 0; index < values.Length; index++)
+            {
+                Word(UWConversationDisassembler.Opcode.PUSHI, values[index]);
+                Word(UWConversationDisassembler.Opcode.PUSHI_EFF, index + 1);
+                Word(UWConversationDisassembler.Opcode.SWAP);
+                Word(UWConversationDisassembler.Opcode.STO);
+                Word(UWConversationDisassembler.Opcode.PUSHI_EFF, index + 1);
+            }
+
+            Word(UWConversationDisassembler.Opcode.PUSHI, values.Length);
+            Word(UWConversationDisassembler.Opcode.CALLI, FunctionId);
+            Word(UWConversationDisassembler.Opcode.EXIT_OP);
+
+            UWConversations.Conversation conversation = new UWConversations.Conversation { Code = code.ToArray() };
+            conversation.Imports.Add(new UWConversations.Import { Name = function, IdOrAddress = FunctionId, ImportType = UWConversations.FunctionImportType });
+
+            FakeScriptHost host = new FakeScriptHost(_context);
+            UWConversationVM.RunState state = new UWConversationVM(conversation, host, null, false).Run();
+
+            return state == UWConversationVM.RunState.Finished ? string.Join("; ", host.Calls) : state.ToString();
         }
     }
 }

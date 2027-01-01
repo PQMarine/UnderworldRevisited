@@ -34,7 +34,7 @@ namespace UnderworldRevisited.Tools
             ExpectBool("paperdoll: the body at 260/11, the same as UWHudArt's",
                 UWPaperdollLayout.BodyX == 260 && UWPaperdollLayout.BodyY == 11
                 && UWPaperdollLayout.BodyX == UWHudArt.PaperdollBodyX && UWPaperdollLayout.BodyY == UWHudArt.PaperdollBodyY, true);
-            ExpectBool("paperdoll: helmet 267/10 (one pixel up, per user 2026-09-23), gloves 261/42",
+            ExpectBool("paperdoll: helmet 267/10 (one pixel up), gloves 261/42",
                 UWPaperdollLayout.HelmetX == 267 && UWPaperdollLayout.HelmetY == 10
                 && UWPaperdollLayout.GlovesX == 261 && UWPaperdollLayout.GlovesY == 42, true);
             ExpectBool("paperdoll: chest 262/22, legs 268/24, boots 266/66",

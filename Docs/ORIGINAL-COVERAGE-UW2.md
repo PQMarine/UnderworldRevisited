@@ -238,7 +238,7 @@ None.
 | `MousReSave3d` | mouse, 2026-11-25: plumbing - the same in the frame buffer |
 | `drawMouse` | mouse, 2026-11-25: plumbing - draws the cursor |
 | `draw3dMouse` | mouse, 2026-11-25: plumbing - draws the cursor into the frame buffer |
-| `keyboard_mouse` | mouse, 2026-11-25: DEVIATION, BOTH GAMES (Exhumed: UW1's MOUSE.C has it too) - Tab and Shift+Tab jump the pointer between the view, the panel and the bottom right, the keypad's 1 to 9 warp it towards that edge or corner; left out on purpose in the first game already, Tab is the help (per user 2026-11-25; Docs/DEVIATIONS.md, no keyboard pointer) |
+| `keyboard_mouse` | mouse, 2026-11-25: DEVIATION, BOTH GAMES (Exhumed: UW1's MOUSE.C has it too) - Tab and Shift+Tab jump the pointer between the view, the panel and the bottom right, the keypad's 1 to 9 warp it towards that edge or corner; left out on purpose in the first game already, Tab is the help (Docs/DEVIATIONS.md, no keyboard pointer) |
 | `warpMouse` | mouse, 2026-11-25: DEVIATION, BOTH GAMES - the keyboard warp keyboard_mouse starts; see there |
 | `mouse_btns` | mouse, 2026-11-25: DEVIATION, BOTH GAMES - INS and DEL as the left and right button, and Alt+H's mouse_hand swapping the two; left out with the keyboard pointer, see keyboard_mouse |
 | `init_input` | mouse, 2026-11-25: plumbing - the key table's start (ours: UWControls, UWHotkeys) |

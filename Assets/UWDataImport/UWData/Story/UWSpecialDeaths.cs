@@ -75,9 +75,9 @@ namespace UWDataImport.UWData
 
         private const int PrisonerQuestFlag = 6;
 
-        private const int GazerQuestFlag = 4;
+        internal const int GazerQuestFlag = 4;
 
-        private const int RodricQuestFlag = 11;
+        public const int RodricQuestFlag = 11;
 
         /// <summary>The dying Tyball.</summary>
         private const int TyballCutscene = 2;

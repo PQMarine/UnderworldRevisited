@@ -346,13 +346,15 @@ namespace UWDataImport.UWData
             return Strings.Blocks[1].Strings[index];
         }
 
+        public const int LevelMessageBlock = 9;
+
         /// <summary>Level-related event messages (block 9), e.g. the texts of the a_text string
         /// traps - see UWObjectMechanics.GetTextTrapStringIndex for how the index is formed. Block
         /// 9 also contains global texts (intro sequence, special messages like "The doors are
         /// securely locked.") in the lower 64 entries, which do NOT belong to a level.</summary>
         public string GetLevelMessage(int index)
         {
-            return Strings.Blocks[9].Strings[index];
+            return Strings.Blocks[LevelMessageBlock].Strings[index];
         }
 
         /// <summary>Cutscene animation from the "cuts" folder, which lies NEXT TO "data" (i.e.

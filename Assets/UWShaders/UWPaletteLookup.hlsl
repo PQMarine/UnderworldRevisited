@@ -21,20 +21,19 @@
 //
 // DISTANCE IN THE PLANE ONLY
 //
-// The original is a tile renderer: it shades by the distance between TILES, height
-// does not enter into it. Measuring in 3D space instead adds the eye height -
-// with a tile width of 64 units and an eye height of about one tile, that pushes a
-// floor point right in front of the feet out to one and a half tiles and the top edge of a
-// wall by a whole one. That is exactly what was visible: the image was about one tile too
-// dark everywhere (per user, compared with the original, 2026-09-05).
+// The original is a tile renderer: it shades by the distance between TILES, height does not enter
+// into it. Measuring in 3D space instead adds the eye height - with a tile width of 64 units and an
+// eye height of about one tile, that pushes a floor point right in front of the feet out to one and
+// a half tiles and the top edge of a wall by a whole one. The image would be about one tile too
+// dark everywhere.
 //
 // ALL textures here must be point filtered, and all except the colour table linear -
 // otherwise a gamma corrected in-between colour comes out instead of an index.
 //
-// AT THE SCREEN'S RESOLUTION, NOT 320 BY 200 - A DELIBERATE DEVIATION (per user, 2026-09-27;
-// Todo.md section 8, "Far objects are drawn fine, not coarse"): the original draws into a 320
-// by 200 frame, so far sprites turn into a few coarse blocks there; this renderer keeps the
-// colours, the shading and the dithering cell of the original's pixel, but not its resolution.
+// AT THE SCREEN'S RESOLUTION, NOT 320 BY 200 - A DELIBERATE DEVIATION (Docs/DEVIATIONS.md, "Far
+// objects are drawn fine, not coarse"): the original draws into a 320 by 200 frame, so far sprites
+// turn into a few coarse blocks there; this renderer keeps the colours, the shading and the
+// dithering cell of the original's pixel, but not its resolution.
 
 #ifndef UW_PALETTE_LOOKUP_INCLUDED
 #define UW_PALETTE_LOOKUP_INCLUDED
@@ -50,11 +49,9 @@ SAMPLER(sampler_UWShadeTable);
 TEXTURE2D(_UWRotationTable);
 SAMPLER(sampler_UWRotationTable);
 
-// Set per frame by UWRenderPathHost (via UWShadePalette.ApplyGlobals). _UWLightLevel is
-// the light level 0 to 7, _UWRotationStep the current step of the palette rotation,
-// _UWRotationStepCount the number of rotation steps, _UWTileSpacing the edge length
-// of a tile in world units. (_UWCutoffDistance, the view distance per light level, went on
-// 2026-10-24: no shader read it - the distance shading is the shade table's.)
+// Set per frame by UWRenderPathHost (via UWShadePalette.ApplyGlobals). _UWLightLevel is the light
+// level 0 to 7, _UWRotationStep the current step of the palette rotation, _UWRotationStepCount the
+// number of rotation steps, _UWTileSpacing the edge length of a tile in world units.
 float _UWLightLevel;
 float _UWRotationStep;
 float _UWRotationStepCount;
@@ -141,38 +138,36 @@ float UWShadeLevel(float pfTileDistance)
     return clamp(lfLevel, 0.0, UW_SHADE_LEVELS - 1.0);
 }
 
-// THE SHADE OF A POLYGON'S CORNER (per user, 2026-10-30: the original looks less regular, ours has
-// round circles around the player). The original shades walls, floors and ceilings by their corners:
-// smooth_over (Underworld Exhumed uw1 3d/SMOOTH.ASM) takes each corner's distance to the eye in eighths
-// of a tile, in its own view space (the dungeon shader's UWDungeonCornerDistance), as (distance *
-// Shading >> 6) + DistanceBeforeShading, at least 0, +
-// StartingLightLevel, at most 15, and the fill steps that linearly across the polygon on the screen
-// (GRENTRY.ASM _seg003_F77). So its bands run straight on each polygon and kink at the tile edges. The
-// dungeon shader computes this in the vertex stage and hands it on with noperspective.
+// THE SHADE OF A POLYGON'S CORNER, which keeps the bands from being round circles about the player. The
+// original shades walls, floors and ceilings by their corners: smooth_over (Underworld Exhumed uw1
+// 3d/SMOOTH.ASM) takes each corner's distance to the eye in eighths of a tile, in its own view space
+// (the dungeon shader's UWDungeonCornerDistance), as (distance * Shading >> 6) + DistanceBeforeShading,
+// at least 0, + StartingLightLevel, at most 15, and the fill steps that linearly across the polygon on
+// the screen (GRENTRY.ASM _seg003_F77). So its bands run straight on each polygon and kink at the tile
+// edges. The dungeon shader computes this in the vertex stage and hands it on with noperspective.
 //
 // x Shading, y DistanceBeforeShading, z StartingLightLevel, w ViewingDistance of the light level
 // (UWShades, set by UWRenderPathHost). Beyond the view distance a tile is not drawn at all
 // (preset_grid); one tile on the corners go to 15, so that the last tile fades instead of ending hard.
 //
-// THE CORNER AS CLIPPED (measured the same day on a pair of screenshots: the floor right, the walls
-// 20 to 30 percent too dark): smooth_over reads the records after the polygon was clipped to the view.
-// A wall reaches the ceiling, far above the screen, and its true top corner is far away; the
-// original's is where the screen cuts the wall. So pfCornerDistance is the distance to the corner
-// pulled into the view (the shader's UWDungeonCornerDistance), in eighths of a tile.
+// THE CORNER AS CLIPPED (else the walls come out 20 to 30 percent too dark): smooth_over reads the
+// records after the polygon was clipped to the view. A wall reaches the ceiling, far above the screen,
+// and its true top corner is far away; the original's is where the screen cuts the wall. So
+// pfCornerDistance is the distance to the corner pulled into the view (the shader's
+// UWDungeonCornerDistance), in eighths of a tile.
 float4 _UWShadeFormula;
 
 // x the view's X scale, y the zoom on the depth (UWRenderPathHost, from UWClassicLayout.Frame).
 float4 _UWViewScale;
 
-// THE VISION GRID'S REACH ON A LEVEL WITHOUT LIGHT (UW2 beta gate, 2026-11-25, per user with a pair of screenshots of the
-// Ethereal Void: ours showed the bridge behind the door and far pieces the original leaves black). The original walks its
-// vision grid only over cells within the light level's radius (preset_grid, Underworld Exhumed uw2 3d/VIEW3D.C: a cell
-// whose whole-number distance cSqRt(dx * dx + dy * dy) exceeds curvrad is "not seen"), and draws nothing in the rest -
-// on an unlit level too, where nothing darkens with distance. Elsewhere those cells end at the darkest shade anyway
-// (UWCornerLevel's last tile, the shade table's 15), so the cut is set only there (_UWSightCut, UWRenderPathHost), hard
-// at the cell's edge as the original's. pOCellWS is a point in the cell the thing belongs to: a sprite's or a model's or a
-// door's pivot (an object drawn whole or not at all), a wall's or floor's pixel nudged towards the eye (a wall lies on the
-// edge between two cells and is the open one's).
+// THE VISION GRID'S REACH ON A LEVEL WITHOUT LIGHT (the Ethereal Void: the bridge behind the door and far pieces, which
+// the original leaves black). The original walks its vision grid only over cells within the light level's radius
+// (preset_grid, Underworld Exhumed uw2 3d/VIEW3D.C: a cell whose whole-number distance cSqRt(dx * dx + dy * dy) exceeds
+// curvrad is "not seen"), and draws nothing in the rest - on an unlit level too, where nothing darkens with distance.
+// Elsewhere those cells end at the darkest shade anyway (UWCornerLevel's last tile, the shade table's 15), so the cut
+// is set only there (_UWSightCut, UWRenderPathHost), hard at the cell's edge as the original's. pOCellWS is a point in
+// the cell the thing belongs to: a sprite's or a model's or a door's pivot (an object drawn whole or not at all), a
+// wall's or floor's pixel nudged towards the eye (a wall lies on the edge between two cells and is the open one's).
 float _UWSightCut;
 
 bool UWBeyondSight(float3 pOCellWS)
@@ -215,10 +210,9 @@ float UWCornerLevel(float pfCornerDistance, float3 pOPositionWS, float3 pOCamera
 // TWO PATTERNS to choose from:
 //
 //   Checkerboard two thresholds, 0.25 and 0.75. This gives exactly ONE in-between level:
-//                below a quarter entirely the lower level, above three quarters entirely the
-//                upper one, in between half and half. The user took a close-up
-//                of the original and sees a clean checkerboard pattern there, finer than
-//                texels (2026-09-05) - that matches this and not a finer
+//                below a quarter entirely the lower level, above three quarters entirely the upper
+//                one, in between half and half. A close-up of the original shows a clean
+//                checkerboard pattern, finer than texels - that matches this and not a finer
 //                matrix.
 //
 //   Matrix       sixteen thresholds over 4 by 4. Gives softer gradations, but looks
@@ -233,11 +227,10 @@ float UWCornerLevel(float pfCornerDistance, float3 pOPositionWS, float3 pOCamera
 // size. A pattern of single screen pixels would be too fine by that factor and
 // would just flicker when moving.
 //
-// The user measured cells of 4x4, 5x5, 2x3 and 1x4 pixels in the original, plus
-// skipped pixels (2026-09-05). That is not the game but scaling by a
-// non-integer factor: at about 5.4x, nearest neighbour repeats some source pixels
-// five times, some six times, and drops some entirely. In the game itself the pattern is
-// regular.
+// Cells of 4x4, 5x5, 2x3 and 1x4 pixels, plus skipped pixels, can be measured in a window of the
+// original. That is not the game but scaling by a non-integer factor: at about 5.4x, nearest
+// neighbour repeats some source pixels five times, some six times, and drops some entirely. In the
+// game itself the pattern is regular.
 float UWDitherThreshold(float2 pOScreenPosition)
 {
     float2 lOCell = floor(pOScreenPosition / max(_UWDitherScale, 1.0));
@@ -270,17 +263,15 @@ float UWDitherThreshold(float2 pOScreenPosition)
 // their own brightness value per vertex (node 00D4, see UW3DModel.VertexDarkValues),
 // which varies across the face and gives it its contour.
 //
-// ADDED, not replaced: a chest in the distance is darker than one at your feet, but its
-// contour stays the same. Both are darkenings and add up. The user
-// observed in the original that the shading of these faces looks dithered exactly
-// like that of the walls (2026-09-05) - so it is the same calculation, just with an
-// additional term, and not a separate colouring.
+// ADDED, not replaced: a chest in the distance is darker than one at your feet, but its contour
+// stays the same. Both are darkenings and add up. In the original the shading of these faces is
+// dithered exactly like that of the walls - so it is the same calculation, just with an additional
+// term, and not a separate colouring.
 //
-// DITHER INSTEAD OF ROUNDING. An 8-bit renderer cannot paint an in-between brightness, it has
-// only the sixteen levels from LIGHT.DAT. To land in between anyway, the
-// original spreads the two neighbouring levels across the surface in a checkerboard. This explains two
-// observations of the original at once (per user, 2026-09-05): the soft transitions
-// on the floor and the rougher look of the textures - it is one effect, not two.
+// DITHER INSTEAD OF ROUNDING. An 8-bit renderer cannot paint an in-between brightness, it has only the
+// sixteen levels from LIGHT.DAT. To land in between anyway, the original spreads the two neighbouring
+// levels across the surface in a checkerboard. This explains two observations of the original at once:
+// the soft transitions on the floor and the rougher look of the textures - it is one effect, not two.
 //
 // The threshold depends on the position on the SCREEN, not on the surface. The pattern
 // is thus fixed in the image and shifts when you move - just like in a
@@ -369,9 +360,9 @@ half4 UWShadeAtLevel(float pfIndex, float pfDistanceLevel, float pfExtraLevel, f
 {
     // FULL BRIGHT (an unlit level such as the Void, or the debug brightness): the light drops out, the distance
     // with it. A model's own shades stay (the extra level: Gouraud corners, a flat face's shade) - the original's
-    // do_rect sets the light register to locsqmod * lighton, 0 there, and the face's shades still add on top (per
-    // user 2026-11-22: the Void's moongates are dark at the corners and light in the middle, dithered; ours were
-    // one flat colour). Without such shades it is level zero, the pure palette colours.
+    // do_rect sets the light register to locsqmod * lighton, 0 there, and the face's shades still add on top (the
+    // Void's moongates are dark at the corners and light in the middle, dithered). Without such shades it is
+    // level zero, the pure palette colours.
     if (_UWFullBright > 0.5 && pfExtraLevel <= 0.0)
         return UWShadeLookup(pfIndex, 0.0);
 
@@ -469,13 +460,13 @@ half4 UWPaletteColourIndexed(float pfIndex, float pfExtraLevel, float3 pOPositio
     return half4(lOColour.rgb, 1.0h);
 }
 
-// XFER.DAT AS THE ORIGINAL APPLIES IT (audit row 12, 2026-09-27). The fog cloud, the smoke
-// and the ghosts are made of indices that do not paint a colour but replace the pixel BEHIND
-// them through a table (UWTransparencyTables). The original's frame holds indices; ours holds
-// colours - but in this renderer every one of them is a palette colour, so the cube
-// _UWInverseLookup (six bits a channel) turns it back into its index, and _UWXferColours holds
-// for every table (row) and background index (column) the colour the table makes of it. No
-// shading on top: the background is already shaded, and so is the table's result.
+// XFER.DAT AS THE ORIGINAL APPLIES IT. The fog cloud, the smoke and the ghosts are made of indices
+// that do not paint a colour but replace the pixel BEHIND them through a table
+// (UWTransparencyTables). The original's frame holds indices; ours holds colours - but in this
+// renderer every one of them is a palette colour, so the cube _UWInverseLookup (six bits a channel)
+// turns it back into its index, and _UWXferColours holds for every table (row) and background index
+// (column) the colour the table makes of it. No shading on top: the background is already shaded,
+// and so is the table's result.
 //
 // The index atlas marks such a pixel in its GREEN channel: the table number plus one (see
 // UWObjectAtlasBuilder and UWCritterAtlasBuilder); its red and alpha keep the old fixed blend,

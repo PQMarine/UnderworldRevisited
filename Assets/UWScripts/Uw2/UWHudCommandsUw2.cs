@@ -123,8 +123,7 @@ namespace UnderworldRevisited.Uw2
 
         /// <summary>
         /// A click on the bar chooses (deal_with_icons): the same command again takes it back to none, the options icon opens the
-        /// options' game page. The keys are the hotkeys' (UWGameKeys), with the first game's by meaning; UW2.EXE's own (F1 use, F2
-        /// fight, F3 talk, F4 look, F5 get, F6 options; game/PLAYER.C:241-246) come with the second game's key defaults.
+        /// options' game page. The keys are the hotkeys' (UWGameKeys), F1 to F6 in the bar's order (UWCommandKeys).
         /// </summary>
         internal void ReadClicks()
         {

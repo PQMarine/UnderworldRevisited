@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    THE AOT PROBE (cleanup plan 2, phase H step 2, 2026-12-21): the engine-free core compiled ahead of time into a
-    native library, as the Unreal front end would load it (Todo 11.7: one C# core over NativeAOT). Nothing here ships.
+    THE AOT PROBE: the engine-free core compiled ahead of time into a
+    native library, as the Unreal front end would load it (one C# core over NativeAOT). Nothing here ships.
     It answers two things: does the whole core compile under NativeAOT, and which trim and AOT warnings are left.
 
     The self-check builds it as an ordinary managed library (the ToolsBuild rule). The native compile is by hand, it

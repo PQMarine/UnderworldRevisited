@@ -37,7 +37,7 @@ namespace UnderworldRevisited.Tools
             ExpectBool("top: open", menu.IsOpen && menu.Page == UWOptionsMenuModel.PageEnum.Top, true);
             ExpectInt("top: the background of all option buttons", menu.Background, 1);
             Check.Str("top: save, restore, music, sound, detail, return, quit", OptionsEntries(menu), "6 8 10 12 14 16 18");
-            ExpectInt("top: SAVE is lit at once (per user, 2026-09-26)", menu.KeyEntry, 0);
+            ExpectInt("top: SAVE is lit at once", menu.KeyEntry, 0);
             ExpectBool("top: every entry can be chosen", menu.IsEntryClickable(0) && menu.IsEntryClickable(6), true);
             ExpectInt("top: the lit entry shows its second picture", menu.PictureOf(0), 7);
             ExpectInt("top: the others their first", menu.PictureOf(1), 8);
@@ -55,7 +55,7 @@ namespace UnderworldRevisited.Tools
             ExpectInt("keys: without a highlight Down starts on the first usable entry", menu.StepKeyEntry(-1, 1), 0);
             ExpectInt("keys: without a highlight Up starts on the last", menu.StepKeyEntry(-1, -1), 6);
             menu.HighlightByClick(2);
-            ExpectBool("keys: a click moves the highlight (per user, 2026-09-27)", menu.IsLit(2) && !menu.IsLit(6), true);
+            ExpectBool("keys: a click moves the highlight", menu.IsLit(2) && !menu.IsLit(6), true);
             menu.ResetKeyEntryIfPageChanged();
             ExpectInt("keys: the same page keeps its highlight", menu.KeyEntry, 2);
 

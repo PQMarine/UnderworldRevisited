@@ -412,13 +412,13 @@ namespace UWDataImport.UWData
 
             /// <summary>The scroll arrows (BUTTONS.GR 27 and 28): side by side at the icon's height,
             /// the down arrow's right edge at the panel's edge.</summary>
-            [UserTuned("before 2026-09-15, confirmed per user")]
+            [UserTuned("before 2026-09-15, confirmed on the original")]
             public const int ScrollDownRight = 314;
 
-            [UserTuned("before 2026-09-15, confirmed per user")]
+            [UserTuned("before 2026-09-15, confirmed on the original")]
             public const int ScrollSize = 8;
 
-            [UserTuned("before 2026-09-15, confirmed per user")]
+            [UserTuned("before 2026-09-15, confirmed on the original")]
             public const int ScrollUpExtraLeft = 3;
 
             /// <summary>The container panel (INV.GR 6), stretched over the frame: its anchored

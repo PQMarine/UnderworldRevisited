@@ -24,9 +24,9 @@ Shader "UW/DecalPalette"
         [HideInInspector] _Cull ("Cull", Float) = 0
 
         // The floor of the model's own tile, per renderer (UWObjectSpawner) - only read with the keyword _UW_OWN_TILE,
-        // which only the textured faces of 3D models carry (their own copy of the material), as UW/ModelPalette does for
-        // the single-coloured faces. Without it a model's textured face lost against its own coloured faces (per user
-        // 2026-11-16: a table leg showed through the table's top) - see UWOwnTile.hlsl.
+        // which only the textured faces of 3D models carry (their own copy of the material), as UW/ModelPalette does
+        // for the single-coloured faces. Without it a model's textured face loses against its own coloured faces (a
+        // table leg shows through the table's top) - see UWOwnTile.hlsl.
         [HideInInspector] _UWModelFloorY ("Model Floor", Float) = -100000
         // A bridge's ties with the planes of its tile, per renderer (UWObjectSpawner) - see UWModelOwnTileDepth.
         [HideInInspector] _UWTieBias ("Painter tie shift", Float) = 0
@@ -103,9 +103,9 @@ Shader "UW/DecalPalette"
                 #endif
                 ) : SV_Target
             {
-                // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight) - an object whole or
-                // not at all, by the cell it stands in, as the original sorts it (GAMESORT.C): its pivot, not the pixel
-                // (a bridge reaches a tenth of a tile into the next cell, per user 2026-11-25 one tile too far).
+                // Beyond the vision grid's reach on an unlit level nothing is drawn (UWBeyondSight) - an object whole
+                // or not at all, by the cell it stands in, as the original sorts it (GAMESORT.C): its pivot, not the
+                // pixel (a bridge reaches a tenth of a tile into the next cell and would show one tile too far).
                 if (UWBeyondSight(UWTowardEye(TransformObjectToWorld(float3(0.0, 0.0, 0.0)))))
                     discard;
 

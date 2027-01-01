@@ -440,6 +440,8 @@ namespace UWDataImport.UWData
         /// (UWInventoryModel.IsQuietChange). The status is stale after every change, a quiet one too.</summary>
         private void OnInventoryChanged()
         {
+            Session.QuestLog.NoteCarried();
+
             if (Host == null)
                 return;
 

@@ -99,46 +99,42 @@ namespace UnderworldRevisited.Tools
             // use: Look with the trap search and its yes/no question (UWSessionLook plus
             // UWTrapDisarming), Use, Pickup with the trigger link it fires, TalkTo, Combat,
             // the weapon toggle, and the driver that calls the player tick.
-            { "seg024", "built", "the player commands and the tick driver, each routine checked 2026-09-21" },
+            { "seg024", "built", "the player commands and the tick driver" },
 
             // It is the original's object STORAGE: the fixed arrays
             // of 256 mobile and 768 static slots, their free lists, the chain of a tile and of
             // a container, and the lookups over them. We keep objects in C# lists instead and
             // rebuild exactly this layout when saving (UWLevelWriter), so the mechanics do not
             // transfer - a structural deviation. ONE RULE
-            // inside it does not follow from the layout and IS missing with us: when the free
-            // list runs out, GetFreeObject_seg027_446 calls CullObjects_seg027_2861_329, which
-            // sweeps the tile map from far away towards the player and throws low priority
-            // objects out.
+            // inside it does not follow from the layout: when the free list runs out,
+            // GetFreeObject_seg027_446 calls CullObjects_seg027_2861_329, which sweeps the tile
+            // map from far away towards the player and throws low priority objects out - built in
+            // UWObjectLimitRules.
             { "seg027", "storage", "the object arrays, free lists and chains - we keep lists and rebuild the layout on save" },
 
             // Everything in it is built: sleeping and making camp
             // (UWSleepRules), the mantra at the shrine with the skill gain and both of its
             // messages (UWShrineRules, UWPlayerVitals), hunger, Garamon dreams, eating, the
             // trap search behind the look command, Gate Travel and the teleport lookup, the
-            // level-up message. THE ONE GAP is SleepingOnDamagingSurface_ovr143_C7A - sleeping
-            // on lava hurts in the original and not with us; the doors that sleeping closes are a
-            // gap too.
-            { "ovr143", "built", "sleep, camp, shrine, hunger, dreams, eating, gate travel - except the damage while sleeping, see Todo" },
+            // level-up message, the damage of sleeping on lava (SleepingOnDamagingSurface_ovr143_C7A,
+            // UWDamageRequest.SleepSurface) and the doors that sleeping closes.
+            { "ovr143", "built", "sleep, camp, shrine, hunger, dreams, eating, gate travel" },
 
             // The trap and special overlay. Built: teleport, change
             // tile, damage trap, spell trap, trespass, bullfrog, the emerald puzzle, the
             // talking door, the platform, fishing, item repair and its durability, the reset
-            // of the identification. THREE GAPS, all of them a_do trap actions or a death
-            // script: the exploding book (quality 41), Free Arial (57) and the
-            // quake trap (60 to 62), plus TyballDeath_ovr107_13D1.
-            { "ovr107", "built", "traps and special cases - except three do-trap actions and Tyball's death, see Todo" },
+            // of the identification, the exploding book (quality 41), Free Arial (57), the quake trap
+            // (60 to 62) and TyballDeath_ovr107_13D1 (UWSpecialDeaths).
+            { "ovr107", "built", "traps and special cases" },
 
             // The trigger and trap core, and it is ours: the trigger
             // dispatcher with its skill check and its recursion, the trap dispatcher, creating
             // a trap for the class 8 spells, disarming, the Reveal spell that fires a look
             // trigger, talking to an NPC - all built in UWTrapRules, UWTrapDisarming and
-            // UWAreaSpellRules. TWO THINGS are open: the doors that sleeping
-            // closes (FindAndCloseDoors_ovr153_15C4), and the respawn - our UWRespawnRules
-            // was built from the reference and should be held against
-            // TriggerCreateObjectTrap_ovr153_1517, which is what the original runs from the
-            // player update and from sleeping.
-            { "ovr153", "built", "triggers and traps - except the doors on sleeping and a check of the respawn, see Todo" },
+            // UWAreaSpellRules -, the doors that sleeping closes
+            // (FindAndCloseDoors_ovr153_15C4, UWSleepRules.CloseDoorsAtNight) and the respawn
+            // (TriggerCreateObjectTrap_ovr153_1517, UWRespawnRules).
+            { "ovr153", "built", "triggers and traps, the doors on sleeping, the respawn - except the reset of the mobile objects before a sleep's respawn" },
 
             // Nothing missing. Goal and gtarg setting (the brain),
             // calming the creatures and tidying the mobile objects when leaving a level
@@ -153,11 +149,9 @@ namespace UnderworldRevisited.Tools
             // The inventory panel and what happens in it: dragging
             // between the slots, the containers with their capacity (UWContainerCapacity), the
             // question "Move how many?" when a stack is split (UWItemDrag), the weight display,
-            // the slot clicks. ONE QUESTION is open: the container
-            // logic calls Eat when something is dropped on slot 0, which looks like eating by
-            // dropping food on the paperdoll - we do not have that, and it wants one try in
-            // the original before anything is built.
-            { "ovr121", "built", "the inventory panel, containers, splitting a stack, the weight - except the drop that eats, see Todo" },
+            // the slot clicks. The container logic calls Eat when something is
+            // dropped on slot 0, the paperdoll's head (UWItemUse.TryEat).
+            { "ovr121", "built", "the inventory panel, containers, splitting a stack, the weight, eating by a drop on the head" },
 
             // Nothing missing. Character creation and its screens:
             // InitPlayer_ovr098_0 fills the player and his critter row (we cite it in
@@ -190,12 +184,10 @@ namespace UnderworldRevisited.Tools
             // unlock, the key, the lockpick, the container, the spike, the oil flask, the rock
             // hammer, the pole, reading, repairing, the light sources, the wand charges, the
             // enchantment of an item, the "Use ... on what?" prompt, and the clearing of an
-            // object with the trigger it fires. TWO GAPS of the name sweep live here and have
-            // their own rows: the orb rock on Tyball's orb (TybalsOrb_seg040_A12) and the
-            // exploding book. ONE MORE: CalculateAttackScorePlayer_seg022_FF6
-            // reads this segment's GetItemEnchantment, which bears on the difficulty bonus
-            // in the attack score.
-            { "seg040", "built", "using things and the doors - except the orb, the book and the difficulty bonus, see Todo" },
+            // object with the trigger it fires, the orb rock on Tyball's orb (TybalsOrb_seg040_A12,
+            // UWMissileHitRules), and the exploding book. CalculateAttackScorePlayer_seg022_FF6
+            // reads this segment's GetItemEnchantment for the difficulty bonus in the attack score.
+            { "seg040", "built", "using things and the doors" },
 
             // The player's own motion and the state that hangs on it:
             // calculating a step from the command, the initial pass, falling and stopping,
@@ -298,7 +290,7 @@ namespace UnderworldRevisited.Tools
             { "seg040_1FF6", "firing an object's trigger link - built in UWTrapRules as the trigger chain" },
             { "seg024_24DC_109B", "the inventory action behind it (skill check plus trigger link) - reached through ovr121, which is built" },
             { "seg040_352B_254B", "the click path into the projectile spells - built through UWCommandMode and UWTargetSpellRules" },
-            { "seg040_352B_16C4", "using a class 4/2 object - bedroll, musical instrument, silver seed, spike, cursed items: all built in UWItemUse and its host (checked 2026-09-21 during the ovr143 pass)" },
+            { "seg040_352B_16C4", "using a class 4/2 object - bedroll, musical instrument, silver seed, spike, cursed items: all built in UWItemUse and its host" },
 
             // The two routines the disassembler named without a segment.
             { "DefuseTrap_sub_8E27D", "disarming a trap - built in UWTrapDisarming with its three messages" },

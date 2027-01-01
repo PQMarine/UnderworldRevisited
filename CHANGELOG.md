@@ -10,6 +10,27 @@ against its code and, where noted, by playing the original. The deliberate excep
 
 ## [Unreleased]
 
+## [0.34.0] - 2027-01-02
+
+### Added
+
+- A quest log in the help, switched on with "Quest log in the help" in the Gameplay window, off by default. It shows the tasks you have heard of, in the words you were told, and which are done or no longer possible. You can write a note to each task, and tick off those the game cannot tell are done. A warning appears when the game can no longer be won. In an older save the tasks the game knows are done are listed too, mostly without the lines. Both games.
+
+### Closer to the original
+
+- Ultima Underworld II, classic scheme: F1 to F6 are the original's: fight, use, get, talk, look, options. F6 also closes the options. Keys you have changed stay. The modern scheme keeps F1 for the game menu.
+- Classic scheme: in a conversation the answered "Move how many?" stands for a moment before the answers come back, and a key ends a text shown there as a click does. Both games.
+- Ultima Underworld: the hand on the weapon has your character's skin colour.
+- Creatures that go home after a night or when you leave a level do so only where they have room. Both games.
+
+### Fixed
+
+- Ultima Underworld II: a goblin guard you have bribed no longer turns hostile, and Relk's head no longer counts as the death of the spy beneath the castle.
+- Ultima Underworld II, bugs of the original: a conversation with Felix no longer gets stuck in one line, he gives his reward also when Freemis was dead before he asked for it, and Killorn Keep falls only when both brain creatures are dead.
+- Ultima Underworld, a bug of the original: Ranthru takes his book, not the first thing you offer.
+- Ultima Underworld II: F switches the font over the open map too.
+- Modern scheme: a click on a flask no longer acts on the world behind it, and the click that ends a text in a conversation no longer marks a trade slot. Both games.
+
 ## [0.33.0] - 2026-12-31
 
 ### Added

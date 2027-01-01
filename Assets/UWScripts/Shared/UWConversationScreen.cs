@@ -121,13 +121,13 @@ namespace UnderworldRevisited.Shared
             if (View.Scroll.IsInputShown || UpdateText())
                 return;
 
-            // THE LOOK'S TEXT gives way after its two seconds, or at once on a left click, which only brings the answers back and
-            // chooses nothing, as in the original. Nothing else runs while it stands: no answer is chosen under it.
+            // THE LOOK'S TEXT gives way after its two seconds, or at once on a left click or (classic) a key, which only brings
+            // the answers back and chooses nothing, as in the original. Nothing else runs while it stands: no answer is chosen under it.
             if (View.Scroll.IsLookShown)
             {
                 // [MORE] AND THE BUTTONS' RELEASE after the last page are the scroll's (UWConversationScroll.StepLook).
                 if (View.Scroll.StepLook(Font(), Time.frameCount, Time.unscaledTime, Input.Mouse.LeftReleased,
-                    Input.Mouse.LeftHeld || Input.Mouse.RightHeld, _pageOn ?? (_pageOn = PageOn)))
+                    Input.Mouse.LeftHeld || Input.Mouse.RightHeld, !IsModern && Typing.AnyKeyPressed, _pageOn ?? (_pageOn = PageOn)))
                     DrawScroll();
 
                 return;
@@ -436,10 +436,15 @@ namespace UnderworldRevisited.Shared
             DrawScroll();
         }
 
-        /// <summary>The input was answered: the answers come back.</summary>
+        /// <summary>The input was answered: in the classic conversation its line stands for a moment as in the original, in the
+        /// modern one the answers come back at once.</summary>
         internal void EndInputLine()
         {
-            View.Scroll.EndInput();
+            if (!IsModern && Session != null && !_closing && Font() != null)
+                View.Scroll.EndInputAsLook(Font(), Time.frameCount, Time.unscaledTime, Input.Mouse.LeftHeld);
+            else
+                View.Scroll.EndInput();
+
             DrawScroll();
         }
 

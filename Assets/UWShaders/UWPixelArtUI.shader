@@ -1,8 +1,8 @@
-// The modern UI's pictures in colour - the leather, the slot circles, the shelf, the flasks,
-// the paperdoll - at ANY scale (UWModernHud.PixelScale, free since 2026-10-03, per user): each
-// texel stays a hard square and only the one screen pixel across a seam between two texels is
-// blended. No uneven pixel widths as with plain point filtering at a scale like 2.5, and no blur
-// as with bilinear. At a whole-number scale it gives exactly the texels.
+// The modern UI's pictures in colour - the leather, the slot circles, the shelf, the flasks, the
+// paperdoll - at ANY scale (UWModernHud.PixelScale): each texel stays a hard square and only the
+// one screen pixel across a seam between two texels is blended. No uneven pixel widths as with
+// plain point filtering at a scale like 2.5, and no blur as with bilinear. At a whole-number scale
+// it gives exactly the texels.
 //
 // The four texels around the seam are fetched at their centres and mixed with their opacity,
 // so the texture's own filter mode does not matter - the classic HUD's point-filtered pictures
@@ -74,12 +74,12 @@ Shader "UW/PixelArtUI"
             float4 _MainTex_ST;
             float4 _MainTex_TexelSize;
 
-            // THE HALLUCINATION'S PALETTE ON THE ORIGINAL'S PICTURES (2026-11-26, per user's note of 2026-11-08: the
-            // modern flasks and the minimap kept their colours): the material of UWPixelArtUI.ApplyOriginal sets
-            // _UWFromPalette, UWUiPaletteSwap sets _UWUiHallucination while the other palette is shown. Each texel goes
-            // back to its index of palette 0 and takes that index's colour in row 0 of the colour table, as UW/UIPaletteSwap
-            // does - per texel before the seams are blended, so a seam mixes two palette colours. The port's own art
-            // (leather, wood) keeps the plain material and its colours.
+            // THE HALLUCINATION'S PALETTE ON THE ORIGINAL'S PICTURES, the modern flasks and the minimap among them: the
+            // material of UWPixelArtUI.ApplyOriginal sets _UWFromPalette, UWUiPaletteSwap sets _UWUiHallucination while
+            // the other palette is shown. Each texel goes back to its index of palette 0 and takes that index's colour
+            // in row 0 of the colour table, as UW/UIPaletteSwap does - per texel before the seams are blended, so a
+            // seam mixes two palette colours. The port's own art (leather, wood) keeps the plain material and its
+            // colours.
             float _UWFromPalette;
             float _UWUiHallucination;
             sampler2D _UWColourTable;
@@ -139,8 +139,8 @@ Shader "UW/PixelArtUI"
                 float2 seam = floor(at + 0.5);
                 float2 blend = clamp((at - seam) / max(fwidth(at), 1e-5), -0.5, 0.5) + 0.5;
                 // Only texels of the picture: at its edge the neighbour beyond it is the edge texel
-                // itself, whatever the texture's wrap mode (2026-10-19, as UW/IconPalette: with
-                // Repeat the opposite edge was blended into the edge pixels).
+                // itself, whatever the texture's wrap mode (as UW/IconPalette: with Repeat the
+                // opposite edge would be blended into the edge pixels).
                 float2 low = clamp(seam - 0.5, 0.5, size - 0.5) / size;
                 float2 high = clamp(seam + 0.5, 0.5, size - 0.5) / size;
 

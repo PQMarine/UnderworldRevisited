@@ -3188,7 +3188,7 @@ namespace UnderworldRevisited.World
                 return;
             }
 
-            info.DescribeBy(() => BuildWritingText(prefix, text));
+            info.DescribeBy(() => Session.Look.ReadWriting(prefix, text));
         }
 
         /// <summary>
@@ -3320,28 +3320,6 @@ namespace UnderworldRevisited.World
             try
             {
                 return _data.GameData.GetTextureDescription(index);
-            }
-            catch
-            {
-                return string.Empty;
-            }
-        }
-
-        /// <summary>Finished display text of a wall inscription: lead-in ("The writing
-        /// reads: ") plus the actual text, both from string block 8 - see
-        /// UWObjectMechanics.GetWritingPrefixIndex/GetWritingTextIndex. Trailing
-        /// line breaks are dropped, inner ones stay (some texts are multi-line).</summary>
-        private string BuildWritingText(int prefixIndex, int textIndex)
-        {
-            try
-            {
-                string prefix = _data.GameData.GetReadableText(prefixIndex) ?? string.Empty;
-                string text = _data.GameData.GetReadableText(textIndex) ?? string.Empty;
-
-                // Built only to be shown (looked at or used): what the writing teaches (GitHub issue 19).
-                Session.Knowledge.SawString(UWKnowledgeSources.WritingBlock, textIndex, null);
-
-                return (prefix.TrimEnd('\r', '\n') + text).TrimEnd('\r', '\n');
             }
             catch
             {

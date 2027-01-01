@@ -45,11 +45,12 @@ As in 1992: the mouse pointer is visible and steers the walking.
 | J or Space | Jump |
 | 1, 2, 3 | Look down, straight ahead, up |
 | Q, E | Sink, rise - while hovering or flying |
-| F1 to F6 | Options, talk, get, look, fight, use - the command icons, as in the original |
+| F1 to F6 | The command icons, as in the original. Ultima Underworld: options, talk, get, look, fight, use. Ultima Underworld II: fight, use, get, talk, look, options |
 | F7 | Turn the panel between inventory and character |
 | F8 | Cast the runes on the shelf (the modern scheme has G) |
+| F9 | Track |
 | F10 | Make camp |
-| Tab | The help window: spells, mantras, own notes and the game's manual (not with Alt, so Alt+Tab to another program leaves it alone) |
+| Tab | The help window: spells, mantras, own notes, the quest log (switched on in the Gameplay window) and the game's manual (not with Alt, so Alt+Tab to another program leaves it alone) |
 | Ctrl+S, R, M, F, D, Q | Save, restore, music, sound, detail, quit - the options shortcuts of the original |
 | M, F | The map (with a map in the pack), the modern font |
 

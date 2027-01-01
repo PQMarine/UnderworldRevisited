@@ -332,6 +332,9 @@ namespace UWDataImport.UWData
             TalismanOutcome outcome = DropTalismanInLava(talisman.ID, world.LevelIndex, tileX, tileY, alive,
                 _session.Story.TalismansDestroyable, out remaining);
 
+            if (outcome == TalismanOutcome.Flame || outcome == TalismanOutcome.Last)
+                _session.QuestLog.Notes.Note(UWQuestNotes.KindEnum.Destroyed, talisman.ID);
+
             if (outcome == TalismanOutcome.Last)
             {
                 if (world.Presentation != null)

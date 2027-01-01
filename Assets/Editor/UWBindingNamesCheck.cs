@@ -45,7 +45,7 @@ public static class UWBindingNamesCheck
             "Player|ToggleMap|0|<Keyboard>/numpad5", "Player|ModernUse|0|<Keyboard>/f", "Player|EasyModifier|0|<Keyboard>/rightAlt",
             "Player|WalkSlow|0|<Keyboard>/capsLock", "Player|ModernUse|1|<Gamepad>/dpad/left", "Player|PadClick|0|<Gamepad>/buttonNorth",
             "Player|Menu|1|<Gamepad>/select", "Player|PadBack|0|<Gamepad>/leftShoulder", "Player|PadPointer|0|<Gamepad>/leftStickPress",
-            "Player|EasyForward|0|<Keyboard>/k"
+            "Player|EasyForward|0|<Keyboard>/k", "Player|KeyFight|0|<Keyboard>/f5", "Player|KeyUse|0|"
         }
     };
 
@@ -184,6 +184,8 @@ public static class UWBindingNamesCheck
         foreach (UWKeyBindings.Entry entry in UWKeyBindings.Entries)
             text.Append(entry.Key).Append(" | ").Append(Input.Names.Label(entry)).Append(" | ").Append(Input.Names.Name(entry)).Append('\n');
 
+        DumpCommandKeysUw2(text, controls);
+
         DumpSections(text, "help, modern", new UWHelpControls(Input).Build(true));
         DumpSections(text, "help, classic", new UWHelpControls(Input).Build(false));
 
@@ -210,6 +212,27 @@ public static class UWBindingNamesCheck
                 text.Append(actionName).Append(" = ").Append(action.bindings[0].effectivePath).Append('\n');
             }
         }
+    }
+
+    /// <summary>The command keys with the second game chosen (UWCommandKeys): their names, and the paths on the controls.</summary>
+    private static void DumpCommandKeysUw2(StringBuilder text, UWControls controls)
+    {
+        UWDataImport.Install.UWInstallation installation = UWProgramStart.Scene.Installation;
+        IUWGameProfile before = installation.Game;
+
+        text.Append("-- the second game's command keys\n");
+        installation.Game = UWGameProfiles.Uw2;
+        Input.Bindings.ApplySchemeKeys(controls, false);
+
+        foreach (UWKeyBindings.Entry entry in UWKeyBindings.Entries)
+        {
+            if (entry.Command.HasValue)
+                text.Append(entry.Key).Append(" | ").Append(Input.Names.Name(entry)).Append(" | ")
+                    .Append(controls.FindAction(entry.Map, entry.Action).bindings[entry.Binding].effectivePath).Append('\n');
+        }
+
+        installation.Game = before;
+        Input.Bindings.ApplySchemeKeys(controls, false);
     }
 
     private static void DumpPad(StringBuilder text)

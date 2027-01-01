@@ -78,6 +78,9 @@ namespace UnderworldRevisited.Shared
             /// <summary>One of the debug keys (DebugEntries): greyed and silent while UWUserSettings.DebugKeys
             /// is off.</summary>
             public bool Debug;
+
+            /// <summary>One of the command icons' keys: its built-in key is the running game's (UWCommandKeys).</summary>
+            public UWAct? Command;
         }
 
         private static readonly Entry[] s_entries =
@@ -127,13 +130,13 @@ namespace UnderworldRevisited.Shared
             MakeEntry("Player", "ToggleMap", 0, "keys.map"),
             MakeEntry("Player", "ToggleFont", 0, "keys.font"),
             MakeEntry("Player", "ToggleHelp", 0, "keys.help"),
-            MakeEntry("Player", "KeyOptions", 0, "keys.options"),
-            MakeEntry("Player", "KeyTalk", 0, "keys.talk"),
-            MakeEntry("Player", "KeyGet", 0, "keys.get"),
-            MakeEntry("Player", "KeyLook", 0, "keys.look_mode"),
-            MakeEntry("Player", "KeyFight", 0, "keys.fight"),
-            MakeEntry("Player", "KeyUse", 0, "keys.use_mode"),
-            MakeEntry("Player", "KeyPanel", 0, "keys.panel"),
+            Command(UWAct.KeyOptions, "keys.options", SchemeEnum.Both),
+            Command(UWAct.KeyTalk, "keys.talk", SchemeEnum.Classic),
+            Command(UWAct.KeyGet, "keys.get", SchemeEnum.Classic),
+            Command(UWAct.KeyLook, "keys.look_mode", SchemeEnum.Classic),
+            Command(UWAct.KeyFight, "keys.fight", SchemeEnum.Classic),
+            Command(UWAct.KeyUse, "keys.use_mode", SchemeEnum.Classic),
+            MakeEntry("Player", "KeyPanel", 0, "keys.panel", SchemeEnum.Classic),
             MakeEntry("Player", "KeyCast", 0, "keys.cast", SchemeEnum.Classic),
             MakeEntry("Player", "KeyTrack", 0, "keys.track"),
             MakeEntry("Player", "KeyCamp", 0, "keys.camp"),
@@ -197,6 +200,15 @@ namespace UnderworldRevisited.Shared
             return new Entry { Map = map, Action = action, Binding = binding, LabelId = labelId, Scheme = scheme, Number = number };
         }
 
+        private static Entry Command(UWAct act, string labelId, SchemeEnum scheme)
+        {
+            Entry entry = MakeEntry("Player", UWActionTable.NameOf(act), 0, labelId, scheme);
+
+            entry.Command = act;
+
+            return entry;
+        }
+
         private static Entry Shift(Entry entry)
         {
             entry.WithShift = true;
@@ -236,9 +248,20 @@ namespace UnderworldRevisited.Shared
 
         private const string RightStickPress = "<Gamepad>/rightStickPress";
 
+        /// <summary>The key or button an entry has while the player has not changed it: path, the one UWControls binds - but a
+        /// command's is the running game's in the scheme in force (UWCommandKeys), and a gamepad stick's press follows the
+        /// stick swap.</summary>
+        internal string BuiltInPath(Entry entry, string path)
+        {
+            if (entry.Command.HasValue)
+                return "<Keyboard>/f" + _scene.Installation.Game.CommandKeys.KeyOf(entry.Command.Value, _scene.IsModernScheme);
+
+            return entry.Gamepad ? SwappedPress(path) : path;
+        }
+
         /// <summary>With the sticks swapped, a stick's press goes with its stick - for the buttons the
         /// player has not changed.</summary>
-        internal string SwappedPress(string path)
+        private string SwappedPress(string path)
         {
             if (!_scene.Settings.GamepadSwapSticks)
                 return path;
@@ -346,13 +369,20 @@ namespace UnderworldRevisited.Shared
             return notice;
         }
 
+        /// <summary>
+        /// THE PLAYER'S KEY FOR AN ENTRY. A keyboard entry given its built-in key is unchanged again and keeps no line: a line
+        /// counts in both games, and a command's built-in key is each game's own (UWCommandKeys). A gamepad button keeps its
+        /// line, which holds it where it is when the sticks are swapped.
+        /// </summary>
         public void Set(Entry entry, string path)
         {
             List<string> lines = _scene.Settings.KeyBindings;
             string prefix = entry.Key + "|";
 
             lines.RemoveAll(line => line != null && line.StartsWith(prefix));
-            lines.Add(prefix + path);
+
+            if (entry.Gamepad || !SamePath(_input.Names.Path(entry), path))
+                lines.Add(prefix + path);
 
             _scene.Settings.Save();
 
@@ -450,11 +480,11 @@ namespace UnderworldRevisited.Shared
                 // AN EMPTY PATH IS NOT "DEFAULT" BUT "NO BINDING": applying "" to every unchanged entry
                 // would switch the whole control off, and "Back to default" would leave nothing working at all.
                 // Without an override the override has to be REMOVED.
-                // An unchanged gamepad button on a stick's press follows the stick swap (SwappedPress).
+                // An unchanged entry may have another built-in key than the one bound (BuiltInPath).
                 string builtIn = action.bindings[entry.Binding].path;
 
-                if (customPath == null && entry.Gamepad && SwappedPress(builtIn) != builtIn)
-                    customPath = SwappedPress(builtIn);
+                if (customPath == null && BuiltInPath(entry, builtIn) != builtIn)
+                    customPath = BuiltInPath(entry, builtIn);
 
                 if (customPath == null)
                     action.RemoveBindingOverride(entry.Binding);
@@ -470,6 +500,48 @@ namespace UnderworldRevisited.Shared
         }
 
         /// <summary>
+        /// THE KEYS THAT HANG ON THE GAME AND THE SCHEME: the commands' (UWCommandKeys) and the easy steps'. Called when the
+        /// start has chosen its game (UWSceneStart) and when the scheme changes (UWControlScheme.Apply).
+        /// </summary>
+        public void ApplySchemeKeys(UWControls controls, bool modern)
+        {
+            foreach (Entry entry in s_entries)
+            {
+                InputAction action = entry.Command.HasValue ? FindAction(controls, entry) : null;
+
+                if (action == null)
+                    continue;
+
+                string path = _input.Names.Path(entry);
+
+                PutOverride(action, entry.Binding, path != action.bindings[entry.Binding].path ? path : null);
+            }
+
+            ApplyEasySteps(controls, modern);
+        }
+
+        /// <summary>A binding's override, null for none. Changed only when it differs from what it holds - a change has to
+        /// switch the action off and on, which drops a press already held.</summary>
+        private static void PutOverride(InputAction action, int binding, string customPath)
+        {
+            if (action.bindings[binding].overridePath == customPath)
+                return;
+
+            bool wasEnabled = action.enabled;
+
+            if (wasEnabled)
+                action.Disable();
+
+            if (customPath == null)
+                action.RemoveBindingOverride(binding);
+            else
+                action.ApplyBindingOverride(binding, customPath);
+
+            if (wasEnabled)
+                action.Enable();
+        }
+
+        /// <summary>
         /// THE EASY STEPS FOLLOW THE WALK AND TURN KEYS (UWEasyMovement.FollowedKeys): each step's action (EasyForward,
         /// EasyBack, EasyTurnLeft, EasyTurnRight) gets the key in force of the walk or turn binding it belongs to in the scheme
         /// modern, as an override of its one binding - none where that key is its built-in one, so with
@@ -478,9 +550,8 @@ namespace UnderworldRevisited.Shared
         ///
         /// The steps have no entries of their own, so a line for them in an old settings.json
         /// ("Player|EasyForward|0|...") is not applied: it stays in the file as it
-        /// is and does nothing. An action's override is changed only when it differs from what it holds -
-        /// a change has to switch the action off and on, which drops a press already held. Called with
-        /// the bindings (ApplyTo) and when the scheme changes (UWControlScheme.Apply).
+        /// is and does nothing. An override that is there already stays (PutOverride). Called with
+        /// the bindings (ApplyTo) and with the scheme's keys (ApplySchemeKeys).
         /// </summary>
         public void ApplyEasySteps(UWControls controls, bool modern)
         {
@@ -495,23 +566,8 @@ namespace UnderworldRevisited.Shared
                     continue;
 
                 string path = _input.Names.EasyStepPath(followed, modern);
-                string customPath = path != null && path != action.bindings[0].path ? path : null;
 
-                if (action.bindings[0].overridePath == customPath)
-                    continue;
-
-                bool wasEnabled = action.enabled;
-
-                if (wasEnabled)
-                    action.Disable();
-
-                if (customPath == null)
-                    action.RemoveBindingOverride(0);
-                else
-                    action.ApplyBindingOverride(0, customPath);
-
-                if (wasEnabled)
-                    action.Enable();
+                PutOverride(action, 0, path != null && path != action.bindings[0].path ? path : null);
             }
         }
 

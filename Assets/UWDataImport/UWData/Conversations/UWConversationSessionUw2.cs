@@ -7,14 +7,11 @@ namespace UWDataImport.UWData
     /// <summary>
     /// THE SECOND GAME'S BUILT-INS (UW2 plan phase 3 step 7), as Underworld Exhumed's uw2 conv/BABLHACK.C and
     /// conv/CONVERSE.C have them. What the record holds is done here (the quests, the numbered variables, the X
-    /// clocks, the skills set outright); teleports and the portrait are noted for the conversation screen, and
-    /// the built-ins whose rules come in phase 4 write what they would do into RulesToCome.
+    /// clocks, the skills set outright); teleports and the portrait are noted for the conversation screen. A
+    /// babl_hack mode without a rule is noted in MissingFunctions.
     /// </summary>
     public partial class UWConversationSession
     {
-        /// <summary>babl_hack's and the skills' answers while their rules are not built.</summary>
-        public readonly List<string> RulesToCome = new List<string>();
-
         /// <summary>teleport_player: done when the conversation is over (do_babl_teleport).</summary>
         public bool HasPlayerTeleport { get; private set; }
 
@@ -149,12 +146,6 @@ namespace UWDataImport.UWData
             return call.Argument(call.Arguments.Count - fromEnd);
         }
 
-        private void Note(string call)
-        {
-            if (!RulesToCome.Contains(call))
-                RulesToCome.Add(call);
-        }
-
         private int XClock(int clock, int value)
         {
             if (FileUw2 == null)
@@ -238,7 +229,10 @@ namespace UWDataImport.UWData
                     return _game.ConversationRulesUw2.ChangeCharges(Trade != null ? Trade.Handles.Resolve(FromEnd(call, 2)) : null, FromEnd(call, 3));
             }
 
-            Note("babl_hack " + mode);
+            string unknown = "babl_hack " + mode;
+
+            if (!MissingFunctions.Contains(unknown))
+                MissingFunctions.Add(unknown);
 
             return 0;
         }

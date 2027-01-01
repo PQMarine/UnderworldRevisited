@@ -92,7 +92,11 @@ namespace UWDataImport.UWData
             IUWGrammar grammar = _session.Texts.Grammar;
 
             if (!string.IsNullOrEmpty(talisman))
+            {
+                _session.QuestLog.Notes.Note(UWQuestNotes.KindEnum.Recognised, item.ID);
+
                 return grammar.LookSentence(grammar.LiteralPhrase(talisman));
+            }
 
             int count = item.PieceCount;
 

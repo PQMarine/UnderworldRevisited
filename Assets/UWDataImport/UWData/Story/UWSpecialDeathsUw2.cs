@@ -82,8 +82,18 @@ namespace UWDataImport.UWData
 
         public const int ToryWhoAmI = UWScheduleRulesUw2.ToryWhoAmI;
 
-        /// <summary>The one whose second death sets quest 50 and shakes the screen.</summary>
+        /// <summary>The two brain creatures of level 18 that keep Killorn Keep aloft: the second's death sets quest 50 and shakes
+        /// the screen.</summary>
         public const int CountedWhoAmI = 0x3A;
+
+        /// <summary>
+        /// The deviation's default (UWRulesDeviations.KeepFallsWithLastBrain). The original counts the two deaths in quest byte
+        /// 134, where the goblin guards keep the number of the Prison Tower's password (1 to 9, conversations 1, 3, 5, 9, 15 and
+        /// 19): with a password given out, the first death makes two and the keep falls. Ours looks for another one on the
+        /// level instead. While one lives the byte is only raised from 0 to 1, as the original does, so the original still counts
+        /// the second death of a save of ours.
+        /// </summary>
+        public const bool KeepFallsWithLastBrainApplied = true;
 
         /// <summary>case 3: dies without the pit record's check.</summary>
         public const int PlainWhoAmI = 3;
@@ -405,9 +415,13 @@ namespace UWDataImport.UWData
                 case CountedWhoAmI:
                     if (modeSet)
                     {
-                        file.AddQuestByte(CountedQuest, 1);
+                        bool byBrains = _session.Rules.Deviations.KeepFallsWithLastBrain;
+                        bool isLast = byBrains && !AnotherLives(level, npc, host);
 
-                        if (file.GetQuest(CountedQuest) >= 2)
+                        if (!byBrains || file.GetQuest(CountedQuest) == 0)
+                            file.AddQuestByte(CountedQuest, 1);
+
+                        if (byBrains ? isLast : file.GetQuest(CountedQuest) >= 2)
                         {
                             file.SetQuest(50, 1);
 
@@ -513,6 +527,18 @@ namespace UWDataImport.UWData
             }
 
             return fired;
+        }
+
+        /// <summary>Whether another creature of this one's whoami is on the level.</summary>
+        private bool AnotherLives(UWLevel? level, UWNpc npc, IUWScheduleHost host)
+        {
+            foreach (UWNpc other in _session.ScheduleRulesUw2.Select(level, UWScheduleRulesUw2.ByWhoAmI | (npc.WhoAmI << 8), host.Properties))
+            {
+                if (other != npc)
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>genocide(race): every active creature of the race dies at once (instant_kill), loners too.</summary>

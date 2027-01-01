@@ -60,6 +60,9 @@ namespace UWDataImport.UWData
         /// GitHub issue 19).</summary>
         public bool KnowledgeShowAll;
 
+        /// <summary>The quest log in the help (UWQuestLog, GitHub issue 35), off by default.</summary>
+        public bool QuestLog;
+
         /// <summary>The lizardmen's words with their meanings (GitHub issue 20): 0 Off as the original,
         /// 1 the words Murgo has mimed, 2 all (UWLizardWordsEnum).</summary>
         public int LizardWords;

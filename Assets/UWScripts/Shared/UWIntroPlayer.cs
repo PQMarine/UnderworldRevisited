@@ -35,7 +35,7 @@ namespace UnderworldRevisited.Shared
         private float _splashGapSeconds = 0.6f;
 
         [SerializeField]
-        [Tooltip("How long the animated title stays before it ends by itself, in seconds. Ours, not the original's: its control file would run about twelve seconds (per user, 2026-09-22: four, like a logo).")]
+        [Tooltip("How long the animated title stays before it ends by itself, in seconds. Ours, not the original's: its control file would run about twelve seconds; four, like a logo.")]
         private float _titleSeconds = 4f;
 
         [Header("Intro")]

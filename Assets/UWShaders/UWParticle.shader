@@ -1,5 +1,4 @@
-// Particles for the Remastered render mode: sparks and smoke at open fires, dust in the
-// air (per user, 2026-09-13: "fire and dust").
+// Particles for the Remastered render mode: sparks and smoke at open fires, dust in the air.
 //
 // No image: the dot is computed from the texture coordinates of the particle quad as a soft
 // disc. So no texture of its own is needed, and no pixel grid

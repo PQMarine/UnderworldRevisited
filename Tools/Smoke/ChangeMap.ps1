@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-The change map (fewer hand tests T5, 2026-12-16): from the files changed since the last confirmed hand test, the few
+The change map: from the files changed since the last confirmed hand test, the few
 points a person still has to try - everything else the self-check, the smoke run and the session trace cover.
 
 .DESCRIPTION
@@ -11,7 +11,7 @@ Every file changed since then - committed or not - is sorted by the rules below;
           light, texture, font, HUD, screen, view, window, panel, the modern UI ...): look at what they draw. The trace
           compares seven pictures a scheme pixel by pixel (RunTrace.ps1 -Against) - this names what lies outside them.
   LISTEN  the sound and the music (audio, sound, music, AdLib, MT-32, synth, the sound font): listen. The trace names
-          every sound the game asks for (T4); how it sounds is the ear's.
+          every sound the game asks for; how it sounds is the ear's.
   FEEL    the input and the motion (input, pointer, gamepad, mouse, controls, motor, movement, camera, drag): play a
           minute and feel it. The trace holds the scripted motion; the hand's feel is the person's.
   START   the project, the packages, the plugins, the scenes, the build scripts: start the built player once (and on
@@ -21,7 +21,7 @@ Every file changed since then - committed or not - is sorted by the rules below;
 Not the game's (no point): Tools, Docs, Markdown files, the test runs (Assets/UWScripts/Diagnostics). The rest -
 the rules, the data, the core - the self-check, the smoke run and the trace cover.
 
-Decision D103 (a), 2026-12-16: a release needs no hand test beyond what this map names.
+A release needs no hand test beyond what this map names.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File Tools\Smoke\ChangeMap.ps1

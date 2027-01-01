@@ -27,8 +27,8 @@ namespace UnderworldRevisited.Shared
     ///     as the original registers them; not while the view roams. Partway through an action the
     ///     options refuse to open (UWSessionController.RefusesMenu); on level 9 they open, only the Save entry
     ///     refuses (RefusesToSave).
-    ///   - THE ORIGINAL'S FUNCTION KEYS (see UWControls.KeyOptions): F1 options, F2 to
-    ///     F6 the command modes as a click on their icon, F7 turns the panel, F8 casts, F9 tracks
+    ///   - THE ORIGINAL'S FUNCTION KEYS (see UWControls.KeyOptions): F1 to F6 the options
+    ///     and the command modes as a click on their icon, in the game's own order (UWCommandKeys), F7 turns the panel, F8 casts, F9 tracks
     ///     (UWMiscSpellRules.Track), F10 makes camp. Not with Shift (our own keys) nor
     ///     Alt (Alt+F4) nor Ctrl; not in a conversation - the original registers them for its normal mode
     ///     only -, not over the map and not while the options panel is up. WHILE THE VIEW ROAMS only F7
@@ -85,7 +85,7 @@ namespace UnderworldRevisited.Shared
                 case UWHotkeyGate.Typing: return _scene.InputLayers.HoldsLetters;
 
                 // The map is a gate of its own (UWSceneObjects.IsScreenMenuOpen counts the second game's).
-                case UWHotkeyGate.ScreenMenu: return _scene.Screens.IsMainMenuOpen || _scene.Screens.IsCreationOpen;
+                case UWHotkeyGate.ScreenMenu: return _scene.Screens.IsBeforeGame;
                 case UWHotkeyGate.Cutscene: return _scene.IntroPlayer != null && _scene.IntroPlayer.HoldsKeys;
                 case UWHotkeyGate.AnyPressTaken: return _scene.InputLayers.IsAnyPressTaken;
                 case UWHotkeyGate.ModernHud: return Modern.Hud != null;

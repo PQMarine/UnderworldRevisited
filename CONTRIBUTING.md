@@ -83,6 +83,8 @@ to you.
   area: `Shared` (input, pointer, interface kit, sound, the start), `World` (the 3D world and
   what the player does in it), `Uw1`, `Uw2`, `ModernUi`, `Setup` (menu bar, help, manual) and
   `Diagnostics` (the test runs). The self-check group `UnityAreas` pins which area uses which.
+  How a new feature is laid out - out of Unity, for both games, in one place - is in
+  [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md).
 - **Style:** follow the file you change. Names follow the common .NET style (`PascalCase` for
   types and members, `camelCase` for parameters and locals, `_camelCase` for private fields,
   `s_camelCase` for private static ones). Comments and messages are in

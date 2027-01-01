@@ -18,6 +18,9 @@ namespace UWDataImport.UWData
 
         private struct Patch
         {
+            /// <summary>The game whose conversation it is: the slots mean other partners in each.</summary>
+            public UWGame Game;
+
             public int Slot;
 
             /// <summary>The operand word; the instruction's opcode sits in the word before it.</summary>
@@ -57,6 +60,21 @@ namespace UWDataImport.UWData
 
         private const ushort Beq = (ushort)UWConversationDisassembler.Opcode.BEQ;
 
+        private const ushort Swap = (ushort)UWConversationDisassembler.Opcode.SWAP;
+
+        private const ushort Calli = (ushort)UWConversationDisassembler.Opcode.CALLI;
+
+        private const ushort Pop = (ushort)UWConversationDisassembler.Opcode.POP;
+
+        private const ushort PushReg = (ushort)UWConversationDisassembler.Opcode.PUSH_REG;
+
+        private const ushort Opor = (ushort)UWConversationDisassembler.Opcode.OPOR;
+
+        /// <summary>find_inv's number in the second game's import table.</summary>
+        private const ushort FindInvUw2 = 57;
+
+        private const ushort Cornucopia = 132;
+
         private static readonly Patch[] s_patches =
         {
             // TRISCH'S PLEA (conversation 139, routine at code 1304). Each "No" to showing the Taper gets one plea by a
@@ -72,9 +90,9 @@ namespace UWDataImport.UWData
             // jump (the switch's end fixed up six words short) sits five times in conversation 4, each behind a call that
             // ends the conversation, so never reached; no other UW1 or UW2 conversation has a jump onto an operator.
             // The three jumps go to 1426, ALWAYS: it plays as the original showed it.
-            new Patch { Slot = 139, Address = 1399, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
-            new Patch { Slot = 139, Address = 1412, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
-            new Patch { Slot = 139, Address = 1425, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
+            new Patch { Game = UWGame.Uw1, Slot = 139, Address = 1399, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
+            new Patch { Game = UWGame.Uw1, Slot = 139, Address = 1412, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
+            new Patch { Game = UWGame.Uw1, Slot = 139, Address = 1425, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 1418, Replacement = 1426, Always = true },
 
             // THE GENERIC TROLLS' NEWS (conversation 288, routine at code 857). The routine collects the
             // untold news into a local array with a counter that starts at ONE and so ends one above
@@ -89,11 +107,11 @@ namespace UWDataImport.UWData
             // an endless loop the original never reached (ours aborted it after a million steps
             // with only the first flag cleared, so "no news" and the first news alternated): its BRA
             // back at 955 goes to an appended local8 += 1, then on to 938.
-            new Patch { Slot = 288, Address = 870, Opcode = UWConversationDisassembler.Opcode.PUSHI, Expected = 1, Replacement = 0 },
-            new Patch { Slot = 288, Address = 896, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 1, Replacement = 2 },
+            new Patch { Game = UWGame.Uw1, Slot = 288, Address = 870, Opcode = UWConversationDisassembler.Opcode.PUSHI, Expected = 1, Replacement = 0 },
+            new Patch { Game = UWGame.Uw1, Slot = 288, Address = 896, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 1, Replacement = 2 },
             new Patch
             {
-                Slot = 288, Address = 956, Opcode = UWConversationDisassembler.Opcode.BRA, Expected = 65518,
+                Game = UWGame.Uw1, Slot = 288, Address = 956, Opcode = UWConversationDisassembler.Opcode.BRA, Expected = 65518,
                 Appended = new ushort[] { PushiEff, 8, PushiEff, 8, Fetchm, Pushi, 1, Opadd, Sto, Jmp, 938 }
             },
 
@@ -107,7 +125,7 @@ namespace UWDataImport.UWData
             // PUSHI_EFF 12 and goes back to 1410. The BEQ's offset counts from its operand word, as the original's.
             new Patch
             {
-                Slot = 3, Address = 1409, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 12,
+                Game = UWGame.Uw1, Slot = 3, Address = 1409, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 12,
                 Appended = new ushort[] { PushiEff, 13, Fetchm, PushiEff, 1, Offset, Fetchm, Pushi, 175, Tsteq, Beq, 3, Jmp, 3168, PushiEff, 12, Jmp, 1410 }
             },
 
@@ -115,7 +133,35 @@ namespace UWDataImport.UWData
             // this gift." after "It would be difficult to flatter..." calls 1580 (CALL at 1053), his thanks for a gift
             // already checked - the trade area is never looked at, and "Deco Morono" follows for nothing. Every other
             // gift answer calls the check at 1356 (1213, 1313); this one does now.
-            new Patch { Slot = 3, Address = 1054, Opcode = UWConversationDisassembler.Opcode.CALL, Expected = 1580, Replacement = 1356 },
+            new Patch { Game = UWGame.Uw1, Slot = 3, Address = 1054, Opcode = UWConversationDisassembler.Opcode.CALL, Expected = 1580, Replacement = 1356 },
+
+            // RANTHRU'S BOOK (conversation 191): the search of the trade area copies the book's handle into local 11 (1786-1798),
+            // but give_to_npc gets local 6 (1826), the array of everything selected: the first thing went, book or not, and
+            // the book stayed. It gets local 11.
+            new Patch { Game = UWGame.Uw1, Slot = 191, Address = 1827, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 6, Replacement = 11 },
+
+            // FELIX'S THANKS WITHOUT AN END (the second game, conversation 8): "'twas merely my duty" goes to his line at 3413,
+            // whose jump at 3416 goes back to that line. It goes on to the menu at 3344, as after his line at 3341, which asks
+            // the same question.
+            new Patch { Game = UWGame.Uw2, Slot = 8, Address = 3417, Opcode = UWConversationDisassembler.Opcode.JMP, Expected = 3413, Replacement = 3344 },
+
+            // FELIX'S REWARD (the same conversation, start routine at 858): global 35 offers "How may I help thee now?" and is set
+            // to "Freemis lives" (863-881, quest 10), so with Freemis dead before Felix asked for it, the offer, its answer
+            // "But I already HAVE killed him." and the cornucopia behind it were out of reach. The flag stays set while Felix
+            // holds the cornucopia too: global 35 = global 35 or find_inv(132, partner), called as conversation 105 does at
+            // 2852. Locals 2 and 3 are the routine's own for arguments. Then the replaced PUSHI_EFF 1, and on at 884.
+            new Patch
+            {
+                Game = UWGame.Uw2, Slot = 8, Address = 883, Opcode = UWConversationDisassembler.Opcode.PUSHI_EFF, Expected = 1,
+                Appended = new ushort[]
+                {
+                    Pushi, 35, Pushi, 35, Fetchm,
+                    Pushi, Cornucopia, PushiEff, 2, Swap, Sto, PushiEff, 2,
+                    Pushi, 0, PushiEff, 3, Swap, Sto, PushiEff, 3,
+                    Pushi, 2, Calli, FindInvUw2, Pop, Pop, Pop, PushReg,
+                    Opor, Sto, PushiEff, 1, Jmp, 884
+                }
+            },
         };
 
         /// <summary>The code the VM runs for this conversation: a patched copy, or the loaded
@@ -129,7 +175,7 @@ namespace UWDataImport.UWData
                 if (!fixes && !patch.Always)
                     continue;
 
-                if (patch.Slot != conversation.Slot || patch.Address < 1 || patch.Address >= code.Length
+                if (patch.Game != conversation.Game || patch.Slot != conversation.Slot || patch.Address < 1 || patch.Address >= code.Length
                     || code[patch.Address - 1] != (ushort)patch.Opcode || code[patch.Address] != patch.Expected)
                     continue;
 

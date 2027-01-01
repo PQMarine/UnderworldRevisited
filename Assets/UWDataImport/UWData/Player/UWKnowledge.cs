@@ -82,7 +82,7 @@ namespace UWDataImport.UWData
 
         /// <summary>A string of block block, number index (our numbering, as `uwdump strings` prints it)
         /// was shown; who names the conversation partner, null elsewhere.</summary>
-        public void SawString(int block, int index, string who)
+        public void SawString(int block, int index, string? who)
         {
             SourceEnum sourceType = block == UWKnowledgeSources.BookBlock ? SourceEnum.Book
                 : block == UWKnowledgeSources.WritingBlock ? SourceEnum.Writing : SourceEnum.Talk;

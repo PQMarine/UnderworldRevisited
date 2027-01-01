@@ -12,7 +12,7 @@ namespace UnderworldRevisited.Tools
     {
         private void CheckPlayerWorld(DataImport data)
         {
-            Check.Group("Player and world, audit 2026-10-14");
+            Check.Group("Player and world");
 
             CheckReachTerrain();
             CheckPlayerReach();

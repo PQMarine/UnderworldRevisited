@@ -58,6 +58,17 @@ namespace UnderworldRevisited.Tools
             return host;
         }
 
+        /// <summary>The acts on a game's F1 to F6, in the keys' order.</summary>
+        private static string CommandKeyOrder(IUWGameProfile game, bool modernScheme)
+        {
+            SortedDictionary<int, string> order = new SortedDictionary<int, string>();
+
+            foreach (UWAct act in new[] { UWAct.KeyOptions, UWAct.KeyTalk, UWAct.KeyGet, UWAct.KeyLook, UWAct.KeyFight, UWAct.KeyUse })
+                order[game.CommandKeys.KeyOf(act, modernScheme)] = act.ToString();
+
+            return string.Join(" ", order.Values);
+        }
+
         private static void CheckHotkeys(CheckContext context)
         {
             Check.Group("Hotkeys (UWHotkeys - cleanup step 7.5)");
@@ -92,6 +103,16 @@ namespace UnderworldRevisited.Tools
                 if (row.Group < 0 || row.Group >= UWHotkeys.Groups.Length)
                     Check.Fail("every row in a group: " + row.Keys, "group " + row.Group);
             }
+
+            // ------------------------------------------------- The command keys of each game
+
+            Check.Str("the first game's F1 to F6 (uw1 game/PLAYER.C:247-252)", CommandKeyOrder(UWGameProfiles.Uw1, false),
+                "KeyOptions KeyTalk KeyGet KeyLook KeyFight KeyUse");
+            Check.Str("the second game's F1 to F6 (uw2 game/PLAYER.C:241-246)", CommandKeyOrder(UWGameProfiles.Uw2, false),
+                "KeyFight KeyUse KeyGet KeyTalk KeyLook KeyOptions");
+            Check.Str("the modern scheme: F1 is the game menu's in both games, the panel's key no command",
+                UWGameProfiles.Uw1.CommandKeys.KeyOf(UWAct.KeyOptions, true) + " " + UWGameProfiles.Uw2.CommandKeys.KeyOf(UWAct.KeyOptions, true) + " "
+                + UWGameProfiles.Uw2.CommandKeys.KeyOf(UWAct.KeyPanel, false), "1 1 0");
 
             // ------------------------------------------------- UWGameUI, the classic scheme
 

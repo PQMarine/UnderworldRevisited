@@ -1,8 +1,8 @@
-// THE WEAPON IN THE HAND BY THE TEXTURES' LOOK (per user 2026-11-25, UWTextureLook): the picture blended between its
-// texels as the sprites in the world are (UWSpriteFilter.hlsl), from the same global _UWSpriteFilter - 0 the texel as
-// the texture's own filter reads it (point: exactly the default UI's picture), 1 smooth (bilinear, as in 2012). The outline
-// stays the nearest texel's opacity, the colour is the four texels mixed by their opacity, so a clear neighbour leaves no
-// fringe. The four texels are clamped to the picture, whatever the texture's wrap mode.
+// THE WEAPON IN THE HAND BY THE TEXTURES' LOOK (UWTextureLook): the picture blended between its texels as the sprites
+// in the world are (UWSpriteFilter.hlsl), from the same global _UWSpriteFilter - 0 the texel as the texture's own
+// filter reads it (point: exactly the default UI's picture), 1 smooth (bilinear). The outline stays the nearest texel's
+// opacity, the colour is the four texels mixed by their opacity, so a clear neighbour leaves no fringe. The four texels
+// are clamped to the picture, whatever the texture's wrap mode.
 //
 // Structure as UW/PixelArtUI's and Unity's UI default, so that masking, stencil and the CanvasGroup's alpha keep working -
 // see UWWeaponFilterUI in UWPixelArtUI.cs.

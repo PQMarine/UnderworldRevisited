@@ -39,7 +39,7 @@ namespace UnderworldRevisited.Tools
             for (int at = 0; at < save.Length; at++)
                 same &= save[at] == data[at];
 
-            Check.Str("the rat's template dying (as SAVE4 of 2026-11-28 had it): repaired, the save as the data again",
+            Check.Str("the rat's template dying (as an earlier version saved it): repaired, the save as the data again",
                 repaired + " | " + same, "level 1 slot 255 (id 0x43) | True");
 
             // A dying record that is no creation trap's template stays (a creature dying in the world when saved).

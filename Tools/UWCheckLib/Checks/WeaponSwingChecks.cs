@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UWDataImport;
 using UWDataImport.UWData;
@@ -58,6 +59,8 @@ namespace UnderworldRevisited.Tools
             ExpectBool("swing: starts sheathed, the gem inactive, the ready frame chosen",
                 swing.State == UWWeaponSwing.AttackStatusEnum.Seathed && swing.GemPicture == gem.Inactive
                 && swing.Frame == axe.GetReadyFrame() && !swing.DrawWWeapon && !swing.CanAttack, true);
+
+            CheckWeaponColours(data, axe.GetReadyFrame());
 
             swing.SetWeaponType(WeaponTypes.RightHandMace);
             ExpectBool("swing: outside combat mode a switch is silent",
@@ -299,6 +302,50 @@ namespace UnderworldRevisited.Tools
                     count++;
 
             return count;
+        }
+
+        /// <summary>load_weapcm (ui/PANELS.C): the second body's hand in WEAPONS.CM's second set, every other body's as the file's
+        /// own palette 30, which is the first set.</summary>
+        private static void CheckWeaponColours(DataImport data, UWTexture picture)
+        {
+            UWWeaponColours colours = new UWWeaponColours(data.GameData);
+            UWMiscDataFiles.WeaponPalettes sets = data.GameData.MiscDataFiles.WeaponAttackPalettes;
+            UWTexture second = colours.Of(picture, 1);
+
+            string Indices(UWTexture of)
+            {
+                byte[] main = of.GetMainPaletteIndices();
+                SortedSet<string> seen = new SortedSet<string>();
+
+                for (int at = 0; at < main.Length; at++)
+                    seen.Add(of.PaletteIndices[at].ToString("X") + "=" + main[at].ToString("X2"));
+
+                return string.Join(" ", seen);
+            }
+
+            string Expected(int set)
+            {
+                SortedSet<string> seen = new SortedSet<string>();
+
+                foreach (byte index in picture.PaletteIndices)
+                    seen.Add(index.ToString("X") + "=" + sets.Get(set)[index].ToString("X2"));
+
+                return string.Join(" ", seen);
+            }
+
+            ExpectBool("weapon colours: bodies 0, 2, 3 and 4 have the picture itself", colours.Of(picture, 0) == picture
+                && colours.Of(picture, 2) == picture && colours.Of(picture, 3) == picture && colours.Of(picture, 4) == picture, true);
+            Check.Str("weapon colours: the picture's own are the first set", Indices(picture), Expected(0));
+            Check.Str("weapon colours: body 1 has the second set", Indices(second), Expected(1));
+            ExpectBool("weapon colours: ... on the same pixels, made once", second.PaletteIndices == picture.PaletteIndices
+                && colours.Of(picture, 1) == second && second != picture, true);
+
+            List<UWTexture> all = data.GameData.Textures.GetTexturesByType(UWTexture.TextureTypes.WEAPONS);
+            int others = all.FindAll(one => one.HasPixels && Indices(colours.Of(one, 1)) != Indices(one)).Count;
+
+            Console.WriteLine("  weapon colours: " + others + " of " + all.Count + " pictures have skin in them, "
+                + BitConverter.ToString(sets.Get(0)) + " against " + BitConverter.ToString(sets.Get(1)));
+            ExpectBool("weapon colours: many of the pictures show skin", others > 50, true);
         }
     }
 }

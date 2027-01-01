@@ -75,9 +75,8 @@ Shader "UW/Dungeon"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
-            // Ambient occlusion (SSAO feature in UWUniversalRenderer). Without this variant
-            // URP does compute the occlusion, but no pixel reads it - on and off
-            // looked the same (per user, 2026-09-13).
+            // Ambient occlusion (SSAO feature in UWUniversalRenderer). Without this variant URP
+            // does compute the occlusion, but no pixel reads it - on and off look the same.
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
 
             // multi_compile and not shader_feature: the material is created at runtime,
@@ -167,13 +166,12 @@ Shader "UW/Dungeon"
 
                 float lfScale = rsqrt(max(1e-8, max(dot(lOTangent, lOTangent), dot(lOBitangent, lOBitangent))));
 
-                // HANDEDNESS OF THE SCREEN. The derivation assumes that ddx cross ddy
-                // points along the normal (y up). Under Direct3D y points
-                // down, and Unity flips once more when rendering into textures - then
-                // tangent AND bitangent flip. Parallax, normal mapping and self shadow were
-                // inverted by this: the joints bulged outwards (per user, 2026-09-13,
-                // "Definitely" on the comparison image). With relief alone this is hardly noticeable,
-                // the eye reads light and dark consistently the other way round too.
+                // HANDEDNESS OF THE SCREEN. The derivation assumes that ddx cross ddy points along
+                // the normal (y up). Under Direct3D y points down, and Unity flips once more when
+                // rendering into textures - then tangent AND bitangent flip. Left alone, this inverts
+                // parallax, normal mapping and self shadow: the joints bulge outwards. With relief
+                // alone this is hardly noticeable, the eye reads light and dark consistently the
+                // other way round too.
                 lfScale *= dot(cross(lODeltaPosX, lODeltaPosY), pONormalWS) < 0.0 ? -1.0 : 1.0;
 
                 return float3x3(lOTangent * lfScale, lOBitangent * lfScale, pONormalWS);
@@ -187,9 +185,9 @@ Shader "UW/Dungeon"
             /// a few levels.
             float UWSampleDepth(float2 pOUv, float pfSlice)
             {
-                // NO SNAP TO WHOLE TEXELS (per user, 2026-10-07: "Ohne sieht es immer besser aus"):
-                // the snapped variant - the height from a coarse mipmap, the shift rounded to
-                // whole texels - was a switch until then (off by default) and is gone.
+                // NO SNAP TO WHOLE TEXELS: the shift is free and the height read texel by texel.
+                // Rounding the shift to whole texels, with the height from a coarse mipmap, looks
+                // worse in both render modes.
                 float lfHeight = SAMPLE_TEXTURE2D_ARRAY(_NormalArray, sampler_NormalArray, pOUv, pfSlice).a;
                 float lfLevels = max(1.0, _ParallaxLevels);
 
@@ -220,8 +218,8 @@ Shader "UW/Dungeon"
 
                 // The ray must not run off to infinity when looking almost parallel to the
                 // wall - hence the lower bound for the Z component.
-                // _ParallaxSign stays as a comparison switch. The inversion the user
-                // saw was not here, but in the handedness in UWBuildTangentFrame.
+                // _ParallaxSign is a comparison switch only. An inverted relief comes
+                // from the handedness in UWBuildTangentFrame, not from here.
                 float2 lOOffset = (pOViewTS.xy / max(0.35, abs(pOViewTS.z))) * lfDepth * lfStep * _ParallaxSign;
 
                 float lfRayDepth = 0.0;
@@ -242,9 +240,9 @@ Shader "UW/Dungeon"
                 return lOAt;
             }
 
-            /// SELF SHADOW from the height map (per user, 2026-09-13). The eye perceives depth
-            /// mostly through shadows: a joint looks deep when the stone next to it casts a shadow
-            /// into it, and the shadow moves with the torch.
+            /// SELF SHADOW from the height map. The eye perceives depth mostly through shadows: a
+            /// joint looks deep when the stone next to it casts a shadow into it, and the shadow
+            /// moves with the torch.
             ///
             /// From the pixel a ray runs across the height map towards the light and
             /// rises as steeply as the light falls in. If something rises above the
@@ -344,16 +342,16 @@ Shader "UW/Dungeon"
                 half lfGlowHere = SAMPLE_TEXTURE2D(_MaterialLut, sampler_MaterialLut,
                     float2(((lfIndexHere * 255.0) + 0.5) / 256.0, 0.5)).g;
 
-                // THE SECOND GAME'S ICE (UWHeightMap.IceTexturesUw2; per user 2026-11-22): its relief has a depth of its own,
-                // a factor on the walls' (_IceRelief, the viewer's setting) - on the parallax, the normal, the self shadow
-                // and the dark joints.
+                // THE SECOND GAME'S ICE (UWHeightMap.IceTexturesUw2): its relief has a depth of its own, a factor on
+                // the walls' (_IceRelief, the viewer's setting) - on the parallax, the normal, the self shadow and the
+                // dark joints.
                 half2 lOSliceKind = SAMPLE_TEXTURE2D_LOD(_IceSliceTable, sampler_IceSliceTable,
                     float2((floor(IN.uv.z + 0.5) + 0.5) * _IceSliceTable_TexelSize.x, 0.5), 0).rg;
 
                 lfReliefScale = lOSliceKind.r > 0.5h ? _IceRelief : 1.0h;
 
-                // THE SECOND GAME'S LAVA (UWTextureArrayBuilder.BuildIceSliceTable, G; per user 2026-11-26): a slice of a
-                // texture TERRAIN.DAT calls lava glows as a whole, as the first game's lava colours do.
+                // THE SECOND GAME'S LAVA (UWTextureArrayBuilder.BuildIceSliceTable, G): a slice of a texture
+                // TERRAIN.DAT calls lava glows as a whole, as the first game's lava colours do.
                 half lfLavaSlice = lOSliceKind.g > 0.5h ? 1.0h : 0.0h;
 
                 lfGlowHere = max(lfGlowHere, lfLavaSlice);
@@ -378,9 +376,9 @@ Shader "UW/Dungeon"
                 half4 albedo = SAMPLE_TEXTURE2D_ARRAY(_TexArray, sampler_TexArray, lOUv, IN.uv.z);
                 #endif
 
-                // THE PALETTE COLOUR SLICES (UWTextureArrayBuilder.GetPaletteSliceOffset; 2026-11-22): no longer in the
-                // colour array, where 256 solid slices at its size were a third of it with the xBR scaling; their colour
-                // comes from the 256x1 table (BuildSwatchColours).
+                // THE PALETTE COLOUR SLICES (UWTextureArrayBuilder.GetPaletteSliceOffset): not in the colour array,
+                // where 256 solid slices at its size would be a third of it with the xBR scaling; their colour comes
+                // from the 256x1 table (BuildSwatchColours).
                 float lfSwatch = floor(IN.uv.z + 0.5) - _SwatchBase;
 
                 if (lfSwatch >= 0.0)
@@ -436,13 +434,13 @@ Shader "UW/Dungeon"
 
                 normalWS = normalize(mul(tangentNormal, lOFrame));
 
-                // OCCLUSION FROM HEIGHT (per user, 2026-09-13: self shadow "less
-                // pronounced than hoped"). The player carries the light almost at eye level, and then
-                // every shadow falls exactly behind the stone that casts it. Whatever lies lower
-                // than its surroundings - joint edges, recessed stones - therefore gets
-                // permanently less light, wherever it comes from. The surroundings are the same
-                // height three mipmap levels coarser (eight by eight texels), read relative to the
-                // pixel's own level, so that it does not flicker in the distance. Not on lava.
+                // OCCLUSION FROM HEIGHT, because the self shadow alone shows little: the player
+                // carries the light almost at eye level, and then every shadow falls exactly behind
+                // the stone that casts it. Whatever lies lower than its surroundings - joint edges,
+                // recessed stones - therefore gets permanently less light, wherever it comes from.
+                // The surroundings are the same height three mipmap levels coarser (eight by eight
+                // texels), read relative to the pixel's own level, so that it does not flicker in the
+                // distance. Not on lava.
                 half lfAround = SAMPLE_TEXTURE2D_ARRAY_GRAD(_NormalArray, sampler_NormalArray, lOUv, IN.uv.z,
                     lOUvDdx * 8.0, lOUvDdy * 8.0).a;
                 lfCavity = lerp(1.0h, saturate(1.0h - (max(0.0h, lfAround - packed.a) * 3.0h)),
@@ -525,16 +523,14 @@ Shader "UW/Dungeon"
                     // visible at all when the torch moves past it.
                     half3 halfVector = normalize(light.direction + viewDirWS);
 
-                    // FRESNEL. Without it the highlight sat at full strength on every
-                    // surface facing the player - and because his torch sits right at the eye,
-                    // that was almost everything: it looked as if the whole corridor were wet
-                    // (per user, 2026-09-12). A dielectric like stone reflects only
-                    // about four percent head-on and only shines at grazing angles.
-                    // 0.04 is the value for stone. Higher means it shines head-on too -
-                    // up to polished or wet. The slider stays, because "correct" and
-                    // "looks good" are not the same here: the torch sits at the eye,
-                    // and physically correct the highlight is then almost invisible
-                    // (per user, 2026-09-12: "now you can hardly see a difference").
+                    // FRESNEL. Without it the highlight sits at full strength on every surface
+                    // facing the player - and because the torch sits right at the eye, that is
+                    // almost everything: the whole corridor looks wet. A dielectric like stone
+                    // reflects only about four percent head-on and only shines at grazing angles.
+                    // 0.04 is the value for stone. Higher means it shines head-on too - up to
+                    // polished or wet. The slider stays, because "correct" and "looks good" are not
+                    // the same here: the torch sits at the eye, and physically correct the
+                    // highlight is then almost invisible.
                     half lfEdge = pow(1.0h - saturate(dot(viewDirWS, halfVector)), 5.0h);
                     half lfFresnel = _SpecularBase + ((1.0h - _SpecularBase) * lfEdge);
 
@@ -567,8 +563,8 @@ Shader "UW/Dungeon"
                 #if defined(_UW_REMASTER)
                 // DEMASTERED (UWHallucination.hlsl): only the light counts - the grime's tone darkens it,
                 // the lava's glow adds to it. The soft cap above lets a light come near 1.5, not 1; on the
-                // light as it is the whole near range stood flat at level 0, and with one level there is
-                // nothing to dither between (per user, 2026-10-30).
+                // light as it is the whole near range would stand flat at level 0, and with one level
+                // there is nothing to dither between.
                 if (UWDemasterActive())
                 {
                     half3 lODemasterLight = (lighting * lerp(half3(1.0h, 1.0h, 1.0h), _UWGrimeToneColour.rgb, lfGrime)

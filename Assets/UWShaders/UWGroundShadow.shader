@@ -1,5 +1,4 @@
-// Soft ground shadow under creatures and items, only in the Remastered render mode
-// (per user, 2026-09-13: "Carry on with the ground shadows").
+// Soft ground shadow under creatures and items, only in the Remastered render mode.
 //
 // A flat quad on the floor that darkens the floor below by MULTIPLYING - this way the
 // lighting is preserved: in the dark nothing is visible, in torchlight a soft dark

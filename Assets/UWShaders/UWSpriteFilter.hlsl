@@ -1,15 +1,14 @@
-// THE TEXTURES' LOOK FOR THE SPRITES (per user 2026-11-25, UWTextureLook): the things, creatures, doors, pictures on
-// walls and models' faces drawn from the atlases, blended between their texels by the shader itself, so the atlases stay
-// point filtered and nothing is rebuilt when the look changes (UWRemasterRenderPath sets _UWSpriteFilter every frame, 0
-// outside Remastered).
+// THE TEXTURES' LOOK FOR THE SPRITES (UWTextureLook): the things, creatures, doors, pictures on walls and models' faces
+// drawn from the atlases, blended between their texels by the shader itself, so the atlases stay point filtered and
+// nothing is rebuilt when the look changes (UWRemasterRenderPath sets _UWSpriteFilter every frame, 0 outside
+// Remastered).
 //
-// THE OUTLINE STAYS HARD (per user: only the inside is smoothed): the opacity is the nearest texel's, so a cut-out picture
-// keeps its silhouette and the alpha test cuts where it always did. The colour is the four texels around the point
-// mixed by their opacity (premultiplied), so a clear neighbour - the atlas's padding, the picture's outside - adds no
-// colour and leaves no dark fringe, and no piece bleeds into the next.
+// THE OUTLINE STAYS HARD (only the inside is smoothed): the opacity is the nearest texel's, so a cut-out picture keeps
+// its silhouette and the alpha test cuts where it always did. The colour is the four texels around the point mixed by
+// their opacity (premultiplied), so a clear neighbour - the atlas's padding, the picture's outside - adds no colour and
+// leaves no dark fringe, and no piece bleeds into the next.
 //
-// 1 SMOOTH: bilinear between the four texel centres, as the 2012 version's textures (per user 2026-11-25, "Bilinear wie
-// 2012"). No mipmaps: the atlases have none.
+// 1 SMOOTH: bilinear between the four texel centres, as smooth textures usually are. No mipmaps: the atlases have none.
 #ifndef UW_SPRITE_FILTER_INCLUDED
 #define UW_SPRITE_FILTER_INCLUDED
 

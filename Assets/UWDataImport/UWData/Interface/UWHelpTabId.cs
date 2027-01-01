@@ -20,14 +20,17 @@ namespace UWDataImport.UWData
         Controls = 6,
 
         /// <summary>The combat log, offered only while it is switched on.</summary>
-        Combat = 7
+        Combat = 7,
+
+        /// <summary>The quest log, offered only while it is switched on and the game has one.</summary>
+        Quests = 8
     }
 
     /// <summary>Reading the saved number back.</summary>
     public static class UWHelpTabIds
     {
         /// <summary>How many tabs there are - the saved numbers run from 0 to Count - 1.</summary>
-        public const int Count = 8;
+        public const int Count = 9;
 
         /// <summary>The tab a fresh settings file opens on (UWUserData.HelpTab's 3), and the one the
         /// window stays on when the saved number is out of range.</summary>

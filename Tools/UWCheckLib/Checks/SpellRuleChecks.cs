@@ -11,7 +11,7 @@ namespace UnderworldRevisited.Tools
     {
         private void CheckSpellRules(DataImport data)
         {
-            Check.Group("Spell rules (reference audit 2026-10-12)");
+            Check.Group("Spell rules");
 
             CheckSpellStability();
 

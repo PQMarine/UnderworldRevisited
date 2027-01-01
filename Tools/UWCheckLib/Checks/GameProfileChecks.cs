@@ -31,7 +31,7 @@ namespace UnderworldRevisited.Tools
             Check.Bool("profile: the second game's rule set exists (phase 2 step 4), and every variant, the trap tables last (G3 part H1)",
                 uw2.CreateOriginalRules() != null && uw2.Motion != null
                 && new UWGameSession(uw2).TrapKinds != null && new UWGameSession(uw2).DoActions != null && uw2.Traps != null, true);
-            Check.Str("profile: the first game is playable, the second not yet (phase 0 step 5)", uw1.IsPlayable + " " + uw2.IsPlayable, "True False");
+            Check.Str("profile: a start that fails: the first game asks for the data, the second shows its menu screen (IsPlayable)", uw1.IsPlayable + " " + uw2.IsPlayable, "True False");
             // The install facts: the values the install, mod and language code read from the profile.
             foreach (IUWGameProfile game in UWGameProfiles.All)
                 Check.Str("profile: the install facts of " + game.Game, game.GogProductId + "|" + game.EaKey + "|" + string.Join("+", game.GogFolderNames) + "|"
@@ -1049,6 +1049,10 @@ namespace UnderworldRevisited.Tools
 
             public UWEndRows End => _uw2.End;
 
+            public UWCommandKeys CommandKeys => _uw2.CommandKeys;
+
+            public UWQuestTable QuestTable => _uw2.QuestTable;
+
             public IUWMotionVariant Motion => _uw2.Motion;
 
             public IUWInventoryVariant Inventory => _uw2.Inventory;
@@ -1451,6 +1455,10 @@ namespace UnderworldRevisited.Tools
             public IUWDeathVariant Death { get; } = new UWDeathVariantUw1();
 
             public UWEndRows End => UWEndRows.Uw1;
+
+            public UWCommandKeys CommandKeys => UWCommandKeys.Uw1;
+
+            public UWQuestTable QuestTable { get; } = new UWQuestTableUw1();
 
             public IUWMotionVariant Motion { get; } = new SpyMotion();
 

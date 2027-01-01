@@ -474,7 +474,10 @@ namespace UWDataImport.UWData
                 string text = host.World.Data.GameData.GetLevelMessage(TextIndex(trap));
 
                 if (!string.IsNullOrWhiteSpace(text))
+                {
                     host.World.Presentation.AddMessage(text.TrimEnd('\r', '\n'));
+                    _session.SawLine(UWGameData.LevelMessageBlock, TextIndex(trap), null);
+                }
             }
             catch
             {
@@ -2250,8 +2253,8 @@ namespace UWDataImport.UWData
         public const int SleepHack = 44;
 
         /// <summary>Hacks 30 and 31, the arena (level 57): only in a pit fight (player->in_pits) - a fighter or the player
-        /// running from it, the fighters rescued from the fire. The pit fights come with the world, so outside one
-        /// they do nothing, as in the original, and inside one they are not built yet.</summary>
+        /// running from it, the fighters rescued from the fire. Outside a pit fight they do nothing, as in the original.
+        /// The rescue is not built (see Arena).</summary>
         public const int ArenaRunsHack = 30;
 
         public const int ArenaFireHack = 31;

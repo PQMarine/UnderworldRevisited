@@ -45,9 +45,6 @@ namespace UnderworldRevisited.Uw2
             // A walking theme by chance afterwards (free_converse, CONVERSE.C:235).
             _scene.Audio.MusicUw2?.Walking(UWMusicSelectorUw2.PickRandom);
 
-            foreach (string call in session.RulesToCome)
-                Debug.Log("[Session] The conversation called " + call + " (its rules come in phase 4).");
-
             foreach (string call in session.MissingFunctions)
                 Debug.Log("[Session] The conversation called " + call + ", which is not built.");
 

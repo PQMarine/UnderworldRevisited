@@ -624,11 +624,8 @@ namespace UWDataImport.UWData
                     // against string numbers (the reference babl_fmenu.cs; with Garamon "Might Tyball's
                     // Orb..." does not appear in the original).
                     bool filtered = name == BablFMenuFunction;
-                    int pointer = GetArgumentAddress(filtered ? 2 : 1);
-                    // The flag list lies directly below the string list. NOT
-                    // GetArgumentAddress(1): with a count of 0 that counts only one argument and
-                    // would hit the string list again (the Orb would stay visible).
-                    int flagPointer = filtered ? Read(_stackPointer - 2) : 0;
+                    int pointer = filtered ? GetArgumentAddress(2, 2) : GetArgumentAddress(1, 1);
+                    int flagPointer = filtered ? GetArgumentAddress(1, 2) : 0;
 
                     PendingChoices.Clear();
                     _pendingChoiceStrings.Clear();
@@ -661,7 +658,7 @@ namespace UWDataImport.UWData
                 // need to teach a lizard word.
                 case PrintFunction:
                 {
-                    int printed = GetArgumentValue(1);
+                    int printed = GetArgumentValue(1, 1);
 
                     _host.Print(GetSubstitutedString(printed));
                     Said?.Invoke(printed);
@@ -676,7 +673,7 @@ namespace UWDataImport.UWData
 
                 case SayFunction:
                 {
-                    int said = GetArgumentValue(1);
+                    int said = GetArgumentValue(1, 1);
 
                     _host.Say(GetSubstitutedString(said));
                     Said?.Invoke(said);
@@ -684,11 +681,11 @@ namespace UWDataImport.UWData
                 }
 
                 case RandomFunction:
-                    SetCallResult(_host.Random(GetArgumentValue(1)));
+                    SetCallResult(_host.Random(GetArgumentValue(1, 1)));
                     break;
 
                 case GetQuestFunction:
-                    SetCallResult(_host.GetQuest(GetArgumentValue(1)));
+                    SetCallResult(_host.GetQuest(GetArgumentValue(1, 1)));
                     break;
 
                 case SetQuestFunction:
@@ -696,20 +693,33 @@ namespace UWDataImport.UWData
                     // Ironfist (conversation 12): there flag 32 is set to 0, and according to the
                     // flag list 32 is exactly the state of the Crux Ansata quest. The docs, however,
                     // call arg1 "new flag value", which does not fit the data.
-                    _host.SetQuest(GetArgumentValue(1), GetArgumentValue(2));
+                    if (HasArguments(SetQuestArguments))
+                        _host.SetQuest(GetArgumentValue(1, SetQuestArguments), GetArgumentValue(2, SetQuestArguments));
+
                     break;
 
                 default:
                 {
-                    int count = Read(_stackPointer);
+                    int count = Math.Max(1, Read(_stackPointer));
+
+                    if (s_argumentCounts.TryGetValue(name, out int taken))
+                    {
+                        if (!HasArguments(taken))
+                        {
+                            SetCallResult(0);
+                            break;
+                        }
+
+                        count = taken;
+                    }
 
                     List<int> arguments = new List<int>();
                     List<int> addresses = new List<int>();
 
-                    for (int index = 1; index <= Math.Max(1, count); index++)
+                    for (int index = 1; index <= count; index++)
                     {
-                        arguments.Add(GetArgumentValue(index));
-                        addresses.Add(GetArgumentAddress(index));
+                        arguments.Add(GetArgumentValue(index, count));
+                        addresses.Add(GetArgumentAddress(index, count));
                     }
 
                     SetCallResult(_host.CallUnknown(name, functionId, arguments, addresses, this));
@@ -723,38 +733,46 @@ namespace UWDataImport.UWData
 
 
         /// <summary>
-        /// The address of a call argument, one-based in the order in which the
-        /// caller pushed them.
+        /// The address of a call argument, one-based in the order in which the caller pushed them, for a function that
+        /// takes "taken" of them.
         ///
-        /// The calling convention is not in the docs; it follows from the generated code:
-        /// the caller first pushes the arguments, then their count, then
-        /// comes CALLI, and afterwards it cleans up with just as many POPs. For get_quest and
-        /// random there is a 1, for sex and set_quest a 2 - and just as many pointers
-        /// lie before it. The two menu functions push a 0 instead, although they
-        /// have arguments; their lists end on a zero entry anyway, so no count
-        /// is needed there. That is why the count used is at least argument: with a real
-        /// count, argument N lies at SP - count + N - 1; with the menus' 0 every argument
-        /// resolves to SP - 1, the topmost pointer. That fits babl_menu's single list and
-        /// babl_fmenu's string list, but NOT babl_fmenu's flag list, which CallImported
-        /// therefore reads directly at SP - 2.
+        /// The caller pushes the arguments, then their count, then comes CALLI, and afterwards it cleans up with just as
+        /// many POPs. The original's functions never look at the count: they take as many arguments as they need from the
+        /// top of the stack, the last one pushed first (uw2 conv/BABLHACK.C, set_quest: args[-2] the quest, args[-1] the
+        /// value). The two menu functions push a count of 0 although they have arguments, and a Trilkhai's get_quest
+        /// (conversation 59 of the second game) pushes two, of which only the last counts.
         ///
         /// The arguments are pointers: what is pushed is PUSHI_EFF, i.e. an address.
         /// </summary>
-        private int GetArgumentAddress(int argument)
+        private int GetArgumentAddress(int argument, int taken)
         {
-            int count = Read(_stackPointer);
-            int total = Math.Max(argument, count);
-
-            // Argument 1 lies lowest: below the count the arguments lie in
-            // reverse push order.
-            return Read(_stackPointer - total + (argument - 1));
+            return Read(_stackPointer - taken + (argument - 1));
         }
 
         /// <summary>The value behind an argument pointer.</summary>
-        private int GetArgumentValue(int argument)
+        private int GetArgumentValue(int argument, int taken)
         {
-            return Read(GetArgumentAddress(argument));
+            return Read(GetArgumentAddress(argument, taken));
         }
+
+        /// <summary>Whether the script gave all the arguments a function takes. Five calls do not (the second game's
+        /// conversations 1, 9 and 45, the first one's 15). The original then takes a word nobody has written for the one
+        /// that is missing; ours leaves such a call without effect (DEVIATIONS).</summary>
+        private bool HasArguments(int taken)
+        {
+            return Read(_stackPointer) >= taken;
+        }
+
+        private const int SetQuestArguments = 2;
+
+        /// <summary>What the host's functions take whose calls in the scripts do not all give the same count.</summary>
+        private static readonly Dictionary<string, int> s_argumentCounts = new Dictionary<string, int>
+        {
+            { "contains", 2 },
+            { "set_attitude", 2 },
+            { "set_race_attitude", 3 }
+        };
+
         private string GetImportName(int functionId)
         {
             foreach (UWConversations.Import import in Imports)

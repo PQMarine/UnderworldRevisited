@@ -149,8 +149,8 @@ Shader "UW/Decal"
 
                 clip(albedo.a - _Cutoff);
 
-                // THE TEXTURES' LOOK (per user 2026-11-25, UWSpriteFilter.hlsl): smooth or sharp bilinear inside the
-                // picture, its outline the nearest texel's as the cut above.
+                // THE TEXTURES' LOOK (UWSpriteFilter.hlsl): smooth or sharp bilinear inside the picture, its outline
+                // the nearest texel's as the cut above.
                 albedo = UWSpriteFilterColour(TEXTURE2D_ARGS(_MainTex, sampler_MainTex), IN.uv, _MainTex_TexelSize, albedo);
 
                 // THE HALLUCINATION (UWHallucination.hlsl), where the palette index is known: from the
@@ -186,10 +186,9 @@ Shader "UW/Decal"
 
                 // DOUBLE-SIDED LIGHTING. Drawing here is double-sided by default (_Cull 0), and
                 // a surface seen from behind has a normal pointing away from the viewer
-                // - the dot product with the light direction becomes zero and only the
-                // ambient floor remains. On the portcullis, whose bars consist of two
-                // opposite-facing surfaces, the back one was therefore clearly too
-                // dark (per user, 2026-09-05).
+                // - the dot product with the light direction becomes zero and only the ambient
+                // floor remains. On the portcullis, whose bars consist of two opposite-facing
+                // surfaces, the back one would therefore be clearly too dark.
                 //
                 // Taking into account which side is being drawn costs nothing and is also
                 // correct for every other double-sided surface. The palette renderer does not
@@ -241,9 +240,9 @@ Shader "UW/Decal"
             ENDHLSL
         }
 
-        // THE REMASTERED SHADOWS OF THE 3D MODELS AND THE DOORS (per user 2026-11-19: bridges and pillars cast none, nor
-        // did the doors; the walls' pass of UW/Dungeon). Only the model faces, the door leaves and the portcullis keep it:
-        // the plain decal material of the wall pictures switches it off (UWLevelMaterials), a picture on a wall needs none.
+        // THE REMASTERED SHADOWS OF THE 3D MODELS AND THE DOORS (bridges, pillars and doors, by the walls' pass of
+        // UW/Dungeon). Only the model faces, the door leaves and the portcullis keep it: the plain decal material of
+        // the wall pictures switches it off (UWLevelMaterials), a picture on a wall needs none.
         Pass
         {
             Name "ShadowCaster"

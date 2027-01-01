@@ -56,8 +56,21 @@ original it comes back when the map is reopened. Levels 1 to 9 behave as in the 
 its counter of untold news against the wrong value, so its "no new news" answer and its reset
 never come. Goldthirst (number 3) takes a large gold nugget given as a first gift without
 handing over the jeweled axe, which only a later gift gives; and one way of offering a gift
-gives the password to his treasure chamber without looking at the trade area. The game runs a
-corrected copy; the loaded data and every export keep the original words.
+gives the password to his treasure chamber without looking at the trade area. Ranthru (number 191)
+takes the first thing laid out instead of his book. In the second game Felix (number 8) repeats one
+line without end after "'twas merely my duty", and his reward cannot be had when Freemis was dead
+before he asked for it, although the answer for that is in his script. The game runs a corrected
+copy; the loaded data and every export keep the original words.
+
+**Killorn Keep falls with the last of its two brain creatures.** The original counts their deaths in
+the byte that also keeps the password of the Prison Tower. Once a goblin guard has given the password
+out, the first death is enough. Ours looks whether another one lives. The password is still lost when
+the keep falls: the countdown uses the same byte.
+
+**A script's call that leaves an argument out does nothing.** Five calls in the two games' conversations give
+a function fewer arguments than it takes: a bribed goblin guard's (UW2, 1, twice), one in conversation 9, Altara's after
+Relk's head (UW2, 45) and Sseetharee's (UW1, 15). The original takes a word of its stack nobody has written for
+the missing one, so which quest is set or who turns is left to chance. Ours leaves such a call without effect.
 
 **A gift arrives with something in hand.** While the player holds something on the pointer, the
 original's characters hand nothing over: the thing stays with them, but their conversation notes it
@@ -128,7 +141,8 @@ These, and the other fixes of the original's bugs that can cost the game, follow
 A rules.json key decides a single one against it: deviations.conversationPatches,
 deviations.unpushableNpcs, deviations.tidyLeakedObjects, deviations.groundedFlightBouncesOnIce,
 deviations.everyEnterExitTrigger, deviations.misplacedObjectsMoved, deviations.voidWakesAtSleepHeight,
-deviations.giftsNeedNoFreeHand, deviations.questThingsProtected, deviations.wardRuneStaysOutOfWalls.
+deviations.giftsNeedNoFreeHand, deviations.questThingsProtected, deviations.wardRuneStaysOutOfWalls,
+deviations.keepFallsWithLastBrain.
 
 **The debris of a broken potion or scroll can be made to cast nothing.** A thing destroyed by a
 fireball, a trap or its own impact on a wall becomes a pile of debris that keeps the thing's fields.
@@ -228,6 +242,9 @@ and goes back on the keys in both games (per user, 2026-11-12).
 the inventory only by dragging with the right button; the first game takes either. Ours keeps
 either button for the second game too, so both games handle their items the same way (per user,
 2026-11-18).
+
+**In the modern scheme a conversation's answers come back at once after "Move how many?".** In both originals the
+answered line stands for about two seconds, or until a key or a click. The classic scheme does the same.
 
 **A save game's name takes no backslash.** The originals accept one in the typed name. In our message scroll a
 backslash starts a colour code, so it is refused while typing, in both games.

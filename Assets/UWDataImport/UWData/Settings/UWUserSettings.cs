@@ -147,6 +147,9 @@ namespace UWDataImport.UWData
 
         public bool RemoveExploits { get => Defs.RemoveExploits.Read(Data); set => Defs.RemoveExploits.Write(Data, value); }
 
+        /// <summary>The help's quest log (UWUserData.QuestLog).</summary>
+        public bool QuestLog { get => Defs.QuestLog.Read(Data); set => Defs.QuestLog.Write(Data, value); }
+
         public bool KnowledgeShowAll { get => Defs.KnowledgeShowAll.Read(Data); set => Defs.KnowledgeShowAll.Write(Data, value); }
 
         public UWLizardWordsEnum LizardWords

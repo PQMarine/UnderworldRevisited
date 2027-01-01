@@ -205,11 +205,9 @@ namespace UWDataImport.UWData
             _vm = new UWConversationVM(_conversation, this,
                 index => GetConversationString(_conversation.StringBlock, index), _game.Rules.Deviations.ConversationPatches);
 
-            // What the partner says can teach a mantra or a spell (GitHub issue 19) - the first game's
-            // conversations; their strings stand one higher in our numbering.
-            if (FileUw2 == null)
-                _vm.Said = index => _game.Knowledge.SawString(_conversation.StringBlock, index + 1,
-                    _conversation.StringBlock == UWKnowledgeSources.DoorStringBlock ? UWKnowledgeSources.DoorWho : PartnerName);
+            // What the partner says is kept (UWGameSession.SawLine); the strings stand one higher in our numbering.
+            _vm.Said = index => _game.SawLine(_conversation.StringBlock, index + 1,
+                FileUw2 == null && _conversation.StringBlock == UWKnowledgeSources.DoorStringBlock ? UWKnowledgeSources.DoorWho : PartnerName);
 
             // THE SECOND GAME'S TEACHERS for the help (UWTrainersUw2): a conversation that can advance a skill is
             // remembered as met, with its level and the name shown.

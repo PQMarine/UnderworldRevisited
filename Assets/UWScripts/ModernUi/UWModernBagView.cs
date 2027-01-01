@@ -463,8 +463,7 @@ namespace UnderworldRevisited.ModernUi
             // BOTH GAMES: the second game's tooltip names an identified wand as its look does ("a wand of Mending with 4 full
             // charges"). The look reads both games through the same tables (UWEnchantment with the data's
             // strings, no talismans on the second game - UWTalismans asks its variant), and so does this.
-            if (!UWLoreCheck.CanBeIdentified(item, data.GameData.CommonObjectProperties)
-                || (item.Heading & 0x3) != UWLoreCheck.ResultNamed)
+            if (!UWLoreCheck.IsNamed(item, data.GameData.CommonObjectProperties))
                 return string.Empty;
 
             string talismanName = _bags.Scene.Session.Talismans.GetName(item.ID, data.GameData.Strings);

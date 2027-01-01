@@ -177,7 +177,7 @@ namespace UWDataImport.UWData
             if (Level == null)
                 return;
 
-            int sentHome = _session.LevelExit.PassTime(_world.Edit, new NightCreatureHost(this), out int removed, _session.Game);
+            int sentHome = _session.LevelExit.PassTime(_world.Placement, new NightCreatureHost(this), out int removed, _session.Game);
 
             if (sentHome > 0 || removed > 0)
                 UWLog.Info(string.Format("The night passed: {0} creatures sent home, {1} removed.", sentHome, removed));
@@ -193,8 +193,6 @@ namespace UWDataImport.UWData
             {
                 _creatures = creatures;
             }
-
-            public UWSpot PlayerSpot => _creatures._owner.Player.FeetSpot;
 
             public void RemoveCreature(UWNpc npc)
             {

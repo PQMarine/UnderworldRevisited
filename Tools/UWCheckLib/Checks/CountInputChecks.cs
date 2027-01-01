@@ -206,7 +206,7 @@ namespace UnderworldRevisited.Tools
             Check.Int("enter: 4", classic.TakenCount, 4);
             classic.Begin(13);
             classic.TypeDigit(0);
-            Check.Bool("enter: a typed 0 moves nothing (both originals' AskHowMany, 2026-11-25)", classic.Enter(), false);
+            Check.Bool("enter: a typed 0 moves nothing (both originals' AskHowMany)", classic.Enter(), false);
             Check.Int("enter: taken none", classic.TakenCount, 0);
             classic.Begin(13);
             classic.FirstKeyPressed();

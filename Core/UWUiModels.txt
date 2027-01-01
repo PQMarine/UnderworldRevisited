@@ -1,4 +1,4 @@
-# THE UI MODELS (cleanup plan 2, phase C step 7, 2026-12-01): files of the namespace UWDataImport.UWData that are views,
+# THE UI MODELS: files of the namespace UWDataImport.UWData that are views,
 # layouts, screen geometry, input and settings - not rules. Core/UWRules.csproj compiles the rest of that namespace and
 # DataImport.cs (the rules a C++ twin mirrors); the self-check group RulesAssembly keeps the project to this list
 # (--record writes it). One file name a line. These are the ones the rules build without; more view and input files are

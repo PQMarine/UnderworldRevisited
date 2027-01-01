@@ -39,7 +39,7 @@ namespace UnderworldRevisited.Tools
             Check.Str("shelf: Put replaces, at most three", FormatRunes(shelf.Selected), "8 11 14");
             shelf.Put(new[] { 8, 11 });
             shelf.Add(14);
-            Check.Str("shelf: a laid spell counts as a whole one, the next rune starts anew (per user 2026-11-26)", FormatRunes(shelf.Selected), "14");
+            Check.Str("shelf: a laid spell counts as a whole one, the next rune starts anew", FormatRunes(shelf.Selected), "14");
 
             shelf.Put(new[] { 8, 11 });
             ExpectInt("shelf: In Lor is sequence 8568", shelf.Sequence, 8568);

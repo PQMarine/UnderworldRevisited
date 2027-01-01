@@ -62,13 +62,19 @@ namespace UWDataImport.UWData
         /// <summary>
         /// WEAPONS.CM: two 16-colour auxiliary palettes for the attack animations
         /// (uw-formats.txt 3.8). They tint the weapon images to the skin colour of the
-        /// chosen character - so far the project shows them untinted.
+        /// chosen character (SetOf): the second game's through UWHudWeaponUw2, the first's through UWWeaponColours.
         /// </summary>
         public class WeaponPalettes
         {
             public const int PaletteCount = 2;
 
             public const int PaletteSize = 16;
+
+            /// <summary>The body (the second portrait of either sex) whose hand has the second set.</summary>
+            public const int SecondSetBody = 1;
+
+            /// <summary>The set of a body: load_weapcm (ui/PANELS.C of both games), off = player->body == 1 ? 0x10 : 0.</summary>
+            public static int SetOf(int body) => body == SecondSetBody ? 1 : 0;
 
             private readonly byte[][] _palettes = new byte[PaletteCount][];
 

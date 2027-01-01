@@ -262,6 +262,7 @@ namespace UWDataImport.UWData
             MainPaletteIndex = other.MainPaletteIndex;
             ZeroIsClear = other.ZeroIsClear;
             Palettes = other.Palettes;
+            _ownAuxPalette = other._ownAuxPalette;
             PaletteIndices = new byte[other.PaletteIndices.Length];
             Array.Copy(other.PaletteIndices, PaletteIndices, other.PaletteIndices.Length);
         }
@@ -293,6 +294,25 @@ namespace UWDataImport.UWData
             UWTexture copy = (UWTexture)MemberwiseClone();
 
             copy.PaletteIndices = paletteIndices;
+
+            return copy;
+        }
+
+        /// <summary>The auxiliary palette this picture has for itself, null for the one its number names.</summary>
+        private UWAuxPalette? _ownAuxPalette;
+
+        private UWAuxPalette AuxPalette => _ownAuxPalette ?? Palettes.GetAuxPalette(AuxPaletteIndex);
+
+        /// <summary>The same picture in another auxiliary palette's colours (UWWeaponColours); one without an auxiliary
+        /// palette is given back as it is.</summary>
+        public UWTexture WithAuxPalette(UWAuxPalette palette)
+        {
+            if (AuxPaletteIndex == 255)
+                return this;
+
+            UWTexture copy = (UWTexture)MemberwiseClone();
+
+            copy._ownAuxPalette = palette;
 
             return copy;
         }
@@ -342,7 +362,7 @@ namespace UWDataImport.UWData
             if (AuxPaletteIndex == 255)
                 return PaletteIndices;
 
-            UWAuxPalette aux = Palettes.GetAuxPalette(AuxPaletteIndex);
+            UWAuxPalette aux = AuxPalette;
 
             if (aux == null)
                 return null;
@@ -366,7 +386,7 @@ namespace UWDataImport.UWData
             {
                 return Palettes.GetPalette(MainPaletteIndex);
             }
-            return Palettes.GetAuxPalette(AuxPaletteIndex);
+            return AuxPalette;
         }
 
         private void Decompress(byte[] imageData, int numMaxPaletteIndices)

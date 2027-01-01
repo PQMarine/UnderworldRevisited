@@ -14,11 +14,11 @@
 // Structure as in Unity's UI default, so that masking, stencil and depth test of the
 // UI keep working unchanged - only the colour lookup is swapped.
 //
-// UW_PIXEL_SMOOTH (the modern UI's free scale, 2026-10-03): at a scale that is no whole number
-// each texel stays a hard square and only the one screen pixel across a seam between two texels
-// is blended - no uneven pixel widths, no blur. Indices cannot be blended, so the four texels
-// around the seam are looked up one by one and their colours mixed. At a whole-number scale it
-// gives exactly the texels, as without it (see UWIconPalette.ApplySmooth).
+// UW_PIXEL_SMOOTH (the modern UI's free scale): at a scale that is no whole number each texel stays
+// a hard square and only the one screen pixel across a seam between two texels is blended - no
+// uneven pixel widths, no blur. Indices cannot be blended, so the four texels around the seam are
+// looked up one by one and their colours mixed. At a whole-number scale it gives exactly the
+// texels, as without it (see UWIconPalette.ApplySmooth).
 Shader "UW/IconPalette"
 {
     Properties
@@ -159,12 +159,11 @@ Shader "UW/IconPalette"
                 float2 at = IN.texcoord * size;
                 float2 seam = floor(at + 0.5);
                 float2 blend = clamp((at - seam) / max(fwidth(at), 1e-5), -0.5, 0.5) + 0.5;
-                // Only texels of the picture: at its edge the neighbour beyond it is the edge
-                // texel itself (2026-10-19, per user: a dragged dagger or sword showed thin black
-                // lines in the modern scheme and Classic Modular). The icons wrap with Repeat, so the
-                // texel beyond the left edge was the right edge's - a sword's black outline from
-                // one corner was blended into the edge pixels at the other side, wherever the free
-                // pointer put an edge between two screen pixels.
+                // Only texels of the picture: at its edge the neighbour beyond it is the edge texel
+                // itself. The icons wrap with Repeat, so the texel beyond the left edge would be the
+                // right edge's - a dragged sword's black outline from one corner blended into the
+                // edge pixels at the other side as a thin line, wherever the free pointer puts an
+                // edge between two screen pixels.
                 float2 low = clamp(seam - 0.5, 0.5, size - 0.5) / size;
                 float2 high = clamp(seam + 0.5, 0.5, size - 0.5) / size;
 

@@ -19,7 +19,7 @@ namespace UWDataImport.UWData
     ///   5      Paralyze       sp_hold: a creature that is not undead is held, goal 15 for 16 + 0..15 * power ticks
     ///                         (power Casting / 3 for the player), unless resisted; the brain counts it down.
     ///   6      Smite Foe      sp_smite: Casting * 3 + 110 of type 4 through wound_foe, only to one that bleeds.
-    ///   7      Study Monster  (not built yet)
+    ///   7      Study Monster  with the object spells (UWMagicVariantUw2.StudyMonster)
     ///
     /// The resistance (check_res(npc, 1, 3)) is the magic one: UWDamageTypes.Scale of one point of magic.
     /// </summary>
@@ -81,7 +81,7 @@ namespace UWDataImport.UWData
         /// <summary>sp_hold's power for a caster that is not the player.</summary>
         public const int HoldOtherPower = 8;
 
-        /// <summary>D1: the creature spells but Study Monster.</summary>
+        /// <summary>The creature spells of Cast: all but Study Monster.</summary>
         public static bool IsBuilt(int minor)
         {
             return minor >= Bleeding && minor <= SmiteFoe;

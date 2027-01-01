@@ -325,7 +325,7 @@ namespace UnderworldRevisited.Tools
             paged.ContinueAfterMore();
             paged.Refresh(font, classic);
             paged.VisibleHistory(classic, visible, roles);
-            Check.Str("\\p: ... after its second a hold, no [MORE] (its time, 2026-11-27)", string.Join("|", visible) + "/" + paged.HoldPending,
+            Check.Str("\\p: ... after its second a hold, no [MORE] (its time)", string.Join("|", visible) + "/" + paged.HoldPending,
                 "First part.|Second part./True");
             paged.HoldOver();
             paged.Refresh(font, classic);

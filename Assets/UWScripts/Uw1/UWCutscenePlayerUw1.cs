@@ -57,7 +57,8 @@ namespace UnderworldRevisited.Uw1
             _view.PlacePicture(_view.InViewport);
 
             SyncTiming(cutscene);
-            _runner = new UWCutsceneRunner(cutscene, _script, _view.Animation, _player.Data.GameData.Texts, new Port(this), _timing);
+            _runner = new UWCutsceneRunner(cutscene, _script, _view.Animation, _player.Data.GameData.Texts, new Port(this, cutscene), _timing,
+                _player.Scene.Session);
 
             return Run(cutscene);
         }
@@ -147,9 +148,12 @@ namespace UnderworldRevisited.Uw1
         {
             private readonly UWCutscenePlayerUw1 _owner;
 
-            public Port(UWCutscenePlayerUw1 owner)
+            private readonly int _cutscene;
+
+            public Port(UWCutscenePlayerUw1 owner, int cutscene)
             {
                 _owner = owner;
+                _cutscene = cutscene;
             }
 
             public UWCutscene OpenAnimation(string fileName)
